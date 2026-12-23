@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -325,12 +326,9 @@ func (service *Service) workLedgerSteps(
 	facts workLedgerFacts,
 ) ([]workNumberedStep, []WorkOmission) {
 	tasks := append([]generation.Task(nil), page.Tasks...)
-	sort.SliceStable(tasks, func(left, right int) bool {
-		if tasks[left].CreatedAt.Equal(tasks[right].CreatedAt) {
-			return tasks[left].ID < tasks[right].ID
-		}
-		return tasks[left].CreatedAt.Before(tasks[right].CreatedAt)
-	})
+	// The lookups below turn a number into a position of this same list, so the
+	// numbering must be its exact reverse, also among Tasks of one instant (#1269).
+	slices.Reverse(tasks)
 	offset := max(0, page.Total-len(tasks))
 	steps := make([]workNumberedStep, 0, len(tasks))
 	inPage := make(map[string]bool, len(tasks))

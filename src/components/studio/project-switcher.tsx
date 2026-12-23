@@ -60,7 +60,7 @@ export function ProjectSwitcher() {
   };
 
   return (
-    <div className="flex min-w-0 items-center" data-testid="project-switcher">
+    <div className="flex shrink-0 items-center md:min-w-12 md:shrink" data-testid="project-switcher">
       <Popover.Root open={open} onOpenChange={setOpen}>
         <HintTooltip name={text('switch')} className="min-w-0">
           <Popover.Trigger
@@ -69,8 +69,8 @@ export function ProjectSwitcher() {
             className="flex h-7 max-w-44 min-w-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-primary/15 data-popup-open:text-primary"
           >
             <Folder aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">{projects.activeProject?.name ?? text('none')}</span>
-            <ChevronDown aria-hidden className="size-3 shrink-0" />
+            <span className="truncate max-md:hidden">{projects.activeProject?.name ?? text('none')}</span>
+            <ChevronDown aria-hidden className="size-3 shrink-0 max-md:hidden" />
           </Popover.Trigger>
         </HintTooltip>
         <Popover.Portal>

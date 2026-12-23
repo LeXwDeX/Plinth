@@ -6,6 +6,7 @@ import { Gauge } from 'lucide-react';
 
 import { useProductSchema } from '@/components/product-schema-provider';
 import { Action } from '@/components/ui/button';
+import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { anchoredPositionMethod, useAnchoredPositioner } from '@/components/ui/overlay';
 import {
   StepPolicyRequestError,
@@ -150,17 +151,19 @@ export function StepPolicyControl() {
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger
-        data-testid="studio-step-policy-badge"
-        aria-label={badgeText}
-        className={cn(
-          'flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors',
-          'hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-primary/15 data-popup-open:text-primary',
-        )}
-      >
-        <Gauge aria-hidden className="size-3.5" />
-        <span>{badgeText}</span>
-      </Popover.Trigger>
+      <HintTooltip name={badgeText} className="shrink-0">
+        <Popover.Trigger
+          data-testid="studio-step-policy-badge"
+          aria-label={badgeText}
+          className={cn(
+            'flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors md:px-2',
+            'hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-primary/15 data-popup-open:text-primary',
+          )}
+        >
+          <Gauge aria-hidden className="size-3.5" />
+          <span className="max-2xl:hidden group-has-data-topbar-extra/topbar:max-[120rem]:hidden">{badgeText}</span>
+        </Popover.Trigger>
+      </HintTooltip>
       <Popover.Portal>
         <Popover.Positioner positionMethod={anchoredPositionMethod} side="bottom" align="end" sideOffset={6} collisionPadding={12} className={layer}>
           <Popover.Popup

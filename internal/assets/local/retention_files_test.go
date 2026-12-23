@@ -402,3 +402,58 @@ func copyTree(t *testing.T, from, to string, names ...string) {
 		}
 	}
 }
+
+// #1269: the database and its sidecars are checked by metadata alone, and that
+// must refuse everything the earlier open-and-inspect check refused.
+func TestRetentionFileChecksWithoutOpening1269(t *testing.T) {
+	base, e := filepath.EvalSymlinks(t.TempDir())
+	if e != nil {
+		t.Fatal(e)
+	}
+	file := func(name string) string {
+		path := filepath.Join(base, name)
+		if e := os.WriteFile(path, []byte("x"), 0600); e != nil {
+			t.Fatal(e)
+		}
+		return path
+	}
+	must := func(e error) {
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	regular := file("regular")
+	device, inode, e := RetentionPathIdentity(regular, false)
+	must(e)
+	var st unix.Stat_t
+	must(unix.Lstat(regular, &st))
+	if device != uint64(st.Dev) || inode != st.Ino {
+		t.Fatalf("identity %d:%d, want %d:%d", device, inode, st.Dev, st.Ino)
+	}
+
+	must(os.Symlink(regular, filepath.Join(base, "symlink")))
+	must(os.Link(file("linked"), filepath.Join(base, "alias")))
+	must(os.Mkdir(filepath.Join(base, "directory"), 0700))
+	must(unix.Mkfifo(filepath.Join(base, "fifo"), 0600))
+	must(os.Symlink(base, filepath.Join(base, "parent")))
+	refused := []string{"symlink", "linked", "alias", "directory", "fifo", "parent/regular", "regular/child"}
+	if os.Geteuid() != 0 {
+		must(os.Chmod(file("unreadable"), 0))
+		refused = append(refused, "unreadable")
+	}
+	for _, name := range refused {
+		if _, _, e := RetentionPathIdentity(filepath.Join(base, name), false); e == nil {
+			t.Errorf("%s accepted", name)
+		} else if errors.Is(e, os.ErrNotExist) {
+			t.Errorf("%s reported as absent, which callers skip: %v", name, e)
+		}
+	}
+	for _, path := range []string{"regular", base + "/./regular", "/"} {
+		if _, _, e := RetentionPathIdentity(path, false); e == nil {
+			t.Errorf("path %q accepted", path)
+		}
+	}
+	if _, _, e := RetentionPathIdentity(filepath.Join(base, "absent"), false); !errors.Is(e, os.ErrNotExist) {
+		t.Errorf("absent file: %v", e)
+	}
+}

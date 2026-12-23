@@ -2065,6 +2065,9 @@ func validatePendingApprovals(schema ChatPendingApprovalsSchema) error {
 		!strings.Contains(schema.Messages.Succeeded, "{model}") {
 		return errors.New("pending_approvals.messages 的 started 与 succeeded 必须包含 {model}")
 	}
+	if text := schema.Messages.FailedMayHaveCharged; text != "" && !strings.Contains(text, "{detail}") {
+		return errors.New("pending_approvals.messages.failed_may_have_charged 必须包含 {detail}")
+	}
 	if !strings.Contains(schema.Messages.DeniedExtraCredits, "{model}") {
 		return errors.New("pending_approvals.messages.denied_extra_credits 必须包含 {model}")
 	}

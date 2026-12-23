@@ -83,6 +83,11 @@ func OpenRetentionSession(ctx context.Context, path string) (*RetentionSession, 
 	}
 	return s, nil
 }
+
+// verifyIdentity runs while the session holds its write reservation. Like every
+// check of the source database and its sidecars it reads metadata only: opening
+// and closing one of these files here would release the session's own POSIX
+// locks and let another process write (#1269).
 func (s *RetentionSession) verifyIdentity() error {
 	d, i, e := local.RetentionPathIdentity(s.path, false)
 	if e != nil {

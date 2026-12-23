@@ -67,8 +67,43 @@ func retentionOpen(path string, directory bool) (*os.File, error) {
 	return f, nil
 }
 
+// retentionFileStat applies the file checks of retentionOpen (every directory
+// opened with NOFOLLOW, a regular file with one link, readable) without opening
+// the file itself. The maintenance session holds SQLite locks on the database
+// and its sidecars in this same process, and closing any descriptor of a file
+// drops every POSIX lock the process holds on it (#1269). Checks on those files
+// must come through here, never through retentionOpen.
+func retentionFileStat(path string) (unix.Stat_t, error) {
+	var st unix.Stat_t
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return st, errors.New("retention path must be an absolute clean path")
+	}
+	parent, e := retentionOpen(filepath.Dir(path), true)
+	if e != nil {
+		return st, e
+	}
+	defer parent.Close()
+	fd, name := int(parent.Fd()), filepath.Base(path)
+	if e = unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW); e != nil {
+		return st, fmt.Errorf("unsafe or inaccessible retention path component: %w", e)
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 {
+		return st, errors.New("retention requires a regular file with one link")
+	}
+	if e = unix.Faccessat(fd, name, unix.R_OK, unix.AT_EACCESS); e != nil {
+		return st, fmt.Errorf("unsafe or inaccessible retention path component: %w", e)
+	}
+	return st, nil
+}
+
+// RetentionPathIdentity never opens a file, see retentionFileStat. Directories
+// carry no SQLite locks and are opened component by component.
 func RetentionPathIdentity(path string, directory bool) (uint64, uint64, error) {
-	f, e := retentionOpen(path, directory)
+	if !directory {
+		st, e := retentionFileStat(path)
+		return uint64(st.Dev), st.Ino, e
+	}
+	f, e := retentionOpen(path, true)
 	if e != nil {
 		return 0, 0, e
 	}
@@ -356,28 +391,18 @@ func (s *RetentionFiles) PrepareBackup(ctx context.Context, directory, database 
 	if err := s.checkRoot(); err != nil {
 		return err
 	}
-	db, err := retentionOpen(database, false)
+	db, err := retentionFileStat(database)
 	if err != nil {
 		return err
 	}
-	info, err := db.Stat()
-	db.Close()
-	if err != nil {
-		return err
-	}
-	required := uint64(info.Size()) * 2
+	required := uint64(db.Size) * 2
 	// WAL may contain pages not yet present in the main database. Its complete
 	// size is a conservative bound for both independent database copies.
-	wal, walErr := retentionOpen(database+"-wal", false)
-	if walErr == nil {
-		walInfo, statErr := wal.Stat()
-		wal.Close()
-		if statErr != nil {
-			return statErr
-		}
-		required += uint64(walInfo.Size()) * 2
-	} else if !errors.Is(walErr, os.ErrNotExist) {
-		return walErr
+	wal, err := retentionFileStat(database + "-wal")
+	if err == nil {
+		required += uint64(wal.Size) * 2
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	for _, file := range files {
 		if file.Size < 0 || uint64(file.Size) > ^uint64(0)-required {
@@ -523,7 +548,8 @@ func (s *RetentionFiles) VerifyBackup(ctx context.Context, directory string, m g
 	}
 	// 与当前在线库比较，不用清单记录的旧身份：在线库被替换后旧 inode 可能被备份复用。
 	// 备份自身 Nlink==1 已由 retentionOpen 与 inspectRetentionFile 强制。
-	liveDevice, liveInode, e := liveDatabaseIdentity(m.Database)
+	// 只取元数据：维护会话在同一进程里持有在线库的 SQLite 锁（见 retentionFileStat）。
+	liveDevice, liveInode, e := RetentionPathIdentity(m.Database, false)
 	if e != nil {
 		return e
 	}
@@ -587,28 +613,6 @@ func (s *RetentionFiles) VerifyBackup(ctx context.Context, directory string, m g
 		}
 	}
 	return nil
-}
-
-// liveDatabaseIdentity 读在线库当前的设备号与 inode；不存在、是符号链接或不是普通文件都报错。
-// 只取元数据、不打开该文件：维护会话在同一进程里持有它的 SQLite 锁，而 POSIX 锁会在
-// 本进程关闭该文件的任一描述符时释放。
-func liveDatabaseIdentity(path string) (uint64, uint64, error) {
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return 0, 0, errors.New("retention path must be an absolute clean path")
-	}
-	parent, e := retentionOpen(filepath.Dir(path), true)
-	if e != nil {
-		return 0, 0, e
-	}
-	defer parent.Close()
-	var st unix.Stat_t
-	if e = unix.Fstatat(int(parent.Fd()), filepath.Base(path), &st, unix.AT_SYMLINK_NOFOLLOW); e != nil {
-		return 0, 0, e
-	}
-	if st.Mode&unix.S_IFMT != unix.S_IFREG {
-		return 0, 0, errors.New("live database is not a regular file")
-	}
-	return uint64(st.Dev), st.Ino, nil
 }
 
 // sourceExists 经固定的根句柄、不跟随符号链接地判断 CAS 源文件是否仍有目录项。

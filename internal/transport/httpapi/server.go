@@ -48,7 +48,6 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/mcp"
 	"github.com/LeXwDeX/Plinth/internal/mcppublic"
 	"github.com/LeXwDeX/Plinth/internal/modeldelivery"
-	"github.com/LeXwDeX/Plinth/internal/moderation"
 	"github.com/LeXwDeX/Plinth/internal/processing"
 	"github.com/LeXwDeX/Plinth/internal/project"
 	"github.com/LeXwDeX/Plinth/internal/promptenhance"
@@ -3736,16 +3735,9 @@ func (s *Server) publicFailureOf(locale, provider string, failure *generation.Fa
 	if failure == nil {
 		return nil
 	}
-	messages := s.application.Chat.Presentation.Messages
 	localize := func(text string) string { return s.localizedText(locale, text) }
-	detail := s.messageIn(locale, "failure."+string(failure.Class)) +
-		moderation.Explain(messages.ContentRejectedReasons, generation.ContentRejectedReasons(failure),
-			messages.ContentRejectedReasonLabels, messages.ContentRejectedReasonSeparator, localize)
-	if reason := s.failureReasonText(locale, failure); reason != "" {
-		// A cause the platform named itself (an import's file is not usable)
-		// is the whole answer: the class text would only say "input invalid".
-		detail = reason
-	}
+	detail := generationtool.PublicFailureText(s.application.Chat, failure,
+		func(key string) string { return s.messageIn(locale, key) }, localize)
 	withUpstream := generationtool.PublicFailureDetail(s.application.Chat, provider, failure, detail, localize)
 	return &publicFailure{
 		Class:         failure.Class,
@@ -3755,24 +3747,6 @@ func (s *Server) publicFailureOf(locale, provider string, failure *generation.Fa
 		Detail:        withUpstream,
 		upstream:      withUpstream != detail,
 	}
-}
-
-// failureReasonKeyPrefix limits Failure.Reason to the Schema's reason texts, so
-// a stored value can never select any other message.
-const failureReasonKeyPrefix = "failure.reason."
-
-// failureReasonText is the Schema text of a failure's platform-named reason in
-// the reader's language, or "" when the failure has none or the Schema has no
-// text for it.
-func (s *Server) failureReasonText(locale string, failure *generation.Failure) string {
-	if failure == nil || !strings.HasPrefix(failure.Reason, failureReasonKeyPrefix) {
-		return ""
-	}
-	text := s.messageIn(locale, failure.Reason)
-	if text == "" {
-		return ""
-	}
-	return strings.ReplaceAll(text, "{detail}", failure.ReasonArg)
 }
 
 // localizedText is textIn that keeps the default copy without a localizer.

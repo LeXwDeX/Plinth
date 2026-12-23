@@ -23,6 +23,9 @@ func TestPendingApprovalDeclarationsAreValidated(t *testing.T) {
 		{"extra items separator is required", func(a *catalog.ApplicationSchema) { a.Chat.PendingApprovals.Messages.ExtraItemsSeparator = "" }},
 		{"duplicate text is required", func(a *catalog.ApplicationSchema) { a.Chat.Agent.ConsentDuplicateContent = "" }},
 		{"started text names the model", func(a *catalog.ApplicationSchema) { a.Chat.PendingApprovals.Messages.Started = "started" }},
+		{"may-have-charged text carries the failure", func(a *catalog.ApplicationSchema) {
+			a.Chat.PendingApprovals.Messages.FailedMayHaveCharged = "charged"
+		}},
 		// #329 E: the finished result that also says which pictures were used.
 		{"result-with-note text names the note", func(a *catalog.ApplicationSchema) {
 			a.Chat.PendingApprovals.Messages.SucceededWithNote = "{model} done"

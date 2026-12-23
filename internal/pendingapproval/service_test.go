@@ -549,6 +549,13 @@ func TestFinishedTaskBecomesAResultCardWithPictureAndModelHandle(t *testing.T) {
 	}
 }
 
+// publicMessage is a default-locale public message of the default Schema.
+func publicMessage(t *testing.T, key string) string {
+	t.Helper()
+	_, texts := application1285(t)
+	return texts.Message("", key)
+}
+
 func TestFailedTaskPostsTheSchemaFailureTextAndNoPicture(t *testing.T) {
 	w := openWorld(t, filepath.Join(t.TempDir(), "a.db"), time.Hour)
 	_, grant := w.pending("call-fail")
@@ -562,8 +569,8 @@ func TestFailedTaskPostsTheSchemaFailureTextAndNoPicture(t *testing.T) {
 		t.Fatal(err)
 	}
 	message, _ := w.message(outcome.MessageID)
-	if message.Content != w.schema.Presentation.Messages.GenerationFailedByClass["insufficient_balance"] || len(message.ImageURLs) != 0 {
-		t.Fatalf("failure message = %+v", message)
+	if want := publicMessage(t, "failure.insufficient_balance"); message.Content != want || len(message.ImageURLs) != 0 {
+		t.Fatalf("failure message = %+v; want %q", message, want)
 	}
 }
 
@@ -583,7 +590,7 @@ func TestASourceExpiredFailurePostsTheExpiredSourceText(t *testing.T) {
 		t.Fatal(err)
 	}
 	message, _ := w.message(outcome.MessageID)
-	want := w.schema.Presentation.Messages.GenerationFailedByClass[string(generation.FailureSourceExpired)]
+	want := publicMessage(t, "failure.source_expired")
 	if want == "" || message.Content != want || strings.Contains(message.Content, "Task not found") {
 		t.Fatalf("failure message = %q; want %q", message.Content, want)
 	}

@@ -533,7 +533,7 @@ export function SessionMenu() {
   }, [missing, activeSessionId, schema]);
   if (!session) return null;
   return (
-    <div className="flex min-w-0 items-center">
+    <div className="flex min-w-14 items-center">
       <SessionTitle key={session.id} session={session} />
       <Popover.Root open={open} onOpenChange={setOpen}>
         <HintTooltip name={schemaText(schema, 'ui.studio.session.menu_label')} className="shrink-0">
