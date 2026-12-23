@@ -17,10 +17,11 @@ import (
 // #758 AC-3: a Tripo task the upstream accepted and then failed with
 // error_code 1001 (the fake's task-failed scenario, the shape of the
 // production R-704e failure) ends the public Task failed after one upstream
-// task. The Offering's retry policy declares upstream_unavailable retryable
-// (max_attempts 5), but the failure is not retryable, so the system does not
-// create a second upstream task by itself; the retry is the person's one
-// step (generation.UserRetryable).
+// task when the failed-job budget is zero (#1215 declares one retry; the
+// default is covered in failed_job_retry_1215_test.go). The Offering's retry
+// policy declares upstream_unavailable retryable (max_attempts 5), but the
+// failure is not retryable, so that budget sends nothing again; the retry is
+// the person's one step (generation.UserRetryable).
 func TestTripoTaskFailedWith1001IsNotResentBySystem(t *testing.T) {
 	var creates atomic.Int32
 	fake, err := fakeupstream.New(fakeupstream.Config{}, tripov3.Version())
@@ -56,7 +57,9 @@ func TestTripoTaskFailedWith1001IsNotResentBySystem(t *testing.T) {
 	if !ok || offering.Retry.MaxAttempts < 2 {
 		t.Fatalf("offering %s retry = %+v", offeringID, offering.Retry)
 	}
-	h := newHarness(t, adapter, nil)
+	h := newConfiguredHarness(t, adapter, nil, func(dependencies *generation.Dependencies) {
+		dependencies.Catalog = policyCatalog{taskCatalog, func(offering *generation.Offering) { offering.FailedJobRetry = nil }}
+	})
 	accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID: "owner-758", Capability: generation.TextTo3D, OfferingID: offeringID,
 		Input: []byte(`{"prompt":"a carved oak chair","authorize_extra_credits":true}`),

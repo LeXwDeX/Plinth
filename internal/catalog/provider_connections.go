@@ -249,6 +249,9 @@ func validateProviderConnections(schema RuntimeSchema) error {
 		if err := validateStatusMapping(connection.ID, connection.StatusMapping); err != nil {
 			return err
 		}
+		if err := validateFailedTaskRetry(connection); err != nil {
+			return err
+		}
 		if err := validateResultRefetch(connection); err != nil {
 			return err
 		}

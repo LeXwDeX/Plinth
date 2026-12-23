@@ -302,6 +302,10 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
         {(status === 'pending' || status === 'running') && (task?.queueNotice ?? tracked?.queueNotice) ? (
           <p className="text-xs text-muted-foreground" role="note" data-testid="result-detail-queue-notice">{(task?.queueNotice ?? tracked?.queueNotice)?.detail}</p>
         ) : null}
+        {/* The system retried by itself (#1309): which attempt this is and why the last one failed, in every state. */}
+        {tracked?.retryNotice ?? task?.retryNotice ? (
+          <p className="text-xs text-muted-foreground" role="note" data-testid="result-detail-retry-notice">{(tracked?.retryNotice ?? task?.retryNotice)?.detail}</p>
+        ) : null}
         {/* A succeeded task that did not deliver everything says so (#284); the sentence is the server's, the state is unchanged. */}
         {status === 'ready' ? (task?.notices ?? tracked?.notices ?? []).map((notice) => (
           <p key={notice.code} className="flex items-start gap-1.5 text-xs text-warning" role="note" data-testid="result-detail-notice" data-notice-code={notice.code}>

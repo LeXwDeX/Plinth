@@ -2594,7 +2594,7 @@ const taskSelect = `
 			  AND completion_attempt.delivery_completion_json IS NOT NULL),
 		` + rateLimitQueuedColumn + `,
 		` + upstreamQueueColumn + `,
-		` + noticesColumn + `
+		` + noticesColumn + `, ` + systemRetryColumn + `
 	FROM generation_tasks`
 
 type scanner interface {
@@ -2656,7 +2656,7 @@ func scanTask(row scanner) (generation.Task, error) {
 	var deliveryCompleted int
 	var rateLimitQueued int
 	var upstreamQueueJSON sql.NullString
-	var noticesJSON sql.NullString
+	var noticesJSON, systemRetryJSON sql.NullString
 	err := row.Scan(
 		&task.ID,
 		&task.OwnerID,
@@ -2676,7 +2676,7 @@ func scanTask(row scanner) (generation.Task, error) {
 		&updatedAt,
 		&finishedAt,
 		&resourcesJSON,
-		&sessionID, &nativeQuoteJSON, &deliveryCompleted, &rateLimitQueued, &upstreamQueueJSON, &noticesJSON,
+		&sessionID, &nativeQuoteJSON, &deliveryCompleted, &rateLimitQueued, &upstreamQueueJSON, &noticesJSON, &systemRetryJSON,
 	)
 	if err != nil {
 		return generation.Task{}, err
@@ -2687,6 +2687,9 @@ func scanTask(row scanner) (generation.Task, error) {
 		return generation.Task{}, err
 	}
 	if task.Notices, err = decodeNotices(noticesJSON); err != nil {
+		return generation.Task{}, err
+	}
+	if task.SystemRetry, err = decodeSystemRetry(systemRetryJSON); err != nil {
 		return generation.Task{}, err
 	}
 	if err := json.Unmarshal([]byte(offeringJSON), &task.Offering); err != nil {
@@ -2851,7 +2854,7 @@ func loadAttempt(
 		       upstream_provider_id, upstream_job_id, failure_json, opaque_json,
 		       last_observation_key, last_observation_sequence, observation_failures, last_observation_at, last_observation_phase,
 		       started_at, updated_at, finished_at, delivery_completion_json, rate_limit_queued, last_observation_queue_json,
-		       upstream_queued_since, upstream_queued_ms, notices_json
+		       upstream_queued_since, upstream_queued_ms, notices_json, `+failedJobRetriesColumn+`
 		FROM generation_attempts WHERE id = ?`,
 		id,
 	).Scan(
@@ -2878,7 +2881,7 @@ func loadAttempt(
 		&upstreamQueueJSON,
 		&upstreamQueuedSince,
 		&upstreamQueuedMS,
-		&noticesJSON,
+		&noticesJSON, &attempt.FailedJobRetries,
 	)
 	if err != nil {
 		return generation.Attempt{}, err

@@ -546,6 +546,9 @@ func (a *Adapter) observeNativeConversions(ctx context.Context, request generati
 		if len(s.Conversions) > 0 && (base.Phase == generation.UpstreamAccepted || base.Phase == generation.UpstreamRunning) {
 			return generation.Observation{}, nativeProcessingProtocolError()
 		}
+		if base.Failure != nil && len(s.Conversions) > 0 {
+			base.Failure.JobResendable = false // the paid children would be sent again
+		}
 		if base.Progress > 80 {
 			base.Progress = 80
 		}

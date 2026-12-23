@@ -11,6 +11,7 @@ import type {
   TrackedTaskFailure,
   TrackedNotice,
   TrackedQueueNotice,
+  TrackedRetryNotice,
   TrackedTaskProjection,
 } from '@/lib/workspace/task-projection';
 
@@ -89,6 +90,8 @@ export interface TrackedTask {
   queueNotice?: TrackedQueueNotice;
   /** 已成功但没有交付全部内容时的说明（服务端已解析文案，#284）。 */
   notices?: TrackedNotice[];
+  /** 系统自动重试过时的说明（服务端已解析文案，#1309）。 */
+  retryNotice?: TrackedRetryNotice;
   notFound: boolean;
   updatedAt: number;
   /** Known once the server's task detail has arrived. */
@@ -422,6 +425,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         resourcesPending: projection.resourcesPending,
         queueNotice: projection.queueNotice,
         notices: projection.notices,
+        retryNotice: projection.retryNotice,
         startedAt: projection.createdAt ?? task.startedAt,
         offeringId: projection.offeringId || task.offeringId,
         modelId: projection.modelId || task.modelId,
