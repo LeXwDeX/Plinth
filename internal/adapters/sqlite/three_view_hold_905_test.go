@@ -34,7 +34,7 @@ func (f *continuationFixture) holdLeftByGuard(t *testing.T, held *bool) (frontTa
 	t.Helper()
 	frontTask = f.startFrontByPolicy(t)
 	f.finish(t, frontTask, "asset-front-905")
-	f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) {
+	f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) {
 		if *held {
 			return "task-charged-unstored", nil
 		}
@@ -107,13 +107,13 @@ func TestHeldViewIsContinuedByOneClickOnItsCard(t *testing.T) {
 		if _, err := f.repo.db.Exec(`UPDATE generation_tasks SET failure_json=? WHERE id=?`, failure, frontTask); err != nil {
 			t.Fatal(err)
 		}
-		f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) { return frontTask, nil }
+		f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) { return frontTask, nil }
 		groups, err = f.views.List(ctx, "owner-a", "session-a")
 		if err != nil || !groups[0].RechargeHint || groups[0].RechargeUnconfirmed != unconfirmed {
 			t.Fatalf("%s: hint=%v unconfirmed=%v err=%v", failure, groups[0].RechargeHint, groups[0].RechargeUnconfirmed, err)
 		}
 	}
-	f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) {
+	f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) {
 		if held {
 			return "task-charged-unstored", nil
 		}
@@ -235,7 +235,7 @@ func TestGrantLeftPendingAfterAnApprovingPredictionIsStillReportedAsWaiting(t *t
 	frontTask := f.startFrontByPolicy(t)
 	f.finish(t, frontTask, "asset-front-905")
 	calls := 0
-	f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) {
+	f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) {
 		calls++
 		if calls == 1 {
 			return "", nil // the prediction reads no failure
@@ -273,7 +273,9 @@ func TestAgentToolReportsAHeldViewWithoutAskingForAGrant(t *testing.T) {
 	}
 	command.BoundTaskID = result.TaskID
 	f.finish(t, command.BoundTaskID, "asset-held-0")
-	f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) { return "task-charged-unstored", nil }
+	f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) {
+		return "task-charged-unstored", nil
+	}
 	grants, submits := f.grantCount(t), f.gateway.submits
 	result, err = executor.Execute(ctx, command, observe)
 	if err != nil || result.AwaitTask || result.TaskID != "" ||
@@ -323,7 +325,7 @@ func TestRechargeHintCoversAGroupWhoseOnlyStartableViewIsTheRightOne(t *testing.
 	if _, last := f.continueAll(t, false, f.startFrontByPolicy(t)); last.Paused || !last.Group.Complete {
 		t.Fatalf("the required views did not finish: %+v", last)
 	}
-	f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) {
+	f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) {
 		return "task-charged-unstored", nil
 	}
 	groups, err := f.views.List(ctx, "owner-a", "session-a")

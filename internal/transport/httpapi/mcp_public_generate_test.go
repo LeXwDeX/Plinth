@@ -905,6 +905,57 @@ func TestMCPRepeatOfAnUncertainFailureNeedsAPerson(t *testing.T) {
 	}
 }
 
+// #1321: process_model holds unrelated steps, so only the same operation repeats
+// a processing step that may have been charged: another one is neither refused nor
+// takes the refusal away.
+// create_model keeps counting text and picture to 3D as one kind.
+func TestMCPUncertainProcessingFailureHoldsOnlyItsOwnOperation(t *testing.T) {
+	t.Parallel()
+	const fail = `UPDATE generation_tasks SET state = 'FAILED', failure_json = ? WHERE id = ?`
+	const timedOut = `{"class":"timed_out","ambiguous":true}`
+	f := newMCPFixture(t, nil)
+	key := f.issueKey("owner-a", "generate")
+	model := taskID(t, f.call(key, "create_model", map[string]any{"prompt": "a barrel", "asset": "Barrel", "idempotency_key": idem("model")}))
+	f.finish("owner-a", model)
+	process := func(operation string) toolResult {
+		return f.call(key, "process_model", map[string]any{"operation": operation, "source_task_id": model, "asset": "Barrel", "idempotency_key": idem(operation)})
+	}
+	first := taskID(t, process("remesh"))
+	f.finish("owner-a", first)
+	f.exec(fail, timedOut, first)
+	held := func(when string) {
+		t.Helper()
+		if repeat := process("remesh"); repeat.problemCode() != "needs_person" || !strings.Contains(repeat.text[0], first) {
+			t.Fatalf("remesh %s = %s", when, repeat.raw)
+		}
+	}
+	held("again")
+	rigging := process("rigging")
+	if rigging.isError {
+		t.Fatalf("rigging after a remesh that timed out = %s", rigging.raw)
+	}
+	f.finish("owner-a", taskID(t, rigging))
+	held("again after rigging")
+	// The fixture runs no local service: relabel that Task as the free split.
+	f.exec(`UPDATE generation_tasks SET capability = 'model-split' WHERE id = ?`, taskID(t, rigging))
+	held("again after a split")
+	// A later remesh, which a person approved in the web page, answers it.
+	f.exec(fail, `{"class":"rejected"}`, first)
+	f.finish("owner-a", taskID(t, process("remesh")))
+	f.exec(fail, timedOut, first)
+	if answered := process("remesh"); answered.isError {
+		t.Fatalf("an answered failure holds the step: %s", answered.raw)
+	}
+
+	picture := f.upload(key, testPNG(t, 96))
+	fromPicture := taskID(t, f.call(key, "create_model", map[string]any{"images": []string{picture}, "asset": "Crate", "idempotency_key": idem("picture")}))
+	f.finish("owner-a", fromPicture)
+	f.exec(fail, timedOut, fromPicture)
+	if text := f.call(key, "create_model", map[string]any{"prompt": "a crate", "asset": "Crate", "idempotency_key": idem("text")}); text.problemCode() != "needs_person" {
+		t.Fatalf("text to 3D after a picture to 3D that timed out = %s", text.raw)
+	}
+}
+
 func TestMCPGenerationToolsNeedTheGenerateScope(t *testing.T) {
 	t.Parallel()
 	f := newMCPFixture(t, nil)

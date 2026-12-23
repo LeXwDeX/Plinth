@@ -578,9 +578,9 @@ func (s *Server) mcpDecide(call *mcpCall, grant executiongrant.Grant, prepared g
 	}
 	// The repeat of an attempt that was, or may have been, charged and gave no
 	// result is the one step the Agent path also never lets its policy approve.
-	kinds := append([]generation.Capability(nil), call.tool.declared.Capabilities...)
-	kinds = append(kinds, prepared.Capability)
-	unstored, err := generationtool.UnstoredChargedTasks(call.ctx, s.generation, s.application.Chat, call.owner, prepared.SessionID, kinds)
+	offering, _ := s.generation.Offering(prepared.OfferingID)
+	unstored, err := generationtool.UnstoredChargedTasks(call.ctx, s.generation, s.application.Chat, call.owner, prepared.SessionID,
+		generationtool.RechargeKinds(offering, prepared.Capability, call.tool.declared.Capabilities))
 	if err != nil {
 		return executiongrant.Grant{}, nil, err
 	}

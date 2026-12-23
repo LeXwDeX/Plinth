@@ -36,7 +36,7 @@ func (s *sessionTasks) List(_ context.Context, scope generation.TaskListScope, q
 	for _, task := range s.tasks {
 		if task.OwnerID == scope.OwnerID() && task.SessionID == query.SessionID {
 			summary := task
-			summary.Offering = generation.Offering{ID: task.Offering.ID} // the list omits billing
+			summary.Offering = generation.Offering{ID: task.Offering.ID, CreditsMetered: task.Offering.CreditsMetered} // as migration 0113 projects it
 			page = append(page, summary)
 		}
 	}

@@ -108,8 +108,9 @@ func (g Grant) AgentOriginated() bool {
 // upstream charged for it, or may have (#1321), without a result, of the given
 // capability, that nothing has answered since (#294); "" when there is none.
 // A step the Agent started that would repeat such a Task charges again, so the
-// policy never approves it: it waits for a person on its card (#665).
-type RechargeGuard func(ctx context.Context, ownerID, sessionID, capability string) (string, error)
+// policy never approves it: it waits for a person on its card (#665). offeringID
+// is the step's Offering, "" when only the capability is known (a listing hint).
+type RechargeGuard func(ctx context.Context, ownerID, sessionID, offeringID, capability string) (string, error)
 
 // SessionApprovedSteps counts the session's grants that a person or the policy
 // approved (approved, claimed or bound), delivery grants excluded (#702). It is
@@ -503,7 +504,7 @@ func (s Service) rechargeHeld(ctx context.Context, grant Grant, snapshot Prepare
 	if !grant.AgentOriginated() || s.Recharge == nil {
 		return false, nil
 	}
-	taskID, err := s.Recharge(ctx, grant.OwnerID, grant.SessionID, snapshot.Capability)
+	taskID, err := s.Recharge(ctx, grant.OwnerID, grant.SessionID, snapshot.OfferingID, snapshot.Capability)
 	return taskID != "", err
 }
 

@@ -442,7 +442,7 @@ func (s *Service) markRechargeHints(ctx context.Context, owner, session string, 
 		if !known {
 			// A guard that cannot be read says nothing: the hint is an extra line,
 			// never a reason to fail the listing or the start.
-			taskID, err := guard(ctx, owner, session, capability)
+			taskID, err := guard(ctx, owner, session, "", capability)
 			held := err == nil && taskID != ""
 			answer = [2]bool{held, held && generationtool.ChargeUnconfirmed(ctx, s.runtime.Generation,
 				generation.OwnerID(owner), generation.TaskID(taskID))}

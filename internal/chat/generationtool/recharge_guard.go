@@ -29,17 +29,42 @@ type SessionTasks interface {
 // session is no longer the "previous attempt" a resubmission repeats.
 const rechargeScanLimit = 100
 
-// unstoredChargedTasks returns the session's Tasks that failed
-// when they were, or may have been, charged and that nothing has answered since
-// (see UnstoredChargedTasks). Kinds are the capabilities of this tool (its
-// Schema execution capabilities) plus the capability being prepared: the Agent
-// may move between a tool's capabilities (text-to-image and image-to-image,
-// text-to-3d and image-to-3d) or models when it "tries again", so neither the
-// Offering nor the exact input identifies a repeat.
-func (executor *Executor) unstoredChargedTasks(ctx context.Context, command chat.ToolCommand,
-	capability generation.Capability) ([]generation.TaskID, error) {
-	return UnstoredChargedTasks(ctx, executor.tasks, executor.chat, generation.OwnerID(command.OwnerID), command.SessionID,
-		append([]generation.Capability{capability}, command.Tool.Execution.Capabilities...))
+// RechargeKinds returns the capabilities whose Tasks count as "the same kind" as
+// a step about to run on the Offering, for every entry (#1321). tool is every
+// capability of the tool that prepared the step (nil when there is none).
+//
+// A generation step counts by its whole tool: the Agent may move between a
+// tool's capabilities (text-to-image and image-to-image, text-to-3d and
+// image-to-3d) or models when it "tries again", so neither the Offering nor the
+// exact input identifies a repeat. A processing tool instead holds unrelated
+// steps (remesh, rigging, split), so a step on an Offering of the Schema's
+// processing domain counts by its own capability alone, and one that bills
+// nothing repeats no charge: it has no kinds.
+func RechargeKinds(offering generation.Offering, capability generation.Capability,
+	tool []generation.Capability) []generation.Capability {
+	if offering.Domain == generation.DomainProcessing {
+		if !offering.CreditsMetered {
+			return nil
+		}
+		return []generation.Capability{capability}
+	}
+	return append([]generation.Capability{capability}, tool...)
+}
+
+// RechargeGuard is the guard of the grant service: the steps of three-view
+// groups and Agent processing plans, which no tool prepared one by one, count by
+// their own capability.
+func RechargeGuard(tasks SessionTasks, schema catalog.ChatSchema,
+	offerings func(generation.OfferingID) (generation.Offering, bool)) executiongrant.RechargeGuard {
+	return func(ctx context.Context, ownerID, sessionID, offeringID, capability string) (string, error) {
+		offering, _ := offerings(generation.OfferingID(offeringID))
+		unstored, err := UnstoredChargedTasks(ctx, tasks, schema, generation.OwnerID(ownerID), sessionID,
+			RechargeKinds(offering, generation.Capability(capability), nil))
+		if err != nil || len(unstored) == 0 {
+			return "", err
+		}
+		return string(unstored[0]), nil
+	}
 }
 
 // chargedWithoutResult reports whether repeating a failed Task may charge a
@@ -79,10 +104,12 @@ func ChargeUnconfirmed(ctx context.Context, tasks interface {
 //
 // A later Task of the same kind proves a decision was made after the failure:
 // a person ran it from the workspace, retried it from the task list, or
-// approved it on a card this guard forced. That is what clears the guard.
+// approved it on a card this guard forced. That is what clears the guard. After
+// a processing step a free one of the same capability (the local conversion)
+// does not count: it is another way, not a decision to pay again.
 func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalog.ChatSchema,
 	owner generation.OwnerID, session string, kindList []generation.Capability) ([]generation.TaskID, error) {
-	if tasks == nil || owner == "" || session == "" {
+	if tasks == nil || owner == "" || session == "" || len(kindList) == 0 {
 		return nil, nil
 	}
 	kinds := map[generation.Capability]bool{}
@@ -99,7 +126,7 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 		return nil, err
 	}
 	recovered := map[generation.TaskID]bool{}
-	var latest time.Time
+	var latest, latestPaid time.Time
 	for _, task := range page.Tasks {
 		// A refetch reads the charged result again without a new charge (#295).
 		// Only a succeeded refetch means the result was recovered; while it is
@@ -114,6 +141,9 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 		}
 		if kinds[task.Capability] && task.CreatedAt.After(latest) {
 			latest = task.CreatedAt
+		}
+		if kinds[task.Capability] && task.Offering.CreditsMetered && task.CreatedAt.After(latestPaid) {
+			latestPaid = task.CreatedAt
 		}
 		// An asset recovery answers the failure only after it actually
 		// succeeded; a queued, running, materializing, failed or canceled one
@@ -143,13 +173,16 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 		if task.FinishedAt != nil {
 			failedAt = *task.FinishedAt
 		}
-		if latest.After(failedAt) {
-			continue // a same-kind Task was started after this failure was known
+		if latestPaid.After(failedAt) {
+			continue // a same-kind paid Task was started after this failure was known
 		}
-		// The list projection omits the Offering's billing flag; read the Task.
+		// The list projection omits the Offering's domain; read the Task.
 		full, err := tasks.Get(ctx, owner, task.ID)
 		if err != nil {
 			return nil, err
+		}
+		if latest.After(failedAt) && full.Offering.Domain != generation.DomainProcessing {
+			continue // any same-kind Task answers a generation step
 		}
 		if !chargedWithoutResult(schema, full.Offering.CreditsMetered, full.Failure) {
 			continue
