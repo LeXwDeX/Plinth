@@ -569,7 +569,10 @@ func (s *Server) assetListResultWire(ctx context.Context, owner string, value as
 		if s.generation == nil {
 			return generation.Offering{}, false
 		}
-		return s.generation.Offering(generation.OfferingID(id))
+		// A service disabled since the proposal cannot run the step, so it has
+		// no usable quote: the same answer the Agent gets from the enabled list.
+		offering, found := s.generation.Offering(generation.OfferingID(id))
+		return offering, found && offering.Enabled
 	})
 	return assetListWire{
 		assetListSummaryWire: assetListSummaryFields(value),

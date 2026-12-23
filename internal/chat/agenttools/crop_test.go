@@ -653,7 +653,7 @@ func boardPicture(t *testing.T, width, height int) []byte {
 
 // #642: the shipped tool limits are the tool's own, apart from the asset-list
 // decompose crop. The scene band of a 4096x4096 board (4096x2302, about 9.43
-// million pixels, over the decompose 4,000,000) is cut whole; a region over
+// million pixels, over the decompose 8,294,400) is cut whole; a region over
 // the tool cap is still refused and the copy names the cap.
 func TestCropImageRegionsShippedLimitsCutAWhole4KBoardBand(t *testing.T) {
 	defaults, err := catalog.LoadDefault()

@@ -63,8 +63,9 @@ const (
 	DefaultSourceMaxPixels int64 = 40_000_000
 	// DefaultMinimumSide is the shortest side one crop may keep.
 	DefaultMinimumSide = 64
-	// DefaultMaximumRegionPixels is the largest area one crop may cover.
-	DefaultMaximumRegionPixels int64 = 4_000_000
+	// DefaultMaximumRegionPixels is the largest area one crop may cover: a whole
+	// 2880x2880 or 3840x2160 picture (#1089).
+	DefaultMaximumRegionPixels int64 = 8_294_400
 	// DefaultUploadMaxBytes bounds the encoded PNG of one crop. The live value
 	// comes from UploadAsset.MaxBytes in the Catalog (#331b).
 	DefaultUploadMaxBytes int64 = 16 << 20

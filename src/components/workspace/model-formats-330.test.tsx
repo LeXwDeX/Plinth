@@ -131,6 +131,15 @@ describe('a paid conversion that was charged but not delivered (#330)', () => {
     expect(parseRefetchEligibility({ source_task_id: 't', eligible: true, charged_amount: amount }, 't')?.chargedAmount).toBeTruthy();
   });
 
+  it('still says the retry charges again when a custom Catalog lacks the native texts (#1081)', () => {
+    const content = { ...schema.content, messages: Object.fromEntries(Object.entries(messages).filter(([key]) => !key.endsWith('_native'))) };
+    const step = { ...failedStep({ eligible: false, reason: 'expired' }, 0), estimated_credits: 0, charged_amount: { unit: 'meshy.credit', unit_label: 'Meshy credits', amount: '1' } };
+    const html = render(step, () => {}, { ...schema, content } as ProductSchema);
+    expect(rowOf(html, 'fbx')).toContain(`${messages['ui.workspace.model_formats.retry_charged']}</button>`);
+    expect(html.slice(html.indexOf('data-testid="model-formats-failed"')))
+      .toContain(schemaMessage(schema, 'ui.workspace.model_formats.retry_charged_named', { format: 'FBX、OBJ' }));
+  });
+
   it('a running or delivered refetch is not a failure to act on', () => {
     for (const state of ['RUNNING', 'SUCCEEDED']) {
       const coverage = coverageOf(failedStep({ eligible: true, task_id: 'refetch-1', state }));

@@ -13,16 +13,17 @@ import (
 )
 
 // #1081: the list the person confirms states what all its steps cost per unit,
-// from the current Catalog, and how many steps have no usable quote.
+// from the current Catalog, and how many steps have no usable quote. A service
+// that is gone or disabled quotes nothing, whatever price it still declares.
 func TestAssetListReadStatesTheEstimatePerUnit1081(t *testing.T) {
 	t.Parallel()
 	harness := newAssetListHTTPHarness(t)
 	next := 0
-	offerings := []string{"meshy/meshy-7.1/text-to-3d", "tripo/tripo-v3.1-full/text-to-3d", "retired/text-to-3d"}
+	offerings := []string{"meshy/meshy-7.1/text-to-3d", "tripo/tripo-v3.1-full/text-to-3d", "retired/text-to-3d", "tripo/tripo-v3.1/text-to-3d"}
 	harness.seed = assetListSeedServiceWith(t, harness.repository, func() time.Time { return time.Now().UTC() },
 		func(string) string { next++; return offerings[(next-1)%len(offerings)] })
 	list := harness.propose(t, "owner-a", harness.projectID, harness.sessionID, "Pack", []assetlist.ItemInput{
-		{Kind: "character", Name: "Hero"}, {Kind: "character", Name: "Rival"}, {Kind: "character", Name: "Guard"},
+		{Kind: "character", Name: "Hero"}, {Kind: "character", Name: "Rival"}, {Kind: "character", Name: "Guard"}, {Kind: "character", Name: "Scout"},
 	})
 	read := grantTestRequest(t, harness.handler, harness.cookie, http.MethodGet,
 		assetListRoute(assetListItemRoute, harness.projectID, list.ID), "", "")
@@ -40,14 +41,17 @@ func TestAssetListReadStatesTheEstimatePerUnit1081(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if disabled, found := product.Get("tripo/tripo-v3.1/text-to-3d"); !found || disabled.Enabled {
+		t.Fatalf("fixture is no disabled Offering: found=%v %+v", found, disabled.Enabled)
+	}
 	want := map[string]string{}
 	for _, id := range offerings[:2] {
 		offering, _ := product.Get(schema.OfferingID(id))
 		amount := budget.EstimateOffering(offering)
 		want[amount.Unit] = amount.Decimal()
 	}
-	if len(want) != 2 || len(wire.PriceTotals) != 2 || wire.Unpriced != 1 {
-		t.Fatalf("estimate = %+v, want two units and one unpriced step", wire)
+	if len(want) != 2 || len(wire.PriceTotals) != 2 || wire.Unpriced != 2 {
+		t.Fatalf("estimate = %+v, want two units and two unpriced steps", wire)
 	}
 	for _, total := range wire.PriceTotals {
 		if want[total.Unit] == "" || total.Amount != want[total.Unit] {

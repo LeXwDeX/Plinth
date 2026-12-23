@@ -73,11 +73,26 @@ export async function newContext(browser, width = 1440, height = 900) {
   return ctx;
 }
 
+/**
+ * Repeats a request the per-minute API rate limit refused (#1106): the server answers 429 before running it, so
+ * another try creates nothing twice. Waits what Retry-After says, at most 65 seconds each and `tries` answers in all;
+ * the last 429 goes back to the caller.
+ */
+export async function pastRateLimit(request, { tries = 4, pause = sleep } = {}) {
+  for (let i = 1; ; i++) {
+    const response = await request();
+    if (response.status() !== 429 || i >= tries) return response;
+    const seconds = Math.min(65, Math.max(1, Number(response.headers()['retry-after']) || 30) + 1);
+    console.log(`INFO: HTTP 429, waiting ${seconds}s (${i}/${tries - 1})`);
+    await pause(seconds * 1000);
+  }
+}
+
 /** API, locator and turn helpers bound to one context and page. */
 export function helpers(ctx, page, dir) {
   const headers = { Origin: new URL(base).origin };
   const api = async (method, route, data, extra = {}) => {
-    const r = await ctx.request.fetch(base + route, { method, data, headers: { ...headers, ...extra } });
+    const r = await pastRateLimit(() => ctx.request.fetch(base + route, { method, data, headers: { ...headers, ...extra } }));
     let body = {}; try { body = await r.json(); } catch {}
     return [r.status(), body];
   };
