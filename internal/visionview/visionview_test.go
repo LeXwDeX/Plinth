@@ -3,11 +3,16 @@ package visionview
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/png"
+	"runtime"
 	"testing"
+
+	"github.com/LeXwDeX/Plinth/internal/imageinspect"
 )
 
 func testPicture() image.Image {
@@ -87,7 +92,7 @@ func TestComposeSheetDrawsAGrid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	decoded, err := Decode(data)
+	decoded, err := Decode(data, 0)
 	if err != nil {
 		t.Fatalf("the sheet must decode: %v", err)
 	}
@@ -115,11 +120,107 @@ func TestDecodeDataURIReadsBase64Pictures(t *testing.T) {
 	if err := png.Encode(&encoded, picture); err != nil {
 		t.Fatal(err)
 	}
-	decoded, err := DecodeDataURI("data:image/png;base64," + base64.StdEncoding.EncodeToString(encoded.Bytes()))
+	decoded, err := DecodeDataURI("data:image/png;base64,"+base64.StdEncoding.EncodeToString(encoded.Bytes()), 0)
 	if err != nil || decoded.Bounds().Dx() != 100 {
 		t.Fatalf("decoded = %v err = %v", decoded, err)
 	}
-	if _, err := DecodeDataURI("not a data uri"); err == nil {
+	if _, err := DecodeDataURI("not a data uri", 0); err == nil {
 		t.Fatal("a non-data URI was accepted")
+	}
+}
+
+// headerOnlyPNG is a small file whose valid header claims width x height
+// pixels and which has no pixel data: decoding it always fails, so a refusal
+// that names the pixel limit proves the pixels were never decoded.
+func headerOnlyPNG(width, height uint32) []byte {
+	chunk := append([]byte("IHDR"), make([]byte, 13)...)
+	binary.BigEndian.PutUint32(chunk[4:], width)
+	binary.BigEndian.PutUint32(chunk[8:], height)
+	chunk[12], chunk[13] = 8, 6
+	data := append([]byte("\x89PNG\r\n\x1a\n"), 0, 0, 0, 13)
+	data = append(data, chunk...)
+	return binary.BigEndian.AppendUint32(data, crc32.ChecksumIEEE(chunk))
+}
+
+// #1317: a small file claiming too many pixels is refused from its header; a
+// picture at the limit still decodes.
+func TestDecodeRefusesOversizedPicturesBeforeDecoding(t *testing.T) {
+	huge := headerOnlyPNG(50_000, 50_000)
+	if _, err := Decode(huge, 100_000_000); !errors.Is(err, imageinspect.ErrTooLarge) {
+		t.Fatalf("Decode = %v", err)
+	}
+	uri := "data:image/png;base64," + base64.StdEncoding.EncodeToString(huge)
+	if _, err := DecodeDataURI(uri, 100_000_000); !errors.Is(err, imageinspect.ErrTooLarge) {
+		t.Fatalf("DecodeDataURI = %v", err)
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewNRGBA(image.Rect(0, 0, 40, 30))); err != nil {
+		t.Fatal(err)
+	}
+	if decoded, err := Decode(encoded.Bytes(), 40*30); err != nil || decoded.Bounds().Dx() != 40 {
+		t.Fatalf("picture at the limit: %v, %v", decoded, err)
+	}
+	if _, err := Decode(encoded.Bytes(), 40*30-1); !errors.Is(err, imageinspect.ErrTooLarge) {
+		t.Fatalf("picture over the limit: %v", err)
+	}
+}
+
+// #1317: the sheet keeps tile-sized copies, never larger than a tile and never
+// enlarged.
+func TestShrinkToTileBoundsTheKeptPicture(t *testing.T) {
+	for name, test := range map[string]struct{ width, height, wantWidth, wantHeight int }{
+		"wide":   {400, 200, 64, 32},
+		"tall":   {100, 400, 16, 64},
+		"narrow": {1000, 1, 64, 1},
+		"small":  {40, 30, 40, 30},
+	} {
+		got := ShrinkToTile(image.NewNRGBA(image.Rect(0, 0, test.width, test.height)), 64).Bounds()
+		if got.Dx() != test.wantWidth || got.Dy() != test.wantHeight {
+			t.Fatalf("%s: %v", name, got)
+		}
+	}
+}
+
+// #1317: a one-pixel-wide picture within the pixel limit must not take working
+// memory in proportion to its length.
+func TestShrinkToTileOfAnExtremelyLongPictureStaysSmall(t *testing.T) {
+	picture := image.NewGray(image.Rect(0, 0, 1, 2_000_000))
+	for index := range picture.Pix {
+		picture.Pix[index] = 200
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	shrunk := ShrinkToTile(picture, 64)
+	runtime.ReadMemStats(&after)
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 1<<20 {
+		t.Fatalf("shrinking allocated %d bytes", allocated)
+	}
+	if bounds := shrunk.Bounds(); bounds.Dx() != 1 || bounds.Dy() != 64 {
+		t.Fatalf("size = %v", bounds)
+	}
+	if red, _, _, alpha := shrunk.At(0, 32).RGBA(); red>>8 != 200 || alpha != 0xffff {
+		t.Fatalf("pixel = %d, alpha %d", red>>8, alpha)
+	}
+}
+
+// #1317: shrinking first draws the same sheet as scaling the source picture;
+// 784 is a width whose rounded ratio used to leave the copy one pixel short.
+func TestShrinkToTileKeepsTheSheetPixels(t *testing.T) {
+	for _, size := range []image.Point{{X: 784, Y: 300}, {X: 300, Y: 784}, {X: 1000, Y: 700}, {X: 40, Y: 30}} {
+		source := image.NewNRGBA(image.Rectangle{Max: size})
+		for y := range size.Y {
+			for x := range size.X {
+				source.SetNRGBA(x, y, color.NRGBA{R: uint8(x * 7), G: uint8(y * 5), B: uint8(x / 9 % 2 * 255), A: 255})
+			}
+		}
+		var sheets [2][]byte
+		for index, picture := range []image.Image{source, ShrinkToTile(source, 512)} {
+			sheet := image.NewRGBA(image.Rect(0, 0, 512, 512))
+			drawScaled(sheet, picture, sheet.Bounds())
+			sheets[index] = sheet.Pix
+		}
+		if !bytes.Equal(sheets[0], sheets[1]) {
+			t.Fatalf("%v: the shrunk copy draws other pixels", size)
+		}
 	}
 }

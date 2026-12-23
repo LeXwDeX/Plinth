@@ -7,8 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../internal/catalog/default_catalog.json';
 import type { ChatAttachmentClaim } from '@/lib/chat/attachments';
-import type { ChatBrowserClient } from '@/lib/chat/browser-client';
+import { ChatBrowserError, type ChatBrowserClient } from '@/lib/chat/browser-client';
 import type { ChatPreference } from '@/lib/chat/preferences';
+import { useSessionPick } from './use-session-pick';
 import { useSessionPreferences } from './use-session-preferences';
 
 vi.mock('@/components/product-schema-provider', () => {
@@ -49,6 +50,19 @@ function wrapper(cache: Map<string, any>) {
   };
 }
 
+// #1300: a refused pick or rejection says why, in the server's words; any other failure leaves it to the caller's text.
+describe('a refused candidate', () => {
+  it.each([[400, '只能选用本会话的图'], [500, '']])('status %i gives the reason %j', async (status, reason) => {
+    const refuse = vi.fn(async () => { throw new ChatBrowserError('只能选用本会话的图', status); });
+    const api = client({ rejectCandidate: refuse, setPick: refuse, getPick: vi.fn(async () => null) });
+    const { result } = renderHook(() => ({ preferences: useSessionPreferences(api, 's1'), pick: useSessionPick(api, 's1') }), { wrapper: wrapper(new Map()) });
+    await act(async () => {
+      expect(await result.current.preferences.reject(claim, '', '')).toEqual({ ok: false, reason });
+      expect(await result.current.pick.choose(claim)).toEqual({ ok: false, reason });
+    });
+  });
+});
+
 describe('useSessionPreferences', () => {
   it('replaces a record the server rewrote under the same ID instead of dropping it', async () => {
     const cache = new Map<string, any>();
@@ -61,7 +75,7 @@ describe('useSessionPreferences', () => {
     const { result } = renderHook(() => useSessionPreferences(api, 's1'), { wrapper: wrapper(cache) });
     await waitFor(() => expect(result.current.preferences).toEqual([selected]));
     await act(async () => {
-      expect(await result.current.reject(claim, 'style', 'too realistic')).toBe(true);
+      expect(await result.current.reject(claim, 'style', 'too realistic')).toEqual({ ok: true, reason: '' });
     });
     // The selected record became a rejection with the same ID: one record, new kind.
     expect(result.current.preferences).toEqual([rejected]);
@@ -76,7 +90,7 @@ describe('useSessionPreferences', () => {
     const second = renderHook(() => useSessionPreferences(api, 's1'), { wrapper: wrapper(cache) });
     await waitFor(() => expect(first.result.current.preferences).toHaveLength(1));
     await act(async () => {
-      expect(await first.result.current.reject(claim, '', '')).toBe(true);
+      expect(await first.result.current.reject(claim, '', '')).toEqual({ ok: true, reason: '' });
     });
     await waitFor(() => expect(second.result.current.preferences).toEqual([rejected]));
   });

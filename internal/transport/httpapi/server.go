@@ -926,6 +926,9 @@ func (s *Server) routes() {
 	if routes.ChatSessionViewed != "" {
 		s.mux.HandleFunc("POST "+routes.ChatSessionViewed, s.withIdentity(s.postChatSessionViewed))
 	}
+	if routes.ChatSessionCanvasUnavailable != "" {
+		s.mux.HandleFunc("GET "+routes.ChatSessionCanvasUnavailable, s.withIdentity(s.getChatSessionCanvasUnavailable))
+	}
 	// Session preferences (#241). The list/reject/signal route and the
 	// per-record edit/delete route are registered independently, so a
 	// historical Catalog without them keeps the feature unavailable.

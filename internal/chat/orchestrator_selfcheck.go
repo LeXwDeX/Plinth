@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 )
 
 type selfCheckPromptEntry struct {
@@ -141,7 +143,7 @@ func (orchestrator *Orchestrator) selfCheckRemediesText(ctx context.Context, rec
 	for _, remedy := range remedies {
 		capabilities := make([]string, 0, len(remedy.Capabilities))
 		for _, capability := range remedy.Capabilities {
-			capabilities = append(capabilities, orchestrator.text(ctx, orchestrator.capabilityLabel(capability)))
+			capabilities = append(capabilities, orchestrator.capabilityName(ctx, capability))
 		}
 		lines = append(lines, strings.NewReplacer(
 			"{capabilities}", strings.Join(capabilities, production.CapabilityJoiner),
@@ -151,8 +153,15 @@ func (orchestrator *Orchestrator) selfCheckRemediesText(ctx context.Context, rec
 	return strings.Join(lines, "｜")
 }
 
-// capabilityLabel is a capability's default-locale name; orchestrator.text
-// translates it for another locale. An undeclared capability keeps its id.
+// capabilityName is a capability's name in the turn's locale, the copy of its
+// own field: another field may translate the same default text differently
+// (#1306).
+func (orchestrator *Orchestrator) capabilityName(ctx context.Context, id string) string {
+	return orchestrator.texts.Field(catalog.LocaleFrom(ctx), "capabilities[id="+id+"].label_cn", orchestrator.capabilityLabel(id))
+}
+
+// capabilityLabel is a capability's default-locale name; capabilityName
+// translates it. An undeclared capability keeps its id.
 func (orchestrator *Orchestrator) capabilityLabel(id string) string {
 	for _, capability := range orchestrator.capabilities {
 		if string(capability.ID) != id {

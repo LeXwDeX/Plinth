@@ -81,6 +81,13 @@ func TestChatSessionPickRefusesUnverifiableCandidatesAndKeepsTheOldPick(t *testi
 			t.Fatalf("a foreign ID was echoed: %s", response.Body.String())
 		}
 	}
+	// #1300: the refusal says which pictures can be picked and what to do next.
+	for path, method := range map[string]string{pickPath(sessionID): http.MethodPut, "/api/v1/chat/sessions/" + sessionID + "/preferences": http.MethodPost} {
+		response := grantTestRequest(t, handler, cookie, method, path, `{"kind":"image","taskId":"someone-elses-task","assetId":"someone-elses-asset"}`, "")
+		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "只能选用或否决本会话生成的 2D 图") {
+			t.Fatalf("%s: %d %s", path, response.Code, response.Body.String())
+		}
+	}
 	read := grantTestRequest(t, handler, cookie, http.MethodGet, pickPath(sessionID), "", "")
 	if got := decodePick(t, read.Body.String()); got == nil || got["assetId"] != "own-asset" {
 		t.Fatalf("a refused pick changed the stored one: %s", read.Body.String())

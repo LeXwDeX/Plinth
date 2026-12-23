@@ -206,18 +206,32 @@ func TestImageOfferingsDeclareWhetherTheyOutputAlpha(t *testing.T) {
 		}
 		if offering.Knowledge.AlphaOutput == schemacontract.AlphaOutputNative {
 			native[string(offering.ID)] = true
+			// #1150: a transparent picture is a PNG, up to the size the Offering
+			// delivers; inspect_image has to read it to confirm its alpha channel,
+			// and the mask and crop tools read the same pictures.
+			chat := product.Application().Chat
+			for tool, limit := range map[string]int64{
+				"inspect_image": chat.ImageReview.Limits.MaxBytes, "the mask and crop tools": chat.ImageMask.Limits.MaxBytes,
+			} {
+				for _, output := range offering.Outputs {
+					if output.MaxBytes > limit {
+						t.Errorf("%s delivers up to %d bytes, %s read %d", offering.ID, output.MaxBytes, tool, limit)
+					}
+				}
+			}
 		}
 	}
 	for _, id := range []string{
 		"openai/gpt-image-2/text-to-image", "openai/gpt-image-2/image-to-image",
 		"jimeng/seedream-5-5/text-to-image", "jimeng/seedream-5-5/image-to-image",
+		// #1150: imageConfig.background=TRANSPARENT.
+		"gemini/gemini-nano-banana-3/text-to-image", "gemini/gemini-nano-banana-3/image-to-image",
 	} {
 		if !native[id] {
 			t.Fatalf("%s must declare native alpha output", id)
 		}
 	}
 	for _, id := range []string{
-		"gemini/gemini-nano-banana-3/text-to-image", "gemini/gemini-nano-banana-3/image-to-image",
 		"meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image",
 	} {
 		if native[id] {

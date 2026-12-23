@@ -24,6 +24,10 @@ const (
 	// InputRefusalMediaType: the frozen source type is not among the declared
 	// types.
 	InputRefusalMediaType InputRefusalReason = "input_source_media_type"
+	// InputRefusalModelMediaType: the same for a 3D model source, whose text
+	// also says how to get a supported format (#1062). A Catalog without that
+	// text uses the one of InputRefusalMediaType.
+	InputRefusalModelMediaType InputRefusalReason = "input_source_model_media_type"
 	// InputRefusalDimensions: the image dimensions or pixel count are outside
 	// the declared image contract.
 	InputRefusalDimensions InputRefusalReason = "input_source_dimensions"
@@ -116,8 +120,11 @@ func (messages ExecutionMessages) InputRefusal(reason InputRefusalReason, values
 			return nil
 		}
 		pairs = []string{"{size}", values.Size, "{limit}", values.Limit}
-	case InputRefusalMediaType:
+	case InputRefusalMediaType, InputRefusalModelMediaType:
 		template = messages.InputSourceMediaType
+		if reason == InputRefusalModelMediaType && messages.InputSourceModelMediaType != "" {
+			template = messages.InputSourceModelMediaType
+		}
 		if values.MediaType == "" || values.Formats == "" {
 			return nil
 		}
@@ -266,4 +273,19 @@ func FitPixels(width, height, maxPixels int64) (int64, int64) {
 		}
 	}
 	return fitWidth, fitHeight
+}
+
+// FormatNames lists the file formats a parameter takes for a person to read:
+// its extensions in capitals ("GLB, GLTF"), or its media types without any.
+func (parameter Parameter) FormatNames() string {
+	names := make([]string, 0, len(parameter.Extensions))
+	for _, extension := range parameter.Extensions {
+		if name := strings.ToUpper(strings.TrimPrefix(strings.TrimSpace(extension), ".")); name != "" {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		names = parameter.MediaTypes
+	}
+	return strings.Join(names, ", ")
 }

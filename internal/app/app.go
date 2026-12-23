@@ -893,14 +893,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// #665: the recharge guard of #294 decides every Agent-originated
 		// step's policy approval (three-view views, their continuation and
 		// Agent processing-plan steps), not only the generation tools'.
-		Recharge: func(ctx context.Context, ownerID, sessionID, capability string) (string, error) {
-			unstored, err := generationtool.UnstoredChargedTasks(ctx, module, applicationSchema.Chat,
-				generation.OwnerID(ownerID), sessionID, []generation.Capability{generation.Capability(capability)})
-			if err != nil || len(unstored) == 0 {
-				return "", err
-			}
-			return string(unstored[0]), nil
-		},
+		Recharge: generationtool.RechargeGuard(module, applicationSchema.Chat, module.Offering),
 		// #702: the auto and budget modes ask a person once every window of
 		// approved steps of the session.
 		SessionPaidSteps: repository.SessionApprovedGrants,
@@ -1148,6 +1141,12 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	if applicationSchema.Project != nil {
 		agentReadScope.ProjectReference = repository.ProjectRepository().RegisteredReference
 	}
+	// mcp_public is optional in a custom Catalog; without it the review's own
+	// unreadable text answers.
+	pictureTooLargeTemplate := ""
+	if applicationSchema.MCPPublic != nil {
+		pictureTooLargeTemplate = applicationSchema.MCPPublic.Messages.ImageTooLarge
+	}
 	imageReview, err := imagereview.New(imagereview.Config{
 		Context:      applicationSchema.Chat.Context,
 		CanvasLayers: applicationSchema.Chat.CanvasLayers,
@@ -1155,6 +1154,10 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		Inputs:       inputAssetService,
 		Tasks:        module,
 		Scope:        agentReadScope,
+		// #1317: a region view decodes the whole source picture, so it shares
+		// the vision copy's decode places and its pixel bound.
+		AcquireDecode:           visionDerivative.AcquireDecode,
+		PictureTooLargeTemplate: pictureTooLargeTemplate,
 		// #282/#284/#287: the delivery checklist judges a picture against the
 		// session's 2D purpose, and names the Offerings that can reach its
 		// minimum resolution from the Catalog.

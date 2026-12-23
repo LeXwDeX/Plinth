@@ -855,9 +855,10 @@ func (a *Adapter) observation(
 		}
 		code := taskErrorCode(value.ErrorCode)
 		// The task's own error_code refines the class through the
-		// connection's upstream_code_map, unless the status word itself
-		// declares one (banned, expired). Retryability stays with the status
-		// rule: a failed task is not retried because its code looks transient.
+		// connection's task_error_code_map, unless the status word itself
+		// declares one. No word does today: banned and expired are plain
+		// refusals (#1212). Retryability stays with the status rule: a failed
+		// task is not retried because its code looks transient.
 		if mapped, known := a.mappedTaskErrorClass(code); known && rule.Class == "" {
 			class = mapped
 		}

@@ -76,6 +76,7 @@ func validateRuntime(schema RuntimeSchema) error {
 	}{
 		"input_source_too_large":        {messages.InputSourceTooLarge, []string{"{size}", "{limit}"}},
 		"input_source_media_type":       {messages.InputSourceMediaType, []string{"{media_type}", "{formats}"}},
+		"input_source_model_media_type": {messages.InputSourceModelMediaType, []string{"{media_type}", "{formats}"}},
 		"input_source_dimensions":       {messages.InputSourceDimensions, []string{"{width}", "{height}", "{min_width}", "{min_height}", "{max_pixels}"}},
 		"input_source_pixels":           {messages.InputSourcePixels, []string{"{width}", "{height}", "{max_pixels}"}},
 		"input_image_too_large":         {messages.InputImageTooLarge, []string{"{label}", "{size}", "{limit}"}},
@@ -273,6 +274,7 @@ func validateRuntime(schema RuntimeSchema) error {
 		"chat_session_model2d":            httpRuntime.Routes.ChatSessionModel2D,
 		"chat_session_pick":               httpRuntime.Routes.ChatSessionPick,
 		"chat_session_viewed":             httpRuntime.Routes.ChatSessionViewed,
+		"chat_session_canvas_unavailable": httpRuntime.Routes.ChatSessionCanvasUnavailable,
 		"chat_session_preferences":        httpRuntime.Routes.ChatSessionPreferences,
 		"chat_session_preference_item":    httpRuntime.Routes.ChatSessionPreferenceItem,
 		"chat_session_choices":            httpRuntime.Routes.ChatSessionChoices,
@@ -374,6 +376,7 @@ func validateRuntime(schema RuntimeSchema) error {
 		"chat_session_model2d":            {"sessionID"},
 		"chat_session_pick":               {"sessionID"},
 		"chat_session_viewed":             {"sessionID"},
+		"chat_session_canvas_unavailable": {"sessionID"},
 		"chat_session_preferences":        {"sessionID"},
 		"chat_session_preference_item":    {"sessionID", "preferenceID"},
 		"chat_session_choices":            {"sessionID"},

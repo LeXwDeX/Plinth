@@ -38,6 +38,8 @@ export interface ThreeViewSlot {
   requestId: string;
   startable: boolean;
   retryable: boolean;
+  /** #1212: the failed attempt may have been charged, so the card says that a retry may charge again. */
+  retryMayChargeAgain: boolean;
   /** What starting or retrying this view costs; 0 when the server does not know yet. */
   estimatedCredits: number;
   nativeQuote?: NativeQuote | null;
@@ -78,6 +80,8 @@ export interface ThreeViewGroup {
    * (#294). The person's own 「继续生成」 is not stopped by that guard, so the card says it in one Schema line.
    */
   rechargeHint: boolean;
+  /** #1321: that Task only may have been charged, so the line says it is not confirmed. */
+  rechargeUnconfirmed?: boolean;
 }
 
 export type ThreeViewAction = 'start' | 'retry' | 'replace';
@@ -106,6 +110,7 @@ function parseSlot(value: unknown): ThreeViewSlot | null {
     requestId: text(value.request_id),
     startable: flag(value.startable),
     retryable: flag(value.retryable),
+    retryMayChargeAgain: flag(value.retry_may_charge_again),
     creditsMetered: flag(value.credits_metered),
     reviewReasons: status === 'rejected' ? text(value.review_reasons) : '',
     ...(native ? { nativeQuote: parseNativeQuote(value.native_quote), priceSource: value.price_source === 'default' ? 'default' as const : value.price_source === 'frozen' || text(value.task_id) !== '' ? 'frozen' as const : 'default' as const } : {}),
@@ -129,6 +134,7 @@ export function parseThreeViewGroup(value: unknown): ThreeViewGroup | null {
     requestedViews: typeof value.requested_views === 'number' && Number.isFinite(value.requested_views) ? Math.max(0, Math.floor(value.requested_views)) : 0,
     continuing: flag(value.continuing),
     rechargeHint: flag(value.recharge_hint),
+    ...(flag(value.recharge_unconfirmed) ? { rechargeUnconfirmed: true } : {}),
     modelSource: {
       slot: text(source.slot),
       available: flag(source.available),

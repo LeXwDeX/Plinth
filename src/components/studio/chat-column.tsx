@@ -1902,9 +1902,9 @@ export function ChatColumn() {
 
   // 删除：先本地移除（乐观），失败时回填服务端列表并提示，不静默吞掉错误。
   const pickCandidate = useCallback(async (claim: ChatAttachmentClaim) => {
-    const ok = await chooseCandidate(claim);
+    const { ok, reason } = await chooseCandidate(claim);
     if (!ok) {
-      toast.error(ui.pickFailed);
+      toast.error(reason || ui.pickFailed);
       return ok;
     }
     // #241: the pick is also a selected preference on the server. Refresh the
@@ -1914,8 +1914,8 @@ export function ChatColumn() {
   }, [chooseCandidate, refreshSessionPreferences, ui.pickFailed]);
   // #241: "不要这个" is an explicit server fact; a failure is shown and the dialog stays open.
   const rejectCandidate = useCallback(async (claim: ChatAttachmentClaim, reasonPreset: string, reasonText: string) => {
-    const ok = await sessionPreferences.reject(claim, reasonPreset, reasonText);
-    if (!ok) toast.error(ui.rejectFailed);
+    const { ok, reason } = await sessionPreferences.reject(claim, reasonPreset, reasonText);
+    if (!ok) toast.error(reason || ui.rejectFailed);
     return ok;
   }, [sessionPreferences.reject, ui.rejectFailed]);
   const removeMessage = useCallback(

@@ -600,6 +600,9 @@ func validateChat(schema ChatSchema, content ContentSchema, runtime RuntimeSchem
 	if value := schema.Agent.ConsentRechargeContent; value != "" && !strings.Contains(value, "{task_id}") {
 		return errors.New("agent 的 consent_recharge_content 必须包含 {task_id}")
 	}
+	if value := schema.Agent.ConsentRechargeUnconfirmedContent; value != "" && !strings.Contains(value, "{task_id}") {
+		return errors.New("agent 的 consent_recharge_unconfirmed_content 必须包含 {task_id}")
+	}
 	if err := validateBackgroundWait(schema, runtime); err != nil {
 		return err
 	}

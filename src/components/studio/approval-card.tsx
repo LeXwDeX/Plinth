@@ -546,7 +546,7 @@ export function ApprovalCard({ model, busy, now, onDecide, onRerequest, error = 
       ) : null}
       {model.rechargeTaskId && !expired ? (
         <p role="status" className="text-warning" data-testid="studio-approval-recharge" data-task-id={model.rechargeTaskId}>
-          {schemaText(schema, 'ui.studio.approval.card.recharge_notice')}
+          {schemaText(schema, model.rechargeUnconfirmed ? 'ui.studio.approval.card.recharge_unconfirmed_notice' : 'ui.studio.approval.card.recharge_notice')}
         </p>
       ) : null}
       {extra && showCredits && !expired ? (

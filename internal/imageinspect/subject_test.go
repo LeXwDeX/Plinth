@@ -178,3 +178,28 @@ func TestDecodeLimitRefusalsCarryTheTooLargeSentinel(t *testing.T) {
 		t.Fatalf("an undecodable picture is not too large: %v", err)
 	}
 }
+
+// #1304: a symmetric subject with thin limbs and its mirror image are the same
+// picture. Sampling the left edge of each cell read the mirrored copy one cell
+// off, so the overlap came out low and a paid view could be refused.
+func TestThinSymmetricSubjectOverlapsItsMirrorImage1304(t *testing.T) {
+	const side = 64
+	for _, width := range []int{320, 500, 640, 641, 1000} {
+		limb := width / 60 // thinner than one cell
+		picture := subjectPicture(width+40, 600, func(x, y int) color.NRGBA {
+			x -= 20
+			across := min(x, width-1-x) // the distance to the nearer side, so the picture is symmetric
+			inside := across >= 0 && y >= 20 && y < 580 &&
+				(y < 30 || across < limb || across >= width/4 && across < width/4+limb || across >= width/2-limb)
+			if inside {
+				return color.NRGBA{R: 40, G: 60, B: 90, A: 255}
+			}
+			return color.NRGBA{R: 255, G: 255, B: 255, A: 255}
+		})
+		mask := normalizeMask(SubjectSegments(picture, 32), side)
+		mirrored, plain := silhouetteOverlap(mask, mask, side, true), silhouetteOverlap(mask, mask, side, false)
+		if plain != 1 || mirrored < 0.9 {
+			t.Errorf("width %d: overlap with its mirror image = %.2f, unmirrored = %.2f", width, mirrored, plain)
+		}
+	}
+}

@@ -172,10 +172,11 @@ func (executor *Executor) prepareAgentOperation(
 	if priceErr != nil {
 		return chat.ToolResult{NoSubmission: true}, priceErr
 	}
-	// An earlier attempt of the same kind in this session was charged upstream
-	// but its result was not stored: a repeat charges again, so it waits for a
+	// An earlier attempt of the same kind in this session was charged upstream,
+	// or may have been (#1321), and gave no result: a repeat charges again, so it waits for a
 	// person on its card whatever the approval mode says (#294).
-	recharge, err := executor.unstoredChargedTasks(ctx, command, prepared.Capability)
+	recharge, err := UnstoredChargedTasks(ctx, executor.tasks, executor.chat, generation.OwnerID(command.OwnerID),
+		command.SessionID, RechargeKinds(offering, prepared.Capability, command.Tool.Execution.Capabilities))
 	if err != nil {
 		return chat.ToolResult{NoSubmission: true}, err
 	}

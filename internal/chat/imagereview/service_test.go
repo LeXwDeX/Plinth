@@ -263,7 +263,7 @@ func TestInspectImageCropKeepsOriginalPixelsAndOwnership(t *testing.T) {
 		!strings.HasPrefix(cropped.URL, "data:image/jpeg;base64,") {
 		t.Fatalf("crop picture = %+v", cropped)
 	}
-	decoded, err := visionview.DecodeDataURI(cropped.URL)
+	decoded, err := visionview.DecodeDataURI(cropped.URL, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

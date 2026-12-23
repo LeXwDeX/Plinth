@@ -228,6 +228,11 @@ describe('approval card', () => {
     expect(html).toContain('data-testid="studio-approval-recharge"');
     expect(html).toContain(messages['ui.studio.approval.card.recharge_notice']);
     expect(html).toContain('data-testid="studio-approval-approve"');
+    // #1321: an attempt that only may have been charged is not said to have finished or been charged.
+    const unconfirmed = render({ ...card(null), rechargeTaskId: 'task_old', rechargeUnconfirmed: true });
+    expect(messages['ui.studio.approval.card.recharge_unconfirmed_notice']).toContain('可能');
+    expect(unconfirmed).toContain(messages['ui.studio.approval.card.recharge_unconfirmed_notice']);
+    expect(unconfirmed).not.toContain(messages['ui.studio.approval.card.recharge_notice']);
     expect(render(card(null))).not.toContain('studio-approval-recharge');
     expect(render({ ...card(null), rechargeTaskId: 'task_old', status: 'expired' })).not.toContain('studio-approval-recharge');
   });

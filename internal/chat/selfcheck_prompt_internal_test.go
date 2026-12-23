@@ -311,6 +311,11 @@ func TestSelfCheckPromptAppendsExecutableRemedies(t *testing.T) {
 	if !strings.Contains(english, "Fixable: Remesh, 1 step(s)") {
 		t.Fatalf("English remedy line missing or not localized:\n%s", english)
 	}
+	// The step has the name the interface shows for the capability, not the copy
+	// of another field with the same Chinese text (#1306).
+	if !strings.Contains(english, "Fixable: Rigging, 1 step(s)") {
+		t.Fatalf("English remedy does not name the step as the interface does:\n%s", english)
+	}
 }
 
 func TestSelfCheckPromptShowsNoRemedyWithoutStepPolicyOrText(t *testing.T) {

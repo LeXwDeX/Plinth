@@ -55,8 +55,9 @@ const (
 	// declares no decompose section, and it is deliberately not the product
 	// item cap.
 	DefaultMaximumCropsPerSource = DefaultMaximumItemsPerImage * StorageCropLimitMultiplier
-	// DefaultSourceMaxBytes mirrors image.mask.limits.max_bytes. A Task source
-	// is copied and decoded under this same cap.
+	// DefaultSourceMaxBytes applies when the Catalog declares no
+	// image_mask.limits.max_bytes. A Task source is copied and decoded under
+	// this same cap.
 	DefaultSourceMaxBytes int64 = 32 << 20
 	// DefaultSourceMaxPixels mirrors image.mask.limits.max_pixels.
 	DefaultSourceMaxPixels int64 = 40_000_000

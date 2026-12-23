@@ -275,7 +275,8 @@ function CandidateList({ tile, sessionId, current }: { tile: VersionTile; sessio
         </HintTooltip>
         {groupSource ? <Action type="button" size="xs" variant="outline" disabled={busy}
           data-testid="version-pick-image-group" onClick={() => {
-            void choose({ kind: 'image', taskId: groupSource.taskId, assetId: groupSource.assetId }).then((ok) => {
+            void choose({ kind: 'image', taskId: groupSource.taskId, assetId: groupSource.assetId }).then(({ ok, reason }) => {
+              if (!ok) toast.error(reason || schemaText(schema, 'ui.studio.lightbox.pick_failed'));
               const object = ok ? objectOfTile(tile, sessionId, { taskId: groupSource.taskId, assetId: groupSource.assetId }) : null;
               if (object) openOnStage(object);
             });
@@ -323,7 +324,8 @@ function CandidateList({ tile, sessionId, current }: { tile: VersionTile; sessio
                 onClick={() => {
                   // Choosing a candidate tells the Agent which one (the session's pick) and puts it on the stage, so the
                   // next request starts from it; it never puts it on the board (#681: openOnStage only views).
-                  void choose({ kind: 'image', taskId: candidate.taskId, assetId: candidate.assetId }).then((ok) => {
+                  void choose({ kind: 'image', taskId: candidate.taskId, assetId: candidate.assetId }).then(({ ok, reason }) => {
+                    if (!ok) toast.error(reason || schemaText(schema, 'ui.studio.lightbox.pick_failed'));
                     const object = ok ? objectOfTile(tile, sessionId, { taskId: candidate.taskId, assetId: candidate.assetId }) : null;
                     if (object) openOnStage(object);
                   });

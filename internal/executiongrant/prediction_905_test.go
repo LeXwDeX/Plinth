@@ -53,7 +53,7 @@ func (tc predictionCase) build() (Service, *fakeProductionBudgets) {
 		Modes:            &modeReader{mode: tc.mode},
 		SessionPaidSteps: func(context.Context, string, string) (int, error) { return approved, nil }}
 	if tc.recharge {
-		service.Recharge = func(context.Context, string, string, string) (string, error) { return "task-charged", nil }
+		service.Recharge = func(context.Context, string, string, string, string) (string, error) { return "task-charged", nil }
 	}
 	return service, budgets
 }

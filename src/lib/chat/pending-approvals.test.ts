@@ -172,6 +172,9 @@ describe('a step that repeats a charged attempt whose result was not stored (#29
   it('carries the earlier task to the card', () => {
     const [item] = parsePendingApprovals({ items: [{ request_id: 'r3', status: 'pending', recharge_task_id: 'task_old' }] });
     expect(item.rechargeTaskId).toBe('task_old');
+    expect(item.rechargeUnconfirmed).toBeUndefined();
+    const [unconfirmed] = parsePendingApprovals({ items: [{ request_id: 'r3', status: 'pending', recharge_task_id: 'task_old', recharge_unconfirmed: true }] });
+    expect(unconfirmed.rechargeUnconfirmed).toBe(true);
   });
 
   it('has no recharge mark when the server sends none', () => {

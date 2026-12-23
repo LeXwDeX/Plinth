@@ -206,6 +206,15 @@ describe('paged versions', () => {
     expect(primaryParent(after[2])).toMatchObject({ known: true, key: 'n:old' });
   });
 
+  it('keeps the order of the server for versions of one instant, within a page and across pages (#1311)', () => {
+    const page = (ids: string[], first: number, next: string) => parseLineage({ edges: [], next_cursor: next, truncated: next !== '',
+      nodes: ids.map((id, index) => task(id, 1, [image(id)], { version: first + index })) });
+    const newest = page(['m', 'a'], 3, 'older');
+    const older = page(['z', 'k'], 1, '');
+    const tiles = buildVersionTiles({ schema, graph: mergeLineagePages([newest, older]), tracked: [], sessionId: 's1' }).tiles;
+    expect(tiles.map((tile) => [tile.taskId, tile.version])).toEqual([['z', 1], ['k', 2], ['m', 3], ['a', 4]]);
+  });
+
   it('shows failed frozen-source attempts and retries without changing successful numbers, even after refresh', () => {
     const withAttempts = parseLineage({
       nodes: [task('source', 1, [model('source')], { version: 1, state: 'SUCCEEDED', capability: 'text-to-3d' }),

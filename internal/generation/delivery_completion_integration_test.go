@@ -195,19 +195,20 @@ func (s *flakyDeliveryStore) Open(ctx context.Context, asset generation.Asset) (
 	return s.AssetStore.Open(ctx, asset)
 }
 
-// failFirstConversionStart fails the first conversion Start before any upstream
-// result exists, as the real local conversion A did. The retry is untouched.
+// failFirstConversionStart fails every Start of the first conversion Task before
+// any upstream result exists, as the real local conversion A did: the system
+// resends an unsent create within that Task (#1212). The next Task is untouched.
 type failFirstConversionStart struct {
 	generation.ProviderPort
 	mu     sync.Mutex
-	failed bool
+	failed generation.TaskID
 }
 
 func (a *failFirstConversionStart) Start(ctx context.Context, request generation.StartRequest) (generation.Observation, error) {
 	a.mu.Lock()
-	fail := !a.failed && request.Offering.Capability == generation.FormatConversion
+	fail := request.Offering.Capability == generation.FormatConversion && (a.failed == "" || a.failed == request.TaskID)
 	if fail {
-		a.failed = true
+		a.failed = request.TaskID
 	}
 	a.mu.Unlock()
 	if fail {

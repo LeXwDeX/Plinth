@@ -66,7 +66,7 @@ func TestThreeViewContinuationLeavesARechargeToAPerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.finish(t, string(accepted.TaskID), "asset-front-665")
-	f.runtime.Grants.Recharge = func(_ context.Context, owner, session, capability string) (string, error) {
+	f.runtime.Grants.Recharge = func(_ context.Context, owner, session, _, capability string) (string, error) {
 		if owner != "owner-a" || session != "session-a" || capability != string(generation.ImageToImage) {
 			t.Errorf("guard asked for %s/%s/%s", owner, session, capability)
 		}
