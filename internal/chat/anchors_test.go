@@ -439,3 +439,15 @@ func TestVisualAnchorReferenceRefusalComesFromTheSchema1300(t *testing.T) {
 		}
 	}
 }
+
+// A handle of a project asset or a board layer is not a handle of the conversation: an anchor refuses it (#1300).
+func TestVisualAnchorRefusesProjectAndCanvasHandles1300(t *testing.T) {
+	for _, handle := range []string{"@project1", "@canvas1"} {
+		proposal := `{"action":"create","name":"hero","kind":"identity","references":["` + handle + `"]}`
+		rig := newAnchorRigWith(t, func(schema *catalog.ChatVisualAnchorsSchema) { schema.ReferenceInvalidMessage = "refused" })
+		rig.choices.accept(proposal, "user-1")
+		if result := rig.write(proposal); result.Error != "refused" {
+			t.Fatalf("%s: %+v", handle, result)
+		}
+	}
+}

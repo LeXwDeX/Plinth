@@ -55,12 +55,9 @@ export function CanvasUnavailablePictures({ sessionId, className }: { sessionId:
   const { data } = useSWR(
     schema.runtime.http.routes.chat_session_canvas_unavailable && hasPicture && savedRevision !== undefined
       ? ['canvas-unavailable', sessionId, projectId, savedRevision, picturesRevision] as const : null,
-    async ([, id]) => {
-      const layers = await chat.listUnavailableCanvasLayers(id);
-      keepDismissed(id, layers);
-      return layers;
-    },
-    { keepPreviousData: true, shouldRetryOnError: false },
+    ([, id]) => chat.listUnavailableCanvasLayers(id),
+    // onSuccess runs only for the current key: a late answer about an older board must not forget a closed picture.
+    { keepPreviousData: true, shouldRetryOnError: false, onSuccess: (layers) => keepDismissed(sessionId, layers) },
   );
 
   const unavailable = hasPicture ? nodes.filter((node) => node.type === 'image' && data?.includes(node.id)) : [];

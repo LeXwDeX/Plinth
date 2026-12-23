@@ -111,4 +111,17 @@ describe('CanvasUnavailablePictures (#1300)', () => {
     act(() => { useProjectStore.getState().notePicturesChanged(); });
     await screen.findByTestId('canvas-unavailable-pictures');
   });
+
+  it('stays closed when the answer about an older board arrives after it was dismissed', async () => {
+    let answer: (ids: string[]) => void = () => undefined;
+    open('prj', [node('d'), node('e')]);
+    mock.list.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; })).mockResolvedValue(['d', 'e']);
+    show();
+    await waitFor(() => expect(mock.list).toHaveBeenCalledTimes(1));
+    act(() => { useCanvasStore.setState({ _savedRevisionBySession: { s: 2 } }); });
+    fireEvent.click(await screen.findByTestId('canvas-unavailable-dismiss'));
+    await act(async () => { answer(['d']); });
+    act(() => { useCanvasStore.setState({ nodesBySession: { s: [node('d'), node('e', { x: 5 })] } }); });
+    expect(screen.queryByTestId('canvas-unavailable-pictures')).toBeNull();
+  });
 });

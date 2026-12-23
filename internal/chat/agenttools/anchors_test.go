@@ -3,6 +3,7 @@ package agenttools
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/agents"
@@ -67,6 +68,12 @@ func TestAnchorRefusalFollowsTheTurnLanguage1300(t *testing.T) {
 	english := texts.Field("en", "chat.visual_anchors.reference_invalid_message", "")
 	if refusal == "" || english == "" || english == refusal {
 		t.Fatalf("texts: %q / %q", refusal, english)
+	}
+	// An anchor takes neither of these handles, so the refusal must not send the Agent back with one.
+	for _, prefix := range []string{application.Project.Agent.HandlePrefix, application.Chat.CanvasLayers.HandlePrefix} {
+		if prefix == "" || !strings.Contains(refusal, prefix) || !strings.Contains(english, prefix) {
+			t.Fatalf("the refusal does not name %q: %q / %q", prefix, refusal, english)
+		}
 	}
 	for locale, want := range map[string]string{"": refusal, "en": english} {
 		command := chat.ToolCommand{OwnerID: testOwner, SessionID: "s1", AssistantMessageID: "turn-a",
