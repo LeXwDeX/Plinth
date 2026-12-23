@@ -405,6 +405,23 @@ class PartsTests(unittest.TestCase):
         self.assertFalse(self.m.names_model(self.m.option_words(option), gpt))
         self.assertTrue(self.m.names_model(self.m.option_words(dict(option, description="改用 GPT Image 2.6")), gpt))
 
+    def test_a_refused_crop_never_names_the_picture_of_another(self):
+        def crop(image, *labels):
+            return call("crop_image_regions", image=image, regions=[{"label": label} for label in labels])
+
+        hair, torso = crop("@img2", "头发"), crop("@img999", "躯干")
+        key = self.m.handle_key
+        for calls, count, expected in (
+                ([hair], 1, [("头发", key("@img2"))]),
+                ([hair, torso], 2, [("头发", key("@img2")), ("躯干", key("@img999"))]),
+                ([hair, torso], 1, [("", "")]),  # either may be the refused one
+                ([torso, hair], 1, [("", "")]),
+                ([hair, hair], 1, [("头发", key("@img2"))]),  # the same batch sent again
+                ([crop("@img9", "头发"), hair], 1, [("头发", "")]),
+                ([hair], 2, [("", "")] * 2)):
+            with self.subTest(calls=calls, count=count):
+                self.assertEqual(self.m.crop_origins(calls, count), expected)
+
     def test_a_labelled_crop_and_its_cut_out_are_final_pictures(self):
         prompts = {"a": "只画左腿"}
         region = {"x": 0, "y": 0, "width": 0.1, "height": 0.1}

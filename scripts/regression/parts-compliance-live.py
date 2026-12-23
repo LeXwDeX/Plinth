@@ -340,20 +340,21 @@ def on_nano_banana_3(task):
 
 
 def crop_origins(calls, count):
-    """(label, source handle) of the crops a message shows. A refused crop_image_regions call shows none, so these are the
-    regions of the calls that add up to the number shown (the later calls first: a refused batch is sent again)."""
+    """(label, source handle) of the crops a message shows. A refused crop_image_regions call shows none and the API does
+    not say which one was, so these are the regions of the calls that can add up to the number shown. Where the possible
+    choices disagree the field stays empty: the picture is then one of no known part, for a person to look at."""
     batches = [[(str(region.get("label") or ""), handle_key(common.tool_arguments(call).get("image")))
                 for region in common.tool_arguments(call).get("regions") or [] if isinstance(region, dict)] for call in calls]
+    choices = {()}
+    for batch in batches:
+        choices |= {(*shown, *batch) for shown in choices if len(shown) + len(batch) <= count}
+    choices = [shown for shown in choices if len(shown) == count]
 
-    def pick(index, left):
-        if left == 0:
-            return []
-        if index < 0 or left < 0:
-            return None
-        used = pick(index - 1, left - len(batches[index]))
-        return pick(index - 1, left) if used is None else used + batches[index]
+    def agreed(position, field):
+        values = {shown[position][field] for shown in choices}
+        return values.pop() if len(values) == 1 else ""
 
-    return pick(len(batches) - 1, count) or [("", "")] * count
+    return [(agreed(position, 0), agreed(position, 1)) for position in range(count)]
 
 
 def own_words(prompt, drawings):
