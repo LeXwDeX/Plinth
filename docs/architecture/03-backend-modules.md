@@ -276,7 +276,7 @@ Catalog 为每个声明 `uploaded_model` 的参数填充 `profile_revision` 与 
 
 提交后才发现适配器缺失（#1196）：移除连接或关闭 Provider 后重启，在途任务会在观察（`observeAttempt`）或下载结果（`materialize`）时才碰到适配器缺失，这时上游已受理作业、可能已计费。这两个出口改用 `Module.adapterMissingAfterSubmitFailure`，`Failure.Reason` 为 `failure.reason.adapter_unavailable_after_submit`（提示可能已产生费用、请联系管理员核对）；提交前（`startAttempt`）仍用 `failure.reason.adapter_unavailable`。重取任务自己不提交、不计费，启动与下载两处都保持后者；Offering 声明零成本的本地能力与资产找回（`declaredFree`）也保持后者。只换说明：失败类仍是 `internal`、不可重试、不标 `ambiguous`，事件类型、重试、费用核对与状态机都不变；适配器恢复后，有上游作业的任务仍按 #295 的资格免费重新取回。
 
-等待重试时适配器缺失（#1289）：较早的 Attempt 已被上游受理过（`UpstreamAcceptanceReader` 按 Attempt 的上游作业或准备阶段子作业判断）时，`startAttempt` 也用 `failure.reason.adapter_unavailable_after_submit`；其余规则同上。
+等待重试时适配器缺失（#1289）：较早的 Attempt 已被上游受理过（`UpstreamAcceptanceReader` 按 Attempt 的上游作业判断，只上传文件不算）时，`startAttempt` 也用 `failure.reason.adapter_unavailable_after_submit`；其余规则同上。
 
 用户取消的失败原因（#1242）：`generation.Module.Cancel`（任务中心、MCP 取消、停止回合连带取消）写的失败仍是 `rejected` 类、`SafeDetail` 仍是取消策略文案，另带 `Failure.Reason` = `failure.reason.canceled_by_user`（中英文在 Catalog，无占位符），公开投影因此不再显示「上游拒绝或取消了任务」；上游报告的取消（`UpstreamCanceled`）不带它。无迁移，旧任务仍显示原文案。
 

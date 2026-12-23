@@ -13,12 +13,12 @@ var (
 )
 
 // TaskUpstreamAccepted reports whether any Attempt of the Task records an
-// upstream job, or a private sub-job dispatched before it (PREPARING).
+// upstream job. An Attempt that ended while PREPARING does not count: only its
+// file was uploaded, no job was accepted.
 func (r *Repository) TaskUpstreamAccepted(ctx context.Context, id generation.TaskID) (bool, error) {
 	var accepted bool
 	err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM generation_attempts
-		WHERE task_id = ? AND (upstream_job_id IS NOT NULL OR last_observation_phase = ?))`,
-		id, generation.UpstreamPreparing).Scan(&accepted)
+		WHERE task_id = ? AND upstream_job_id IS NOT NULL)`, id).Scan(&accepted)
 	return accepted, err
 }
 

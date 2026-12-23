@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/providers"
 	"github.com/LeXwDeX/Plinth/internal/providers/mock"
 )
 
@@ -34,7 +35,17 @@ func (p *acceptedThenRefusedPort) Observe(context.Context, generation.ObserveReq
 func waitingAdapterGone(t *testing.T, adapter generation.ProviderPort, attempts int) generation.Task {
 	t.Helper()
 	ctx := context.Background()
-	h, registry := adapterMissingHarness(t, adapter, nil)
+	h, registry := adapterMissingHarness(t, adapter, func(dependencies *generation.Dependencies) {
+		if _, prepares := adapter.(generation.ProviderPreparationResumer); !prepares {
+			return
+		}
+		// The harness's wrapper hides ResumePreparation: register the adapter itself.
+		direct := providers.NewRegistry()
+		if err := direct.Register("meshy.v2", adapter); err != nil {
+			t.Fatal(err)
+		}
+		dependencies.Providers = direct
+	})
 	id := submitMeshyPrompt(t, h, "adapter goes away between two attempts")
 	for range 20 {
 		h.reconcile(t)
@@ -74,6 +85,7 @@ func TestAdapterMissingBetweenAttemptsNamesAnEarlierSubmission1289(t *testing.T)
 	}{
 		{"the only Attempt was accepted", &acceptedThenRefusedPort{ProviderPort: mock.New()}, 1, generation.FailureReasonAdapterUnavailableAfterSubmit},
 		{"an Attempt before a refused one was accepted", &acceptedThenRefusedPort{ProviderPort: mock.New()}, 2, generation.FailureReasonAdapterUnavailableAfterSubmit},
+		{"only the file upload before a refused job was accepted", &preparationAdapter{resumeError: &generation.ProviderError{Failure: limited(0)}}, 1, generation.FailureReasonAdapterUnavailable},
 		{"no Attempt was accepted", newScripted(false, limited(0), limited(0)), 1, generation.FailureReasonAdapterUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
