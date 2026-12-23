@@ -61,7 +61,10 @@ type boardFixture709 struct {
 	now         time.Time
 }
 
-func newBoardFixture709(t *testing.T) *boardFixture709 {
+// wire, when given, adjusts the resolver and chat service configuration before
+// they are built.
+func newBoardFixture709(t *testing.T,
+	wire ...func(*sqlite.Repository, *references.Config, *chat.ServiceConfig)) *boardFixture709 {
 	t.Helper()
 	loaded, err := catalog.LoadDefault()
 	if err != nil {
@@ -86,7 +89,7 @@ func newBoardFixture709(t *testing.T) *boardFixture709 {
 		t.Fatal(err)
 	}
 	routes := application.Runtime.HTTP
-	resolver, err := references.New(references.Config{
+	resolverConfig := references.Config{
 		Inputs: fixture.inputs, Tasks: noTasks709{}, Legacy: noLegacy709{},
 		InputAssetRoutes:                   []string{routes.Routes.AssetItem, routes.LegacyRoutes.AssetItem},
 		TaskAssetRoute:                     routes.Routes.TaskAsset,
@@ -98,16 +101,12 @@ func newBoardFixture709(t *testing.T) *boardFixture709 {
 		DefaultAssetType:                   application.Runtime.InputAssets.DefaultAssetType,
 		ReferenceFilename:                  application.Chat.Context.ReferenceFilename,
 		LegacyGeneratedImage:               application.Runtime.AssetDelivery.LegacyGeneratedImage,
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	clock := func() time.Time { return fixture.now }
 	schema := application.Chat
-	fixture.chat, err = chat.NewService(chat.ServiceConfig{
-		Handles:     chat.NewHandlePolicy(schema.Context),
-		Attachments: resolver,
-		Repository:  repository, Clock: clock,
+	chatConfig := chat.ServiceConfig{
+		Handles:    chat.NewHandlePolicy(schema.Context),
+		Repository: repository, Clock: clock,
 		DefaultTitle: schema.Defaults.Title, UserRole: schema.Roles.User, AssistantRole: schema.Roles.Assistant,
 		PendingContent: schema.State.PendingContent, StreamActive: schema.State.Active, StreamDone: schema.State.Done,
 		StreamError: schema.State.Error, TurnQueued: schema.State.TurnQueued, TurnRunning: schema.State.TurnRunning,
@@ -125,7 +124,15 @@ func newBoardFixture709(t *testing.T) *boardFixture709 {
 		Canvas: canvasBoardSource{repository: repository,
 			centerX: application.Canvas.Frontend.Artboard.CenterX,
 			centerY: application.Canvas.Frontend.Artboard.CenterY},
-	})
+	}
+	for _, adjust := range wire {
+		adjust(repository, &resolverConfig, &chatConfig)
+	}
+	chatConfig.Attachments, err = references.New(resolverConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture.chat, err = chat.NewService(chatConfig)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5310,6 +5310,26 @@ def scenario_project(api, offerings, work):
             break
     record("#240 the tool result names the reused project asset", sources == ["角色 A"], f"style_sources={sources}")
 
+    # #1283: the picture another session made, put on this session's board from the project tab, arrives as the
+    # turn's current object: it gets a handle and the Agent's request carries its pixels.
+    third_id = new_session(api, project_id)
+    fake_control("DELETE")
+    status, _sent = api.json("POST", f"/api/chat/sessions/{third_id}/messages", {
+        "content": "照这张画 PROJECT-PICTURE-1283",
+        "selection": [{"kind": "image", "url": picture["url"], "taskId": first["id"]}]})
+    end = time.time() + 60
+    while time.time() < end and assistant_reply_count(api, third_id) < 1:
+        time.sleep(0.5)
+    messages = api.json("GET", f"/api/chat/sessions/{third_id}/messages")[1]
+    messages = messages if isinstance(messages, list) else messages.get("messages") or []
+    attached = [item for message in messages if message.get("role") == "user" for item in message.get("attachments") or []]
+    record("#1283 another session's project picture is the turn's current object",
+           status in (200, 201, 202) and [(item.get("taskId"), item.get("handle")) for item in attached] == [(first["id"], "@img1")],
+           f"status {status} attachments={attached}")
+    shown = [image.get("label") for request in fake_chat_requests() for message in request.get("messages") or []
+             for image in message.get("images") or []]
+    record("#1283 the Agent's request carries the picture", any("@img1" in (label or "") for label in shown), f"images={shown}")
+
     # (d) Deleting the project asset removes only the reference row.
     status, _raw, _headers = api.call("DELETE", f"/api/v1/projects/{project_id}/assets/{promoted['id']}")
     record("#240 deleting the project asset succeeds", status == 204, f"status {status}")

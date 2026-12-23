@@ -295,12 +295,12 @@ type OrchestratorConfig struct {
 	) (string, bool)
 	// VisionAnchorInline 把视觉锚的参考图转成 data URI（#250）。锚点参考图
 	// 可能是 input asset id、input asset URL 或生成结果的规范 Task 资产
-	// URL，校验按 owner 与会话进行；nil 时锚点图片只保留文字标签，并在溢出
+	// URL，校验按 owner 与会话或本轮冻结的项目进行；nil 时锚点图片只保留文字标签，并在溢出
 	// 说明里点名。
 	VisionAnchorInline func(
 		ctx context.Context,
 		owner generation.OwnerID,
-		sessionID string,
+		sessionID, projectID string,
 		reference string,
 	) (string, bool)
 	// SelectionPreview composes the server-side preview of the turn's frozen
@@ -403,7 +403,7 @@ type Orchestrator struct {
 	visionAnchorInline func(
 		ctx context.Context,
 		owner generation.OwnerID,
-		sessionID string,
+		sessionID, projectID string,
 		reference string,
 	) (string, bool)
 	selectionPreview func(
