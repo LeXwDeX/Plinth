@@ -167,9 +167,10 @@ var (
 	// limitsEdit is "only" said of a change to the picture ("only change the
 	// lighting", "仅修改颜色"), which asks for no single part.
 	limitsEdit = regexp.MustCompile(`(?:只要|只需要?|只|仅)(?:把|将|修改|更改|改|调整|替换|换|添加|增加|加)|\b(?:only|just) (?:change|modify|adjust|edit|replace|recolou?r|make|update|add)\b|\b(?:change|modify|adjust|edit|replace|recolou?r|update) (?:only|just)\b`)
-	// asksForWhole names the subject as a whole ("只保留主体", "keep only the
-	// subject"): with no known part beside it, nothing is taken out of it.
-	asksForWhole = regexp.MustCompile(`主体|\b(?:subject|object)\b`)
+	// asksForWhole matches right after an isolating word that takes the subject as
+	// a whole ("只保留主体", "keep only the subject"), so nothing is taken out of
+	// it. "只画徽章，主体居中" still asks for a part.
+	asksForWhole = regexp.MustCompile(`^(?:画面|图片|图中|参考图|中|里|的)*主体|^ (?:the|this) (?:main )?subject\b`)
 	noText       = regexp.MustCompile(`无文字|不要文字|没有文字|不要.{0,12}文字|\b(?:no|without|do not add|don't add|not add)\b[^.\n]*\b(?:text|captions?|labels?|words|letters|watermarks?)\b`)
 	otherViews   = regexp.MustCompile(`\b(left|right|back|rear|side)(?:[- ]side)?[- ]view\b|(左视|左侧视|左侧面|侧视|侧面|右视|右侧视|右侧面|背视|后视|背面)`)
 	frontView    = regexp.MustCompile(`\bfront(?:al)?[- ]view\b|正视|正面`)
@@ -412,7 +413,7 @@ func sceneOf(spec PictureSpec) pictureScene {
 	// An edit, a restyle or another view shows the reference's own subject, and
 	// so does "only the character" or "only the subject", which names no part of
 	// it; the shape is then only for a reference that cannot be read.
-	scene.keep = scene.reference != "" && (place == nil || shape == shapeCharacter || (!known && asksForWhole.MatchString(text)))
+	scene.keep = scene.reference != "" && (place == nil || shape == shapeCharacter || (!known && asksForWhole.MatchString(text[isolatedAt:])))
 	switch {
 	case scene.reference != "" && !scene.keep && !(known && coloured):
 		scene.anchored = true
