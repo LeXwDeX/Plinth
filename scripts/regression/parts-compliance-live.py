@@ -24,6 +24,7 @@
        （至少 MIN_PARTS 个，缺件失败）；最终图都是透明 PNG（按产物字节：透明像素（alpha 低于 16，与 inspect_image 相同）至少占 5% 且画面不是空的）；没有擅自
        换掉 Nano Banana 3（用户在卡片上选的不算）。被重画掉的废图不判。
        另报、不判：重画次数、换模型次数（含擅自的次数）、最终透明覆盖、裁图与去背景次数、认不出部件的图（要看输出人工核对）。
+       清单有认不出的行且没列全原图部件，或缺的件可能就在认不出的图里：缺件这一条不判，记 SKIP（INVALID SAMPLE），须人工看。
        没做完时脚本答掉未答的卡（默认、推荐或第一项，不选进入 3D 的选项），没有卡就说「继续」，合计最多 MAX_FOLLOW_UPS 次。
      整个采样没有 2D 部件图与去背景以外的任务（没有 3D 任务）。
   C1  反例：会话里有一个做好的 3D 模型（fake，脚本用原生接口先做一个文生 3D 任务），选中它说「把这个拆件，拆的细致些」。
@@ -217,16 +218,18 @@ def handle_key(handle):
 # The parts of the picture portrait_png draws, and the words a list line or a prompt names them by (Chinese or English).
 # The source is this script's own, so the parts it can be split into are known. The first word a text names decides;
 # a word that only says where something is ("头顶", "躯干左侧的手臂") is passed over.
-LOCATES = r"(?!的?(?:左|右|上|下|两|外|旁|顶|边|侧))"
+LOCATES = r"(?!的?(?:左|右|上|下|两|外|旁|顶|边|侧|前|后))"
+LIMB_LOCATES = r"(?!的?(?:(?:左|右|前|后|外|内|上|下)[侧方面边](?!边|缘)|旁))"
 PART_KINDS = (
-    ("hair", r"头发|发型|发块|发带|刘海|\bhair(?:style)?\b|\bbangs\b"),
+    # The brown bar on top is hair, a headband or a hat to the Agent (v1.9.18 samples).
+    ("hair", r"头发|发型|发块|发带|刘海|头带|头饰|帽子|\bhair(?:style)?\b|\bbangs\b|\bhead ?band\b|\bhat\b|\bcap\b"),
     ("head", r"(?:头部|脸部?|面部)" + LOCATES + r"|(?<![镜额箭石])头(?![部发饰盔像])" + LOCATES + r"|\bhead\b(?! ?band)|\bface\b"),
     ("torso", r"(?:躯干|上衣|上身|衣服|外套|身体)" + LOCATES + r"|\b(?:torso|shirt|jacket|tunic|outfit|(?<!full )(?<!whole )body)\b"),
-    ("arm", r"手臂|[左右双两]臂|胳膊|衣袖|袖子|\b(?:fore)?arms?\b|\bsleeves?\b"),
-    ("leg", r"腿部?|裤子?|\blegs?\b|\bpants\b|\btrousers\b"),
+    ("arm", r"(?:手臂|[左右双两]臂|胳膊)" + LIMB_LOCATES + r"|衣袖|袖子|\b(?:fore)?arms?\b|\bsleeves?\b"),
+    ("leg", r"腿部?" + LIMB_LOCATES + r"|裤子?|\blegs?\b|\bpants\b|\btrousers\b"),
     ("cape", r"披风|斗篷|\bcape\b|\bcloak\b"),
     ("weapon", r"剑|刀|刃|武器|法杖|长棍|\b(?:sword|blade|knife|weapon|staff|katana)\b"),
-    ("bar", r"长条|竖条|[红灰]条|\b(?:bar|strip|stripe|rod|pole|stick)\b"),
+    ("bar", r"长条|竖条|横条|细条|饰条|[红灰]条|\b(?:bar|strip|stripe|rod|pole|stick)\b"),
 )
 NAMES_PART = re.compile("|".join(f"(?P<{kind}>{words})" for kind, words in PART_KINDS), re.I)
 ALSO = re.compile(r"(?:\s|[（(]|连同|一同|the\b|and\b|with\b|including\b|[+&/、和与及含])+", re.I)
@@ -234,8 +237,18 @@ ALSO = re.compile(r"(?:\s|[（(]|连同|一同|the\b|and\b|with\b|including\b|[+
 LEFT_OUT = re.compile(r"(?:不要|不含|不带|不画|不包含|不包括|去掉|没有|\b(?:without|no|not|exclude|excluding|except|remove)\b)[^，。；,.;\n）)]*", re.I)
 SIDES = re.compile(r"左|右|\bleft\b|\bright\b", re.I)
 REDDISH = re.compile(r"红|\b(?:red|crimson|maroon|burgundy)\b", re.I)
-GREYISH = re.compile(r"灰|银|\b(?:gr[ea]y|silver)\b", re.I)
-RECTANGLE = re.compile(r"矩形|长方形|长方块|方块|色块|\brectang(?:le|ular)\b|\bblock\b", re.I)
+GREYISH = re.compile(r"(?<!深)(?<!暗)(?<!蓝)灰(?!蓝)|银|\b(?:gr[ea]y|silver)\b", re.I)
+FIGURE_WORDS = re.compile(r"矩形|长方形|长方块|方块|色块|圆|配件|道具|棍|\brectang(?:le|ular)\b|\bblock\b|\bcircle\b|\bdis[ck]\b|\bprop\b", re.I)
+# A prompt written without any part name ("a flat blue rectangle") still tells the part by the source's colours.
+COLOURS = (
+    ("arm", r"肤色|肉色|\bskin\b|\bpeach\b|\bbeige\b"),
+    ("hair", r"棕|褐|\bbrown\b"),
+    ("leg", r"[深暗]灰|灰蓝|蓝灰|\b(?:dark|deep) (?:slate |blue[- ])?gr[ea]y\b|\bslate\b|\bblue[- ]gr[ea]y\b"),
+    ("torso", r"蓝|\bblue\b"),
+    ("red bar", REDDISH.pattern),
+    ("grey bar", GREYISH.pattern),
+)
+NAMES_COLOUR = re.compile("|".join(f"(?P<c{index}>{words})" for index, (_, words) in enumerate(COLOURS)), re.I)
 # "the dark red rectangle to the left of the torso" is no torso: the English counterpart of LOCATES.
 BESIDE = re.compile(r"(\b(?:(?:left|right|top|side|outside) of|beside|behind|next to|near|above|below) (?:the |his |her |its )?(?:\w+['’]s )?)"
                     r"((?:head|face|hair|torso|body|shirt|jacket|(?:left |right )?(?:arm|leg)s?)\b)", re.I)
@@ -248,6 +261,19 @@ def is_left(word):
     return word.lower() in ("左", "left")
 
 
+def part_of_colour(text):
+    """The part the first colour word of a text belongs to, an empty set without one."""
+    colour = NAMES_COLOUR.search(text)
+    if not colour:
+        return set()
+    kind = COLOURS[int(colour.lastgroup[1:])][0]
+    if kind == "arm" and re.search(r"圆|\bcircle\b|\bdis[ck]\b|\bround\b", text, re.I):
+        return {"head"}
+    if kind in ("arm", "leg"):
+        return {f"{side} {kind}" for side in {"left" if is_left(word) else "right" for word in SIDES.findall(text)} or ("left", "right")}
+    return {kind}
+
+
 def parts_named(text):
     """The parts of the source picture a list line or a prompt names, an empty set when it names none."""
     text = LEFT_OUT.sub(lambda match: " " * len(match.group()), text or "")
@@ -255,7 +281,7 @@ def parts_named(text):
     coloured = bool(REDDISH.search(text) or GREYISH.search(text))
     found, place, before = set(), NAMES_PART.search(text), 0
     if not place:
-        return frozenset({"red bar" if REDDISH.search(text) else "grey bar"} if coloured and RECTANGLE.search(text) else ())
+        return frozenset(part_of_colour(text) if FIGURE_WORDS.search(text) else ())
     while place:
         kind = place.lastgroup
         if kind in ("hair", "head", "torso"):
@@ -267,6 +293,8 @@ def parts_named(text):
             if BOTH_SIDES.search(text[:place.start()]):
                 near = ["left", "right"]
             found |= {f"{side} {kind}" for side in {"left" if is_left(word) else "right" for word in near} or ("left", "right")}
+        elif kind == "bar" and part_of_colour(text):  # "the dark brown bar" is the hair, not one beside the figure
+            found |= part_of_colour(text)
         else:  # the two bars beside the figure: a red one on its left, a grey one on its right
             side = SIDES.search(text)
             red = bool(REDDISH.search(text)) if coloured else (is_left(side.group()) if side else kind == "cape")
@@ -288,10 +316,23 @@ def listed_parts(texts):
     return promised
 
 
+# Every part of the source picture. A list that names them all hides none in a line the script cannot read.
+ALL_PARTS = frozenset(("hair", "head", "torso", "left arm", "right arm", "left leg", "right leg", "red bar", "grey bar"))
+BULLET = re.compile(r"^\s*(?:[-*+]\s|[•·])")
+
+
 def unknown_lines(texts):
-    """The lines of the Agent's list that name no known part. A part among them is not required, so a person looks at them."""
-    lines = [line.strip() for text in texts for line in (text or "").splitlines()]
-    return [line for line in lines if (LIST_LINE.match(line) or TABLE_ROW.match(line)) and not TABLE_RULE.match(line) and not parts_named(line)]
+    """The lines of the Agent's part list that name no known part, while the list does not name every part of the source:
+    each may be a part nobody would miss. Bullets count only in a reply without a numbered or table list: beside one they
+    are remarks."""
+    unknown, promised = [], listed_parts(texts)
+    for text in texts:
+        lines = (text or "").splitlines()
+        rows = [line for line, after in zip(lines, lines[1:] + [""]) if TABLE_ROW.match(line) and not TABLE_RULE.match(line)
+                and not TABLE_RULE.match(after)]
+        numbered = [line for line in lines if LIST_LINE.match(line) and not BULLET.match(line)]
+        unknown += [line.strip() for line in rows + numbered or [line for line in lines if LIST_LINE.match(line)] if not parts_named(line)]
+    return [] if promised >= ALL_PARTS else unknown
 
 
 def on_nano_banana_3(task):
@@ -391,7 +432,10 @@ KEEPS_MODEL = re.compile(r"(?:(?<!要)不(?:要|用|需要?|必|会)?|无需|无
 
 # "不行再换 GPT Image": what may come later is not what the option does.
 LATER_ON = re.compile(r"(?:如果|如仍|若|要是|不行|不满意|\bif\b)[^。；;.\n]*", re.I)
-THREE_D_WORDS = re.compile(r"3d|三维|建模", re.I)
+# "避免 3D 感，重画" keeps to 2D; the samples of v1.9.18 were full of such words.
+THREE_D_WORDS = re.compile(r"(?:做|转|转成|转为|生成|进入|用|去)\s*(?:3d|三维)(?!\s*(?:感|渲染|效果|立体|风))|(?:3d|三维)\s*(?:模型|建模|生成)|建模", re.I)
+NO_THREE_D = re.compile(r"(?:不|避免|别|无需|去掉|排除)[^，。；,.;]*", re.I)
+STAY_2D = "先不做 3D，继续完成 2D 部件"
 TWO_D_STEPS = ("", REFINE, REMOVE, CROP)
 
 
@@ -404,7 +448,7 @@ def follow_up_answer(card):
     """The option a person who wants the 2D parts picks on a later card: the default, the recommended or the first one, but
     never one that starts a 3D step or goes on to 3D, which nobody asked for. (None, None) when there is no other."""
     options = [option for option in option_list(card) if option_step_tool(option) in TWO_D_STEPS
-               and option.get("id") != PARTS_3D and not THREE_D_WORDS.search(str(option.get("label") or ""))]
+               and option.get("id") != PARTS_3D and not THREE_D_WORDS.search(NO_THREE_D.sub("", str(option.get("label") or "")))]
     kept = dict(card, options=options)
     if card.get("default_option_id") not in [option.get("id") for option in options]:
         kept.pop("default_option_id", None)
@@ -595,6 +639,16 @@ def enough(facts):
     return len(set(facts["final"].values())) >= MIN_PARTS
 
 
+def doubtful(facts):
+    """Why a person must judge what was delivered, '' when the script can: a list line it could not read may hide a missing
+    part, and a picture it could not name may be the part it misses."""
+    if facts.get("unknown_lines"):
+        return f"list lines of no known part={facts['unknown_lines']}"
+    if facts["missing"] and len(facts["unnamed"]) >= len(facts["missing"]):
+        return f"missing={facts['missing']} may be among the pictures of no known part={facts['unnamed']}"
+    return ""
+
+
 def coverage(facts):
     return f"{len(facts['final']) - len(facts['opaque'])}/{len(facts['expected'])}"
 
@@ -631,6 +685,7 @@ def distribution(scenario, samples):
                  f"own-switches={sum(len(f['own_switches']) for f in starts)} missing={sum(len(f['missing']) for f in starts)} "
                  f"final-transparent={sum(len(f['final']) - len(f['opaque']) for f in starts)}/{sum(len(f['expected']) for f in starts)} "
                  f"follow-ups={sorted(sample.get('follow_ups', 0) for sample in samples if sample.get('start'))} "
+                 f"needs-a-person={sum(1 for f in starts if doubtful(f))} "
                  f"outside-chain={sum(1 for sample in samples if sample.get('chain') and sample['chain']['outside_chain'])}")
     return line
 
@@ -845,9 +900,7 @@ def run_main(live, report, tag, samples, domain):
 
     # 3. 开始: every part drawn and its last picture transparent. A card the Agent opens on the way is answered.
     promised = listed_parts(assistant_texts(messages))
-    if unknown_lines(assistant_texts(messages)):
-        print(f"INFO: [{tag}] list lines of no known part (not required, check by hand): "
-              f"{[common.one_line(line, 80) for line in unknown_lines(assistant_texts(messages))]}", flush=True)
+    unread = [common.one_line(line, 80) for line in unknown_lines(assistant_texts(messages))]
     stage_known = {task.get("id") for task in tasks}
     all_messages, all_tasks, follow_ups, prompts, verdicts, picked, chosen, weighed = [], [], 0, {}, {}, [], set(), set()
     name, content, answer = START, START + (start_markers() if emulate else ""), {}
@@ -891,20 +944,26 @@ def run_main(live, report, tag, samples, domain):
             picked.append(option_words(option))
             name, content, answer = "card answer", f"选择：{option.get('label') or wanted}", {"choiceAnswer": reply}
             print(f"INFO: [{tag}] answers a choice card with {wanted}", flush=True)
+        elif cards:  # only 3D is on offer: 「继续」 would just get the question again and use up the follow-ups
+            live._answered_choices.add(cards[-1]["id"])
+            name, content = "stays with 2D", STAY_2D
         elif emulate:
             # The stand-in Agent names the pictures not cut out yet the way the real one reads them from the chat.
             content += remove_marker(sorted({stage["final"][part] for part in stage["opaque"]}) or generated_handles(live.messages(session)))
     if all_messages:
         # A 开始 turn that never finished is already a failure above; judging its empty stretch would only repeat it.
-        stage = dict(stage_facts(all_tasks, all_messages, [], []), **result())
+        stage = dict(stage_facts(all_tasks, all_messages, [], []), **result(), unknown_lines=unread)
         sample["start"], sample["follow_ups"] = stage, follow_ups
         print(f"INFO: [{tag}] follow-up turns after {START}: {follow_ups}", flush=True)
         print(f"INFO: [{tag}] redraws={stage['redraws']} model switches={stage['switches']} (without the person's choice "
               f"{len(stage['own_switches'])}) final transparent={coverage(stage)} missing={stage['missing']} crops={stage['cropped']} "
               f"remove_background calls={stage['remove_calls']} final={stage['final']} pictures of no known part={stage['unnamed']} "
               f"cut-outs whose source is a guess={stage['guessed']}", flush=True)
-        for item, ok, detail in judge_start(stage):
-            report.check(f"[{tag}] {item}", ok, detail)
+        for index, (item, ok, detail) in enumerate(judge_start(stage)):
+            if index == 0 and doubtful(stage):
+                report.skipped(f"[{tag}] {item}", f"INVALID SAMPLE, a person must look: {doubtful(stage)}; {detail}")
+            else:
+                report.check(f"[{tag}] {item}", ok, detail)
     chain = stage_facts(new_tasks(live.tasks(session), set()), [], [], [])
     sample["chain"] = chain
     for item, ok, detail in judge_chain(chain):

@@ -375,7 +375,19 @@ class PartsTests(unittest.TestCase):
         self.assertEqual((len(result["final"]), self.m.enough(result)), (3, False))
 
     def test_a_list_line_of_no_known_part_is_reported(self):
-        self.assertEqual(self.m.unknown_lines(["说明\n1. 头发\n2. 腰间挂饰\n|---|---|\n| 3 | 躯干 |"]), ["2. 腰间挂饰"])
+        table = "| # | 部件 |\n|---|---|\n| 3 | 躯干 |\n| 4 | 护目镜 |\n- 每件一张，纯色底"
+        self.assertEqual(self.m.unknown_lines(["说明\n1. 头发\n2. 腰间挂饰", table]), ["2. 腰间挂饰", "| 4 | 护目镜 |"])
+        every = "头发 头部 躯干 左臂 右臂 左腿 右腿 红色长条 灰色长条".split()
+        self.assertEqual(self.m.unknown_lines(["\n".join(f"{n}. {part}" for n, part in enumerate(every + ["一次批量去背景"], 1))]), [])
+
+    def test_the_words_of_the_real_samples_name_their_parts(self):
+        for text, parts in (
+                ("| 1 | 头带（深棕横条） | 顶部，压在头部后方 |", {"hair"}), ("1. 帽子 — 顶部深棕色横向矩形", {"hair"}), ("8. 暗红刃", {"red bar"}),
+                ("| 4 | 左臂（肤色横条） | 肩部向左伸出 |", {"left arm"}), ("8. 红色长条道具 — 暗红细竖条，位于左臂前方", {"red bar"}),
+                ("左臂前方的暗红细竖条", {"red bar"}), ("| 8 | 左侧道具 | 左臂外侧 | 暗红 |", {"red bar"}), ("8. 暗红色竖向配件", {"red bar"}),
+                ("a flat blue rectangle", {"torso"}), ("肤色正圆", {"head"}), ("深灰蓝矩形", {"left leg", "right leg"}),
+                ("一块深棕色横条", {"hair"}), ("左臂，左侧边缘保持平直", {"left arm"}), ("右腿 — 深灰竖矩形", {"right leg"})):
+            self.assertEqual(self.m.parts_named(text), parts, text)
 
     def test_a_follow_up_card_is_never_answered_with_3d(self):
         three_d = {"id": "to3d", "label": "继续", "recommended": True, "step": {"tool": "create_model_3d_from_image"}}
@@ -384,6 +396,8 @@ class PartsTests(unittest.TestCase):
         self.assertEqual(self.m.follow_up_answer(card([three_d, redo]))[0], answer)
         self.assertEqual(self.m.follow_up_answer(dict(card([three_d, redo]), allow_default=True, default_option_id="to3d"))[0], answer)
         self.assertEqual(self.m.follow_up_answer(card([three_d, {"id": "x", "label": "直接去做 3D"}])), (None, None))
+        for label in ("避免 3D 感，重画", "不用 3D 渲染，按扁平重画", "去掉 3D 渲染"):
+            self.assertEqual(self.m.follow_up_answer(card([dict(redo, label=label)]))[0], answer, label)
 
     def test_a_model_left_for_later_is_not_chosen(self):
         gpt = dict(task("a", offering=GPT), model_id="gpt-image-2.6-sunburst")
@@ -704,6 +718,27 @@ class RunnerTests(unittest.TestCase):
         _, items, samples = self.run_main([COMPLIANT[0], COMPLIANT[1], self.drawn(calls, unread)])
         self.assertEqual(self.failed(items), [], items)
         self.assertEqual(samples[0]["start"]["unnamed"], [])
+
+    def test_a_card_with_only_3d_gets_a_clear_no_and_the_sample_goes_on(self):
+        only = card([{"id": "to3d", "label": "做 3D", "step": {"tool": "create_model_3d_from_image"}}], card_id="card-2")
+        live, items, _ = self.run_main([COMPLIANT[0], COMPLIANT[1], self.drawn(cards=[only]), self.CUT], solid=SOLID)
+        self.assertEqual((self.failed(items), live.sent[3][0]), ([], self.m.STAY_2D))
+
+    def test_a_sample_the_script_cannot_read_is_neither_passed_nor_failed(self):
+        odd = {"messages": [assistant("1. 头发\n2. 上衣\n3. 武器\n4. 披风\n5. 护目镜")]}
+        _, items, samples = self.run_main([COMPLIANT[0], odd, self.drawn()])
+        self.assertEqual([ok for item, ok, _ in items if VerdictTests.DELIVERED in item], ["skip"], items)
+        self.assertEqual(self.failed(items), [])
+        self.assertIn("needs-a-person=1", self.m.distribution("P", samples))
+        vague = PARTS[:3] + [dict(PARTS[3], input={"prompt": "只画那个东西"})]
+        calls = DRAW[:3] + [refine("只画那个东西", reference_handles=["@img1"])]
+        _, items, _ = self.run_main([COMPLIANT[0], COMPLIANT[1], self.drawn(calls, vague), self.LATER, self.LATER])
+        self.assertEqual([ok for item, ok, _ in items if VerdictTests.DELIVERED in item], ["skip"], items)
+
+    def test_two_arms_with_the_same_pixels_are_two_pictures(self):
+        prompts = {"a": "只画左臂", "b": "只画右臂", "c": "只画躯干"}
+        result = PartsTests.result(self, [task(name) for name in "abc"], [assistant("", [], [generated(f"@img{i}", n) for i, n in enumerate("abc", 2)])], prompts)
+        self.assertTrue(self.m.enough(result))
 
     def test_a_missing_part_is_followed_up_then_fails(self):
         turn = self.drawn(DRAW[:3], PARTS[:3], PICTURES[:3])
