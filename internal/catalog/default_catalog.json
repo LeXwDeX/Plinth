@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.1289.1",
+    "revision": "2026-12-23.1294.1",
     "terminology": {
       "user_facing": [
         {
@@ -3645,6 +3645,7 @@
         "ui.generation_formats.estimate": "附加导出预计额外消耗：{credits} 积分（{count} × {per}）",
         "ui.generation_formats.estimate_one": "附加导出预计额外消耗：{credits} 积分（{count} × {per}）",
         "ui.generation_formats.consent_label": "我同意按选中格式数消耗额外积分（每个格式转换成功后自动交付）",
+        "chat.failed_step.unnamed": "对话中的一项操作",
         "post_success.resource_incomplete": "部分可选资源未在截止时间内就绪",
         "post_success.resource_rejected": "该可选资源未通过交付校验，已放弃保存",
         "post_success.conversion_denied": "附加导出格式未获授权或超出同意上限，已停止发送",
@@ -18900,6 +18901,7 @@
             "ui.generation_formats.estimate": "Estimated additional export cost in credits: {credits} ({count} × {per})",
             "ui.generation_formats.estimate_one": "Estimated additional export cost in credits: {credits} ({count} × {per})",
             "ui.generation_formats.consent_label": "I agree to spend extra credits per selected format (each format is delivered automatically once its conversion succeeds)",
+            "chat.failed_step.unnamed": "an action in this chat",
             "post_success.resource_incomplete": "Some optional resources were not ready before the deadline",
             "post_success.resource_rejected": "This optional resource failed delivery checks and was not kept",
             "post_success.conversion_denied": "Additional export formats were not authorized or exceeded the consent limit; sending has stopped",

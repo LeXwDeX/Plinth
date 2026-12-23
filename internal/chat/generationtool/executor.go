@@ -2070,7 +2070,9 @@ func (executor *Executor) wait(
 			info.Notices = executor.noticeReport(command, task)
 		}
 		if task.Failure != nil {
-			observation.Error = executor.failureMessage(command, task.Offering, task.Failure)
+			// The person reads the observation on the task card, the Agent reads
+			// the result below: each has its own text (#1294).
+			observation.Error = executor.publicFailureText(command, task)
 		}
 		if observe != nil {
 			if err := observe(observation); err != nil {
@@ -2086,10 +2088,7 @@ func (executor *Executor) wait(
 				info,
 			), nil
 		case generation.TaskFailed, generation.TaskCanceled:
-			detail := observation.Error
-			if detail == "" {
-				detail = executor.localized(command, executor.chat.Presentation.Messages.GenerationFailed)
-			}
+			detail := executor.failureMessage(command, task.Offering, task.Failure)
 			// An ordinary failed Task carries the same actionable category and
 			// suggested action as the plan and task views (#251), so the Agent's
 			// primary result never leaves it with a generic "failed" text.

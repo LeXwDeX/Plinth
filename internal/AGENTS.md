@@ -53,7 +53,7 @@
 - 工具执行：`Orchestrator.executeTools` `Orchestrator.projectToolObservation` `mergeWaiting`
 - 工具调用持久化：`Orchestrator.persistToolCallBinding` `Orchestrator.freezeToolCallKeys` `Orchestrator.mergeDurableToolCalls` `Orchestrator.recordToolSummary`
 - 流式请求与图片拒收重试：`Orchestrator.streamAgent` `Orchestrator.retryWithoutInvalidPictures` `Orchestrator.withoutPictures`
-- 失败收尾与文案：`Orchestrator.fail` `Orchestrator.agentFailureMessage` `Orchestrator.cardFailureNotice` `Orchestrator.withErrorReference`
+- 失败收尾与文案：`Orchestrator.fail` `Orchestrator.agentFailureMessage` `Orchestrator.withErrorReference`
 
 ### `internal/transport/httpapi/server.go`
 
