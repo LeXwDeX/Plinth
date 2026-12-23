@@ -60,6 +60,8 @@ type exportFixture struct {
 	// baseCredits what the base task does (#1329); absent means 0 and nothing.
 	failCredits map[string]int
 	baseCredits any
+	// emptyAccount refuses every conversion with 403 / 2010 (#1329).
+	emptyAccount bool
 	// cancelFormats makes the next child of that format end cancelled.
 	cancelFormats map[string]bool
 	// refusals counts the 429 answers per format; a format below its count is
@@ -116,10 +118,15 @@ func newExportFixture(t *testing.T) *exportFixture {
 			if refused {
 				f.refusals[format]--
 			}
-			retryAfter := f.retryAfter
+			retryAfter, emptyAccount := f.retryAfter, f.emptyAccount
 			id := fmt.Sprintf("child-%d-%s", len(f.posts), strings.ToLower(format))
 			f.submitted[format] = id
 			f.mu.Unlock()
+			if emptyAccount {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"code":2010,"message":"You need more credits to start a new task"}`))
+				return
+			}
 			if refused {
 				if retryAfter != "" {
 					w.Header().Set("Retry-After", retryAfter)

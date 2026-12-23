@@ -47,6 +47,8 @@ type countingPort struct {
 	starts   int
 	observes int
 	failNext bool
+	// observeErr, when set, is what every status read answers.
+	observeErr error
 	// mediaType, when set, replaces the media type every download answers
 	// with: a concrete type outside the contract fails the result for good.
 	mediaType string
@@ -78,8 +80,11 @@ func (p *countingPort) Start(ctx context.Context, request generation.StartReques
 func (p *countingPort) Observe(ctx context.Context, request generation.ObserveRequest) (generation.Observation, error) {
 	p.mu.Lock()
 	p.observes++
-	fail := p.failNext
+	fail, observeErr := p.failNext, p.observeErr
 	p.mu.Unlock()
+	if observeErr != nil {
+		return generation.Observation{}, observeErr
+	}
 	if fail {
 		return generation.Observation{Phase: generation.UpstreamFailed, Failure: &generation.Failure{Class: generation.FailureRejected, SafeDetail: "expired upstream"}}, nil
 	}
@@ -461,6 +466,24 @@ func TestUpstreamRefetchTransientFailuresKeepItOpen(t *testing.T) {
 		if err != nil || !view.Eligible {
 			t.Fatalf("eligibility after an unavailable result = %#v, %v", view, err)
 		}
+	}
+}
+
+// #1329: a refetch only reads, so a refusal that reports the source's charge
+// does not make the refetch Task a charged one: it would count a second time.
+func TestUpstreamRefetchDoesNotTakeOverTheCharge(t *testing.T) {
+	h, _, port := newRefetchHarness(t)
+	source := failDeliveredResult(t, h, port)
+	port.mu.Lock()
+	port.observeErr = &generation.ProviderError{Failure: &generation.Failure{
+		Class: generation.FailureRejected, Charged: true, SafeDetail: "refused"}}
+	port.mu.Unlock()
+	result, err := h.module.RefetchUpstreamResult(context.Background(), "owner-a", source.ID, generation.RefetchByOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task := h.runUntilTerminal(t, "owner-a", result.TaskID); task.Failure == nil || task.Failure.Charged {
+		t.Fatalf("refetch = %s %#v, want a failure without a charge", task.State, task.Failure)
 	}
 }
 

@@ -3,6 +3,7 @@ package tripo_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -164,5 +165,30 @@ func TestChargedConvertChildAfterSuccessIsLeftToThePerson(t *testing.T) {
 	fbx, _ := conversionStatus(t, request.Opaque, "FBX")
 	if len(posts) != 2 || gltf != "failed" || fbx != "done" {
 		t.Fatalf("children = %v GLTF = %s FBX = %s, want one child each", posts, gltf, fbx)
+	}
+}
+
+// A conversion the upstream refuses to create ends the Task with an error, not
+// an observation. After a paid base that failure is charged as well; without a
+// reported charge it stays as it was, and its class is the refusal's own.
+func TestRefusedConversionOfAPaidBaseIsCharged(t *testing.T) {
+	for name, test := range map[string]struct {
+		base any
+		want bool
+	}{"paid base": {50, true}, "nothing reported": {nil, false}} {
+		t.Run(name, func(t *testing.T) {
+			upstream := newExportFixture(t)
+			upstream.set(func(f *exportFixture) { f.emptyAccount, f.baseCredits = true, test.base })
+			_, err := newAdapter(t, upstream.server).Observe(
+				generation.WithDispatchCheckpointer(context.Background(), &conversionPermit{}), fullFormatRequest(t))
+			var provider *generation.ProviderError
+			if !errors.As(err, &provider) || provider.Failure == nil {
+				t.Fatalf("err = %v, want the refusal", err)
+			}
+			if failure := provider.Failure; failure.Charged != test.want || failure.Class != generation.FailureInsufficientBalance ||
+				failure.Retryable || failure.Ambiguous {
+				t.Fatalf("failure = %#v, want charged %v", failure, test.want)
+			}
+		})
 	}
 }

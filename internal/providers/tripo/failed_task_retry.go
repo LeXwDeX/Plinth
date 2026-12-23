@@ -3,6 +3,7 @@ package tripo
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 
@@ -77,11 +78,7 @@ func (a *Adapter) markPaidFailure(observation generation.Observation, baseCredit
 	if observation.Phase != generation.UpstreamFailed || failure == nil || failure.Ambiguous {
 		return
 	}
-	charged := reportsCharge(baseCredits)
-	for _, item := range conversions {
-		charged = charged || chargedChildren(item) > 0
-	}
-	if !charged {
+	if !paidWork(baseCredits, conversions) {
 		return
 	}
 	failure.Charged = true
@@ -92,4 +89,33 @@ func (a *Adapter) markPaidFailure(observation generation.Observation, baseCredit
 			failure.Class, failure.UpstreamCode = class, item.LastErrorCode
 		}
 	}
+}
+
+// markPaidError is markPaidFailure for an observation that ends in an error: a
+// conversion the upstream refused (an empty account, say) after a paid base
+// ends the Task as well. A retryable error only defers the poll and stays as it
+// is, and so does an ambiguous one.
+func (a *Adapter) markPaidError(err error, baseCredits json.RawMessage, conversions map[string]conversionItem) error {
+	var provider *generation.ProviderError
+	if !errors.As(err, &provider) || provider.Failure == nil || provider.Failure.Retryable || provider.Failure.Ambiguous ||
+		!paidWork(baseCredits, conversions) {
+		return err
+	}
+	charged := *provider.Failure
+	charged.Charged = true
+	return &generation.ProviderError{Failure: &charged, Cause: err}
+}
+
+// paidWork reports whether the base task or an ended conversion of it reports
+// a charge.
+func paidWork(baseCredits json.RawMessage, conversions map[string]conversionItem) bool {
+	if reportsCharge(baseCredits) {
+		return true
+	}
+	for _, item := range conversions {
+		if chargedChildren(item) > 0 {
+			return true
+		}
+	}
+	return false
 }

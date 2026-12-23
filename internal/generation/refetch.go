@@ -669,7 +669,8 @@ func (m *Module) startRefetch(ctx context.Context, lease Lease, binding Upstream
 	})
 	if err != nil {
 		failure := providerFailure(err, false)
-		failure.Ambiguous = false
+		// The refetch submitted nothing: a charge belongs to the source Task.
+		failure.Ambiguous, failure.Charged = false, false
 		return m.handleAttemptFailure(ctx, lease, attempt, failure, nil)
 	}
 	// The upstream says the files are past retention (#836): the refetch ends
