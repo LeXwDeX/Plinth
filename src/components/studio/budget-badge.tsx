@@ -36,21 +36,22 @@ export function BudgetBadge() {
   const layer = useAnchoredPositioner();
   // #120: a refused plan is hidden by its Schema role, not by a state id.
   if (!activeSessionId || !budgetIsShown(schema, budget)) return null;
+  const usage = formatSchemaText(schemaText(schema, 'ui.studio.budget.badge'), { amounts: budgetUsageText(schema, budget.units) });
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <HintTooltip name={schemaText(schema, 'ui.studio.budget.title')} className="shrink-0">
+      <HintTooltip name={schemaText(schema, 'ui.studio.budget.title')} hint={usage} className="shrink-0">
         <Popover.Trigger
           data-testid="studio-budget-badge"
           data-topbar-extra=""
           aria-label={schemaText(schema, 'ui.studio.budget.title')}
           className={cn(
-            'flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors md:px-2 xl:max-w-40 2xl:max-w-none',
+            'flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors md:px-2 2xl:max-w-40 min-[120rem]:max-w-none',
             'hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-primary/15 data-popup-open:text-primary',
           )}
         >
           <Wallet aria-hidden className="size-3.5 shrink-0" />
-          <span className="truncate tabular-nums max-xl:hidden">
-            {formatSchemaText(schemaText(schema, 'ui.studio.budget.badge'), { amounts: budgetUsageText(schema, budget.units) })}
+          <span className="truncate tabular-nums max-2xl:hidden">
+            {usage}
           </span>
         </Popover.Trigger>
       </HintTooltip>

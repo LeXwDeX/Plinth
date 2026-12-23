@@ -161,7 +161,7 @@ export function StepPolicyControl() {
           )}
         >
           <Gauge aria-hidden className="size-3.5" />
-          <span className="max-xl:hidden group-has-data-topbar-extra/topbar:max-2xl:hidden">{badgeText}</span>
+          <span className="max-2xl:hidden group-has-data-topbar-extra/topbar:max-[120rem]:hidden">{badgeText}</span>
         </Popover.Trigger>
       </HintTooltip>
       <Popover.Portal>

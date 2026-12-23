@@ -59,14 +59,14 @@ export function AssetListProgressChip({ projectId, client, intervalMs }: AssetLi
         label: schemaText(schema, 'ui.asset_list.run_status'),
         value: label,
       })}
-      className="flex max-w-24 items-center xl:max-w-36 2xl:max-w-72 gap-1.5 truncate rounded-full border border-input bg-panel-raised px-1.5 py-1 text-[11px] transition-colors md:px-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+      className="flex max-w-20 items-center gap-1.5 lg:max-w-24 2xl:max-w-36 min-[120rem]:max-w-72 truncate rounded-full border border-input bg-panel-raised px-1.5 py-1 text-[11px] transition-colors md:px-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
       data-testid="asset-list-progress-chip"
       data-topbar-extra=""
       data-status={run.status}
     >
       <ListChecks className="size-3.5 shrink-0 md:hidden" aria-hidden="true" />
-      <span className="truncate font-medium max-md:hidden xl:shrink-0" data-testid="asset-list-progress-chip-status">{status}</span>
-      <span className="truncate tabular-nums text-muted-foreground max-xl:hidden" data-testid="asset-list-progress-chip-progress">
+      <span className="truncate font-medium max-md:hidden min-[120rem]:shrink-0" data-testid="asset-list-progress-chip-status">{status}</span>
+      <span className="truncate tabular-nums text-muted-foreground max-[120rem]:hidden" data-testid="asset-list-progress-chip-progress">
         {progress}
       </span>
     </button>

@@ -61,8 +61,9 @@ export function ApprovalMenu() {
             aria-label={formatSchemaText(schemaText(schema, 'ui.common.label_value'), { label: schemaText(schema, 'ui.workspace.approval.label'), value: current?.label ?? '' })}
             className="flex h-8 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors md:px-2 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-primary/15 data-popup-open:text-primary"
           >
-            <ShieldCheck aria-hidden className="size-3.5" />
-            <span className="max-xl:hidden">{schemaText(schema, 'ui.workspace.approval.label')}</span>
+            {/* Below lg the mode's name is folded, so the icon carries the warning that paid steps run without asking. */}
+            <ShieldCheck aria-hidden className={cn('size-3.5', approval.mode === 'auto' && 'max-lg:text-warning')} />
+            <span className="max-xl:hidden group-has-data-topbar-extra/topbar:max-2xl:hidden">{schemaText(schema, 'ui.workspace.approval.label')}</span>
             <span className={cn('font-medium max-lg:hidden', approval.mode === 'auto' ? 'text-warning' : 'text-foreground')}>{current?.label}</span>
             <ChevronDown aria-hidden className="size-3 max-md:hidden" />
           </Popover.Trigger>
@@ -113,7 +114,7 @@ export function ApprovalMenu() {
         </Popover.Portal>
       </Popover.Root>
       <HintTooltip name={approval.priceTotals ? sessionPriceTotalsText(schema, approval.priceTotals) : sessionCreditsText(schema, approval.credits)} className="shrink-0 max-xl:hidden">
-        <span className="px-2 text-xs tabular-nums text-muted-foreground" data-testid="studio-session-credits">{credits}</span>
+        <span className="block max-w-44 truncate px-2 text-xs tabular-nums text-muted-foreground min-[120rem]:max-w-none" data-testid="studio-session-credits">{credits}</span>
       </HintTooltip>
     </>
   );

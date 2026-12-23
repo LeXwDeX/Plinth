@@ -1,10 +1,10 @@
 // #1275、#1280 工作台顶栏与余额入口的浏览器回归（fake 上游，零费用；Chromium）。
 //
 // 期望：
-//   LAYOUT  视口宽 360、768、1024、1280，中英文，平时与「最挤」两种状态：顶栏里每个可见控件都在视口内、互不重叠，
+//   LAYOUT  视口宽 360、768、1024、1280、1440、1536、1920，中英文，平时与「最挤」两种状态：顶栏里每个可见控件都在视口内、互不重叠，
 //           顶栏不横向溢出；余额入口的中心点命中它自己，点开弹框；弹框完整落在视口内，内容能滚到底，状态表最后一行
 //           可见，每一列都不超出弹框。视口高 480，弹框一定要滚动。
-//           「最挤」：用 page.route 改写响应，给会话加预算，给项目加清单进度，让一个供应商异常；
+//           「最挤」：用 page.route 改写响应，给会话加预算、改成严格批准方式，给项目加清单进度，让一个供应商异常；
 //           两种状态都给品牌加版本号。只改浏览器读到的 JSON，不写服务端。
 //   FOCUS   在对话输入框打字时鼠标划过入口：弹框打开、移开后自动关闭，焦点始终在输入框，打的字一个不少；
 //           鼠标点击打开时 Esc 关闭后焦点回到入口，键盘 Tab 到入口打开时相同；打开后点输入框，焦点留在输入框。
@@ -19,7 +19,7 @@ import { requireFake, launch, newContext, helpers, reporter, outDir, sleep, tag,
 requireFake();
 const dir = outDir('topbar-balance');
 const { rec, finish } = reporter('topbar-balance');
-const WIDTHS = [360, 768, 1024, 1280];
+const WIDTHS = [360, 768, 1024, 1280, 1440, 1536, 1920];
 const browser = await launch();
 let code = 1;
 let failShot = async () => '';
@@ -57,6 +57,8 @@ async function crowd(page, sessionId, projectId) {
     }
   };
   await rewrite(/\/api\/(v1\/)?chat\/sessions(\/[^/?]+)?(\?.*)?$/, dress);
+  // Strict has the longest name of the approval modes.
+  await rewrite(/\/api\/v1\/chat\/sessions\/[^/]+\/approval$/, (body) => { body.approvalMode = 'manual'; });
   await rewrite(/\/api\/v1\/provider-status$/, (body) => { body.providers[0].state = 'abnormal'; });
   await page.route(`**/api/v1/projects/${projectId}/asset-lists`, (route) => route.fulfill({ json: { data: [list(projectId)] } }));
 }
@@ -138,8 +140,9 @@ try {
         await popup.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
       }
     }
+    // Both languages: a poll still in a rewriting handler when the context closes would end the script without a result.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     if (!english) {
-      await page.unrouteAll({ behavior: 'ignoreErrors' });
       await page.setViewportSize({ width: 1280, height: 800 });
       await h.openSession(session.id);
       const composer = page.locator('textarea').first();
