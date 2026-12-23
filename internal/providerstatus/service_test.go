@@ -1,9 +1,13 @@
 package providerstatus_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"reflect"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -14,18 +18,21 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/providerstatus"
 )
 
-var policy = catalog.ProviderStatusSchema{WindowSeconds: 600, MinimumSamples: 5, FailureRatePercent: 30, CacheSeconds: 5, ReadTimeoutSeconds: 5}
+var policy = catalog.ProviderStatusSchema{WindowSeconds: 600, MinimumSamples: 5, FailureRatePercent: 30, CacheSeconds: 5, ReadTimeoutSeconds: 5,
+	UserFailureClasses: []generation.FailureClass{generation.FailureContentRejected}}
 
 type source struct {
 	calls  atomic.Int32
 	since  atomic.Value
+	asked  []generation.FailureClass
 	counts map[string]providerstatus.Counts
 	err    error
 	gate   chan struct{}
 }
 
-func (s *source) ProviderTaskCounts(_ context.Context, since time.Time) (map[string]providerstatus.Counts, error) {
+func (s *source) ProviderTaskCounts(_ context.Context, since time.Time, userFailures []generation.FailureClass) (map[string]providerstatus.Counts, error) {
 	s.calls.Add(1)
+	s.asked = userFailures
 	s.since.Store(since)
 	if s.gate != nil {
 		<-s.gate
@@ -70,6 +77,10 @@ func TestStateAndFailureRateFollowThePolicy(t *testing.T) {
 		{"below the threshold", providerstatus.Counts{Succeeded: 71, Failed: 29}, true, providerstatus.StateNormal, 0.29},
 		{"at the threshold", providerstatus.Counts{Succeeded: 7, Failed: 3}, true, providerstatus.StateAbnormal, 0.3},
 		{"only successes", providerstatus.Counts{Succeeded: 9}, true, providerstatus.StateNormal, 0.0},
+		// #1289: the person's own failures stay in the rate and out of the state.
+		{"only the person's own failures", providerstatus.Counts{Failed: 9, UserFailed: 9}, true, providerstatus.StateNormal, 1.0},
+		{"below the smallest sample without the person's own", providerstatus.Counts{Failed: 9, UserFailed: 5}, true, providerstatus.StateNormal, 1.0},
+		{"at the threshold without the person's own", providerstatus.Counts{Succeeded: 7, Failed: 13, UserFailed: 10}, true, providerstatus.StateAbnormal, 0.65},
 		{"no runnable Offering", providerstatus.Counts{Running: 1, Failed: 9}, false, providerstatus.StateUnavailable, 1.0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -169,5 +180,41 @@ func TestAFailedReadIsReportedAndNotKept(t *testing.T) {
 	tasks.err = nil
 	if _, err := service.Snapshot(context.Background()); err != nil {
 		t.Fatalf("the failure was kept: %v", err)
+	}
+}
+
+// #1289: Tasks that name no provider add no row and do not fail the read; the
+// log says how many there are, once per change, with numbers only.
+func TestTasksWithoutAProviderAreLoggedNotListed(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	var logs bytes.Buffer
+	tasks := &source{counts: map[string]providerstatus.Counts{"": {Failed: 2}, "p": {Queued: 1}}}
+	service, err := providerstatus.New(tasks, offerings{list: []generation.Offering{offering("o", "p", "P", "", 1)}},
+		providerstatus.Config{Policy: policy, Clock: func() time.Time { return now }, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(wantLines int) {
+		t.Helper()
+		now = now.Add(time.Minute)
+		snapshot, err := service.Snapshot(context.Background())
+		if err != nil || len(snapshot.Providers) != 1 || snapshot.Providers[0].ID != "p" || snapshot.Providers[0].Queued != 1 {
+			t.Fatalf("snapshot = %+v, %v", snapshot, err)
+		}
+		if lines := strings.Count(logs.String(), "\n"); lines != wantLines {
+			t.Fatalf("%d log lines, want %d:\n%s", lines, wantLines, logs.String())
+		}
+	}
+	read(1)
+	if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "failed=2") {
+		t.Fatalf("log = %s", logs.String())
+	}
+	read(1)
+	tasks.counts = map[string]providerstatus.Counts{"p": {Queued: 1}}
+	read(1)
+	tasks.counts = map[string]providerstatus.Counts{"": {Running: 1}, "p": {Queued: 1}}
+	read(2)
+	if !slices.Equal(tasks.asked, policy.UserFailureClasses) {
+		t.Fatalf("the source was asked for %v", tasks.asked)
 	}
 }

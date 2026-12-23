@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/providerstatus"
@@ -14,11 +15,12 @@ func providerStatusFromSchema(
 	application catalog.ApplicationSchema,
 	source providerstatus.Source,
 	offerings providerstatus.Offerings,
+	logger *slog.Logger,
 ) (httpapi.ProviderStatusReader, error) {
 	if application.ProviderStatus == nil {
 		return nil, nil
 	}
-	service, err := providerstatus.New(source, offerings, providerstatus.Config{Policy: *application.ProviderStatus})
+	service, err := providerstatus.New(source, offerings, providerstatus.Config{Policy: *application.ProviderStatus, Logger: logger})
 	if err != nil {
 		return nil, fmt.Errorf("供应商状态: %w", err)
 	}

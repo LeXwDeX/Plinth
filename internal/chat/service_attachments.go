@@ -85,6 +85,22 @@ func (service *Service) carryChoiceTurnAttachments(ctx context.Context, command 
 	}
 }
 
+// verifyTurnClaim verifies one picture claim of a turn: first for the owner and
+// session like every claim, then as a picture the turn's frozen project
+// registers (#1283). The project tab puts such a picture on the board although
+// another session made it, and the turn can already use it as @projectN.
+func (service *Service) verifyTurnClaim(ctx context.Context, command StartTurn, ref AttachmentRef) (Attachment, error) {
+	attachment, err := service.attachments.VerifyAttachment(ctx, command.OwnerID, command.SessionID, ref)
+	if err == nil || ref.Kind != AttachmentKindImage || command.Options.ProjectID == "" {
+		return attachment, err
+	}
+	verifier, ok := service.attachments.(ProjectPictureVerifier)
+	if !ok {
+		return attachment, err
+	}
+	return verifier.VerifyProjectPicture(ctx, command.OwnerID, command.Options.ProjectID, ref)
+}
+
 // verifyTurnAttachments verifies every claim of the turn. It never fails the
 // turn: a claim that does not hold is demoted to a plain upload (message
 // images) or dropped (selection), so an unverified ID can never reach the
@@ -118,7 +134,7 @@ func (service *Service) verifyTurnAttachments(ctx context.Context, command Start
 			// lineage when it verifies, but a failure is not a rejection.
 			ref.AssetID, ref.TaskID, ref.CaptureID = "", "", ""
 		}
-		attachment, err := service.attachments.VerifyAttachment(ctx, command.OwnerID, command.SessionID, ref)
+		attachment, err := service.verifyTurnClaim(ctx, command, ref)
 		result.imageVerified = append(result.imageVerified, err == nil)
 		if err != nil {
 			attachment = Attachment{Kind: AttachmentKindImage, Role: AttachmentRoleUpload}
@@ -132,7 +148,7 @@ func (service *Service) verifyTurnAttachments(ctx context.Context, command Start
 			break
 		}
 		ref.ImageSlot = 0
-		attachment, err := service.attachments.VerifyAttachment(ctx, command.OwnerID, command.SessionID, ref)
+		attachment, err := service.verifyTurnClaim(ctx, command, ref)
 		if err != nil {
 			continue
 		}
@@ -577,7 +593,7 @@ func (service *Service) verifyMentions(ctx context.Context, command StartTurn, r
 			continue
 		}
 		ref.ImageSlot = 0
-		attachment, err := service.attachments.VerifyAttachment(ctx, command.OwnerID, command.SessionID, ref)
+		attachment, err := service.verifyTurnClaim(ctx, command, ref)
 		if err != nil || (attachment.AssetID == "" && attachment.TaskID == "" && attachment.CaptureID == "" && attachment.URL == "") {
 			result.droppedMentions = append(result.droppedMentions, token)
 			continue

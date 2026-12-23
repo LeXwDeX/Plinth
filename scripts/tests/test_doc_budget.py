@@ -53,7 +53,8 @@ GRANDFATHERED = {
     "docs/architecture.md": (159707, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
-    "docs/product.md": (351978, 3238, 74),
+    # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
+    "docs/product.md": (352079, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -62,7 +63,10 @@ GRANDFATHERED = {
     # Skill without a size).
     # +575 bytes: the upgrade note of #1203 (a new required key that a custom Catalog has to add).
     # +510 bytes: the upgrade note of #1194 (a new error-map field, failure class and two messages).
-    "docs/deployment.md": (164774, 1752, 39),
+    # +1362 bytes: the upgrade and rollback notes of the provider status table and of the failure texts of #1194 and #1196
+    # on an older image (#1289).
+    # +701 bytes: the upgrade note of #1285 (an optional message; without it a custom Catalog loses the charge warning).
+    "docs/deployment.md": (166837, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -72,15 +76,18 @@ GRANDFATHERED = {
     # +490 bytes: the failure reason of a person's own cancellation (#1242), an execution contract change.
     # +908 bytes: the failure reason of an adapter found missing after the submission (#1196), same contract.
     # +153 bytes: the row of the new module internal/providerstatus (#1263).
-    "docs/architecture/03-backend-modules.md": (375060, 3488, 138),
+    # +276 bytes: the failure reason after an earlier accepted Attempt (#1289), same contract.
+    "docs/architecture/03-backend-modules.md": (375336, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     "docs/architecture/05-schema-constants.md": (43754, 3172, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
     # architecture change that AGENTS.md requires to be written here.
     # +1349 bytes: the failure class plan_upgrade_required and the not-sent mark of the parameter report (#1194), same rule.
-    "docs/architecture/07-generation-processing.md": (992260, 7270, 386),
+    # +863 bytes: the public failure text of a posted approval result (#1285), same rule.
+    "docs/architecture/07-generation-processing.md": (994188, 7270, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
-    "docs/architecture/08-product-interaction.md": (74009, 3097, 32),
+    # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
+    "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
     "docs/architecture/12-three-party-3d.md": (140875, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58172, 4712, 22),
 }

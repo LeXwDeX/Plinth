@@ -1244,6 +1244,12 @@ type AttemptReader interface {
 	LoadAttemptForTask(context.Context, OwnerID, TaskID, AttemptID) (Attempt, error)
 }
 
+// UpstreamAcceptanceReader optionally says whether the upstream accepted a job
+// of any Attempt of a Task, also one that later failed and was retried (#1289).
+type UpstreamAcceptanceReader interface {
+	TaskUpstreamAccepted(context.Context, TaskID) (bool, error)
+}
+
 // ConversionIntent names the exact model source and target formats of a
 // declared paid format conversion. The Product Schema decides it; generation
 // never names a conversion Offering or Provider itself.

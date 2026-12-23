@@ -184,7 +184,7 @@ func TestVisualAnchorPicturesSpendTheStyleVisionRoleFirst(t *testing.T) {
 	schema := anchorsTestSchema(t)
 	orchestrator := &Orchestrator{
 		schema: schema,
-		visionAnchorInline: func(_ context.Context, _ generation.OwnerID, sessionID, reference string) (string, bool) {
+		visionAnchorInline: func(_ context.Context, _ generation.OwnerID, sessionID, _, reference string) (string, bool) {
 			if sessionID != "session" {
 				return "", false
 			}

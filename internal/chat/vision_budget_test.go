@@ -392,21 +392,21 @@ func TestVisualAnchorTaskAssetURLIsInlinedAtHighDetail(t *testing.T) {
 	}
 	schema := visionTestSchema(t, roles, 10, 10000)
 	reference := "/api/v1/tasks/task-1/assets/gen-1"
-	var gotOwner, gotSession, gotReference string
+	var gotOwner, gotSession, gotProject, gotReference string
 	orchestrator := visionTestOrchestrator(schema, nil)
-	orchestrator.visionAnchorInline = func(_ context.Context, owner generation.OwnerID, sessionID, value string) (string, bool) {
-		gotOwner, gotSession, gotReference = string(owner), sessionID, value
+	orchestrator.visionAnchorInline = func(_ context.Context, owner generation.OwnerID, sessionID, projectID, value string) (string, bool) {
+		gotOwner, gotSession, gotProject, gotReference = string(owner), sessionID, projectID, value
 		return "data:image/png;base64,anchor-task", true
 	}
-	options := TurnOptions{VisualAnchors: []VisualAnchor{{
+	options := TurnOptions{ProjectID: "prj_1", VisualAnchors: []VisualAnchor{{
 		Name: "hero", Kind: "identity", References: []string{reference},
 	}}}
 	history := []Message{{Role: "user", Content: "draw"}}
 	indexed, lastUser := orchestrator.indexHistoryImages(history)
 	plan := orchestrator.planVision(context.Background(), "owner", "session", history, indexed, -1, lastUser,
 		options, visionSpend{})
-	if gotOwner != "owner" || gotSession != "session" || gotReference != reference {
-		t.Fatalf("anchor inline got owner=%q session=%q reference=%q", gotOwner, gotSession, gotReference)
+	if gotOwner != "owner" || gotSession != "session" || gotProject != "prj_1" || gotReference != reference {
+		t.Fatalf("anchor inline got owner=%q session=%q project=%q reference=%q", gotOwner, gotSession, gotProject, gotReference)
 	}
 	if len(plan.Style) != 1 || plan.Style[0].URL != "data:image/png;base64,anchor-task" ||
 		plan.Style[0].Detail != "high" || !strings.Contains(plan.Style[0].Label, "hero") {
@@ -416,7 +416,7 @@ func TestVisualAnchorTaskAssetURLIsInlinedAtHighDetail(t *testing.T) {
 		t.Fatalf("a readable anchor must not be reported as dropped: %v", plan.Dropped)
 	}
 
-	orchestrator.visionAnchorInline = func(context.Context, generation.OwnerID, string, string) (string, bool) {
+	orchestrator.visionAnchorInline = func(context.Context, generation.OwnerID, string, string, string) (string, bool) {
 		return "", false
 	}
 	plan = orchestrator.planVision(context.Background(), "owner", "session", history, indexed, -1, lastUser,
@@ -438,7 +438,7 @@ func TestVisualAnchorInputAssetIDUsesTheAnchorInliner(t *testing.T) {
 	schema := visionTestSchema(t, roles, 10, 10000)
 	var gotReference, gotSession string
 	orchestrator := visionTestOrchestrator(schema, nil)
-	orchestrator.visionAnchorInline = func(_ context.Context, _ generation.OwnerID, sessionID, value string) (string, bool) {
+	orchestrator.visionAnchorInline = func(_ context.Context, _ generation.OwnerID, sessionID, _, value string) (string, bool) {
 		gotReference, gotSession = value, sessionID
 		return "data:image/png;base64,anchor-asset", true
 	}

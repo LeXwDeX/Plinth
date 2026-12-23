@@ -36,6 +36,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 | `three-view-continuation.py` | dev-test-fake，API | 免费 | #689/#693 续跑跨窗口点不打断、只计数；#611 手选 Skill 标记（3 种方式 × 三视图/四视图）；#808 审批、严格方式下正面经批准后左、背自己接着出、不再出卡（`series` 段，投影 `requested_views`、`continuing`） |
 | `three-view-card.mjs` | dev-test-fake，浏览器 | 免费 | #693 卡片：「稍后自动生成」只在回合在跑且续跑时出现、不与手动按钮同现；#808 审批方式下三个视角自己出齐、做完后卡片无手动按钮 |
 | `multi-tab-queue.mjs` | dev-test-fake，浏览器（chromium、webkit） | 免费 | #765 多标签页排队：先出一张源图，再用 `create_three_view` 的待批准卡停住回合（create_model_3d 的批准卡会让本轮收束，不适合）；同一 BrowserContext 两页认领、跨页取消、刷新不丢、持有者崩溃（仅 chromium）后另一页接着发、无 Web Locks 回退；每条排队消息服务端只收一次、会话只有源图 1 个 Task；有 Web Locks 时每条 POST 恰好一次，无 Web Locks（HTTP 基址或 nolocks）时同一条消息的所有 POST 须带相同 Idempotency-Key、每页最多一次，不同页的重复 POST 只打 WARN（回退路径的保证口径是服务端同键只处理一次，见回归表 R-908，不判 FAIL）；后台降频留作人工 |
+| `topbar-balance.mjs` | dev-test-fake，浏览器（chromium） | 免费 | #1275 工作台顶栏在宽 360、768、1024、1280、1440、1536、1920 下（中英文、平时与最挤）控件不溢出不重叠、批准方式弹层里有完整的会话积分、余额入口可点、弹框可滚到底；#1280 鼠标划过余额入口不抢输入框焦点，点击与键盘打开后 Esc 焦点回到入口 |
 | `import-fake-stack.mjs` | dev-test-fake，浏览器（chromium、webkit） | 免费 | #951 导入模型整栈补缺：各格式的舞台导入、带骨骼动画文件的舞台截图与 Agent 重绘、3D 模式（没有画板）下输入区、消息列表空白处、舞台右侧三个落点的接管与文案（含输入区上传中的 `locked` 提示）、约 100 MiB 的 GLB 导入、舞台打开与截图；夹具由脚本现场生成（`scripts/smoke/import_model_fixtures.py`），随栈运行见 `scripts/smoke/README.md` 的「导入模型整栈回归」 |
 | `texture-switch-fake.py` | dev-test-fake，API | 免费 | #704 所有带「生成纹理」开关的 3D Offering：Schema 层、消息参数与会话参数两条路径、冻结输入、报价、交付 |
 | `three-view-to-multiview-fake.py` | dev-test-fake，API | 免费 | #738 三视图 → 多视图 3D：每个可用多视图 Offering 一个会话，Agent 出源图与三视图组后，分别走卡片「用三视图生成 3D」（结构化多视图请求）与 Agent 的 `three_view_group` 两条入口；每条恰好 1 个该 Offering 的 image-to-3d 任务、无批准卡、冻结 `reference_views` 与血缘来源是三个视角、SUCCEEDED、产物字节与 sha256 一致、Offering 无条件必需槽位齐全且资源 ready、GLB 可解析（贴图数只记 INFO）；#752 R-752-4：设了 `FAKE_CONTROL_ORIGIN` 时另断言 Meshy 7.1 多视图收到的第一张图是正面（见下文） |
@@ -59,6 +60,7 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 # fake 专用（dev-test 的 fake 形态发布之后）
 python3 scripts/release-env.py smoke dev-test -- node scripts/regression/click-matrix.mjs
 python3 scripts/release-env.py smoke dev-test -- node scripts/regression/multi-tab-queue.mjs
+python3 scripts/release-env.py smoke dev-test -- node scripts/regression/topbar-balance.mjs
 UI_PARTS=a,b,c,d python3 scripts/release-env.py smoke dev-test -- node scripts/regression/ui-fixes-1-9-7.mjs
 python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/approval-modes.py --only window,agent
 python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/texture-switch-fake.py --offering tripo/tripo-v3.1-full/text-to-3d

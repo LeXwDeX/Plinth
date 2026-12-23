@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"sync"
 	"time"
@@ -35,13 +36,15 @@ type Counts struct {
 	// Queued waits for a worker, a retry, the upstream's rate limit or in the
 	// upstream's own queue; Running is every other Task that has not ended.
 	Queued, Running int
-	// Succeeded and Failed ended in the window asked for.
-	Succeeded, Failed int
+	// Succeeded and Failed ended in the window asked for. UserFailed is the
+	// part of Failed whose failure class was asked for as the person's own.
+	Succeeded, Failed, UserFailed int
 }
 
-// Source reads the Task facts.
+// Source reads the Task facts. Tasks that name no provider are counted under
+// the empty key.
 type Source interface {
-	ProviderTaskCounts(ctx context.Context, since time.Time) (map[string]Counts, error)
+	ProviderTaskCounts(ctx context.Context, since time.Time, userFailures []generation.FailureClass) (map[string]Counts, error)
 }
 
 // Offerings is the generation module's view of the Catalog.
@@ -71,6 +74,8 @@ type Config struct {
 	Policy catalog.ProviderStatusSchema
 	// Clock is the time source; nil means time.Now.
 	Clock func() time.Time
+	// Logger is nil for slog.Default().
+	Logger *slog.Logger
 }
 
 type Service struct {
@@ -78,6 +83,10 @@ type Service struct {
 	offerings Offerings
 	policy    catalog.ProviderStatusSchema
 	clock     func() time.Time
+	logger    *slog.Logger
+	// unattributed is the last logged count of Tasks without a provider. Only
+	// the one running read uses it.
+	unattributed Counts
 
 	mu      sync.Mutex
 	kept    *Snapshot
@@ -102,7 +111,11 @@ func New(source Source, offerings Offerings, config Config) (*Service, error) {
 	if clock == nil {
 		clock = time.Now
 	}
-	return &Service{source: source, offerings: offerings, policy: config.Policy, clock: clock}, nil
+	logger := config.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Service{source: source, offerings: offerings, policy: config.Policy, clock: clock, logger: logger}, nil
 }
 
 // Snapshot returns the kept answer, or reads a new one. However many callers
@@ -147,12 +160,23 @@ func (s *Service) run(current *flight) {
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(s.policy.ReadTimeoutSeconds)*time.Second)
 	defer cancel()
-	counts, err := s.source.ProviderTaskCounts(ctx, s.clock().Add(-time.Duration(s.policy.WindowSeconds)*time.Second))
+	counts, err := s.source.ProviderTaskCounts(ctx, s.clock().Add(-time.Duration(s.policy.WindowSeconds)*time.Second), s.policy.UserFailureClasses)
 	if err != nil {
 		current.err = err
 		return
 	}
+	s.reportUnattributed(counts[""])
 	current.snapshot = &Snapshot{WindowSeconds: s.policy.WindowSeconds, Providers: s.providers(counts)}
+}
+
+// reportUnattributed logs the Tasks that name no provider, which are in no row
+// (#1289), when their numbers change: the read repeats every few seconds.
+func (s *Service) reportUnattributed(counts Counts) {
+	if counts != s.unattributed && counts != (Counts{}) {
+		s.logger.Warn("供应商状态：有任务记录缺少 provider_id，未计入任何供应商",
+			"queued", counts.Queued, "running", counts.Running, "succeeded", counts.Succeeded, "failed", counts.Failed)
+	}
+	s.unattributed = counts
 }
 
 type catalogProvider struct {
@@ -200,10 +224,13 @@ func (s *Service) providers(counts map[string]Counts) []Provider {
 			rate := float64(count.Failed) / float64(ended)
 			row.FailureRate = &rate
 		}
+		// A refused or expired input says nothing about the provider: it is
+		// neither a failure nor a sample of the state (#1289).
+		failed, samples := count.Failed-count.UserFailed, ended-count.UserFailed
 		switch {
 		case !provider.runnable:
 			row.State = StateUnavailable
-		case ended >= s.policy.MinimumSamples && count.Failed*100 >= s.policy.FailureRatePercent*ended:
+		case samples >= s.policy.MinimumSamples && failed*100 >= s.policy.FailureRatePercent*samples:
 			row.State = StateAbnormal
 		default:
 			row.State = StateNormal
