@@ -231,6 +231,26 @@ type handler struct {
 
 	mu    sync.Mutex
 	files map[string]fileState
+	// referenceBytes is the size of the reference pictures files holds.
+	referenceBytes int
+}
+
+// maxReferenceBytes bounds the reference pictures kept for signed URLs; past it
+// the earlier files lose theirs and are drawn from their prompt alone.
+const maxReferenceBytes = 256 << 20
+
+// keepReference accounts for the reference picture of a new request.
+func (h *handler) keepReference(size int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.referenceBytes += size; h.referenceBytes <= maxReferenceBytes {
+		return
+	}
+	for id, state := range h.files {
+		state.reference = ""
+		h.files[id] = state
+	}
+	h.referenceBytes = size
 }
 
 func newHandler(env *fakeupstream.Env) (http.Handler, error) {
@@ -790,6 +810,9 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 	referenceBytes, _ := json.Marshal(request.Image)
 	mark := fakeupstream.RequestMark([]byte(request.Model), []byte(request.Prompt), referenceBytes)
 	reference := fakeupstream.FirstReference(request.Image)
+	if request.ResponseFormat == "url" {
+		h.keepReference(len(reference))
+	}
 	for index := 0; index < count; index++ {
 		if scenario == fakeupstream.ScenarioPartialImages && index == 1 {
 			// The per-picture error of a partly failed sequential request is

@@ -201,6 +201,11 @@ func newFigureShape(spec PictureSpec, scene pictureScene, base *[3]float64) *fig
 		}
 		pixel.x0, pixel.x1 = max(0, int(math.Floor(left-1))), min(shape.width-1, int(math.Ceil(right+1)))
 		pixel.y0, pixel.y1 = max(0, int(math.Floor(upper-1))), min(shape.height-1, int(math.Ceil(lower+1)))
+		if scene.hasBackdrop {
+			// The backdrop the prompt names may be the colour of one part (the
+			// metal rim of a shield on grey), which would then vanish into it.
+			pixel.colour = readable(pixel.colour, shape.top, shape.bottom)
+		}
 		shape.parts = append(shape.parts, pixel)
 	}
 	if scene.caption != "" {

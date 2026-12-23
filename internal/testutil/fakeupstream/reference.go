@@ -296,6 +296,12 @@ func referenceSubjectOf(reference string) *referenceSubject {
 		subject.whole = true
 		return subject
 	}
+	return subject.boxed()
+}
+
+// boxed sets the box to the opaque pixels; nil when there are none.
+func (s *referenceSubject) boxed() *referenceSubject {
+	picture := s.raster
 	x0, y0, x1, y1 := picture.width, picture.height, -1, -1
 	for y := 0; y < picture.height; y++ {
 		for x := 0; x < picture.width; x++ {
@@ -307,8 +313,8 @@ func referenceSubjectOf(reference string) *referenceSubject {
 	if x1 < 0 {
 		return nil // fully transparent
 	}
-	subject.x0, subject.y0, subject.x1, subject.y1 = x0, y0, x1, y1
-	return subject
+	s.x0, s.y0, s.x1, s.y1 = x0, y0, x1, y1
+	return s
 }
 
 // colourAt is the most common colour of the subject in a band around anchor,
@@ -316,14 +322,16 @@ func referenceSubjectOf(reference string) *referenceSubject {
 func (s *referenceSubject) colourAt(anchor float64) [3]float64 {
 	height := s.y1 - s.y0 + 1
 	middle, reach := s.y0+int(anchor*float64(height)), max(1, height/24)
-	return s.commonColour(max(s.y0, min(middle, s.y1)-reach), min(s.y1, max(middle, s.y0)+reach))
+	return s.commonColours(max(s.y0, min(middle, s.y1)-reach), min(s.y1, max(middle, s.y0)+reach))[0]
 }
 
-// commonColour is the mean of the most common colour bin of rows from..to.
-func (s *referenceSubject) commonColour(from, to int) [3]float64 {
+// commonColours are the means of the most common colour bins of rows from..to,
+// the most common first: at most maxBandColours, each on at least a twelfth of
+// the rows' pixels, and never none.
+func (s *referenceSubject) commonColours(from, to int) [][3]float64 {
 	var counts [4096]int
 	var sums [4096][3]float64
-	best := 0
+	total := 0
 	for y := from; y <= to; y++ {
 		for x := s.x0; x <= s.x1; x++ {
 			pixel := s.at(x, y)
@@ -335,18 +343,41 @@ func (s *referenceSubject) commonColour(from, to int) [3]float64 {
 			for channel := range sums[bin] {
 				sums[bin][channel] += float64(pixel[channel])
 			}
-			if counts[bin] > counts[best] {
+			total++
+		}
+	}
+	if total == 0 {
+		return [][3]float64{{128, 128, 128}}
+	}
+	var out [][3]float64
+	for len(out) < maxBandColours {
+		best := 0
+		for bin, count := range counts {
+			if count > counts[best] {
 				best = bin
 			}
 		}
+		if counts[best] == 0 || (len(out) > 0 && counts[best]*12 < total) {
+			break
+		}
+		for channel := range sums[best] {
+			sums[best][channel] /= float64(counts[best])
+		}
+		out = append(out, sums[best])
+		counts[best] = 0
 	}
-	if counts[best] == 0 {
-		return [3]float64{128, 128, 128}
+	return out
+}
+
+// nearest is the colour of a non-empty list that is closest to colour.
+func nearest(colours [][3]float64, colour [3]float64) [3]float64 {
+	best := colours[0]
+	for _, candidate := range colours[1:] {
+		if distance(candidate, colour) < distance(best, colour) {
+			best = candidate
+		}
 	}
-	for channel := range sums[best] {
-		sums[best][channel] /= float64(counts[best])
-	}
-	return sums[best]
+	return best
 }
 
 // referenceShape paints a reference's subject into a picture of another size.
@@ -359,11 +390,15 @@ type referenceShape struct {
 	left, upper, stepX, stepY float64
 	mirror                    bool
 	tone                      float64
-	bands                     [][3]float64
+	bands                     [][][3]float64
 }
 
-// backBands is how many bands of one colour the back view has.
-const backBands = 48
+const (
+	// backBands is how many bands of a few flat colours the back view has.
+	backBands = 48
+	// maxBandColours is how many colours one of them keeps.
+	maxBandColours = 4
+)
 
 func newReferenceShape(spec PictureSpec, scene pictureScene, subject *referenceSubject) *referenceShape {
 	shape := &referenceShape{canvas: newCanvas(spec, scene), subject: subject, view: scene.view, tone: 1 - 0.018*float64(spec.Variant)}
@@ -385,11 +420,12 @@ func newReferenceShape(spec PictureSpec, scene pictureScene, subject *referenceS
 	shape.stepX, shape.stepY = 1/(scale*squeeze), 1/scale
 	shape.left, shape.upper = (width-boxWidth*scale*squeeze)/2, (height-boxHeight*scale)/2
 	if scene.view == ViewBack {
-		// Nothing of the front shows from behind: each band of the outline takes
-		// its most common colour, so the colours stay and the face goes.
+		// No detail of the front shows from behind: each band of the outline keeps
+		// only its most common colours, where they are, so the palette stays and
+		// the eyes and the mouth go.
 		for band := range backBands {
 			from := subject.y0 + band*int(boxHeight)/backBands
-			shape.bands = append(shape.bands, subject.commonColour(from, min(subject.y1, from+int(boxHeight)/backBands)))
+			shape.bands = append(shape.bands, subject.commonColours(from, min(subject.y1, from+int(boxHeight)/backBands)))
 		}
 	}
 	return shape
@@ -424,7 +460,7 @@ func (shape *referenceShape) renderRow(y int, row []byte) {
 		shade := shape.tone
 		switch shape.view {
 		case ViewBack:
-			colour = shape.bands[max(0, min(backBands-1, int(sourceY*backBands/float64(subject.y1-subject.y0+1))))]
+			colour = nearest(shape.bands[max(0, min(backBands-1, int(sourceY*backBands/float64(subject.y1-subject.y0+1))))], colour)
 			shade *= 1 + 0.10*across
 		case ViewLeft:
 			shade *= 1 - 0.14*across

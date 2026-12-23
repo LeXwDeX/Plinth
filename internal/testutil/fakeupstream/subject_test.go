@@ -39,6 +39,18 @@ func TestPromptsResolveToScenes(t *testing.T) {
 		{prompt: "Use the approved front view as the identity anchor. Render a clean left view of that same subject. Change only the viewing angle.", reference: "x", view: ViewLeft, keep: true},
 		{prompt: "This view: the subject is seen from behind. Design sheet, back view: same height as the front view.", reference: "x", view: ViewBack, keep: true},
 		{prompt: "Create a clean, neutral front view of the single subject", reference: "x", view: ViewFront, keep: true},
+		{prompt: "Only the hat from the reference, front view, plain background", reference: "x", shape: "hat", view: ViewFront},
+		{prompt: "只画参考图中角色的披风，背面视图", reference: "x", shape: "cape", view: ViewBack},
+		{prompt: "Front view; show the hat only as required by the view", reference: "x", view: ViewFront, keep: true},
+		{prompt: "Only change the lighting", reference: "x", keep: true},
+		{prompt: "just make it brighter", reference: "x", keep: true},
+		{prompt: "仅把帽子改成红色", reference: "x", shape: "hat", keep: true},
+		{prompt: "只保留角色，去掉背景", reference: "x", shape: shapeCharacter, keep: true},
+		{prompt: "just add a red hat", reference: "x", shape: "hat", keep: true},
+		{prompt: "去掉背景，只保留主体", reference: "x", keep: true},
+		{prompt: "Keep only the subject, remove the background", reference: "x", keep: true},
+		{prompt: "Only the hat of the subject", reference: "x", shape: "hat"},
+		{prompt: "Extract the character from the photo", reference: "x", shape: shapeCharacter, keep: true},
 		{prompt: "骑士，背面视图", shape: shapeCharacter, view: ViewBack},
 		{prompt: "a knight turnaround: front view, left view, back view", shape: shapeCharacter},
 	} {
@@ -116,6 +128,36 @@ func TestEveryShapeIsUsableAndDistinct(t *testing.T) {
 	}
 }
 
+// A backdrop of the colour of one part does not swallow that part. Brown is left
+// out: it is a shaded orange or yellow, so the shadow side of thin parts in
+// those colours still meets it.
+func TestShapesStayWholeOnEveryBackdrop(t *testing.T) {
+	for name, shape := range subjectShapes {
+		for _, entry := range colourWords {
+			if entry.words[0] == "brown" {
+				continue
+			}
+			rgb := entry.rgb
+			if pure, ok := backdropRGB[entry.words[0]]; ok {
+				rgb = pure
+			}
+			colour := floats(shape.colour)
+			data, err := encodePNGRows(newFigureShape(PictureSpec{Width: 160, Height: 160}, pictureScene{shape: name, backdrop: rgb, hasBackdrop: true}, &colour), 160, 160)
+			if err != nil {
+				t.Fatal(err)
+			}
+			report, err := imageinspect.Inspect(data, imageinspect.Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if checks := report.Review(imageinspect.Checklist{RequirePlainBackground: true, MaxBackgroundSpread: 32,
+				MinSubjectRatio: 0.05, MaxSubjectRatio: 0.95, RequireEdgeClear: true, MaxComponents: 1}); imageinspect.Failed(checks) {
+				t.Errorf("%s on %s: %+v", name, entry.words[0], report)
+			}
+		}
+	}
+}
+
 // The n pictures of one answer differ, also when they repaint a reference.
 func TestVariantsOfADrawnSubjectDiffer(t *testing.T) {
 	source, err := Picture(PictureSpec{Format: "png", Width: 128, Height: 128, Prompt: "a red knight"})
@@ -168,6 +210,41 @@ func TestReferencesOfEveryKindAreDrawn(t *testing.T) {
 				t.Errorf("transparent %v answered alpha %v", transparent, report.HasAlpha)
 			}
 		}
+	}
+}
+
+// Every view of a reference without a plain background is one subject on a plain
+// backdrop, and no two of them are the same picture.
+func TestViewsOfAPhotographAreUsable(t *testing.T) {
+	photo := &raster{width: 90, height: 60, pix: make([]byte, 4*90*60)}
+	for index := range photo.pix {
+		photo.pix[index] = byte(index * 7919 >> 3)
+		if index%4 == 3 {
+			photo.pix[index] = 255
+		}
+	}
+	reference, err := encodePNGRows(photo, 90, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, view := range []string{ViewFront, ViewLeft, ViewBack, ViewRight} {
+		file, err := Picture(PictureSpec{Format: "png", Width: 320, Height: 240, Prompt: view + " view", Reference: string(reference)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		report, err := imageinspect.Inspect(file.Data, imageinspect.Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if checks := report.Review(imageinspect.Checklist{RequirePlainBackground: true, MaxBackgroundSpread: 32,
+			MinSubjectRatio: 0.05, MaxSubjectRatio: 0.95, RequireEdgeClear: true}); imageinspect.Failed(checks) {
+			t.Errorf("%s: %+v", view, report)
+		}
+		seen[string(file.Data)] = true
+	}
+	if len(seen) != 4 {
+		t.Errorf("%d different views of 4", len(seen))
 	}
 }
 

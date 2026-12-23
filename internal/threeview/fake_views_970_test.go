@@ -40,7 +40,7 @@ func TestFakeUpstreamViewsPassTheConsistencyChecks(t *testing.T) {
 	// The views are drawn the way the shipped recipes ask for them (#979): the
 	// front from an original picture, every other view from the front. "" is the
 	// answer to a request with neither prompt nor reference.
-	for _, original := range []string{"", "a knight in green armor", "画一头大象", "a red car, white background", "银色长剑", plainRectangle} {
+	for _, original := range []string{"", "a knight in green armor", "画一头大象", "a red car, white background", "银色长剑", plainRectangle, photograph} {
 		sizes := [][2]int{{1024, 1024}, {1360, 2048}, {1536, 1024}}
 		if original != "" {
 			sizes = [][2]int{{512, 512}, {680, 1024}, {768, 512}}
@@ -58,6 +58,8 @@ func TestFakeUpstreamViewsPassTheConsistencyChecks(t *testing.T) {
 						var source fakeupstream.File
 						if original == plainRectangle {
 							source.Data = rectanglePicture(t)
+						} else if original == photograph {
+							source.Data = photographPicture(t)
 						} else if original != "" {
 							var err error
 							if source, err = fakeupstream.Picture(fakeupstream.PictureSpec{Format: "jpeg", Width: 1024, Height: 1024, Prompt: original}); err != nil {
@@ -127,6 +129,33 @@ func rectanglePicture(t *testing.T) []byte {
 	picture := image.NewNRGBA(image.Rect(0, 0, 96, 192))
 	draw.Draw(picture, picture.Bounds(), image.White, image.Point{}, draw.Src)
 	draw.Draw(picture, image.Rect(32, 24, 64, 168), image.NewUniform(color.NRGBA{R: 52, G: 58, B: 70, A: 255}), image.Point{}, draw.Src)
+	var out bytes.Buffer
+	if err := png.Encode(&out, picture); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+// photograph is an uploaded picture with no plain background: a striped thing in
+// front of a sky and a meadow.
+const photograph = "a photograph"
+
+func photographPicture(t *testing.T) []byte {
+	t.Helper()
+	picture := image.NewNRGBA(image.Rect(0, 0, 200, 200))
+	for y := range 200 {
+		for x := range 200 {
+			grain := uint8((x*7 + y*13) % 23)
+			colour := color.NRGBA{R: 120 + grain, G: 170 + grain, B: 220, A: 255}
+			if y >= 90 {
+				colour = color.NRGBA{R: 70 + grain, G: 120 + grain, B: 50 + grain, A: 255}
+			}
+			if x >= 70 && x < 130 && y >= 40 && y < 170 {
+				colour = []color.NRGBA{{R: 200, G: 40, B: 40, A: 255}, {R: 40, G: 60, B: 200, A: 255}}[(x-70)/30]
+			}
+			picture.SetNRGBA(x, y, colour)
+		}
+	}
 	var out bytes.Buffer
 	if err := png.Encode(&out, picture); err != nil {
 		t.Fatal(err)

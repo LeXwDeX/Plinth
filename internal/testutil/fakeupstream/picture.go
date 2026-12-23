@@ -164,6 +164,16 @@ func rowsOf(spec PictureSpec, scene pictureScene, reference string) rowSource {
 	if scene.keep || scene.anchored {
 		subject := referenceSubjectOf(reference)
 		if scene.keep && subject != nil {
+			if subject.whole && scene.view != "" {
+				// A view shows one subject on a plain backdrop, also when the
+				// reference is a photograph: its middle stands for the subject, as
+				// it does in a matte.
+				subject.keepCentre()
+				subject.whole = false
+				if subject = subject.boxed(); subject == nil {
+					return newFigureShape(spec, scene, &colour)
+				}
+			}
 			return newReferenceShape(spec, scene, subject)
 		}
 		if scene.anchored {

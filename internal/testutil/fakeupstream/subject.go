@@ -59,6 +59,10 @@ type subjectWord struct {
 	words []string
 }
 
+// maxPartDistance is how many bytes after a weak "only" a part may stand in a
+// prompt that names a camera view.
+const maxPartDistance = 32
+
 const (
 	shapeCharacter = "character"
 	shapeRobot     = "robot"
@@ -156,10 +160,16 @@ var (
 	negated = regexp.MustCompile(`(?:不要|不画|不包含|不包括|不含|不带|去掉|去除|移除|没有|\b(?:without|do not|don't|no|exclude|excluding|except|not|never)\b)[^，。；,.;\n]*`)
 	// isolates says one part is asked for out of a whole. A bare "separated" is
 	// not enough: view prompts say it of fingers and legs. weakIsolates is also
-	// said about other things ("Change only the viewing angle"), so it does not
-	// count in a prompt that names a camera view.
+	// said about other things ("show them only as required by the view"), so in a
+	// prompt that names a camera view it counts only right before a part.
 	isolates     = regexp.MustCompile(`单独|拆件|拆出|拆分|部件|提取|抠出|\b(?:isolated?|extract(?:ed)?|separate (?:\w+ )?(?:part|piece|item|picture|image)s?|standalone|component|single part|body part)\b`)
 	weakIsolates = regexp.MustCompile(`只画|只绘制|只保留|只要|只生成|仅画|仅绘制|仅保留|仅生成|仅|\b(?:only|just)\b`)
+	// limitsEdit is "only" said of a change to the picture ("only change the
+	// lighting", "仅修改颜色"), which asks for no single part.
+	limitsEdit = regexp.MustCompile(`(?:只要|只需要?|只|仅)(?:把|将|修改|更改|改|调整|替换|换|添加|增加|加)|\b(?:only|just) (?:change|modify|adjust|edit|replace|recolou?r|make|update|add)\b|\b(?:change|modify|adjust|edit|replace|recolou?r|update) (?:only|just)\b`)
+	// asksForWhole names the subject as a whole ("只保留主体", "keep only the
+	// subject"): with no known part beside it, nothing is taken out of it.
+	asksForWhole = regexp.MustCompile(`主体|\b(?:subject|object)\b`)
 	noText       = regexp.MustCompile(`无文字|不要文字|没有文字|不要.{0,12}文字|\b(?:no|without|do not add|don't add|not add)\b[^.\n]*\b(?:text|captions?|labels?|words|letters|watermarks?)\b`)
 	otherViews   = regexp.MustCompile(`\b(left|right|back|rear|side)(?:[- ]side)?[- ]view\b|(左视|左侧视|左侧面|侧视|侧面|右视|右侧视|右侧面|背视|后视|背面)`)
 	frontView    = regexp.MustCompile(`\bfront(?:al)?[- ]view\b|正视|正面`)
@@ -364,8 +374,15 @@ func sceneOf(spec PictureSpec) pictureScene {
 		scene.view = viewOf(text)
 	}
 	place := isolates.FindStringIndex(text)
-	if place == nil && scene.view == "" {
-		place = weakIsolates.FindStringIndex(text)
+	if place == nil {
+		place = weakIsolates.FindStringIndex(limitsEdit.ReplaceAllStringFunc(text, blank))
+		if place != nil && scene.view != "" {
+			// "Only the hat, front view" asks for a part; an "only" with no part
+			// right after it belongs to the view.
+			if hit, ok := firstSubject(text, place[1], false); !ok || hit.at-place[1] > maxPartDistance {
+				place = nil
+			}
+		}
 	}
 	isolatedAt := 0
 	if place != nil {
@@ -392,9 +409,10 @@ func sceneOf(spec PictureSpec) pictureScene {
 		}
 	}
 	scene.shape = shape
-	// An edit, a restyle or another view shows the reference's own subject; the
-	// shape is then only for a reference that cannot be read.
-	scene.keep = scene.reference != "" && place == nil
+	// An edit, a restyle or another view shows the reference's own subject, and
+	// so does "only the character" or "only the subject", which names no part of
+	// it; the shape is then only for a reference that cannot be read.
+	scene.keep = scene.reference != "" && (place == nil || shape == shapeCharacter || (!known && asksForWhole.MatchString(text)))
 	switch {
 	case scene.reference != "" && !scene.keep && !(known && coloured):
 		scene.anchored = true

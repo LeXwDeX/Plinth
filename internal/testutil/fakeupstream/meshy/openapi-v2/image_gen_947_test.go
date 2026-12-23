@@ -412,4 +412,19 @@ func TestPicturesFollowTheRequest(t *testing.T) {
 	if len(views) != 3 || bytes.Equal(views[0], views[1]) || bytes.Equal(views[0], views[2]) || bytes.Equal(views[1], views[2]) {
 		t.Errorf("%d views, not three different ones", len(views))
 	}
+
+	// A reference with no plain background once panicked on its back view.
+	board := image.NewGray(image.Rect(0, 0, 64, 64))
+	for index := range board.Pix {
+		board.Pix[index] = uint8((index/8 + index/64/8) % 2 * 255)
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, board); err != nil {
+		t.Fatal(err)
+	}
+	_, views = pictures("/image-to-image", catalogEditImage(t, map[string]any{"prompt": "a turnaround", "generate_multi_view": true, "aspect_ratio": nil, "background": nil,
+		"reference_image_urls": []string{"data:image/png;base64," + base64.StdEncoding.EncodeToString(encoded.Bytes())}}))
+	if len(views) != 3 || bytes.Equal(views[0], views[1]) || bytes.Equal(views[0], views[2]) || bytes.Equal(views[1], views[2]) {
+		t.Errorf("%d views of a photograph, not three different ones", len(views))
+	}
 }
