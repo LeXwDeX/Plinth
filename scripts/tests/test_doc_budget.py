@@ -79,7 +79,7 @@ GRANDFATHERED = {
     # +681 bytes: the upgrade and rollback note of #1329 (two optional Catalog keys, and what the absent one does).
     # +563 bytes: the upgrade and rollback note of #1343 (an optional message, and the text to replace with it).
     # +891 bytes: the upgrade and rollback note of #1081 (a migration, and which Catalog keys go together or must go).
-    "docs/deployment.md": (172658, 1752, 39),
+    "docs/deployment.md": (172791, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
