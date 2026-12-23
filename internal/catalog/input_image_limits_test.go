@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -66,6 +67,53 @@ func TestReferenceImageLimitsFollowOfficialLimits(t *testing.T) {
 	if runtime.GeneratedReferenceMaxBytes <= runtime.UploadMaxBytes {
 		t.Fatalf("generated reference limit %d is not above the upload limit %d",
 			runtime.GeneratedReferenceMaxBytes, runtime.UploadMaxBytes)
+	}
+}
+
+// #1089: a transparent picture too large for Rodin fits Tripo and Meshy, whose
+// limit is larger, so the refusal names that way on, a 2K picture and removing
+// the background, in both languages, and no longer says that switching models
+// cannot help.
+func TestTransparencyRefusalNamesTheNextStep1089(t *testing.T) {
+	c, err := LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	limit := func(id string) int64 {
+		offering, found := c.Get(schema.OfferingID(id))
+		if !found {
+			t.Fatalf("%s missing", id)
+		}
+		return specialParameter(t, offering, "reference_assets").MaxBytes
+	}
+	rodin := limit("hyper3d/rodin-gen-2.5/image-to-3d")
+	for _, id := range []string{"tripo/tripo-v3.1/image-to-3d", "meshy/meshy-7.1/image-to-3d"} {
+		if limit(id) <= rodin {
+			t.Fatalf("%s takes %d bytes, not more than Rodin's %d: the refusal sends people to it", id, limit(id), rodin)
+		}
+	}
+	application := c.Application()
+	texts, err := NewTextLocalizer(application)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := application.Runtime.InputAssets.Messages.TransparencyKeptTemplate
+	for locale, want := range map[string]struct {
+		names  []string
+		denial string
+	}{
+		"zh-CN": {[]string{"Tripo", "Meshy", "2K", "去掉透明背景"}, "换模型也不能解决"},
+		"en":    {[]string{"Tripo", "Meshy", "2K", "remove the transparent background"}, "switching models will not fix it"},
+	} {
+		text := texts.Text(locale, template)
+		for _, name := range want.names {
+			if !strings.Contains(text, name) {
+				t.Errorf("%s refusal does not name %q: %s", locale, name, text)
+			}
+		}
+		if strings.Contains(text, want.denial) {
+			t.Errorf("%s refusal still says %q: %s", locale, want.denial, text)
+		}
 	}
 }
 
