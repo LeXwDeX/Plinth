@@ -498,3 +498,31 @@ func TestNearClearBackgroundKeepsTheSubject(t *testing.T) {
 		}
 	}
 }
+
+// #1369: the faint background pixels of a cut-out are not painted along with
+// its subject, so they do not add up over a chain of edits: an edit of a
+// near-clear reference is the one of the exactly clear picture.
+func TestFaintPixelsOfAReferenceAreNotRepainted(t *testing.T) {
+	draw := func(spec fakeupstream.PictureSpec) string {
+		spec.Format, spec.Width, spec.Height = "png", 2048, 2048
+		file, err := fakeupstream.Picture(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(file.Data)
+	}
+	near := draw(fakeupstream.PictureSpec{Prompt: "a cape", Transparent: true, NearClear: 5})
+	exact := draw(fakeupstream.PictureSpec{Prompt: "a cape", Transparent: true})
+	if near == exact {
+		t.Fatal("the reference has no faint pixel")
+	}
+	for _, transparent := range []bool{false, true} {
+		edit := fakeupstream.PictureSpec{Prompt: "make it better, keep it", Transparent: transparent}
+		edit.Reference = near
+		got := draw(edit)
+		edit.Reference = exact
+		if got != draw(edit) {
+			t.Errorf("transparent %v: the faint pixels of the reference show in the answer", transparent)
+		}
+	}
+}
