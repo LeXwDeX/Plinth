@@ -213,6 +213,12 @@ func TestMaskCompositeRules(t *testing.T) {
 			result: []string{"wwww", "wwvw"},
 			want:   []string{".www", ".wvw"},
 		},
+		"pale content the model left alone stays, although it came back within the tolerance": {
+			base:   []string{".ggr", ".ggr"},
+			mask:   []string{"----", "----"},
+			result: []string{"wvvb", "wvvw"},
+			want:   []string{".vvb", ".vvw"},
+		},
 		"a white veil the model left alone keeps its alpha": {
 			base:   []string{".hhr."},
 			mask:   []string{"-----"},

@@ -138,3 +138,36 @@ func TestMaskCompositeCoveringSizeOpensPaintedContent(t *testing.T) {
 		t.Fatalf("%d pixels of the old disc stayed, %d of the new one were lost", left, lost)
 	}
 }
+
+// Content recoloured to white with no outline is a few steps off the backdrop:
+// it stays, but for the rim taken for the halo of an outline. A white veil of
+// the reference is not taken for such content and keeps its alpha throughout.
+func TestMaskCompositeKeepsContentRecolouredToWhite(t *testing.T) {
+	const side, inset, rim = 64, 12, 4
+	block := func(ink, ground color.NRGBA) *image.NRGBA {
+		picture := image.NewNRGBA(image.Rect(0, 0, side, side))
+		draw.Draw(picture, picture.Rect, image.NewUniform(ground), image.Point{}, draw.Src)
+		draw.Draw(picture, picture.Rect.Inset(inset), image.NewUniform(ink), image.Point{}, draw.Src)
+		return picture
+	}
+	white, offWhite := compositeInk['w'], color.NRGBA{R: 247, G: 247, B: 247, A: 255}
+	mask := image.NewNRGBA(image.Rect(0, 0, side, side))
+	base, veil := block(compositeInk['r'], color.NRGBA{}), color.NRGBA{R: 235, G: 235, B: 235, A: 102}
+	got := composeCase(t, compositeCase{tolerance: shippedTolerance(t)}, base, mask, block(offWhite, white))
+	for y := 0; y < side; y++ {
+		for x := 0; x < side; x++ {
+			switch at := image.Pt(x, y); {
+			case at.In(got.Rect.Inset(inset + rim)):
+				if got.NRGBAAt(x, y) != offWhite {
+					t.Fatalf("pixel %d,%d of the white content = %v, want it kept", x, y, got.NRGBAAt(x, y))
+				}
+			case !at.In(got.Rect.Inset(inset)) && got.NRGBAAt(x, y).A != 0:
+				t.Fatalf("pixel %d,%d of the backdrop = %v, want it transparent", x, y, got.NRGBAAt(x, y))
+			}
+		}
+	}
+	got = composeCase(t, compositeCase{tolerance: shippedTolerance(t)}, block(veil, color.NRGBA{}), mask, block(offWhite, white))
+	if centre := got.NRGBAAt(side/2, side/2); centre != veil {
+		t.Fatalf("the veil = %v, want %v", centre, veil)
+	}
+}
