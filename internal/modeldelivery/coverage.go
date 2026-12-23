@@ -46,6 +46,10 @@ type Format struct {
 	Conversion *Conversion `json:"conversion,omitempty"`
 	Reason     string      `json:"reason,omitempty"`
 	ReasonText string      `json:"reason_text,omitempty"`
+	// Held marks a converting row that does not move by itself (#1337): its
+	// plan is paused, or failed and only holds the format. The client then
+	// stops reading the list again. No step says so when no route is usable.
+	Held bool `json:"held,omitempty"`
 }
 
 type Conversion struct {
@@ -1296,6 +1300,9 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				// An active plan converts it, whatever revision it was created
 				// under, so it can neither be started again nor shown as obtainable.
 				row.Status, row.Reason, row.Conversion = StatusConverting, reasonConverting, s.activeConversion(plan)
+				refetch := v.refetch[plan.ID]
+				row.Held = plan.State == processing.Paused || plan.State == processing.Failed &&
+					(refetch.RefetchTaskID == "" || refetch.RefetchState == generation.TaskSucceeded)
 				break
 			}
 			if converting, running := v.inFlight[format.ID]; running {

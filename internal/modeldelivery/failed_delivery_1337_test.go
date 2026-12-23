@@ -150,6 +150,52 @@ func TestAmbiguousStaleChargeOfARetiredRouteStaysHeld1337(t *testing.T) {
 	}
 }
 
+// A held format says that it does not move by itself, also when no route is
+// usable and so no step says it: the client must not read the list for ever.
+// A running refetch does move.
+func TestHeldFormatsSayTheyDoNotMove1337(t *testing.T) {
+	held := func(f *refetchFixture) (Format, int) {
+		coverage := f.coverage1337(t)
+		steps := 0
+		for _, step := range coverage.Steps {
+			if deliversAny(plannedStep{formats: step.Formats}, []string{"fbx"}) {
+				steps++
+			}
+		}
+		return formatByID(t, coverage, "fbx"), steps
+	}
+	f, stale := staleConvert1337(t, generation.RefetchEligibility{Reason: generation.RefetchNotApplicable})
+	failed := f.tasks["convert-failed"]
+	failed.Failure = &generation.Failure{Class: generation.FailureTimedOut, Ambiguous: true}
+	f.tasks[failed.ID] = failed
+	f.unavailable[meshyConvert] = true
+	if fbx, steps := held(f); fbx.Status != StatusConverting || !fbx.Held || steps != 0 {
+		t.Fatalf("failed: fbx = %#v steps = %d", fbx, steps)
+	}
+	stale.State = processing.Paused
+	f.store.plans[stale.ID] = stale
+	if fbx, steps := held(f); fbx.Status != StatusConverting || !fbx.Held || steps != 0 {
+		t.Fatalf("paused: fbx = %#v steps = %d", fbx, steps)
+	}
+	stale.State = processing.Running
+	f.store.plans[stale.ID] = stale
+	if fbx, _ := held(f); fbx.Status != StatusConverting || fbx.Held {
+		t.Fatalf("running: fbx = %#v", fbx)
+	}
+	f, _ = staleConvert1337(t, generation.RefetchEligibility{Eligible: true, ChargedCredits: 1, RefetchTaskID: "convert-refetch", RefetchState: generation.TaskRunning})
+	if fbx, _ := held(f); fbx.Status != StatusConverting || fbx.Held {
+		t.Fatalf("refetch: fbx = %#v", fbx)
+	}
+	// A refetch that ended moves nothing any more.
+	f, _ = staleConvert1337(t, generation.RefetchEligibility{Reason: generation.RefetchDelivered, ChargedCredits: 1, RefetchTaskID: "convert-refetch", RefetchState: generation.TaskSucceeded})
+	failed = f.tasks["convert-failed"]
+	failed.Failure = &generation.Failure{Class: generation.FailureTimedOut, Ambiguous: true}
+	f.tasks[failed.ID] = failed
+	if fbx, _ := held(f); fbx.Status != StatusConverting || !fbx.Held {
+		t.Fatalf("ended refetch: fbx = %#v", fbx)
+	}
+}
+
 // A newer conversion of the same formats wins over the old charged failure,
 // whether it is still going or already delivered.
 func TestNewerConversionHidesTheStaleCharge1337(t *testing.T) {

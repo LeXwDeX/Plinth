@@ -107,8 +107,8 @@ describe('model format coverage', () => {
 });
 
 describe('formatsStillChanging (#1337)', () => {
-  const read = (steps: unknown[]) => parseModelFormatCoverage({
-    task_id: 'source', applicable: true, formats: [{ id: 'fbx', label: 'FBX', status: 'converting' }], steps,
+  const read = (steps: unknown[], held?: boolean) => parseModelFormatCoverage({
+    task_id: 'source', applicable: true, formats: [{ id: 'fbx', label: 'FBX', status: 'converting', held }], steps,
   })!;
   it('reads the list again while a finished conversion saves its files, though no plan is going', () => {
     expect(stepsInProgress(read([]))).toBe(false);
@@ -116,8 +116,11 @@ describe('formatsStillChanging (#1337)', () => {
     expect(formatsStillChanging(read([{ state: 'FAILED', formats: ['fbx'], refetch: { eligible: true, task_id: 'refetch' } }]))).toBe(true);
   });
   it('stops for a paused plan and for a failed run that holds its formats', () => {
-    expect(formatsStillChanging(read([{ state: 'PAUSED', formats: ['fbx'] }]))).toBe(false);
-    expect(formatsStillChanging(read([{ state: 'FAILED', formats: ['fbx'], retry_blocked: true }]))).toBe(false);
+    expect(formatsStillChanging(read([{ state: 'PAUSED', formats: ['fbx'] }], true))).toBe(false);
+    expect(formatsStillChanging(read([{ state: 'FAILED', formats: ['fbx'], retry_blocked: true }], true))).toBe(false);
+  });
+  it('stops for a held format though no usable route leaves a step to say so', () => {
+    expect(formatsStillChanging(read([], true))).toBe(false);
   });
 });
 
