@@ -31,14 +31,11 @@ const MaxPaddedJPEGBytes = 64 << 20
 //
 // The fake used to answer every request with the same 64x64 PNG (or a 1x1
 // JPEG), so a request for 2048x2048 or a 16:9 4K picture came back at another
-// size and nothing downstream could notice. Picture draws one fixed subject at
-// the requested size, proportionally: a studio backdrop and one shaded,
-// featureless sphere, centered with margins (figure.go, #970, #979). An earlier
-// plain dark rectangle was read by a real chat model as a blank picture, and a
-// toy mannequin as an unrelated figure that contradicts the request, so the
-// subject is now one a self check accepts and a request cannot contradict, and
-// the 3d_input checklist and the consistency checks still see a usable
-// picture at any size.
+// size and nothing downstream could notice. Picture draws one subject at the
+// requested size on a studio backdrop. What it shows follows Prompt and
+// Reference (subject.go, #979, #1202): a real chat model compares the picture
+// with its request, and one picture for every request made it draw again.
+// Without either it is one shaded, featureless sphere (figure.go).
 //
 // The bytes are deterministic. PNG rows are rendered, filtered and deflated one
 // at a time, so a 4096x4096 PNG needs no pixel buffer and costs about a
@@ -53,21 +50,59 @@ type PictureSpec struct {
 	// subject whose anti-aliased rim is partly transparent (an RGBA picture),
 	// the shape of a background=transparent answer.
 	Transparent bool
-	// Variant changes the clay tone of the solid (not its silhouette) so n>1
+	// Variant changes the tone of the subject (not its silhouette) so n>1
 	// candidates differ byte for byte.
 	Variant int
+	// Prompt is the request's prompt text; the drawn thing, its colour, the
+	// backdrop and the view are read from it.
+	Prompt string
+	// Reference holds the bytes of the request's first reference picture (a
+	// string, so the spec stays comparable). A PNG or JPEG is repainted with its
+	// own colours and outline, or colours the part the prompt asks for; bytes
+	// the fake cannot decode only tell requests apart.
+	Reference string
+	// View fixes the camera view (ViewLeft, ...) instead of reading it from the
+	// prompt, for an answer that holds several views of one request.
+	View string
 	// Mark tells requests apart (RequestMark): a non-empty mark is written into
 	// one ancillary chunk (a PNG tEXt chunk after IHDR, a JPEG COM segment
 	// after SOI) that every decoder skips, so two different requests answer
-	// different bytes while the pixels, size, format and MIME stay the same,
-	// and the same request answers the same bytes again. Real services answer
+	// different bytes even where they draw the same pixels, and the same
+	// request answers the same bytes again. Real services answer
 	// different pictures for different requests; the fake used to answer the
 	// same bytes for every request of one size, so the three views of a
 	// three-view set had one SHA-256 and a lineage could not tell them apart.
 	Mark string
 }
 
-var pictureCache sync.Map // PictureSpec -> File
+// drawnKey is what the drawn bytes depend on: the spec without its mark and
+// with prompt, reference and view resolved to a scene.
+type drawnKey struct {
+	spec  PictureSpec
+	scene pictureScene
+}
+
+func drawnKeyOf(spec PictureSpec) drawnKey {
+	key := drawnKey{spec: spec}
+	if spec.Prompt != "" || spec.Reference != "" || spec.View != "" {
+		key.scene = sceneOf(spec)
+	}
+	key.spec.Mark, key.spec.Prompt, key.spec.Reference, key.spec.View = "", "", "", ""
+	// Variants that draw the same tone share one entry: a Meshy artifact name
+	// carries any int as its variant, which must not grow the cache.
+	key.spec.Variant = toneIndex(spec.Variant)
+	return key
+}
+
+// maxDrawnCacheBytes bounds the drawn pictures kept; when a new one does not
+// fit, the cache starts over (prompts and references are unbounded).
+const maxDrawnCacheBytes = 128 << 20
+
+var pictureCache struct {
+	sync.Mutex
+	files map[drawnKey]File
+	total int
+}
 
 // Picture returns the fake picture of spec. The returned bytes are shared:
 // callers must copy before changing them (Corrupt does).
@@ -76,45 +111,69 @@ func Picture(spec PictureSpec) (File, error) {
 		int64(spec.Width)*int64(spec.Height) > MaxPicturePixels {
 		return File{}, fmt.Errorf("fakeupstream: picture size %dx%d is outside 1..%d pixels and 1..%d per side", spec.Width, spec.Height, MaxPicturePixels, MaxPictureEdge)
 	}
-	// The drawn picture is cached without its mark, so the cache stays bounded
-	// by the sizes and variants asked for, never by the number of requests;
-	// WeightedPicture keeps its padded pictures the same way (#875).
-	mark := spec.Mark
-	spec.Mark = ""
-	// Variants that draw the same tone share one entry: a Meshy artifact name
-	// carries any int as its variant, which must not grow the cache.
-	spec.Variant = toneIndex(spec.Variant)
-	if cached, ok := pictureCache.Load(spec); ok {
-		return MarkFile(cached.(File), mark), nil
+	// The drawn picture is cached without its mark, so requests that draw the
+	// same pixels share it; WeightedPicture keeps its padded pictures the same
+	// way (#875).
+	key := drawnKeyOf(spec)
+	pictureCache.Lock()
+	cached, ok := pictureCache.files[key]
+	pictureCache.Unlock()
+	if ok {
+		return MarkFile(cached, spec.Mark), nil
 	}
-	var file File
+	file, err := drawPicture(key, spec.Reference)
+	if err != nil {
+		return File{}, err
+	}
+	pictureCache.Lock()
+	defer pictureCache.Unlock()
+	if pictureCache.files == nil || pictureCache.total+len(file.Data) > maxDrawnCacheBytes {
+		pictureCache.files, pictureCache.total = map[drawnKey]File{}, 0
+	}
+	if _, raced := pictureCache.files[key]; !raced {
+		pictureCache.files[key] = file
+		pictureCache.total += len(file.Data)
+	}
+	return MarkFile(file, spec.Mark), nil
+}
+
+func drawPicture(key drawnKey, reference string) (File, error) {
+	spec := key.spec
 	switch spec.Format {
 	case "png":
-		data, err := figurePNGAt(spec)
-		if err != nil {
-			return File{}, err
-		}
-		file = File{MediaType: "image/png", Data: data}
+		data, err := encodePNGRows(rowsOf(spec, key.scene, reference), spec.Width, spec.Height)
+		return File{MediaType: "image/png", Data: data}, err
 	case "jpeg":
 		if spec.Transparent {
 			return File{}, fmt.Errorf("fakeupstream: a JPEG cannot be transparent")
 		}
-		data, err := figureJPEGAt(spec)
-		if err != nil {
-			return File{}, err
-		}
-		file = File{MediaType: "image/jpeg", Data: data}
+		data, err := encodeJPEGRows(rowsOf(spec, key.scene, reference), spec.Width, spec.Height)
+		return File{MediaType: "image/jpeg", Data: data}, err
 	case "webp":
-		fixture, err := ImageFile("webp")
-		if err != nil {
-			return File{}, err
-		}
-		file = fixture
-	default:
-		return File{}, fmt.Errorf("fakeupstream: no picture for image format %q", spec.Format)
+		return ImageFile("webp")
 	}
-	pictureCache.Store(spec, file)
-	return MarkFile(file, mark), nil
+	return File{}, fmt.Errorf("fakeupstream: no picture for image format %q", spec.Format)
+}
+
+// rowsOf is the drawing of a scene.
+func rowsOf(spec PictureSpec, scene pictureScene, reference string) rowSource {
+	if scene == (pictureScene{}) {
+		return newFigureShape(spec, scene, nil)
+	}
+	colour := floats(scene.colour)
+	if scene.keep || scene.anchored {
+		subject := referenceSubjectOf(reference)
+		if scene.keep && subject != nil {
+			return newReferenceShape(spec, scene, subject)
+		}
+		if scene.anchored {
+			colour = floats(subjectShapes[scene.shape].colour)
+			if subject != nil {
+				colour = subject.colourAt(subjectShapes[scene.shape].anchor)
+			}
+		}
+	}
+	return newFigureShape(spec, scene, &colour)
 }
 
 // RequestMark derives a picture mark from the parts of a request that tell it
@@ -134,7 +193,7 @@ func RequestMark(parts ...[]byte) string {
 
 // RequestMarkNote is the endpoint-table wording of PictureSpec.Mark for the 2D
 // fakes that mark their pictures.
-const RequestMarkNote = "Different requests answer different picture bytes and the same request the same bytes again: a mark derived from the request content (model, prompt, reference pictures) is written into one ancillary chunk (PNG tEXt, JPEG COM) that decoders skip, so the pixels, size, format and MIME are unchanged (constructed, #720: real services answer different pictures for different requests; WebP answers are not marked)."
+const RequestMarkNote = "Different requests answer different picture bytes and the same request the same bytes again: a mark derived from the request content (model, prompt, reference pictures) is written into one ancillary chunk (PNG tEXt, JPEG COM) that decoders skip, so size, format and MIME are unchanged (constructed, #720: real services answer different pictures for different requests; WebP answers are not marked). The picture itself follows the request (constructed, #979): the thing, colour, backdrop and view the prompt names by a fixed word list, an abstract solid picked by the prompt's digest when it names nothing known, and with a PNG or JPEG reference the reference's own subject, or the one part of it the prompt asks for in the reference's colours. It is a sketch for telling requests apart, not a real model's output."
 
 // markKeyword is the tEXt keyword (and the JPEG comment prefix) of a mark.
 const markKeyword = "fake-request"

@@ -2,6 +2,8 @@ package geminiimagesv1
 
 import (
 	"bytes"
+	"encoding/base64"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/testkit"
 	"net/http"
 	"testing"
 
@@ -42,4 +44,22 @@ func TestDifferentRequestsAnswerDifferentPictureBytes(t *testing.T) {
 	if bytes.Equal(first, second) {
 		t.Fatal("two reference pictures answered the same bytes")
 	}
+}
+
+// #979: the picture is what the request asks for.
+func TestPicturesFollowTheRequest(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	testkit.AssertPicturesFollowTheRequest(t, func(prompt string, reference []byte) []byte {
+		content := []any{map[string]any{"type": "text", "text": prompt}}
+		if reference != nil {
+			content = append(content, map[string]any{"type": "image_url", "image_url": map[string]any{
+				"url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(reference)}})
+		}
+		status, body := complete(f, requestBody(content))
+		if status != http.StatusOK {
+			t.Fatalf("%d %v", status, body)
+		}
+		_, data := picture(t, body)
+		return data
+	})
 }

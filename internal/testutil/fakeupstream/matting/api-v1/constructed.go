@@ -22,7 +22,7 @@ const (
 
 var constructedItems = []ConstructedItem{
 	{ID: "I21", Endpoints: []string{pathDownload},
-		Behavior:  "the download is an RGBA PNG of the source picture's pixel size (scaled down to " + maxEchoSideText + " px on the long side) with a transparent background and an opaque subject; a file whose header cannot be read gets 64x64",
+		Behavior:  "the download is an RGBA PNG of the source picture's pixel size (scaled down to " + maxEchoSideText + " px on the long side) with a transparent background and an opaque subject, cut from the uploaded PNG or JPEG by a flood fill of its plain background so the subject keeps its colours (#979; a background that is not plain keeps an ellipse in the middle, a picture the fake cannot decode gets a grey block); a file whose header cannot be read gets 64x64",
 		Basis:     "the committed live captures keep no artifact bytes, only image/png; matting semantics",
 		SettledBy: "live round: download of a 512x512 and a 256x256 source, record width, height, color type and header"},
 	{ID: "I23-bounds", Endpoints: []string{pathJobs},

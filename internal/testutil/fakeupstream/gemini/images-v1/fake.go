@@ -319,6 +319,33 @@ func (r completionRequest) referenceCount() int {
 	return count
 }
 
+// firstReference is the bytes of the first picture part that is a data URI, or
+// "" (a remote address is not fetched).
+func (r completionRequest) firstReference() string {
+	for _, raw := range r.Messages {
+		var message struct {
+			Content []struct {
+				Type     string `json:"type"`
+				ImageURL struct {
+					URL string `json:"url"`
+				} `json:"image_url"`
+			} `json:"content"`
+		}
+		if json.Unmarshal(raw, &message) != nil {
+			continue
+		}
+		for _, part := range message.Content {
+			if part.Type != "image_url" {
+				continue
+			}
+			if data, ok := fakeupstream.DecodeDataURI(part.ImageURL.URL); ok {
+				return string(data)
+			}
+		}
+	}
+	return ""
+}
+
 // imageConfig reads eca_image_config: the aspect ratio and size the request
 // asks for ("1:1" and "1K" when it asks for none, the documented defaults), or
 // the refusal of a value outside the documented sets.
@@ -508,6 +535,7 @@ func (h *handler) complete(w http.ResponseWriter, r *http.Request) {
 	// size already change the drawn picture.
 	messages, _ := json.Marshal(request.Messages)
 	file, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: format, Width: dimensions[0], Height: dimensions[1],
+		Prompt: request.promptText(), Reference: request.firstReference(),
 		Mark: fakeupstream.RequestMark([]byte(request.Model), messages)}, weight)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

@@ -103,6 +103,9 @@ type batchTask struct {
 	outOfMemory   bool
 	width, height int
 	renamed       bool
+	// source is the uploaded file, what the matte is cut from; nil once the
+	// handler has dropped it (maxSourceBytes).
+	source []byte
 }
 
 // genericFailure is the error_message of a task that fails with no reason the
@@ -198,6 +201,10 @@ type handler struct {
 	mu      sync.Mutex
 	batches map[string]*batch
 	byTask  map[string]*batch
+	// kept are the batches whose sources are held, oldest first, and keptBytes
+	// the size of those sources.
+	kept      []*batch
+	keptBytes int
 }
 
 func newHandler(env *fakeupstream.Env) (http.Handler, error) {
@@ -327,12 +334,14 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 			width:       form.sizes[index].width,
 			height:      form.sizes[index].height,
 			renamed:     faults[index].renamed,
+			source:      form.sources[index],
 		})
 	}
 	h.batches[b.id] = b
 	for _, task := range b.tasks {
 		h.byTask[task.id] = b
 	}
+	h.keepSources(b)
 	h.mu.Unlock()
 	if b.scenario == fakeupstream.ScenarioLostResponse {
 		fakeupstream.AbortConnection(w) // the batch exists; the response is lost
@@ -404,6 +413,7 @@ type upload struct {
 	sizes    []pictureSize
 	marked   [][]string
 	refusals []string
+	sources  [][]byte
 	pipeline string
 }
 
@@ -432,10 +442,11 @@ func readUpload(r *http.Request) (upload, bool) {
 		}
 		switch {
 		case part.FormName() == "files" && part.FileName() != "":
-			head, _ := io.ReadAll(io.LimitReader(part, headerRead))
-			rest, _ := io.Copy(io.Discard, part)
+			data, _ := io.ReadAll(part) // bounded by the reader of the whole body
+			head := data[:min(len(data), headerRead)]
+			result.sources = append(result.sources, data)
 			result.names = append(result.names, part.FileName())
-			result.refusals = append(result.refusals, uploadRefusal(part.FileName(), int64(len(head))+rest))
+			result.refusals = append(result.refusals, uploadRefusal(part.FileName(), int64(len(data))))
 			result.sizes = append(result.sizes, sizeOf(head))
 			result.marked = append(result.marked, markedFaults(head))
 		case part.FormName() == PipelineField && part.FileName() == "":
@@ -581,15 +592,38 @@ func (b *batch) lacksArtifact(taskID string) bool {
 	return false
 }
 
-// sourceSize is the pixel size read from the upload of a task's file; zero when
-// the fake could not read it.
-func (b *batch) sourceSize(taskID string) (int, int) {
+// maxSourceBytes bounds the uploaded files the fake keeps for its mattes; past
+// it the oldest batch loses its files and answers the plain matte of its size.
+const maxSourceBytes = 256 << 20
+
+// keepSources accounts for the files of a new batch; h.mu is held.
+func (h *handler) keepSources(b *batch) {
+	size := func(b *batch) (total int) {
+		for _, task := range b.tasks {
+			total += len(task.source)
+		}
+		return total
+	}
+	h.kept = append(h.kept, b)
+	h.keptBytes += size(b)
+	for h.keptBytes > maxSourceBytes && len(h.kept) > 1 {
+		h.keptBytes -= size(h.kept[0])
+		for index := range h.kept[0].tasks {
+			h.kept[0].tasks[index].source = nil
+		}
+		h.kept = h.kept[1:]
+	}
+}
+
+// sourceOf is the uploaded file of a task and the pixel size read from it; zero
+// when the fake could not read it.
+func (b *batch) sourceOf(taskID string) (source []byte, width, height int) {
 	for _, task := range b.tasks {
 		if task.id == taskID {
-			return task.width, task.height
+			return task.source, task.width, task.height
 		}
 	}
-	return 0, 0
+	return nil, 0, 0
 }
 
 func (h *handler) download(w http.ResponseWriter, r *http.Request) {
@@ -603,16 +637,17 @@ func (h *handler) download(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	b := h.byTask[taskID]
 	noArtifact := b != nil && b.lacksArtifact(taskID)
+	var source []byte
 	width, height := 0, 0
 	if b != nil {
-		width, height = b.sourceSize(taskID)
+		source, width, height = b.sourceOf(taskID)
 	}
 	h.mu.Unlock()
 	if b == nil || noArtifact || b.scenario == fakeupstream.ScenarioArtifactNotFound {
 		writeJSON(w, http.StatusNotFound, map[string]any{"detail": "Task not found"})
 		return
 	}
-	data, err := matteFor(width, height)
+	data, err := matteOf(source, width, height)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

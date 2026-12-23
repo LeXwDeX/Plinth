@@ -2,6 +2,8 @@ package meshyopenapiv2
 
 import (
 	"bytes"
+	"encoding/base64"
+	"github.com/LeXwDeX/Plinth/internal/imageinspect"
 	"image"
 	"image/png"
 	"net/http"
@@ -360,4 +362,54 @@ func TestImageTasksChainOnTheUnifiedRoute(t *testing.T) {
 	three := catalogImage(t, map[string]any{"input_task_id": edit})
 	delete(three, "image_url")
 	createImage(t, f, "/image-to-3d", three)
+}
+
+// #979: v2 pictures are what the request asks for; an edit of an earlier task
+// is made from that task's picture, and the views of a multi-view task differ.
+func TestPicturesFollowTheRequest(t *testing.T) {
+	f := imageFixture(t)
+	pictures := func(route string, body map[string]any) (string, [][]byte) {
+		t.Helper()
+		status, _, created := f.Do("POST", Prefix+route, key, drop(body))
+		if status != http.StatusAccepted {
+			t.Fatalf("create = %d %v", status, created)
+		}
+		_, done := finishOnTasks(t, f, created["id"].(string))
+		var out [][]byte
+		for _, address := range done["output"].(map[string]any)["image_urls"].([]any) {
+			_, _, data := f.Download(address.(string))
+			out = append(out, data)
+		}
+		return created["id"].(string), out
+	}
+	draw := func(prompt string, reference []byte) []byte {
+		route, body := "/text-to-image", catalogTextImage(map[string]any{"prompt": prompt})
+		if reference != nil {
+			route, body = "/image-to-image", catalogEditImage(t, map[string]any{"prompt": prompt,
+				"reference_image_urls": []string{"data:image/png;base64," + base64.StdEncoding.EncodeToString(reference)}})
+		}
+		_, out := pictures(route, body)
+		return out[0]
+	}
+	testkit.AssertPicturesFollowTheRequest(t, draw)
+
+	id, first := pictures("/text-to-image", catalogTextImage(map[string]any{"prompt": "a green knight"}))
+	_, chained := pictures("/image-to-image", catalogEditImage(t, map[string]any{"prompt": "clean up", "reference_image_urls": nil, "input_task_id": id}))
+	direct := draw("clean up", first[0])
+	one, err := imageinspect.Decode(chained[0], imageinspect.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := imageinspect.Decode(direct, imageinspect.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(one.Pix, two.Pix) {
+		t.Error("an edit of a task differs from the edit of its picture")
+	}
+
+	_, views := pictures("/text-to-image", catalogTextImage(map[string]any{"prompt": "a green knight", "generate_multi_view": true, "aspect_ratio": nil, "background": nil}))
+	if len(views) != 3 || bytes.Equal(views[0], views[1]) || bytes.Equal(views[0], views[2]) || bytes.Equal(views[1], views[2]) {
+		t.Errorf("%d views, not three different ones", len(views))
+	}
 }

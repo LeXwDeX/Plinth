@@ -202,8 +202,8 @@ type fileState struct {
 	format                 string
 	transparent            bool
 	// mark tells this request's picture apart from another request's
-	// (fakeupstream.RequestMark).
-	mark string
+	// (fakeupstream.RequestMark); prompt and reference are what it shows.
+	mark, prompt, reference string
 }
 
 type handler struct {
@@ -789,6 +789,7 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 	// response_format (inline or URL) do not change it.
 	referenceBytes, _ := json.Marshal(request.Image)
 	mark := fakeupstream.RequestMark([]byte(request.Model), []byte(request.Prompt), referenceBytes)
+	reference := fakeupstream.FirstReference(request.Image)
 	for index := 0; index < count; index++ {
 		if scenario == fakeupstream.ScenarioPartialImages && index == 1 {
 			// The per-picture error of a partly failed sequential request is
@@ -816,12 +817,12 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		if request.ResponseFormat == "url" {
 			h.mu.Lock()
 			id := fmt.Sprintf("fake-image-%d", len(h.files)+1)
-			h.files[id] = fileState{scenario: scenario, expiredIssues: fakeupstream.ExpiredIssues(r), width: width, height: height, variant: index, weight: weight, format: format, transparent: transparent, mark: mark}
+			h.files[id] = fileState{scenario: scenario, expiredIssues: fakeupstream.ExpiredIssues(r), width: width, height: height, variant: index, weight: weight, format: format, transparent: transparent, mark: mark, prompt: request.Prompt, reference: reference}
 			h.mu.Unlock()
 			item["url"] = h.env.SignArtifactURL(
 				h.env.ArtifactOriginFor(r)+Prefix+"/files/"+id+"."+format+"?X-Tos-Expires=86400", scenario, h.env.IssueArtifactURLs(id))
 		} else {
-			file, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: format, Width: width, Height: height, Variant: index, Transparent: transparent, Mark: mark}, weight)
+			file, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: format, Width: width, Height: height, Variant: index, Transparent: transparent, Mark: mark, Prompt: request.Prompt, Reference: reference}, weight)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
@@ -877,7 +878,7 @@ func (h *handler) getFile(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, expiredBody)
 		return
 	}
-	file, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: state.format, Width: state.width, Height: state.height, Variant: state.variant, Transparent: state.transparent, Mark: state.mark}, state.weight)
+	file, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: state.format, Width: state.width, Height: state.height, Variant: state.variant, Transparent: state.transparent, Mark: state.mark, Prompt: state.prompt, Reference: state.reference}, state.weight)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

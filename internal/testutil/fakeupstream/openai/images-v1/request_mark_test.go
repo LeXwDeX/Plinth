@@ -2,6 +2,7 @@ package openaiimagesv1
 
 import (
 	"bytes"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/testkit"
 	"image"
 	"image/color"
 	"net/http"
@@ -13,7 +14,8 @@ import (
 // #720: different requests answer different picture bytes (the three views of
 // a three-view set must not share one SHA-256), while a replayed request, or
 // the same edit sent as a JSON body instead of a multipart form, answers the
-// same bytes. The drawn pixels, size and format do not change.
+// same bytes. Size and format do not change. What the pixels show follows the
+// request too (TestPicturesFollowTheRequest).
 func TestDifferentRequestsAnswerDifferentPictureBytes(t *testing.T) {
 	f := newFixture(t, fakeupstream.Config{})
 	answer := func(status int, body map[string]any) []byte {
@@ -76,4 +78,21 @@ func decodeBytes(t *testing.T, data []byte) (image.Image, string) {
 		t.Fatalf("the picture does not decode: %v", err)
 	}
 	return picture, format
+}
+
+// #979: generations and edits draw what the request asks for.
+func TestPicturesFollowTheRequest(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	testkit.AssertPicturesFollowTheRequest(t, func(prompt string, reference []byte) []byte {
+		status, body := 0, map[string]any(nil)
+		if reference == nil {
+			status, body = generate(f, map[string]any{"model": Model, "prompt": prompt})
+		} else {
+			status, body = edit(f, editParts(t, [][]byte{reference}, nil, map[string]string{"prompt": prompt}))
+		}
+		if status != http.StatusOK {
+			t.Fatalf("%d %v", status, body)
+		}
+		return picture(t, body)
+	})
 }
