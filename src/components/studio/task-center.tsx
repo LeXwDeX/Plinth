@@ -558,6 +558,9 @@ export function TaskDrawer() {
               {!task.terminal && task.queueNotice ? (
                 <p className="mt-0.5 text-xs text-muted-foreground" data-testid="workspace-task-queue-notice">{task.queueNotice.detail}</p>
               ) : null}
+              {!task.terminal && task.retryNotice ? (
+                <p className="mt-0.5 text-xs text-muted-foreground" data-testid="workspace-task-retry-notice">{task.retryNotice.detail}</p>
+              ) : null}
               {/* A task that succeeded without delivering everything says so (#284); its state stays a success. */}
               {task.terminal && !task.failure ? (task.notices ?? []).map((notice) => (
                 <p key={notice.code} className="mt-0.5 flex items-start gap-1.5 text-xs text-warning" data-testid="workspace-task-notice" data-notice-code={notice.code}>

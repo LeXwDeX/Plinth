@@ -362,6 +362,21 @@ describe('projectNativeTaskDetail queue_notice', () => {
   });
 });
 
+describe('projectNativeTaskDetail retry_notice', () => {
+  const project = (extra: Record<string, unknown>) => projectNativeTaskDetail(nativeDetail({ state: 'RUNNING', ...extra }), states, 100);
+
+  it('服务端给出 retry_notice 时原样投影次数与整句', () => {
+    const notice = { attempt: 2, detail: '第 2 次尝试（系统自动重试）。上一次失败：上游服务暂时不可用' };
+    expect(project({ retry_notice: notice })?.retryNotice).toEqual(notice);
+  });
+
+  it('没有或形状不对时不带该字段', () => {
+    for (const bad of [undefined, 'x', null, [], {}, { attempt: 2 }, { attempt: 2, detail: ' ' }, { attempt: '2', detail: 'x' }, { detail: 'x' }]) {
+      expect(project({ retry_notice: bad })).not.toHaveProperty('retryNotice');
+    }
+  });
+});
+
 describe('projectNativeTaskDetail notices', () => {
   const project = (extra: Record<string, unknown>) => projectNativeTaskDetail(nativeDetail({ state: 'SUCCEEDED', ...extra }), states, 100);
 

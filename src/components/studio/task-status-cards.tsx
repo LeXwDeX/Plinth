@@ -113,6 +113,7 @@ export function TaskStatusCards({ part }: { part: 'running' | 'failed' }) {
                     <span className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
                   </span>
                 )}
+                {task.retryNotice ? <span data-testid="chat-task-retry-notice">{task.retryNotice.detail}</span> : null}
                 {/* #1214: a wrong input picture is noticed while the step still runs. */}
                 <TaskStepInputs taskId={task.taskId} />
               </li>

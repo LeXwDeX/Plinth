@@ -70,7 +70,8 @@ GRANDFATHERED = {
     # +701 bytes: the upgrade note of #1285 (an optional message; without it a custom Catalog loses the charge warning).
     # +1374 bytes: the upgrade notes of #1202 (#1311) and of the optional keys of #1300 and #1062.
     # +1119 bytes: the upgrade note of #1321 (what holds a step in a custom Catalog, and four optional messages).
-    "docs/deployment.md": (169330, 1752, 39),
+    # +959 bytes: the upgrade note of #1215 (a declaration a custom Catalog has to add) and of the texts of #1309.
+    "docs/deployment.md": (170289, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -84,7 +85,8 @@ GRANDFATHERED = {
     # +335 bytes: the failure reason of an adapter found missing while PREPARING (#1302), same contract.
     # +228 bytes: the contract of the automatic retry classes (#1212, #1213), an execution contract change.
     # +29 bytes: the recharge guard also covers a charge that is not confirmed (#1321).
-    "docs/architecture/03-backend-modules.md": (375928, 3488, 138),
+    # +83 bytes: the one resend of a failed Tripo task in the retry contract (#1215), same rule.
+    "docs/architecture/03-backend-modules.md": (376011, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
@@ -93,7 +95,8 @@ GRANDFATHERED = {
     # +1349 bytes: the failure class plan_upgrade_required and the not-sent mark of the parameter report (#1194), same rule.
     # +863 bytes: the public failure text of a posted approval result (#1285), same rule.
     # +831 bytes: the read of the board pictures the Agent does not get and its data flow (#1300), same rule.
-    "docs/architecture/07-generation-processing.md": (995253, 7270, 388),
+    # +2675 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
+    "docs/architecture/07-generation-processing.md": (997928, 7270, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

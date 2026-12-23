@@ -29,6 +29,47 @@ func (p RetryPolicy) Allows(class FailureClass, nextOrdinal int) bool {
 	return false
 }
 
+// MaxFailedTaskRetries bounds both budgets of a FailedTaskRetry.
+const MaxFailedTaskRetries = 5
+
+// FailedTaskRetry declares, per connection, how a failed upstream task whose
+// own error code is declared retryable is sent again (#1215). Sending it again
+// makes another upstream task, so the budget rests on the Provider not charging
+// a failed one; a budget of zero turns it off.
+type FailedTaskRetry struct {
+	// Statuses are the status words that count; each is declared with the
+	// failed phase in the connection's status_mapping. They bound the public
+	// Task only: a private child ends failed by its phase.
+	Statuses []string `json:"statuses"`
+	// MaxRetries is how often one public Task sends its job again, each time
+	// as a new Attempt.
+	MaxRetries int `json:"max_retries"`
+	// PrivateMaxRetries is how often one private child job (a format
+	// conversion) is sent again inside its Attempt.
+	PrivateMaxRetries int `json:"private_max_retries"`
+	// The wait doubles from the first value up to the second.
+	InitialBackoffSeconds int `json:"initial_backoff_seconds"`
+	MaxBackoffSeconds     int `json:"max_backoff_seconds"`
+}
+
+// Backoff is the wait before the retry-th (1-based) resend.
+func (p FailedTaskRetry) Backoff(retry int) time.Duration {
+	wait, limit := time.Duration(p.InitialBackoffSeconds)*time.Second, time.Duration(p.MaxBackoffSeconds)*time.Second
+	for ; retry > 1 && wait < limit; retry-- {
+		wait *= 2
+	}
+	return min(wait, limit)
+}
+
+// FailedJobRetryPolicy is the public half of the connection's FailedTaskRetry
+// as an Offering freezes it: how often the kernel sends an accepted job that
+// ended failed again.
+type FailedJobRetryPolicy struct {
+	MaxRetries     int           `json:"max_retries"`
+	InitialBackoff time.Duration `json:"initial_backoff_ns"`
+	MaxBackoff     time.Duration `json:"max_backoff_ns"`
+}
+
 // 资源交付类别：空串为旧语义（仅 role，任意变体，等效 required 阻断）。
 const (
 	AssetDeliveryRequired   = "required"
@@ -227,15 +268,19 @@ type Offering struct {
 	Timeout                       time.Duration      `json:"timeout_ns"`
 	// JobTimeout 作业级总时长（attempt 启动起的上限）；0 = 继承 Timeout。
 	// （B17：request 超时管单次上游 HTTP 调用，job 超时管整个作业。）
-	JobTimeout          time.Duration      `json:"job_timeout_ns,omitempty"`
-	PollInterval        time.Duration      `json:"poll_interval_ns"`
-	Retry               RetryPolicy        `json:"retry"`
-	MaterializeAttempts int                `json:"materialize_attempts"`
-	Parameters          []Parameter        `json:"parameters"`
-	InputRules          []InputRule        `json:"input_rules,omitempty"`
-	Outputs             []AssetRequirement `json:"outputs"`
-	AssetHosts          []string           `json:"asset_hosts,omitempty"`
-	ProviderOptions     json.RawMessage    `json:"provider_options,omitempty"`
+	JobTimeout   time.Duration `json:"job_timeout_ns,omitempty"`
+	PollInterval time.Duration `json:"poll_interval_ns"`
+	Retry        RetryPolicy   `json:"retry"`
+	// FailedJobRetry is the budget of sending an accepted job that ended failed
+	// again (#1215), from the connection's error_mapping.failed_task_retry. It
+	// is separate from Retry, which covers submissions. nil: never.
+	FailedJobRetry      *FailedJobRetryPolicy `json:"failed_job_retry,omitempty"`
+	MaterializeAttempts int                   `json:"materialize_attempts"`
+	Parameters          []Parameter           `json:"parameters"`
+	InputRules          []InputRule           `json:"input_rules,omitempty"`
+	Outputs             []AssetRequirement    `json:"outputs"`
+	AssetHosts          []string              `json:"asset_hosts,omitempty"`
+	ProviderOptions     json.RawMessage       `json:"provider_options,omitempty"`
 	// SourceModelLimit 声明该步骤接受的来源 3D 模型的三角面上限（见
 	// SourceModelLimit）；OutputTriangles 声明该步骤交付模型的三角面数如何由
 	// 请求参数推出，供处理计划在付费前核对下游上限。两者都只在 Schema 中写一次。

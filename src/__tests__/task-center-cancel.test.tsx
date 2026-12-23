@@ -210,6 +210,20 @@ it('marks a task that waits in a queue, as the Schema states and the server noti
   }
 });
 
+it('says on a task the system retried by itself which attempt it is, without counting it as queued (#1309)', () => {
+  const previous = storeState.trackedTasks;
+  const detail = msg('task.retry_notice').replace('{attempt}', '2').replace('{reason}', msg('failure.upstream_unavailable'));
+  storeState.trackedTasks = [{ ...trackedTask('retried', 'RUNNING', false), retryNotice: { attempt: 2, detail } }];
+  try {
+    const html = renderToStaticMarkup(<TaskDrawer />);
+    expect(html).toContain('data-testid="workspace-task-retry-notice"');
+    expect(html).toContain(detail);
+    expect(html).not.toContain('data-queued="true"');
+  } finally {
+    storeState.trackedTasks = previous;
+  }
+});
+
 it('declares the queue filter in the schema in Chinese and English, and no Agent-row texts any more', () => {
   const bundles = (defaultCatalog.application as unknown as {
     localization: { bundles: Record<string, { messages: Record<string, string>; fields: Record<string, string> }> };

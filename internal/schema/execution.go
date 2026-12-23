@@ -67,8 +67,14 @@ type ErrorMapping struct {
 	// refines a FailureClass). Empty means the connection declares no task
 	// level vocabulary at all.
 	TaskErrorCodeMap map[string]ErrorClassRule `json:"task_error_code_map,omitempty"`
-	MessageMatchers  []ErrorMessageMatcher     `json:"message_matchers,omitempty"`
-	ErrorFields      ErrorFieldPaths           `json:"error_fields,omitempty"`
+	// FailedTaskRetry is the one budget (#1215) of sending again a task the
+	// upstream accepted and then reported failed with a TaskErrorCodeMap code
+	// declared retryable. The kernel reads it for a public Task, the Adapter
+	// for the private child jobs of a Task. Required once such a code is
+	// declared.
+	FailedTaskRetry *FailedTaskRetry      `json:"failed_task_retry,omitempty"`
+	MessageMatchers []ErrorMessageMatcher `json:"message_matchers,omitempty"`
+	ErrorFields     ErrorFieldPaths       `json:"error_fields,omitempty"`
 	// RetryAfterHeader names the header carrying how long to wait after a
 	// refusal (Tripo: Retry-After).
 	RetryAfterHeader string `json:"retry_after_header,omitempty"`

@@ -118,10 +118,11 @@ func (m *Module) startAttempt(ctx context.Context, lease Lease) error {
 		attempt = m.newAttempt(task, 1)
 		fresh = true
 	case attempt.State == AttemptFailed:
-		queued := attempt.RateLimitQueued
-		attempt = m.newAttempt(task, attempt.Ordinal+1)
+		previous := attempt
+		attempt = m.newAttempt(task, previous.Ordinal+1)
 		// 限流排队次数逐值继承：排队不消耗重试次数。
-		attempt.RateLimitQueued = queued
+		attempt.RateLimitQueued = previous.RateLimitQueued
+		attempt.FailedJobRetries = previous.FailedJobRetries
 		fresh = true
 	case attempt.State == AttemptSubmitting:
 		if !task.Offering.IdempotentSubmission {
@@ -830,15 +831,18 @@ func (m *Module) handleAttemptFailureQueueable(
 			return m.queueRateLimited(ctx, lease, attempt, failure, delay, settlement)
 		}
 	}
-	// 被限流排队的尝试不计入 max_attempts：有效序号扣除累计排队次数。
-	nextOrdinal := attempt.Ordinal + 1 - attempt.RateLimitQueued
-	if failure.Retryable && task.Offering.Retry.Allows(failure.Class, nextOrdinal) {
+	if kind, delay := m.systemRetry(task, attempt, failure); kind != "" {
+		scheduled := *failure
+		scheduled.SystemRetry = kind
+		failure = &scheduled
+		attempt.Failure = failure
 		task.State = TaskQueued
 		task.Failure = nil
 		task.Progress = 0
-		task.NextActionAt = now.Add(m.taskRetryDelay(task.Offering.Retry, attempt.Ordinal, failure.RetryAfter))
+		task.NextActionAt = now.Add(delay)
 		task.UpdatedAt = now
 		task.Version++
+		m.logSystemRetry(task, attempt, failure, delay)
 		return mapRepositoryError("schedule_retry", m.repository.Commit(ctx, Commit{
 			LeaseToken:      lease.Token,
 			ExpectedVersion: lease.Task.Version,
