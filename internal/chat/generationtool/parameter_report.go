@@ -7,6 +7,7 @@ package generationtool
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -291,8 +292,9 @@ func (executor *Executor) buildParameterOrigin(
 // addGenerationLayers adds the layers a generation tool's input is built from
 // above the purpose, strongest first: the selected Skill, the Agent's mapped
 // arguments, the person's panel for the turn, the session's remembered settings
-// (the person's pin over the Agent's) and the concept sketch's cheap values. It
-// follows buildInput's order and its rule for which parameters a layer may set.
+// (the person's pin, then the call's panel-first arguments, then the Agent's
+// set_params values), the values the call's arguments bring with them and the
+// concept sketch's cheap values. It follows buildInput's order and its rule for which parameters a layer may set.
 func (executor *Executor) addGenerationLayers(
 	command chat.ToolCommand,
 	offering generation.Offering,
@@ -313,8 +315,16 @@ func (executor *Executor) addGenerationLayers(
 		}
 	}
 	fromCall := map[string]json.RawMessage{}
+	// #1315: a panel-first argument sits below the person's values.
+	belowPanel := map[string]json.RawMessage{}
 	for argument, semantic := range command.Tool.ArgumentMappings {
 		if semantic == string(generation.SemanticPrompt) || semantic == "reference-indices" {
+			continue
+		}
+		if slices.Contains(command.Tool.PanelFirstArguments, argument) {
+			if parameter, value, taken := callParameterValue(command.Tool, offering, arguments, argument); taken {
+				belowPanel[parameter] = value
+			}
 			continue
 		}
 		parameter, mapped := command.Tool.OverrideMappings[semantic]
@@ -347,9 +357,9 @@ func (executor *Executor) addGenerationLayers(
 		}
 	}
 	add(parameterSourceUser, panel)
+	pinned := map[string]json.RawMessage{}
+	suggested := map[string]json.RawMessage{}
 	if executor.offeringParameterStates != nil {
-		pinned := map[string]json.RawMessage{}
-		suggested := map[string]json.RawMessage{}
 		for name, state := range executor.offeringParameterStates(command.OwnerID, command.SessionID, string(offering.ID)) {
 			parameter, exists := declared[name]
 			switch {
@@ -360,9 +370,13 @@ func (executor *Executor) addGenerationLayers(
 				suggested[name] = state.Value
 			}
 		}
-		add(parameterSourceUser, pinned)
-		add(parameterSourceAgent, suggested)
 	}
+	add(parameterSourceUser, pinned)
+	add(parameterSourceAgent, belowPanel)
+	add(parameterSourceAgent, suggested)
+	// #1315: the Agent's argument brought these with it.
+	callDefaults, _ := executor.callDefaultValues(command, offering)
+	add(parameterSourceAgent, callDefaults)
 	add(parameterSourceConcept, executor.conceptSketchParameterValues(command, offering))
 }
 

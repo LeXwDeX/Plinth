@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.1215.1",
+    "revision": "2026-12-23.1315.1",
     "terminology": {
       "user_facing": [
         {
@@ -5798,6 +5798,8 @@
         "ui.result.detail.copied": "提示词已复制",
         "ui.result.detail.copy_failed": "复制失败，请手动选中复制。",
         "ui.result.detail.regenerate": "用同样参数重新生成",
+        "ui.result.detail.regenerate_settings": "{prompt}\n\n（这一张沿用原图的设置：{settings}）",
+        "ui.result.detail.regenerate_setting": "{label} {value}",
         "ui.result.detail.open_canvas": "插入到画布",
         "ui.result.detail.open_stage": "在舞台中打开",
         "ui.result.detail.send_to_2d": "发送到 2D",
@@ -7577,7 +7579,7 @@
           {
             "id": "image2d_parts",
             "when_tools_any": ["refine_image", "remove_background"],
-            "text": "【2D 元素拆件】仅用于已定 2D 的拆件。\n看原图列部件清单（名称、位置），写明张数和模型，免费、不出图。简报记 image_transparent，set_params 设 background=transparent（画完传 null），每个部件一次 refine_image：参考图用原图，模型优先 gemini-nano-banana-3（不可用先告诉用户再换），只画该部件、保持画风颜色比例，prompt 不提背景，一起发出。inspect_image 核对；无透明参数（画纯色底）或结果不透明才一次 remove_background 批量去背景（reference_handles 传它们，20 张一批），失败如实写“仍是纯色底”，不称已透明。点卡回合只列清单，“开始”后画。"
+            "text": "【2D 元素拆件】仅用于已定 2D 的拆件\n看原图列部件清单（名称、位置），写明张数和模型，免费、不出图。简报记 image_transparent，每个部件一次 refine_image：参考图用原图，model=gemini-nano-banana-3（不可用先告诉用户再换），background=transparent，只画该部件、保持画风颜色比例，prompt 不提背景，一起发出。默认 2K，要 4K 先 set_params。inspect_image 核对；无透明参数（画纯色底）或结果不透明才一次 remove_background 批量去背景（reference_handles 传它们，20 张一批），失败如实写“仍是纯色底”，不称已透明。点卡回合只列清单，“开始”后画"
           },
           {
             "id": "model3d_assets",
@@ -8133,7 +8135,7 @@
           "hints": {
             "short_edge": "实际 {actual}，低于用途「{purpose}」要求的短边 {minimum} 像素。{models}不要静默换模型：先告诉用户这张图的分辨率不够，再带理由改用能达到的模型重新生成；用户锁定了模型时，如实说明并让用户决定。",
             "seamless": "对边接不上：{actual}。按可平铺贴图重写提示词（seamless tileable texture，正面平视，均匀漫射光，整幅没有单一视觉焦点，图案越过每条边继续）后重画，或换更擅长重复图案的模型；可用 region 放大看接缝处。不要把有接缝的图说成可平铺。",
-            "alpha": "没有真正的透明通道：{actual}。模型常把「透明背景」画成灰白棋盘格，那不是透明。要透明底时，先对这张图用 remove_background，或重新生成时选 alpha_output 为 native 的模型并把背景设成 transparent（换模型前先告诉用户，不要静默换），再自检。不要把不透明的图说成透明底。",
+            "alpha": "没有真正的透明通道：{actual}。模型常把「透明背景」画成灰白棋盘格，那不是透明。要透明底时，先对这张图用 remove_background，或重新生成时选 alpha_output 为 native 的模型并给 refine_image 传 background=transparent（换模型前先告诉用户，不要静默换），再自检。不要把不透明的图说成透明底。",
             "edge_fringe": "透明边缘残留浅色边：{actual}。放到深色或彩色界面会露出白边。对这张图重新 remove_background，必要时换背景更干净的源图；用 region 放大边缘确认干净后再交付。"
           },
           "models_template": "该用途推荐里能达到的模型：{models}。",
@@ -8253,7 +8255,7 @@
         {
           "name": "set_params",
           "execution": {"implementation_key":"params.set","effects":["SESSION_WRITE"],"scope":"session","domains":["image","model-3d"],"capabilities":[],"idempotency":"required","cancellation":"none","agent_scope":"utility"},
-          "description": "Set legal creative parameters for the exact offering_id. User-pinned parameters take precedence. Normal settings default to automatic (no user pin). For advised parameters, provide a non-empty reason keyed by parameter in reasons when changing the recommended value. Hidden and protocol parameters cannot be changed. A parameter named in params with the value null drops your earlier value for it, so it returns to automatic; it never clears a user-pinned value. This does not authorize generation; the next step freezes its actual values, explanations and estimate under the session approval policy.",
+          "description": "Set legal creative parameters for the exact offering_id. User-pinned parameters take precedence. Normal settings default to automatic (no user pin). For advised parameters, provide a non-empty reason keyed by parameter in reasons when changing the recommended value. Hidden and protocol parameters cannot be changed. A parameter named in params with the value null drops your earlier value for it, so it returns to automatic; it never clears a user-pinned value. A value stays for the whole session, so for the background of single pictures pass background to refine_image instead. This does not authorize generation; the next step freezes its actual values, explanations and estimate under the session approval policy.",
           "parameters": {
             "type": "object",
             "properties": {
@@ -9278,7 +9280,7 @@
               },
               "model": {
                 "type": "string",
-                "description": "Optional image model to run, by model id or Offering id. The session's explicit 2D pick wins over it; omit it when the person has not asked for a particular model and let the 2D purpose recommend one. When redoing or correcting a result of this session, pass the model that made it unless the person asks otherwise, and say so before switching models."
+                "description": "Optional image model to run, by model id or Offering id. The session's explicit 2D pick wins over it; pass the model a craft brief names for the step and the model you told the person you would use; omit it when nobody named one and let the 2D purpose recommend one. When redoing or correcting a result of this session, pass the model that made it unless the person asks otherwise, and say so before switching models."
               },
               "reference_image_indices": {
                 "type": "array",
@@ -9310,6 +9312,11 @@
               "skill": {
                 "type": "string",
                 "description": "Optional: the name of one style Skill from the Skill directory, to apply its style to this call only (the server writes it into the final prompt; keep prompt to the subject and content). Leave it out when no style Skill fits. When the person chose a style Skill themselves, theirs is applied and this argument is ignored."
+              },
+              "background": {
+                "type": "string",
+                "enum": ["auto", "transparent"],
+                "description": "Optional background of this picture only: transparent for a cut-out such as one part of a split picture, auto to let the model decide. It is not remembered, so pass it on every call that needs it instead of set_params. The person's own panel value wins, and a model without this setting ignores it. Leave it out to keep the session's setting. A transparent picture comes at 2K where the model has that size. When the person asks for 4K, set the model's size with set_params first and drop it with null after these pictures."
               }
             },
             "required": [
@@ -9320,15 +9327,33 @@
           "argument_mappings": {
             "prompt": "prompt",
             "reference_image_indices": "reference-indices",
-            "mask": "mask"
+            "mask": "mask",
+            "background": "background"
           },
           "override_mappings": {
             "aspect_ratio": "aspect_ratio",
             "pose_mode": "pose_mode",
             "size": "size",
             "image_size": "image_size",
-            "mask": "mask"
+            "mask": "mask",
+            "background": "background"
           },
+          "panel_first_arguments": ["background"],
+          "argument_defaults": [
+            {
+              "argument": "background",
+              "value": "transparent",
+              "reason": "透明图默认 2K：文件更小，可以直接作为建 3D 的参考图。需要 4K 时告诉我即可。",
+              "parameters": {
+                "gemini/gemini-nano-banana-3/text-to-image": {"image_size": "2K"},
+                "gemini/gemini-nano-banana-3/image-to-image": {"image_size": "2K"},
+                "openai/gpt-image-2/text-to-image": {"size": "2048x2048"},
+                "openai/gpt-image-2/image-to-image": {"size": "2048x2048"},
+                "openai/gpt-image-2.5-sunburst/text-to-image": {"size": "2048x2048"},
+                "openai/gpt-image-2.5-sunburst/image-to-image": {"size": "2048x2048"}
+              }
+            }
+          ],
           "default_parameters": {
             "negative_prompt": "low quality, blurry, distorted, deformed, ugly, bad anatomy, watermark, text, extra fingers, mutation"
           },
@@ -21076,6 +21101,8 @@
             "ui.result.detail.copied": "Prompt copied",
             "ui.result.detail.copy_failed": "Copy failed. Select the text and copy it manually.",
             "ui.result.detail.regenerate": "Regenerate with the same parameters",
+            "ui.result.detail.regenerate_settings": "{prompt}\n\n(Keep the original picture's settings for this one: {settings})",
+            "ui.result.detail.regenerate_setting": "{label} {value}",
             "ui.result.detail.open_canvas": "Insert into canvas",
             "ui.result.detail.open_stage": "Open on stage",
             "ui.result.detail.send_to_2d": "Send to 2D",

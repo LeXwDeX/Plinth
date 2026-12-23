@@ -140,7 +140,8 @@ chooses: no card, and the reply ends with the model that ran), "hyper3d-agent" t
 is not offered, clearing the selection and answering the card follow the page's order and give every tool back,
 "image-parts" the #1154 2D element-parts chain of #1149 with no 3D Task (R-1149b): a picture and "把这个拆件" open one
 next_step card (parts2d, parts3d with the 3D image-to-model step; no Task, no brief), picking 2D starts no Task, 开始 draws
-four parts that are transparent PNGs in one step (#1150, background=transparent, no removal), then the fallback draws
+four parts that are transparent PNGs in one step (#1150, no removal; #1315: background=transparent on each call, at the
+default 2K, and nothing of it stays for the next pictures), then the fallback draws
 four parts in parallel on Nano Banana 3 (several fake:tool markers of one completion run together; set_params 1:1 1K makes
 the fake draw the source's own 1024x1024, the fake draws at the official aspect_ratio and image_size cell, never at the
 reference's size), one remove_background over the part handles delivers four PNGs (signature, colour type 6, smallest alpha
@@ -4328,6 +4329,7 @@ def scenario_next_step(api):
 PARTS_OFFERING = IMAGE_OFFERINGS["gemini-native"][1]
 PARTS_MODEL_ID = "gemini-nano-banana-3"
 PARTS_SIDE = 1024
+PARTS_2K = (2048, 2048)  # the official 1:1 2K cell, the Schema's default for a transparent picture (#1315)
 PARTS_NAMES = ("head and hair", "torso and outfit", "weapon", "cape")
 PARTS_CAPABILITIES = ("image-to-image", "background-removal")
 PARTS_CARD = {
@@ -4502,29 +4504,29 @@ def _parts_new_tasks(api, session, before, expected, seconds=90):
     return [wait_task(api, item["id"], 120) for item in fresh]
 
 
-def _parts_drawn_transparent(work, api, session, source_id, source_size):
-    """#1150: the parts drawn with background=transparent in one step. Every Task is a Nano Banana 3 image-to-image
-    from the uploaded picture whose frozen input asks for transparent and PNG, and delivers a real RGBA PNG of the
-    source's size; no background removal runs. True when it all held."""
-    frame = ('[[fake:tool:set_params {"offering_id":"' + PARTS_OFFERING + '","params":{"aspect_ratio":"1:1","image_size":"1K",'
-             '"background":"transparent"},"reasons":{"aspect_ratio":"the source picture is square","image_size":"parts keep the source size"}}]]')
+def _parts_drawn_transparent(work, api, session, source_id):
+    """#1150, #1315: the parts drawn with background=transparent on each call, in one step. Every Task is a Nano
+    Banana 3 image-to-image from the uploaded picture whose frozen input asks for transparent, PNG and the default 2K,
+    and delivers a real RGBA PNG of 2048x2048; no background removal runs. True when it all held."""
+    frame = ('[[fake:tool:set_params {"offering_id":"' + PARTS_OFFERING + '","params":{"aspect_ratio":"1:1"},'
+             '"reasons":{"aspect_ratio":"the source picture is square"}}]]')
     draws = "".join('[[fake:tool:refine_image ' + json.dumps({
         "prompt": f"Only the {name} of the character in @img1, same art style, colours and proportions, nothing else, no text",
-        "model": PARTS_MODEL_ID, "reference_handles": ["@img1"]}, separators=(",", ":")) + ']]' for name in PARTS_NAMES)
+        "model": PARTS_MODEL_ID, "background": "transparent", "reference_handles": ["@img1"]}, separators=(",", ":")) + ']]' for name in PARTS_NAMES)
     before = {item.get("id") for item in session_tasks(api, session)}
     finished, why = _next_step_turn(api, session, "开始 " + frame + draws, domain="image", seconds=90)
     drawn = _parts_new_tasks(api, session, before, len(PARTS_NAMES))
     inputs = [item.get("normalized_input") or {} for item in _prepared_inputs(work, "main", session)
               if item.get("offering_id") == PARTS_OFFERING]
-    asked = [(item.get("background"), item.get("output_format"), item.get("reference_assets")) for item in inputs]
+    asked = [(item.get("background"), item.get("output_format"), item.get("image_size"), item.get("reference_assets")) for item in inputs]
     problems = []
     for index, item in enumerate(drawn):
         asset = next((entry for entry in item.get("assets") or [] if entry.get("role") == "image"), None)
         got, raw, _headers = api.call("GET", asset["url"]) if asset else (0, b"", {})
-        problems += transparent_delivery_problems(f"part {index + 1}", raw if got == 200 else b"", source_size)
-    ok = (finished and len(drawn) == len(PARTS_NAMES) and asked == [("transparent", "png", [source_id])] * len(PARTS_NAMES)
+        problems += transparent_delivery_problems(f"part {index + 1}", raw if got == 200 else b"", PARTS_2K)
+    ok = (finished and len(drawn) == len(PARTS_NAMES) and asked == [("transparent", "png", "2K", [source_id])] * len(PARTS_NAMES)
           and all(item.get("state") == "SUCCEEDED" and item.get("offering_id") == PARTS_OFFERING for item in drawn) and not problems)
-    record(f"#1150 image-parts: background=transparent draws {len(PARTS_NAMES)} parts that are transparent PNGs in one step", ok,
+    record(f"#1150 #1315 image-parts: background=transparent on each call draws {len(PARTS_NAMES)} transparent 2K PNGs in one step", ok,
            f"finished={finished} {why}; tasks={[(item.get('state'), item.get('offering_id')) for item in drawn]} asked={asked}; "
            f"{'; '.join(problems) or 'every part has an alpha channel, alpha 0..255 and the size'}")
     return ok
@@ -4533,7 +4535,7 @@ def _parts_drawn_transparent(work, api, session, source_id, source_size):
 def scenario_image_parts(work, api, offerings):
     """#1154 (#1149): the whole 2D element-parts chain on the fake, with no 3D task. A picture and "把这个拆件" open
     one next_step card (nothing is drawn, nothing is written to the brief); the answer that picks 2D starts no
-    Task; "开始" draws N parts that are transparent PNGs in one step (#1150: background=transparent, no removal); then
+    Task; "开始" draws N parts that are transparent PNGs in one step (#1150, #1315: background=transparent on each call, no removal); then
     the fallback draws N parts on a plain background in parallel on Nano Banana 3 with the uploaded picture as the reference (several
     fake:tool markers in one completion run together); one remove_background over the N part handles delivers N
     transparent PNGs of the parts' own size (signature, colour type 6, some transparent and some solid pixels);
@@ -4590,11 +4592,12 @@ def scenario_image_parts(work, api, offerings):
 
     # (3) 开始: N refine_image calls (and the ratio the craft says to take from the source) in one completion. First the
     # way the craft prefers (#1150): the background is asked for transparent and each part is a cut-out already; then
-    # the fallback: the background setting is dropped (null), the parts are on a plain background and step 4 cuts them out.
+    # the fallback: these calls ask for no background, so the earlier transparent one must not be there any more (#1315); the
+    # parts are on a plain background and step 4 cuts them out.
     count = len(PARTS_NAMES)
-    if not _parts_drawn_transparent(work, api, session, source_id, source_size):
+    if not _parts_drawn_transparent(work, api, session, source_id):
         return
-    frame = ('[[fake:tool:set_params {"offering_id":"' + PARTS_OFFERING + '","params":{"aspect_ratio":"1:1","image_size":"1K","background":null},'
+    frame = ('[[fake:tool:set_params {"offering_id":"' + PARTS_OFFERING + '","params":{"aspect_ratio":"1:1","image_size":"1K"},'
              '"reasons":{"aspect_ratio":"the source picture is square","image_size":"parts keep the source size"}}]]')
     draws = "".join('[[fake:tool:refine_image ' + json.dumps({
         "prompt": f"Only the {name} of the character in @img1, flat solid grey background, same art style, colours and "

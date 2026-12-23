@@ -86,6 +86,16 @@ func (e *Executor) parameterReasons(command chat.ToolCommand, o generation.Offer
 			sources[name] = "profile:concept"
 		}
 	}
+	// #1315: the Schema explains the values it gives a call that asks for a
+	// declared argument value, such as 2K for a transparent picture.
+	callDefaults, defaultReason := e.callDefaultValues(command, o)
+	for name, value := range callDefaults {
+		current, exists := values[name]
+		if _, explained := reasons[name]; !explained && exists && advisedParameter(o, name) &&
+			sameHarnessJSON(current, value, command) {
+			reasons[name] = defaultReason
+		}
+	}
 	return reasons, sources, nil
 }
 

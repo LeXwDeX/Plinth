@@ -92,10 +92,12 @@ func TestShipped2DPartsCraftBriefIsDomainFreeAndNamesRealServices_1149(t *testin
 			// before the route is settled, not for the 3D route or a 3D model.
 			"【2D 元素拆件】", "仅用于已定 2D 的拆件",
 			"列部件清单", "免费、不出图",
-			"每个部件一次 refine_image", "参考图用原图", "gemini-nano-banana-3", "只画该部件",
+			"每个部件一次 refine_image", "参考图用原图", "只画该部件",
 			// #1150: the model draws the transparent part itself; the prompt names no
-			// background, and the setting does not stay on for later pictures.
-			"set_params 设 background=transparent（画完传 null）", "prompt 不提背景",
+			// background. #1315: each call passes the background and the announced
+			// model itself, so nothing stays on for later pictures; 2K by default.
+			"background=transparent，", "prompt 不提背景",
+			"model=gemini-nano-banana-3", "默认 2K，要 4K 先 set_params",
 			"写明张数和模型", "不可用先告诉用户再换",
 			"无透明参数（画纯色底）或结果不透明才一次 remove_background 批量去背景",
 			// Without handles the tool takes the picture selected on the board.
