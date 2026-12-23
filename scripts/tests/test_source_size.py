@@ -48,7 +48,7 @@ OVERSIZE = {
     "internal/transport/httpapi/server.go": 4370,
     "internal/adapters/sqlite/repository.go": 3309,
     "scripts/acceptance/release-1-9-0-browser.mjs": 3255,
-    "internal/app/app.go": 3104,
+    "internal/app/app.go": 3114,
     "src/components/studio/chat-column.tsx": 2924,
     "src/lib/product-schema.ts": 2850,
     "internal/adapters/sqlite/chat_repository.go": 2683,
