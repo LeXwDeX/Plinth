@@ -795,6 +795,7 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 		chosen = &ChoiceStep{Tool: strings.TrimSpace(steps[0].Tool), Capability: strings.TrimSpace(steps[0].Capability),
 			Model: strings.TrimSpace(steps[0].Model)}
 	}
+	var switchedModels []string
 	if action != nil && action.Type == catalog.ChoiceActionSwitchOperation {
 		for _, operation := range service.harnessOperations {
 			if operation.ID != action.OperationID {
@@ -809,7 +810,7 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 				refusal := choiceOptionsInvalid("an option with switch_operation runs the service of that function; omit step.model")
 				return choiceStepQuote{}, &refusal
 			}
-			chosen = switched
+			chosen, switchedModels = switched, operation.ModelIDs
 		}
 	}
 	if chosen == nil {
@@ -861,6 +862,8 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 	var refusal string
 	if fixed := fixedFunctionService(command, action); fixed != "" {
 		offering, refusal = service.fixedFunctionOffering(fixed, chosen.Capability)
+	} else if only, found := service.onlyFunctionOffering(action, chosen.Capability, switchedModels); found {
+		offering = only
 	} else {
 		offering, _, refusal = service.productionPlans.stepOffering(command, chosen.Capability, chosen.Model, service.choiceStepMaskTools[chosen.Tool])
 	}
@@ -903,6 +906,27 @@ func (service *Service) fixedFunctionOffering(fixed, capability string) (generat
 	}
 	return generation.Offering{}, fmt.Sprintf("the selected function runs %s, which cannot run %s now; "+
 		"give the option the clear_operation or switch_operation action, or offer another step", fixed, capability)
+}
+
+// onlyFunctionOffering is the service the page fixes by itself when an option
+// switches to a function (switch_operation) that one available service runs:
+// the person sees no other price than the card's, so the card quotes that
+// service and not the session's own model (#1361). With several services the
+// person picks one in the function panel.
+func (service *Service) onlyFunctionOffering(action *ChoiceAction, capability string, models []string) (generation.Offering, bool) {
+	if action == nil || action.Type != catalog.ChoiceActionSwitchOperation {
+		return generation.Offering{}, false
+	}
+	running := service.productionPlans.availableOfferings(capability)
+	if len(models) > 0 {
+		running = slices.DeleteFunc(running, func(offering generation.Offering) bool {
+			return !slices.Contains(models, offering.ModelID)
+		})
+	}
+	if len(running) != 1 {
+		return generation.Offering{}, false
+	}
+	return running[0], true
 }
 
 // choiceTextNamesOtherModel reports an option whose text names a model of its

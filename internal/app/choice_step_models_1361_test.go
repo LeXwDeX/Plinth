@@ -51,3 +51,29 @@ func TestChoiceStepModelsFollowTheShippedToolArguments1361(t *testing.T) {
 		}
 	}
 }
+
+// #1361: a Catalog from before model_choices limits the tool's models with the
+// enum it writes by hand, by model ID or Offering ID. An option names only
+// those, as long as they can run the step now; an argument without an enum
+// takes any model that can.
+func TestChoiceStepModelsKeepAHandwrittenEnum1361(t *testing.T) {
+	defaults, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	modelsOf := func(model string) []string {
+		tool := catalog.ChatToolSchema{Name: "make", ModelArgument: "model",
+			Parameters: []byte(`{"type":"object","properties":{"model":` + model + `}}`)}
+		tool.Execution.Capabilities = []generation.Capability{"image-to-3d", "text-to-3d"}
+		return choiceStepModels([]catalog.ChatToolSchema{tool}, func() []generation.Offering { return defaults.List("") },
+			func(id generation.OfferingID) bool { return id != "meshy/meshy-t2.5/image-to-3d" })("make", "image-to-3d")
+	}
+	// meshy-t2.5 is not available now and the last one is another capability's.
+	got := modelsOf(`{"type":"string","enum":["tripo-p2","meshy/meshy-7.1/image-to-3d","meshy-t2.5","meshy/meshy-7.1/text-to-3d"]}`)
+	if want := []string{"tripo-p2", "meshy/meshy-7.1/image-to-3d"}; !slices.Equal(got, want) {
+		t.Errorf("models = %v, want %v", got, want)
+	}
+	if got := modelsOf(`{"type":"string"}`); !slices.Contains(got, "meshy-7.1") || !slices.Contains(got, "tripo-p2") {
+		t.Errorf("models without an enum = %v", got)
+	}
+}

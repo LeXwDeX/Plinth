@@ -37,11 +37,13 @@ func openModelService1361(t *testing.T, unavailable ...generation.OfferingID) (*
 	}
 	service, ctx := openOneStepServiceWith(t, func(config *chat.ServiceConfig) {
 		config.ChoiceKinds = []catalog.ChatChoiceKindSchema{modelKind1361()}
+		config.HarnessOperations = product.Application().Chat.Harness.Operations
 		config.ChoiceStepTools = map[string][]string{
-			"refine_image":     {"image-to-image", "text-to-image"},
-			"create_model_3d":  {"text-to-3d"},
-			"retexture_model":  {"retexture"},
-			"convert_model_as": {"format-conversion"},
+			"create_model_3d_from_views": {"image-to-3d"},
+			"refine_image":               {"image-to-image", "text-to-image"},
+			"create_model_3d":            {"text-to-3d"},
+			"retexture_model":            {"retexture"},
+			"convert_model_as":           {"format-conversion"},
 		}
 	})
 	service.SetProductionPlans(chat.ProductionPlanPolicy{
@@ -189,6 +191,45 @@ func TestTheCardShowsThePriceOfTheFixedFunction_1361(t *testing.T) {
 		}
 		if quote := storedCards1202(t, service)[0].Options[0].NativeQuote; quote == nil || quote.Unit != tc.unit {
 			t.Errorf("%s: quote = %+v, want %s", tc.name, quote, tc.unit)
+		}
+	}
+}
+
+// A switch to a function that one service runs fixes that service without the
+// panel, so the card shows its price even when the session's own model costs
+// something else. With several services the person picks one in the panel.
+func TestTheCardShowsThePriceOfTheOnlyServiceOfASwitch_1361(t *testing.T) {
+	for _, tc := range []struct {
+		name, operation string
+		unavailable     []generation.OfferingID
+		same            generation.OfferingID
+	}{
+		{"the function takes one model", "multiview-to-3d", nil, "tripo/tripo-v3.1-multiview/image-to-3d"},
+		{"one service is available", "retexture", []generation.OfferingID{"meshy/processing/retexture", "hyper3d/texture/local-model"},
+			"tripo/processing/texture"},
+	} {
+		service, ctx := openModelService1361(t, tc.unavailable...)
+		command := oneStepCommand("turn-1")
+		command.Options = gameBrief1361()
+		arguments := modelCard1361("改用这个功能", chat.ChoiceStep{})
+		arguments.Options[0].Steps = nil
+		arguments.Options[0].Action = &chat.ChoiceAction{Type: "switch_operation", OperationID: tc.operation}
+		result, err := service.AskChoice(ctx, command, modelKind1361(), arguments)
+		if err != nil || !result.ChoiceOpened {
+			t.Fatalf("%s: card = %+v %v", tc.name, result, err)
+		}
+		product, err := catalog.LoadDefault()
+		if err != nil {
+			t.Fatal(err)
+		}
+		offering, _ := product.Get(tc.same)
+		want, err := offering.DefaultNativeQuote(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		quote := storedCards1202(t, service)[0].Options[0].NativeQuote
+		if quote == nil || quote.Unit != want.Unit || quote.TotalAmount != want.TotalAmount {
+			t.Errorf("%s: quote = %+v, want %+v", tc.name, quote, want)
 		}
 	}
 }

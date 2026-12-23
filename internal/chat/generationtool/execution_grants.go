@@ -274,8 +274,8 @@ func (executor *Executor) choiceScopeRefusal(ctx context.Context, command chat.T
 // call itself, so its price is compared with the card's. The service of a fixed
 // function counts as named, written in the call or not: the card quoted that
 // service, unless the person fixed another one after it opened. An option that
-// switched to the function is the exception: its service was picked after the
-// card, in the panel that shows the price.
+// switched to the function is the exception: the card quoted its only service,
+// or the person picked one after the card, in the panel that shows the price.
 func callNamesModel(command chat.ToolCommand) bool {
 	if activeHarness(command) {
 		return !command.ChoiceScope.SwitchesFunction
