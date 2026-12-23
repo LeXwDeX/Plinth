@@ -1896,6 +1896,12 @@ func validateSelectionMask(context ChatContextSchema) error {
 		strings.TrimSpace(context.SelectionMaskPreviewLabel) == "" {
 		return errors.New("context 的选区蒙版文案缺少占位符或为空（selection_mask_item_template 需要 {handle} {bbox} {coverage}，selection_mask_note 与 selection_mask_preview_label 不能为空）")
 	}
+	// Optional (#1107): a Catalog written before it existed still loads, and a
+	// masked turn then has no size note.
+	if masked := context.CanvasOutputSizeMaskedTemplate; strings.TrimSpace(masked) != "" &&
+		(!strings.Contains(masked, "{canvas}") || !strings.Contains(masked, "{size}")) {
+		return errors.New("context.canvas_output_size_masked_template 需要 {canvas} {size}")
+	}
 	if preview.MaxPixels <= 0 || strings.TrimSpace(preview.MediaType) == "" ||
 		preview.DimOpacity < 0 || preview.DimOpacity > 1 ||
 		preview.TintOpacity < 0 || preview.TintOpacity > 1 ||

@@ -555,7 +555,8 @@ func (executor *Executor) referenceGroupsOf(command chat.ToolCommand, identity, 
 
 // turnLeadingReferences returns the turn pictures that must stay ahead of the
 // anchors: the artboard snapshot of a canvas turn and every picture whose
-// declared attachment purpose is "input". A picture the person marked input
+// declared attachment purpose is "input"; without either, the first picture of
+// a call that carries the Agent's own mask. A picture the person marked input
 // but the call did not send is not leading; the purpose check refuses it
 // later.
 func (executor *Executor) turnLeadingReferences(command chat.ToolCommand, turn []string) []string {
@@ -583,6 +584,11 @@ func (executor *Executor) turnLeadingReferences(command chat.ToolCommand, turn [
 		if required[reference] {
 			leading = append(leading, reference)
 		}
+	}
+	if len(leading) == 0 && len(turn) > 0 && agentMaskArgument(command) != "" {
+		// #1107: a mask edits the first picture sent, and what it keeps is copied
+		// from that picture: an anchor or a style picture must not take its place.
+		return turn[:1:1]
 	}
 	return leading
 }

@@ -64,7 +64,7 @@ export function ReferenceSizeNotice({ delivery, className }: { delivery: CanvasD
 /**
  * #653: the canvas is a ratio and the model decides the output size of a canvas turn. When the artboard is the next
  * turn's source the notice says the size really sent (`delivery.turn`): the model's highest quality at the canvas
- * ratio, which may cost more. When the model has no size of that ratio (`nearest`), the notice says so whether or not
+ * ratio, which may cost more, or the canvas size when only a selection is redrawn (#1107). When the model has no size of that ratio (`nearest`), the notice says so whether or not
  * the artboard is the source, with the nearest ratio it will use and the offer to make the canvas that ratio; the
  * other way out is another model. Switching models never changes the canvas.
  */
@@ -75,9 +75,10 @@ export function CanvasSizeNotice({ sessionId, delivery, className }: { sessionId
   if (!known || !plan || (!plan.nearest && !source)) return null;
   const output = turnOutputText(schema, plan, sizeText);
   if (!plan.nearest) {
-    const text = schemaMessage(schema, 'ui.canvas.size.follows', { ratio: plan.ratio, output });
+    const kind = plan.masked ? 'follows_mask' : 'follows';
+    const text = schemaMessage(schema, `ui.canvas.size.${kind}`, { ratio: plan.ratio, output, canvas: sizeText(pixels) });
     return (
-      <div role="status" data-testid="canvas-size-notice" data-kind="follows" className={cn(NOTICE_CLASS, className)}>
+      <div role="status" data-testid="canvas-size-notice" data-kind={kind} className={cn(NOTICE_CLASS, className)}>
         <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
       </div>
     );

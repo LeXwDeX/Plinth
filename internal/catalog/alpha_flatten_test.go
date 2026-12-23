@@ -201,8 +201,9 @@ func maskedOfferingProblems(offering schema.Offering, preview string) []string {
 		problems = append(problems, "reference-image is not flattened over "+preview)
 	}
 	var protocol schema.ImageProtocol
-	wrapped := false
+	wrapped, composed := false, false
 	if len(offering.ProviderOptions) > 0 && json.Unmarshal(offering.ProviderOptions, &protocol) == nil {
+		composed = protocol.MaskComposite != nil
 		for _, wrap := range protocol.PromptWraps {
 			if present(wrap.When) {
 				wrapped = true
@@ -211,6 +212,9 @@ func maskedOfferingProblems(offering schema.Offering, preview string) []string {
 	}
 	if !wrapped {
 		problems = append(problems, "no prompt_wraps entry for the mask")
+	}
+	if !composed {
+		problems = append(problems, "no mask_composite")
 	}
 	return problems
 }
