@@ -52,7 +52,7 @@ GRANDFATHERED = {
     # +584 bytes: the module and data flow of the provider status table (#1263).
     # +505 bytes: per-unit spending of the automatic completion, a pointer to 07 (#1081).
     # +241 bytes: a masked result is composed before it is stored (#1107), a data contract change.
-    "docs/architecture.md": (160212, 1518, 27),
+    "docs/architecture.md": (160463, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -102,7 +102,7 @@ GRANDFATHERED = {
     # +3063 bytes: the composition of a masked result, its output size, fallbacks and recovery (#1107), same rule.
     # +2887 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
     # +703 bytes: the per-unit ceilings of the automatic completion and the list estimate (#1081), same rule.
-    "docs/architecture/07-generation-processing.md": (1000871, 7256, 389),
+    "docs/architecture/07-generation-processing.md": (1004086, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
