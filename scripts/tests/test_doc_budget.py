@@ -61,9 +61,9 @@ GRANDFATHERED = {
     # +84 bytes: a failure the provider reports as charged asks the person first too (#1329).
     # +125 bytes: a charged, undelivered conversion keeps its notice after an upgrade (#1337), a product rule.
     # +884 bytes: what a masked redraw keeps, at which size, and where it cannot, a product rule (#1107).
-    # +122 bytes: a character is modeled in an A-pose without a rigging question (#971), a product rule.
+    # +137 bytes: a character is modeled in an A-pose without a rigging question (#971), a product rule.
     # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
-    "docs/product.md": (355054, 3238, 74),
+    "docs/product.md": (355069, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).

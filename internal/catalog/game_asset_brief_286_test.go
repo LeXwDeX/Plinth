@@ -288,10 +288,10 @@ func TestShippedCharacterDefaultsToAnAPoseWithoutAskingAboutRigging971(t *testin
 	for _, item := range app.Chat.ImageReview.Input3DVisualItems {
 		if item.ID == "pose" {
 			requireAll873(t, "pose item", item.Instruction,
-				[]string{"即 needs_rig）必须是 A 姿态或 T 姿态", "姿态由用户指定、沿用用户参考图原姿态，或手办、打印、展示用途按画面定的记 pass"}, nil)
+				[]string{"即 needs_rig）必须是 A 姿态或 T 姿态", "姿态由用户指定、沿用用户参考图的动作姿态，或手办、打印、展示用途按画面定的记 pass"}, nil)
 		}
 	}
-	requireAll873(t, "3d_input checklist", app.Chat.ImageReview.Input3DChecklist, []string{"不绑骨且姿态由用户指定、沿用参考图原姿态，或手办、打印、展示用途按画面定的除外"}, nil)
+	requireAll873(t, "3d_input checklist", app.Chat.ImageReview.Input3DChecklist, []string{"不绑骨且姿态由用户指定、沿用参考图的动作姿态，或手办、打印、展示用途按画面定的除外"}, nil)
 }
 
 // TestShippedAssetCraftCoversAssetTypesAndStyles is #286: craft knowledge by
