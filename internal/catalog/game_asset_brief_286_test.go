@@ -172,12 +172,6 @@ func TestEnglishProjectionTranslatesTheBriefSelects(t *testing.T) {
 func TestShippedBriefGuidanceAsksForEngineAndPlatformAndRigging(t *testing.T) {
 	app := shippedApplication(t)
 	brief := app.Chat.Model3DUsage.Brief
-	var tool string
-	for _, candidate := range app.Chat.AgentTools {
-		if candidate.Execution.ImplementationKey == "session.brief" {
-			tool = candidate.Description
-		}
-	}
 	// #381: the usage card no longer pre-announces the follow-up questions, so
 	// it is not one of the places that must name the engine, platform and
 	// rigging; the rules and the empty-brief text still are.
@@ -185,7 +179,7 @@ func TestShippedBriefGuidanceAsksForEngineAndPlatformAndRigging(t *testing.T) {
 		"system prompt":          app.Chat.Agent.SystemPrompt,
 		"empty brief text":       brief.EmptyText,
 		"brief context":          brief.ContextTemplate,
-		"brief tool description": tool,
+		"brief tool description": briefToolDescription(app),
 	} {
 		if strings.TrimSpace(text) == "" {
 			t.Fatalf("%s is not declared", name)
@@ -210,17 +204,11 @@ func TestShippedBriefGuidanceAsksForEngineAndPlatformAndRigging(t *testing.T) {
 
 // TestShippedBriefDoesNotBlockOnEngineAndPlatform873 is #873: engine and
 // platform are not a hard prerequisite. The Agent works to the purpose's
-// defaults and asks when one is needed; only a character's rigging is asked
-// once before its first 3D step, and the 2D stage never waits for it.
+// defaults and asks when one is needed. #971: a character's rigging is not
+// asked either.
 func TestShippedBriefDoesNotBlockOnEngineAndPlatform873(t *testing.T) {
 	app := shippedApplication(t)
 	brief := app.Chat.Model3DUsage.Brief
-	var tool string
-	for _, candidate := range app.Chat.AgentTools {
-		if candidate.Execution.ImplementationKey == "session.brief" {
-			tool = candidate.Description
-		}
-	}
 	english := app.Localization.Bundles["en"].Fields
 	for name, check := range map[string]struct {
 		text      string
@@ -228,23 +216,82 @@ func TestShippedBriefDoesNotBlockOnEngineAndPlatform873(t *testing.T) {
 		forbidden []string
 	}{
 		"brief context": {brief.ContextTemplate,
-			[]string{"按用途的默认制作", "可以在简报里改", "用到时", "不把推断值写进简报", "提交第一个 3D 步骤前问一句", "2D 阶段"},
-			[]string{"先用一两句话问清并记入简报，再开始制作"}},
+			[]string{"按用途的默认制作", "可以在简报里改", "用到时", "不把推断值写进简报"},
+			[]string{"先用一两句话问清并记入简报，再开始制作", "前问一句"}},
 		"empty brief text": {brief.EmptyText,
-			[]string{"按用途默认制作", "用到时", "不把推断值写进简报", "提交第一个 3D 步骤前问一句", "2D 阶段不等"},
-			[]string{"以及角色是否需要绑骨与动画；用户话里"}},
-		"tool description": {tool,
-			[]string{"do not write an inferred value", "work to the purpose's defaults", "ask once before submitting the first 3D step", "do not wait during the 2D stage"},
-			[]string{"also ask for, and record, the target engine"}},
+			[]string{"按用途默认制作", "用到时", "不把推断值写进简报"},
+			[]string{"以及角色是否需要绑骨与动画；用户话里", "前问一句"}},
+		"tool description": {briefToolDescription(app),
+			[]string{"do not write an inferred value", "work to the purpose's defaults"},
+			[]string{"also ask for, and record, the target engine", "ask once before"}},
 		"en brief context": {english["chat.model3d_usage.brief.context_template"],
-			[]string{"work to the purpose's defaults", "ask once before submitting the first 3D step", "the 2D stage (concept pictures, three views) does not wait"},
-			[]string{"ask in one or two sentences and record the answer in the brief before starting"}},
+			[]string{"work to the purpose's defaults", "without writing an inferred value into the brief"},
+			[]string{"ask in one or two sentences and record the answer in the brief before starting", "ask once before"}},
 		"en empty brief text": {english["chat.model3d_usage.brief.empty_text"],
-			[]string{"work to the purpose's defaults", "ask once before submitting the first 3D step", "do not wait during the 2D stage"},
-			[]string{"also ask for the target engine"}},
+			[]string{"work to the purpose's defaults", "without writing an inferred value into the brief"},
+			[]string{"also ask for the target engine", "ask once before"}},
+		"en purpose card": {english["chat.choice.kinds[id=usage_profile].message"],
+			[]string{"I will continue with that purpose"},
+			[]string{"rigging", "target engine"}},
 	} {
 		requireAll873(t, name, check.text, check.wants, check.forbidden)
 	}
+}
+
+func briefToolDescription(app catalog.ApplicationSchema) string {
+	for _, candidate := range app.Chat.AgentTools {
+		if candidate.Execution.ImplementationKey == "session.brief" {
+			return candidate.Description
+		}
+	}
+	return ""
+}
+
+// TestShippedCharacterDefaultsToAnAPoseWithoutAskingAboutRigging971 is #971: the
+// Agent neither asks about rigging nor adds a rigging step the person did not
+// ask for. A game character is modeled in an A-pose, a figurine in the pose
+// that suits it; a pose the person named, or the
+// action pose of their picture, is kept and no picture is redrawn for it. The
+// rule is stated once, in the brief context every turn carries.
+func TestShippedCharacterDefaultsToAnAPoseWithoutAskingAboutRigging971(t *testing.T) {
+	app := shippedApplication(t)
+	requireAll873(t, "brief context", app.Chat.Model3DUsage.Brief.ContextTemplate, []string{
+		"简报、用户和用户已确认的清单路线都没说角色要不要绑骨或动画时不用问，也不安排绑骨和动画步骤",
+		"游戏或实时用途的角色默认按 A 姿态（双臂略张开）建模，做完用一句话说明可以再加绑骨", "手办、打印和展示用途的姿态按画面需要定",
+		"不绑骨的角色，用户指定了姿态、或参考图已是明确的动作姿态又没说要改的，照那个姿态做", "要绑骨的仍须 A/T 姿态",
+		"不按 A 姿态做时，用 set_params 改所选模型的姿态参数，这个角色做完设回 null：T 姿态只设 pose_mode 为 t-pose；其他姿态设 pose_mode 为空字符串或 TAPose 为 false", "三视图的 subject_type 传 generic（humanoid 会改成 A 姿态）",
+		"不为改姿态重画", "绑骨可能受限",
+		"非角色不提绑骨", "是否绑骨只有用户知道，不替用户写入简报",
+	}, nil)
+	requireAll873(t, "en brief context", app.Localization.Bundles["en"].Fields["chat.model3d_usage.brief.context_template"], []string{
+		"When neither the brief, the user nor the route of an asset list the user confirmed says", "pass subject_type generic for three views (humanoid changes the pose to an A-pose)", "do not ask and add no rigging or animation step",
+		"for game or real-time use, model it in an A-pose (arms slightly away from the body) by default", "for a figurine, printing or display, choose the pose", "rigging can be added",
+		"for a character that is not to be rigged, when the user named a pose", "a character that needs rigging still needs an A-pose or T-pose",
+		"When the pose is not an A-pose, use set_params on the pose parameter the chosen model has, and set it back to null when this character is done: for a T-pose only set pose_mode to t-pose; for any other pose set pose_mode to an empty string or TAPose to false", "do not redraw a picture just to change it", "rigging may be limited",
+		"Do not mention rigging for anything that is not a character",
+	}, nil)
+	requireAll873(t, "system prompt", app.Chat.Agent.SystemPrompt,
+		[]string{"目标引擎与平台、是否绑骨）照办", "只问只有用户知道的事（用途、给谁用、目标引擎与平台）"}, nil)
+	for _, prompt := range app.Chat.Agent.CraftPrompts {
+		if prompt.ID == "model3d" {
+			requireAll873(t, "3D craft", prompt.Text, []string{
+				"角色按简报姿态，默认 A/T-pose", "其他角色按简报姿态图生低模", "需绑骨的再绑骨、动画",
+			}, []string{"角色之后绑骨、动画"})
+		}
+		// The asset craft keeps humanoid for an A-pose or T-pose, as the brief does.
+		if prompt.ID == "model3d_assets" {
+			requireAll873(t, "asset craft", prompt.Text, []string{"A/T 姿态角色 humanoid", "其他 generic"}, nil)
+		}
+	}
+	// The gate for a character that needs rigging stays; the person's own pose
+	// is no failure to repair.
+	for _, item := range app.Chat.ImageReview.Input3DVisualItems {
+		if item.ID == "pose" {
+			requireAll873(t, "pose item", item.Instruction,
+				[]string{"即 needs_rig）必须是 A 姿态或 T 姿态", "姿态由用户指定、沿用用户参考图的动作姿态，或手办、打印、展示用途按画面定的记 pass"}, nil)
+		}
+	}
+	requireAll873(t, "3d_input checklist", app.Chat.ImageReview.Input3DChecklist, []string{"不绑骨且姿态由用户指定、沿用参考图的动作姿态，或手办、打印、展示用途按画面定的除外"}, nil)
 }
 
 // TestShippedAssetCraftCoversAssetTypesAndStyles is #286: craft knowledge by
