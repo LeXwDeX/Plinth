@@ -7,7 +7,7 @@ import type { ModelPart } from '@/lib/workspace/model-parts';
 import { panelFamilyOf, type PanelTabId } from '@/lib/workspace/panel-tabs';
 import type { PanelKind } from '@/lib/product-schema';
 import { stepResultTarget, type ResultTarget } from '@/lib/workspace/result-target';
-import { stepIndex, type LightboxItem, type LightboxState } from '@/lib/workspace/lightbox';
+import { stepIndex, type LightboxItem, type LightboxState, type SecondClick } from '@/lib/workspace/lightbox';
 
 /**
  * 工作台外壳的界面状态：对话栏宽度与收起、舞台左侧工具栏的展开、右侧栏当前标签（2D 一份、3D 一份）、
@@ -239,7 +239,7 @@ interface StudioState extends StudioPrefs {
   clearContinueRequest: () => void;
   bumpVersions: () => void;
   watchVersions: (durationMs?: number) => void;
-  openLightbox: (items: LightboxItem[], index?: number) => void;
+  openLightbox: (items: LightboxItem[], index?: number, secondClick?: SecondClick) => void;
   closeLightbox: () => void;
   openStageImage: (image: StageImage) => void;
   closeStageImage: () => void;
@@ -350,7 +350,7 @@ export const useStudioStore = create<StudioState>()((set, get) => {
       versionsWatchUntil: Math.max(state.versionsWatchUntil, Date.now() + durationMs),
       versionsRevision: state.versionsRevision + 1,
     })),
-    openLightbox: (items, index = 0) => set(items.length === 0 ? {} : { lightbox: { items, index: Math.min(Math.max(index, 0), items.length - 1) } }),
+    openLightbox: (items, index = 0, secondClick) => set(items.length === 0 ? {} : { lightbox: { items, index: Math.min(Math.max(index, 0), items.length - 1), secondClick } }),
     closeLightbox: () => set({ lightbox: null }),
     openStageImage: (image) => set({ stageImage: image }),
     closeStageImage: () => set({ stageImage: null }),
