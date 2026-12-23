@@ -29,7 +29,7 @@ type Operation struct {
 	OfferingID         generation.OfferingID
 	OfferingRevision   string
 	GrantRequestID     string
-	// RechargeTaskID names the newest earlier Task of the session that failed
+	// RechargeTaskID names the earlier Task of the session (UnstoredChargedTasks) that failed
 	// after the upstream charged, or when it may have charged (#1321), without a
 	// result, and that nothing answered since (#294). It is decided once, when the operation
 	// is created; a set value makes the step wait for a person on its approval

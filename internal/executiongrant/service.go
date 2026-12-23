@@ -103,7 +103,8 @@ func (g Grant) AgentOriginated() bool {
 	return g.Source == AgentPending || (g.Source == HumanBrowser && g.BudgetEligible)
 }
 
-// RechargeGuard names the newest Task of the session that failed after the
+// RechargeGuard names one Task of the session (one the upstream finished before
+// one that only may have been charged, the newest of its kind) that failed after the
 // upstream charged for it, or may have (#1321), without a result, of the given
 // capability, that nothing has answered since (#294); "" when there is none.
 // A step the Agent started that would repeat such a Task charges again, so the

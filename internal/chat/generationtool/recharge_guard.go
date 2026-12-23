@@ -29,7 +29,7 @@ type SessionTasks interface {
 // session is no longer the "previous attempt" a resubmission repeats.
 const rechargeScanLimit = 100
 
-// unstoredChargedTasks returns, newest first, the session's Tasks that failed
+// unstoredChargedTasks returns the session's Tasks that failed
 // when they were, or may have been, charged and that nothing has answered since
 // (see UnstoredChargedTasks). Kinds are the capabilities of this tool (its
 // Schema execution capabilities) plus the capability being prepared: the Agent
@@ -64,12 +64,16 @@ func ChargeUnconfirmed(ctx context.Context, tasks interface {
 	return err != nil || task.Failure == nil || upstreamFailureAmbiguous(task.Failure)
 }
 
-// UnstoredChargedTasks returns, newest first, the session's Tasks that failed
-// when the upstream had charged, or may have charged, and gave no result
-// (chargedWithoutResult) and that nothing has answered since: no Task able to produce the same kind of result was created
-// in the session after the failure, and no asset recovery of it is under way or
-// done. kinds are the capabilities whose Tasks count as "the same kind". A
-// repeat of such a step charges again, so every entry that submits steps on
+// UnstoredChargedTasks returns the session's Tasks that failed when the upstream
+// had charged, or may have charged, and gave no result (chargedWithoutResult)
+// and that nothing has answered since: no Task able to produce the same kind of
+// result was created in the session after the failure, and no asset recovery of
+// it is under way or done. The Tasks the upstream finished come first, then the
+// ones that only may have been charged (#1321), each newest first: callers name
+// the first one, and only a finished one may still have a result to fetch for
+// free (#295), which the person must hear before paying again. kinds are the
+// capabilities whose Tasks count as "the same kind". A repeat of such a step
+// charges again, so every entry that submits steps on
 // someone's behalf (the Agent, the external MCP service) sends a step that
 // would repeat one to a person instead of approving it (#294).
 //
@@ -129,7 +133,7 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 			recovered[provenance.SourceTaskID] = true
 		}
 	}
-	var unstored []generation.TaskID
+	var finished, unconfirmed []generation.TaskID
 	for _, task := range page.Tasks {
 		if task.State != generation.TaskFailed || task.Failure == nil || !kinds[task.Capability] ||
 			recovered[task.ID] || !chargedWithoutResult(schema, true, task.Failure) {
@@ -147,11 +151,16 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 		if err != nil {
 			return nil, err
 		}
-		if chargedWithoutResult(schema, full.Offering.CreditsMetered, full.Failure) {
-			unstored = append(unstored, task.ID)
+		if !chargedWithoutResult(schema, full.Offering.CreditsMetered, full.Failure) {
+			continue
+		}
+		if upstreamFailureAmbiguous(full.Failure) {
+			unconfirmed = append(unconfirmed, task.ID)
+		} else {
+			finished = append(finished, task.ID)
 		}
 	}
-	return unstored, nil
+	return append(finished, unconfirmed...), nil
 }
 
 // awaitingApproval is what the Agent reads about a step that now waits on its

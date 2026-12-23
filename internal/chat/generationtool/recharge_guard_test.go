@@ -287,6 +287,21 @@ func TestRechargeGuardHoldsTheRepeatOfAnUncertainFailure(t *testing.T) {
 	}
 }
 
+// Two steps of one turn failed: the older one finished upstream and its result may
+// still be fetched for free, the newer one only may have been charged. The card
+// and the Agent name the finished one, so the free way is offered first.
+func TestRechargeGuardNamesTheFinishedAttemptBeforeAnUncertainOne(t *testing.T) {
+	past := time.Now().Add(-time.Hour)
+	tasks := &sessionTasks{tasks: []generation.Task{
+		unstoredTask("task_finished", "text-to-3d", past),
+		uncertainTask("task_uncertain", "text-to-3d", generation.FailureTimedOut, past.Add(30*time.Second)),
+	}}
+	content, _, recharge := runRechargeCase(t, "auto", "create_model_3d", "text-to-3d", tasks)
+	if recharge != "task_finished" || !strings.Contains(content, "recover_task_result") {
+		t.Fatalf("recharge task = %q content = %q", recharge, content)
+	}
+}
+
 // What was certainly not charged, or bills nothing, stays free of the card, and
 // a same-kind Task started after the failure clears it: a session is never held
 // for good.
