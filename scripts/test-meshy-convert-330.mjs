@@ -1,32 +1,42 @@
 #!/usr/bin/env node
 /**
  * Real-browser checks for #330 (补齐格式 and 格式转换 through Meshy Convert). No credentials and no paid
- * upstream: a local server with mock providers and the mock Agent, e.g.
+ * upstream: two local servers with mock providers and the mock Agent. Both run without the platform's automatic
+ * completion (#457): it fills the missing formats within seconds, so nothing would be left for 补齐格式 and the chat
+ * conversion to do. In the second one the six Convert files block the Task, as they did before #487: today a file
+ * refused after success no longer fails a new Task, so this is the only way to make the "charged but not
+ * delivered" run of F-L. Each server has its own Catalog, database, storage and logs:
+ *   jq 'del(.application.model_delivery.auto_completion)' internal/catalog/default_catalog.json > <scratch>/a.json
+ *   jq '(.offerings[] | select(.id == "meshy/processing/convert")) |= (del(.post_success)
+ *     | .outputs[] |= (del(.requested_when) | .delivery = "required"))' <scratch>/a.json > <scratch>/b.json
  *   APP_ENV=development PROVIDER_MODE=mock AGENT_MODE=mock AUTH_MODE=development DEV_MOCK_AUTH=true \
  *   DEV_MOCK_AUTH_BYPASS_USER_STATE=true APP_ADDR=127.0.0.1:18330 WEB_ASSETS_ROOT=build/go-web \
- *   DATABASE_PATH=<scratch>/a.db STORAGE_ROOT=<scratch>/storage LOG_DIR=<scratch>/logs go run ./cmd/art-ai
- * then  BASE=http://127.0.0.1:18330 OUT=<scratch>/out node scripts/test-meshy-convert-330.mjs
+ *   CATALOG_FILE=<scratch>/a.json DATABASE_PATH=<scratch>/a.db STORAGE_ROOT=<scratch>/a-storage \
+ *   LOG_DIR=<scratch>/a-logs go run ./cmd/art-ai
+ *   (the second: APP_ADDR=127.0.0.1:18331 and b.json, b.db, b-storage, b-logs)
+ * then  BASE=http://127.0.0.1:18330 BLOCKING_BASE=http://127.0.0.1:18331 OUT=<scratch>/out \
+ *   node scripts/test-meshy-convert-330.mjs
  * Per engine and viewport (a fresh person each time):
  *  A. 加工 → 格式转换 on a mock Rodin result lists Meshy Convert last among its services; the default
- *     service is not Meshy Convert; choosing it shows 1 credit and the saved-file route. Its six target
- *     formats are fixed by the Schema, so the step shows no field for them (the OBJ note lives in the
- *     Schema description the Agent reads and in the download archive's README).
+ *     service is not Meshy Convert; choosing it shows 1 Meshy credits (its supplier's own unit, #1081) and the
+ *     saved-file route. Its six target formats are fixed by the Schema, so the step shows no field for them (the
+ *     OBJ note lives in the Schema description the Agent reads and in the download archive's README).
  *  B. 加工 → 格式转换 on a mock Meshy 7.1 result: choosing Meshy Convert takes the original task; 确认
- *     posts a plan whose step is exactly Meshy Convert, and its Task succeeds with the six model files.
- *  C. 格式 on the Rodin result: the FBX row reads 可转换 · Meshy AI at 1 credit; 补齐格式 starts the
- *     Meshy Convert plan; FBX/OBJ/USDZ/STL/3MF become 已有 and the FBX file downloads.
+ *     posts a plan whose step is exactly Meshy Convert, and its Task succeeds and delivers the six model files.
+ *  C. 格式 on the Rodin result: the FBX row reads 可转换 · Meshy AI at 1 Meshy credits; 补齐格式 starts the
+ *     Meshy Convert plan; FBX/OBJ/USDZ/STL/3MF become 已有 on the open page, and the FBX file downloads.
  *     The Rodin source carries [mock:texture_padding]: its GLB texture has one alignment space after IEND, as
  *     the dev-test keychain had, and Convert copies it into its USDZ (#330 B); glTF and every Convert format
  *     still become 已有.
  *  D. In chat, 重拓扑 on a mock Tripo result opens the choice card for the remesh services only: Meshy
  *     Convert (a format conversion) is not among them.
- *  E. (#330 C) With the English locale the FBX row reads "About 1 credit" and 补齐格式 "(about 1 credit)".
+ *  E. (#330 C) With the English locale the FBX row and 补齐格式 name the same price in Meshy credits.
  * Then, for one shared person whose Rodin source carries [mock:convert_rejected] (Meshy Convert finishes
- * upstream, i.e. charged, and its files then fail the delivery check; set up once, ~4 min):
- *  F. Every engine and viewport: the failed rows say 1 credit was charged and offer 免费取回 (free) first;
+ * upstream, i.e. charged, and its files then fail the delivery check; set up once), on BLOCKING_BASE:
+ *  F. Every engine and viewport: the failed rows say 1 Meshy credits was charged and offer 免费取回 (free) first;
  *     the failure block names the charge and leads with the free refetch.
  *  G. Once (first engine/viewport): clicking 免费取回 posts only the task refetch of the failed Convert task
- *     (no plan retry, no new plan); the refetch fails the same way (~4 min).
+ *     (no plan retry, no new plan); the refetch fails the same way.
  *  H. Every engine and viewport: the rows now offer 重试（再次计费） with the charge note, and the failure
  *     block's retry says it charges again. Nothing is retried.
  * #330 second follow-ups (dev-test note 99645):
@@ -34,6 +44,9 @@
  *     (a route fixture of the formats response: on the mock stack the local converter is the real one and
  *     cannot be made to fail). Each failure is its own group naming its formats and provider; only the
  *     charged one names the charge; each button names its formats.
+ *  L. Every engine and viewport, Chinese and English: 任务进度 → the detail of the failed Convert says 1 Meshy
+ *     credits was charged. With the charge a Task from before the supplier-unit price has (a route fixture of the
+ *     refetch response; the current Catalog cannot make one) it still says 1 credit.
  *  J. For one shared person whose Rodin source carries [mock:convert_rejected_once] (the Convert fails delivery,
  *     its free refetch gets clean files): before the refetch the README names the failed formats as
  *     conversion_failed, not not_converted. Once, the free refetch is clicked and succeeds. Then every engine and
@@ -50,11 +63,12 @@
  *     refetch/paid completion for it, the version strip keeps one source version, and no page error or outside
  *     request appears. J also checks the failed source Task is now a real SUCCEEDED Task after the refetch.
  * The local /api/ limiter counts all contexts by client address. Combinations are separated by the Schema's
- * full rate window, so the complete D/J/K matrix stays under it. A 429 fails a step immediately with its method
- * and path; it is never retried.
+ * full rate window and page loads are paced, so the complete matrix stays under it. A 429 fails a step
+ * immediately with its method and path; it is never retried.
+ * BLOCKING_BASE is not needed for PARTS=D.
  * Optional env: ENGINES (default "chromium,webkit"), VIEWPORTS (default "1366x768,1920x1080"), PARTS=J or PARTS=D
  * (only that part; K belongs to J),
- * PLAYWRIGHT_MODULE_PATH. Every browser request outside BASE is refused and counted.
+ * PLAYWRIGHT_MODULE_PATH. Every browser request outside the server in use is refused and counted.
  */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -76,11 +90,20 @@ function loadPlaywright() {
 }
 const pw = loadPlaywright();
 
-const BASE = (process.env.BASE || '').replace(/\/$/, '');
-if (!/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(BASE)) {
-  console.error('BASE must be a loopback server, e.g. http://127.0.0.1:18330');
-  process.exit(2);
-}
+/** PARTS=J runs only the refetch-success part (set up once); the default runs everything. */
+const PARTS = new Set((process.env.PARTS || 'all').split(',').map((item) => item.trim()));
+const serverOf = (name) => {
+  const base = (process.env[name] || '').replace(/\/$/, '');
+  if (!/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(base)) {
+    console.error(`${name} must be a loopback server, e.g. http://127.0.0.1:18330 (see the head of this script)`);
+    process.exit(2);
+  }
+  return base;
+};
+// The parts run one after another; BASE is the server of the part that is running.
+const DELIVERY_BASE = serverOf('BASE');
+const BLOCKING_BASE = PARTS.size === 1 && PARTS.has('D') ? '' : serverOf('BLOCKING_BASE');
+let BASE = DELIVERY_BASE;
 const ENGINES = (process.env.ENGINES || 'chromium,webkit').split(',').map((item) => item.trim()).filter(Boolean);
 const VIEWPORTS = (process.env.VIEWPORTS || '1366x768,1920x1080').split(',').map((item) => item.trim().split('x').map(Number));
 const OUT = process.env.OUT || mkdtempSync(path.join(tmpdir(), 'meshy-330-'));
@@ -110,6 +133,9 @@ const offering = (id) => {
 };
 const CONVERT = offering('meshy/processing/convert');
 const CONVERT_NAME = `${CONVERT.provider_name} · ${CONVERT.model_name}`;
+// One Convert run in the supplier's own unit (#1081), as the server freezes it and as the page writes it.
+const CONVERT_CHARGE = { unit: 'meshy.credit', unit_label: 'Meshy credits', amount: '1' };
+const CONVERT_PRICE = '1 Meshy credits';
 const RODIN = 'hyper3d/rodin-gen-2.5/text-to-3d';
 const MESHY = 'meshy/meshy-7.1/text-to-3d';
 const TRIPO = 'tripo/tripo-v3.1-full/text-to-3d';
@@ -120,6 +146,10 @@ const english = application.localization.bundles.en.messages;
 const formatsRoute = (taskID) => routes.model_formats.replace('{taskID}', encodeURIComponent(taskID));
 const archiveRoute = (taskID) => routes.model_archive.replace('{taskID}', encodeURIComponent(taskID));
 const pendingApprovalsRoute = (sessionID) => routes.chat_session_pending_approvals.replace('{sessionID}', encodeURIComponent(sessionID));
+const modelVariants = (task) => (task.assets ?? []).filter((asset) => asset.role === 'model').map((asset) => asset.variant).sort();
+const convertEstimate = (messages = application.content.messages) => fill(messages['ui.pricing.default_estimate'], { amount: CONVERT_PRICE });
+const convertComplete = (messages = application.content.messages) => fill(messages['ui.workspace.model_formats.complete_native'], { totals: `${messages['ui.pricing.totals_heading']}: ${CONVERT_PRICE}` });
+const convertCharged = (key, messages = application.content.messages) => fill(messages[`${key}_native`], { amount: CONVERT_PRICE });
 const formatLabel = (id) => application.model_delivery.formats.find((format) => format.id === id).label;
 const formatList = (ids, messages = application.content.messages) => ids.map(formatLabel).join(messages['ui.studio.list_separator'] ?? text('ui.studio.list_separator'));
 const localeCookie = application.localization.preference.cookie;
@@ -151,7 +181,7 @@ async function waitTask(context, taskID, timeout = 120000) {
 async function source(context, title, offeringID, marker = '') {
   const session = await api(context, 'POST', legacy.chat_sessions, { title });
   const prompt = `A simple low-poly wooden stool${marker ? ` ${marker}` : ''}`;
-  const input = offeringID === MESHY ? { prompt } : { prompt, authorize_extra_credits: true };
+  const input = { prompt, authorize_extra_credits: true };
   const prepared = await api(context, 'POST', routes.task_prepare, { session_id: session.id, capability: 'text-to-3d', offering_id: offeringID, input });
   const key = `meshy330-${prepared.prepared_input_id}`;
   const grant = await api(context, 'POST', routes.task_grants, { prepared_input_id: prepared.prepared_input_id }, { 'Idempotency-Key': key });
@@ -213,7 +243,18 @@ function withRateLimit(page, promise) {
   return Promise.race([promise, watchRateLimit(page).failure]);
 }
 
+// One page load issues about 120 /api requests, so the short steps of F-L would pass the limit on their own.
+const PAGE_LOADS_PER_WINDOW = API_RATE_WINDOW_MS > 0 ? Math.max(1, Math.floor(application.runtime.http.api_rate_limit.requests_per_minute / 150)) : Infinity;
+const pageLoads = [];
+async function paceLoads() {
+  const oldest = pageLoads.at(-PAGE_LOADS_PER_WINDOW);
+  const wait = oldest === undefined ? 0 : oldest + API_RATE_WINDOW_MS - Date.now();
+  if (wait > 0) await sleep(wait);
+  pageLoads.push(Date.now());
+}
+
 async function openStage(page, sessionID, tab) {
+  await paceLoads();
   watchRateLimit(page);
   assertNoRateLimit(page);
   await withRateLimit(page, page.goto(`${BASE}/?session=${encodeURIComponent(sessionID)}`));
@@ -249,7 +290,7 @@ async function checks(engine, browser, [width, height]) {
   const conversion = label('format-conversion');
   const rodin = await source(context, `#330 rodin ${engine} ${viewport}`, RODIN, '[mock:texture_padding]');
 
-  await step('A: 格式转换 lists Meshy Convert last and keeps the default; choosing it quotes 1 credit', async () => {
+  await step('A: 格式转换 lists Meshy Convert last and keeps the default; choosing it quotes 1 Meshy credits', async () => {
     await openStage(page, rodin.sessionID, 'process');
     await panel.getByRole('checkbox', { name: conversion }).check({ timeout: 20000 });
     const choice = panel.locator('[data-testid=processing-offering-format-conversion]');
@@ -261,7 +302,7 @@ async function checks(engine, browser, [width, height]) {
     await page.getByRole('option').filter({ hasText: CONVERT.model_name }).click();
     await page.getByRole('option').first().waitFor({ state: 'detached', timeout: 5000 });
     const quote = (await panel.locator('[data-testid=processing-quote-format-conversion]').innerText()).trim();
-    assert(quote.startsWith(text('ui.workspace.harness.credits')) && /\b1\b/.test(quote), `quote ${quote}`);
+    assert.equal(quote, convertEstimate());
     const route = (await panel.locator('[data-testid=processing-route-format-conversion]').innerText()).trim();
     assert(route.includes(text('ui.workspace.processing.asset_route')), `route ${route}`);
     // The fixed target formats are not a field the person edits.
@@ -283,7 +324,7 @@ async function checks(engine, browser, [width, height]) {
     await page.getByRole('option').filter({ hasText: CONVERT.model_name }).click();
     await page.getByRole('option').first().waitFor({ state: 'detached', timeout: 5000 });
     const route = (await panel.locator('[data-testid=processing-route-format-conversion]').innerText()).trim();
-    assert(route.includes(text('ui.workspace.processing.task_route')), `route ${route}`);
+    assert(route.includes(fill(text('ui.workspace.processing.task_route'), { provider: CONVERT.provider_name })), `route ${route}`);
     await panel.getByRole('button', { name: text('ui.workspace.processing.plan_confirm') }).click();
     const posted = await (async () => {
       const deadline = Date.now() + 15000;
@@ -303,7 +344,8 @@ async function checks(engine, browser, [width, height]) {
       assert(plan?.state !== 'FAILED', `plan failed: ${plan?.failure}`);
       if (plan?.steps?.[0]?.task_id) {
         task = await api(context, 'GET', routes.task_item.replace('{taskID}', plan.steps[0].task_id));
-        if (task.state === 'SUCCEEDED') break;
+        // The Task succeeds first and its files land one by one after that (#487).
+        if (task.state === 'SUCCEEDED' && modelVariants(task).length >= 6) break;
         assert(!['FAILED', 'CANCELED'].includes(task.state), `convert task ${task.state}`);
       } else if (plan?.state === 'PAUSED') {
         const action = panel.getByRole('button', { name: new RegExp(`^(${[text('ui.workspace.processing.plan_prepare_step'), text('ui.workspace.processing.plan_confirm_step'), text('ui.workspace.processing.plan_resume')].join('|')})`) });
@@ -313,47 +355,59 @@ async function checks(engine, browser, [width, height]) {
     }
     assert.equal(task?.state, 'SUCCEEDED', 'the Convert task did not finish');
     assert.equal(task.offering_id ?? task.offering?.id, CONVERT.id);
-    assert.equal(plan.steps[0].estimated_credits, 1, `plan credits ${plan.steps[0].estimated_credits}`);
-    const variants = (task.assets ?? []).filter((asset) => asset.role === 'model').map((asset) => asset.variant).sort();
+    const { native_quote: quote, estimated_credits: credits } = plan.steps[0];
+    assert.deepEqual({ unit: quote?.unit, unit_label: quote?.unit_label, amount: quote?.total_amount }, CONVERT_CHARGE, `plan quote ${JSON.stringify(quote)}`);
+    assert.equal(credits, undefined, `the plan step also states ${credits} credits`);
+    const variants = modelVariants(task);
     assert.deepEqual(variants, ['3mf', 'fbx', 'glb', 'obj', 'stl', 'usdz']);
     await shot('B-plan-done');
     await panel.getByRole('checkbox', { name: conversion }).uncheck().catch(() => {});
     return `plan ${plan.id} → task ${task.id} ${variants.join(',')}`;
   });
 
-  await step('E: the English format list says About 1 credit (#330 C)', async () => {
+  await step('E: the English format list names the price in Meshy credits (#330 C)', async () => {
     await context.addCookies([{ name: localeCookie, value: 'en', url: BASE }]);
     try {
       await openStage(page, rodin.sessionID, 'formats');
       const fbx = page.locator('[data-testid=model-format-fbx][data-status=obtainable]');
       await fbx.waitFor({ timeout: 20000 });
       const row = (await fbx.innerText()).replace(/\s+/g, ' ');
-      const singular = fill(english['ui.workspace.model_formats.credits_one'], { credits: 1 });
-      assert(row.includes(singular) && !row.includes('1 credits'), `fbx row ${row}`);
+      assert(row.includes(convertEstimate(english)), `fbx row ${row}`);
       const complete = (await page.locator('[data-testid=model-formats-complete]').innerText()).trim();
-      assert.equal(complete, fill(english['ui.workspace.model_formats.complete_one'], { credits: 1 }));
-      await shot('E-english-singular');
+      assert.equal(complete, convertComplete(english));
+      await shot('E-english-price');
       return `${row} | ${complete}`;
     } finally {
       await context.addCookies([{ name: localeCookie, value: application.localization.default_locale, url: BASE }]);
     }
   });
 
-  await step('C: 格式 offers Meshy Convert at 1 credit and 补齐格式 fills the formats', async () => {
+  await step('C: 格式 offers Meshy Convert at 1 Meshy credits and 补齐格式 fills the formats on the open page', async () => {
     await openStage(page, rodin.sessionID, 'formats');
     await page.locator('[data-testid=model-formats][data-layout=pinned]').waitFor({ timeout: 20000 });
     const fbx = page.locator('[data-testid=model-format-fbx][data-status=obtainable]');
     await fbx.waitFor({ timeout: 20000 });
     const row = (await fbx.innerText()).replace(/\s+/g, ' ');
     assert(row.includes(`${text('ui.workspace.model_formats.status.obtainable')} · ${CONVERT.provider_name}`), `fbx row ${row}`);
-    assert(row.includes(fill(text('ui.workspace.model_formats.credits'), { credits: 1 })), `fbx estimate ${row}`);
+    assert(row.includes(convertEstimate()), `fbx estimate ${row}`);
+    assert.equal((await page.locator('[data-testid=model-formats-complete]').innerText()).trim(), convertComplete());
     await shot('C-formats-obtainable');
     const response = page.waitForResponse((candidate) => new URL(candidate.url()).pathname === completeRoute(rodin.taskID) && candidate.request().method() === 'POST');
     await page.locator('[data-testid=model-formats-complete]').click();
     assert.equal((await response).status(), 202);
     // The padded texture (#330 B) no longer fails the local glTF package or the Convert USDZ.
     for (const format of ['gltf', 'fbx', 'obj', 'usdz', 'stl', '3mf']) {
-      await page.locator(`[data-testid=model-format-${format}][data-status=available]`).waitFor({ timeout: 90000 });
+      await page.locator(`[data-testid=model-format-${format}][data-status=available]`).waitFor({ timeout: 90000 }).catch(async () => {
+        const row = page.locator(`[data-testid=model-format-${format}]`);
+        throw new Error(`${format} is ${await row.getAttribute('data-status')} on the open page: ${(await row.innerText()).replace(/\s+/g, ' ')}`);
+      });
+    }
+  });
+
+  await step('C: after a reload every format is 已有 from one Convert plan, and FBX downloads', async () => {
+    await openStage(page, rodin.sessionID, 'formats');
+    for (const format of ['gltf', 'fbx', 'obj', 'usdz', 'stl', '3mf']) {
+      await page.locator(`[data-testid=model-format-${format}][data-status=available]`).waitFor({ timeout: 30000 });
     }
     const listed = await api(context, 'GET', `${routes.processing_plans}?session_id=${encodeURIComponent(rodin.sessionID)}`);
     const completion = listed.plans?.filter((plan) => plan.source_task_id === rodin.taskID && plan.steps?.[0]?.offering_id === CONVERT.id) ?? [];
@@ -407,7 +461,9 @@ async function failedDelivery(browser) {
     if (plan?.state === 'FAILED') {
       const failedTask = plan.steps[0].task_id;
       const eligibility = await api(context, 'GET', refetchRoute(failedTask));
-      assert(eligibility.eligible && eligibility.charged_credits === 1, `eligibility ${JSON.stringify(eligibility)}`);
+      assert.equal(eligibility.eligible, true, `eligibility ${JSON.stringify(eligibility)}`);
+      assert.deepEqual(eligibility.charged_amount, CONVERT_CHARGE);
+      assert.equal(eligibility.charged_credits, undefined, 'the charge is also stated in credits');
       // Mock sign-in mints a new person on every login, so later contexts reuse this sign-in instead.
       const state = await context.storageState();
       await context.close();
@@ -436,7 +492,6 @@ async function failedDeliveryChecks(engine, browser, [width, height], shared, ph
   page.on('request', (request) => { if (request.method() === 'POST') posts.push(new URL(request.url()).pathname); });
   const step = (name, fn) => record(engine, viewport, name, fn);
   const shot = (name) => page.screenshot({ path: path.join(OUT, `${engine}-${viewport}-${name}.png`) });
-  const charged = (key) => fill(text(`${key}_one`), { credits: 1 });
   const rowOf = async () => {
     await openStage(page, shared.sessionID, 'formats');
     const fbx = page.locator('[data-testid=model-format-fbx][data-status=obtainable]');
@@ -452,9 +507,9 @@ async function failedDeliveryChecks(engine, browser, [width, height], shared, ph
       const row = (await fbx.innerText()).replace(/\s+/g, ' ');
       assert(row.includes(text('ui.workspace.model_formats.free')), `price ${row}`);
       const hint = (await fbx.locator('[data-testid=model-format-hint-fbx]').innerText()).trim();
-      assert.equal(hint, charged('ui.workspace.model_formats.refetch_hint'));
+      assert.equal(hint, convertCharged('ui.workspace.model_formats.refetch_hint'));
       const block = page.locator('[data-testid=model-formats-failed]');
-      assert((await block.locator('[data-testid=model-formats-charged]').first().innerText()).trim() === charged('ui.workspace.model_formats.charged_note'));
+      assert((await block.locator('[data-testid=model-formats-charged]').first().innerText()).trim() === convertCharged('ui.workspace.model_formats.charged_note'));
       const group = block.locator('[data-testid=model-formats-failed-step]');
       assert.equal(await group.count(), 1, 'one failed conversion');
       const formats = (await group.getAttribute('data-formats')).split(' ');
@@ -498,9 +553,9 @@ async function failedDeliveryChecks(engine, browser, [width, height], shared, ph
       assert.equal(await action.getAttribute('data-action'), 'retry');
       assert.equal((await action.innerText()).trim(), text('ui.workspace.model_formats.retry_charged'));
       const hint = (await fbx.locator('[data-testid=model-format-hint-fbx]').innerText()).trim();
-      assert.equal(hint, charged('ui.workspace.model_formats.retry_charged_hint'));
+      assert.equal(hint, convertCharged('ui.workspace.model_formats.retry_charged_hint'));
       const price = (await fbx.locator('[data-testid=model-format-price-fbx]').innerText()).trim();
-      assert.equal(price, charged('ui.workspace.model_formats.credits'));
+      assert.equal(price, convertEstimate());
       const block = page.locator('[data-testid=model-formats-failed]');
       const formats = (await block.locator('[data-testid=model-formats-failed-step]').getAttribute('data-formats')).split(' ');
       assert.equal((await block.locator('button[data-action=retry]').innerText()).trim(), fill(text('ui.workspace.model_formats.retry_charged_named'), { format: formatList(formats) }));
@@ -581,7 +636,7 @@ async function mixedFailureChecks(engine, browser, [width, height], shared) {
       assert.equal((await title(gltf)).trim(), fill(messages['ui.workspace.model_formats.failed_step'], { formats: 'glTF', provider: LOCAL_GLTF.provider_short_label }));
       assert.equal((await title(convert)).trim(), fill(messages['ui.workspace.model_formats.failed_step'], { formats: formatList(meshyFormats, messages), provider: CONVERT.provider_name }));
       assert.equal(await gltf.locator('[data-testid=model-formats-charged]').count(), 0, 'the free glTF group names a charge');
-      assert.equal(await convert.locator('[data-testid=model-formats-charged]').count(), 1);
+      assert.equal((await convert.locator('[data-testid=model-formats-charged]').innerText()).trim(), convertCharged('ui.workspace.model_formats.charged_note', messages));
       assert.equal((await gltf.locator('button[data-action=retry]').innerText()).trim(), fill(messages['ui.workspace.model_formats.retry_named'], { format: 'glTF' }));
       const lead = convert.locator('button');
       const action = await lead.getAttribute('data-action');
@@ -597,6 +652,52 @@ async function mixedFailureChecks(engine, browser, [width, height], shared) {
   }
   await context.addCookies([{ name: localeCookie, value: application.localization.default_locale, url: BASE }]);
   await step('no page errors and no outside requests (I)', async () => {
+    assert.deepEqual(errors, []);
+    assert.deepEqual(outside, []);
+  });
+  await context.close();
+}
+
+/**
+ * L: 任务进度 → the failed Convert → its detail names what it cost. As it is, the charge is in the supplier's unit.
+ * A Task from before that price keeps the credits it was frozen with; the current Catalog cannot make one, so the
+ * charge of the live refetch response is replaced with the old field.
+ */
+async function chargeDetailChecks(engine, browser, [width, height], shared) {
+  const viewport = `${width}x${height}`;
+  const { context, page, outside, errors } = await sharedContext(browser, [width, height], shared);
+  let legacy = false;
+  await context.route(`${BASE}${refetchRoute(shared.failedTask)}`, async (route) => {
+    if (!legacy || route.request().method() !== 'GET') return route.continue();
+    const live = await route.fetch();
+    const { charged_amount: charge, ...body } = await live.json();
+    return route.fulfill({ response: live, json: charge ? { ...body, charged_credits: 1 } : body });
+  });
+  const step = (name, fn) => record(engine, viewport, name, fn);
+  for (const [locale, messages] of [[application.localization.default_locale, application.content.messages], ['en', { ...application.content.messages, ...english }]]) {
+    for (const [kind, expected] of [
+      ['supplier unit', convertCharged('ui.task.refetch.charged', messages)],
+      ['legacy credits', fill(messages['ui.task.refetch.charged_one'], { credits: 1 })],
+    ]) {
+      await step(`L: the detail of the failed Convert names its charge, ${kind} (${locale})`, async () => {
+        legacy = kind === 'legacy credits';
+        await context.addCookies([{ name: localeCookie, value: locale, url: BASE }]);
+        await openStage(page, shared.sessionID, 'formats');
+        await page.locator('[data-testid=workspace-task-center]').first().click();
+        await page.locator('[data-testid=workspace-task-filter-failed]').click();
+        const failed = page.locator('[data-testid=workspace-task-open]');
+        await failed.first().waitFor({ timeout: 20000 });
+        assert.equal(await failed.count(), 1, 'failed tasks in the task center');
+        await failed.click();
+        const note = page.locator('[data-testid=task-refetch-charged]');
+        await note.waitFor({ timeout: 20000 });
+        assert.equal((await note.innerText()).trim(), expected);
+        await page.screenshot({ path: path.join(OUT, `${engine}-${viewport}-L-${kind.replace(' ', '-')}-${locale}.png`) });
+        return expected;
+      });
+    }
+  }
+  await step('no page errors and no outside requests (L)', async () => {
     assert.deepEqual(errors, []);
     assert.deepEqual(outside, []);
   });
@@ -807,10 +908,17 @@ async function archiveUnavailableChecks(engine, browser, [width, height], shared
   await context.close();
 }
 
-/** PARTS=J runs only the refetch-success part (set up once, ~2 min); the default runs everything. */
-const PARTS = new Set((process.env.PARTS || 'all').split(',').map((item) => item.trim()));
+/** A shared starting state. When it cannot be made that is a failed check, and the other parts still run. */
+async function setUp(name, fn) {
+  let state;
+  await record(ENGINES[0], 'setup', name, async () => { state = await fn(); });
+  return state;
+}
+
 async function partJ() {
-  const refetched = await refetchedDelivery(browsers[ENGINES[0]]);
+  BASE = BLOCKING_BASE;
+  const refetched = await setUp('J: a charged Convert whose free refetch will succeed', () => refetchedDelivery(browsers[ENGINES[0]]));
+  if (!refetched) return;
   for (const [engineIndex, engine] of ENGINES.entries()) {
     for (const [viewportIndex, viewport] of VIEWPORTS.entries()) {
       await refetchedChecks(engine, browsers[engine], viewport, refetched, engineIndex === 0 && viewportIndex === 0);
@@ -822,7 +930,30 @@ async function partJ() {
   }
 }
 
+async function partF() {
+  BASE = BLOCKING_BASE;
+  const shared = await setUp('F: a charged but undelivered Convert', () => failedDelivery(browsers[ENGINES[0]]));
+  if (!shared) return;
+  // Before G: its failed refetch is a second failed task in the task center.
+  for (const engine of ENGINES) {
+    for (const viewport of VIEWPORTS) await chargeDetailChecks(engine, browsers[engine], viewport, shared);
+  }
+  for (const [engineIndex, engine] of ENGINES.entries()) {
+    for (const [viewportIndex, viewport] of VIEWPORTS.entries()) {
+      await failedDeliveryChecks(engine, browsers[engine], viewport, shared, 'free', false);
+    }
+    if (engineIndex === ENGINES.length - 1) await failedDeliveryChecks(ENGINES[0], browsers[ENGINES[0]], VIEWPORTS[0], shared, 'free', true);
+  }
+  for (const engine of ENGINES) {
+    for (const viewport of VIEWPORTS) await failedDeliveryChecks(engine, browsers[engine], viewport, shared, 'paid', false);
+  }
+  for (const engine of ENGINES) {
+    for (const viewport of VIEWPORTS) await mixedFailureChecks(engine, browsers[engine], viewport, shared);
+  }
+}
+
 async function partD() {
+  BASE = DELIVERY_BASE;
   for (const [engineIndex, engine] of ENGINES.entries()) {
     for (const [viewportIndex, viewport] of VIEWPORTS.entries()) {
       await directConversionChecks(engine, browsers[engine], viewport);
@@ -845,25 +976,13 @@ try {
     for (const engine of ENGINES) {
       for (const viewport of VIEWPORTS) await checks(engine, browsers[engine], viewport);
     }
-    const shared = await failedDelivery(browsers[ENGINES[0]]);
-    for (const [engineIndex, engine] of ENGINES.entries()) {
-      for (const [viewportIndex, viewport] of VIEWPORTS.entries()) {
-        await failedDeliveryChecks(engine, browsers[engine], viewport, shared, 'free', false);
-      }
-      if (engineIndex === ENGINES.length - 1) await failedDeliveryChecks(ENGINES[0], browsers[ENGINES[0]], VIEWPORTS[0], shared, 'free', true);
-    }
-    for (const engine of ENGINES) {
-      for (const viewport of VIEWPORTS) await failedDeliveryChecks(engine, browsers[engine], viewport, shared, 'paid', false);
-    }
-    for (const engine of ENGINES) {
-      for (const viewport of VIEWPORTS) await mixedFailureChecks(engine, browsers[engine], viewport, shared);
-    }
+    await partF();
   }
   if (runJ || runAll) await partJ();
   if (PARTS.has('D') || runAll) await partD();
 } finally {
   for (const browser of Object.values(browsers)) await browser.close();
-  writeFileSync(path.join(OUT, 'report.json'), `${JSON.stringify({ scope: 'local mock server only; no deployed environment, no paid upstream', base: BASE, results }, null, 2)}\n`);
+  writeFileSync(path.join(OUT, 'report.json'), `${JSON.stringify({ scope: 'local mock server only; no deployed environment, no paid upstream', base: DELIVERY_BASE, blocking_base: BLOCKING_BASE, results }, null, 2)}\n`);
 }
 for (const result of results) console.log(`${result.passed ? 'PASS' : 'FAIL'} ${result.engine} ${result.viewport} ${result.name}${result.note ? ` — ${result.note}` : ''}${result.error ? ` — ${result.error}` : ''}`);
 console.log(`report: ${path.join(OUT, 'report.json')}`);
