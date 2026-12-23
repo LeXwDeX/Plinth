@@ -8,6 +8,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/assetlist"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // TransitionRun records the pause of a report whose failure may have been
@@ -42,6 +43,15 @@ func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T)
 	refused := &generation.Failure{Class: generation.FailureInsufficientBalance}
 	otherFree := task(2, false, generation.TaskSucceeded, nil)
 	otherFree.Offering.ID = "local/convert"
+	// A check of a metered provider at a declared price of zero.
+	check := func(minute int, state generation.TaskState, failure *generation.Failure) generation.Task {
+		result := task(minute, true, state, failure)
+		result.Offering.ID = "tripo/processing/rig-check"
+		result.Offering.NativePricing = &schema.NativePricing{BaseAmount: "0"}
+		return result
+	}
+	completed := task(1, true, generation.TaskSucceeded, nil)
+	completed.DeliveryCompleted = true
 	for name, test := range map[string]struct {
 		tasks  []generation.Task
 		status string
@@ -64,6 +74,10 @@ func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T)
 		"refetch of an earlier one": {tasks: []generation.Task{task(3, true, generation.TaskFailed, unstored), task(2, false, generation.TaskSucceeded, nil), task(1, true, generation.TaskSucceeded, nil)}, paused: true},
 		"other free step after":     {tasks: []generation.Task{otherFree, task(1, true, generation.TaskFailed, unstored)}, paused: true},
 		"charged, free after it":    {tasks: []generation.Task{task(2, false, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, charged)}, paused: true},
+		// The refetch gave the first of two lost results back, not the second.
+		"refetch of the other one": {tasks: []generation.Task{task(3, false, generation.TaskSucceeded, nil), task(2, true, generation.TaskFailed, unstored), completed}, paused: true},
+		"zero-price check after":   {tasks: []generation.Task{check(2, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, charged)}, paused: true},
+		"zero price, not stored":   {tasks: []generation.Task{check(1, generation.TaskFailed, unstored)}},
 		// A free step after it does not answer the charge; a paid one does.
 		"free step after":    {tasks: []generation.Task{task(2, false, generation.TaskFailed, &generation.Failure{Class: generation.FailureInvalidInput}), task(1, true, generation.TaskFailed, charged)}, paused: true},
 		"paid success after": {tasks: []generation.Task{task(2, true, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, charged)}},

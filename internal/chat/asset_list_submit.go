@@ -476,9 +476,16 @@ func AssetListFailureReport(task generation.Task) generation.FailureReport {
 	if task.Failure == nil {
 		return generation.ClassifyFailure("", false, false)
 	}
-	unstored := task.Offering.CreditsMetered && task.Failure.Class == generation.FailureIntegrity
+	unstored := assetListTaskBills(task) && task.Failure.Class == generation.FailureIntegrity
 	return generation.ClassifyFailure(task.Failure.Class, task.Failure.Retryable,
 		task.Failure.Ambiguous || task.Failure.Charged || unstored)
+}
+
+// assetListTaskBills reports whether a Task costs anything: a metered provider
+// also runs steps at a declared price of zero (the rig and print checks).
+func assetListTaskBills(task generation.Task) bool {
+	pricing := task.Offering.NativePricing
+	return task.Offering.CreditsMetered && (pricing == nil || !pricing.Free())
 }
 
 // assetListChargePossible reports whether the newest paid Task of the item's
@@ -488,7 +495,7 @@ func AssetListFailureReport(task generation.Task) generation.FailureReport {
 func assetListChargePossible(tasks []generation.Task) bool {
 	paid := make([]generation.Task, 0, len(tasks))
 	for _, task := range tasks {
-		if task.Offering.CreditsMetered ||
+		if assetListTaskBills(task) ||
 			task.State == generation.TaskFailed && AssetListFailureReport(task).UserDecisionRequired {
 			paid = append(paid, task)
 		}
@@ -505,8 +512,9 @@ func assetListChargePossible(tasks []generation.Task) bool {
 // (integrity_failure) was fetched again for free (#295). A refetch is a Task of
 // the same Offering frozen without its billing, and each lost result has at most
 // one that succeeded; with fewer of them than losses, which result came back is
-// not known here and the failure stands. One created before the failed Task
-// brought back an earlier result, whose own Task may read as succeeded since.
+// not known here and the failure stands. A loss whose own Task reads as succeeded
+// because its files were completed since still counts as one. A refetch created
+// before the failed Task brought back an earlier result.
 func assetListResultRefetched(tasks []generation.Task, failed generation.Task) bool {
 	if !failed.Offering.CreditsMetered || failed.Failure.Class != generation.FailureIntegrity {
 		return false
@@ -520,6 +528,8 @@ func assetListResultRefetched(tasks []generation.Task, failed generation.Task) b
 		case task.State == generation.TaskSucceeded && !task.Offering.CreditsMetered:
 			refetched++
 			since = since || task.CreatedAt.After(failed.CreatedAt)
+		case task.State == generation.TaskSucceeded && task.DeliveryCompleted:
+			lost++
 		case task.State == generation.TaskFailed && task.Offering.CreditsMetered &&
 			task.Failure != nil && task.Failure.Class == generation.FailureIntegrity:
 			lost++
