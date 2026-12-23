@@ -13,6 +13,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
@@ -87,6 +88,11 @@ type ChoiceOption struct {
 type ChoiceStep struct {
 	Tool       string `json:"tool"`
 	Capability string `json:"capability,omitempty"`
+	// Model is the model the option runs (#1361), in the words its tool takes:
+	// a model id, or an Offering ID for a processing tool. The card quotes that
+	// model and the answer turn runs only it. Empty (every card stored before
+	// #1361 too) leaves the model to the session.
+	Model string `json:"model,omitempty"`
 }
 
 // ChoiceScope is what the turn that answers a direction card on the card may
@@ -100,9 +106,19 @@ type ChoiceScope struct {
 	OptionLabel string
 	// Step is the chosen option's step; nil authorizes no paid step.
 	Step *ChoiceStep
+	// Quote is what the card showed for the step; nil when it is not known.
+	Quote *budget.Amount
+	// SwitchesFunction marks an option whose click switched the session to a
+	// function (switch_operation). When several services can run it, the person
+	// picks one in the function panel, which shows its price.
+	SwitchesFunction bool
 	// Refusal is the kind's Schema text for a step outside the scope ({tool},
 	// {option}).
 	Refusal string
+	// MismatchCorrection is the kind's Schema text for a call of the chosen
+	// tool that is not the step the card showed ({tool}, {option}, {step});
+	// empty (historical Catalogs) uses Refusal.
+	MismatchCorrection string
 }
 
 // Permits reports whether the scope lets this tool run this capability. An
@@ -116,6 +132,72 @@ func (scope *ChoiceScope) Permits(tool, capability string) bool {
 		return false
 	}
 	return capability == "" || scope.Step.Capability == "" || scope.Step.Capability == capability
+}
+
+// Covers reports whether the step a call of the chosen tool resolved to is the
+// one the person picked by its price on the card (#1361, #1362). The model the
+// option names must be the one that runs. A new picture and an edit of one
+// (text-to-image and image-to-image) are the same step in two shapes: whether
+// the Agent passed a reference picture does not stop it. Neither may cost more
+// than the card showed, and neither may a model the call named itself
+// (modelNamed) on an option that names none. Costs are compared as the card
+// quoted them, at the Offering's default parameters; amounts of different
+// units cannot be compared, so they do not pass. An option without a model
+// whose call names none either runs as before.
+func (scope *ChoiceScope) Covers(tool string, capability generation.Capability, offering generation.Offering, modelNamed bool) bool {
+	if scope == nil {
+		return true
+	}
+	if !scope.Permits(tool, "") {
+		return false
+	}
+	step := *scope.Step
+	sameCapability := scope.Permits(tool, string(capability))
+	if !sameCapability && !(imageGeneration(generation.Capability(step.Capability)) && imageGeneration(capability)) {
+		return false
+	}
+	if step.Model == "" && sameCapability && !modelNamed {
+		return true
+	}
+	if step.Model != "" && !ModelNameMatches(offering, step.Model) {
+		return false
+	}
+	actual := budget.EstimateOffering(offering)
+	return scope.Quote != nil && scope.Quote.Unit == actual.Unit && actual.Micros <= scope.Quote.Micros
+}
+
+// ModelFor is the model the chosen option names for a call of tool that
+// resolved to capability (#1361); empty when it names none or the call is
+// another step.
+func (scope *ChoiceScope) ModelFor(tool string, capability generation.Capability) string {
+	if scope == nil || !scope.Permits(tool, "") {
+		return ""
+	}
+	if !scope.Permits(tool, string(capability)) &&
+		!(imageGeneration(generation.Capability(scope.Step.Capability)) && imageGeneration(capability)) {
+		return ""
+	}
+	return scope.Step.Model
+}
+
+// imageGeneration reports the two shapes of drawing one picture: from text and
+// from reference pictures.
+func imageGeneration(capability generation.Capability) bool {
+	return capability == generation.TextToImage || capability == generation.ImageToImage
+}
+
+// MismatchFor words the refusal of a call of the chosen tool that is not the
+// step the card showed, so the Agent can repeat it as shown in the same reply.
+func (scope *ChoiceScope) MismatchFor(tool string, localize func(string) string) string {
+	if strings.TrimSpace(scope.MismatchCorrection) == "" {
+		return scope.RefusalFor(tool, localize)
+	}
+	template := scope.MismatchCorrection
+	if localize != nil {
+		template = localize(template)
+	}
+	step, _ := json.Marshal(scope.Step)
+	return strings.NewReplacer("{tool}", tool, "{option}", scope.OptionLabel, "{step}", string(step)).Replace(template)
 }
 
 // RefusalFor words the refusal of a step outside the scope. localize
@@ -145,6 +227,19 @@ func (option ChoiceOption) Title() string {
 		return label
 	}
 	return strings.TrimSpace(option.ProviderName + " · " + option.ModelName)
+}
+
+// stepAmount is the price the card shows for the option's step.
+func (option ChoiceOption) stepAmount() *budget.Amount {
+	if quote := option.NativeQuote; quote != nil {
+		micros, err := schema.ParseNativeAmount(quote.TotalAmount)
+		if err != nil {
+			return nil
+		}
+		return &budget.Amount{Unit: quote.Unit, UnitLabel: quote.UnitLabel, Micros: micros}
+	}
+	amount := budget.Legacy(option.EstimatedCredits)
+	return &amount
 }
 
 // Choice is one card. Options are listed in Schema order; DefaultOptionID is
@@ -446,12 +541,14 @@ func (orchestrator *Orchestrator) turnChoiceScope(ctx context.Context, ownerID, 
 		if !declared {
 			continue
 		}
-		scope := &ChoiceScope{ChoiceID: choice.ID, OptionID: choice.AnswerOptionID, Refusal: kind.UnchosenRefusal}
+		scope := &ChoiceScope{ChoiceID: choice.ID, OptionID: choice.AnswerOptionID, Refusal: kind.UnchosenRefusal,
+			MismatchCorrection: kind.MismatchCorrection}
 		if option, found := choice.Option(choice.AnswerOptionID); found {
 			scope.OptionLabel = option.Title()
+			scope.SwitchesFunction = option.Action != nil && option.Action.Type == catalog.ChoiceActionSwitchOperation
 			if option.Step != nil {
 				step := *option.Step
-				scope.Step = &step
+				scope.Step, scope.Quote = &step, option.stepAmount()
 			}
 		}
 		return scope
@@ -462,10 +559,10 @@ func (orchestrator *Orchestrator) turnChoiceScope(ctx context.Context, ownerID, 
 // choiceStepRefusal is the orchestrator's half of the answer-turn scope
 // (#549): before a paid tool runs in a scoped turn, it refuses a tool the
 // chosen option does not name and a second submission of the one it names.
-// The capability a call resolves to is checked again by the generation tools,
-// which know it. A tool whose capability the session's approved budget plan
-// lists is left to them and to the plan: the person approved those steps as
-// a whole. It returns "" when the call may run.
+// The capability and the model a call resolves to are checked again by the
+// generation tools, which know them (ChoiceScope.Covers). A tool whose
+// capability the session's approved budget plan lists is left to them and to
+// the plan: the person approved those steps as a whole. It returns "" when the call may run.
 func (orchestrator *Orchestrator) choiceStepRefusal(ctx context.Context, command ProcessTurn, scope *ChoiceScope,
 	call agents.ToolCall, tool catalog.ChatToolSchema, earlier []ToolCall, submitted map[string]string) string {
 	if scope == nil || !paidTool(tool.Execution) {

@@ -56,6 +56,11 @@ func oneStepOfferings() []generation.Offering {
 
 func openOneStepService(t *testing.T) (*chat.Service, context.Context) {
 	t.Helper()
+	return openOneStepServiceWith(t, func(*chat.ServiceConfig) {})
+}
+
+func openOneStepServiceWith(t *testing.T, configure func(*chat.ServiceConfig)) (*chat.Service, context.Context) {
+	t.Helper()
 	ctx := context.Background()
 	repository, err := sqlitetest.Open(filepath.Join(t.TempDir(), "chat.db"))
 	if err != nil {
@@ -74,6 +79,7 @@ func openOneStepService(t *testing.T) (*chat.Service, context.Context) {
 		config.ChoiceMaxOptions = 8
 		config.HarnessOperations = nextStepOperations()
 		config.ChoiceStepTools = oneStepTools()
+		configure(config)
 	})
 	service.SetChoices(repository, 20)
 	service.SetProductionPlans(chat.ProductionPlanPolicy{
@@ -263,6 +269,8 @@ type oneStepRig struct {
 	// domain and options default to the 3D remesh card of #549.
 	domain  string
 	options []chat.ChoiceOption
+	// executor replaces tools when a test answers the calls itself.
+	executor chat.ToolExecutor
 }
 
 func newOneStepRig(t *testing.T, plan *budget.Summary, responses ...agents.Completion) *oneStepRig {
@@ -337,8 +345,12 @@ func (rig *oneStepRig) run(t *testing.T, mode, content, answer string, step *cha
 		}}
 		rig.store.mu.Unlock()
 	}
+	executor := rig.executor
+	if executor == nil {
+		executor = rig.tools
+	}
 	orchestrator, err := chat.NewOrchestrator(chat.OrchestratorConfig{
-		Service: rig.service, Schema: rig.schema, Model: "m", Agent: rig.agent, Tools: rig.tools,
+		Service: rig.service, Schema: rig.schema, Model: "m", Agent: rig.agent, Tools: executor,
 	})
 	if err != nil {
 		t.Fatal(err)
