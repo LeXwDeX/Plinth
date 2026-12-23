@@ -85,6 +85,7 @@ import { cardFromConsent, cardFromPending, type ApprovalCardModel } from '@/lib/
 import { handleReferences } from '@/lib/chat/composer-reference';
 import { boardMentionCandidate, buildMentionCandidates, mentionsBoard, mentionsForTurn, overridingHandle, mentionCandidates, withBoardMention, type MentionCandidate } from '@/lib/chat/mentions';
 import { useComposerDraft } from '@/hooks/use-composer-draft';
+import { useComposerPrefill } from '@/hooks/use-composer-prefill';
 import { clearDraft } from '@/lib/chat/composer-draft';
 import { useChatScrollFollow } from '@/hooks/use-chat-scroll-follow';
 import { useConnectivityStore } from '@/store/connectivity-store';
@@ -335,8 +336,6 @@ export function ChatColumn() {
   const chatWidthCap = useViewportValue((viewportWidth) => chatWidthMax(viewportWidth, rightWidth));
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const shownChatWidth = clampChatWidth(dragWidth ?? chatWidth, chatWidthCap);
-  const composerPrefill = useStudioStore((state) => state.composerPrefill);
-  const clearComposerPrefill = useStudioStore((state) => state.clearComposerPrefill);
   const turnRequest = useStudioStore((state) => state.turnRequest);
   const continueRequest = useStudioStore((state) => state.continueRequest);
   const clearContinueRequest = useStudioStore((state) => state.clearContinueRequest);
@@ -1773,15 +1772,16 @@ export function ChatColumn() {
     window.requestAnimationFrame(() => focusWhenUnblocked(() => document.getElementById('art-ai-chat-composer')));
   }, [continueRequest, clearContinueRequest, schema, setBranchFrom, setCollapsed, setDeselectedObject]);
 
-  // 起步卡片和"重新发起"只把文字放进输入框，让用户确认后自己发送。
-  useEffect(() => {
-    if (!composerPrefill) return;
-    draftEpoch.current += 1;
-    setInput(composerPrefill.text);
-    clearComposerPrefill();
-    if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
-    window.requestAnimationFrame(() => focusWhenUnblocked(() => document.getElementById('art-ai-chat-composer')));
-  }, [composerPrefill, clearComposerPrefill, setCollapsed, setInput]);
+  // 起步卡片、「再次生成」和「重新发起」：文字放进输入框，没发出的草稿可一步找回（#1331）。
+  useComposerPrefill({
+    sessionId: activeSessionId, text: input, setText: setInput,
+    notice: schemaText(schema, 'ui.studio.composer.draft.replaced'), restore: schemaText(schema, 'ui.studio.composer.draft.restore'),
+    onFill: useCallback(() => {
+      draftEpoch.current += 1;
+      if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
+      window.requestAnimationFrame(() => focusWhenUnblocked(() => document.getElementById('art-ai-chat-composer')));
+    }, [setCollapsed]),
+  });
 
   // The shared result detail for a chat picture: a sent picture on click, and a result picture only when its click cannot
   // put it on the stage (the card's ⓘ opens the detail on its own); ←/→ pages the message's pictures.
