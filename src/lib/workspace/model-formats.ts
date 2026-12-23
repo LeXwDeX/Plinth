@@ -175,6 +175,17 @@ export function stepsInProgress(coverage: ModelFormatCoverage): boolean {
   return coverage.steps.some((step) => step.state === 'PENDING' || step.state === 'RUNNING');
 }
 
+/**
+ * Whether the list may still change by itself, so it is read again: a plan is going, or a format is converting without
+ * one (a finished conversion still saving its files, a direct conversion, a running refetch, #1337). A paused plan and
+ * a failed run that only holds its formats wait for a person or for nothing.
+ */
+export function formatsStillChanging(coverage: ModelFormatCoverage): boolean {
+  return stepsInProgress(coverage) || coverage.formats.some((row) => row.status === 'converting'
+    && !coverage.steps.some((step) => step.formats.includes(row.id)
+      && (step.state === 'PAUSED' || (step.state === 'FAILED' && !step.refetch?.taskId))));
+}
+
 export function pausedSteps(coverage: ModelFormatCoverage): ModelFormatStep[] {
   return coverage.steps.filter((step) => step.state === 'PAUSED');
 }

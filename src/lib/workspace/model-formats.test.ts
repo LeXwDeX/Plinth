@@ -20,6 +20,7 @@ import {
   planRetryRoute,
   problemText,
   stepsInProgress,
+  formatsStillChanging,
   taskAssetRoute,
 } from './model-formats';
 
@@ -102,6 +103,21 @@ describe('model format coverage', () => {
     const bare = { runtime: { http: { routes: {} } } } as unknown as ProductSchema;
     expect(modelFormatsRoute(bare, 't')).toBeNull();
     expect(modelArchiveRoute(bare, 't')).toBeNull();
+  });
+});
+
+describe('formatsStillChanging (#1337)', () => {
+  const read = (steps: unknown[]) => parseModelFormatCoverage({
+    task_id: 'source', applicable: true, formats: [{ id: 'fbx', label: 'FBX', status: 'converting' }], steps,
+  })!;
+  it('reads the list again while a finished conversion saves its files, though no plan is going', () => {
+    expect(stepsInProgress(read([]))).toBe(false);
+    expect(formatsStillChanging(read([]))).toBe(true);
+    expect(formatsStillChanging(read([{ state: 'FAILED', formats: ['fbx'], refetch: { eligible: true, task_id: 'refetch' } }]))).toBe(true);
+  });
+  it('stops for a paused plan and for a failed run that holds its formats', () => {
+    expect(formatsStillChanging(read([{ state: 'PAUSED', formats: ['fbx'] }]))).toBe(false);
+    expect(formatsStillChanging(read([{ state: 'FAILED', formats: ['fbx'], retry_blocked: true }]))).toBe(false);
   });
 });
 

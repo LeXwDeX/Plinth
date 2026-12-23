@@ -2,7 +2,7 @@
 
 import useSWR from 'swr';
 
-import { parseModelFormatCoverage, stepsInProgress, type ModelFormatCoverage } from '@/lib/workspace/model-formats';
+import { formatsStillChanging, parseModelFormatCoverage, type ModelFormatCoverage } from '@/lib/workspace/model-formats';
 
 /**
  * A task's format list from the server (computed from the Product Schema's
@@ -21,7 +21,7 @@ export function useModelFormatCoverage(route: string | null) {
     {
       revalidateOnFocus: false,
       // 补齐进行中时轮询，完成后文件自然出现在清单里。
-      refreshInterval: (latest) => (latest && stepsInProgress(latest) ? 3000 : 0),
+      refreshInterval: (latest) => (latest && formatsStillChanging(latest) ? 3000 : 0),
     },
   );
 }

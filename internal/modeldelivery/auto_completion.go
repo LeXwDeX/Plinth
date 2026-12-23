@@ -434,12 +434,13 @@ func (s *Service) autoPlans(
 			}
 			// A direct conversion the Agent started already runs for one of
 			// these formats, or ran and left its result unknown: no automatic
-			// route may start a second paid run for it (#478).
+			// route may start a second paid run for it (#478). Nor may a paid
+			// route run for a missing format an earlier run was charged for (#1337).
 			held := false
 			for _, format := range candidate.providedFormats() {
 				_, running := state.view.inFlight[format]
 				_, unknown := state.view.unknown[format]
-				if !running && !unknown {
+				if !running && !unknown && !(route.paid && remaining[format] && state.view.charged[format]) {
 					continue
 				}
 				held = true

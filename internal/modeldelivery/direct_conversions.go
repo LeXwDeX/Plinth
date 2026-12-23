@@ -17,9 +17,10 @@ import (
 // have been charged (an ambiguous failure, or none at all) holds its formats
 // the same way, because the money may be gone and the file may still arrive
 // upstream (#478); so does one that reports a charge (#1329), which the
-// platform must not pay for again by itself. Only a conversion whose frozen
-// source is this exact Task counts; the source Task's own files stay ahead of
-// every conversion.
+// platform must not pay for again by itself. Nor does the platform pay again
+// for a format that a charged, succeeded one could not save (#1337). Only a
+// conversion whose frozen source is this exact Task counts; the source Task's
+// own files stay ahead of every conversion.
 func (s *Service) directConversions(ctx context.Context, v *view) error {
 	lister, ok := s.gateway.(SessionTaskLister)
 	if !ok || v.task.SessionID == "" {
@@ -76,6 +77,9 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 						v.inFlight[format] = task
 					}
 				}
+				if task.Offering.CreditsMetered {
+					v.markCharged(s.unsavedFormats(task))
+				}
 			case generation.TaskQueued, generation.TaskRunning, generation.TaskMaterializing:
 				for _, format := range s.convertedFormats(task) {
 					if _, taken := v.inFlight[format]; !taken {
@@ -104,6 +108,21 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 		}
 		cursor = page.NextCursor
 	}
+}
+
+// unsavedFormats lists the formats of a succeeded Task whose post-success
+// resource ended without a file.
+func (s *Service) unsavedFormats(task generation.Task) []string {
+	var formats []string
+	for key, state := range task.Resources {
+		if state.State == generation.ResourcePending || state.State == generation.ResourceReady {
+			continue
+		}
+		if role, scope, _, err := generation.ParseResourceStateKey(key); err == nil {
+			formats = append(formats, s.schema.PendingFormats(role, scope)...)
+		}
+	}
+	return formats
 }
 
 // conversionOfferingIDs narrows the session listing to declared conversion

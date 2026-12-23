@@ -253,10 +253,23 @@ func TestStaleChargeDeliveredByItsRefetchIsNotShown1337(t *testing.T) {
 // and requires that it started no other plan.
 func (f *refetchFixture) reconcileOnce1337(t *testing.T) {
 	t.Helper()
+	f.reconcileTask1337(t, "meshy-task")
+}
+
+func (f *refetchFixture) reconcileTask1337(t *testing.T, id generation.TaskID) {
+	t.Helper()
+	f.runAuto1337(t, id)
+	if len(f.store.plans) != 1 {
+		t.Fatalf("plans = %d, want only the charged one", len(f.store.plans))
+	}
+}
+
+func (f *refetchFixture) runAuto1337(t *testing.T, id generation.TaskID) {
+	t.Helper()
 	clock := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	store := newMemoryAutoCompletions()
 	store.prime(clock.Add(-time.Minute))
-	task := f.tasks["meshy-task"]
+	task := f.tasks[id]
 	store.cached[task.ID] = AutoCompletionCandidate{TaskID: task.ID, OwnerID: task.OwnerID, SessionID: task.SessionID}
 	f.service.WithAutoCompletions(store).WithClock(func() time.Time { return clock })
 	if _, err := f.service.ReconcileAutoCompletions(context.Background(), 100); err != nil {
@@ -264,9 +277,6 @@ func (f *refetchFixture) reconcileOnce1337(t *testing.T) {
 	}
 	if _, exists, _ := store.AutoCompletionRecord(context.Background(), task.ID); !exists {
 		t.Fatal("the candidate was not looked at")
-	}
-	if len(f.store.plans) != 1 {
-		t.Fatalf("plans = %d, want only the charged one", len(f.store.plans))
 	}
 }
 
@@ -330,5 +340,220 @@ func TestStaleConvertThatSavedNothingNamesItsCharge1337(t *testing.T) {
 	f.eligibilityErr = nil
 	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task", "fbx"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// directConvert1337 is savingConvert1337 started by the Agent, with no plan.
+func directConvert1337(t *testing.T, state generation.ResourceStateCode) *refetchFixture {
+	t.Helper()
+	f := savingConvert1337(t, state, generation.RefetchEligibility{ChargedAmount: meshyCharge1337()})
+	clear(f.store.plans)
+	return f
+}
+
+// A conversion the Agent started directly was paid for too: while it saves its
+// files no one pays again, and when a save failed the platform does not pay
+// again by itself. A charged format that another run delivered blocks nothing.
+func TestAutoCompletionPaysNotAgainForADirectConvert1337(t *testing.T) {
+	for _, state := range []generation.ResourceStateCode{generation.ResourcePending, generation.ResourceFailed, generation.ResourceIncomplete} {
+		f := directConvert1337(t, state)
+		f.runAuto1337(t, "meshy-task")
+		if len(f.store.plans) != 0 {
+			t.Fatalf("%s: the platform paid again: %#v", state, f.store.plans)
+		}
+		if coverage := f.coverage1337(t); coverage.CanComplete != (state != generation.ResourcePending) {
+			t.Fatalf("%s: can_complete = %v", state, coverage.CanComplete)
+		}
+	}
+	f := directConvert1337(t, generation.ResourceReady)
+	f.addConversionTask("convert-failed", "owner", "session-owner", meshyConvert, `{"source_asset":"meshy-task-a0","target_formats":["fbx"]}`,
+		generation.TaskSucceeded, conversionAt(1))
+	task := f.tasks["convert-failed"]
+	task.Resources = map[string]generation.ResourceState{"model|fbx|": {State: generation.ResourceFailed}}
+	f.tasks[task.ID] = task
+	f.addConversionTask("convert-second", "owner", "session-owner", meshyConvert, `{"source_asset":"meshy-task-a0","target_formats":["fbx"]}`,
+		generation.TaskSucceeded, conversionAt(2), assetSpec{role: "model", variant: "fbx"})
+	f.runAuto1337(t, "meshy-task")
+	if len(f.store.plans) != 1 {
+		t.Fatalf("plans = %d, want the run for the other formats", len(f.store.plans))
+	}
+}
+
+// Runs of earlier revisions are found only in the listing. When it cannot be
+// read nothing is offered, instead of reading as never converted.
+func TestUnreadablePlanListOffersNothing1337(t *testing.T) {
+	f, _ := staleConvert1337(t, generation.RefetchEligibility{Eligible: true, ChargedAmount: meshyCharge1337()})
+	service, err := New(f.catalog.Application().ModelDelivery, f, unlistedPlans1337{f.plans}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.service = service
+	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task"); err == nil || errors.Is(err, ErrNothingToComplete) {
+		t.Fatalf("complete = %v", err)
+	}
+	f.reconcileOnce1337(t)
+}
+
+type unlistedPlans1337 struct{ *processing.Service }
+
+func (unlistedPlans1337) ListBySource(context.Context, generation.OwnerID, string, generation.TaskID) ([]processing.Plan, error) {
+	return nil, errors.New("database is locked")
+}
+
+// The current revision's own run that was given up names its charge as well.
+func TestGivenUpChargeOfTheCurrentRevisionIsNamed1337(t *testing.T) {
+	f := failedConvert330(t)
+	f.eligibility["convert-failed"] = generation.RefetchEligibility{SourceTaskID: "convert-failed", Reason: generation.RefetchExpired, ChargedAmount: meshyCharge1337()}
+	failNotRetryable(f.fixture, processing.ReasonSourceExpired)
+	coverage := f.coverage1337(t)
+	if step := convertStep330(t, coverage); step.State != "" || step.PreviousFailure == "" || step.ChargedAmount == nil || !coverage.CanComplete {
+		t.Fatalf("step = %#v can_complete = %v", step, coverage.CanComplete)
+	}
+	f.eligibilityErr = errors.New("database is locked")
+	coverage = f.coverage1337(t)
+	if step := convertStep330(t, coverage); coverage.CanComplete || !step.RetryBlocked {
+		t.Fatalf("offered while the charge cannot be read: %#v", step)
+	}
+}
+
+// A finished conversion the person deleted holds nothing: its formats can be
+// converted again instead of reading as converting for good.
+func TestDeletedStaleConvertDoesNotHoldItsFormats1337(t *testing.T) {
+	f := savingConvert1337(t, generation.ResourceReady, generation.RefetchEligibility{ChargedAmount: meshyCharge1337()})
+	delete(f.tasks, "convert-failed")
+	coverage := f.coverage1337(t)
+	if fbx := formatByID(t, coverage, "fbx"); fbx.Status != StatusObtainable || !coverage.CanComplete {
+		t.Fatalf("fbx = %#v can_complete = %v", fbx, coverage.CanComplete)
+	}
+}
+
+// A run that asked for one format and delivered it owes nothing for the others.
+func TestPartialConvertClaimsNoUndeliveredCharge1337(t *testing.T) {
+	f := savingConvert1337(t, generation.ResourceReady, generation.RefetchEligibility{ChargedAmount: meshyCharge1337()})
+	f.onlyFBX1337()
+	f.addConversionTask("convert-failed", "owner", "session-owner", meshyConvert, `{"source_asset":"meshy-task-a0","target_formats":["fbx"]}`,
+		generation.TaskSucceeded, conversionAt(1), assetSpec{role: "model", variant: "fbx"})
+	coverage := f.coverage1337(t)
+	if fbx := formatByID(t, coverage, "fbx"); fbx.Status != StatusAvailable {
+		t.Fatalf("fbx = %#v", fbx)
+	}
+	if obj := formatByID(t, coverage, "obj"); obj.Reason != reasonNotConverted {
+		t.Fatalf("obj = %#v", obj)
+	}
+	if step := convertStep330(t, coverage); step.ChargedAmount != nil || !coverage.CanComplete {
+		t.Fatalf("step = %#v", step)
+	}
+}
+
+// onlyFBX1337 makes the stored run one that asked for FBX alone.
+func (f *refetchFixture) onlyFBX1337() {
+	for id, plan := range f.store.plans {
+		plan.Steps = append([]processing.Step(nil), plan.Steps...)
+		plan.Steps[0].Input = json.RawMessage(`{"target_formats":["fbx"]}`)
+		f.store.plans[id] = plan
+	}
+}
+
+// Retrying a run that asked for FBX alone would not convert the other formats
+// of the step: its charge is named on a new run instead.
+func TestPartialChargedConvertIsNamedNotRetried1337(t *testing.T) {
+	f, _ := staleConvert1337(t, generation.RefetchEligibility{Reason: generation.RefetchExpired, ChargedAmount: meshyCharge1337()})
+	f.onlyFBX1337()
+	coverage := f.coverage1337(t)
+	if step := convertStep330(t, coverage); step.State != "" || step.PlanID != "" || step.ChargedAmount == nil || !coverage.CanComplete {
+		t.Fatalf("step = %#v can_complete = %v", step, coverage.CanComplete)
+	}
+}
+
+// chargedTripo1337 is a Tripo FBX conversion that was charged and not
+// delivered, read after its Offering got a new revision.
+func chargedTripo1337(t *testing.T, ambiguous bool) *refetchFixture {
+	t.Helper()
+	f := &refetchFixture{fixture: newConversionFixture(t), eligibility: map[generation.TaskID]generation.RefetchEligibility{}}
+	f.unavailable[generatedGltf], f.unavailable["local/static-glb/to-gltf"] = true, true
+	service, err := New(f.catalog.Application().ModelDelivery, f, f.plans, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.service = service
+	source := f.tripoGlbOnly("tripo-task", "owner")
+	if _, err := f.service.Complete(context.Background(), "owner", source.ID, "fbx"); err != nil {
+		t.Fatal(err)
+	}
+	failed := f.addTask("tripo-failed", "owner", "tripo", generation.FormatConversion)
+	failed.State, failed.Failure = generation.TaskFailed, &generation.Failure{Class: generation.FailureTimedOut, Ambiguous: ambiguous}
+	f.tasks[failed.ID] = failed
+	for id, plan := range f.store.plans {
+		plan.State, plan.Failure = processing.Failed, processing.ReasonTaskFailed
+		plan.Steps[0].State, plan.Steps[0].Failure, plan.Steps[0].TaskID = processing.Failed, processing.ReasonTaskFailed, failed.ID
+		f.store.plans[id] = plan
+	}
+	f.eligibility[failed.ID] = generation.RefetchEligibility{SourceTaskID: failed.ID, Reason: generation.RefetchExpired, ChargedCredits: 5}
+	f.revisions[tripoConvert] = publishedAfter1337
+	return f
+}
+
+// The automatic completion's own route is another one (Meshy Convert); it does
+// not pay there for what the Tripo run was already charged for.
+func TestAutoCompletionPaysNoOtherRouteForAStaleCharge1337(t *testing.T) {
+	for _, ambiguous := range []bool{false, true} {
+		f := chargedTripo1337(t, ambiguous)
+		f.reconcileTask1337(t, "tripo-task")
+	}
+}
+
+// An ambiguous charged run whose route is enabled but can no longer take the
+// source keeps its format: the next route would pay for it again (#478).
+func TestAmbiguousStaleChargeHoldsAgainstTheNextRoute1337(t *testing.T) {
+	f := chargedTripo1337(t, true)
+	if step := stepOf1337(t, f, tripoConvert); step.State != processing.Failed || step.ChargedCredits != 5 {
+		t.Fatalf("step = %#v", step)
+	}
+	source := f.tasks["tripo-task"]
+	source.CreatedAt = time.Now().Add(-365 * 24 * time.Hour)
+	source.UpdatedAt = source.CreatedAt
+	f.tasks[source.ID] = source
+	coverage, err := f.service.Coverage(context.Background(), generation.OwnTasks("owner"), "tripo-task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fbx := formatByID(t, coverage, "fbx"); fbx.Status != StatusConverting {
+		t.Fatalf("fbx = %#v steps = %#v", fbx, coverage.Steps)
+	}
+}
+
+func stepOf1337(t *testing.T, f *refetchFixture, offering generation.OfferingID) Step {
+	t.Helper()
+	coverage, err := f.service.Coverage(context.Background(), generation.OwnTasks("owner"), "tripo-task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range coverage.Steps {
+		if step.OfferingID == offering && deliversAny(plannedStep{formats: step.Formats}, []string{"fbx"}) {
+			return step
+		}
+	}
+	t.Fatalf("no step in %#v", coverage.Steps)
+	return Step{}
+}
+
+// A retry runs the plan's own input: billed options the Agent chose are in the
+// price the step and its row show.
+func TestStaleRetryShowsThePriceOfItsOwnInput1337(t *testing.T) {
+	f := chargedTripo1337(t, false)
+	for id, plan := range f.store.plans {
+		plan.Steps = append([]processing.Step(nil), plan.Steps...)
+		plan.Steps[0].Input, plan.Steps[0].Retryable = json.RawMessage(`{"format":"FBX","quad":true,"authorize_extra_credits":true}`), true
+		f.store.plans[id] = plan
+	}
+	coverage, err := f.service.Coverage(context.Background(), generation.OwnTasks("owner"), "tripo-task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step := stepOf1337(t, f, tripoConvert); step.State != processing.Failed || step.EstimatedCredits != 10 {
+		t.Fatalf("step = %#v", step)
+	}
+	if fbx := formatByID(t, coverage, "fbx"); fbx.Conversion == nil || fbx.Conversion.EstimatedCredits != 10 {
+		t.Fatalf("fbx = %#v", fbx)
 	}
 }
