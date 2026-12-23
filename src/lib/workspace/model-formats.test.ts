@@ -20,6 +20,7 @@ import {
   planRetryRoute,
   problemText,
   stepsInProgress,
+  formatsStillChanging,
   taskAssetRoute,
 } from './model-formats';
 
@@ -102,6 +103,24 @@ describe('model format coverage', () => {
     const bare = { runtime: { http: { routes: {} } } } as unknown as ProductSchema;
     expect(modelFormatsRoute(bare, 't')).toBeNull();
     expect(modelArchiveRoute(bare, 't')).toBeNull();
+  });
+});
+
+describe('formatsStillChanging (#1337)', () => {
+  const read = (steps: unknown[], held?: boolean) => parseModelFormatCoverage({
+    task_id: 'source', applicable: true, formats: [{ id: 'fbx', label: 'FBX', status: 'converting', held }], steps,
+  })!;
+  it('reads the list again while a finished conversion saves its files, though no plan is going', () => {
+    expect(stepsInProgress(read([]))).toBe(false);
+    expect(formatsStillChanging(read([]))).toBe(true);
+    expect(formatsStillChanging(read([{ state: 'FAILED', formats: ['fbx'], refetch: { eligible: true, task_id: 'refetch' } }]))).toBe(true);
+  });
+  it('stops for a paused plan and for a failed run that holds its formats', () => {
+    expect(formatsStillChanging(read([{ state: 'PAUSED', formats: ['fbx'] }], true))).toBe(false);
+    expect(formatsStillChanging(read([{ state: 'FAILED', formats: ['fbx'], retry_blocked: true }], true))).toBe(false);
+  });
+  it('stops for a held format though no usable route leaves a step to say so', () => {
+    expect(formatsStillChanging(read([], true))).toBe(false);
   });
 });
 

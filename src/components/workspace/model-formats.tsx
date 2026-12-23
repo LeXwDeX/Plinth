@@ -221,15 +221,17 @@ function conversionPrice(schema: ProductSchema, row: ModelFormatRow): string {
 function rowActionTexts(schema: ProductSchema, action: FormatRowAction, format: string): { button: string; name: string; note: string } {
   const named = (key: string) => schemaMessage(schema, key, { format });
   const charged = (key: string) => chargedText(schema, key, action.step);
+  const chargedAgain = () => ({ button: schemaText(schema, 'ui.workspace.model_formats.retry_charged'), name: named('ui.workspace.model_formats.retry_charged_named'), note: charged('ui.workspace.model_formats.retry_charged_hint') });
   switch (action.kind) {
     case 'start':
-      // A run that failed and could not be retried as it was is converted again as a new run (#330).
-      return { button: schemaText(schema, 'ui.workspace.model_formats.convert'), name: named('ui.workspace.model_formats.convert_named'), note: schemaText(schema, action.step.previousFailure ? 'ui.workspace.model_formats.restart_hint' : 'ui.workspace.model_formats.obtainable_hint') };
+      // A run that failed and could not be retried as it was is converted again as a new run (#330); one that was
+      // charged says so, and that this charges again (#1337).
+      return wasCharged(action.step) ? chargedAgain() : { button: schemaText(schema, 'ui.workspace.model_formats.convert'), name: named('ui.workspace.model_formats.convert_named'), note: schemaText(schema, action.step.previousFailure ? 'ui.workspace.model_formats.restart_hint' : 'ui.workspace.model_formats.obtainable_hint') };
     case 'refetch':
       return { button: schemaText(schema, 'ui.workspace.model_formats.refetch'), name: named('ui.workspace.model_formats.refetch_named'), note: charged('ui.workspace.model_formats.refetch_hint') };
     default:
       return wasCharged(action.step)
-        ? { button: schemaText(schema, 'ui.workspace.model_formats.retry_charged'), name: named('ui.workspace.model_formats.retry_charged_named'), note: charged('ui.workspace.model_formats.retry_charged_hint') }
+        ? chargedAgain()
         : { button: schemaText(schema, 'ui.workspace.model_formats.retry'), name: named('ui.workspace.model_formats.retry_named'), note: schemaText(schema, 'ui.workspace.model_formats.retry_hint') };
   }
 }

@@ -29,6 +29,8 @@ export interface ModelFormatRow {
   creditsMetered: boolean;
   nativeQuote?: NativeQuote | null;
   reasonText: string;
+  /** A converting row that does not move by itself: its plan is paused, or failed and only holds the format (#1337). */
+  held?: boolean;
 }
 
 export interface ModelFormatStep {
@@ -126,6 +128,7 @@ export function parseModelFormatCoverage(raw: unknown): ModelFormatCoverage | nu
       ...(nativeQuote === undefined ? { estimatedCredits: count(conversion.estimated_credits) } : { estimatedCredits: 0, nativeQuote }),
       creditsMetered: conversion.credits_metered === true,
       reasonText: text(entry.reason_text),
+      ...(entry.held === true ? { held: true } : {}),
     });
   }
   const steps: ModelFormatStep[] = [];
@@ -173,6 +176,15 @@ export function parseModelFormatCoverage(raw: unknown): ModelFormatCoverage | nu
 /** 补齐正在进行：存在排队/运行/暂停的计划（暂停也不会再自动推进，但不是失败）。 */
 export function stepsInProgress(coverage: ModelFormatCoverage): boolean {
   return coverage.steps.some((step) => step.state === 'PENDING' || step.state === 'RUNNING');
+}
+
+/**
+ * Whether the list may still change by itself, so it is read again: a plan is going, or a format is converting without
+ * one (a finished conversion still saving its files, a direct conversion, a running refetch, #1337). A held row (a
+ * paused plan, a failed run that only holds its formats) waits for a person or for nothing.
+ */
+export function formatsStillChanging(coverage: ModelFormatCoverage): boolean {
+  return stepsInProgress(coverage) || coverage.formats.some((row) => row.status === 'converting' && !row.held);
 }
 
 export function pausedSteps(coverage: ModelFormatCoverage): ModelFormatStep[] {

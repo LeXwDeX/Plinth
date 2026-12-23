@@ -125,6 +125,18 @@ describe('failed conversions that cannot be retried (#330 second follow-ups)', (
     expect(html).not.toContain('data-testid="model-formats-failed"');
   });
 
+  it('names the earlier charge on a renewed run, and that it charges again (#1337)', () => {
+    const renewed = {
+      ...convertStep, state: '', plan_id: '', plan_version: 0, result_task_id: '', charged_credits: 0, refetch: undefined,
+      charged_amount: { unit: 'meshy.credit', unit_label: 'Meshy credits', amount: '1' }, previous_failure: 'plan_retry_source_incompatible',
+    };
+    const html = render(schema, [renewed]);
+    const fbx = html.slice(html.indexOf('data-testid="model-format-fbx"'), html.indexOf('data-testid="model-format-obj"'));
+    expect(fbx).toContain('data-action="start"');
+    expect(fbx).toContain(messages['ui.workspace.model_formats.retry_charged']);
+    expect(fbx).toContain(messages['ui.workspace.model_formats.retry_charged_hint_native'].replace('{amount}', '1 Meshy credits'));
+  });
+
   it('shows no retry for a failure whose outcome is unknown', () => {
     const blocked = { ...gltfStep, retry_blocked: true };
     const [group] = groupsOf(render(schema, [blocked]));
