@@ -177,8 +177,8 @@ func (a *Adapter) readProfiledModel(ctx context.Context, request generation.Inpu
 		}, generation.ErrInvalidInput, nil)
 	}
 	if !slices.Contains(c.source.MediaTypes, asset.MediaType) {
-		return nil, inputRefusal(request.Offering, schema.InputRefusalMediaType, schema.InputRefusalValues{
-			MediaType: asset.MediaType, Formats: strings.Join(c.source.MediaTypes, ", "),
+		return nil, inputRefusal(request.Offering, schema.InputRefusalModelMediaType, schema.InputRefusalValues{
+			MediaType: asset.MediaType, Formats: c.source.FormatNames(),
 		}, generation.ErrInvalidInput, nil)
 	}
 	reader, err := a.inputAssets.Open(ctx, asset)
@@ -286,13 +286,6 @@ func checkSavedModelFormats(request generation.InputValidationRequest) error {
 		if role, source := schema.SourceParameterRole(p); !source || role != schema.SemanticSourceAsset || p.Type != "asset" || len(p.MediaTypes) == 0 {
 			continue
 		}
-		formats := make([]string, 0, len(p.Extensions))
-		for _, extension := range p.Extensions {
-			formats = append(formats, strings.ToUpper(strings.TrimPrefix(extension, ".")))
-		}
-		if len(formats) == 0 {
-			formats = p.MediaTypes
-		}
 		for _, asset := range request.InputAssets[p.Name] {
 			// A model with no recorded type is not known to be another format;
 			// the binding (generation.BindModelSourceAt) treats it the same way.
@@ -301,8 +294,8 @@ func checkSavedModelFormats(request generation.InputValidationRequest) error {
 			}) {
 				continue
 			}
-			return inputRefusal(request.Offering, schema.InputRefusalMediaType, schema.InputRefusalValues{
-				MediaType: asset.MediaType, Formats: strings.Join(formats, ", "),
+			return inputRefusal(request.Offering, schema.InputRefusalModelMediaType, schema.InputRefusalValues{
+				MediaType: asset.MediaType, Formats: p.FormatNames(),
 			}, generation.ErrInvalidInput, nil)
 		}
 	}

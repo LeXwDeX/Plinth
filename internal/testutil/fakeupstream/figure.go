@@ -32,14 +32,9 @@ import (
 // YCbCr planes the standard encoder takes, its one full-size buffer (about 1.5
 // bytes a pixel).
 
-// The clay sphere is exactly mirror symmetric. The three- and four-view consistency
-// check (internal/imageinspect CompareMirror) samples the silhouette onto a
-// 64 x 64 grid at the left edge of each cell, which shifts a mirrored copy by
-// one cell; the Schema accepts a view only when the unmirrored overlap does not
-// beat the mirrored one by more than 0.1, and the sphere is the same picture
-// for every view. A narrow figure lost about 0.11 to that shift and needed a
-// lopsided detail (the mannequin's right hand, #970); a round, wide silhouette
-// loses a few hundredths and passes as it is (internal/threeview
+// The clay sphere is exactly mirror symmetric and the same picture for every
+// view, so it passes the three- and four-view consistency check
+// (internal/imageinspect CompareMirror) as it is (internal/threeview
 // fake_views_970_test.go).
 
 // figurePart is one shaded solid of a subject: a capsule from a to b whose
@@ -120,7 +115,9 @@ type figureShape struct {
 	// lit is the side the light comes from: 1 as declared, -1 mirrored.
 	lit float64
 	// dim darkens a side view, so a ball too looks different from its side.
-	dim    float64
+	dim float64
+	// flat draws every part in the one colour, without light or bevels.
+	flat   bool
 	active []*pixelPart
 	mark   *caption
 }
@@ -156,7 +153,18 @@ func floats(rgb [3]uint8) [3]float64 {
 // newFigureShape lays parts out in the picture. base is the subject's colour,
 // or nil for the clay tone of the variant.
 func newFigureShape(spec PictureSpec, scene pictureScene, base *[3]float64) *figureShape {
-	shape := &figureShape{canvas: newCanvas(spec, scene), lit: 1, dim: 1}
+	return layOut(spec, scene, base, false)
+}
+
+// newFlatShape is the drawing of a part in the manner of a flat reference: its
+// silhouette in the one colour, which only changes when it would vanish into
+// the backdrop. The part on the right is the mirror image of the left one.
+func newFlatShape(spec PictureSpec, scene pictureScene, colour [3]float64) *figureShape {
+	return layOut(spec, scene, &colour, true)
+}
+
+func layOut(spec PictureSpec, scene pictureScene, base *[3]float64, flat bool) *figureShape {
+	shape := &figureShape{canvas: newCanvas(spec, scene), lit: 1, dim: 1, flat: flat}
 	parts := figureParts
 	tone := tones[toneIndex(spec.Variant)]
 	// The clay sphere is 70% of the height, or 80% of the width where that is
@@ -164,10 +172,15 @@ func newFigureShape(spec PictureSpec, scene pictureScene, base *[3]float64) *fig
 	tall, wide := 0.70, 0.80
 	if base != nil {
 		parts = subjectShapes[scene.shape].draw(scene.view)
-		tone = variantTone(readable(*base, shape.top, shape.bottom), spec.Variant)
+		tone = *base
+		if !flat || (!shape.transparent && math.Min(distance(tone, shape.top), distance(tone, shape.bottom)) < 40) {
+			tone = readable(tone, shape.top, shape.bottom)
+		}
+		tone = variantTone(tone, spec.Variant)
 		tall, wide = 0.78, 0.84
 	}
 	squeeze, mirror := viewTransform(scene.view)
+	mirror = mirror || (flat && scene.side == ViewRight)
 	parts = squeezed(parts, squeeze)
 	x0, y0, x1, y1 := partsBox(parts)
 	scale := math.Min(tall*float64(shape.height)/(y1-y0), wide*float64(shape.width)/(x1-x0))
@@ -201,14 +214,16 @@ func newFigureShape(spec PictureSpec, scene pictureScene, base *[3]float64) *fig
 		}
 		pixel.x0, pixel.x1 = max(0, int(math.Floor(left-1))), min(shape.width-1, int(math.Ceil(right+1)))
 		pixel.y0, pixel.y1 = max(0, int(math.Floor(upper-1))), min(shape.height-1, int(math.Ceil(lower+1)))
-		if scene.hasBackdrop {
+		if flat {
+			pixel.colour = tone
+		} else if scene.hasBackdrop {
 			// The backdrop the prompt names may be the colour of one part (the
 			// metal rim of a shield on grey), which would then vanish into it.
 			pixel.colour = readable(pixel.colour, shape.top, shape.bottom)
 		}
 		shape.parts = append(shape.parts, pixel)
 	}
-	if scene.caption != "" {
+	if scene.caption != "" && !flat {
 		shape.mark = newCaption(scene.caption, shape.canvas, tone, 0.42*scale*(x1-x0))
 	}
 	return shape
@@ -331,6 +346,10 @@ func (shape *figureShape) renderRow(y int, row []byte) {
 			signed, normalX, normalY, normalZ := part.sample(float64(x)+0.5, py)
 			coverage := math.Max(0, math.Min(1, 0.5-signed))
 			if coverage == 0 {
+				continue
+			}
+			if shape.flat {
+				shape.blend(row, x, part.colour, coverage)
 				continue
 			}
 			light := math.Max(0, normalX*lightX*shape.lit+normalY*lightY+normalZ*lightZ)

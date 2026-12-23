@@ -4,13 +4,13 @@
 // 不放进画板；用户删掉的图不会因单击或选用复活；Agent 新结果只自动加入画板一次；舞台上的图双击是看大图。
 //
 // 覆盖与期望：
-//   M  经输入框发 4 个 fake refine_image：自动加入画板 ≥1 层；清空画板后——结果卡单击 4 张、版本条单击每一格、
+//   M  经输入框发 4 个 fake refine_image：4 张全部自动加入画板（最多等 60 秒，没到齐就失败并停下本段）；清空画板后——结果卡单击 4 张、版本条单击每一格、
 //      结果卡「选用」第 3 张（data-picked=true，fake 系统上下文含 @img3）都不改画板；结果卡双击第 2 张只插入 @img2；
 //      删掉后再单击/选用第 2 张不复活；版本条双击第 3 格只插入 @img3；选中第 4 张后点结果卡「放入画板」只放 @img4；
 //      「全部产出」单击一张打开详情、不改画板，详情里有可见的「插入到画布」按钮，点它只放入这一张。
 //   A  一个任务 4 张的候选组（经公开任务 API 的 fake GPT Image n=4 组图；#933 起 Seedream 4.5 已从 Catalog 删除）：候选弹层有 4 个候选，单击每一张不改画板；
 //      弹层「选用」第 3 张不改画板且显示已选用；灯箱「选用」不改画板；版本条单击该格不改画板、双击只插入 1 张（不是 4 张）。
-//   B  重新打开会话（恢复态）后单击加选用不改画板；「放入画板」只放当前高亮的 @img2；舞台上的图双击打开大图。
+//   B  重新打开会话（恢复态）后 4 张都在画板才清空（等法同 M），单击加选用不改画板；「放入画板」只放当前高亮的 @img2；舞台上的图双击打开大图。
 //
 // 用法（地址与 Agent 专用账号由 release-env.py 注入）：
 //   python3 scripts/release-env.py smoke dev-test -- node scripts/regression/click-matrix.mjs
@@ -52,8 +52,9 @@ async function partM() {
   await page.locator('[data-testid=studio-composer] textarea').first().fill(`出4张候选 ${fourPictures('m')}`);
   await h.tid('composer-send').first().click();
   await h.waitFor(async () => (await h.tasksOf(sid)).filter((t) => t.state === 'SUCCEEDED').length >= 4 && (await h.finalReplies(sid)) >= 1, 180, 1500);
-  await sleep(3000);
-  rec((await layers()).length >= 1, 'M0 Agent 新结果一次性自动加入画板', JSON.stringify(await layers()));
+  // Clearing before the last picture arrives would blame its late layer on a click (#1106, #1316).
+  await h.waitFor(async () => (await layers()).length >= 4, 60, 500);
+  if (!rec((await layers()).length === 4, 'M0 Agent 的 4 张新图全部自动加入画板', JSON.stringify(await layers()))) return;
   rec(await clearBoard(), 'M0b 手动清空画板');
   for (let i = 0; i < 4; i++) { await pics().nth(i).scrollIntoViewIfNeeded(); await pics().nth(i).click(); await sleep(900); await boardUnchanged(`M1 结果卡单击第 ${i + 1} 张：画板不变`); }
   await picks().nth(2).click(); await sleep(1500);
@@ -132,8 +133,11 @@ async function partB() {
   await h.tid('composer-send').first().click();
   await h.waitFor(async () => (await h.finalReplies(sid)) >= 1, 150, 1500);
   await h.waitFor(async () => (await h.tasksOf(sid)).filter((t) => t.state === 'SUCCEEDED').length >= 4, 150, 1500);
-  await h.openSession(sid); await sleep(1500);
-  rec(await clearBoard(), 'B0 重新打开会话后清空画板');
+  await h.openSession(sid);
+  // A picture the page had not placed before the reload joins after it, so wait for all four here as well.
+  await h.waitFor(async () => (await layers()).length >= 4, 60, 500);
+  if (!rec((await layers()).length === 4, 'B0 重新打开会话后 4 张新图都在画板', JSON.stringify(await layers()))) return;
+  rec(await clearBoard(), 'B0b 清空画板');
   await pics().nth(0).click(); await sleep(700); await picks().nth(0).click(); await sleep(900);
   await boardUnchanged('B1 恢复态单击加选用：画板不变');
   await pics().nth(1).click(); await sleep(700);

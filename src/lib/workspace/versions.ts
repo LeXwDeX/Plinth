@@ -1,6 +1,6 @@
 import type { ProductSchema } from '@/lib/product-schema';
 import { schemaText, taskStatePresentation } from '@/lib/product-schema';
-import type { LineageAsset, LineageEdgeKind, LineageEvidence, LineageGraph, LineageInput, LineageNode } from '@/lib/workspace/lineage';
+import { byCreation, type LineageAsset, type LineageEdgeKind, type LineageEvidence, type LineageGraph, type LineageInput, type LineageNode } from '@/lib/workspace/lineage';
 import { groupTileStatus, type ThreeViewGroup, type ThreeViewStatus } from '@/lib/workspace/three-view';
 import { modelPreviewAsset } from '@/lib/workspace/task-projection';
 import { mergedObjectId, type MergedVersion } from '@/lib/workspace/merge-version';
@@ -211,7 +211,7 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
     const viewTasks = new Set((threeViews ?? []).flatMap((view) => view.slots.map((slot) => slot.taskId)));
     const nodes = graph.nodes
       .filter((node) => node.kind !== 'unknown' && (node.assets.length > 0 || Boolean(node.state)))
-      .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
+      .sort(byCreation);
     for (const node of nodes) {
       // File-only Tasks have their own detail entry in the task center. A
       // processing capability is not evidence of an image or model output.

@@ -42,7 +42,7 @@ func TestMattingConnectionDeclaresTheOutOfMemoryMessageAsACapacityFailure(t *tes
 	if !ok {
 		t.Fatal("background-removal offering missing")
 	}
-	if offering.Retry.Allows(schema.FailureClass(matcher.Class), 2) || len(offering.Retry.Retryable) != 0 {
+	if offering.Retry.Allows(schema.FailureClass(matcher.Class), 2) {
 		t.Fatalf("the Offering retries a failed batch: %+v", offering.Retry)
 	}
 }

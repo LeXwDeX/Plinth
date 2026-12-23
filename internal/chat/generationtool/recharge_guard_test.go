@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -34,7 +36,7 @@ func (s *sessionTasks) List(_ context.Context, scope generation.TaskListScope, q
 	for _, task := range s.tasks {
 		if task.OwnerID == scope.OwnerID() && task.SessionID == query.SessionID {
 			summary := task
-			summary.Offering = generation.Offering{ID: task.Offering.ID} // the list omits billing
+			summary.Offering = generation.Offering{ID: task.Offering.ID, CreditsMetered: task.Offering.CreditsMetered} // as migration 0113 projects it
 			page = append(page, summary)
 		}
 	}
@@ -248,5 +250,110 @@ func TestRechargeGuardDecisionSurvivesAReplay(t *testing.T) {
 	op, err := repo.LoadAgentOperation(ctx, "owner-a", "session-a", "turn-a", "call-a")
 	if err != nil || op.RechargeTaskID != "task_old" {
 		t.Fatalf("operation = %+v err=%v", op, err)
+	}
+}
+
+// uncertainTask failed without the platform knowing whether the upstream ran
+// and charged it (#1321): the submission outcome is unknown, or an accepted job
+// waited in the provider's queue past the limit.
+func uncertainTask(id, capability string, class generation.FailureClass, finished time.Time) generation.Task {
+	task := unstoredTask(id, capability, finished)
+	task.Failure = &generation.Failure{Class: class, Ambiguous: true}
+	return task
+}
+
+// FailureTimedOut is ambiguous only for an accepted job that ran out of time.
+var uncertainClasses = []generation.FailureClass{generation.FailureSubmissionUnknown,
+	generation.FailureUpstreamQueueTimeout, generation.FailureTimedOut}
+
+// #1321: a failure that may already have been charged is not repeated by the
+// policy either: the step waits on its card, and the Agent reads that the charge
+// is not confirmed, not that the provider finished it.
+func TestRechargeGuardHoldsTheRepeatOfAnUncertainFailure(t *testing.T) {
+	for _, class := range uncertainClasses {
+		for _, mode := range []string{"auto", "manual"} {
+			t.Run(string(class)+"/"+mode, func(t *testing.T) {
+				tasks := &sessionTasks{tasks: []generation.Task{uncertainTask("task_old", "text-to-3d", class, time.Now().Add(-time.Hour))}}
+				content, _, recharge := runRechargeCase(t, mode, "create_model_3d", "text-to-3d", tasks)
+				if recharge != "task_old" {
+					t.Fatalf("recharge task = %q", recharge)
+				}
+				if !strings.Contains(content, "task_old") || !strings.Contains(content, "可能已经执行并扣费") ||
+					strings.Contains(content, "在上游已完成并扣费") {
+					t.Fatalf("the Agent is not told the charge is unconfirmed: %q", content)
+				}
+			})
+		}
+	}
+}
+
+// Two steps of one turn failed: the older one finished upstream and its result may
+// still be fetched for free, the newer one only may have been charged. The card
+// and the Agent name the finished one, so the free way is offered first.
+func TestRechargeGuardNamesTheFinishedAttemptBeforeAnUncertainOne(t *testing.T) {
+	past := time.Now().Add(-time.Hour)
+	tasks := &sessionTasks{tasks: []generation.Task{
+		unstoredTask("task_finished", "text-to-3d", past),
+		uncertainTask("task_uncertain", "text-to-3d", generation.FailureTimedOut, past.Add(30*time.Second)),
+	}}
+	content, _, recharge := runRechargeCase(t, "auto", "create_model_3d", "text-to-3d", tasks)
+	if recharge != "task_finished" || !strings.Contains(content, "recover_task_result") {
+		t.Fatalf("recharge task = %q content = %q", recharge, content)
+	}
+}
+
+// What was certainly not charged, or bills nothing, stays free of the card, and
+// a same-kind Task started after the failure clears it: a session is never held
+// for good.
+func TestRechargeGuardLeavesOtherFailuresAndAnsweredOnesAlone(t *testing.T) {
+	past := time.Now().Add(-time.Hour)
+	for _, class := range uncertainClasses {
+		failed := uncertainTask("task_old", "text-to-3d", class, past)
+		free := failed
+		free.Offering.CreditsMetered = false
+		later := generation.Task{ID: "task_later", OwnerID: "owner-a", SessionID: "session-a", Capability: "text-to-3d",
+			State: generation.TaskRunning, CreatedAt: past.Add(time.Minute), Offering: generation.Offering{ID: "meshy/fake", CreditsMetered: true}}
+		for name, tasks := range map[string][]generation.Task{
+			"not metered":          {free},
+			"answered by a person": {failed, later},
+		} {
+			t.Run(string(class)+"/"+name, func(t *testing.T) {
+				_, gateway, recharge := runRechargeCase(t, "auto", "create_model_3d", "text-to-3d", &sessionTasks{tasks: tasks})
+				if recharge != "" || gateway.submitCount != 1 {
+					t.Fatalf("held: recharge=%q submits=%d", recharge, gateway.submitCount)
+				}
+			})
+		}
+	}
+	for _, class := range []generation.FailureClass{generation.FailureRejected, generation.FailureRateLimited,
+		generation.FailureTransport, generation.FailureInsufficientBalance, generation.FailureContentRejected} {
+		t.Run("not charged/"+string(class), func(t *testing.T) {
+			refused := uncertainTask("task_old", "text-to-3d", class, past)
+			refused.Failure.Ambiguous = false
+			_, gateway, recharge := runRechargeCase(t, "auto", "create_model_3d", "text-to-3d", &sessionTasks{tasks: []generation.Task{refused}})
+			if recharge != "" || gateway.submitCount != 1 {
+				t.Fatalf("held: recharge=%q submits=%d", recharge, gateway.submitCount)
+			}
+		})
+	}
+}
+
+// The Schema is the declaration (#1321): a Catalog without the ambiguous texts
+// holds nothing for these failures.
+func TestUncertainRechargeFollowsTheSchemaDeclaration(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := product.Application().Chat
+	schema.Presentation.Messages.GenerationFailedAmbiguous = ""
+	schema.Presentation.Messages.GenerationFailedByClass = nil
+	for _, class := range uncertainClasses {
+		tasks := &sessionTasks{tasks: []generation.Task{uncertainTask("task_old", "text-to-3d", class, time.Now().Add(-time.Hour))}}
+		held, err := generationtool.UnstoredChargedTasks(context.Background(), tasks, schema, "owner-a", "session-a",
+			[]generation.Capability{generation.TextTo3D})
+		if err != nil || len(held) != 0 {
+			t.Fatalf("%s undeclared: held=%v err=%v", class, held, err)
+		}
 	}
 }

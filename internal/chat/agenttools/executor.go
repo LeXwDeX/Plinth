@@ -551,7 +551,9 @@ func (e *Executor) execute(
 		if e.writeVisualAnchor == nil {
 			return chat.ToolResult{Error: "visual anchors unavailable", NoSubmission: true}, nil
 		}
-		return e.writeVisualAnchor(ctx, command)
+		result, err := e.writeVisualAnchor(ctx, command)
+		result.Error = e.texts.Text(command.Options.Locale, result.Error)
+		return result, err
 	case ToolListProjectAssets:
 		return e.listProjectAssets(ctx, command), nil
 	case ToolViewCanvas:

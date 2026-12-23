@@ -6,40 +6,61 @@
   - `real`：有已提交的脱敏真实样本，列出登记表条目 ID。
   - `constructed`：有官方文档依据、没有真实样本；官方页面在 2026-11-30 读过。
   - `gap`：官方文档没写，或读不到。这类行不能当作事实使用。
-- 「现归类」读自默认 Catalog 的 `application.runtime.provider_connections[].error_mapping` / `status_mapping` 与各 Adapter 源码，核对日期 2026-11-30，2026-12-02 按源码复核订正（见下一节），2026-12-06 重新核对源码行号与 Catalog 的 Offering 计数。表里只写归类结果，映射本身以 Catalog 为准，不在这里复制。
+- 「现归类」读自默认 Catalog 的 `application.runtime.provider_connections[].error_mapping` / `status_mapping` 与各 Adapter 源码，核对日期 2026-11-30，2026-12-02 按源码复核订正（见下一节），2026-12-23（#1211、#1212、#1213）重新核对归类、重试类别、源码行号与 Catalog 的 Offering 计数。表里只写归类结果，映射本身以 Catalog 为准，不在这里复制。
 - 表中 `retryable` 一列是失败对象上的 `Failure.Retryable`，不等于系统一定会自动重试；系统是否重试还要看创建请求规则与 Offering 的 `retry` 声明，见下一节。
-- 本表不改变任何重试声明。任务级失败（如 Tripo `1001`）的系统自动重试属于 #758 第 3 块，要等计费证据，不在本表范围内。
+- Tripo 任务级 `1000`、`1001` 的系统自动重试由 #1215 跟踪，本表只写现状。
 
-## 平台现状：创建请求、系统自动重试与用户一步重试（2026-12-02 按源码核对）
+## 平台现状：创建请求、系统自动重试与用户一步重试（2026-12-23 按源码核对）
 
 ### 创建请求上的 408 与 5xx 一律是「结果不明」
 
-- 创建请求（`submitting` 为真）收到 408 或任一 5xx 时，HTTP 客户端在 Provider 的 `error_mapping` 和专属分类之前就把失败定为 `submission_unknown`：`ambiguous` 为真、`retryable` 为假，不自动重试，也不给用户一步重试，无论 Catalog 对该状态或码怎么声明（`internal/providers/httpjson/client.go:420-449`；测试 `internal/providers/schemaimages/fake_error_mapping_test.go:123-125` 断言 OpenAI、Gemini、即梦的 fake 5xx 都得 `submission_unknown`）。
-- 唯一例外：连接声明 `retry_submit_server_error`（目前只有 Hyper3D，`internal/catalog/default_catalog.json:1453`），并且响应是 503 且带 `Retry-After` 时，归 `upstream_unavailable`、`retryable` 为真，可重发创建（`client.go:426-438`）。Hyper3D 的 500、502、504、不带 `Retry-After` 的 503 与 408 仍是 `submission_unknown`。
+- 创建请求（`submitting` 为真）收到 408 或任一 5xx 时，HTTP 客户端在 Provider 的 `error_mapping` 和专属分类之前就把失败定为 `submission_unknown`：`ambiguous` 为真、`retryable` 为假，不自动重试，也不给用户一步重试，无论 Catalog 对该状态或码怎么声明（`internal/providers/httpjson/client.go:424-453`；测试 `internal/providers/schemaimages/fake_error_mapping_test.go:127-131` 断言 OpenAI、Gemini、即梦的 fake 5xx 都得 `submission_unknown`）。
+- 唯一例外：连接声明 `retry_submit_server_error`（目前只有 Hyper3D，`internal/catalog/default_catalog.json:1454`），并且响应是 503 且带 `Retry-After` 时，归 `upstream_unavailable`、`retryable` 为真，可重发创建（`client.go:430-441`）。Hyper3D 的 500、502、504、不带 `Retry-After` 的 503 与 408 仍是 `submission_unknown`。
 - OpenAI、Gemini、即梦三家图片 Provider 经同一个 Adapter 只发创建请求（`internal/providers/schemaimages/adapter.go:76,84`，`submitting` 为真），所以它们的 408 与 5xx 总是 `submission_unknown`。Tripo、Meshy、Hyper3D 的 5xx 归 `upstream_unavailable` 可重试只对非创建请求（轮询、上传等）成立。
+
+- **保留理由**：重发会重复出图、重复计费。
+  - 5xx 与 408 不能证明上游没有受理：网关可能在上游受理并计费之后才报错。
+  - Tripo、Meshy、Hyper3D 没有幂等键，OpenAI、Gemini、即梦的官方页没有写幂等键（见文末「未知项」），重发就是第二个上游任务。
+  - Tripo 官方写明响应丢失时任务可能已创建，确认结果前不要重提；Meshy 官方要求先查任务是否已存在，再决定是否重建。
+  - 自建抠图服务不计费，但同样没有幂等键的依据，按重发会多出一个批次、多占一次队列与显存处理，规则相同（#1213）。
+- **能证明没有发出的创建请求可以重发（#1212）**：从未取得连接的失败（拒绝连接、DNS 失败、TLS 握手失败）归 `transport`、`retryable` 为真、不含糊（`client.go:386-398`）。请求已送达、上游答重定向、第二跳连不上时，创建可能已被受理，按结果不明处理。读响应失败、超时与断连也一律是结果不明。
 
 ### 系统自动重试与用户一步重试是两个判断
 
-- **系统自动重试**：协调器要求 `failure.Retryable` 为真，且 Offering 的 `retry` 允许该类别与序号（`internal/generation/coordinator.go:838`）。Start 阶段明确的 429 先排队，不计入 `max_attempts`（`coordinator.go:831-834`）。
+- **系统自动重试**：协调器要求 `failure.Retryable` 为真，且 Offering 的 `retry` 允许该类别与序号（`internal/generation/coordinator.go:835`）。Start 阶段明确的 429 先排队，不计入 `max_attempts`（`coordinator.go:828-832`）。
 - **用户一步重试**：`generation.UserRetryable`（`internal/generation/failure_category.go:96-101`）：失败不是 `ambiguous`，并且 `Retryable` 为真或属于供应商出错（`VendorFailure`：`rate_limited`、`upstream_unavailable`、`upstream_queue_timeout`、`timed_out`、`transport`，`failure_category.go:77-87`）。余额不足、鉴权、权限、内容审核、输入或参数无效都不给一步重试。
   - `internal/taskretry/retry.go:142-146` 以 `UserRetryable` 放行重试，不再要求 `Retryable`。重试会新建一个 Task，仍走会话的批准方式。
-  - 公开失败投影同时带 `retryable` 与 `user_retryable`（`internal/transport/httpapi/server.go:3301,3516`）；`user_retryable` 为真而 `retryable` 为假时，重试卡写明「可能再次计费」（`server.go:3297-3300`）。
-- **Agent 失败报告**只带 `Failure.Retryable`（`internal/chat/generationtool/result.go:173` 调 `ClassifyFailure(class, Retryable, Ambiguous)`），报告里没有 `user_retryable`。
+  - 公开失败投影同时带 `retryable` 与 `user_retryable`（`internal/transport/httpapi/server.go:3525-3532,3741-3748`）；`user_retryable` 为真而 `retryable` 为假时，重试卡写明「可能再次计费」（文案 `ui.workspace.tasks.retry_vendor_note`）。
+  - 三视图卡片的单张重试用同一判断（`internal/skillrun/runtime.go`、`internal/threeview/service.go`），可能已计费时投影 `retry_may_charge_again`，卡片写同一句提示（#1212）。
+- **Agent 失败报告**只带 `Failure.Retryable`（`internal/chat/generationtool/result.go:256` 调 `ClassifyFailure(class, Retryable, Ambiguous)`），报告里没有 `user_retryable`。
 
-### 声明与行为不一致（如实记录，本 Issue 不改行为）
+### 各 Offering 声明的自动重试类别（#1212、#1213）
 
-- **Tripo `task_error_code_map["1000"/"1001"].retryable: true` 两种用法**（`default_catalog.json:1315-1318`）：
-  - 公开任务路径忽略它：`failed` 分支只从该表取类别，`Retryable` 用状态规则的值（`internal/providers/tripo/adapter.go:850-870`），所以任务级 `failed` + `1000`/`1001` 是 `upstream_unavailable`、`retryable` 为假，系统不重提，用户可一步重试。
-  - 格式转换子作业路径把它当作「可自动重提」：`taskErrorCodeRetryable`（`adapter.go:1013-1024`）被 `conversion.go:526` 读取，重提最多 5 次（`conversion.go:357`），退避 1、2、4 秒起、封顶 32 秒（`conversion.go:445-453`、`526-537`）。
-- **Tripo `upstream_code_map["1000"/"1001"].retryable: true`**（`default_catalog.json:1320-1327`）在任务创建上永远到不了：创建请求的 500 先在 `client.go:420` 变成 `submission_unknown`；这条声明只在轮询、上传等非创建调用上生效。
-- **Tripo 408/504**：HTTP 层归 `timed_out`、可重试（`adapter.go:673-674`），但 Tripo 全部 25 个 Offering 的 `retry.retryable` 只有 `rate_limited`、`upstream_unavailable`，没有 `timed_out`，系统不会因此重试，只有用户一步重试。
-- **Meshy `timed_out` 只在一部分 Offering 的 `retry.retryable` 里**：39 个 Offering 中，14 个（`max_attempts` 为 2）同时列出 `rate_limited`、`upstream_unavailable`、`timed_out`，任务级 `timeout` 会开新 Attempt 重提；另 8 个（`max_attempts` 为 2）只列前两类——4 个 nano-banana 图像 Offering 与 `meshy/processing/` 下的 remesh、retexture、rigging、animation——任务级 `timeout` 不被系统重提，只有用户一步重试；其余 17 个 `max_attempts` 为 1，不重试。
-- **Gemini `no_image`、`malformed_response`**（`default_catalog.json:976-983`）与**即梦 `ContentSecurityDetectionError`**（`default_catalog.json:1078-1081`）归 `upstream_unavailable` 且 `retryable: true`，但 Gemini、即梦的 Offering `retry.retryable` 只有 `rate_limited`，系统不重试，只有用户一步重试。
+只列已确认未受理或不计费的失败；测试 `internal/catalog/retry_classes_1212_test.go` 锁定整张表。
+
+| Adapter | `max_attempts` | `retry.retryable` | 依据 |
+|---|---|---|---|
+| OpenAI、Gemini、即梦（8 个） | 2 | `rate_limited`、`transport` | 明确拒绝，或没有取得连接 |
+| Meshy（22 个；另 17 个为 1，不重试） | 2 | `rate_limited`、`upstream_unavailable`、`timed_out`、`transport` | errors 页（v2，2026-12-23 读）：`FAILED` 任务退回积分，`timeout` 单独写明退款并要求重新创建 |
+| Tripo（25 个） | 5 | `rate_limited`、`upstream_unavailable`、`timed_out`、`transport` | `timed_out` 只可能来自文件上传：创建的 408、504 是结果不明，轮询的只重排轮询。billing 页（2026-12-23 读）只在创建任务时冻结积分，上传不创建任务；上传是否收费该页没有单独写 |
+| Hyper3D（6 个） | 2 | `rate_limited`、`upstream_unavailable`、`transport` | 503 带 `Retry-After`，或没有取得连接 |
+| 抠图服务（1 个） | 4 | `transport` | 没有取得连接，服务里没有批次；429 走排队 |
+
+### 声明与行为的核对结论
+
+- **Tripo `task_error_code_map["1000"/"1001"].retryable: true` 两种用法**（`default_catalog.json:1316-1319`）：
+  - 公开任务路径忽略它：`failed` 分支只从该表取类别，`Retryable` 用状态规则的值（`internal/providers/tripo/adapter.go:850-871`），所以任务级 `failed` + `1000`/`1001` 是 `upstream_unavailable`、`retryable` 为假，系统不重提，用户可一步重试。
+  - 格式转换子作业路径把它当作「可自动重提」：`taskErrorCodeRetryable`（`adapter.go:1014-1024`）被 `conversion.go:526` 读取，重提最多 5 次（`conversion.go:357`），退避 1、2、4 秒起、封顶 32 秒（`conversion.go:445-453`、`526-537`）。
+- **Tripo `upstream_code_map["1000"/"1001"].retryable: true`**（`default_catalog.json:1320-1327`）在任务创建上永远到不了：创建请求的 500 先在 `client.go:424` 变成 `submission_unknown`；这条声明只在轮询、上传等非创建调用上生效。
+- **Tripo 408/504**（#1212 对齐）：HTTP 层归 `timed_out`、可重试（`adapter.go:673-674`），25 个 Offering 现已列出该类别，上传超时由系统重传，付费创建仍只发一次。
+- **Tripo `banned`、`expired`**（#1212 保持现状）：状态规则只有 `phase: failed`，没有 class，归 `rejected`、不可重试；带 `error_code` `1000`/`1001` 时按任务级码表归类。官方没有单独写这两种状态的计费，所以不放开。
+- **Meshy `timed_out`**（#1212 对齐）：4 个 nano-banana 图像 Offering 与 remesh、retexture、rigging、animation 此前没有列出，现与其余 14 个一致。
+- **Gemini `no_image`、`malformed_response`**（`default_catalog.json:976-981`）与**即梦 `ContentSecurityDetectionError`**（`default_catalog.json:1076-1078`）（#1212 改归类）：类别仍是 `upstream_unavailable`，`retryable` 由真改为假。前两者是否计费官方没写；即梦价格页只说因审核等原因未输出的图片不计费，没有点名审核服务自身出错。系统不自动重试，用户可一步重试，重试卡写明可能再次计费（此前因 `retryable` 为真而没有写）。
 - **即梦 `InvalidEndpoint.ClosedEndpoint`**（已在 #750 修正，此条留作记录）：此前不在 Catalog 映射里，落兜底 `invalid_input`，任务卡显示「任务输入无效」；现在 `upstream_code_map` 归 `upstream_unavailable`、`retryable` 为假：系统不自动重提，用户可一步重试（见下文即梦一节）。
 
 ## 共同兜底：未映射的 HTTP 状态（`internal/providers/httpjson/client.go` 的 `classifyHTTP`）
 
-Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面的兜底规则归类（`client.go:487-515`）。创建请求上的 408 与 5xx 不走这张表，先被定为 `submission_unknown`（见上一节）；表中 408、504、5xx 三行只对非创建请求成立。
+Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面的兜底规则归类（`client.go:491-519`）。创建请求上的 408 与 5xx 不走这张表，先被定为 `submission_unknown`（见上一节）；表中 408、504、5xx 三行只对非创建请求成立。
 
 | HTTP | 兜底 class | retryable | 用户一步重试 |
 |---|---|---|---|
@@ -89,8 +110,8 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | `2001` | 请求 | 任务不存在 | 404 | `rejected` | 否 | 否 | `real`（`tripo-v3/task-404`） |
 | `1007` | 请求 | 请求限流 | 429 | `rate_limited` | 是 | 是 | `constructed`（`tripo-v3/rate-limit-concurrency`） |
 | `2000` | 请求 | 并发超限，按 `Retry-After` 或等同类任务结束 | 429 | `rate_limited` | 是 | 是 | `constructed`（`tripo-v3/rate-limit-concurrency`） |
-| `1000`、`1001` | 请求 | 服务端未知或致命错误，安全时稍后重试 | 500 | 创建请求：`submission_unknown`（ambiguous，`client.go:420`）；非创建请求（轮询、上传）：`upstream_unavailable` | 创建：否；非创建：是 | 创建：否；非创建：是 | `constructed` |
-| `failed` + `error_code 1001` | 任务 | task-query 只说 `error_code` 是可选的失败原因码，没有列取值；同一数字在任务级可能是别的含义 | 200（轮询） | `upstream_unavailable`（状态规则不带 class，`error_code` 经 `task_error_code_map` 细化，`adapter.go:850`、`997-1011`） | **否** | **是**（#758） | 见下 |
+| `1000`、`1001` | 请求 | 服务端未知或致命错误，安全时稍后重试 | 500 | 创建请求：`submission_unknown`（ambiguous，`client.go:424`）；非创建请求（轮询、上传）：`upstream_unavailable` | 创建：否；非创建：是 | 创建：否；非创建：是 | `constructed` |
+| `failed` + `error_code 1001` | 任务 | task-query 只说 `error_code` 是可选的失败原因码，没有列取值；同一数字在任务级可能是别的含义 | 200（轮询） | `upstream_unavailable`（状态规则不带 class，`error_code` 经 `task_error_code_map` 细化，`adapter.go:850`、`998-1012`） | **否** | **是**（#758） | 见下 |
 | `failed` + `error_code 1004` | 任务 | 同上 | 200（轮询） | `rejected`（`1004` 不在 `task_error_code_map`，落 `failed` 分支默认值，`adapter.go:852`；测试 `task_error_code_test.go:58-62` 断言未登记的任务级码为 `rejected`） | 否 | 否 | `real`（`tripo-v3/retarget-shape`） |
 | `banned`、`expired` | 任务 | lifecycle 页：对外报为 `failed` | 200（轮询） | 按 `failed` | 否 | 按 `error_code` | `constructed`（`tripo-v3/task-cancelled-unknown`） |
 | `cancelled` | 任务 | 已取消 | 200（轮询） | `rejected` | 否 | 否 | `constructed`（`tripo-v3/task-cancelled-unknown`） |
@@ -104,11 +125,11 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
     - 2026-10-29 智能分割的图片输入以 `failed`/`1001` 结束，没有计费。有已提交样本，见 `tripo-v3/smartsegment`（`real`）。
     - 2026-11-25 编辑多视图以 `failed`/`1001` 结束，余额没有变化。只有日志，见 `tripo-v3/edit-multiview-failed`（`constructed`）。
   - 2026-11-30 R-704e 的文生模型任务以 `failed`/`1001`「Internal processing error」结束，这一次**没有对账核实**是否扣费，见 `tripo-v3/text-to-model-failed-1001`（`constructed`）。
-  - 小结：官方说法与两次观测都指向「不计费」，但 R-704e 本身没有核实，所以系统自动重试仍等第 3 块的计费证据。
+  - 小结：官方说法与两次观测都指向「不计费」，但 R-704e 本身没有核实，是否由系统重试由 #1215 跟踪。
 - **重发**：重发会创建第二个上游任务，Tripo 没有幂等键。
 - **现状**：
-  - Catalog 的 `task_error_code_map` 把 `1000`、`1001` 声明为 `retryable: true`，但 Adapter 对公开任务只取类别，`Retryable` 仍取状态规则的值（`failed` 状态规则不可重试），所以 `retryable` 为假，系统不自动重提任务级失败（`internal/providers/tripo/adapter.go:850-870`）。
-  - 格式转换子作业的 `1000`/`1001` 读同一声明作为「可自动重提」，最多重提 5 次（`adapter.go:1013-1024`、`conversion.go:357,445-453,526-537`）。这条路径的计费依据只有 billing 页的通则，没有按码核实。
+  - Catalog 的 `task_error_code_map` 把 `1000`、`1001` 声明为 `retryable: true`，但 Adapter 对公开任务只取类别，`Retryable` 仍取状态规则的值（`failed` 状态规则不可重试），所以 `retryable` 为假，系统不自动重提任务级失败（`internal/providers/tripo/adapter.go:850-871`）。
+  - 格式转换子作业的 `1000`/`1001` 读同一声明作为「可自动重提」，最多重提 5 次（`adapter.go:1014-1024`、`conversion.go:357,445-453,526-537`）。这条路径的计费依据只有 billing 页的通则，没有按码核实。
 - **#758 之后**：用户可一步重试，沿用批准方式，重试卡写明可能再次计费。fake 的 task-failed 场景复现这一形态，系统只创建一个上游任务（`TestTripoTaskFailedWith1001IsNotResentBySystem`）。
 
 ## Meshy（OpenAPI v1 / v2）
@@ -129,7 +150,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | 409 | 请求 | 状态不允许，例如删除运行中的任务 | 409 | `rejected`（兜底） | 否 | 否 | `constructed`（`meshy-openapi-v1/delete-running-409`） |
 | 422 | 请求 | 输入无法处理 | 422 | `invalid_input`（兜底） | 否 | 否 | `constructed` |
 | 429 | 请求 | 限流，按 `Retry-After` 等待 | 429 | `rate_limited` | 是 | 是 | `constructed`（`meshy-openapi-v1/rate-limit`） |
-| 5xx | 请求 | Meshy 侧错误，退避重试 | 5xx | 创建请求：`submission_unknown`（ambiguous，`client.go:420`）；非创建请求：`upstream_unavailable` | 创建：否；非创建：是 | 创建：否；非创建：是 | `constructed` |
+| 5xx | 请求 | Meshy 侧错误，退避重试 | 5xx | 创建请求：`submission_unknown`（ambiguous，`client.go:424`）；非创建请求：`upstream_unavailable` | 创建：否；非创建：是 | 创建：否；非创建：是 | `constructed` |
 | `FAILED` + `task_error.type invalid_input` | 任务 | 先改输入 | 200（轮询） | `invalid_input` | 否 | 否 | `real`（`meshy-openapi-v1/rigging-failed-oversize`） |
 | `FAILED` + `timeout` | 任务 | 新建任务并退避 | 200（轮询） | `timed_out` | 是 | 是 | `constructed`（`meshy-openapi-v1/poll-failed-other-kinds`） |
 | `FAILED` + `service_unavailable`、`server_error` | 任务 | 新建任务并退避 | 200（轮询） | `upstream_unavailable` | 是 | 是 | `constructed`（同上） |
@@ -139,8 +160,8 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 
 **说明**：
 
-- Meshy 的任务级 `server_error` 今天在一部分 Offering 上会被系统自动重试：默认 Catalog 的 39 个 Meshy Offering 里，22 个的 `retry` 列出了 `upstream_unavailable`，`max_attempts` 为 2；其余 17 个 `max_attempts` 为 1。这有官方依据：失败退款，并建议新建任务重试。
-- 这次没有改动这一行为。`IdempotentSubmission` 为假的 Offering（如多图）重发会产生第二个上游任务。
+- Meshy 的任务级 `server_error`、`timeout` 今天在一部分 Offering 上会被系统自动重试：默认 Catalog 的 39 个 Meshy Offering 里，22 个的 `retry` 列出了 `upstream_unavailable`、`timed_out`，`max_attempts` 为 2；其余 17 个 `max_attempts` 为 1。这有官方依据：失败退款，并建议新建任务重试。
+- `IdempotentSubmission` 为假的 Offering（如多图）重发会产生第二个上游任务。
 
 ## Hyper3D（Rodin）
 
@@ -159,8 +180,8 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | `PERMISSION_DENIED` | 请求 | 无权限 | 201 + `error` | `upstream_denied` | 否 | 否 | `constructed` |
 | `API_UNKNOWN` | 请求 | 服务端意外错误 | 201 + `error` | `upstream_unavailable` | 否（映射未声明可重试） | 是（#758） | `constructed` |
 | 429 | 请求 | 退避，遵守 `Retry-After` | 429 | `rate_limited` | 是 | 是 | `constructed` |
-| 503 + `Retry-After`（创建请求） | 请求 | 退避，遵守 `Retry-After` | 503 | `upstream_unavailable`（连接声明 `retry_submit_server_error`，`default_catalog.json:1453`、`client.go:426`） | 是 | 是 | `constructed` |
-| 其他 5xx 与 408（创建请求） | 请求 | 5xx：退避，遵守 `Retry-After`；408：官方未写 | 5xx / 408 | `submission_unknown`（ambiguous，`client.go:420`） | 否 | 否 | `constructed` |
+| 503 + `Retry-After`（创建请求） | 请求 | 退避，遵守 `Retry-After` | 503 | `upstream_unavailable`（连接声明 `retry_submit_server_error`，`default_catalog.json:1454`、`client.go:430`） | 是 | 是 | `constructed` |
+| 其他 5xx 与 408（创建请求） | 请求 | 5xx：退避，遵守 `Retry-After`；408：官方未写 | 5xx / 408 | `submission_unknown`（ambiguous，`client.go:424`） | 否 | 否 | `constructed` |
 | 5xx（非创建请求，如轮询） | 请求 | 退避，遵守 `Retry-After` | 5xx | `upstream_unavailable` | 是 | 是 | `constructed` |
 | 子作业 `Failed` | 任务 | 停止轮询 | 200（轮询） | `rejected`（Adapter 默认值，状态规则不带 class） | 否 | **否** | `real`（`hyper3d-api-v2/texture-failed-tiny-model`，原因是输入无效） |
 
@@ -182,7 +203,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | 403 | 地区不支持 | 403 | `upstream_denied` | 否 | 否 | `constructed` |
 | 429 限流、`slow_down` | 按 `Retry-After` 或指数退避 | 429 | `rate_limited` | 是 | 是 | `constructed` |
 | 429 配额或余额（`insufficient_quota`、`credit_balance_exhausted` 等） | 重试无用 | 429 | `insufficient_balance` / `credential_quota` | 否 | 否 | `constructed` |
-| 500、503 | 500 稍后重试；503 模型过载，按 `Retry-After` 等待后重试（error-codes 页，2026-12-02 读）；408、502、504 官方未写 | 5xx | `submission_unknown`（ambiguous，`client.go:420`；测试 `fake_error_mapping_test.go:123-125`） | 否 | 否 | `constructed` |
+| 500、503 | 500 稍后重试；503 模型过载，按 `Retry-After` 等待后重试（error-codes 页，2026-12-02 读）；408、502、504 官方未写 | 5xx | `submission_unknown`（ambiguous，`client.go:424`；测试 `fake_error_mapping_test.go:127-131`） | 否 | 否 | `constructed` |
 
 ### 平台本地输入拒绝（#801）
 
@@ -213,9 +234,9 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | `permission_denied` | 无权限 | 403 | `upstream_denied` | 否 | 否 | `constructed`（`gemini-images-v1/fault-scenarios`） |
 | `quota_exceeded` | 日配额，等重置 | 429 | `credential_quota` | 否 | 否 | `constructed` |
 | 其他 429 | 退避重试 | 429 | `rate_limited` | 是 | 是 | `constructed` |
-| 500、503、504 | 500 重试；503 指数退避重试；504 调整 deadline 后重试（api-errors 页，2026-12-02 读）；408 官方未写重试建议 | 5xx | `submission_unknown`（ambiguous，`client.go:420`；测试 `fake_error_mapping_test.go:123-125`） | 否 | 否 | `constructed` |
+| 500、503、504 | 500 重试；503 指数退避重试；504 调整 deadline 后重试（api-errors 页，2026-12-02 读）；408 官方未写重试建议 | 5xx | `submission_unknown`（ambiguous，`client.go:424`；测试 `fake_error_mapping_test.go:127-131`） | 否 | 否 | `constructed` |
 | `finishReason` `SAFETY`、`IMAGE_SAFETY`、`PROHIBITED_CONTENT` 等 | 内容安全 | 200 | `content_rejected` | 否 | 否 | `constructed` |
-| `NO_IMAGE`、`MALFORMED_RESPONSE` | 期望出图但没出 | 200 | `upstream_unavailable`（`default_catalog.json:976-983`） | 是（但 Offering `retry.retryable` 只有 `rate_limited`，系统不重试） | 是 | `constructed`（计费为 `gap`） |
+| `NO_IMAGE`、`MALFORMED_RESPONSE` | 期望出图但没出 | 200 | `upstream_unavailable`（`default_catalog.json:976-981`） | 否（#1212） | 是 | `constructed`（计费为 `gap`） |
 
 ## Jimeng（火山方舟 Seedream）
 
@@ -230,8 +251,8 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | `InvalidEndpoint.ClosedEndpoint` | 接入点关闭或暂不可用，稍后重试或联系管理员 | 400 | `upstream_unavailable`（#750 起；此前落兜底 `invalid_input`，误判） | 否 | 是（供应商侧失败） | `real`（`jimeng-api-v3/closed-endpoint`） |
 | `InvalidEndpointOrModel.NotFound`、`InvalidEndpointOrModel.ModelIDAccessDisabled`、`ModelNotOpen`、`UnsupportedModel` | 模型或接入点不存在或无权访问 | 404 / 403 | `upstream_denied` | 否 | 否 | `constructed`（`jimeng-api-v3/documented-codes`） |
 | `SensitiveContentDetected` 及输入、输出各子码、风险检测码 | 内容安全 | 400 | `content_rejected` | 否 | 否 | `constructed`（同上） |
-| `ContentSecurityDetectionError` | 审核服务出错 | — | `upstream_unavailable`（`default_catalog.json:1078-1081`） | 是（但 Offering `retry.retryable` 只有 `rate_limited`，系统不重试） | 是 | `constructed`（同上） |
-| `InternalServiceError`、`ModelLoading`、`ServiceConnectionRefused`、`NoAvailableService` | 服务内部错误、模型加载中、服务暂不可用，稍后重试（错误码页，2026-12-02 读） | 500 / 503 | `submission_unknown`（ambiguous，创建请求上的 5xx，`client.go:420`；测试 `fake_error_mapping_test.go:123-125`） | 否 | 否 | `constructed` |
+| `ContentSecurityDetectionError` | 审核服务出错 | — | `upstream_unavailable`（`default_catalog.json:1076-1078`） | 否（#1212） | 是 | `constructed`（同上） |
+| `InternalServiceError`、`ModelLoading`、`ServiceConnectionRefused`、`NoAvailableService` | 服务内部错误、模型加载中、服务暂不可用，稍后重试（错误码页，2026-12-02 读） | 500 / 503 | `submission_unknown`（ambiguous，创建请求上的 5xx，`client.go:424`；测试 `fake_error_mapping_test.go:127-131`） | 否 | 否 | `constructed` |
 | `RequestBurstTooFast` | 突发保护，缓慢爬升流量 | 429 | `rate_limited` | 是 | 是 | `constructed` |
 | `ServerOverloaded`、`RateLimitExceeded.*`、`ModelAccount*LimitExceeded` | 限流或过载 | 429 | `rate_limited`（兜底） | 是 | 是 | `constructed` |
 | `QuotaExceeded`、`SetLimitExceeded`、`AccountQuotaExceeded` | 额度用尽 | 429 | `credential_quota`（`AccountQuotaExceeded` 走兜底 `rate_limited`） | 否（兜底为是） | 否（兜底为是） | `constructed`；`AccountQuotaExceeded` 未映射，状态为 `gap` |
@@ -243,14 +264,16 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
   - 没有外部官方文档。
   - 请求级 429 走兜底 `rate_limited`；创建请求上的 5xx 与 408 按上文规则为 `submission_unknown`（ambiguous）；正文含「显存不足」时归 `upstream_unavailable`。
   - 批次 `FAILED`、`REJECTED` 见 `matting-api-v1/batches-failure-states`（`constructed`）。
-  - Offering 的 `retry.max_attempts` 为 1，系统不自动重试；不计费。
+  - 不计费。没有取得连接的创建由系统在同一个 Task 里重发，至多 4 次，退避 1、2、4 秒（#1213）；其余失败不自动重试。用尽后仍是 `transport`，用户可一步重试。
+  - 「显存不足」不自动重试：批次已结束，重发不会重复，但同样的图与分辨率大概率再次失败，还会再占一次显存；用户可一步重试。
+  - 服务源码不在本仓库，重复提交是否去重没有核实，按不去重处理（登记表 `matting-api-v1/create-repeat`）。
 - **对话网关**（OpenAI 兼容）：
   - 余额、配额码按 Catalog 映射，见 `openai-v1/*` 各条。
   - 对话失败不是公开 Task，不走本表的一步重试。
 
 ## 剩余缺口
 
-- Tripo 任务级 `error_code` 的取值表官方没有公开；R-704e 这一次是否扣费没有对账。这一项决定 #758 第 3 块能否做。
+- Tripo 任务级 `error_code` 的取值表官方没有公开；R-704e 这一次是否扣费没有对账。是否由系统重试由 #1215 跟踪。
 - OpenAI Images、Gemini（`IMAGE_SAFETY`、`NO_IMAGE`）、Jimeng（超时、断连）的失败计费与幂等，官方没写。
 - Hyper3D 子作业 `Failed` 无法区分输入与供应商侧原因。
 - Meshy 400 中的审核拦截、`queue_timeout` 与 `moderation_unavailable` 没有单独映射。
@@ -268,4 +291,4 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | Hyper3D | help 文章：提交成功后失败退回积分，请求直接失败不扣；docs 站未写 | 没有 |
 | 抠图服务 | 不计费（自建，`estimated_credits` 为 0） | 无官方文档 |
 
-创建请求上的 408 与 5xx 一律 ambiguous（见「平台现状」）正是因为上表多数 Provider 既没有幂等键、也没写失败计费：重发可能产生第二个上游任务或第二次扣费。是否对能确认「未受理」的路径放开，属于 #758 需要维护者决定的取舍，本表不改行为。
+创建请求上的 408 与 5xx 一律 ambiguous（见「平台现状」）正是因为上表多数 Provider 既没有幂等键、也没写失败计费：重发可能产生第二个上游任务或第二次扣费。只有能证明未受理的路径才放开：503 带 `Retry-After`（连接声明时）与没有取得连接的创建。

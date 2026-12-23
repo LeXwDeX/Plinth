@@ -4978,6 +4978,8 @@ type ChatVisualAnchorsSchema struct {
 	// picture cannot be read any more (deleted or expired), naming the stored
 	// anchor handle ({handle}) instead of a generic generation failure (#250).
 	ReferenceUnavailableTemplate string `json:"reference_unavailable_template"`
+	// ReferenceInvalidMessage refuses an anchor write whose picture did not verify (#1300). Empty uses InvalidTemplate.
+	ReferenceInvalidMessage string `json:"reference_invalid_message"`
 	// SavedMessage, RemovedMessage and DeclinedMessage word the anchor tool's
 	// result; the turn's locale translates them.
 	SavedMessage    string `json:"saved_message"`
@@ -5672,6 +5674,11 @@ type ChatAgentSchema struct {
 	// session ({task_id}) failed after the upstream finished and charged, and
 	// its result was not stored. Optional; consent_waiting_content stands in.
 	ConsentRechargeContent string `json:"consent_recharge_content,omitempty"`
+	// ConsentRechargeUnconfirmedContent is the same answer when that Task
+	// ({task_id}) only may have been charged (#1321): its submission outcome is
+	// unknown or the platform stopped waiting for the accepted job. It must not
+	// say the upstream finished. Optional; consent_waiting_content stands in.
+	ConsentRechargeUnconfirmedContent string `json:"consent_recharge_unconfirmed_content,omitempty"`
 	// RefetchStartedContent answers recover_task_result when a refetch of the
 	// failed Task's accepted upstream result started or already exists (#295);
 	// {task_id} is the refetch Task. RefetchUnavailableContent maps each
@@ -6784,11 +6791,14 @@ type ChatMessageTexts struct {
 	// newer plan, refused, or already completed. Empty falls back to
 	// InvalidParameters.
 	BudgetPlanInactive string `json:"budget_plan_inactive,omitempty"`
-	SessionNotFound    string `json:"session_not_found"`
-	MessageNotFound    string `json:"message_not_found"`
-	EmptyTitle         string `json:"empty_title"`
-	EmptyMessage       string `json:"empty_message"`
-	InvalidParameters  string `json:"invalid_parameters"`
+	// CandidateRejected refuses to pick or reject a picture that is not a 2D
+	// result of the session (#1300). Empty falls back to InvalidParameters.
+	CandidateRejected string `json:"candidate_rejected,omitempty"`
+	SessionNotFound   string `json:"session_not_found"`
+	MessageNotFound   string `json:"message_not_found"`
+	EmptyTitle        string `json:"empty_title"`
+	EmptyMessage      string `json:"empty_message"`
+	InvalidParameters string `json:"invalid_parameters"`
 	// MultiviewModelUnavailable refuses, when the turn starts, a structured
 	// multiview request whose model is not an available Offering that takes
 	// several views of one object (#373). Empty falls back to
@@ -7111,6 +7121,8 @@ type ChatMessageTexts struct {
 	// already have run and charged (an ambiguous failure: an unknown
 	// submission, an accepted job that timed out; #136) when no class text
 	// applies: the Agent does not resubmit and has the result checked first.
+	// With credits_metered, this text or the class text also declares that a
+	// repeat of the same kind waits for a person (#1321, UnstoredChargedTasks).
 	GenerationFailedAmbiguous string `json:"generation_failed_ambiguous,omitempty"`
 	// GenerationFailedVendorMetered is the text of a vendor failure
 	// (generation.VendorFailure: the provider was busy, unreachable or failed
@@ -7348,6 +7360,8 @@ type CoreHTTPRoutesSchema struct {
 	// the session list reads. Empty (historical Catalogs) leaves the route
 	// unregistered and the browser skips the call.
 	ChatSessionViewed string `json:"chat_session_viewed,omitempty"`
+	// ChatSessionCanvasUnavailable reads which board pictures the Agent would not get (#1300). Empty leaves it out.
+	ChatSessionCanvasUnavailable string `json:"chat_session_canvas_unavailable,omitempty"`
 	// ChatSessionPreferences lists the session's active preference records and
 	// receives an explicit rejection or a weak signal (#241);
 	// ChatSessionPreferenceItem edits or deletes one record. Empty (historical

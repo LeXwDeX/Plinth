@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -26,8 +27,14 @@ func TestTaskFailureNamesTheUpstreamHTTPError(t *testing.T) {
 			"MeshyAI 网关返回 429，原因：上游服务器限流，请稍后再试。"},
 		{generation.Failure{Class: generation.FailureUpstreamUnavailable, Retryable: true, UpstreamStatus: 502},
 			"MeshyAI 网关返回 502，原因：上游服务器故障。"},
+		// An empty account's class text is the reason: the reasons of 429 and 403
+		// would read as rate limiting or a missing permission (#1302).
 		{generation.Failure{Class: generation.FailureInsufficientBalance, UpstreamStatus: 402},
-			"MeshyAI 网关返回 402，原因：上游账户余额不足。"},
+			"MeshyAI 网关返回 402，原因：" + application.Content.Messages["failure.insufficient_balance"]},
+		{generation.Failure{Class: generation.FailureInsufficientBalance, UpstreamStatus: 429},
+			"MeshyAI 网关返回 429，原因：" + application.Content.Messages["failure.insufficient_balance"]},
+		{generation.Failure{Class: generation.FailureInsufficientBalance, UpstreamStatus: 403},
+			"MeshyAI 网关返回 403，原因：" + application.Content.Messages["failure.insufficient_balance"]},
 		{generation.Failure{Class: generation.FailureTransport, Retryable: true},
 			"MeshyAI 网关连接失败，原因：无法连接上游服务器。"},
 		// Ambiguous: the may-have-charged text stays after the upstream text.
@@ -58,5 +65,11 @@ func TestTaskFailureNamesTheUpstreamHTTPError(t *testing.T) {
 	view, _ := server.mcpTaskView("", failed)
 	if view.Failure == nil || view.Failure.Detail != "MeshyAI 网关返回 429，原因：上游服务器限流，请稍后再试。" || !view.Failure.upstream {
 		t.Fatalf("mcp view = %+v", view.Failure)
+	}
+	// So does an empty account there (#1302).
+	empty := task(generation.Failure{Class: generation.FailureInsufficientBalance, UpstreamStatus: 429})
+	view, _ = server.mcpTaskView("", empty)
+	if want := application.Content.Messages["failure.insufficient_balance"]; view.Failure == nil || !view.Failure.upstream || !strings.HasSuffix(view.Failure.Detail, want) {
+		t.Fatalf("mcp view = %+v, want it to end with %q", view.Failure, want)
 	}
 }
