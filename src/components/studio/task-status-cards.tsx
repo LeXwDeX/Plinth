@@ -5,7 +5,7 @@ import { AlertTriangle, RotateCw, X } from 'lucide-react';
 
 import { useProductSchema } from '@/components/product-schema-provider';
 import { Action } from '@/components/ui/button';
-import { RefetchFailureActions } from '@/components/studio/refetch-failure-actions';
+import { RetryOutlookActions } from '@/components/studio/retry-outlook-actions';
 import { TaskStepInputs } from '@/components/studio/step-inputs';
 import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { formatSchemaText, taskStatePresentation } from '@/lib/product-schema';
@@ -151,7 +151,7 @@ export function TaskStatusCards({ part }: { part: 'running' | 'failed' }) {
             </p>
             <p className="mt-0.5 text-muted-foreground [overflow-wrap:anywhere]">{failureText(task)}</p>
             {/* Retry re-runs the frozen input; never offered on insufficient balance (canRetryTask). */}
-            {task.failure?.refetch ? <RefetchFailureActions task={task} testId="chat-task" /> : canRetryTask(task) && !retried[task.taskId] ? (
+            {task.failure?.retryOutlook ? <RetryOutlookActions task={task} testId="chat-task" /> : canRetryTask(task) && !retried[task.taskId] ? (
               <div className="mt-2 flex flex-col items-start gap-1">
                 {/* A vendor failure the system did not resend: the retry is a new paid step (#758). */}
                 {retryMayChargeAgain(task) ? <p className="text-muted-foreground" data-testid="chat-task-retry-vendor-note">{text('ui.workspace.tasks.retry_vendor_note')}</p> : null}

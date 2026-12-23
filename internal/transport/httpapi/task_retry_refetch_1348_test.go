@@ -12,13 +12,13 @@ type refetchFailureBody struct {
 	ID      string `json:"id"`
 	Failure struct {
 		UserRetryable bool `json:"user_retryable"`
-		Refetch       *struct {
+		Outlook       *struct {
 			SourceTaskID string `json:"source_task_id"`
 			Retry        string `json:"retry"`
 			ChargesAgain bool   `json:"charges_again"`
 			PlanID       string `json:"plan_id"`
 			ResultTaskID string `json:"result_task_id"`
-		} `json:"refetch"`
+		} `json:"retry_outlook"`
 	} `json:"failure"`
 }
 
@@ -79,13 +79,14 @@ func TestFailedRefetchIsPublishedAndRetriedByItsSourcesRules1348(t *testing.T) {
 			found := 0
 			for _, body := range append(listed, one) {
 				if body.ID != "failed-vendor" {
-					if body.Failure.Refetch != nil {
-						t.Fatalf("%s is no refetch: %+v", body.ID, body.Failure)
+					// failed-final is no failure the person may retry; the others belong to no flow and prove no charge.
+					if body.Failure.Outlook != nil {
+						t.Fatalf("%s has an outlook: %+v", body.ID, body.Failure)
 					}
 					continue
 				}
 				found++
-				refetch := body.Failure.Refetch
+				refetch := body.Failure.Outlook
 				if refetch == nil || refetch.Retry != tc.want || refetch.SourceTaskID != "failed-final" ||
 					body.Failure.UserRetryable != (tc.want == "allowed") || refetch.ChargesAgain != (tc.want == "allowed") ||
 					(refetch.PlanID == "plan-1") != (tc.want == "plan_step") || (refetch.ResultTaskID == "failed-final") != (tc.want == "delivered") {
@@ -113,4 +114,59 @@ func taskCount1348(t *testing.T, database *sql.DB) (count int) {
 		t.Fatal(err)
 	}
 	return count
+}
+
+// The failed step's own card agrees with the retry route: a plan's step offers
+// no retry, a standalone Task that was charged says so, any other is as before.
+func TestFailedStepIsPublishedByTheRulesOfItsRetry1348(t *testing.T) {
+	for name, tc := range map[string]struct {
+		statements []string
+		want       string
+		retryable  bool
+		status     int
+	}{
+		"plan step": {statements: []string{grantOf1348("0:0")}, want: "plan_step", status: http.StatusConflict},
+		"charged standalone": {statements: []string{grantOf1348(""),
+			`UPDATE generation_tasks SET failure_json=json_set(failure_json,'$.charged',json('true')) WHERE id='failed-vendor'`},
+			want: "allowed", retryable: true, status: http.StatusAccepted},
+		"uncharged standalone": {statements: []string{grantOf1348("")}, retryable: true, status: http.StatusAccepted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler, cookie := retryBrowserSeeded(t, func(t *testing.T, path string) {
+				seedFailedTasks(t, path)
+				database, err := sql.Open("sqlite", path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer database.Close()
+				for _, statement := range tc.statements {
+					if _, err := database.Exec(statement); err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
+			detail := grantTestRequest(t, handler, cookie, http.MethodGet, "/api/v1/tasks/failed-vendor", "", "")
+			var body refetchFailureBody
+			if err := json.Unmarshal(detail.Body.Bytes(), &body); err != nil || detail.Code != http.StatusOK {
+				t.Fatalf("detail=%d %s", detail.Code, detail.Body.String())
+			}
+			got := ""
+			if body.Failure.Outlook != nil {
+				got = body.Failure.Outlook.Retry
+			}
+			if got != tc.want || body.Failure.UserRetryable != tc.retryable {
+				t.Fatalf("failure = %s", detail.Body.String())
+			}
+			if retry := grantTestRequest(t, handler, cookie, http.MethodPost, retryRoute("failed-vendor"), "", ""); retry.Code != tc.status {
+				t.Fatalf("retry=%d %s", retry.Code, retry.Body.String())
+			}
+		})
+	}
+}
+
+func grantOf1348(planStep string) string {
+	return `INSERT INTO execution_grants(request_id,owner_id,session_id,offering_id,offering_revision,prepared_input_id,prepared_input_hash,
+	 idempotency_key,operation_id,plan_step_id,status,task_id,source,request_version,created_at,updated_at)
+	 VALUES ('own-grant','owner-a','retry-session','meshy/meshy-7.1/text-to-3d','1','','hash','processing:plan-1:0:0','plan-1','` + planStep + `',
+	 'bound','failed-vendor','human_browser',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`
 }

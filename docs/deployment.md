@@ -642,7 +642,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - 补它时把 `failure.plan_upgrade_required` 一起换成默认文案：旧文案写着「这一步没有执行」，与可能已扣费矛盾。
 - 回滚到旧镜像须同时换回没有这个键的旧 Catalog，否则拒绝启动。
 
-**升级说明：免费取回失败后的重试（#1348）。** 没有数据库迁移，Catalog revision `2026-12-23.1348.1`。新增可选文案 `ui.task.refetch.plan_step`（中文与各 bundle）；自定义 `CATALOG_FILE` 不补时，计划步骤的卡片不写原因，入口照常可用。
+**升级说明：免费取回、流程步骤与已扣费任务失败后的重试（#1348）。** 没有数据库迁移，Catalog revision `2026-12-23.1348.1`。新增可选文案 `ui.task.refetch.plan_step`（中文与各 bundle）；自定义 `CATALOG_FILE` 不补时，计划步骤的卡片不写原因，入口照常可用。
 
 **回滚说明：保留数据时新失败说明在旧镜像上的表现（#1194、#1196）。** 已保存的失败记录不影响旧镜像启动。v1.9.16 及更早没有 `plan_upgrade_required` 与 `failure.reason.adapter_unavailable_after_submit` 的文案：前一类任务仍显示失败，但没有套餐不足的具体说明；后一类只显示通用的内部失败说明，不提示可能已产生费用，要核对费用时看上游账单。再次升级后恢复原说明。
 

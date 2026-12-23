@@ -400,9 +400,10 @@ type Task struct {
 	// because the Provider no longer keeps it (source_expired, #326). Read
 	// only, filled by the kernel's task reads.
 	UpstreamJobGone bool `json:"-"`
-	// RefetchOutlook is what the person can do after this Task, a #295 refetch,
-	// failed (#1348). Read only, filled by the kernel's task reads.
-	RefetchOutlook *RefetchOutlook `json:"-"`
+	// RetryOutlook is where the person goes on after this Task failed as a #295
+	// refetch, a flow's step or a charged Task; nil for any other failure
+	// (#1348). Read only, filled by the kernel's task reads.
+	RetryOutlook *RetryOutlook `json:"-"`
 	// DeliveryCompleted reports that the current Attempt is a local delivery
 	// completion (#330). Read only; ordinary execution never sets it.
 	DeliveryCompleted bool `json:"-"`

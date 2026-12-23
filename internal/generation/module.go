@@ -764,7 +764,7 @@ func (m *Module) withReadFacts(ctx context.Context, tasks []Task) error {
 	if err := m.withUpstreamJobFacts(ctx, tasks); err != nil {
 		return err
 	}
-	return m.withRefetchOutlook(ctx, tasks)
+	return m.withRetryOutlook(ctx, tasks)
 }
 
 // withUpstreamJobFacts fills each succeeded Task's upstream-job facts

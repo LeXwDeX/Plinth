@@ -17,6 +17,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 
@@ -48,6 +49,8 @@ type Kernel interface {
 	PrepareInput(context.Context, generation.PrepareInputCommand) (generation.PreparedInput, error)
 	GetPreparedInput(context.Context, generation.OwnerID, generation.PreparedInputID) (generation.PreparedInput, error)
 	SubmitPrepared(context.Context, generation.SubmitPreparedCommand) (generation.Accepted, error)
+	// SessionRefetchSources maps each refetch Task of the session to its source.
+	SessionRefetchSources(context.Context, generation.OwnerID, string) (map[generation.TaskID]generation.TaskID, error)
 }
 
 // Grants prepares an ExecutionGrant and applies the session approval mode.
@@ -148,8 +151,8 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 	// source is the task whose step runs again: a refetch stands for the failed
 	// task it read, so the two cards of one failure share one paid retry.
 	source := original.ID
-	if outlook := original.RefetchOutlook; outlook != nil {
-		if outlook.Retry != generation.RefetchRetryAllowed {
+	if outlook := original.RetryOutlook; outlook != nil {
+		if outlook.Retry != generation.RetryAllowed {
 			return Result{}, ErrNotRetryable
 		}
 		source = outlook.SourceTaskID
@@ -169,7 +172,7 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 			return Result{}, ErrNotRetryable
 		}
 	}
-	key, err := s.retryKey(ctx, principal.OwnerID, original.ID, source)
+	key, err := s.retryKey(ctx, original, source)
 	if err != nil {
 		return Result{}, err
 	}
@@ -206,15 +209,39 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 }
 
 // retryKey is the key of the source's retry. A refetch retried before #1348 did
-// so under its own key: that retry stays the answer instead of a second one.
-func (s *Service) retryKey(ctx context.Context, owner string, original, source generation.TaskID) (string, error) {
-	if source != original && s.config.Origins != nil {
-		earlier := IdempotencyKey(original)
-		if _, found, err := s.config.Origins.GrantByKey(ctx, owner, earlier); err != nil || found {
-			return earlier, err
+// so under its own key: that retry stays the answer, on the source and on every
+// refetch of it, instead of a second one. A request the person declined there
+// blocks only the refetch it was made on.
+func (s *Service) retryKey(ctx context.Context, original generation.Task, source generation.TaskID) (string, error) {
+	key := IdempotencyKey(source)
+	if s.config.Origins == nil {
+		return key, nil
+	}
+	sources, err := s.config.Kernel.SessionRefetchSources(ctx, original.OwnerID, original.SessionID)
+	if err != nil {
+		return "", err
+	}
+	tasks := []generation.TaskID{source}
+	for refetch, of := range sources {
+		if of == source && refetch != original.ID {
+			tasks = append(tasks, refetch)
 		}
 	}
-	return IdempotencyKey(source), nil
+	slices.Sort(tasks[1:])
+	if original.ID != source {
+		tasks = append([]generation.TaskID{original.ID}, tasks...)
+	}
+	for _, task := range tasks {
+		earlier := IdempotencyKey(task)
+		grant, found, err := s.config.Origins.GrantByKey(ctx, string(original.OwnerID), earlier)
+		if err != nil {
+			return "", err
+		}
+		if found && (grant.Status != executiongrant.Denied || task == original.ID) {
+			return earlier, nil
+		}
+	}
+	return key, nil
 }
 
 // admission returns the frozen input and grant of this failure's retry: the

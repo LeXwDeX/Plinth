@@ -34,7 +34,7 @@ describe('vendor failure the system does not resend (#758)', () => {
 });
 
 describe('a failed free refetch (#1348)', () => {
-  const refetch = (retry: string) => ({ terminal: true, failure: { ...failure(), refetch: { sourceTaskId: 's', refetchable: false, retry, chargesAgain: true } } });
+  const refetch = (retry: string) => ({ terminal: true, failure: { ...failure(), retryOutlook: { sourceTaskId: 's', refetchable: false, retry, chargesAgain: true } } });
   it('is retried only when the server says its source stands on its own', () => {
     expect(canRetryTask(refetch('allowed'))).toBe(true);
     for (const retry of ['plan_step', 'delivered', '', 'anything_new']) expect(canRetryTask(refetch(retry))).toBe(false);

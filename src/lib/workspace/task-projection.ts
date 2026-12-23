@@ -47,12 +47,12 @@ export interface TrackedTaskFailure {
    * only: saved_file (it will use the saved model file), source_expired or source_incompatible (it cannot succeed).
    */
   sourceRetry?: string;
-  /** What the person can do after a free refetch failed (#1348); only on a failed refetch task. */
-  refetch?: TrackedRefetchOutlook;
+  /** Where the person goes on (#1348): only on a failed free refetch, a flow's step or a charged task. */
+  retryOutlook?: TrackedRetryOutlook;
 }
 
-/** The server's judgment of a failed refetch by its source task's rules (#1348). */
-export interface TrackedRefetchOutlook extends FailedDeliveryCharge {
+/** The server's judgment of the retry by the rules of `sourceTaskId`: the task a failed refetch read, else the task itself (#1348). */
+export interface TrackedRetryOutlook extends FailedDeliveryCharge {
   sourceTaskId: string;
   /** The source's result can still be fetched again for free. */
   refetchable: boolean;
@@ -193,7 +193,7 @@ export function viewableGaussianSplatAsset<T extends GaussianSplatAssetCandidate
     .sort(byOrdinal)[0] ?? null;
 }
 
-function projectRefetchOutlook(raw: unknown): TrackedRefetchOutlook | undefined {
+function projectRetryOutlook(raw: unknown): TrackedRetryOutlook | undefined {
   if (!isRecord(raw) || !text(raw.source_task_id)) return undefined;
   const chargedAmount = parsePriceAmount(raw.charged_amount);
   return {
@@ -211,7 +211,7 @@ function projectRefetchOutlook(raw: unknown): TrackedRefetchOutlook | undefined 
 
 function projectFailure(raw: unknown): TrackedTaskFailure | null {
   if (!isRecord(raw)) return null;
-  const refetch = projectRefetchOutlook(raw.refetch);
+  const retryOutlook = projectRetryOutlook(raw.retry_outlook);
   return {
     failureClass: text(raw.class),
     detail: text(raw.detail),
@@ -219,7 +219,7 @@ function projectFailure(raw: unknown): TrackedTaskFailure | null {
     ...(raw.user_retryable === true ? { userRetryable: true } : {}),
     ambiguous: raw.ambiguous === true,
     ...(text(raw.source_retry) ? { sourceRetry: text(raw.source_retry) } : {}),
-    ...(refetch ? { refetch } : {}),
+    ...(retryOutlook ? { retryOutlook } : {}),
   };
 }
 

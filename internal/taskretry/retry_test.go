@@ -21,6 +21,11 @@ type fakeKernel struct {
 	gate      chan struct{} // when set, PrepareInput blocks until closed
 	entered   chan struct{}
 	submitErr error
+	refetches map[generation.TaskID]generation.TaskID // refetch -> source
+}
+
+func (k *fakeKernel) SessionRefetchSources(context.Context, generation.OwnerID, string) (map[generation.TaskID]generation.TaskID, error) {
+	return k.refetches, nil
 }
 
 func newKernel(tasks ...generation.Task) *fakeKernel {

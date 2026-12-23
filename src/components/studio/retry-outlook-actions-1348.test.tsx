@@ -6,13 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { schemaText, type ProductSchema } from '@/lib/product-schema';
 
-const context = vi.hoisted(() => ({ schema: null as unknown }));
+const context = vi.hoisted(() => ({ schema: null as unknown, groups: [] as unknown[] }));
 const schema = defaultCatalog.application as unknown as ProductSchema;
 context.schema = schema;
 const text = (key: string) => schemaText(context.schema as ProductSchema, key);
 vi.mock('@/components/product-schema-provider', () => ({
   useProductSchema: () => ({ schema: context.schema, text: (key: string) => schemaText(context.schema as ProductSchema, key) }),
 }));
+vi.mock('@/hooks/use-three-views', () => ({ useThreeViews: () => ({ groups: context.groups }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), message: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 import { TaskDrawer } from './task-center';
@@ -30,13 +31,13 @@ let answers: Record<string, () => Response> = {};
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 /** The refetch Task as the server publishes it, seen running first so the chat announces its failure. */
-function show(refetch: Record<string, unknown> | null, failure: Record<string, unknown> = {}) {
+function show(outlook: Record<string, unknown> | null, failure: Record<string, unknown> = {}) {
   const base = { id: 'refetch-1', capability: 'model-format-conversion', session_id: 's1', progress: 0, assets: [], resources: [] };
   useWorkspaceStore.getState().registerTask({ taskId: 'refetch-1', sessionId: 's1', capability: 'model-format-conversion', prompt: '', progressMaximum: 100, autoPreview: false });
   const view = render(<><TaskStatusCards part="failed" /><TaskDrawer /></>);
   const projection = projectNativeTaskDetail({
     ...base, state: 'FAILED',
-    failure: { class: 'integrity_failure', detail: 'x', retryable: true, user_retryable: refetch?.retry === 'allowed' || !refetch, ambiguous: false, ...(refetch ? { refetch } : {}), ...failure },
+    failure: { class: 'integrity_failure', detail: 'x', retryable: true, user_retryable: outlook?.retry === 'allowed' || !outlook, ambiguous: false, ...(outlook ? { retry_outlook: outlook } : {}), ...failure },
   }, schema.task_states, 100);
   if (!projection) throw new Error('projection');
   act(() => useWorkspaceStore.getState().applyTaskDetail('refetch-1', projection, 's1'));
@@ -47,6 +48,7 @@ const places = ['chat-task', 'workspace-task'];
 
 beforeEach(() => {
   context.schema = schema;
+  context.groups = [];
   requests.length = 0;
   answers = {};
   useWorkspaceStore.setState({ trackedTasks: [] as TrackedTask[] });
@@ -62,19 +64,19 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('a failed free refetch in the chat and the task center (#1348)', () => {
+describe('where a failed refetch, step or charged task goes on, in the chat and the task center (#1348)', () => {
   it('leaves an ordinary failure as it was', () => {
     show(null);
     for (const place of places) {
       expect(screen.getByTestId(`${place}-retry`).textContent).toBe(text('ui.workspace.tasks.retry'));
-      expect(screen.queryByTestId(`${place}-refetch-actions`)).toBeNull();
+      expect(screen.queryByTestId(`${place}-retry-actions`)).toBeNull();
     }
   });
 
   it('says before the click that a standalone retry charges again', async () => {
     show(outlook({ charges_again: true, charged_amount: NATIVE }));
     for (const place of places) {
-      const actions = screen.getByTestId(`${place}-refetch-actions`);
+      const actions = screen.getByTestId(`${place}-retry-actions`);
       expect(actions.textContent).toMatch(/上次已扣 .+，但交付失败。/);
       expect(screen.getByTestId(`${place}-retry`).textContent).toBe(text('ui.workspace.model_formats.retry_charged'));
       expect(screen.queryByTestId(`${place}-refetch`)).toBeNull();
@@ -94,18 +96,18 @@ describe('a failed free refetch in the chat and the task center (#1348)', () => 
   it('offers the free refetch first while it is still open, and hides the paid retry once it runs', async () => {
     show(outlook({ refetchable: true, charges_again: true, charged_amount: NATIVE }));
     for (const place of places) {
-      const buttons = [...screen.getByTestId(`${place}-refetch-actions`).querySelectorAll('button')].map((button) => button.textContent);
+      const buttons = [...screen.getByTestId(`${place}-retry-actions`).querySelectorAll('button')].map((button) => button.textContent);
       expect(buttons).toEqual([text('ui.workspace.model_formats.refetch'), text('ui.workspace.model_formats.retry_charged')]);
     }
     answers['/api/v1/tasks/source-1/refetch'] = () => json(202, { task_id: 'refetch-2', refetch: { source_task_id: 'source-1', eligible: true, refetch_task_id: 'refetch-2' } });
     await act(async () => { fireEvent.click(screen.getByTestId('workspace-task-refetch')); });
     expect(posts()).toEqual(['/api/v1/tasks/source-1/refetch']);
     expect(useWorkspaceStore.getState().trackedTasks.map((task) => task.taskId)).toContain('refetch-2');
-    for (const place of places) expect(screen.queryByTestId(`${place}-refetch-actions`)).toBeNull();
+    for (const place of places) expect(screen.queryByTestId(`${place}-retry-actions`)).toBeNull();
     // It fails as well: its own cards offer the next step, the first one's stay put away.
     const again = projectNativeTaskDetail({
       id: 'refetch-2', capability: 'model-format-conversion', session_id: 's1', progress: 0, assets: [], resources: [], state: 'FAILED',
-      failure: { class: 'integrity_failure', detail: 'x', retryable: true, user_retryable: true, ambiguous: false, refetch: outlook({ refetchable: true, charges_again: true }) },
+      failure: { class: 'integrity_failure', detail: 'x', retryable: true, user_retryable: true, ambiguous: false, retry_outlook: outlook({ refetchable: true, charges_again: true }) },
     }, schema.task_states, 100);
     if (!again) throw new Error('projection');
     act(() => useWorkspaceStore.getState().applyTaskDetail('refetch-2', again, 's1'));
@@ -117,7 +119,7 @@ describe('a failed free refetch in the chat and the task center (#1348)', () => 
     show(outlook({ retry: 'plan_step', plan_id: 'plan-1', conversion: true, charged_amount: NATIVE }));
     for (const place of places) {
       expect(screen.queryByTestId(`${place}-retry`)).toBeNull();
-      expect(screen.getByTestId(`${place}-refetch-actions`).textContent).toContain(text('ui.task.refetch.plan_step'));
+      expect(screen.getByTestId(`${place}-retry-actions`).textContent).toContain(text('ui.task.refetch.plan_step'));
       expect(screen.getByTestId(`${place}-refetch-open`).textContent).toBe(text('ui.workspace.model_formats.title'));
     }
     answers['/api/v1/processing-plans/plan-1'] = () => json(200, { id: 'plan-1', source_task_id: 'model-1', source_asset_id: 'asset-1', state: 'FAILED', version: 1, steps: [] });
@@ -150,11 +152,59 @@ describe('a failed free refetch in the chat and the task center (#1348)', () => 
     show(outlook({ retry: 'delivered', result_task_id: 'refetch-0' }));
     for (const place of places) {
       expect(screen.queryByTestId(`${place}-retry`)).toBeNull();
-      expect(screen.getByTestId(`${place}-refetch-actions`).textContent).toContain(text('ui.task.refetch.succeeded'));
+      expect(screen.getByTestId(`${place}-retry-actions`).textContent).toContain(text('ui.task.refetch.succeeded'));
     }
     await act(async () => { fireEvent.click(screen.getByTestId('workspace-task-refetch-open')); });
     expect(useStudioStore.getState().resultDetail?.taskId).toBe('refetch-0');
     expect(posts()).toEqual([]);
+  });
+
+  it('judges the failed step itself like its refetch: the free refetch and the way to its plan', () => {
+    show(outlook({ source_task_id: 'refetch-1', refetchable: true, retry: 'plan_step', plan_id: 'plan-1', conversion: true, charged_amount: NATIVE }));
+    for (const place of places) {
+      const buttons = [...screen.getByTestId(`${place}-retry-actions`).querySelectorAll('button')].map((button) => button.textContent);
+      expect(buttons).toEqual([text('ui.workspace.model_formats.refetch'), text('ui.workspace.model_formats.title')]);
+    }
+  });
+
+  it('names no amount for a charge the provider reported without one', () => {
+    show(outlook({ source_task_id: 'refetch-1', charges_again: true }), { class: 'upstream_unavailable', retryable: false });
+    for (const place of places) {
+      expect(screen.getByTestId(`${place}-retry`).textContent).toBe(text('ui.workspace.model_formats.retry_charged'));
+      expect(screen.queryByTestId(`${place}-refetch-charged`)).toBeNull();
+      expect(screen.queryByTestId(`${place}-retry-vendor-note`)).toBeNull();
+    }
+  });
+
+  it('gives a step of a three-view no second retry, only the way to its card', async () => {
+    const own = outlook({ source_task_id: 'refetch-1', retry: 'plan_step' });
+    const group = { runId: 'run-1', label: '三视图', slots: [{ key: 'left', label: '左侧', taskId: 'refetch-1', status: 'failed' }] };
+    const scrolled = vi.fn();
+    const card = document.createElement('article');
+    card.setAttribute('data-testid', 'three-view-card');
+    card.dataset.run = 'run-1';
+    card.scrollIntoView = scrolled;
+    document.body.append(card);
+    context.groups = [group];
+    show(own);
+    for (const place of places) {
+      expect(screen.queryByTestId(`${place}-retry`)).toBeNull();
+      expect(screen.getByTestId(`${place}-refetch-open`).textContent).toBe('三视图');
+    }
+    useStudioStore.setState({ chatCollapsed: true });
+    await act(async () => { fireEvent.click(screen.getByTestId('workspace-task-refetch-open')); });
+    expect(useStudioStore.getState()).toMatchObject({ chatCollapsed: false, taskDrawerOpen: false, resultDetail: null });
+    await waitFor(() => expect(scrolled).toHaveBeenCalled());
+    expect(posts()).toEqual([]);
+    card.remove();
+  });
+
+  it('says nothing more once the three-view made that view again', () => {
+    show(outlook({ source_task_id: 'refetch-1', retry: 'plan_step' }));
+    for (const place of places) {
+      expect(screen.queryByTestId(`${place}-retry`)).toBeNull();
+      expect(screen.queryByTestId(`${place}-retry-actions`)).toBeNull();
+    }
   });
 
   it('still leads on with an older custom Catalog that has no text for the plan step', () => {

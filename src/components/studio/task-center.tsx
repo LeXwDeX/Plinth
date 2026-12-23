@@ -52,7 +52,7 @@ import {
 import { useChatStore } from '@/store/chat-store';
 import { useSessionSkillRuns } from '@/hooks/use-session-skill-runs';
 import { useTaskRetry } from '@/hooks/use-task-retry';
-import { RefetchFailureActions } from '@/components/studio/refetch-failure-actions';
+import { RetryOutlookActions } from '@/components/studio/retry-outlook-actions';
 import { modelPreviewAsset } from '@/lib/workspace/task-projection';
 import { targetOfTaskAssets } from '@/lib/workspace/result-target';
 import { canRetryTask, retryMayChargeAgain } from '@/lib/workspace/task-retry';
@@ -589,8 +589,8 @@ export function TaskDrawer() {
                 </p>
               ) : null}
 
-              {task.failure?.refetch ? (
-                <RefetchFailureActions task={task} testId="workspace-task" className="pointer-events-auto" />
+              {task.failure?.retryOutlook ? (
+                <RetryOutlookActions task={task} testId="workspace-task" className="pointer-events-auto" />
               ) : canRetryTask(task) && !retried[task.taskId] ? (
                 <div className="mt-2 flex flex-col items-start gap-1">
                   {retryMayChargeAgain(task) ? <p className="text-xs text-muted-foreground" data-testid="workspace-task-retry-vendor-note">{ui.retryVendorNote}</p> : null}
