@@ -256,15 +256,18 @@ func briefToolDescription(app catalog.ApplicationSchema) string {
 func TestShippedCharacterDefaultsToAnAPoseWithoutAskingAboutRigging971(t *testing.T) {
 	app := shippedApplication(t)
 	requireAll873(t, "brief context", app.Chat.Model3DUsage.Brief.ContextTemplate, []string{
-		"没说角色要不要绑骨或动画时不用问，也不安排绑骨和动画步骤",
+		"简报、用户和用户已确认的清单路线都没说角色要不要绑骨或动画时不用问，也不安排绑骨和动画步骤",
 		"游戏或实时用途的角色默认按 A 姿态（双臂略张开）建模，做完用一句话说明可以再加绑骨", "手办、打印和展示用途的姿态按画面需要定",
-		"参考图已是明确的动作姿态又没说要改的，照那个姿态做（关掉 pose_mode、TAPose），不为改姿态重画", "绑骨可能受限",
+		"不绑骨的角色，用户指定了姿态、或参考图已是明确的动作姿态又没说要改的，照那个姿态做", "要绑骨的仍须 A/T 姿态",
+		"不按 A 姿态做时，只对这个角色用 set_params 把 pose_mode 设为空字符串（T 姿态设 t-pose）、TAPose 设为 false，做完设回 null；", "出三视图时 subject_type 传 generic，humanoid 会改成 A 姿态",
+		"不为改姿态重画", "绑骨可能受限",
 		"非角色不提绑骨", "是否绑骨只有用户知道，不替用户写入简报",
 	}, nil)
 	requireAll873(t, "en brief context", app.Localization.Bundles["en"].Fields["chat.model3d_usage.brief.context_template"], []string{
-		"do not ask and add no rigging or animation step",
+		"When neither the brief, the user nor the route of an asset list the user confirmed says", "for three views pass subject_type generic", "do not ask and add no rigging or animation step",
 		"for game or real-time use, model it in an A-pose (arms slightly away from the body) by default", "for a figurine, printing or display, choose the pose", "rigging can be added",
-		"keep that pose (turn off pose_mode and TAPose) and do not redraw a picture just to change it", "rigging may be limited",
+		"for a character that is not to be rigged, when the user named a pose", "a character that needs rigging still needs an A-pose or T-pose",
+		"When the pose is not an A-pose, for this character only, use set_params to set pose_mode to an empty string (t-pose for a T-pose) and TAPose to false", "do not redraw a picture just to change it", "rigging may be limited",
 		"Do not mention rigging for anything that is not a character",
 	}, nil)
 	requireAll873(t, "system prompt", app.Chat.Agent.SystemPrompt,
@@ -272,7 +275,7 @@ func TestShippedCharacterDefaultsToAnAPoseWithoutAskingAboutRigging971(t *testin
 	for _, prompt := range app.Chat.Agent.CraftPrompts {
 		if prompt.ID == "model3d" {
 			requireAll873(t, "3D craft", prompt.Text, []string{
-				"角色默认 A-pose 或 T-pose", "其他角色用 A 姿态概念图图生低模", "需绑骨的再绑骨、动画",
+				"角色按简报姿态，默认 A/T-pose", "其他角色按简报姿态图生低模", "需绑骨的再绑骨、动画",
 			}, []string{"角色之后绑骨、动画"})
 		}
 	}
@@ -281,10 +284,10 @@ func TestShippedCharacterDefaultsToAnAPoseWithoutAskingAboutRigging971(t *testin
 	for _, item := range app.Chat.ImageReview.Input3DVisualItems {
 		if item.ID == "pose" {
 			requireAll873(t, "pose item", item.Instruction,
-				[]string{"即 needs_rig）必须是 A 姿态或 T 姿态", "沿用用户参考图原姿态的记 pass"}, nil)
+				[]string{"即 needs_rig）必须是 A 姿态或 T 姿态", "姿态由用户指定、沿用用户参考图原姿态，或手办、打印、展示用途按画面定的记 pass"}, nil)
 		}
 	}
-	requireAll873(t, "3d_input checklist", app.Chat.ImageReview.Input3DChecklist, []string{"沿用参考图原姿态的除外"}, nil)
+	requireAll873(t, "3d_input checklist", app.Chat.ImageReview.Input3DChecklist, []string{"不绑骨且姿态由用户指定、沿用参考图原姿态，或手办、打印、展示用途按画面定的除外"}, nil)
 }
 
 // TestShippedAssetCraftCoversAssetTypesAndStyles is #286: craft knowledge by
