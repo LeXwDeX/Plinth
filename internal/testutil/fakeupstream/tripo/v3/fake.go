@@ -109,7 +109,12 @@ const (
 //     created and ends "failed" with that business code as its error_code (the page says
 //     a failed task's error_code can mean something else than the request-level one;
 //     only the number is the same, which is what the injection needs).
+//   - task-failed-once: the first task of a create request ends failed like
+//     task-failed (error_code 1001) and the same request sent again succeeds, the
+//     observed course of the edit of #625; with task-failed every one fails. The
+//     two are what a system retry of a failed task meets (#1215; fail_once.go).
 const (
+	scenarioTaskFailedOnce        = "task-failed-once"
 	scenarioTaskUnknown           = "task-unknown"
 	scenarioConvertTask           = "convert-task"
 	scenarioRateLimitNoRetryAfter = "rate-limit-no-retry-after"
@@ -394,6 +399,9 @@ type handler struct {
 	mu    sync.Mutex
 	tasks map[string]*task
 	files map[string]bool
+	// failedOnce holds the create requests whose first task task-failed-once
+	// already failed.
+	failedOnce map[string]bool
 
 	balance map[string]any
 	upload  map[string]any
@@ -420,7 +428,7 @@ func newFake(env *fakeupstream.Env) (*handler, error) {
 	}
 	h := &handler{
 		env: env, nonce: fmt.Sprintf("%08x", uint32(env.Now().UnixMilli())), // a restarted fake never reuses an old id
-		tasks: map[string]*task{}, files: map[string]bool{},
+		tasks: map[string]*task{}, files: map[string]bool{}, failedOnce: map[string]bool{},
 		polls: map[string]map[string]map[string]any{},
 	}
 	for _, exchange := range samples.Exchanges {
@@ -982,6 +990,13 @@ func (h *handler) create(k kind) http.HandlerFunc {
 				}
 			}
 		}
+		failedOnce := "" // the task-failed-once record this request made
+		if requestedScenario(r, scenarioTaskFailedOnce) {
+			t.scenario = fakeupstream.ScenarioNone
+			if key := failOnceKey(k.Path, body); h.failsOnce(key) {
+				t.scenario, failedOnce = fakeupstream.ScenarioTaskFailed, key
+			}
+		}
 		if t.scenario == fakeupstream.ScenarioTaskFailed && t.failCode == 0 {
 			t.failCode, t.failMessage = 1001, "Fake injected task failure"
 			if k.Type == "edit_multiview" {
@@ -1012,6 +1027,7 @@ func (h *handler) create(k kind) http.HandlerFunc {
 		// categories keep their own, unaffected pool (checked 2026-11-23).
 		category := concurrencyCategory(t)
 		if limit := h.concurrencyLimit(category); limit > 0 && h.inflightLocked(category) >= limit {
+			delete(h.failedOnce, failedOnce) // no task was made, so none failed
 			h.mu.Unlock()
 			h.render(w, r, fakeupstream.ScenarioConcurrencyLimit)
 			return

@@ -7,7 +7,7 @@
 import { offeringShowsCredits, type OfferingParameterWire, type OfferingWire } from '@/lib/agent-offerings';
 import type { AgentParameterState, AgentParamValues } from '@/lib/agent-params';
 import { formatSchemaText, parameterConditionMatches, schemaCountMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
-import { findTaskState, projectNotices, projectQueueNotice, projectTaskAssets, type TrackedAsset, type TrackedNotice, type TrackedQueueNotice } from '@/lib/workspace/task-projection';
+import { findTaskState, projectNotices, projectQueueNotice, projectRetryNotice, projectTaskAssets, type TrackedAsset, type TrackedNotice, type TrackedQueueNotice, type TrackedRetryNotice } from '@/lib/workspace/task-projection';
 import { ratioOfSize } from '@/lib/workspace/generation-params';
 import { primaryParent, type VersionTiles } from '@/lib/workspace/versions';
 import { versionLabel } from '@/lib/workspace/version-label';
@@ -41,6 +41,8 @@ export interface TaskDetailWire {
   queueNotice?: TrackedQueueNotice;
   /** 已成功但没有交付全部内容时的说明（#284），文案由服务端按请求语言解析。 */
   notices?: TrackedNotice[];
+  /** 系统自动重试过时的说明（#1309），文案由服务端按请求语言解析。 */
+  retryNotice?: TrackedRetryNotice;
 }
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -79,6 +81,7 @@ export function parseTaskDetail(raw: unknown): TaskDetailWire | null {
     assets: projectTaskAssets(raw.assets),
     ...(projectQueueNotice(raw.queue_notice) ? { queueNotice: projectQueueNotice(raw.queue_notice) } : {}),
     ...(projectNotices(raw.notices).length > 0 ? { notices: projectNotices(raw.notices) } : {}),
+    ...(projectRetryNotice(raw.retry_notice) ? { retryNotice: projectRetryNotice(raw.retry_notice) } : {}),
     assetCount: Array.isArray(raw.assets) ? raw.assets.filter((asset) => isRecord(asset) && str(asset.media_type).startsWith('image/')).length : 0,
   };
 }

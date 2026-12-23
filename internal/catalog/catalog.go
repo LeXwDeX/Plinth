@@ -102,6 +102,7 @@ func Load(reader io.Reader) (*Catalog, error) {
 			return nil, fmt.Errorf("offerings[%d]: %w", index, err)
 		}
 		offering.UpstreamQueueTimeout = queueTimeout
+		offering.FailedJobRetry = failedJobRetry(doc.Application.Runtime.ProviderConnections, offering.AdapterKey)
 		offering.ExecutionMessages = doc.Application.Runtime.GenerationMessages
 		offering.Cancellation = doc.Application.Runtime.TaskCancellation
 		offering.Cancellation.Supported = raw.CancellationSupported

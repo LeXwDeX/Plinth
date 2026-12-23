@@ -2017,6 +2017,10 @@ func (executor *Executor) taskWaitDeadline(command chat.ToolCommand, offering ge
 		timeout = timeout*time.Duration(attempts) +
 			offering.Retry.MaxBackoff*time.Duration(attempts) +
 			offering.UpstreamQueueTimeout
+		// A failed job the system sends again is a run of its own (#1215).
+		if resend := offering.FailedJobRetry; resend != nil {
+			timeout += (offering.Timeout + resend.MaxBackoff) * time.Duration(resend.MaxRetries)
+		}
 	}
 	return executor.clock().Add(timeout)
 }

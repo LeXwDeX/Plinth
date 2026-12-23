@@ -343,6 +343,9 @@ func (a *Adapter) observeRigCheck(ctx context.Context, request generation.Observ
 		}
 	}
 	value.FilesExpired, value.FilesExpireAt = data["files_expired"], data["files_expire_at"]
+	// A failed check is classified by its own code and reading like any other
+	// task (#1215).
+	value.ErrorCode, value.CreditsConsumed = data["error_code"], data["credits_consumed"]
 	observation, err := a.observation(request, value)
 	if err != nil {
 		return generation.Observation{}, err

@@ -3496,6 +3496,8 @@ type taskResponse struct {
 	// 语言解析的 Schema 文案（messages["task.notice.<code>"]），Schema 没有文案的
 	// 提示不输出。
 	Notices []taskNotice `json:"notices,omitempty"`
+	// RetryNotice 说明系统自己重试过：第几次尝试、上一次为什么失败（#1309）。
+	RetryNotice *retryNotice `json:"retry_notice,omitempty"`
 }
 
 // taskNotice 是成功任务提示的公开投影：code 是稳定的名字，detail 是整句 Schema
@@ -3626,6 +3628,7 @@ func (s *Server) newTaskResponse(locale string, task generation.Task) taskRespon
 	result.Resources = s.resourceResponses(locale, task)
 	result.ResourcesPending = generation.ResourcesPending(task.Resources)
 	result.Notices = s.taskNotices(locale, task)
+	result.RetryNotice = s.retryNoticeOf(locale, task.SystemRetry)
 	return result
 }
 
