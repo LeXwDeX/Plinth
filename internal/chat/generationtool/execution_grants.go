@@ -254,7 +254,8 @@ func (executor *Executor) choiceScopeRefusal(ctx context.Context, command chat.T
 		// has no Task yet, so a later call of the same reply with other
 		// arguments would raise a second card: that call is the second run.
 		if !executor.cardRaisedByAnotherCall(ctx, command) {
-			if scope.Covers(command.Call.Name, capability, offering, executor.heldToCardPrice(ctx, command, capability, offering)) {
+			if scope.Covers(command.Call.Name, capability, offering, executor.heldToCardPrice(ctx, command, capability, offering)) ||
+				freeRoute(command, offering) && scope.Permits(command.Call.Name, string(capability)) {
 				return chat.ToolResult{}, false
 			}
 			// The chosen step has not run yet: the Agent repeats the call as
@@ -283,9 +284,23 @@ func (executor *Executor) heldToCardPrice(ctx context.Context, command chat.Tool
 	if callNamesModel(command) {
 		return true
 	}
-	charges := offering.CreditsMetered || budget.EstimateOffering(offering).Micros > 0
-	return command.Tool.Processing != nil && !activeHarness(command) && charges &&
+	return command.Tool.Processing != nil && !activeHarness(command) && charges(offering) &&
 		!executor.approvalNeedsHuman(ctx, command.OwnerID, command.SessionID, capability, budget.EstimateOfferingCredits(offering), false)
+}
+
+// freeRoute reports a step whose tool takes no service argument (format
+// conversion) and whose service costs nothing. Such a tool runs the service the
+// option names first and another when that one cannot take the model, which the
+// card did not know; the Agent cannot choose it either. A free one delivers
+// what the person picked at no more than the card showed, so asking them to
+// pick again would protect nothing (#700, #1376).
+func freeRoute(command chat.ToolCommand, offering generation.Offering) bool {
+	return command.Tool.Processing != nil && command.Tool.Processing.Choice == nil && !activeHarness(command) && !charges(offering)
+}
+
+// charges reports a service that costs something, or whose cost is not known.
+func charges(offering generation.Offering) bool {
+	return offering.CreditsMetered || budget.EstimateOffering(offering).Micros > 0
 }
 
 // callNamesModel reports whether the Agent named the model or service of this

@@ -34,7 +34,8 @@ func TestChoiceStepModelsFollowTheShippedToolArguments1361(t *testing.T) {
 		{"retexture_model", "retexture", []string{"meshy/processing/retexture", "tripo/processing/texture"}, []string{"meshy-processing"}},
 		{"process_model", "remesh", []string{"meshy/processing/remesh"}, []string{"meshy/processing/rigging"}},
 		{"convert_model_format", "format-conversion", []string{"meshy/processing/convert", "local/static-glb/to-gltf"},
-			[]string{"tripo/tripo-v3.1/format-conversion"}},
+			// Disabled, and one that takes only uploads: the tool never runs it.
+			[]string{"tripo/tripo-v3.1/format-conversion", "tripo/format-conversion/uploaded-glb-to-stl"}},
 	} {
 		got := models(tc.tool, tc.capability)
 		for _, want := range tc.with {

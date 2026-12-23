@@ -6,6 +6,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/agents"
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
@@ -170,4 +171,42 @@ func TestANegationInTheOptionTextDeclinesNothing_1376(t *testing.T) {
 	if run.gateway.submitCount != 0 || !typed.NoSubmission || !strings.Contains(typed.Error, "Meshy") {
 		t.Fatalf("typed = %+v submits=%d; want a refusal", typed, run.gateway.submitCount)
 	}
+}
+
+// An option may name a conversion that cannot take the model (a file over its
+// size limit). Another free one delivers the format without a second pick; a
+// paid one is still handed back.
+func TestAConversionMovesOnlyToAFreeService_1376(t *testing.T) {
+	const generated = "local/generated-glb/to-gltf"
+	picked := func(model generation.OfferingID, refused ...generation.OfferingID) *cardRun1361 {
+		run := pickedStep1376(t, "auto", "convert_model_format", "format-conversion", string(model), model)
+		validator := &refusingValidator{processingGateway: run.gateway, code: generation.ErrModelInputLimit, refuse: map[generation.OfferingID]bool{}}
+		for _, id := range refused {
+			validator.refuse[id] = true
+		}
+		config := run.config
+		config.Gateway = validator
+		executor, err := generationtool.New(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run.executor = executor
+		return run
+	}
+	toGLTF, toFBX := `{"source_task_id":"model-1","format":"gltf"}`, `{"source_task_id":"model-1","format":"fbx"}`
+
+	run := picked(freeToGLTF1376)
+	run.wantRun(run.say("call-1", "convert_model_format", toGLTF, "导出 glTF", ""), freeToGLTF1376)
+	run = picked(freeToGLTF1376, freeToGLTF1376)
+	run.wantRun(run.say("call-1", "convert_model_format", toGLTF, "导出 glTF", ""), generated)
+	run = picked(meshyConvert1376)
+	run.wantRun(run.say("call-1", "convert_model_format", toGLTF, "导出 glTF", ""), generated)
+	// A text that names the service still asks before another one runs (#321).
+	run = picked(meshyConvert1376)
+	if result := run.say("call-1", "convert_model_format", toGLTF, "用 Meshy 导出 glTF", ""); run.gateway.submitCount != 0 || !strings.Contains(result.Error, "Meshy") {
+		t.Fatalf("result = %+v submits=%d; want the service question", result, run.gateway.submitCount)
+	}
+
+	run = picked(freeToGLTF1376)
+	run.wantRefused(run.say("call-1", "convert_model_format", toFBX, "导出 FBX", ""), meshyConvert1376)
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // choiceStepModels lists the names a tool takes as its model for one of its
@@ -48,10 +49,30 @@ func choiceStepModels(tools []catalog.ChatToolSchema, offerings func() []generat
 		}
 		ids := make([]string, 0, len(running))
 		for _, offering := range running {
-			ids = append(ids, string(offering.ID))
+			if !takesOnlyUploads(offering) {
+				ids = append(ids, string(offering.ID))
+			}
 		}
 		return ids
 	}
+}
+
+// takesOnlyUploads reports a service whose every source is a file from the
+// owner's upload table. The processing tools work on the models of finished
+// tasks and never bind one (generation.BindModelSource), so an option that
+// named it would show a price and then run nothing (#1376).
+func takesOnlyUploads(offering generation.Offering) bool {
+	only := false
+	for _, parameter := range offering.Parameters {
+		if _, isSource := schema.SourceParameterRole(parameter); !isSource {
+			continue
+		}
+		if parameter.UploadedModel == nil || !parameter.UploadedModel.NativeOnly {
+			return false
+		}
+		only = true
+	}
+	return only
 }
 
 // handwrittenModels is the enum a Catalog from before model_choices writes on
