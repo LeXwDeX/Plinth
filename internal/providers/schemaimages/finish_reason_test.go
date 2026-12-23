@@ -60,12 +60,12 @@ func TestOfficialFinishReasonClassifiesAPicturelessAnswer(t *testing.T) {
 			wantClass: generation.FailureContentRejected,
 		},
 		// The model was expected to draw and drew nothing: the same input may
-		// succeed, so this is an upstream failure the task may retry, not a
-		// refusal of the input.
+		// succeed, so this is an upstream failure, not a refusal of the input.
+		// Whether the 200 was billed is not documented, so the system does not
+		// resend it; the person may retry (#1212).
 		"no image produced": {
 			body:      `{"choices":[{"finish_reason":"NO_IMAGE","content":{"parts":[]}}]}`,
 			wantClass: generation.FailureUpstreamUnavailable,
-			wantRetry: true,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -30,6 +30,14 @@ type NativePricing struct {
 	ConsentParameter         string                 `json:"consent_parameter,omitempty"`
 	MaxAuthorizedExtraAmount string                 `json:"max_authorized_extra_amount,omitempty"`
 }
+
+// Free reports whether the price is nothing whatever the input: a zero base and
+// no component or selection that could add to it.
+func (p NativePricing) Free() bool {
+	base, err := ParseNativeAmount(p.BaseAmount)
+	return err == nil && base == 0 && len(p.Components) == 0 && p.Selection == nil
+}
+
 type NativePriceComponent struct {
 	ID      string               `json:"id"`
 	Label   string               `json:"label"`

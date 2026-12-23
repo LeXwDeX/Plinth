@@ -590,11 +590,10 @@ func (r *Runtime) RestartStep(ctx context.Context, owner generation.OwnerID, run
 			return Run{}, err
 		}
 		// A task the person canceled can be started again; a failed one only
-		// when the failure is retryable and certain (the upstream did not
-		// take the job), the same rule as retrying a standalone task.
+		// when the person may retry a standalone task that failed so
+		// (generation.UserRetryable, #1212): never an uncertain submission.
 		restartable := task.State == generation.TaskCanceled ||
-			(task.State == generation.TaskFailed && task.Failure != nil &&
-				task.Failure.Retryable && !task.Failure.Ambiguous)
+			(task.State == generation.TaskFailed && generation.UserRetryable(task.Failure))
 		if task.SessionID != run.SessionID || !restartable {
 			return Run{}, ErrConflict
 		}

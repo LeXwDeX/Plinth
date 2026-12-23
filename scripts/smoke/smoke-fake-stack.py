@@ -140,6 +140,7 @@ chooses: no card, and the reply ends with the model that ran), "hyper3d-agent" t
 is not offered, clearing the selection and answering the card follow the page's order and give every tool back,
 "image-parts" the #1154 2D element-parts chain of #1149 with no 3D Task (R-1149b): a picture and "把这个拆件" open one
 next_step card (parts2d, parts3d with the 3D image-to-model step; no Task, no brief), picking 2D starts no Task, 开始 draws
+four parts that are transparent PNGs in one step (#1150, background=transparent, no removal), then the fallback draws
 four parts in parallel on Nano Banana 3 (several fake:tool markers of one completion run together; set_params 1:1 1K makes
 the fake draw the source's own 1024x1024, the fake draws at the official aspect_ratio and image_size cell, never at the
 reference's size), one remove_background over the part handles delivers four PNGs (signature, colour type 6, smallest alpha
@@ -722,8 +723,11 @@ def stack_env(work, name, catalog, key):
     return env, root
 
 
-def start_stack(processes, stack_binary, work, name, catalog, key):
+def start_stack(processes, stack_binary, work, name, catalog, key, llm_key=None):
     env, root = stack_env(work, name, catalog, key)
+    if llm_key:
+        # A provider key that names a fault must not break the chat model too.
+        env["LLM_API_KEY"] = llm_key
     require_free(STACK_PORT, "stack")
     require_free(MCP_PORT, "external MCP listener", "FAKE_STACK_MCP_PORT")
     child = processes.start([stack_binary, "-test.run", "^TestFakeUpstreamStack$", "-test.timeout", "0"], env,
@@ -3659,6 +3663,36 @@ def scenario_auto_approval(work, api, offerings):
            f"{why or 'turn finished'}, receipts={len(submitted)}, refusals={len(refused)}, "
            f"tasks={len(stress_tasks)}, pending={_auto_card(api, stress) is not None}")
 
+def scenario_recharge_unconfirmed(api):
+    """#1321: under auto, a 3D step whose creation the fake accepted (and billed) without an answer ends
+    submission_unknown. The Agent's next step of the same kind waits on a card that says the charge is not
+    confirmed; approving it, twice, submits one Task."""
+    session = new_session(api)
+    marker = '[[fake:tool:create_model_3d {"prompt":"%s"}]]'
+    ok, why = _auto_turn(api, session, "make a cube " + marker % "a plain cube", creative_domain="3d", ai_model=TEXT_TO_3D)
+    tasks = session_tasks(api, session)
+    first = tasks[0] if len(tasks) == 1 else {}
+    if first:
+        first = wait_task(api, first["id"])
+    failure = first.get("failure") or {}
+    record("recharge-unconfirmed: a lost creation answer ends submission_unknown",
+           ok and first.get("state") == "FAILED" and failure.get("class") == "submission_unknown",
+           f"{why} {len(tasks)} tasks, state {first.get('state')}, class {failure.get('class')}")
+    ok, why = _auto_turn(api, session, "try again " + marker % "a plain cube, again", creative_domain="3d", ai_model=TEXT_TO_3D)
+    card = _auto_card(api, session) or {}
+    record("recharge-unconfirmed: the repeat waits on a card that names the unconfirmed attempt, whatever the auto mode",
+           ok and card.get("recharge_task_id") == first.get("id") and card.get("recharge_unconfirmed") is True
+           and len(session_tasks(api, session)) == 1,
+           f"{why} card {card.get('recharge_task_id')!r} unconfirmed={card.get('recharge_unconfirmed')!r}, {len(session_tasks(api, session))} tasks")
+    if not card:
+        return
+    answers = [api.json("PUT", f"/api/v1/tasks/grants/{card['request_id']}", decision_body(api, "approve")) for _ in range(2)]
+    ids = {body.get("task_id") for _status, body in answers if isinstance(body, dict) and body.get("task_id")}
+    record("recharge-unconfirmed: approving the card twice submits one Task",
+           len(ids) == 1 and len(session_tasks(api, session)) == 2,
+           f"approve {[status for status, _body in answers]}, {len(session_tasks(api, session))} tasks in all")
+
+
 def refetch_delivers(api, task, offerings, offering):
     """The free path after an expired URL: POST the Task's refetch, wait for the new
     Task and check it delivered the same files. Returns (ok, detail)."""
@@ -4468,10 +4502,39 @@ def _parts_new_tasks(api, session, before, expected, seconds=90):
     return [wait_task(api, item["id"], 120) for item in fresh]
 
 
+def _parts_drawn_transparent(work, api, session, source_id, source_size):
+    """#1150: the parts drawn with background=transparent in one step. Every Task is a Nano Banana 3 image-to-image
+    from the uploaded picture whose frozen input asks for transparent and PNG, and delivers a real RGBA PNG of the
+    source's size; no background removal runs. True when it all held."""
+    frame = ('[[fake:tool:set_params {"offering_id":"' + PARTS_OFFERING + '","params":{"aspect_ratio":"1:1","image_size":"1K",'
+             '"background":"transparent"},"reasons":{"aspect_ratio":"the source picture is square","image_size":"parts keep the source size"}}]]')
+    draws = "".join('[[fake:tool:refine_image ' + json.dumps({
+        "prompt": f"Only the {name} of the character in @img1, same art style, colours and proportions, nothing else, no text",
+        "model": PARTS_MODEL_ID, "reference_handles": ["@img1"]}, separators=(",", ":")) + ']]' for name in PARTS_NAMES)
+    before = {item.get("id") for item in session_tasks(api, session)}
+    finished, why = _next_step_turn(api, session, "开始 " + frame + draws, domain="image", seconds=90)
+    drawn = _parts_new_tasks(api, session, before, len(PARTS_NAMES))
+    inputs = [item.get("normalized_input") or {} for item in _prepared_inputs(work, "main", session)
+              if item.get("offering_id") == PARTS_OFFERING]
+    asked = [(item.get("background"), item.get("output_format"), item.get("reference_assets")) for item in inputs]
+    problems = []
+    for index, item in enumerate(drawn):
+        asset = next((entry for entry in item.get("assets") or [] if entry.get("role") == "image"), None)
+        got, raw, _headers = api.call("GET", asset["url"]) if asset else (0, b"", {})
+        problems += transparent_delivery_problems(f"part {index + 1}", raw if got == 200 else b"", source_size)
+    ok = (finished and len(drawn) == len(PARTS_NAMES) and asked == [("transparent", "png", [source_id])] * len(PARTS_NAMES)
+          and all(item.get("state") == "SUCCEEDED" and item.get("offering_id") == PARTS_OFFERING for item in drawn) and not problems)
+    record(f"#1150 image-parts: background=transparent draws {len(PARTS_NAMES)} parts that are transparent PNGs in one step", ok,
+           f"finished={finished} {why}; tasks={[(item.get('state'), item.get('offering_id')) for item in drawn]} asked={asked}; "
+           f"{'; '.join(problems) or 'every part has an alpha channel, alpha 0..255 and the size'}")
+    return ok
+
+
 def scenario_image_parts(work, api, offerings):
     """#1154 (#1149): the whole 2D element-parts chain on the fake, with no 3D task. A picture and "把这个拆件" open
     one next_step card (nothing is drawn, nothing is written to the brief); the answer that picks 2D starts no
-    Task; "开始" draws N parts in parallel on Nano Banana 3 with the uploaded picture as the reference (several
+    Task; "开始" draws N parts that are transparent PNGs in one step (#1150: background=transparent, no removal); then
+    the fallback draws N parts on a plain background in parallel on Nano Banana 3 with the uploaded picture as the reference (several
     fake:tool markers in one completion run together); one remove_background over the N part handles delivers N
     transparent PNGs of the parts' own size (signature, colour type 6, some transparent and some solid pixels);
     a batch that holds a picture the matting service cannot process (fake_faults) succeeds with a notice naming
@@ -4525,9 +4588,13 @@ def scenario_image_parts(work, api, offerings):
     if not ok:
         return
 
-    # (3) 开始: N refine_image calls (and the ratio the craft says to take from the source) in one completion.
+    # (3) 开始: N refine_image calls (and the ratio the craft says to take from the source) in one completion. First the
+    # way the craft prefers (#1150): the background is asked for transparent and each part is a cut-out already; then
+    # the fallback: the background setting is dropped (null), the parts are on a plain background and step 4 cuts them out.
     count = len(PARTS_NAMES)
-    frame = ('[[fake:tool:set_params {"offering_id":"' + PARTS_OFFERING + '","params":{"aspect_ratio":"1:1","image_size":"1K"},'
+    if not _parts_drawn_transparent(work, api, session, source_id, source_size):
+        return
+    frame = ('[[fake:tool:set_params {"offering_id":"' + PARTS_OFFERING + '","params":{"aspect_ratio":"1:1","image_size":"1K","background":null},'
              '"reasons":{"aspect_ratio":"the source picture is square","image_size":"parts keep the source size"}}]]')
     draws = "".join('[[fake:tool:refine_image ' + json.dumps({
         "prompt": f"Only the {name} of the character in @img1, flat solid grey background, same art style, colours and "
@@ -4536,7 +4603,8 @@ def scenario_image_parts(work, api, offerings):
     before = {item.get("id") for item in session_tasks(api, session)}
     finished, why = _next_step_turn(api, session, "开始 " + frame + draws, domain="image", seconds=90)
     drawn = _parts_new_tasks(api, session, before, count)
-    prepared = [item for item in _prepared_inputs(work, "main", session) if item.get("offering_id") == PARTS_OFFERING]
+    prepared = [item for item in _prepared_inputs(work, "main", session) if item.get("offering_id") == PARTS_OFFERING
+                and (item.get("normalized_input") or {}).get("background") != "transparent"]
     references = [(item.get("normalized_input") or {}).get("reference_assets") for item in prepared]
     frames = {((item.get("normalized_input") or {}).get("aspect_ratio"), (item.get("normalized_input") or {}).get("image_size"))
               for item in prepared}
@@ -10907,7 +10975,7 @@ def scenario_import_browser(api, work, fixtures, engines):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", default="", help="comma-separated: balance,chain,meshy,hyper3d,hyper3d-agent,images,matting-faults,model-parts,model-convert,tripo,p2,project,agent,agent-background,agent-quality,image-self-check,image-purpose,next-step,image-parts,skill-draft,style-skill,mask-selection,offering-knowledge,work-ledger,self-check,vision-budget,three-view,four-view,multiview-text,visual-anchors,auto-approval,plan-checkpoint,plan-providers,plan-state,concept-candidates,reroll,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,faults,meshy-endpoints,hyper3d-endpoints,tripo-endpoints,l5-direct,import-model")
+    parser.add_argument("--only", default="", help="comma-separated: balance,chain,meshy,hyper3d,hyper3d-agent,images,matting-faults,model-parts,model-convert,tripo,p2,project,agent,agent-background,agent-quality,image-self-check,image-purpose,next-step,image-parts,skill-draft,style-skill,mask-selection,offering-knowledge,work-ledger,self-check,vision-budget,three-view,four-view,multiview-text,visual-anchors,auto-approval,plan-checkpoint,plan-providers,plan-state,concept-candidates,reroll,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,faults,recharge-unconfirmed,meshy-endpoints,hyper3d-endpoints,tripo-endpoints,l5-direct,import-model")
     # #241/#238: the preferences-off arm disables the feature in the private
     # Catalog (maximum_entries=0) without changing the revision.
     parser.add_argument("--preferences", choices=("on", "off"), default="on",
@@ -11055,6 +11123,13 @@ def main():
                 child, api = start_stack(processes, stack_binary, work, "fault-" + scenario, url_catalog, FAULT_KEYS.get(scenario, f"fake-{scenario}"))
                 offerings = {o["id"]: o for o in api.json("GET", "/api/v1/offerings")[1]["offerings"]}
                 scenario_fault(api, offerings, scenario)
+                processes.stop(child)
+        if "recharge-unconfirmed" in selected:
+            # #1321: its own stack, because the provider key makes every creation lose its answer.
+            child, api = start_stack(processes, stack_binary, work, "recharge-unconfirmed", catalog, "fake-lost-response", llm_key=GOOD_KEY)
+            try:
+                scenario_recharge_unconfirmed(api)
+            finally:
                 processes.stop(child)
         if "mask-selection" in selected:
             mask_catalog = private_catalog(work, manual_image_edits=True, name="catalog-mask.json")

@@ -5674,6 +5674,11 @@ type ChatAgentSchema struct {
 	// session ({task_id}) failed after the upstream finished and charged, and
 	// its result was not stored. Optional; consent_waiting_content stands in.
 	ConsentRechargeContent string `json:"consent_recharge_content,omitempty"`
+	// ConsentRechargeUnconfirmedContent is the same answer when that Task
+	// ({task_id}) only may have been charged (#1321): its submission outcome is
+	// unknown or the platform stopped waiting for the accepted job. It must not
+	// say the upstream finished. Optional; consent_waiting_content stands in.
+	ConsentRechargeUnconfirmedContent string `json:"consent_recharge_unconfirmed_content,omitempty"`
 	// RefetchStartedContent answers recover_task_result when a refetch of the
 	// failed Task's accepted upstream result started or already exists (#295);
 	// {task_id} is the refetch Task. RefetchUnavailableContent maps each
@@ -7116,6 +7121,8 @@ type ChatMessageTexts struct {
 	// already have run and charged (an ambiguous failure: an unknown
 	// submission, an accepted job that timed out; #136) when no class text
 	// applies: the Agent does not resubmit and has the result checked first.
+	// With credits_metered, this text or the class text also declares that a
+	// repeat of the same kind waits for a person (#1321, UnstoredChargedTasks).
 	GenerationFailedAmbiguous string `json:"generation_failed_ambiguous,omitempty"`
 	// GenerationFailedVendorMetered is the text of a vendor failure
 	// (generation.VendorFailure: the provider was busy, unreachable or failed

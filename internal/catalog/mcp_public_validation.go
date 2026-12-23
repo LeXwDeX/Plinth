@@ -249,6 +249,9 @@ func validateMCPPublic(schema ApplicationSchema, capabilities map[schemacontract
 			return fmt.Errorf("mcp_public.messages.%s 必须含 %s", name, check.holder)
 		}
 	}
+	if text := messages.NeedsPersonUnconfirmed; text != "" && !strings.Contains(text, "{task_id}") {
+		return errors.New("mcp_public.messages.needs_person_unconfirmed 必须含 {task_id}")
+	}
 	for _, holder := range []string{"{mask_width}", "{mask_height}", "{image_width}", "{image_height}"} {
 		if !strings.Contains(messages.MaskSizeMismatch, holder) {
 			return fmt.Errorf("mcp_public.messages.mask_size_mismatch 必须含 %s", holder)

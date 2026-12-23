@@ -33,7 +33,7 @@ func (f *continuationFixture) rejectBackByGuard(t *testing.T, held *bool) (backT
 	backTask = back.TaskID
 	f.finish(t, backTask, "asset-back-976")
 	f.assets.bad["asset-back-976"] = continuationPicture(t, 64, 64, 28, 20, 8)
-	f.runtime.Grants.Recharge = func(context.Context, string, string, string) (string, error) {
+	f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) {
 		if *held {
 			return "task-charged-unstored", nil
 		}

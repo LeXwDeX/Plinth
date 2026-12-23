@@ -213,7 +213,8 @@ func CompareSubjects(reference, render *image.NRGBA, threshold float64, normaliz
 
 // normalizeMask crops the subject to its box and samples it onto a
 // normalizedSide square by nearest neighbour, which removes scale and
-// translation differences.
+// translation differences. It reads the centre of each cell, so the mask of a
+// mirrored picture is the mirrored mask up to one source pixel (#1304).
 func normalizeMask(subject Subject, side int) []bool {
 	box := subject.Box
 	boxWidth, boxHeight := box[2]-box[0]+1, box[3]-box[1]+1
@@ -222,9 +223,9 @@ func normalizeMask(subject Subject, side int) []bool {
 		return mask
 	}
 	for y := 0; y < side; y++ {
-		sourceY := box[1] + y*boxHeight/side
+		sourceY := box[1] + (2*y+1)*boxHeight/(2*side)
 		for x := 0; x < side; x++ {
-			sourceX := box[0] + x*boxWidth/side
+			sourceX := box[0] + (2*x+1)*boxWidth/(2*side)
 			mask[y*side+x] = subject.Mask[sourceY*subject.Width+sourceX]
 		}
 	}

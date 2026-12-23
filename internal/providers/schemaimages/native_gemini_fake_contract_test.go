@@ -1,9 +1,11 @@
 package schemaimages_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"math"
 	"net/http"
@@ -197,6 +199,50 @@ func TestNanoBanana3TextToImageBodyHasOnlyThePrompt(t *testing.T) {
 	}
 	if !strings.Contains(stack.bodies[0], `"parts":[{"text":"a cube"}]`) || strings.Contains(stack.bodies[0], "inlineData") {
 		t.Fatalf("body: %s", stack.bodies[0])
+	}
+}
+
+// #1150: transparent asks for TRANSPARENT and PNG on the wire and delivers a
+// picture with a real alpha channel; the default (or an output_format alone)
+// sends neither field, so other requests are what they were.
+func TestNanoBanana3TransparentBackgroundIsOneStep(t *testing.T) {
+	stack := newNativeStack(t)
+	store := officialAssetStore{"ref": solidPNG(32, 32)}
+	inputs := map[string][]generation.InputAsset{"reference_assets": references("ref", 1)}
+	for _, tc := range []struct {
+		offering generation.OfferingID
+		input    string
+		inputs   map[string][]generation.InputAsset
+	}{
+		{nativeT2I, `"prompt":"a cube","image_size":"1K"`, nil},
+		{nativeI2I, `"prompt":"only the cube","image_size":"1K","reference_assets":["ref"]`, inputs},
+	} {
+		for extra, transparent := range map[string]bool{
+			"": false, `,"background":"auto"`: false, `,"output_format":"png"`: false, `,"background":"transparent"`: true,
+			// A turn's settings follow the person to another model: the "opaque" that
+			// GPT Image and Seedream offer is this model's default, not a refusal.
+			`,"background":"opaque"`: false,
+		} {
+			observation, err := stack.start(t, "test-key", tc.offering, "{"+tc.input+extra+"}", store, tc.inputs)
+			if err != nil {
+				t.Fatalf("%s %s: %v", tc.offering, extra, err)
+			}
+			body := stack.bodies[len(stack.bodies)-1]
+			if strings.Contains(body, `"background":"TRANSPARENT"`) != transparent ||
+				strings.Contains(body, `"responseFormat":{"image":{"mimeType":"IMAGE_PNG"}}`) != transparent ||
+				strings.Contains(body, "background") != transparent || strings.Contains(body, "responseFormat") != transparent {
+				t.Errorf("%s %s: wire %s", tc.offering, extra, body)
+			}
+			artifact := observation.Artifacts[0]
+			decoded, format, err := image.Decode(bytes.NewReader(artifact.Inline))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _, _, corner := decoded.At(1, 1).RGBA()
+			if transparent != (format == "png" && artifact.MediaType == "image/png" && corner == 0) {
+				t.Errorf("%s %s: delivered %s, corner alpha %d", tc.offering, extra, format, corner)
+			}
+		}
 	}
 }
 

@@ -237,9 +237,10 @@ func TestGeminiConnectionReadsTheDocumentedErrorCodes(t *testing.T) {
 	answers = append(answers,
 		stubbedAnswer{"missing_thought_signature 400", 400, errorEnvelope("missing_thought_signature", "missing"), generation.FailureInvalidInput, false})
 	// The upstream expected an image and produced none (also a finishReason, see
-	// finish_reason_test.go): the same input may succeed, so it is retryable.
+	// finish_reason_test.go): the same input may succeed, but whether the answer
+	// was billed is not documented, so only the person retries it (#1212).
 	answers = append(answers,
-		stubbedAnswer{"no_image 400", 400, errorEnvelope("no_image", "no image"), generation.FailureUpstreamUnavailable, true})
+		stubbedAnswer{"no_image 400", 400, errorEnvelope("no_image", "no image"), generation.FailureUpstreamUnavailable, false})
 	runStubbedAnswers(t, gemini, func(url string) string { return url + "/v1" }, answers)
 }
 
@@ -424,7 +425,7 @@ func TestJimengConnectionReadsTheDocumentedCodeVariants(t *testing.T) {
 		{"OutputImageRiskDetection 400", 400, body("OutputImageRiskDetection"), generation.FailureContentRejected, false},
 		// The detection service failed, not the prompt: the same request may
 		// succeed once it is back.
-		{"ContentSecurityDetectionError 400", 400, body("ContentSecurityDetectionError"), generation.FailureUpstreamUnavailable, true},
+		{"ContentSecurityDetectionError 400", 400, body("ContentSecurityDetectionError"), generation.FailureUpstreamUnavailable, false},
 		{"InvalidEndpointOrModel.NotFound 404", 404, body("InvalidEndpointOrModel.NotFound"), generation.FailureUpstreamDenied, false},
 		// #579: the official table names it with its InvalidEndpointOrModel prefix.
 		{"InvalidEndpointOrModel.ModelIDAccessDisabled 404", 404, body("InvalidEndpointOrModel.ModelIDAccessDisabled"), generation.FailureUpstreamDenied, false},

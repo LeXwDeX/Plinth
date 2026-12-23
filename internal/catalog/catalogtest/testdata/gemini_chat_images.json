@@ -96,12 +96,10 @@
           "class": "content_rejected"
         },
         "no_image": {
-          "class": "upstream_unavailable",
-          "retryable": true
+          "class": "upstream_unavailable"
         },
         "malformed_response": {
-          "class": "upstream_unavailable",
-          "retryable": true
+          "class": "upstream_unavailable"
         },
         "missing_thought_signature": {
           "class": "invalid_input"
