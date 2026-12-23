@@ -45,7 +45,7 @@ export function BudgetBadge() {
           data-topbar-extra=""
           aria-label={schemaText(schema, 'ui.studio.budget.title')}
           className={cn(
-            'flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors md:px-2 2xl:max-w-40 min-[120rem]:max-w-none',
+            'flex h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors md:px-2 2xl:max-w-40',
             'hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-primary/15 data-popup-open:text-primary',
           )}
         >

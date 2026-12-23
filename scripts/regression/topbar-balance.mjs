@@ -4,7 +4,7 @@
 //   LAYOUT  视口宽 360、768、1024、1280、1440、1536、1920，中英文，平时与「最挤」两种状态：顶栏里每个可见控件都在视口内、互不重叠，
 //           顶栏不横向溢出；余额入口的中心点命中它自己，点开弹框；弹框完整落在视口内，内容能滚到底，状态表最后一行
 //           可见，每一列都不超出弹框。视口高 480，弹框一定要滚动。
-//           「最挤」：用 page.route 改写响应，给会话加预算、改成严格批准方式，给项目加清单进度，让一个供应商异常；
+//           「最挤」：用 page.route 改写响应，给会话加预算与会话积分（各三个计价单位）、改成严格批准方式，给项目加清单进度，让一个供应商异常；
 //           两种状态都给品牌加版本号。只改浏览器读到的 JSON，不写服务端。
 //   FOCUS   在对话输入框打字时鼠标划过入口：弹框打开、移开后自动关闭，焦点始终在输入框，打的字一个不少；
 //           鼠标点击打开时 Esc 关闭后焦点回到入口，键盘 Tab 到入口打开时相同；打开后点输入框，焦点留在输入框。
@@ -24,11 +24,14 @@ const browser = await launch();
 let code = 1;
 let failShot = async () => '';
 
+// A session that used every 3D provider: the budget and the session's credits grow with each unit.
+const UNITS = [['meshy.credit', 'Meshy credits'], ['tripo.credit', 'Tripo credits'], ['hyper3d.credit', 'Hyper3D credits']];
 const budget = {
   id: 'rg-budget', state: 'active', created_at: '2026-01-01T00:00:00Z', decided_at: '2026-01-01T00:00:00Z',
   plan: { summary: tag, steps: [{ capability: 'text-to-3d', purpose: tag }] },
-  units: [{ unit: 'meshy.credit', unit_label: 'Meshy credits', limit: '1200', spent: '350', reserved: '0', remaining: '850' }],
+  units: UNITS.map(([unit, unit_label]) => ({ unit, unit_label, limit: '1200', spent: '350', reserved: '0', remaining: '850' })),
 };
+const priceTotals = UNITS.map(([unit, unit_label]) => ({ unit, unit_label, amount: '350' }));
 const list = (projectId) => ({
   id: 'rg-list', project_id: projectId, title: tag, status: 'confirmed', effective_status: 'confirmed', item_count: 12,
   planned_step_count: 12, planned_model3d_step_count: 12, expires_at: '2099-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z',
@@ -52,13 +55,13 @@ async function crowd(page, sessionId, projectId) {
   const dress = (node) => {
     if (Array.isArray(node)) node.forEach(dress);
     else if (node && typeof node === 'object') {
-      if (node.id === sessionId) node.budget = budget;
+      if (node.id === sessionId) Object.assign(node, { budget, approvalMode: 'manual', price_totals: priceTotals });
       Object.values(node).forEach(dress);
     }
   };
   await rewrite(/\/api\/(v1\/)?chat\/sessions(\/[^/?]+)?(\?.*)?$/, dress);
   // Strict has the longest name of the approval modes.
-  await rewrite(/\/api\/v1\/chat\/sessions\/[^/]+\/approval$/, (body) => { body.approvalMode = 'manual'; });
+  await rewrite(/\/api\/v1\/chat\/sessions\/[^/]+\/approval$/, (body) => { Object.assign(body, { approvalMode: 'manual', price_totals: priceTotals }); });
   await rewrite(/\/api\/v1\/provider-status$/, (body) => { body.providers[0].state = 'abnormal'; });
   await page.route(`**/api/v1/projects/${projectId}/asset-lists`, (route) => route.fulfill({ json: { data: [list(projectId)] } }));
 }
@@ -110,6 +113,12 @@ try {
         if (crowded) rec(['studio-budget-badge', 'asset-list-progress-chip'].every((name) => bar.names.includes(name)), `${label}: the optional controls are shown`);
         rec(!problems(bar), `${label}: the top bar's controls fit and do not overlap`, problems(bar));
         await h.shot(`${label.replaceAll(' ', '-')}-bar`);
+        await h.tid('studio-approval-menu').click();
+        const credits = h.tid('studio-session-credits-folded');
+        const read = await credits.waitFor({ timeout: 5000 }).then(() => credits.innerText(), () => '');
+        rec(crowded ? UNITS.every(([, name]) => read.includes(name)) : read, `${label}: the approval popup shows the session's credits in full`, read);
+        await page.keyboard.press('Escape');
+        await credits.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
         const box = await trigger.boundingBox();
         const hit = box && await trigger.evaluate((node) => {
           const r = node.getBoundingClientRect();

@@ -107,14 +107,14 @@ export function ApprovalMenu() {
                 </div>
               ) : null}
               <p className="px-1 pt-1 text-[11px] leading-snug text-muted-foreground">{schemaText(schema, 'ui.studio.approval.pending_note')}</p>
-              {/* #1275: the top bar has no room for the session's credits below xl, so they are read here. */}
-              <p className="px-1 text-[11px] tabular-nums text-muted-foreground xl:hidden" data-testid="studio-session-credits-folded">{credits}</p>
+              {/* #1275: the top bar hides the session's credits below xl and may cut them off above it, so the full text is always here (a touch has no hover hint). */}
+              <p className="px-1 text-[11px] tabular-nums text-muted-foreground" data-testid="studio-session-credits-folded">{credits}</p>
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>
       </Popover.Root>
       <HintTooltip name={approval.priceTotals ? sessionPriceTotalsText(schema, approval.priceTotals) : sessionCreditsText(schema, approval.credits)} className="shrink-0 max-xl:hidden">
-        <span className="block max-w-44 truncate px-2 text-xs tabular-nums text-muted-foreground min-[120rem]:max-w-none" data-testid="studio-session-credits">{credits}</span>
+        <span className="block max-w-44 truncate px-2 text-xs tabular-nums text-muted-foreground min-[120rem]:max-w-60" data-testid="studio-session-credits">{credits}</span>
       </HintTooltip>
     </>
   );
