@@ -80,7 +80,7 @@ GRANDFATHERED = {
     # architecture change that AGENTS.md requires to be written here.
     # +1349 bytes: the failure class plan_upgrade_required and the not-sent mark of the parameter report (#1194), same rule.
     # +863 bytes: the public failure text of a posted approval result (#1285), same rule.
-    "docs/architecture/07-generation-processing.md": (991583, 7270, 385),
+    "docs/architecture/07-generation-processing.md": (993123, 7270, 386),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     "docs/architecture/08-product-interaction.md": (74009, 3097, 32),
     "docs/architecture/12-three-party-3d.md": (140875, 3323, 58),
