@@ -16,14 +16,16 @@ import { createChatBrowserClient } from '@/lib/chat/browser-client';
 import { objectOfTile } from '@/lib/workspace/version-object';
 import { useChatStore } from '@/store/chat-store';
 import { formatSchemaText, schemaText } from '@/lib/product-schema';
-import { clampPan, clampZoom, zoomAt, ZOOM_MINIMUM, ZOOM_STEP, type View } from '@/lib/workspace/lightbox';
+import { clampPan, clampZoom, DOUBLE_CLICK_MILLISECONDS, zoomAt, ZOOM_MINIMUM, ZOOM_STEP, type View } from '@/lib/workspace/lightbox';
 import { cn } from '@/lib/utils';
 import { useStudioStore } from '@/store/studio-store';
 
 const DOUBLE_CLICK_ZOOM = 2.5;
-/** How long after opening a press still belongs to the double click whose first click opened the large view. */
-const OPENING_DOUBLE_CLICK_MILLISECONDS = 500;
 const FIT: View = { zoom: ZOOM_MINIMUM, x: 0, y: 0 };
+
+/** Whether the pointer left the place of the press far enough for a drag. */
+const movedPast = (start: { x: number; y: number }, event: { clientX: number; clientY: number }) =>
+  Math.abs(event.clientX - start.x) + Math.abs(event.clientY - start.y) > 3;
 
 /**
  * 全窗口大图：滚轮或按钮缩放、拖动平移、双击在适合窗口与放大之间切换，左右切换版本。
@@ -45,9 +47,10 @@ function LightboxView() {
   const frame = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
-  const drag = useRef<{ x: number; y: number; view: View; moved: boolean } | null>(null);
+  const drag = useRef<{ x: number; y: number; view: View; backdrop: boolean; moved: boolean } | null>(null);
   const openedAt = useRef(0);
   const openingPress = useRef(false);
+  const secondPress = useRef<{ x: number; y: number } | null>(null);
   const item = lightbox ? lightbox.items[lightbox.index] : undefined;
   const itemKey = item?.key;
   const sessionId = useChatStore((state) => state.activeSessionId);
@@ -110,17 +113,18 @@ function LightboxView() {
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     // #1257: the second press of a double click on a thumbnail lands here; it must neither close nor zoom what the first one opened.
-    openingPress.current = performance.now() - openedAt.current < OPENING_DOUBLE_CLICK_MILLISECONDS;
+    openingPress.current = performance.now() - openedAt.current < DOUBLE_CLICK_MILLISECONDS;
     if (openingPress.current) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { x: event.clientX, y: event.clientY, view, moved: false };
+    // Read here: the capture above makes this box the target of the pointerup, wherever the press was (#1272).
+    drag.current = { x: event.clientX, y: event.clientY, view, backdrop: event.target === event.currentTarget, moved: false };
   };
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const start = drag.current;
     if (!start) return;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    if (Math.abs(dx) + Math.abs(dy) > 3) start.moved = true;
+    if (movedPast(start, event)) start.moved = true;
     if (start.view.zoom > ZOOM_MINIMUM) setView(clampPan({ ...start.view, x: start.view.x + dx, y: start.view.y + dy }, boxSize()));
   };
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -128,7 +132,14 @@ function LightboxView() {
     drag.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     // A plain click on the empty backdrop closes; a click on the picture does not.
-    if (start && !start.moved && event.target === event.currentTarget) close();
+    if (start?.backdrop && !start.moved) close();
+  };
+  const isSecondClick = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const second = lightbox?.secondClick;
+    if (!second || event.button !== 0 || performance.now() >= second.until) return false;
+    if (event.target instanceof Element && event.target.closest('button, a')) return false;
+    const { left, right, top, bottom } = second.area;
+    return event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom;
   };
 
   if (!lightbox || !item) return null;
@@ -154,6 +165,16 @@ function LightboxView() {
       data-testid="studio-lightbox"
       data-shortcut-passthrough
       data-shortcut-arrows
+      // #1284: runs on the click, not the press, so the rest of the gesture does not reach what is under the large view.
+      onPointerDownCapture={(event) => { secondPress.current = isSecondClick(event) ? { x: event.clientX, y: event.clientY } : null; }}
+      // A mouse drag still ends in a click, and is no second click. A finger drifts within a tap; the browser itself
+      // cancels the pointer or sends no click once that is a drag.
+      onPointerMoveCapture={(event) => {
+        const start = secondPress.current;
+        if (start && event.pointerType !== 'touch' && movedPast(start, event)) secondPress.current = null;
+      }}
+      onPointerCancelCapture={() => { secondPress.current = null; }}
+      onClickCapture={(event) => { if (secondPress.current && event.detail > 0) lightbox.secondClick?.run(); }}
       overlayClassName="bg-black/90 backdrop-blur-none"
       className="top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 bg-transparent p-0 text-foreground ring-0 sm:max-w-none"
     >

@@ -34,7 +34,7 @@ func TestTaskReadProjectionProfile(t *testing.T) {
 		if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM generation_tasks WHERE owner_id='owner' AND NOT EXISTS(SELECT 1 FROM generation_task_tombstones WHERE task_id=generation_tasks.id)`).Scan(&total); err != nil {
 			return err
 		}
-		ids, err := r.listTaskIDs(ctx, r.db, []string{"owner_id='owner'"}, nil, `CASE WHEN state IN ('RUNNING','MATERIALIZING') THEN 0 ELSE 1 END,created_at DESC,id DESC`, 21, 0)
+		ids, err := r.listTaskIDs(ctx, r.db, []string{"owner_id='owner'"}, nil, taskListActiveOrder, 21, 0)
 		if err != nil {
 			return err
 		}

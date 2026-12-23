@@ -11,11 +11,14 @@ import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
 import { safePreviewURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { formatSchemaText, schemaText } from '@/lib/product-schema';
 import { cn } from '@/lib/utils';
+import { DOUBLE_CLICK_MILLISECONDS, type SecondClick } from '@/lib/workspace/lightbox';
+import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
 
 /**
  * How long a click waits for a second one before the large view opens. The large view covers the thumbnail, so opening
- * it at once would take the second click of a double click.
+ * it at once would take the second click of a double click. A slower second click lands on the large view, which
+ * hands it back (#1284), so a single click need not wait for the whole time of a double click.
  */
 const DOUBLE_CLICK_WAIT_MILLISECONDS = 250;
 
@@ -40,20 +43,28 @@ export function ProjectPictureThumb({ url, name, className, onInsert, children }
   const { previewAssetUrl } = useAssetURLRewriter();
   const enlarged = useStudioStore((state) => state.lightbox !== null);
   const opening = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(opening.current), []);
+  const sessionId = useChatStore((state) => state.activeSessionId);
+  // The panel keeps its thumbnails when the session changes; a click made in the last one opens nothing in the next.
+  useEffect(() => () => clearTimeout(opening.current), [sessionId]);
   const src = previewAssetUrl(url) || safePreviewURL(url);
   const frame = cn('block shrink-0 overflow-hidden rounded-md border border-border bg-muted', className);
   const insertText = schemaText(schema, 'ui.studio.result.insert_canvas');
-  const insertable = src ? onInsert : undefined;
+  const insertable = src && onInsert ? () => {
+    clearTimeout(opening.current);
+    useStudioStore.getState().closeLightbox();
+    onInsert();
+  } : undefined;
 
-  const open = () => useStudioStore.getState().openLightbox([{ key: url, url, label: name, downloadUrl: url }]);
+  const open = (secondClick?: SecondClick) => useStudioStore.getState().openLightbox([{ key: url, url, label: name, downloadUrl: url }], 0, secondClick);
   const onClick = (event: MouseEvent) => {
     clearTimeout(opening.current);
     // The second click of a double click opens nothing; the double click itself inserts.
     if (insertable && event.detail > 1) return;
     // Enter and Space (detail 0) have no double click to wait for.
-    if (insertable && event.detail === 1) opening.current = setTimeout(open, DOUBLE_CLICK_WAIT_MILLISECONDS);
-    else open();
+    if (insertable && event.detail === 1) {
+      const secondClick = { until: performance.now() + DOUBLE_CLICK_MILLISECONDS, area: event.currentTarget.getBoundingClientRect(), run: insertable };
+      opening.current = setTimeout(() => open(secondClick), DOUBLE_CLICK_WAIT_MILLISECONDS);
+    } else open();
   };
 
   return (
