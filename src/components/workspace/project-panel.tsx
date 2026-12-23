@@ -25,6 +25,7 @@ import { projectContract, schemaCountMessage, schemaText } from '@/lib/product-s
 import { handleOfPicture } from '@/lib/workspace/object-handle';
 import { uploadObjectId } from '@/lib/workspace/versions';
 import { useChatStore, type ChatMessage } from '@/store/chat-store';
+import { useProjectStore } from '@/store/project-store';
 import { ProjectPictureThumb } from '@/components/workspace/project-picture-thumb';
 import { PromoteAssetDialog } from '@/components/workspace/promote-asset-dialog';
 
@@ -195,6 +196,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
       const saved = await projects.client.setStyleGuide(projectId, {
         enabled: draftEnabled, text: draftText.trim(), palette, references: guide.references,
       });
+      useProjectStore.getState().notePicturesChanged();
       setGuide(saved);
       setPaletteMirror(saved);
       toast.success(text('style_saved'));
@@ -237,6 +239,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
     setDeleting(assetId);
     try {
       await projects.client.deleteAsset(projectId, assetId);
+      useProjectStore.getState().notePicturesChanged();
       setAssets((current) => current.filter((asset) => asset.id !== assetId));
       setConfirmingDelete(null);
     } catch {
@@ -253,6 +256,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
       const created = await projects.client.promoteAsset(projectId, {
         source: promotion.reference, kind: input.kind, name: input.name, description: input.description || undefined,
       });
+      useProjectStore.getState().notePicturesChanged();
       setAssets((current) => [created, ...current]);
       setPromotion(null);
       toast.success(text('promotion_saved'));
@@ -276,6 +280,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
         palette: guide.palette,
         references: references.slice(0, maximumReferences),
       });
+      useProjectStore.getState().notePicturesChanged();
       setGuide(saved);
       setPaletteMirror(saved);
       setConfirmStyle(false);

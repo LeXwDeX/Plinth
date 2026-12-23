@@ -6784,11 +6784,14 @@ type ChatMessageTexts struct {
 	// newer plan, refused, or already completed. Empty falls back to
 	// InvalidParameters.
 	BudgetPlanInactive string `json:"budget_plan_inactive,omitempty"`
-	SessionNotFound    string `json:"session_not_found"`
-	MessageNotFound    string `json:"message_not_found"`
-	EmptyTitle         string `json:"empty_title"`
-	EmptyMessage       string `json:"empty_message"`
-	InvalidParameters  string `json:"invalid_parameters"`
+	// CandidateRejected refuses to pick or reject a picture that is not a 2D
+	// result of the session (#1300). Empty falls back to InvalidParameters.
+	CandidateRejected string `json:"candidate_rejected,omitempty"`
+	SessionNotFound   string `json:"session_not_found"`
+	MessageNotFound   string `json:"message_not_found"`
+	EmptyTitle        string `json:"empty_title"`
+	EmptyMessage      string `json:"empty_message"`
+	InvalidParameters string `json:"invalid_parameters"`
 	// MultiviewModelUnavailable refuses, when the turn starts, a structured
 	// multiview request whose model is not an available Offering that takes
 	// several views of one object (#373). Empty falls back to
@@ -7348,6 +7351,8 @@ type CoreHTTPRoutesSchema struct {
 	// the session list reads. Empty (historical Catalogs) leaves the route
 	// unregistered and the browser skips the call.
 	ChatSessionViewed string `json:"chat_session_viewed,omitempty"`
+	// ChatSessionCanvasUnavailable reads which board pictures the Agent would not get (#1300). Empty leaves it out.
+	ChatSessionCanvasUnavailable string `json:"chat_session_canvas_unavailable,omitempty"`
 	// ChatSessionPreferences lists the session's active preference records and
 	// receives an explicit rejection or a weak signal (#241);
 	// ChatSessionPreferenceItem edits or deletes one record. Empty (historical

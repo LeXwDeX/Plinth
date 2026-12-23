@@ -62,6 +62,44 @@ func TestInputRefusalWritesSchemaReasonInBothLocales(t *testing.T) {
 	}
 }
 
+// #1062: the refusal of a named asset's format, as the input service answers
+// it, reads in the turn's language with the formats and the next step.
+func TestNamedAssetFormatRefusalInBothLocales1062(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := product.Application()
+	texts, err := catalog.NewTextLocalizer(application)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executor := Executor{chat: application.Chat, texts: texts}
+	for _, test := range []struct {
+		reason schema.InputRefusalReason
+		locale string
+		wants  []string
+	}{
+		{schema.InputRefusalMediaType, "zh-CN", []string{"model/fbx", "PNG, JPG", "请换用"}},
+		{schema.InputRefusalMediaType, "en", []string{"model/fbx", "PNG, JPG", "try again"}},
+		{schema.InputRefusalModelMediaType, "zh-CN", []string{"model/fbx", "PNG, JPG", "没有把 FBX", "导入模型"}},
+		{schema.InputRefusalModelMediaType, "en", []string{"model/fbx", "PNG, JPG", "FBX", "Import model"}},
+	} {
+		refusal := application.Runtime.GenerationMessages.InputRefusal(test.reason,
+			schema.InputRefusalValues{MediaType: "model/fbx", Formats: "PNG, JPG"})
+		if refusal == nil {
+			t.Fatalf("%s has no text", test.reason)
+		}
+		got := executor.refusalDetail(chat.ToolCommand{Tool: application.Chat.Tools[0],
+			Options: chat.TurnOptions{Locale: test.locale}}, refusal, refusal.Detail)
+		for _, want := range test.wants {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s %s = %q, want %q", test.reason, test.locale, got, want)
+			}
+		}
+	}
+}
+
 // A kernel diagnostic is never returned; only the Provider's explicitly safe
 // text is.
 func TestUnmarkedRefusalReturnsOnlyProviderSafeDetail(t *testing.T) {

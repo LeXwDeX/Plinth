@@ -66,7 +66,8 @@ GRANDFATHERED = {
     # +1362 bytes: the upgrade and rollback notes of the provider status table and of the failure texts of #1194 and #1196
     # on an older image (#1289).
     # +701 bytes: the upgrade note of #1285 (an optional message; without it a custom Catalog loses the charge warning).
-    "docs/deployment.md": (166837, 1752, 39),
+    # +1214 bytes: the upgrade notes of #1202 (#1311) and of the optional keys of #1300 and #1062.
+    "docs/deployment.md": (168051, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -79,12 +80,14 @@ GRANDFATHERED = {
     # +276 bytes: the failure reason after an earlier accepted Attempt (#1289), same contract.
     "docs/architecture/03-backend-modules.md": (375336, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
-    "docs/architecture/05-schema-constants.md": (43754, 3172, 10),
+    # +703 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
+    "docs/architecture/05-schema-constants.md": (44457, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
     # architecture change that AGENTS.md requires to be written here.
     # +1349 bytes: the failure class plan_upgrade_required and the not-sent mark of the parameter report (#1194), same rule.
     # +863 bytes: the public failure text of a posted approval result (#1285), same rule.
-    "docs/architecture/07-generation-processing.md": (994159, 7270, 388),
+    # +680 bytes: the read of the board pictures the Agent does not get and its data flow (#1300), same rule.
+    "docs/architecture/07-generation-processing.md": (994839, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

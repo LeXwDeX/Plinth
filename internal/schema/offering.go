@@ -366,9 +366,12 @@ type ExecutionMessages struct {
 	InputSourceUnavailable string `json:"input_source_unavailable,omitempty"`
 	InputSourceTooLarge    string `json:"input_source_too_large,omitempty"`
 	InputSourceMediaType   string `json:"input_source_media_type,omitempty"`
-	InputSourceDimensions  string `json:"input_source_dimensions,omitempty"`
-	InputSourceInvalid     string `json:"input_source_invalid,omitempty"`
-	InputSourceRigRequired string `json:"input_source_rig_required,omitempty"`
+	// InputSourceModelMediaType is InputSourceMediaType for a 3D model source;
+	// it adds the way to a supported format (#1062). Empty uses the former.
+	InputSourceModelMediaType string `json:"input_source_model_media_type,omitempty"`
+	InputSourceDimensions     string `json:"input_source_dimensions,omitempty"`
+	InputSourceInvalid        string `json:"input_source_invalid,omitempty"`
+	InputSourceRigRequired    string `json:"input_source_rig_required,omitempty"`
 	// InputSourcePixels is the pixel-limit refusal for an image; it names the
 	// actual dimensions and the maximum pixel count without inventing a
 	// minimum width or height.

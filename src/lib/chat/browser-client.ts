@@ -368,6 +368,8 @@ export interface ChatBrowserClient {
   setStyleLock(sessionID: string, lock: ChatStyleLock): Promise<ChatStyleLock>;
   /** #240: assign (or clear, with '') the session's project; returns the session wire. */
   setSessionProject(sessionID: string, projectID: string): Promise<ChatSession>;
+  /** #1300: the picture layers of the session's saved board that the Agent would not receive. */
+  listUnavailableCanvasLayers(sessionID: string, signal?: AbortSignal): Promise<string[]>;
   /** 会话选用的候选图（后续步骤默认以它为准）；没有则为 null。 */
   getPick(sessionID: string, signal?: AbortSignal): Promise<ChatAttachment | null>;
   setPick(sessionID: string, claim: ChatAttachmentClaim): Promise<ChatAttachment | null>;
@@ -466,6 +468,11 @@ function approvalError(schema: ProductSchema, payload: unknown, status: number):
     typeof message === 'string' ? message : schema.chat.presentation.messages.internal_error,
     status,
   );
+}
+
+/** What the server says about a refused request (400), in the person's words; '' for any other failure (#1300). */
+export function refusalText(error: unknown): string {
+  return error instanceof ChatBrowserError && error.status === 400 ? error.message : '';
 }
 
 function sessionRoute(schema: ProductSchema, template: string | undefined, sessionID: string): string {
@@ -1294,6 +1301,12 @@ export function createChatBrowserClient(
       // A session deleted meanwhile has nothing left to mark.
       if (response.ok || response.status === 404) return;
       throw new ChatBrowserError(schema.chat.presentation.messages.internal_error, response.status);
+    },
+    async listUnavailableCanvasLayers(sessionID, signal) {
+      const response = await fetcher(sessionRoute(schema, schema.runtime.http.routes.chat_session_canvas_unavailable, sessionID), { signal });
+      const payload = await responseValue(response);
+      if (!response.ok) throw approvalError(schema, payload, response.status);
+      return array(record(payload).layer_ids).filter((id): id is string => typeof id === 'string');
     },
     async deleteMessage(sessionID, messageID, lastTurn) {
       const path = route(schema.runtime.http.legacy_routes.chat_message, {

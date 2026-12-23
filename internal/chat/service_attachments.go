@@ -158,7 +158,7 @@ func (service *Service) verifyTurnAttachments(ctx context.Context, command Start
 			continue
 		}
 		if command.Options.InputSource != "" && !canvasMarked {
-			canvasMarked = service.markCanvasSnapshot(ctx, command.OwnerID, command.SessionID, ref, &attachment)
+			canvasMarked = service.markCanvasSnapshot(ctx, command, ref, &attachment)
 			if canvasMarked {
 				service.reuseIdenticalSnapshot(ctx, command.OwnerID, command.SessionID, &attachment)
 			}
@@ -194,7 +194,7 @@ func (service *Service) verifyTurnAttachments(ctx context.Context, command Start
 // never relabelled). Its pixel size is read from the asset itself; the
 // client's layer count is kept only within the Schema bound. A picture whose
 // size cannot be read keeps the upload role. It reports whether it marked.
-func (service *Service) markCanvasSnapshot(ctx context.Context, ownerID, sessionID string, ref AttachmentRef, attachment *Attachment) bool {
+func (service *Service) markCanvasSnapshot(ctx context.Context, command StartTurn, ref AttachmentRef, attachment *Attachment) bool {
 	if attachment.Kind != AttachmentKindImage || attachment.Role != AttachmentRoleUpload || attachment.AssetID == "" ||
 		attachment.TaskID != "" || attachment.CaptureID != "" {
 		return false
@@ -203,7 +203,7 @@ func (service *Service) markCanvasSnapshot(ctx context.Context, ownerID, session
 	if !ok {
 		return false
 	}
-	width, height, err := reader.ImageDimensions(ctx, ownerID, attachment.AssetID)
+	width, height, err := reader.ImageDimensions(ctx, command.OwnerID, attachment.AssetID)
 	if err != nil || width <= 0 || height <= 0 {
 		return false
 	}
@@ -213,7 +213,7 @@ func (service *Service) markCanvasSnapshot(ctx context.Context, ownerID, session
 	}
 	attachment.Role = AttachmentRoleCanvas
 	attachment.Canvas = &CanvasLayout{Width: width, Height: height, Layers: layers,
-		Sources: service.canvasSources(ctx, ownerID, sessionID, ref.CanvasSources)}
+		Sources: service.canvasSources(ctx, command, ref.CanvasSources)}
 	return true
 }
 
@@ -259,16 +259,16 @@ func (service *Service) reuseIdenticalSnapshot(ctx context.Context, ownerID, ses
 // canvasSources verifies the picture layers an artboard snapshot claims to
 // flatten and keeps the Tasks they come from (#189), so a tool that takes a
 // source Task can resolve the snapshot back to the preview it shows. Each URL
-// is verified like any image claim (owner, and the session for a Task); a
-// layer without a Task (an upload, a drawing) or a claim that fails is left
+// is verified like any image claim of the turn (owner, and for a Task the
+// session or the turn's project, #1300); a layer without a Task (an upload, a drawing) or a claim that fails is left
 // out, and the list never exceeds the Schema's layer bound.
-func (service *Service) canvasSources(ctx context.Context, ownerID, sessionID string, urls []string) []string {
+func (service *Service) canvasSources(ctx context.Context, command StartTurn, urls []string) []string {
 	var sources []string
 	for index, url := range urls {
 		if service.handles.MaximumCanvasLayers > 0 && index >= service.handles.MaximumCanvasLayers {
 			break
 		}
-		layer, err := service.attachments.VerifyAttachment(ctx, ownerID, sessionID, AttachmentRef{Kind: AttachmentKindImage, URL: url})
+		layer, err := service.verifyTurnClaim(ctx, command, AttachmentRef{Kind: AttachmentKindImage, URL: url})
 		if err != nil || layer.TaskID == "" || layer.CaptureID != "" || slices.Contains(sources, layer.TaskID) {
 			continue
 		}

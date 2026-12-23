@@ -81,6 +81,7 @@ func newProjectPictureFixture1283(t *testing.T) *projectPictureFixture1283 {
 			t.Fatal(err)
 		}
 		resolver.Tasks, resolver.ProjectReferences = fixture.tasks, repository.ProjectRepository()
+		config.CanvasInputSource = application.Chat.Context.CanvasInputSource
 		config.Projects = newProjectChatSource(fixture.projects, *application.Project, application.Runtime.HTTP.Routes)
 	})
 	ctx := context.Background()

@@ -63,8 +63,8 @@ function LightboxView() {
   const pickCurrent = () => {
     const target = item?.pick;
     if (!target || !sessionId) return;
-    void choose({ kind: 'image', taskId: target.taskId, assetId: target.assetId }).then((ok) => {
-      if (!ok) { toast.error(schemaText(schema, 'ui.studio.lightbox.pick_failed')); return; }
+    void choose({ kind: 'image', taskId: target.taskId, assetId: target.assetId }).then(({ ok, reason }) => {
+      if (!ok) { toast.error(reason || schemaText(schema, 'ui.studio.lightbox.pick_failed')); return; }
       const tile = versions.tiles.find((entry) => entry.key === versions.byTask.get(target.taskId));
       const object = tile ? objectOfTile(tile, sessionId, target) : null;
       if (object) openOnStage(object);

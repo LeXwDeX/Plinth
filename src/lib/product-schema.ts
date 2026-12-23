@@ -263,6 +263,7 @@ export interface ProductSchema {
         chat_session_pick?: string;
         /** #1174: record that the session was opened (POST). Absent on older servers: no read state is kept. */
         chat_session_viewed?: string;
+        chat_session_canvas_unavailable?: string;
         /** #241: the session's preference records (GET/POST) and one record (PUT/DELETE). */
         chat_session_preferences?: string;
         chat_session_preference_item?: string;

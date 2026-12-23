@@ -16,6 +16,9 @@ interface ProjectStore {
   loaded: boolean;
   loading: boolean;
   failed: boolean;
+  /** Counts the changes of a project's registered pictures made in this page, so a view that depends on them reads again (#1300). */
+  picturesRevision: number;
+  notePicturesChanged: () => void;
   setProjects: (projects: ProjectSummary[]) => void;
   setActiveProjectId: (projectId: string | null) => void;
   upsertProject: (project: ProjectSummary) => void;
@@ -29,6 +32,8 @@ export const useProjectStore = create<ProjectStore>((set) => ({
   loaded: false,
   loading: false,
   failed: false,
+  picturesRevision: 0,
+  notePicturesChanged: () => set((state) => ({ picturesRevision: state.picturesRevision + 1 })),
   setProjects: (projects) => set((state) => ({
     projects,
     loaded: true,
@@ -58,6 +63,6 @@ export const useProjectStore = create<ProjectStore>((set) => ({
 /** Test helper: forget the loaded projects between cases. */
 export function resetProjectStore(): void {
   useProjectStore.setState({
-    projects: [], activeProjectId: null, loaded: false, loading: false, failed: false,
+    projects: [], activeProjectId: null, loaded: false, loading: false, failed: false, picturesRevision: 0,
   });
 }

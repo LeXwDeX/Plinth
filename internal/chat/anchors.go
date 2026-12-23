@@ -179,7 +179,7 @@ func visualAnchorReason(err error) string {
 	case errors.Is(err, ErrVisualAnchorReferenceLimit):
 		return "参考图过多"
 	case errors.Is(err, ErrVisualAnchorReferenceInvalid):
-		return "参考图不可用"
+		return "参考图不可用：只能用本会话的图片，或本会话项目里已登记且本轮带句柄的图片"
 	case errors.Is(err, ErrVisualAnchorNotFound):
 		return "找不到该锚点"
 	case errors.Is(err, ErrVisualAnchorReadOnly):
