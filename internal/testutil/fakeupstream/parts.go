@@ -288,7 +288,7 @@ func (f *flatReference) areasOf(scene pictureScene) []*flatArea {
 			}
 			return nil
 		case "hair", "head", "top":
-			return figure[scene.shape]
+			return slices.Concat(figure[scene.shape], figure[scene.also])
 		}
 	}
 	// Anything else is an area no part of the figure claims, told by its colour
@@ -305,7 +305,14 @@ func (f *flatReference) areasOf(scene pictureScene) []*flatArea {
 		if areas := byColour(onSide(free), scene.wanted); len(areas) > 0 || scene.known {
 			return sole(areas)
 		}
-		return sole(byColour(onSide(f.areas), scene.wanted))
+		areas := byColour(onSide(f.areas), scene.wanted)
+		for _, claimed := range figure {
+			// Hair cut in two by the face, or both legs, are one part.
+			if len(areas) > 1 && !slices.ContainsFunc(areas, func(area *flatArea) bool { return !slices.Contains(claimed, area) }) {
+				return areas
+			}
+		}
+		return sole(areas)
 	}
 	if !scene.known || !slices.Contains(besideShapes, scene.shape) {
 		return nil
@@ -343,6 +350,19 @@ func byColour(areas []*flatArea, rgb [3]uint8) []*flatArea {
 	return slices.DeleteFunc(areas, func(area *flatArea) bool { return distance(area.colour, floats(rgb)) > nearest+namedColourGap })
 }
 
+// holderOf is the smallest area with inner well inside its box, or nil: the
+// eyes are in the box of long hair too, but they are the face's.
+func (f *flatReference) holderOf(inner *flatArea) *flatArea {
+	var best *flatArea
+	for _, area := range f.areas {
+		if 6*inner.size < area.size && inner.x0 > area.x0 && inner.x1 < area.x1 && inner.y0 > area.y0 && inner.y1 < area.y1 &&
+			(best == nil || area.size < best.size) {
+			best = area
+		}
+	}
+	return best
+}
+
 // partOf is the part of the reference a scene asks for, its own pixels on
 // nothing; nil when it cannot be told for sure.
 func (f *flatReference) partOf(scene pictureScene) *referenceSubject {
@@ -355,8 +375,10 @@ func (f *flatReference) partOf(scene pictureScene) *referenceSubject {
 		wanted[area.label] = true
 		// What lies inside the part belongs to it: the eyes of a face, a button.
 		for _, inner := range f.all {
-			if 6*inner.size < area.size && inner.x0 > area.x0 && inner.x1 < area.x1 && inner.y0 > area.y0 && inner.y1 < area.y1 {
-				wanted[inner.label] = true
+			for holder := f.holderOf(inner); holder != nil; holder = f.holderOf(holder) {
+				if holder == area {
+					wanted[inner.label] = true
+				}
 			}
 		}
 	}

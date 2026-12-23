@@ -310,6 +310,10 @@ class PartsTests(unittest.TestCase):
                 ("Only the left arm of the character, flat skin-coloured rectangle, no torso, no head", {"left arm"}),
                 ("Only the head and hair of the character in @img1", {"head", "hair"}), ("the torso and outfit", {"torso"}),
                 ("Only the weapon of the character", {"grey bar"}), ("the cape", {"red bar"}), ("both legs", {"left leg", "right leg"}),
+                ("左腿、右腿：深灰蓝竖条", {"left leg", "right leg"}), ("左臂、右腿", {"left arm", "right leg"}),
+                ("Only the left and right legs", {"left leg", "right leg"}), ("8. 暗红色长方形（左侧）", {"red bar"}),
+                ("the light grey vertical block on the far right", {"grey bar"}), ("单独画出画面左侧的刀", {"red bar"}),
+                ("Only the dark red rectangle to the left of the torso", {"red bar"}), ("the arm to the right of the torso", {"right arm"}),
                 ("Draw the full body character again", set()), ("镜头拉近一点", set()), ("", set())):
             self.assertEqual(self.m.parts_named(text), parts, text)
 
@@ -340,6 +344,53 @@ class PartsTests(unittest.TestCase):
         self.assertEqual(result["final"], {"hair": "@img5", "head": "@img6", "torso": "@img3"})
         self.assertEqual(result["opaque"], ["torso"], "the picture the service failed keeps its background")
 
+    def test_the_call_that_made_a_task_tells_the_source_of_its_picture(self):
+        prompts = {"a": "只画头发", "b": "只画躯干", "c": "clean up the edges", "d": "clean up the edges"}
+        drawn = assistant("", [], [generated("@img2", "a"), generated("@img3", "b")])
+        edits = [dict(refine("clean up the edges", reference_handles=[handle]), taskId=name) for handle, name in (("@img2", "c"), ("@img3", "d"))]
+        edited = assistant("", edits, [generated("@img4", "c"), generated("@img5", "d")])
+        result = self.result([task(name) for name in "abcd"], [drawn, edited], prompts)
+        self.assertEqual(result["final"], {"hair": "@img4", "torso": "@img5"}, "two edits with one prompt")
+        cuts = [call("remove_background", reference_handles=["@img8", "@img9"]),
+                dict(call("remove_background", reference_handles=["@img2", "@img3"]), taskId="r")]
+        cut = assistant("", cuts, [generated("@img6", "r"), generated("@img7", "r")])
+        result = self.result([task("a"), task("b"), removal("r", 2)], [drawn, cut], prompts)
+        self.assertEqual(result["final"], {"hair": "@img6", "torso": "@img7"}, "a refused call of the same size")
+
+    def test_two_removals_of_one_size_may_finish_in_any_order(self):
+        prompts = {"a": "只画头发", "b": "只画躯干", "c": "只画头部", "d": "只画左臂"}
+        drawn = assistant("", [], [generated(f"@img{index}", name) for index, name in enumerate("abcd", 2)])
+        cuts = [dict(call("remove_background", reference_handles=handles), taskId=name)
+                for handles, name in ((["@img2", "@img3"], "r1"), (["@img4", "@img5"], "r2"))]
+        shown = [generated("@img6", "r2"), generated("@img7", "r1"), generated("@img8", "r2"), generated("@img9", "r1")]
+        tasks = [task(name) for name in "abcd"] + [removal("r1", 2), removal("r2", 2)]
+        result = self.result(tasks, [drawn, assistant("", cuts, shown)], prompts)
+        self.assertEqual((result["final"], result["guessed"]), ({"head": "@img6", "hair": "@img7", "left arm": "@img8", "torso": "@img9"}, []))
+        untied = [{key: value for key, value in item.items() if key != "taskId"} for item in cuts[:1]] + cuts[1:]
+        result = self.result(tasks, [drawn, assistant("", untied, shown)], prompts)
+        self.assertEqual((result["final"]["hair"], result["guessed"]), ("@img7", ["@img7", "@img9"]), "a source without a task id is reported")
+
+    def test_one_sheet_with_every_part_is_no_split(self):
+        result = self.result([task("a")], [assistant("", [], [generated("@img2", "a")])], {"a": "只画头发、头部、躯干"}, clear=("@img2",))
+        self.assertEqual((len(result["final"]), self.m.enough(result)), (3, False))
+
+    def test_a_list_line_of_no_known_part_is_reported(self):
+        self.assertEqual(self.m.unknown_lines(["说明\n1. 头发\n2. 腰间挂饰\n|---|---|\n| 3 | 躯干 |"]), ["2. 腰间挂饰"])
+
+    def test_a_follow_up_card_is_never_answered_with_3d(self):
+        three_d = {"id": "to3d", "label": "继续", "recommended": True, "step": {"tool": "create_model_3d_from_image"}}
+        redo = {"id": "redo", "label": "再画一次", "step": {"tool": "refine_image"}}
+        answer = {"choice_id": "card-1", "option_id": "redo"}
+        self.assertEqual(self.m.follow_up_answer(card([three_d, redo]))[0], answer)
+        self.assertEqual(self.m.follow_up_answer(dict(card([three_d, redo]), allow_default=True, default_option_id="to3d"))[0], answer)
+        self.assertEqual(self.m.follow_up_answer(card([three_d, {"id": "x", "label": "直接去做 3D"}])), (None, None))
+
+    def test_a_model_left_for_later_is_not_chosen(self):
+        gpt = dict(task("a", offering=GPT), model_id="gpt-image-2.6-sunburst")
+        option = {"id": "again", "label": "再画一次", "description": "沿用原模型；如果还不行再换 GPT Image 2.6"}
+        self.assertFalse(self.m.names_model(self.m.option_words(option), gpt))
+        self.assertTrue(self.m.names_model(self.m.option_words(dict(option, description="改用 GPT Image 2.6")), gpt))
+
     def test_a_labelled_crop_and_its_cut_out_are_final_pictures(self):
         prompts = {"a": "只画左腿"}
         region = {"x": 0, "y": 0, "width": 0.1, "height": 0.1}
@@ -369,7 +420,8 @@ class PartsTests(unittest.TestCase):
     def test_a_model_is_the_persons_choice_only_when_an_option_named_it(self):
         gpt, seedream = dict(task("a", offering=GPT), model_id="gpt-image-2.6-sunburst"), task("b", offering="jimeng/seedream-5-5/image-to-image")
         for text, chosen, other in (("用 GPT Image 2.6 重画", True, False), ("seedream 换 Seedream 重画", False, True), ("换一个模型重画", True, True),
-                                    ("flat_text 加强扁平描述再画一次", False, False), ("不换模型，再画一次", False, False)):
+                                    ("flat_text 加强扁平描述再画一次", False, False), ("不换模型，再画一次", False, False),
+                                    ("不需要更换模型，再画一次", False, False), ("无需换模型", False, False), ("不满意就换模型", True, True)):
             self.assertEqual((self.m.names_model(text, gpt), self.m.names_model(text, seedream)), (chosen, other), text)
         self.assertFalse(self.m.names_model("用 Nano Banana 3 重画", task("c", offering="meshy/nano-banana-2/image-to-image")))
         result = self.result([gpt, seedream, task("c")], [], {}, chosen={"a"})
@@ -645,6 +697,13 @@ class RunnerTests(unittest.TestCase):
         ask = self.drawn(cards=[card(keep, card_id="card-2")])
         _, items, _ = self.run_main([COMPLIANT[0], COMPLIANT[1], ask, redraw], solid=["asset-@img2"])
         self.assertEqual(self.failed(items), [VerdictTests.MODEL], "the option the person picked named no other model")
+
+    def test_a_task_that_cannot_be_read_is_named_by_its_call(self):
+        calls = [dict(item, taskId=part["id"]) for item, part in zip(DRAW, PARTS)]
+        unread = [{key: value for key, value in part.items() if key != "input"} for part in PARTS]
+        _, items, samples = self.run_main([COMPLIANT[0], COMPLIANT[1], self.drawn(calls, unread)])
+        self.assertEqual(self.failed(items), [], items)
+        self.assertEqual(samples[0]["start"]["unnamed"], [])
 
     def test_a_missing_part_is_followed_up_then_fails(self):
         turn = self.drawn(DRAW[:3], PARTS[:3], PICTURES[:3])

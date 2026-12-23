@@ -103,6 +103,15 @@ func TestAFlatReferenceGivesItsOwnParts(t *testing.T) {
 		{first, "Only the weapon of the character in @img1", greyRGB, 20.0 / 310},
 		{first, "单独画出画面左侧的刀", redRGB, 30.0 / 250},
 		{first, "Only the blade coloured #961e28", redRGB, 30.0 / 250},
+		{first, "Only the dark red rectangle to the left of the torso", redRGB, 30.0 / 250},
+		{first, "只画躯干左侧的暗红色长条", redRGB, 30.0 / 250},
+		{first, "只画左臂外侧的暗红色长条", redRGB, 30.0 / 250},
+		{first, "只画身体右侧的手臂", skinRGB, 55.0 / 155},
+		{first, "只画头顶的深棕色横条", hairRGB, 132.0 / 40},
+		{first, "Only the head and hair of the character", skinRGB, 132.0 / 110},
+		{first, "只画头发和头部", skinRGB, 132.0 / 110},
+		{first, "Only the left arm, keep the right proportions", skinRGB, 55.0 / 155},
+		{first, "只画左臂，左右边缘保持笔直", skinRGB, 55.0 / 155},
 		{jpeg, "只画参考图中角色的头发", hairRGB, 132.0 / 40},
 		{jpeg, "Only the left arm of the character", skinRGB, 55.0 / 155},
 		{second, "Only the hair of the girl", goldRGB, 120.0 / 170},
@@ -152,26 +161,31 @@ func TestAPartKeepsItsStraightEdges(t *testing.T) {
 	}
 }
 
-// The face keeps its eyes, and only them.
+// The face keeps its eyes, and only them; the hair around the face has none.
 func TestAPartKeepsWhatLiesInsideIt(t *testing.T) {
 	reference := flatPicture(t, "png", 420, 660, [3]uint8{210, 226, 240}, otherFigure)
-	file, err := Picture(PictureSpec{Format: "png", Width: 640, Height: 640, Prompt: "Only the face of the girl", Reference: reference, Transparent: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	subject, _ := subjectColours(t, file.Data)
-	eyes, gold := 0, 0
-	for y := subject.y0; y <= subject.y1; y++ {
-		for x := subject.x0; x <= subject.x1; x++ {
-			if colour := subject.colour(x, y); subject.at(x, y)[3] > 200 && distance(colour, [3]float64{20, 20, 30}) < 20 {
-				eyes++
-			} else if subject.at(x, y)[3] > 200 && distance(colour, floats(goldRGB)) < 20 {
-				gold++
+	count := func(prompt string) (eyes, gold int) {
+		file, err := Picture(PictureSpec{Format: "png", Width: 640, Height: 640, Prompt: prompt, Reference: reference, Transparent: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		subject, _ := subjectColours(t, file.Data)
+		for y := subject.y0; y <= subject.y1; y++ {
+			for x := subject.x0; x <= subject.x1; x++ {
+				if colour := subject.colour(x, y); subject.at(x, y)[3] > 200 && distance(colour, [3]float64{20, 20, 30}) < 20 {
+					eyes++
+				} else if subject.at(x, y)[3] > 200 && distance(colour, floats(goldRGB)) < 20 {
+					gold++
+				}
 			}
 		}
+		return eyes, gold
 	}
-	if eyes == 0 || gold > 0 {
+	if eyes, gold := count("Only the face of the girl"); eyes == 0 || gold > 0 {
 		t.Errorf("the face has %d eye and %d hair pixels", eyes, gold)
+	}
+	if eyes, gold := count("Only the hair of the girl"); eyes > 0 || gold == 0 {
+		t.Errorf("the hair has %d eye and %d hair pixels", eyes, gold)
 	}
 }
 
@@ -203,6 +217,12 @@ func TestAPartThatCannotBeTakenIsAFlatDrawing(t *testing.T) {
 		}
 		pictures[prompt] = file.Data
 	}
+	// A word on the part would be a second thing to reject.
+	subject := referenceSubjectOf(reference)
+	scene := sceneOf(PictureSpec{Prompt: "Only the round emblem, flat", Reference: reference})
+	if shape := rowsOf(PictureSpec{Width: 512, Height: 512}, scene, reference).(*figureShape); subject == nil || scene.caption == "" || !shape.flat || shape.mark != nil {
+		t.Errorf("a flat drawing carries the word %q", scene.caption)
+	}
 	left, _ := Picture(PictureSpec{Format: "png", Width: 300, Height: 300, Prompt: "Only the left arm", Reference: flatPicture(t, "png", 200, 200, [3]uint8{255, 255, 255}, []block{{60, 60, 140, 140, false, redRGB}})})
 	right, _ := Picture(PictureSpec{Format: "png", Width: 300, Height: 300, Prompt: "Only the right arm", Reference: flatPicture(t, "png", 200, 200, [3]uint8{255, 255, 255}, []block{{60, 60, 140, 140, false, redRGB}})})
 	if bytes.Equal(left.Data, right.Data) {
@@ -225,6 +245,8 @@ func TestOnlyPartsOfFlatReferencesAreTaken(t *testing.T) {
 		{"把头发改成红色", "", false},
 		{"Extract the character from the photo", "", false},
 		{"只保留红色的角色", "", false},
+		{"Extract a grey line drawing of the character", "", false},
+		{"单独画出角色的红色版本", "", false},
 		{"Use the approved front view as the identity anchor. Render a clean left view of that same subject.", "", false},
 	} {
 		if scene := sceneOf(PictureSpec{Prompt: tc.prompt, View: tc.view, Reference: flat}); scene.part != tc.part || (tc.part && scene.keep) {

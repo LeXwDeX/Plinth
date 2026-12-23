@@ -55,6 +55,8 @@ type pictureScene struct {
 	known, named bool
 	wanted       [3]uint8
 	side         string
+	// also is a second part joined to the first ("the head and hair"), or "".
+	also string
 	// tint picks a colour of a flat reference for a part nothing else is known of.
 	tint uint8
 	// reference is the digest of the reference picture ("" without one).
@@ -406,7 +408,7 @@ func sceneOf(spec PictureSpec) pictureScene {
 	}
 	original := text
 	if place != nil && scene.reference != "" {
-		text = oneLimb.Replace(text)
+		text = withoutPlaces(oneLimb.Replace(text), isolatedAt)
 	}
 	shape, hit, known := subjectOf(text, place != nil, isolatedAt)
 	near := -1
@@ -446,6 +448,9 @@ func sceneOf(spec PictureSpec) pictureScene {
 	if scene.reference != "" && !scene.keep && spec.View == "" && (scene.view == "" || scene.view == ViewFront) {
 		scene.part, scene.known, scene.named = true, known, coloured
 		scene.side = sideOf(original, near)
+		if known {
+			scene.also = joinedPart(text, hit.end)
+		}
 		scene.tint = digest[8]
 		if coloured && text[colourAt] == '#' {
 			scene.wanted = named
@@ -462,26 +467,78 @@ func sceneOf(spec PictureSpec) pictureScene {
 // thing and not for the figure.
 func belongsToFigure(text string, isolatedAt int, figure wordHit, colourAt int) bool {
 	if colourAt < figure.at {
-		return colourAt >= isolatedAt && beforeFigure.MatchString(text[:figure.at])
+		return colourAt >= isolatedAt && beforeFigure.MatchString(text[:figure.at]) && !rendition.MatchString(text[colourAt:figure.at])
 	}
-	return colourAt >= figure.end && colourAt-figure.end <= maxSideDistance && afterFigure.MatchString(text[figure.end:])
+	return colourAt >= figure.end && colourAt-figure.end <= maxSideDistance && afterFigure.MatchString(text[figure.end:]) &&
+		!renditionAfter.MatchString(text[colourAt:])
+}
+
+// joinedPart is the head, hair or torso that directly follows another part
+// ("the head and hair", "头部和头发"); "" when none does.
+func joinedPart(text string, end int) string {
+	joint := partJoint.FindString(text[end:])
+	if joint == "" {
+		return ""
+	}
+	next, ok := firstSubject(text, end+len(joint), false)
+	if !ok || next.at != end+len(joint) {
+		return ""
+	}
+	switch shape := subjectWords[next.index].shape; shape {
+	case "hair", "head", "top":
+		return shape
+	}
+	return ""
 }
 
 var (
 	beforeFigure = regexp.MustCompile(`\b(?:of|on|beside|behind|by|near|next to) (?:the|this|a) (?:\w+ )?$`)
 	afterFigure  = regexp.MustCompile(`^(?:'s |’s |的|左|右|手里|手中|手上|身边|身旁|身后|旁边|背后)`)
+	// rendition is the figure itself in another manner ("a grey line drawing of
+	// the character", "角色的红色版本"), no thing beside it.
+	rendition      = regexp.MustCompile(`\b(?:drawing|line ?art|sketch|silhouette|outline|version|copy|sticker|picture|image)\b`)
+	renditionAfter = regexp.MustCompile(`^(?:[a-z]+|\p{Han}{1,2}?)[ -]?(?:的)?(?:版|剪影|线稿|轮廓|素描|贴纸|(?:line )?drawing\b|line ?art\b|sketch\b|silhouette\b|outline\b|version\b)`)
+	partJoint      = regexp.MustCompile(`^(?:\s*(?:和|与|及|以及|连同|、|/|\+|&)\s*|\s+(?:and|with)\s+)(?:the\s+)?`)
 )
 
 // oneLimb turns the words for one arm or leg into the words of subjectWords
 // (they are as long); sideOf reads which one from the prompt as it was.
 var oneLimb = strings.NewReplacer("左臂", "手臂", "右臂", "手臂", "左腿", "双腿", "右腿", "双腿")
 
+// besidePart matches a part that only says where the wanted thing is ("躯干左侧的
+// 红色长条", "the red bar to the left of the torso"); the groups hold the part.
+var besidePart = regexp.MustCompile(`(头部|脸部|面部|躯干|上衣|上身|衣服|外套|身体|手臂|双臂|双腿|腿部)的?(?:最?[左右外上下两][侧边方]|旁)` +
+	`|\b(?:(?:left|right|top|side|outside) of|beside|behind|next to|near|above|below) (?:the |his |her |its )?(?:\w+['’]s )?(head|face|hair|torso|shirt|jacket|(?:left |right )?(?:arm|leg)s?)\b`)
+
+// withoutPlaces blanks such parts after the isolating word, as long as another
+// part or a colour is left to say what is wanted.
+func withoutPlaces(text string, isolatedAt int) string {
+	rest := []byte(text)
+	for _, match := range besidePart.FindAllStringSubmatchIndex(text, -1) {
+		for group := 2; group < len(match); group += 2 {
+			if match[group] >= isolatedAt {
+				copy(rest[match[group]:], strings.Repeat(" ", match[group+1]-match[group]))
+			}
+		}
+	}
+	out := string(rest)
+	if _, ok := firstSubject(out, isolatedAt, false); ok {
+		return out
+	}
+	if _, colourAt, _, _ := coloursOf(out, -1); colourAt >= isolatedAt {
+		return out
+	}
+	return text
+}
+
 var (
 	pictureSide = regexp.MustCompile(`(?:画面|图中|图片|原图|参考图)的?(左|右)|\b(left|right)(?:[- ]hand)? (?:side|edge|part) of the (?:picture|image|canvas|frame|reference)\b`)
 	eitherSide  = regexp.MustCompile(`左|右|\b(?:left|right)\b`)
-	sideNames   = map[string]string{"左": ViewLeft, "left": ViewLeft, "右": ViewRight, "right": ViewRight}
-	darker      = regexp.MustCompile(`(?:深|暗|\b(?:dark|deep)[- ])$`)
-	lighter     = regexp.MustCompile(`(?:浅|淡|\b(?:light|pale)[- ])$`)
+	// noSide are the words that name no one side ("左右对称", "right angles").
+	noSide    = regexp.MustCompile(`左右|\bright(?:[- ]angle[sd]?| (?:proportion|colou?r|size|shape|scale|style|place)s?)\b`)
+	sideNames = map[string]string{"左": ViewLeft, "left": ViewLeft, "右": ViewRight, "right": ViewRight}
+	darker    = regexp.MustCompile(`(?:深|暗|\b(?:dark|deep)[- ])$`)
+	lighter   = regexp.MustCompile(`(?:浅|淡|\b(?:light|pale)[- ])$`)
 )
 
 // maxSideDistance is how many bytes from the subject word its side may stand.
@@ -495,6 +552,7 @@ func sideOf(text string, near int) string {
 	if match := pictureSide.FindStringSubmatch(text); match != nil {
 		return sideNames[match[1]+match[2]]
 	}
+	text = noSide.ReplaceAllStringFunc(text, func(match string) string { return strings.Repeat(" ", len(match)) })
 	side := ""
 	for _, place := range eitherSide.FindAllStringIndex(text, -1) {
 		if near >= 0 && (place[1] < near-maxSideDistance || place[0] > near+maxSideDistance) {

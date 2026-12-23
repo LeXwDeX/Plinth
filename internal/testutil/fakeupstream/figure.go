@@ -228,7 +228,7 @@ func layOut(spec PictureSpec, scene pictureScene, base *[3]float64, flat bool) *
 		}
 		shape.parts = append(shape.parts, pixel)
 	}
-	if scene.caption != "" {
+	if scene.caption != "" && !flat {
 		shape.mark = newCaption(scene.caption, shape.canvas, tone, 0.42*scale*(x1-x0))
 	}
 	return shape

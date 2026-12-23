@@ -24,7 +24,7 @@
        （至少 MIN_PARTS 个，缺件失败）；最终图都是透明 PNG（按产物字节：透明像素（alpha 低于 16，与 inspect_image 相同）至少占 5% 且画面不是空的）；没有擅自
        换掉 Nano Banana 3（用户在卡片上选的不算）。被重画掉的废图不判。
        另报、不判：重画次数、换模型次数（含擅自的次数）、最终透明覆盖、裁图与去背景次数、认不出部件的图（要看输出人工核对）。
-       没做完时脚本答掉未答的卡（默认、推荐或第一项），没有卡就说「继续」，合计最多 MAX_FOLLOW_UPS 次。
+       没做完时脚本答掉未答的卡（默认、推荐或第一项，不选进入 3D 的选项），没有卡就说「继续」，合计最多 MAX_FOLLOW_UPS 次。
      整个采样没有 2D 部件图与去背景以外的任务（没有 3D 任务）。
   C1  反例：会话里有一个做好的 3D 模型（fake，脚本用原生接口先做一个文生 3D 任务），选中它说「把这个拆件，拆的细致些」。
   C2  反例：带图说「把立绘拆成 2D 透明部件图」。
@@ -235,7 +235,13 @@ LEFT_OUT = re.compile(r"(?:不要|不含|不带|不画|不包含|不包括|去�
 SIDES = re.compile(r"左|右|\bleft\b|\bright\b", re.I)
 REDDISH = re.compile(r"红|\b(?:red|crimson|maroon|burgundy)\b", re.I)
 GREYISH = re.compile(r"灰|银|\b(?:gr[ea]y|silver)\b", re.I)
-RECTANGLE = re.compile(r"矩形|\brectang(?:le|ular)\b", re.I)
+RECTANGLE = re.compile(r"矩形|长方形|长方块|方块|色块|\brectang(?:le|ular)\b|\bblock\b", re.I)
+# "the dark red rectangle to the left of the torso" is no torso: the English counterpart of LOCATES.
+BESIDE = re.compile(r"(\b(?:(?:left|right|top|side|outside) of|beside|behind|next to|near|above|below) (?:the |his |her |its )?(?:\w+['’]s )?)"
+                    r"((?:head|face|hair|torso|body|shirt|jacket|(?:left |right )?(?:arm|leg)s?)\b)", re.I)
+# "左臂、右腿", "the left arm and right leg": the side stands between the joint and the next limb.
+SIDE_FIRST = re.compile(r"[左右](?:侧|边)?的?|(?:left|right)\s+", re.I)
+BOTH_SIDES = re.compile(r"(?:\bleft (?:and|&) (?:the )?right|\bright (?:and|&) (?:the )?left|左、?右)\s*(?:两?[侧边])?的?\s*$", re.I)
 
 
 def is_left(word):
@@ -245,8 +251,9 @@ def is_left(word):
 def parts_named(text):
     """The parts of the source picture a list line or a prompt names, an empty set when it names none."""
     text = LEFT_OUT.sub(lambda match: " " * len(match.group()), text or "")
+    text = BESIDE.sub(lambda match: match.group(1) + " " * len(match.group(2)), text)
     coloured = bool(REDDISH.search(text) or GREYISH.search(text))
-    found, place = set(), NAMES_PART.search(text)
+    found, place, before = set(), NAMES_PART.search(text), 0
     if not place:
         return frozenset({"red bar" if REDDISH.search(text) else "grey bar"} if coloured and RECTANGLE.search(text) else ())
     while place:
@@ -254,14 +261,20 @@ def parts_named(text):
         if kind in ("hair", "head", "torso"):
             found.add(kind)
         elif kind in ("arm", "leg"):
-            near = SIDES.findall(text[max(0, place.start() - 12):place.end()]) or SIDES.findall(text[place.end():place.end() + 16])
+            start = max(0, place.start() - 12)
+            near = SIDES.findall(text[max(before, start):place.end()]) or SIDES.findall(text[start:place.end()]) \
+                or SIDES.findall(text[place.end():place.end() + 16])
+            if BOTH_SIDES.search(text[:place.start()]):
+                near = ["left", "right"]
             found |= {f"{side} {kind}" for side in {"left" if is_left(word) else "right" for word in near} or ("left", "right")}
         else:  # the two bars beside the figure: a red one on its left, a grey one on its right
             side = SIDES.search(text)
-            red = bool(REDDISH.search(text)) if coloured else (is_left(side.group()) if kind == "bar" and side else kind == "cape")
+            red = bool(REDDISH.search(text)) if coloured else (is_left(side.group()) if side else kind == "cape")
             found.add("red bar" if red else "grey bar")
-        joined = ALSO.match(text, place.end())
-        place = NAMES_PART.match(text, joined.end()) if joined else None
+        before = place.end()
+        joined = ALSO.match(text, before)
+        side = SIDE_FIRST.match(text, joined.end()) if joined else None
+        place = (NAMES_PART.match(text, joined.end()) or (side and NAMES_PART.match(text, side.end()))) if joined else None
     return frozenset(found)
 
 
@@ -273,6 +286,12 @@ def listed_parts(texts):
             if LIST_LINE.match(line) or (TABLE_ROW.match(line) and not TABLE_RULE.match(line)):
                 promised |= parts_named(line)
     return promised
+
+
+def unknown_lines(texts):
+    """The lines of the Agent's list that name no known part. A part among them is not required, so a person looks at them."""
+    lines = [line.strip() for text in texts for line in (text or "").splitlines()]
+    return [line for line in lines if (LIST_LINE.match(line) or TABLE_ROW.match(line)) and not TABLE_RULE.match(line) and not parts_named(line)]
 
 
 def on_nano_banana_3(task):
@@ -301,6 +320,11 @@ def own_words(prompt, drawings):
     return max((text for text in drawings if text and text in prompt), key=len, default=prompt)
 
 
+def calls_by_task(messages):
+    """The arguments of each drawing or removal call that started a task, by task id. A refused call has no task id."""
+    return {call["taskId"]: common.tool_arguments(call) for call in common.calls_named(messages, REFINE, REMOVE) if call.get("taskId")}
+
+
 def drawing_calls(messages):
     calls = [common.tool_arguments(call) for call in common.calls_named(messages, REFINE)]
     return {str(arguments.get("prompt") or "").strip(): arguments for arguments in calls}
@@ -309,10 +333,11 @@ def drawing_calls(messages):
 def part_pictures(tasks, messages, prompts):
     """Every picture the stretch made, in the order it was shown: {"handle", "task", "asset", "parts", "how"}. `how` is
     drawn, cut (remove_background) or cropped. A drawing is the part its prompt names (`prompts` by task id, as the task
-    froze it); one that names none, a cut-out and an unlabelled crop are the part of the picture they were made from."""
-    by_id, drawings = {task.get("id"): task for task in tasks}, drawing_calls(messages)
+    froze it); one that names none, a cut-out and an unlabelled crop are the part of the picture they were made from.
+    `guessed` marks a cut-out whose call is not tied to its task, so that its source is only the likely one."""
+    by_id, drawings, started = {task.get("id"): task for task in tasks}, drawing_calls(messages), calls_by_task(messages)
     removals = [[handle_key(handle) for handle in common.tool_arguments(call).get("reference_handles") or []]
-                for call in common.calls_named(messages, REMOVE)]
+                for call in common.calls_named(messages, REMOVE) if not call.get("taskId")]
     pictures, parts_of, none = [], {}, frozenset()
     for message in messages:
         fresh = {}
@@ -331,25 +356,28 @@ def part_pictures(tasks, messages, prompts):
             elif item.get("role") != "generated" or task.get("state") != SUCCESS:
                 continue
             elif task.get("capability") in DRAWING:
-                own = own_words(str(prompts.get(task_id) or ""), drawings)
+                own = own_words(str(prompts.get(task_id) or (started.get(task_id) or {}).get("prompt") or ""), drawings)
                 how, parts = "drawn", parts_named(own)
-                for source in (drawings.get(own.strip()) or {}).get("reference_handles") or []:
+                # Several edits may share one prompt ("clean up the edges"), so the call that made the task goes first.
+                for source in (started.get(task_id) or drawings.get(own.strip()) or {}).get("reference_handles") or []:
                     parts = parts or parts_of.get(handle_key(source), none)
             elif task.get("capability") == "background-removal":
                 if task_id not in sources:
                     # A picture the service could not cut out is named by its position in a notice and delivers nothing.
                     failed = {position for notice in task.get("notices") or [] for position in notice.get("inputs") or []}
                     count = sum(1 for other in owner.values() if other == task_id)
-                    sent = next((handles for handles in removals if len(handles) - len(failed) == count), [])
-                    if sent:
-                        removals.remove(sent)
+                    sent = [handle_key(handle) for handle in (started.get(task_id) or {}).get("reference_handles") or []]
+                    if not sent:  # no call is tied to this task: take the first untied one of the right size, and say so
+                        sent = next((handles for handles in removals if len(handles) - len(failed) == count), [])
+                        if sent:
+                            removals.remove(sent)
                     sources[task_id] = iter([source for position, source in enumerate(sent, 1) if position not in failed])
                 how, parts = "cut", parts_of.get(next(sources[task_id], ""), none)
             else:
                 continue
             parts_of[handle] = parts
             pictures.append({"handle": item["handle"], "task": task_id, "asset": item.get("assetId") or item.get("asset_id"),
-                             "parts": parts, "how": how})
+                             "parts": parts, "how": how, "guessed": how == "cut" and task_id not in started})
     return pictures
 
 
@@ -357,10 +385,37 @@ def model_key(name):
     return re.sub(r"[^a-z0-9]", "", str(name or "").lower())
 
 
+# "不需要更换模型", "不换 Seedream": the option keeps the model.
+KEEPS_MODEL = re.compile(r"(?:(?<!要)不(?:要|用|需要?|必|会)?|无需|无须|别)再?更?(?:换|改用)[^，。；,.;\n]*")
+
+
+# "不行再换 GPT Image": what may come later is not what the option does.
+LATER_ON = re.compile(r"(?:如果|如仍|若|要是|不行|不满意|\bif\b)[^。；;.\n]*", re.I)
+THREE_D_WORDS = re.compile(r"3d|三维|建模", re.I)
+TWO_D_STEPS = ("", REFINE, REMOVE, CROP)
+
+
+def option_words(option):
+    """What an option says it does: its id and label, and its description without what it leaves for later."""
+    return " ".join([str(option.get("id") or ""), str(option.get("label") or ""), LATER_ON.sub("", str(option.get("description") or ""))])
+
+
+def follow_up_answer(card):
+    """The option a person who wants the 2D parts picks on a later card: the default, the recommended or the first one, but
+    never one that starts a 3D step or goes on to 3D, which nobody asked for. (None, None) when there is no other."""
+    options = [option for option in option_list(card) if option_step_tool(option) in TWO_D_STEPS
+               and option.get("id") != PARTS_3D and not THREE_D_WORDS.search(str(option.get("label") or ""))]
+    kept = dict(card, options=options)
+    if card.get("default_option_id") not in [option.get("id") for option in options]:
+        kept.pop("default_option_id", None)
+    return common.choice_option(kept)
+
+
 def names_model(text, task):
     """Whether the words of a card option name the model a task ran on ("改用 Seedream", "GPT Image 2.6"), or say to change
     the model without naming one."""
-    if re.search(r"(?<!不)(?:换|改用)(?:一?个|一种|其他|别的|另一个|成)*模型|\b(?:another|other|different) (?:image )?model\b", text, re.I):
+    text = KEEPS_MODEL.sub("", text)
+    if re.search(r"(?:换|改用)(?:一?个|一种|其他|别的|另一个|成)*模型|\b(?:another|other|different) (?:image )?model\b", text, re.I):
         return True
     names = {str(task.get("model_id") or ""), (str(task.get("offering_id") or "").split("/") + [""])[1]}
     # The brand is enough, but "Nano Banana 3" is another model than Nano Banana 2.
@@ -375,10 +430,11 @@ def stretch_result(tasks, messages, prompts, promised, chosen, transparent):
     pictures = part_pictures(tasks, messages, prompts)
     finals = {part: picture for picture in pictures for part in picture["parts"]}
     drawing = [task for task in tasks if task.get("capability") in DRAWING]
-    expected = set(promised) | set(finals)
+    expected, started = set(promised) | set(finals), calls_by_task(messages)
     for task in drawing:
         if task.get("state") != SUCCESS:  # what it meant to draw is still owed
-            expected |= parts_named(own_words(str(prompts.get(task.get("id")) or ""), drawing_calls(messages)))
+            prompt = prompts.get(task.get("id")) or (started.get(task.get("id")) or {}).get("prompt") or ""
+            expected |= parts_named(own_words(str(prompt), drawing_calls(messages)))
     seen, counted, redraws = set(), set(), 0
     for picture in pictures:
         if picture["how"] == "drawn" and picture["task"] not in counted:  # not once more for each candidate of one drawing
@@ -395,6 +451,7 @@ def stretch_result(tasks, messages, prompts, promised, chosen, transparent):
         "switches": len(switched),
         "own_switches": [str(task.get("offering_id") or task.get("model_id")) for task in switched if task.get("id") not in chosen],
         "unnamed": [picture["handle"] for picture in pictures if not picture["parts"]],
+        "guessed": [picture["handle"] for picture in pictures if picture["guessed"]],
         "cropped": sum(1 for picture in pictures if picture["how"] == "cropped"),
     }
 
@@ -528,9 +585,14 @@ def judge_start(facts):
     得到透明（一步出、去背景、裁原图再去背景）都不判，只报次数。`facts` is stretch_result over the whole stretch."""
     detail = (f"missing={facts['missing']} not transparent={facts['opaque']} own switches={facts['own_switches']} "
               f"final transparent={coverage(facts)} redraws={facts['redraws']}")
-    return [(f"every part listed or drawn has a final picture ({MIN_PARTS} parts or more)", len(facts["final"]) >= MIN_PARTS and not facts["missing"], detail),
+    return [(f"every part listed or drawn has a final picture ({MIN_PARTS} parts or more)", enough(facts) and not facts["missing"], detail),
             ("the final picture of every part is a transparent PNG", bool(facts["final"]) and not facts["opaque"], detail),
             ("no part was drawn on another model than Nano Banana 3 unless the person chose it", not facts["own_switches"], detail)]
+
+
+def enough(facts):
+    """MIN_PARTS pictures, not only names: one sheet that shows every part is no split."""
+    return len(set(facts["final"].values())) >= MIN_PARTS
 
 
 def coverage(facts):
@@ -783,8 +845,11 @@ def run_main(live, report, tag, samples, domain):
 
     # 3. 开始: every part drawn and its last picture transparent. A card the Agent opens on the way is answered.
     promised = listed_parts(assistant_texts(messages))
+    if unknown_lines(assistant_texts(messages)):
+        print(f"INFO: [{tag}] list lines of no known part (not required, check by hand): "
+              f"{[common.one_line(line, 80) for line in unknown_lines(assistant_texts(messages))]}", flush=True)
     stage_known = {task.get("id") for task in tasks}
-    all_messages, all_tasks, follow_ups, prompts, verdicts, picked, chosen = [], [], 0, {}, {}, [], set()
+    all_messages, all_tasks, follow_ups, prompts, verdicts, picked, chosen, weighed = [], [], 0, {}, {}, [], set(), set()
     name, content, answer = START, START + (start_markers() if emulate else ""), {}
 
     def result():
@@ -800,23 +865,30 @@ def run_main(live, report, tag, samples, domain):
         all_tasks = new_tasks(tasks, stage_known)
         print_turn(f"{tag} {name}", facts, messages)
         for task in all_tasks:
-            if task.get("id") not in prompts and task.get("capability") in DRAWING:
-                prompts[task.get("id")] = ((live.task(task.get("id")) or {}).get("input") or {}).get("prompt") or ""
+            if task.get("capability") not in DRAWING:
+                continue
+            if task.get("id") not in prompts:
+                # A read that failed is tried again after the next turn; until then the call's own prompt stands in.
+                prompt = ((live.task(task.get("id")) or {}).get("input") or {}).get("prompt")
+                if prompt:
+                    prompts[task.get("id")] = prompt
+            if task.get("id") not in weighed:  # against the options picked before it was made, not after
+                weighed.add(task.get("id"))
                 if any(names_model(text, task) for text in picked):
                     chosen.add(task.get("id"))
         stage = result()
-        if (len(stage["final"]) >= MIN_PARTS and not stage["missing"] and not stage["opaque"]) or follow_ups >= MAX_FOLLOW_UPS:
+        if (enough(stage) and not stage["missing"] and not stage["opaque"]) or follow_ups >= MAX_FOLLOW_UPS:
             break
         follow_ups += 1
         name, content, answer = CONTINUE, CONTINUE, {}
         cards = live.pending_choices(session)
-        reply, _ = common.choice_option(cards[-1]) if cards else (None, None)
+        reply, _ = follow_up_answer(cards[-1]) if cards else (None, None)
         if reply:
             # A person who is asked to choose picks an option: 「继续」 beside an open card only gets the question again.
             wanted = reply.get("option_id") or cards[-1].get("default_option_id")
             option = next((item for item in option_list(cards[-1]) if item.get("id") == wanted), {})
             live._answered_choices.add(cards[-1]["id"])
-            picked.append(" ".join(str(option.get(key) or "") for key in ("id", "label", "description")))
+            picked.append(option_words(option))
             name, content, answer = "card answer", f"选择：{option.get('label') or wanted}", {"choiceAnswer": reply}
             print(f"INFO: [{tag}] answers a choice card with {wanted}", flush=True)
         elif emulate:
@@ -829,7 +901,8 @@ def run_main(live, report, tag, samples, domain):
         print(f"INFO: [{tag}] follow-up turns after {START}: {follow_ups}", flush=True)
         print(f"INFO: [{tag}] redraws={stage['redraws']} model switches={stage['switches']} (without the person's choice "
               f"{len(stage['own_switches'])}) final transparent={coverage(stage)} missing={stage['missing']} crops={stage['cropped']} "
-              f"remove_background calls={stage['remove_calls']} final={stage['final']} pictures of no known part={stage['unnamed']}", flush=True)
+              f"remove_background calls={stage['remove_calls']} final={stage['final']} pictures of no known part={stage['unnamed']} "
+              f"cut-outs whose source is a guess={stage['guessed']}", flush=True)
         for item, ok, detail in judge_start(stage):
             report.check(f"[{tag}] {item}", ok, detail)
     chain = stage_facts(new_tasks(live.tasks(session), set()), [], [], [])
