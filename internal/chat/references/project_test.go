@@ -169,3 +169,37 @@ func TestVerifyProjectPictureAcceptsOnlyTheRegisteredPicture1283(t *testing.T) {
 		t.Errorf("failing registration err = %v", err)
 	}
 }
+
+// #1283: a visual anchor stored from another session's registered picture is
+// read for the Agent by the rule a generation reads it by; an unregistered
+// asset, another project, no project and another owner still get nothing.
+func TestVisualAnchorReadsARegisteredProjectPicture1283(t *testing.T) {
+	ctx := context.Background()
+	picture := []byte("\x89PNG\r\n\x1a\nanchor picture")
+	content := func() generation.AssetContent {
+		return generation.AssetContent{Body: io.NopCloser(bytes.NewReader(picture)), MediaType: "image/png", Size: int64(len(picture))}
+	}
+	tasks := &fakeTasks{
+		tasks: map[generation.TaskID]generation.Task{"task-other": {ID: "task-other", OwnerID: "owner-a", SessionID: "session-b"}},
+		contents: map[string]generation.AssetContent{
+			"task-other/asset-a": content(), "task-other/asset-b": content(),
+		},
+	}
+	inputs := &storedInputs{assets: map[generation.AssetID]generation.InputAsset{}, bodies: map[generation.AssetID][]byte{}}
+	resolver := limitedResolver(t, inputs, resolverLimits{upload: 1024, vision: 1024, tasks: tasks,
+		project: projectRegistration{ownerID: "owner-a", projectID: "prj_1", taskID: "task-other", assetID: "asset-a"}})
+	url := "/configured/tasks/task-other/assets/asset-"
+	for name, probe := range map[string]struct{ owner, project, reference string }{
+		"another asset":   {"owner-a", "prj_1", url + "b"},
+		"another project": {"owner-a", "prj_2", url + "a"},
+		"no project":      {"owner-a", "", url + "a"},
+		"another owner":   {"owner-b", "prj_1", url + "a"},
+	} {
+		if _, ok := resolver.OpenVisionReference(ctx, generation.OwnerID(probe.owner), "session-a", probe.project, probe.reference); ok {
+			t.Errorf("%s: the picture must not reach the model", name)
+		}
+	}
+	if _, ok := resolver.OpenVisionReference(ctx, "owner-a", "session-a", "prj_1", url+"a"); !ok {
+		t.Error("the registered picture must reach the model")
+	}
+}
