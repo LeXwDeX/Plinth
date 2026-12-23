@@ -184,6 +184,11 @@ export function useSessionAgentParams(sessionId: string | null, paramSchemas: Pa
   };
 }
 
+/** Who set each setting the session has for an exact Offering, read from the server now. */
+export async function readSessionAgentParamStates(schema: ProductSchema, sessionId: string, offeringId: string): Promise<Record<string, AgentParameterState>> {
+  return (await client(schema).getParamsWithState(sessionId, undefined, offeringId)).parameterStates;
+}
+
 /** Explicit replay/edit write to an exact Offering; never copy the response into another owner's cache. */
 export async function writeSessionAgentParams(schema: ProductSchema, sessionId: string, values: AgentParamValues, offeringId?: string, ownerId?: string): Promise<void> {
   const merged = await client(schema).putParamsWithState(sessionId, values, undefined, offeringId);

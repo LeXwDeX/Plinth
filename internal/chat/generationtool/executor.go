@@ -1693,6 +1693,21 @@ func (executor *Executor) buildInput(
 		input[name] = value
 		chosen[name] = true
 	}
+	// #1315: what the Schema gives a call that asks for this argument value sits
+	// above the purpose and the defaults, below everything set above. It is no
+	// choice, so one reference picture still sets the shape.
+	callDefaults, _ := executor.callDefaultValues(command, offering)
+	for name, encoded := range callDefaults {
+		if purpose, same := profileValues[name]; chosen[name] || same && reportSameValue(purpose, encoded) {
+			continue
+		}
+		var value any
+		if err := json.Unmarshal(encoded, &value); err != nil {
+			return nil, nil, err
+		}
+		input[name] = value
+		delete(profileValues, name)
+	}
 	// A purpose value survived the later layers (a panel "null" deleted it):
 	// it counts as chosen, so the reference size rule leaves it alone.
 	for name := range profileValues {
@@ -1763,9 +1778,28 @@ func (executor *Executor) buildInput(
 			delete(agentChosen, parameter)
 		}
 	}
+	// #1315: a setting for this call only goes below the person's own value.
+	var personSet map[string]json.RawMessage
+	if len(command.Tool.PanelFirstArguments) > 0 {
+		personSet = executor.personParameterValues(command, offering)
+	}
 	for argument, semantic := range command.Tool.ArgumentMappings {
 		if semantic == string(generation.SemanticPrompt) ||
 			semantic == "reference-indices" {
+			continue
+		}
+		if slices.Contains(command.Tool.PanelFirstArguments, argument) {
+			name, encoded, taken := callParameterValue(command.Tool, offering, arguments, argument)
+			if _, held := personSet[name]; !taken || held || overrideValues[semantic] != "" {
+				continue
+			}
+			var value any
+			if err := json.Unmarshal(encoded, &value); err != nil {
+				return nil, nil, err
+			}
+			input[name] = value
+			chosen[name] = true
+			agentChosen[name] = true
 			continue
 		}
 		parameter, exists := command.Tool.OverrideMappings[semantic]
@@ -1864,7 +1898,7 @@ func (executor *Executor) buildInput(
 	}
 	// #296: outside a canvas turn, one reference picture sets the output size
 	// that nobody chose.
-	executor.applyReferenceOutputSize(ctx, command, offering, input, chosen, referenceAssets)
+	executor.applyReferenceOutputSize(ctx, command, offering, input, chosen, callDefaults, referenceAssets)
 	// #272: on a canvas turn the artboard is the output frame; it is applied
 	// last, over the turn's, the panel's and a Skill's size settings. #614: an
 	// output size the Agent chose is kept.

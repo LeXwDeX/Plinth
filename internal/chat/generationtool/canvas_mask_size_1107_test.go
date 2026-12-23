@@ -123,3 +123,31 @@ func TestMaskedEditOutsideACanvasTurnCoversThePicture(t *testing.T) {
 		})
 	}
 }
+
+// The transparent default of a call (#1315, 2K) never moves a masked edit off
+// the size that can be composed: the shipped Offering, the Agent asking for a
+// transparent background, a selection on the canvas and a mask of its own.
+func TestAMaskedEditAskedForTransparentKeepsTheComposableSize(t *testing.T) {
+	session := newCall1315Session(t)
+	for name, test := range map[string]struct {
+		width, height int
+		size          string
+	}{
+		"the board's own size":  {2048, 1152, "2048x1152"},
+		"a board off the grid":  {2048, 1365, "2064x1376"},
+		"a board above 2K":      {3840, 2160, "3840x2160"},
+		"a board below minimum": {512, 512, "816x816"},
+	} {
+		selection := session.command("", "transparent")
+		selection.Options = canvasCommand(session.schema, test.width, test.height).Options
+		selection.Options.SelectionMask = &chat.SelectionMask{MaskAssetID: "mask", Width: test.width, Height: test.height}
+		if got := session.input(selection, call1315GPT, "wide"); got["mask"] == nil || got["size"] != test.size {
+			t.Errorf("%s: mask = %v size = %v, want %s", name, got["mask"], got["size"], test.size)
+		}
+	}
+	own := session.command("", "transparent")
+	own.Call.Arguments = json.RawMessage(`{"prompt":"the helmet","background":"transparent","mask":"mask"}`)
+	if got := session.input(own, call1315GPT, "wide", "large"); got["size"] != "1536x1024" {
+		t.Errorf("the Agent's mask on the first of two: size = %v, want 1536x1024", got["size"])
+	}
+}

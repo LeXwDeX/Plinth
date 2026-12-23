@@ -42,8 +42,9 @@ func (executor *Executor) referenceSizeApplies(command chat.ToolCommand, offerin
 
 // referenceTurnValues are the values the first of the sent pictures sets, and
 // whether they are those of a masked edit (#1107). Without a mask, or when no
-// legal size covers the picture, only a single reference sets them.
-func referenceTurnValues(offering generation.Offering, input map[string]any, references, width, height int) (map[string]string, bool) {
+// legal size covers the picture, only a single reference sets them
+// (referenceSizeValues, which reads callDefaults).
+func referenceTurnValues(offering generation.Offering, input map[string]any, callDefaults map[string]json.RawMessage, references, width, height int) (map[string]string, bool) {
 	if composesMask(offering, input, false) {
 		if values := coveringValues(offering, width, height); len(values) > 0 {
 			return values, true
@@ -52,7 +53,7 @@ func referenceTurnValues(offering generation.Offering, input map[string]any, ref
 	if references > 1 {
 		return nil, false
 	}
-	return referenceSizeValues(offering, width, height), false
+	return referenceSizeValues(offering, callDefaults, width, height), false
 }
 
 // referenceDimensions reads the pixel size of an input asset the owner holds.
@@ -72,10 +73,18 @@ func (executor *Executor) referenceDimensions(ctx context.Context, owner string,
 
 // referenceSizeValues are the output-size values the rule picks for a picture
 // of this size, one per output-size parameter a person may choose.
-func referenceSizeValues(offering generation.Offering, width, height int) map[string]string {
+// callDefaults is the call's own default size (#1315): the output then has the
+// picture's shape and at most that many pixels, not the picture's own size.
+func referenceSizeValues(offering generation.Offering, callDefaults map[string]json.RawMessage, width, height int) map[string]string {
 	values := map[string]string{}
 	for _, parameter := range canvasSizeParameters(offering) {
-		if value, ok := canvasSizeChoice(parameter, width, height); ok {
+		value, ok := "", false
+		if bounded, sized := callDefaultParameter(callDefaults, parameter); sized {
+			value, ok = canvasRatioChoice(bounded, canvasShape{Ratio: float64(width) / float64(height)})
+		} else {
+			value, ok = canvasSizeChoice(parameter, width, height)
+		}
+		if ok {
 			values[parameter.Name] = value
 		}
 	}
@@ -92,6 +101,7 @@ func (executor *Executor) applyReferenceOutputSize(
 	offering generation.Offering,
 	input map[string]any,
 	chosen map[string]bool,
+	callDefaults map[string]json.RawMessage,
 	references []generation.AssetID,
 ) {
 	if !executor.referenceSizeApplies(command, offering, input, len(references)) {
@@ -110,7 +120,7 @@ func (executor *Executor) applyReferenceOutputSize(
 	if !ok {
 		return
 	}
-	values, _ := referenceTurnValues(offering, input, len(references), width, height)
+	values, _ := referenceTurnValues(offering, input, callDefaults, len(references), width, height)
 	for name, value := range values {
 		input[name] = value
 	}
@@ -137,15 +147,16 @@ func (executor *Executor) referenceSizeNote(ctx context.Context, command chat.To
 	if !ok {
 		return ""
 	}
-	return executor.referenceSizeNoteFor(offering, input, width, height, executor.localizeText(command))
+	callDefaults, _ := executor.callDefaultValues(command, offering)
+	return executor.referenceSizeNoteFor(offering, input, callDefaults, width, height, executor.localizeText(command))
 }
 
 // referenceSizeNoteFor words the note for a reference of width×height: the
 // submitted output size must be the one the rule picks (after the Offering's
 // forced values); a size of the picture's shape follows it, another shape is
 // the nearest legal size; a masked edit keeps the picture's own size (#1107).
-func (executor *Executor) referenceSizeNoteFor(offering generation.Offering, input map[string]any, width, height int, localize func(string) string) string {
-	picked, masked := referenceTurnValues(offering, input, len(submittedReferences(offering, input)), width, height)
+func (executor *Executor) referenceSizeNoteFor(offering generation.Offering, input map[string]any, callDefaults map[string]json.RawMessage, width, height int, localize func(string) string) string {
+	picked, masked := referenceTurnValues(offering, input, callDefaults, len(submittedReferences(offering, input)), width, height)
 	if len(picked) == 0 {
 		return ""
 	}

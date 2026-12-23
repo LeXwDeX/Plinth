@@ -985,6 +985,9 @@ func validateChat(schema ChatSchema, content ContentSchema, runtime RuntimeSchem
 		if err := validateReferenceImageLabels(tool, acceptReferences, schema.Context); err != nil {
 			return fmt.Errorf("tools[%d]: %w", index, err)
 		}
+		if err := validatePanelFirstArguments(tool); err != nil {
+			return fmt.Errorf("tools[%d]: %w", index, err)
+		}
 		if err := validateAnchorArgument(tool, acceptReferences); err != nil {
 			return fmt.Errorf("tools[%d]: %w", index, err)
 		}
@@ -3131,6 +3134,71 @@ func referenceImageLabelsArgument(tool ChatToolSchema) (referenceImageLabelsProp
 		return property, false
 	}
 	return property, true
+}
+
+// validatePanelFirstArguments checks the arguments that set a model setting
+// for one call (#1315): each is an argument of the tool that the mappings lead
+// to an Offering parameter. Which Offerings take which values is their own
+// declaration, read when the call runs. The mask has its own binding rule.
+func validatePanelFirstArguments(tool ChatToolSchema) error {
+	for index, argument := range tool.PanelFirstArguments {
+		if tool.Processing != nil {
+			return errors.New("panel_first_arguments 只适用于生成工具")
+		}
+		if slices.Contains(tool.PanelFirstArguments[:index], argument) {
+			return fmt.Errorf("panel_first_arguments %q 重复", argument)
+		}
+		if !toolSchemaDeclaresParameter(tool, argument) {
+			return fmt.Errorf("panel_first_arguments %q 不是工具参数", argument)
+		}
+		semantic := tool.ArgumentMappings[argument]
+		if semantic == "" || semantic == "mask" || tool.OverrideMappings[semantic] == "" {
+			return fmt.Errorf("panel_first_arguments %q 需要经 argument_mappings 与 override_mappings 映射到模型参数", argument)
+		}
+	}
+	for index, declared := range tool.ArgumentDefaults {
+		if !slices.Contains(tool.PanelFirstArguments, declared.Argument) {
+			return fmt.Errorf("argument_defaults[%d] 的 argument %q 必须列在 panel_first_arguments", index, declared.Argument)
+		}
+		if strings.TrimSpace(declared.Reason) == "" || len(declared.Reason) > 4096 || len(declared.Parameters) == 0 {
+			return fmt.Errorf("argument_defaults[%d] 需要 parameters 与随提交冻结的 reason", index)
+		}
+	}
+	return nil
+}
+
+// validateToolArgumentDefaultOfferings checks argument_defaults once the
+// Catalog's Offerings exist (#1315): each entry names an Offering that takes the
+// argument's value, and its values freeze as declared together with it.
+func validateToolArgumentDefaultOfferings(tools []ChatToolSchema, byID generationMap) error {
+	for _, tool := range tools {
+		for index, declared := range tool.ArgumentDefaults {
+			parameter := tool.OverrideMappings[tool.ArgumentMappings[declared.Argument]]
+			ids := make([]string, 0, len(declared.Parameters))
+			for id := range declared.Parameters {
+				ids = append(ids, id)
+			}
+			slices.Sort(ids)
+			for _, id := range ids {
+				offering, exists := byID[schemacontract.OfferingID(id)]
+				if !exists {
+					return fmt.Errorf("%s.argument_defaults[%d] 的 Offering %q 不存在", tool.Name, index, id)
+				}
+				values := map[string]json.RawMessage{}
+				for name, value := range declared.Parameters[id] {
+					values[name] = value
+				}
+				if _, repeated := values[parameter]; repeated || len(values) == 0 {
+					return fmt.Errorf("%s.argument_defaults[%d][%q] 只能声明 %q 以外的参数", tool.Name, index, id, parameter)
+				}
+				values[parameter] = declared.Value
+				if err := simulateProfileParameters(offering, values); err != nil {
+					return fmt.Errorf("%s.argument_defaults[%d][%q]: %w", tool.Name, index, id, err)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // validateReferenceImageLabels checks a tool that lets the Agent mark which

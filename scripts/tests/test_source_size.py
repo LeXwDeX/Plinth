@@ -41,10 +41,10 @@ GENERATED_HEAD_LINES = 10
 # in the same PR and say why in the PR. Lowering a number after a file shrank is welcome but not required. Delete
 # an entry once its file is within LINE_LIMIT. A file that crosses the limit later does not belong here: split it.
 OVERSIZE = {
-    "scripts/smoke/smoke-fake-stack.py": 11203,
+    "scripts/smoke/smoke-fake-stack.py": 11206,
     # +7: one route and two message fields of the existing structs (#1300).
-    "internal/catalog/schema_types.go": 8560,
-    "internal/catalog/chat_validation.go": 4806,
+    "internal/catalog/schema_types.go": 8596,
+    "internal/catalog/chat_validation.go": 4880,
     "internal/chat/orchestrator.go": 4595,
     "internal/transport/httpapi/server.go": 4370,
     "internal/adapters/sqlite/repository.go": 3309,
@@ -52,9 +52,9 @@ OVERSIZE = {
     "internal/app/app.go": 3114,
     "src/components/studio/chat-column.tsx": 2924,
     # +1: the route of #1300 in the existing route type.
-    "src/lib/product-schema.ts": 2851,
+    "src/lib/product-schema.ts": 2853,
     "internal/adapters/sqlite/chat_repository.go": 2683,
-    "internal/chat/generationtool/executor.go": 2507,
+    "internal/chat/generationtool/executor.go": 2541,
 }
 
 AGENTS = "internal/AGENTS.md"

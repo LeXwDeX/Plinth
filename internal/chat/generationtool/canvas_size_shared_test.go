@@ -53,7 +53,7 @@ func TestCanvasTurnSizesSharedWithTheWebClient(t *testing.T) {
 			}
 			picked := canvasRatioValues(offering, executor.canvasArtboard, test.Width, test.Height)
 			if test.Source == "reference" {
-				picked = referenceSizeValues(offering, test.Width, test.Height)
+				picked = referenceSizeValues(offering, nil, test.Width, test.Height)
 			}
 			input := map[string]any{}
 			command := canvasCommand(executor.chat, test.Width, test.Height)
@@ -90,7 +90,7 @@ func TestCanvasTurnSizesSharedWithTheWebClient(t *testing.T) {
 				}
 				reference := fmt.Sprintf("%d×%d", test.Width, test.Height)
 				want := strings.NewReplacer("{reference}", reference, "{size}", test.Value).Replace(template)
-				if got := executor.referenceSizeNoteFor(offering, input, test.Width, test.Height, nil); got != want {
+				if got := executor.referenceSizeNoteFor(offering, input, nil, test.Width, test.Height, nil); got != want {
 					t.Fatalf("note = %q\nwant   %q", got, want)
 				}
 				return
