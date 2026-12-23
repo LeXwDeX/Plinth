@@ -149,6 +149,8 @@ export interface OfferingWire {
    * may be a decimal (#304: Rodin's Quad face is 2.2 triangles); only processing steps use it in the client.
    */
   output_triangles?: { count_parameter: string; topology_parameter: string; triangles_per_face: Record<string, number> };
+  /** #1107: a masked result is composed back onto its first picture, so a canvas turn with a selection keeps the canvas size. */
+  mask_composite?: boolean;
   /** #752: present only on an Offering that takes several views of one object; the one source the client reads. */
   multiview?: OfferingMultiviewWire;
 }

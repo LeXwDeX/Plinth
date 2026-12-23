@@ -195,9 +195,10 @@ describe('the canvas is a ratio (#653)', () => {
 
 /** An Offering of the default Schema as GET /api/v1/offerings sends it (the parameters are serialised as declared). */
 function schemaOffering(id: string): OfferingWire {
-  const offering = (catalog.offerings as unknown as Array<{ id: string; parameters: unknown[] }>).find((item) => item.id === id);
+  const offering = (catalog.offerings as unknown as Array<{ id: string; parameters: unknown[]; provider_options?: { mask_composite?: unknown } }>).find((item) => item.id === id);
   if (!offering) throw new Error(`no offering ${id}`);
-  return { ...offering, available: true } as unknown as OfferingWire;
+  // /api/v1/offerings projects provider_options.mask_composite as this one word (#1107).
+  return { ...offering, available: true, mask_composite: offering.provider_options?.mask_composite !== undefined } as unknown as OfferingWire;
 }
 
 describe('the output size a chat edit of one picture sends (#296)', () => {
@@ -241,9 +242,10 @@ describe('the output size a canvas-sourced turn sends (#272/#653)', () => {
       // A size remembered for the session that differs from the canvas (the #284 scene: 1536x1152 on 2048x2048).
       const stale = effectiveOfferingValues(offering, { size: '1536x1152', aspect_ratio: '1:1' });
       const canvas = { width: test.width, height: test.height };
-      const turn = canvasRatioTurnOutput(offering, stale, canvas, ratioPixels);
+      const extra = test as { source?: string; masked?: boolean; pixels?: string; also?: Record<string, string> };
+      const turn = canvasRatioTurnOutput(offering, stale, canvas, ratioPixels, undefined, extra.source === 'mask');
       expect(turn).toMatchObject({ value: test.value, nearest: test.nearest, ratio: test.ratio });
-      const extra = test as { pixels?: string; also?: Record<string, string> };
+      expect(turn?.masked ?? false).toBe(extra.masked ?? false);
       if (extra.pixels) expect(turn?.pixels && `${turn.pixels.width}x${turn.pixels.height}`).toBe(extra.pixels);
       if (extra.also) expect(canvasRatioValues(offering, canvas, ratioPixels)).toMatchObject(extra.also);
       // The canvas is not changed by the model.
@@ -256,6 +258,8 @@ describe('the output size a canvas-sourced turn sends (#272/#653)', () => {
     const agentSize = effectiveOfferingValues(gptImage, { size: '3840x2160' });
     const square = { width: 1024, height: 1024 };
     expect(canvasRatioTurnOutput(gptImage, agentSize, square, ratioPixels, { size: { source: 'agent' } })).toBeNull();
+    // With a selection too (#1107).
+    expect(canvasRatioTurnOutput(gptImage, agentSize, square, ratioPixels, { size: { source: 'agent' } }, true)).toBeNull();
     // The person's panel choice stays under the canvas: the canvas still sets the size.
     expect(canvasRatioTurnOutput(gptImage, agentSize, square, ratioPixels, { size: { source: 'user' } }))
       .toMatchObject({ value: '2880x2880', nearest: false });

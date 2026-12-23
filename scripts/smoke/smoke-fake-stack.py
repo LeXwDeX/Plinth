@@ -6157,6 +6157,17 @@ def _mask_approve(api, session, seconds=30):
     return None
 
 
+def _mask_new_task(api, session, before, seconds=90):
+    """The finished Task this turn created, or {} when none appeared."""
+    end = time.time() + seconds
+    while time.time() < end:
+        fresh = [item for item in session_tasks(api, session) if item.get("id") not in before]
+        if fresh:
+            return wait_task(api, fresh[0]["id"], seconds)
+        time.sleep(0.5)
+    return {}
+
+
 def scenario_mask_selection(api, offerings, work):
     """#244: a painted selection is a frozen canvas input; refine_image binds it
     into the Offering's mask parameter, the approval card shows the mask input,
@@ -6169,6 +6180,7 @@ def scenario_mask_selection(api, offerings, work):
     every request the one mock user, see check_delivery); internal/chat and
     internal/transport/httpapi tests cover it."""
     import l5_common
+    import mask_composite
 
     session = new_session(api)
     # The private Catalog puts 2D edits into the manual capabilities, so this scenario asks
@@ -6233,14 +6245,7 @@ def scenario_mask_selection(api, offerings, work):
                f"mask={normalized.get('mask')} offering={prepared.get('offering_id')}")
         if card:
             api.json("PUT", f"/api/v1/tasks/grants/{card['request_id']}", decision_body(api, "approve"))
-        task = {}
-        end = time.time() + 90
-        while time.time() < end:
-            fresh = [item for item in session_tasks(api, session) if item.get("id") not in before_tasks]
-            if fresh:
-                task = wait_task(api, fresh[0]["id"], 90)
-                break
-            time.sleep(0.5)
+        task = _mask_new_task(api, session, before_tasks)
         ok = task.get("state") == "SUCCEEDED"
         outside_same = inside_changed = False
         if ok and task.get("assets"):
@@ -6264,6 +6269,8 @@ def scenario_mask_selection(api, offerings, work):
                f"state={task.get('state')} outside_same={outside_same} inside_changed={inside_changed}")
         if ok and task.get("assets") and task["assets"][0].get("id"):
             use_selection = [{"kind": "image", "assetId": task["assets"][0]["id"], "taskId": task["id"]}]
+
+    mask_composite.check_transparent_parts(sys.modules[__name__], api, work, session, model)
 
     # (b) a model without a mask parameter is refused: no Task, no whole-image redraw.
     gemini = "gemini-nano-banana-3"
@@ -6322,14 +6329,7 @@ def scenario_mask_selection(api, offerings, work):
             card = _mask_approve(api, session)
             if card:
                 api.json("PUT", f"/api/v1/tasks/grants/{card['request_id']}", decision_body(api, "approve"))
-            task = {}
-            end = time.time() + 90
-            while time.time() < end:
-                fresh = [item for item in session_tasks(api, session) if item.get("id") not in before_tasks]
-                if fresh:
-                    task = wait_task(api, fresh[0]["id"], 90)
-                    break
-                time.sleep(0.5)
+            task = _mask_new_task(api, session, before_tasks)
             record("#244 generated mask drives refine_image", task.get("state") == "SUCCEEDED",
                    f"state={task.get('state')} card={bool(card)}")
 

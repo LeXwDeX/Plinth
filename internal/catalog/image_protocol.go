@@ -85,6 +85,9 @@ func validateImageProtocol(offering schemacontract.Offering) error {
 	if err := validatePromptWraps(offering, protocol.PromptWraps); err != nil {
 		return err
 	}
+	if err := validateMaskComposite(offering, protocol); err != nil {
+		return err
+	}
 	if protocol.RequestEncoding == "multipart" {
 		for field, value := range object {
 			if !multipartFieldPattern.MatchString(field) {
@@ -95,6 +98,41 @@ func validateImageProtocol(offering schemacontract.Offering) error {
 				return fmt.Errorf("multipart 请求模板字段 %q 必须是标量", field)
 			}
 		}
+	}
+	return nil
+}
+
+// validateMaskComposite checks the mask_composite of an image protocol (#1107):
+// the Offering has exactly one reference-image and one mask picture parameter,
+// the reference declares alpha_flatten (its colour is the backdrop to restore,
+// its max_pixels the decode bound), and the pictures come back inline.
+func validateMaskComposite(offering schemacontract.Offering, protocol schemacontract.ImageProtocol) error {
+	declaration := protocol.MaskComposite
+	if declaration == nil {
+		return nil
+	}
+	references, masks, flattened := 0, 0, false
+	for _, parameter := range offering.Parameters {
+		picture := parameter.Type == "asset" || parameter.Type == "asset-array"
+		switch {
+		case picture && parameter.Semantic == schemacontract.SemanticReferenceImage:
+			references++
+			flattened = parameter.AlphaFlatten != nil
+		case picture && parameter.Semantic == schemacontract.SemanticMask:
+			masks++
+		}
+	}
+	if references != 1 || masks != 1 {
+		return fmt.Errorf("mask_composite 需要恰好一个 semantic=reference-image 和一个 semantic=mask 的图片参数")
+	}
+	if !flattened {
+		return fmt.Errorf("mask_composite 需要参考图参数声明 alpha_flatten")
+	}
+	if declaration.BackgroundTolerance < 1 || declaration.BackgroundTolerance > 255 {
+		return fmt.Errorf("mask_composite.background_tolerance 必须在 1 到 255 之间")
+	}
+	if protocol.Response.ImagesPath == "" || protocol.Response.Base64Field == "" {
+		return fmt.Errorf("mask_composite 需要响应声明 base64_field")
 	}
 	return nil
 }

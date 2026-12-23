@@ -2230,6 +2230,7 @@ func (s *Server) listOfferings(
 			Outputs:                       offering.Outputs,
 			SourceModelLimit:              offering.SourceModelLimit,
 			OutputTriangles:               offering.OutputTriangles,
+			MaskComposite:                 schemacontract.ComposesMask(offering.ProviderOptions),
 		})
 	}
 	writeJSON(writer, http.StatusOK, s.localizedSchemaData(request, map[string]any{"offerings": response}))
@@ -2286,6 +2287,10 @@ type offeringResponse struct {
 	// Offering, whose upstream reads only the first picture as the front
 	// (#752 review). Absent for an Offering that takes no several views.
 	Multiview *schemacontract.MultiviewSpec `json:"multiview,omitempty"`
+	// MaskComposite says a masked result is composed back onto its first
+	// picture (#1107), so a canvas turn with a selection asks for the board's
+	// size; the canvas size notice says so.
+	MaskComposite bool `json:"mask_composite,omitempty"`
 }
 
 // offeringMultiview projects the Offering's normalized multiview spec (#752).
