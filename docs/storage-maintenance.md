@@ -168,6 +168,7 @@ JSON、嵌套 JSON 文本、历史 base64 工具参数及 URL 转义引用，包
 数据库及 sidecar 不得与输出重叠。prepare 只生成清单，但仍取得 CAS 排他维护锁
 和 SQLite `BEGIN IMMEDIATE` 写入保留，避免在并发变化的对象上做清理决定；
 它不创建或迁移源数据库。
+持有数据库写锁期间，对在线库及其 `-wal`、`-shm`、`-journal` 的校验只取文件元数据，不打开这些文件：同一进程关闭某文件的任一描述符会释放该文件上的 POSIX 锁（#1269）。
 
 ```sh
 art-ai-retention prepare --database /data/art-ai.db --storage /data/cas --catalog /ops/retention-schema.json --cutoff 2026-01-01T00:00:00Z --manifest /ops/review/manifest.json
