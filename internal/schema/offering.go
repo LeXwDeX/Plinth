@@ -649,6 +649,15 @@ type MaskComposite struct {
 	BackgroundTolerance int `json:"background_tolerance"`
 }
 
+// ComposesMask reports whether an Offering's provider_options declare
+// mask_composite.
+func ComposesMask(providerOptions json.RawMessage) bool {
+	var options struct {
+		MaskComposite *MaskComposite `json:"mask_composite"`
+	}
+	return json.Unmarshal(providerOptions, &options) == nil && options.MaskComposite != nil
+}
+
 type ImageProtocol struct {
 	MaxResponseBytes int64           `json:"max_response_bytes"`
 	AuthHeader       string          `json:"auth_header,omitempty"`

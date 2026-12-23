@@ -28,6 +28,11 @@ import (
 // it has, at its highest quality, and the tool result says so. The web client
 // computes the same size (canvasRatioTurnOutput in
 // src/lib/workspace/canvas-size.ts); both run testdata/canvas_turn_sizes.json.
+//
+// #1107: a turn that redraws only a selection is the exception. An Offering
+// that composes the result back onto the snapshot (mask_composite) can only do
+// so at the snapshot's size, and what the person did not select staying as it is
+// comes before a higher resolution.
 
 // sameRatioTolerance is how close two aspect ratios must be (as a log ratio)
 // to count as the same shape.
@@ -409,8 +414,41 @@ func canvasRatioValues(offering generation.Offering, artboard catalog.CanvasArtb
 	return values
 }
 
+// maskedCanvasValues are the values a canvas turn with a mask sets (#1107): the
+// snapshot's own size, or the smallest legal size covering it, for an Offering
+// that composes the result back onto the snapshot. Nil when it does not, when
+// the call sends no mask, or when no legal size covers the snapshot: the turn
+// then follows the canvas ratio like any other.
+func maskedCanvasValues(command chat.ToolCommand, offering generation.Offering, input map[string]any, width, height int) map[string]string {
+	mask, declared := semanticParameter(offering, generation.SemanticMask)
+	if !declared || (input[mask.Name] == nil && !bindsMask(command)) || !schema.ComposesMask(offering.ProviderOptions) {
+		return nil
+	}
+	values := map[string]string{}
+	for _, parameter := range canvasSizeParameters(offering) {
+		if parameter.ImageSize == nil {
+			return nil
+		}
+		coveringWidth, coveringHeight, ok := parameter.ImageSize.Covering(int64(width), int64(height))
+		if !ok {
+			return nil
+		}
+		values[parameter.Name] = fmt.Sprintf("%dx%d", coveringWidth, coveringHeight)
+	}
+	return values
+}
+
+// canvasTurnValues are the values the canvas sets on this call, and whether
+// they are those of a masked edit.
+func (executor *Executor) canvasTurnValues(command chat.ToolCommand, offering generation.Offering, input map[string]any, width, height int) (map[string]string, bool) {
+	if values := maskedCanvasValues(command, offering, input, width, height); len(values) > 0 {
+		return values, true
+	}
+	return canvasRatioValues(offering, executor.canvasArtboard, width, height), false
+}
+
 // applyCanvasOutputSize sets the output size from the canvas on a canvas turn
-// of a tool that binds the snapshot (canvasRatioValues). Anything else is left
+// of a tool that binds the snapshot (canvasTurnValues). Anything else is left
 // as it is.
 //
 // #614: an output size the Agent chose (agentChosen: its set_params value
@@ -427,15 +465,17 @@ func (executor *Executor) applyCanvasOutputSize(command chat.ToolCommand, offeri
 			return
 		}
 	}
-	for name, value := range canvasRatioValues(offering, executor.canvasArtboard, layout.Width, layout.Height) {
+	values, _ := executor.canvasTurnValues(command, offering, input, layout.Width, layout.Height)
+	for name, value := range values {
 		input[name] = value
 	}
 }
 
 // canvasSizeNote is the Schema's note about the output size of a canvas turn,
 // read from the input that was really submitted (after the Offering's own
-// forced values): the size at the canvas ratio, or that the model has no such
-// ratio and the nearest one was used. Empty when the canvas did not set the
+// forced values): the size at the canvas ratio, that the model has no such
+// ratio and the nearest one was used, or that a masked edit keeps the snapshot's
+// size (#1107). Empty when the canvas did not set the
 // size: the submitted size is not the one the canvas rule picks (the Agent
 // chose it, #614).
 func (executor *Executor) canvasSizeNote(command chat.ToolCommand, offering generation.Offering, submitted json.RawMessage) string {
@@ -447,7 +487,7 @@ func (executor *Executor) canvasSizeNote(command chat.ToolCommand, offering gene
 	if json.Unmarshal(submitted, &input) != nil {
 		return ""
 	}
-	picked := canvasRatioValues(offering, executor.canvasArtboard, layout.Width, layout.Height)
+	picked, masked := executor.canvasTurnValues(command, offering, input, layout.Width, layout.Height)
 	expected := make(map[string]any, len(input))
 	for name, value := range input {
 		expected[name] = value
@@ -473,8 +513,12 @@ func (executor *Executor) canvasSizeNote(command chat.ToolCommand, offering gene
 		if sameRatio(size.Ratio, shape.Ratio) {
 			template = context.CanvasOutputSizeTemplate
 		}
+		if masked {
+			template = context.CanvasOutputSizeMaskedTemplate
+		}
 		template = executor.localized(command, template)
-		return strings.NewReplacer("{ratio}", shape.Label, "{size}", text).Replace(template)
+		return strings.NewReplacer("{ratio}", shape.Label, "{size}", text,
+			"{canvas}", fmt.Sprintf("%dx%d", layout.Width, layout.Height)).Replace(template)
 	}
 	return ""
 }

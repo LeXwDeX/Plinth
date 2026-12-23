@@ -26,7 +26,9 @@ import (
 
 const (
 	compositeSide = 64
-	maskedEdit    = `{"prompt":"make it blue","reference_assets":["ref"],"mask":"mask","n":2}`
+	// 816x816 is the smallest size GPT Image draws a 64x64 picture at; the
+	// composition shrinks it back.
+	maskedEdit = `{"prompt":"make it blue","reference_assets":["ref"],"mask":"mask","n":2,"size":"816x816"}`
 )
 
 func squarePicture(at func(x, y int) color.NRGBA) *image.NRGBA {

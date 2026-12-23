@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
@@ -34,7 +35,7 @@ func TestCanvasTurnSizesSharedWithTheWebClient(t *testing.T) {
 		Cases     []struct {
 			Name, Source, Offering, Parameter, Value, Ratio, Pixels string
 			Width, Height                                           int
-			Nearest                                                 bool
+			Nearest, Masked                                         bool
 			Also                                                    map[string]string
 		}
 	}
@@ -55,6 +56,14 @@ func TestCanvasTurnSizesSharedWithTheWebClient(t *testing.T) {
 				picked = referenceSizeValues(offering, test.Width, test.Height)
 			}
 			input := map[string]any{}
+			command := canvasCommand(executor.chat, test.Width, test.Height)
+			if test.Source == "mask" {
+				var masked bool
+				command.Options.SelectionMask = &chat.SelectionMask{MaskAssetID: "mask", Width: test.Width, Height: test.Height}
+				if picked, masked = executor.canvasTurnValues(command, offering, input, test.Width, test.Height); masked != test.Masked {
+					t.Fatalf("masked = %v; want %v (%v)", masked, test.Masked, picked)
+				}
+			}
 			for name, value := range picked {
 				input[name] = value
 			}
@@ -87,10 +96,12 @@ func TestCanvasTurnSizesSharedWithTheWebClient(t *testing.T) {
 				return
 			}
 			submitted, _ := json.Marshal(input)
-			command := canvasCommand(executor.chat, test.Width, test.Height)
 			template := executor.chat.Context.CanvasOutputSizeTemplate
 			if test.Nearest {
 				template = executor.chat.Context.CanvasOutputSizeNearestTemplate
+			}
+			if test.Masked {
+				template = strings.ReplaceAll(executor.chat.Context.CanvasOutputSizeMaskedTemplate, "{canvas}", fmt.Sprintf("%dx%d", test.Width, test.Height))
 			}
 			if shape := canvasShapeOf(executor.canvasArtboard, test.Width, test.Height); shape.Label != test.Ratio {
 				t.Fatalf("canvas ratio = %s; want %s", shape.Label, test.Ratio)

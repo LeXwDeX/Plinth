@@ -221,7 +221,8 @@ func TestUnservedModelNotFoundReadsAsDeniedThroughTheFake(t *testing.T) {
 }
 
 // I19: background=transparent reaches the fake as written and comes back as an
-// alpha PNG; a masked edit keeps the picture's pixels outside the mask.
+// alpha PNG; a masked edit keeps the picture's pixels outside the mask, drawn at
+// the smallest legal size and composed back at the picture's own (#1107).
 func TestOpenAIOfferingsDeliverTransparencyAndMaskedEdits(t *testing.T) {
 	stack := newFakeStack(t)
 	openai := imageConnections[0]
@@ -250,7 +251,7 @@ func TestOpenAIOfferingsDeliverTransparencyAndMaskedEdits(t *testing.T) {
 	}
 	// A masked edit: Plinth sends the mask beside the references.
 	observation, err = stack.startOffering(t, openai, "openai/gpt-image-2/image-to-image",
-		`{"prompt":"edit","reference_assets":["ref"],"mask":"mask","n":2}`, store, map[string][]generation.InputAsset{
+		`{"prompt":"edit","reference_assets":["ref"],"mask":"mask","n":2,"size":"816x816"}`, store, map[string][]generation.InputAsset{
 			"reference_assets": references("ref", 1), "mask": {{ID: "mask", MediaType: "image/png"}},
 		})
 	if err != nil {

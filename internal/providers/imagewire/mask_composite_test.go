@@ -75,6 +75,7 @@ type compositeCase struct {
 	maxPixels  int64
 	maxBytes   int64
 	undeclared bool
+	sizes      *schema.ImageSizeConstraint
 }
 
 func (c compositeCase) compositor() (*imagewire.MaskCompositor, error) {
@@ -99,6 +100,7 @@ func (c compositeCase) compositor() (*imagewire.MaskCompositor, error) {
 				{Name: "refs", Type: "asset-array", Semantic: schema.SemanticReferenceImage, MaxBytes: 1 << 20,
 					AlphaFlatten: &schema.AlphaFlatten{BackgroundColor: "#ffffff", MaxPixels: c.maxPixels}},
 				{Name: "mask", Type: "asset", Semantic: schema.SemanticMask, MaxBytes: 1 << 20},
+				{Name: "size", Type: "text", Semantic: schema.SemanticOutputSize, ImageSize: c.sizes},
 			},
 			Outputs: []generation.AssetRequirement{{Role: "image", MaxBytes: c.maxBytes}},
 		},
@@ -285,6 +287,35 @@ func TestMaskCompositeRefusals(t *testing.T) {
 		if !errors.As(err, &refused) || refused.Reason != c.reason {
 			t.Errorf("%s: %v, want reason %s", name, err, c.reason)
 		}
+	}
+}
+
+// A reference the model cannot draw at is asked for at the smallest legal size
+// covering it; that answer, and no other size of the shape, is shrunk to it.
+func TestMaskCompositeShrinksTheCoveringSize(t *testing.T) {
+	base := drawn("..rr", "..rr", "..rr", "..rr")
+	compositor, err := compositeCase{
+		assets: compositeAssets{"first": pngOf(t, base), "mask": pngOf(t, drawn("#---", "#---", "#---", "####"))},
+		sizes:  &schema.ImageSizeConstraint{MinPixels: 60, MaxPixels: 4096, MaxEdge: 64, Multiple: 8, MaxRatio: 3},
+	}.compositor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 8x8 covers 4x4. The backdrop is left at the top, blue is drawn below it.
+	answer := drawn("wwwwbbbb", "wwwwbbbb", "bbbbbbbb", "bbbbbbbb", "bbbbbbbb", "bbbbbbbb", "xxxxxxxx", "xxxxxxxx")
+	composed, err := compositor.Compose(pngOf(t, answer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture, err := png.Decode(bytes.NewReader(composed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPicture(t, picture.(*image.NRGBA), drawn("..bb", ".bbb", ".bbb", "..rr"))
+	_, err = compositor.Compose(pngOf(t, image.NewNRGBA(image.Rect(0, 0, 16, 16))))
+	var refused *imagewire.MaskCompositeError
+	if !errors.As(err, &refused) || refused.Reason != "size_mismatch" {
+		t.Fatalf("a larger size of the shape: %v, want size_mismatch", err)
 	}
 }
 

@@ -57,8 +57,8 @@ GRANDFATHERED = {
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
     # +74 bytes: a view whose failure may have been charged can still be retried, and the card says so (#1212).
     # +471 bytes: a repeat after a failure that may have been charged asks the person first, a product rule (#1321).
-    # +444 bytes: what a masked redraw keeps and where it cannot, a product rule (#1107).
-    "docs/product.md": (353068, 3238, 74),
+    # +884 bytes: what a masked redraw keeps, at which size, and where it cannot, a product rule (#1107).
+    "docs/product.md": (353508, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -95,8 +95,8 @@ GRANDFATHERED = {
     # +1349 bytes: the failure class plan_upgrade_required and the not-sent mark of the parameter report (#1194), same rule.
     # +863 bytes: the public failure text of a posted approval result (#1285), same rule.
     # +831 bytes: the read of the board pictures the Agent does not get and its data flow (#1300), same rule.
-    # +1696 bytes: the composition of a masked result, its fallbacks and recovery (#1107), same rule.
-    "docs/architecture/07-generation-processing.md": (996949, 7270, 388),
+    # +2594 bytes: the composition of a masked result, its output size, fallbacks and recovery (#1107), same rule.
+    "docs/architecture/07-generation-processing.md": (997847, 7270, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

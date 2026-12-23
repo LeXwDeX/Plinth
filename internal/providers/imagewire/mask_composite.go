@@ -11,6 +11,8 @@ import (
 	"image/draw"
 	"image/png"
 
+	xdraw "golang.org/x/image/draw"
+
 	"github.com/LeXwDeX/Plinth/internal/assets/imagefit"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/imageinspect"
@@ -41,6 +43,7 @@ type MaskCompositor struct {
 	tolerance  int
 	maxPixels  int64
 	maxBytes   int64
+	covering   image.Point // the legal output size asked for a base whose own size is not legal
 }
 
 // NewMaskCompositor reads the reference and the mask of a masked edit. It
@@ -86,6 +89,13 @@ func NewMaskCompositor(ctx context.Context, request generation.StartRequest, pro
 	if data, err = readAsset(ctx, resolver, maskAsset, maskParameter); err != nil {
 		return nil, &MaskCompositeError{"input_unreadable", err}
 	}
+	for _, output := range request.Offering.Parameters {
+		if output.Semantic == schema.SemanticOutputSize && output.ImageSize != nil {
+			if width, height, ok := output.ImageSize.Covering(int64(compositor.base.Rect.Dx()), int64(compositor.base.Rect.Dy())); ok {
+				compositor.covering = image.Pt(int(width), int(height))
+			}
+		}
+	}
 	mask, err := compositor.decode(data)
 	if err != nil {
 		return nil, err
@@ -117,14 +127,19 @@ func sentPicture(request generation.StartRequest, input map[string]any, semantic
 
 // Compose returns the PNG of one upstream result composed onto the reference.
 // A result it cannot compose (another size, unreadable, over the pixel bound or
-// the output's max_bytes) is refused; it is never scaled.
+// the output's max_bytes) is refused. The one size that is scaled is the legal
+// size covering a reference the model cannot draw at (ImageSizeConstraint
+// Covering): shrinking it to the reference does not distort it.
 func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 	picture, err := c.decode(result)
 	if err != nil {
 		return nil, err
 	}
 	if picture.Rect != c.base.Rect {
-		return nil, sizeMismatch("result", picture, c.base)
+		if picture.Rect.Size() != c.covering {
+			return nil, sizeMismatch("result", picture, c.base)
+		}
+		picture = shrink(picture, c.base.Rect)
 	}
 	for index, kept := range c.kept {
 		if kept {
@@ -256,6 +271,19 @@ func exactNRGBA(decoded image.Image) *image.NRGBA {
 		}
 	}
 	return out
+}
+
+// shrink scales a covering result to the reference's size. The two differ by a
+// few pixels as a rule, where the cheap sampler is enough; a board far below the
+// model's smallest size needs one that averages, which costs little there.
+func shrink(picture *image.NRGBA, bounds image.Rectangle) *image.NRGBA {
+	var scaler xdraw.Interpolator = xdraw.ApproxBiLinear
+	if picture.Rect.Dx() > 2*bounds.Dx() {
+		scaler = xdraw.BiLinear
+	}
+	out := image.NewRGBA(bounds)
+	scaler.Scale(out, bounds, picture, picture.Rect, xdraw.Src, nil)
+	return exactNRGBA(out)
 }
 
 func sizeMismatch(name string, picture, base *image.NRGBA) error {

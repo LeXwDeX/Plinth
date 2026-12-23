@@ -6267,7 +6267,7 @@ def scenario_mask_selection(api, offerings, work):
         if ok and task.get("assets") and task["assets"][0].get("id"):
             use_selection = [{"kind": "image", "assetId": task["assets"][0]["id"], "taskId": task["id"]}]
 
-    mask_composite.check_transparent_part(sys.modules[__name__], api, session, model)
+    mask_composite.check_transparent_parts(sys.modules[__name__], api, work, session, model)
 
     # (b) a model without a mask parameter is refused: no Task, no whole-image redraw.
     gemini = "gemini-nano-banana-3"

@@ -1886,8 +1886,8 @@ func validateSelectionMask(context ChatContextSchema) error {
 		!strings.Contains(context.SelectionMaskItemTemplate, "{bbox}") ||
 		!strings.Contains(context.SelectionMaskItemTemplate, "{coverage}") ||
 		strings.TrimSpace(context.SelectionMaskNote) == "" ||
-		strings.TrimSpace(context.SelectionMaskPreviewLabel) == "" {
-		return errors.New("context 的选区蒙版文案缺少占位符或为空（selection_mask_item_template 需要 {handle} {bbox} {coverage}，selection_mask_note 与 selection_mask_preview_label 不能为空）")
+		strings.TrimSpace(context.SelectionMaskPreviewLabel) == "" || !strings.Contains(context.CanvasOutputSizeMaskedTemplate, "{canvas}") || !strings.Contains(context.CanvasOutputSizeMaskedTemplate, "{size}") {
+		return errors.New("context 的选区蒙版文案缺少占位符或为空（selection_mask_item_template 需要 {handle} {bbox} {coverage}，canvas_output_size_masked_template 需要 {canvas} {size}，selection_mask_note 与 selection_mask_preview_label 不能为空）")
 	}
 	if preview.MaxPixels <= 0 || strings.TrimSpace(preview.MediaType) == "" ||
 		preview.DimOpacity < 0 || preview.DimOpacity > 1 ||

@@ -2129,7 +2129,7 @@
 #### `openai-images-v1/edits-mask-and-count` · request-validation · constructed
 
 - 端点：`POST /images/edits`
-- 行为：至多 16 张图（array_above_max_length）；mask 须为带 alpha、与首图同尺寸同格式的 PNG，否则 400 invalid_image（param mask）：同格式按字节嗅探比较（PNG/JPEG/WebP/GIF 的文件头），不看 Content-Type 或文件名，JPEG/WebP 首图配 PNG mask 即拒绝（#582，2026-11-25 起强制）；每张图与 mask 都须小于 50MB，否则 400 image_file_too_large；带 mask 只改透明像素并保持尺寸（「透明 = 编辑」的极性已由 #687 的真实探针印证，样本未入库，见 openai-images-v1/edits-mask-follow）；model 可省略（默认 gpt-image-2.6-sunburst）。既非 multipart 也非 JSON 的编辑请求答 400 Invalid Content-Type（code、param 为 null）。拒绝文案（含同格式那条）均为构造。Plinth 一侧：MCP generate_image 在提交前按字节嗅探第一张参考图，不是 PNG 即答 mask_format_mismatch，不会把不同格式的组合发到上游。
+- 行为：至多 16 张图（array_above_max_length）；mask 须为带 alpha、与首图同尺寸同格式的 PNG，否则 400 invalid_image（param mask）：同格式按字节嗅探比较（PNG/JPEG/WebP/GIF 的文件头），不看 Content-Type 或文件名，JPEG/WebP 首图配 PNG mask 即拒绝（#582，2026-11-25 起强制）；每张图与 mask 都须小于 50MB，否则 400 image_file_too_large；带 mask 只改透明像素，输出按请求的 size（为 auto 或缺省时取首图尺寸；与首图不同时按最近邻重画，构造）（「透明 = 编辑」的极性已由 #687 的真实探针印证，样本未入库，见 openai-images-v1/edits-mask-follow）；model 可省略（默认 gpt-image-2.6-sunburst）。既非 multipart 也非 JSON 的编辑请求答 400 Invalid Content-Type（code、param 为 null）。拒绝文案（含同格式那条）均为构造。Plinth 一侧：MCP generate_image 在提交前按字节嗅探第一张参考图，不是 PNG 即答 mask_format_mismatch，不会把不同格式的组合发到上游。
 - 依据：https://developers.openai.com/api/reference/resources/images/methods/edit（Create image edit）
 - 依据：https://developers.openai.com/api/docs/guides/image-generation（Edit images（mask 要求：同格式同尺寸、小于 50MB、带 alpha 通道））
 - 核对日期：2026-11-25
@@ -2138,7 +2138,7 @@
 #### `openai-images-v1/edits-mask-follow` · artifact-shape · constructed
 
 - 端点：`POST /images/edits`
-- 行为：带 mask 的编辑只在 background 显式为 opaque 或 transparent、且 prompt 含「masked area」时按蒙版编辑（只改透明像素、其余逐字节不变）；参考图纯白的像素（调用方把透明图铺白后）只在选区中部作画，中间留一块被包住的纯白，四周留与白色相差至多 2 的底色，全图不透明（#1107，偏差量为构造，没有真实样本）；background 为 auto 或缺省、或 prompt 没有指向蒙版区域时，答真实网关出现过的失真形态：蒙版透明处被擦成 alpha 0 的空洞，其余像素整体改色（fake 取 RGB 反相）。真实网关并不确定（GPT Image 的 mask 只是引导），fake 把规则固定下来，测试检查的是请求形态。Plinth 一侧：gpt-image-2 图生图带 mask 时 background 经 forced_when 固定为 opaque，prompt 经 provider_options.prompt_wraps 包成「Edit only the masked area: …」。
+- 行为：带 mask 的编辑只在 background 显式为 opaque 或 transparent、且 prompt 含「masked area」时按蒙版编辑（只改透明像素；输出尺寸等于首图时其余像素不变，size 要求别的尺寸时整图按该尺寸重画，#1107）；参考图纯白的像素（调用方把透明图铺白后）只在选区中部作画，中间留一块被包住的纯白，四周留与白色相差至多 2 的底色，全图不透明（#1107，偏差量为构造，没有真实样本）；background 为 auto 或缺省、或 prompt 没有指向蒙版区域时，答真实网关出现过的失真形态：蒙版透明处被擦成 alpha 0 的空洞，其余像素整体改色（fake 取 RGB 反相）。真实网关并不确定（GPT Image 的 mask 只是引导），fake 把规则固定下来，测试检查的是请求形态。Plinth 一侧：gpt-image-2 图生图带 mask 时 background 经 forced_when 固定为 opaque，prompt 经 provider_options.prompt_wraps 包成「Edit only the masked area: …」。
 - 依据：#687 真实探针观察（2026-11-27，gpt-image-2.6-sunburst，quality=low，1024x1024 合成图，约 60 次，样本保存在工作树外、未入库）（铺白 + opaque + 指向 masked area 的提示词 12/12 按蒙版编辑；background=auto 0/12；不指向 masked area 的短提示词 0–1/3；带 alpha + transparent + 英文明确提示词约 3/4）
 - 依据：https://developers.openai.com/api/docs/guides/image-generation（Edit images（GPT Image 的 mask 是 prompt 驱动的引导，可能不严格遵循形状））
 - 核对日期：2026-11-27
