@@ -63,7 +63,7 @@ GRANDFATHERED = {
     # +884 bytes: what a masked redraw keeps, at which size, and where it cannot, a product rule (#1107).
     # +122 bytes: a character is modeled in an A-pose without a rigging question (#971), a product rule.
     # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
-    "docs/product.md": (354539, 3238, 74),
+    "docs/product.md": (355054, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -117,7 +117,7 @@ GRANDFATHERED = {
     # +113 bytes: the resend of a failed public job is off by default, and when to turn it on (#1215), same rule.
     # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
-    "docs/architecture/07-generation-processing.md": (1004531, 7256, 389),
+    "docs/architecture/07-generation-processing.md": (1005950, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
