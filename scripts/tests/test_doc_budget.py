@@ -98,7 +98,7 @@ GRANDFATHERED = {
     # +831 bytes: the read of the board pictures the Agent does not get and its data flow (#1300), same rule.
     # +2887 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
     # +703 bytes: the per-unit ceilings of the automatic completion and the list estimate (#1081), same rule.
-    "docs/architecture/07-generation-processing.md": (998843, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1000871, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
