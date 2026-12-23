@@ -380,13 +380,16 @@ class PictureAndMarkerTests(unittest.TestCase):
         cls.m = load()
 
     def test_a_few_clear_pixels_or_an_empty_picture_are_no_transparent_part(self):
-        def picture(clear, faint=0):
-            row = [0] * clear + [40] * faint + [255] * (1000 - clear - faint)
+        def picture(clear, faint=0, alpha=0):
+            row = [alpha] * clear + [40] * faint + [255] * (1000 - clear - faint)
             return rgba_png([row[start:start + 100] for start in range(0, 1000, 100)])
 
         for clear, faint, transparent in ((0, 0, False), (1, 0, False), (49, 0, False), (50, 0, True), (900, 0, True),
                                           (995, 0, True), (996, 0, False), (1000, 0, False), (600, 400, False)):
             self.assertEqual(self.m.is_transparent_png(picture(clear, faint)), transparent, (clear, faint))
+        # inspect_image counts a pixel below alpha 16 as clear, so noise in the background is no failure.
+        self.assertTrue(self.m.is_transparent_png(picture(600, alpha=15)))
+        self.assertFalse(self.m.is_transparent_png(picture(600, alpha=16)))
 
     def test_a_transparent_png_has_an_alpha_channel_with_a_cut_out_background(self):
         solid = [[255, 254, 200, 255]] * 5
