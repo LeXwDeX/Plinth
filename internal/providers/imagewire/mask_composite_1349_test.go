@@ -1,6 +1,7 @@
 package imagewire_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/schema"
+	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
 )
 
 func lanternPicture(t *testing.T, name string) *image.NRGBA {
@@ -243,5 +245,48 @@ func TestMaskCompositeCoveringSizeLeavesNoLightLineOnAVeil(t *testing.T) {
 	}
 	if light > 0 || lost > 0 {
 		t.Fatalf("%d light opaque pixels around the drawing, %d pixels of it lost", light, lost)
+	}
+}
+
+// #1369: the background of a real Gemini cut-out has a few pixels of alpha 1 to
+// 5. As the reference of a masked edit it opens the backdrop like an exactly
+// clear one: the results differ only where the reference itself is faint.
+func TestMaskCompositeOfANearClearReference(t *testing.T) {
+	const side = 512
+	draws := func(prompt string, nearClear uint8) *image.NRGBA {
+		file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: side, Height: side, Prompt: prompt, Transparent: true, NearClear: nearClear})
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := png.Decode(bytes.NewReader(file.Data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return decoded.(*image.NRGBA)
+	}
+	clear, near := draws("a red helmet", 0), draws("a red helmet", 5)
+	answer := image.NewNRGBA(clear.Rect)
+	draw.Draw(answer, answer.Rect, image.White, image.Point{}, draw.Src)
+	draw.Draw(answer, answer.Rect, draws("a blue sword", 0), image.Point{}, draw.Over)
+	for name, selection := range map[string]image.Rectangle{"all": clear.Rect, "inside": clear.Rect.Inset(90), "left half": image.Rect(0, 0, side/2, side)} {
+		mask := image.NewNRGBA(clear.Rect)
+		draw.Draw(mask, mask.Rect, image.White, image.Point{}, draw.Src)
+		draw.Draw(mask, selection, image.Transparent, image.Point{}, draw.Src)
+		c := compositeCase{tolerance: shippedTolerance(t)}
+		want, got := composeCase(t, c, clear, mask, answer), composeCase(t, c, near, mask, answer)
+		faint := 0
+		for y := range side {
+			for x := range side {
+				stored := near.NRGBAAt(x, y)
+				if stored != clear.NRGBAAt(x, y) && got.NRGBAAt(x, y) == stored {
+					faint++
+				} else if got.NRGBAAt(x, y) != want.NRGBAAt(x, y) {
+					t.Fatalf("%s: pixel %d,%d = %v, want %v", name, x, y, got.NRGBAAt(x, y), want.NRGBAAt(x, y))
+				}
+			}
+		}
+		if faint == 0 {
+			t.Errorf("%s: the reference has no faint pixel", name)
+		}
 	}
 }
