@@ -97,6 +97,10 @@ type AttachmentRef struct {
 	// flattens (#189). Each is verified like any image claim, for the owner
 	// and the session, and only the Tasks that verify are kept.
 	CanvasSources []string
+	// RecordOnly checks an input asset by its stored record without opening its
+	// bytes, which hashes the whole file. Only the server sets it, for a read
+	// that repeats often and hands no picture on (#1300).
+	RecordOnly bool
 }
 
 // empty reports a claim that names nothing at all.
@@ -122,6 +126,11 @@ type InputAssetDigester interface {
 // ErrAttachmentRejected reports a claim that is not owned by the owner or does
 // not belong to the session. The claimed IDs are never echoed back.
 var ErrAttachmentRejected = errors.New("chat: attachment rejected")
+
+// ErrAttachmentUnverified is the ErrAttachmentRejected of a claim the storage
+// could not answer for now (#1300). A turn treats both alike; a read that tells
+// the person a picture is unusable must not say so on this one.
+var ErrAttachmentUnverified = fmt.Errorf("%w: storage unavailable", ErrAttachmentRejected)
 
 // SelectionMaskMeasurer reads the pixel facts of an owned selection mask
 // (#244): its size, the inclusive pixel box of its transparent (redrawn)

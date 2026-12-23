@@ -20,6 +20,9 @@ import (
 type tasks1283 map[generation.TaskID]generation.Task
 
 func (tasks tasks1283) Get(_ context.Context, owner generation.OwnerID, id generation.TaskID) (generation.Task, error) {
+	if _, down := tasks[storageDown1300]; down {
+		return generation.Task{}, &generation.Error{Code: generation.ErrUnavailable}
+	}
 	task, found := tasks[id]
 	if !found || task.OwnerID != owner {
 		return generation.Task{}, &generation.Error{Code: generation.ErrNotFound}

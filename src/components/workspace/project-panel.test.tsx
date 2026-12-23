@@ -10,6 +10,7 @@ import type { ProductSchema } from '@/lib/product-schema';
 import { toast } from 'sonner';
 import { useCanvasStore } from '@/store/canvas-store';
 import { useComposerReferenceStore } from '@/store/composer-reference-store';
+import { useProjectStore } from '@/store/project-store';
 import { useStudioStore } from '@/store/studio-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 import { imagesToPlace } from '@/lib/workspace/canvas-placement';
@@ -552,6 +553,21 @@ describe('project panel pictures (#1257)', () => {
     await screen.findByTestId('project-asset-a1');
     fireEvent.click(screen.getByTestId('project-picture-handle'));
     expect(useComposerReferenceStore.getState().request).toMatchObject({ handle: '@img1', taskId: 't1', assetId: 'i1' });
+  });
+
+  it('shows a picture the board added to the project, keeps the draft, and does not read again after its own change (#1300)', async () => {
+    render(<ProjectPanel sessionId="s1" />);
+    await screen.findByTestId('project-asset-a1');
+    const draft = screen.getByTestId('project-style-text') as HTMLTextAreaElement;
+    fireEvent.change(draft, { target: { value: 'unsaved words' } });
+    mock.listAssets.mockResolvedValue([...mock.assets, { ...mock.assets[0], id: 'a9', name: 'From the board' }]);
+    act(() => { useProjectStore.getState().notePicturesChanged(); });
+    await screen.findByTestId('project-asset-a9');
+    expect(draft.value).toBe('unsaved words');
+    expect(mock.listAssets).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByTestId('project-style-save'));
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalled());
+    expect(mock.listAssets).toHaveBeenCalledTimes(2);
   });
 
   it('names the picture being promoted in the dialog', async () => {

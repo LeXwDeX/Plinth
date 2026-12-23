@@ -2,6 +2,8 @@ package references
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -42,10 +44,19 @@ func (resolver *Resolver) VerifyAttachment(
 		err = chat.ErrAttachmentRejected
 	}
 	if err != nil {
-		return chat.Attachment{}, chat.ErrAttachmentRejected
+		return chat.Attachment{}, rejection(err)
 	}
 	attachment.ImageSlot = ref.ImageSlot
 	return attachment, nil
+}
+
+// rejection hides why a claim failed, except that the storage could not answer
+// (#1300). The cause is kept as text for the log, never as a typed error.
+func rejection(err error) error {
+	if errors.Is(err, chat.ErrAttachmentUnverified) || generation.IsCode(err, generation.ErrUnavailable) {
+		return fmt.Errorf("%w: %v", chat.ErrAttachmentUnverified, err)
+	}
+	return chat.ErrAttachmentRejected
 }
 
 // VerifyProjectPicture turns a client claim about a Task picture of another
@@ -81,11 +92,17 @@ func (resolver *Resolver) VerifyProjectPicture(
 	}
 	owner := generation.OwnerID(ownerID)
 	registered, err := resolver.projectReferences.RegisteredPicture(ctx, ownerID, projectID, string(taskID), string(assetID))
-	if err != nil || !registered {
+	if err != nil {
+		return chat.Attachment{}, fmt.Errorf("%w: %v", chat.ErrAttachmentUnverified, err)
+	}
+	if !registered {
 		return chat.Attachment{}, chat.ErrAttachmentRejected
 	}
 	task, err := resolver.tasks.Get(ctx, owner, taskID)
-	if err != nil || task.ID != taskID || task.OwnerID != owner {
+	if err != nil {
+		return chat.Attachment{}, rejection(err)
+	}
+	if task.ID != taskID || task.OwnerID != owner {
 		return chat.Attachment{}, chat.ErrAttachmentRejected
 	}
 	attachment, err := resolver.taskPicture(task, assetID)
@@ -293,6 +310,13 @@ func (resolver *Resolver) verifyInputAsset(
 	if ref.TaskID != "" || ref.CaptureID != "" || (ref.AssetID != "" && ref.AssetID != string(id)) {
 		return chat.Attachment{}, chat.ErrAttachmentRejected
 	}
+	if records, ok := resolver.inputs.(InputAssetRecords); ok && ref.RecordOnly {
+		if _, err := records.OwnedInputAsset(ctx, owner, id); err != nil {
+			return chat.Attachment{}, err
+		}
+		return chat.Attachment{Kind: chat.AttachmentKindImage, Role: chat.AttachmentRoleUpload,
+			AssetID: string(id), URL: resolver.inputAssetURL(id)}, nil
+	}
 	asset, body, err := resolver.inputs.OpenOwned(ctx, owner, id)
 	if err != nil {
 		return chat.Attachment{}, err
@@ -348,7 +372,10 @@ func (resolver *Resolver) ownedSessionTask(
 	// check above is never loosened for another owner or a sibling session.
 	if resolver.taskInSession != nil && task.SessionID != "" {
 		allowed, err := resolver.taskInSession(ctx, owner, sessionID, id)
-		if err == nil && allowed {
+		if err != nil {
+			return generation.Task{}, fmt.Errorf("%w: %v", chat.ErrAttachmentUnverified, err)
+		}
+		if allowed {
 			return task, nil
 		}
 	}

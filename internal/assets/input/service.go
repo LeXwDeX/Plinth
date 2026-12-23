@@ -264,7 +264,7 @@ func (s *Service) Resolve(
 			if asset, err = s.recordedMediaType(ctx, schema, asset); err != nil {
 				return nil, err
 			}
-			if !inputMediaAllowed(schema.MediaTypes, asset) {
+			if !inputMediaAllowed(schema, asset) {
 				return nil, formatRefusal(offering, schema, asset.MediaType,
 					fmt.Sprintf("输入资产参数 %q 的文件类型不受支持", parameter))
 			}

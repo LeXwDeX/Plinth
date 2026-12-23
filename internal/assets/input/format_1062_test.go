@@ -130,4 +130,11 @@ func TestSavedModelWithoutATypeResolves1062(t *testing.T) {
 	if _, err := resolve1062(t, parameter, messages, generation.InputAsset{}, "glTF\x02\x00\x00\x00"); generation.UserFacingError(err) == nil {
 		t.Fatalf("an upload without a type: %v", err)
 	}
+	picture := generation.Parameter{Name: "image", Type: "asset", Semantic: schema.SemanticReferenceImage,
+		MediaTypes: []string{"image/png"}, Extensions: []string{".png"}}
+	for _, content := range []string{"glTF\x02\x00\x00\x00", "Kaydara"} {
+		if _, err := resolve1062(t, picture, messages, generation.InputAsset{Role: "model"}, content); generation.UserFacingError(err) == nil {
+			t.Fatalf("a model without a type as a picture (%q): %v", content, err)
+		}
+	}
 }

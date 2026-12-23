@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -98,7 +99,11 @@ func (service *Service) verifyTurnClaim(ctx context.Context, command StartTurn, 
 	if !ok {
 		return attachment, err
 	}
-	return verifier.VerifyProjectPicture(ctx, command.OwnerID, command.Options.ProjectID, ref)
+	picture, projectErr := verifier.VerifyProjectPicture(ctx, command.OwnerID, command.Options.ProjectID, ref)
+	if projectErr != nil && errors.Is(err, ErrAttachmentUnverified) {
+		return picture, err // the session's own answer is still unknown
+	}
+	return picture, projectErr
 }
 
 // verifyTurnAttachments verifies every claim of the turn. It never fails the

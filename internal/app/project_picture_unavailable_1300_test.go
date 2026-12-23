@@ -7,8 +7,12 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/project"
 )
+
+// storageDown1300 is a key that makes every Task read of the fixture fail like a storage outage.
+const storageDown1300 generation.TaskID = "storage-down"
 
 func (fixture *projectPictureFixture1283) unavailable1300(t *testing.T, sessionID string, want ...string) {
 	t.Helper()
@@ -101,4 +105,18 @@ func TestProjectPictureIsNotACandidate1300(t *testing.T) {
 	if _, err := fixture.chat.RecordRejection(ctx, "owner-a", fixture.session, claim1283("asset-task"), "", ""); !errors.Is(err, chat.ErrPreferenceRejected) {
 		t.Fatalf("rejection = %v", err)
 	}
+}
+
+// A storage outage is an error, not a picture the Agent does not get (#1300).
+func TestStorageOutageNamesNoPicture1300(t *testing.T) {
+	fixture := newProjectPictureFixture1283(t)
+	fixture.save(t, "owner-a", fixture.boardID, fixture.frame(), pictureNode1283("asset", "asset-task", 1))
+	fixture.unavailable1300(t, fixture.session)
+	fixture.tasks[storageDown1300] = generation.Task{}
+	layers, err := fixture.chat.UnavailableCanvasLayers(context.Background(), "owner-a", fixture.session)
+	if !errors.Is(err, chat.ErrAttachmentUnverified) || len(layers) != 0 {
+		t.Fatalf("layers = %v err = %v", layers, err)
+	}
+	delete(fixture.tasks, storageDown1300)
+	fixture.unavailable1300(t, fixture.session)
 }

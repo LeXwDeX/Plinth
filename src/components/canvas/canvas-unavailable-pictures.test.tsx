@@ -85,8 +85,15 @@ describe('CanvasUnavailablePictures (#1300)', () => {
   it('stays closed once dismissed, until another picture joins the list', async () => {
     open('prj', [node('a'), node('b')]);
     mock.list.mockResolvedValueOnce(['a']).mockResolvedValue(['a', 'b']);
-    show();
+    const first = show();
     fireEvent.click(await screen.findByTestId('canvas-unavailable-dismiss'));
+    expect(screen.queryByTestId('canvas-unavailable-pictures')).toBeNull();
+    // The board unmounts while a 3D model is on the stage; coming back does not show the notice again.
+    first.unmount();
+    mock.list.mockResolvedValueOnce(['a']);
+    show();
+    await waitFor(() => expect(mock.list).toHaveBeenCalledTimes(2));
+    await act(async () => { await Promise.resolve(); });
     expect(screen.queryByTestId('canvas-unavailable-pictures')).toBeNull();
     act(() => { useCanvasStore.setState({ _savedRevisionBySession: { s: 2 } }); });
     await screen.findByTestId('canvas-unavailable-pictures');

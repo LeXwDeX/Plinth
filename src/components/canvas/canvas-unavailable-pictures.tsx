@@ -18,6 +18,9 @@ import { useChatStore } from '@/store/chat-store';
 import { useProjectStore } from '@/store/project-store';
 
 const NO_NODES: CanvasNode[] = [];
+const NONE: ReadonlySet<string> = new Set();
+/** The pictures of each session whose notice was closed in this page: the board unmounts while a 3D model is on the stage. */
+const dismissedBySession = new Map<string, ReadonlySet<string>>();
 
 /**
  * #1300: the pictures on the board the Agent does not receive on their own, because the project no longer registers
@@ -35,7 +38,8 @@ export function CanvasUnavailablePictures({ sessionId, className }: { sessionId:
   const savedRevision = useCanvasStore((state) => state._savedRevisionBySession[sessionId]);
   const projectId = useChatStore((state) => state.sessions?.find((session) => session.id === sessionId)?.projectId ?? '');
   const picturesRevision = useProjectStore((state) => state.picturesRevision);
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  const [, redraw] = useState(0);
+  const dismissed = dismissedBySession.get(sessionId) ?? NONE;
   const [joining, setJoining] = useState<{ source: ProjectReference; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -81,7 +85,10 @@ export function CanvasUnavailablePictures({ sessionId, className }: { sessionId:
           {projectId ? null : ` ${text('no_project')}`}
         </p>
         <Action type="button" variant="ghost" size="xs" data-testid="canvas-unavailable-dismiss"
-          onClick={() => setDismissed(new Set(unavailable.map((node) => node.id)))}>{text('dismiss')}</Action>
+          onClick={() => {
+            dismissedBySession.set(sessionId, new Set([...dismissed, ...unavailable.map((node) => node.id)]));
+            redraw((count) => count + 1);
+          }}>{text('dismiss')}</Action>
       </div>
       <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto">
         {unavailable.map((node, index) => {

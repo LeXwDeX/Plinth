@@ -18,14 +18,16 @@ const (
 
 // inputMediaAllowed reports whether a parameter accepts the asset's recorded
 // type. A saved model of an old Task without a recorded type is not known to be
-// another format, so it is allowed as generation.BindModelSourceAt allows it
-// when it offers that model as a source (#1062). Any other asset needs a type:
-// it is sent upstream as the file's own.
-func inputMediaAllowed(allowed []string, asset generation.InputAsset) bool {
-	if len(allowed) == 0 || (asset.MediaType == "" && asset.Role == modelRole) {
+// another format, so a 3D source parameter allows it as
+// generation.BindModelSourceAt allows it when it offers that model as a source
+// (#1062). Any other asset or parameter needs a type: it is sent upstream as
+// the file's own, and a model is never a picture.
+func inputMediaAllowed(parameter generation.Parameter, asset generation.InputAsset) bool {
+	if len(parameter.MediaTypes) == 0 ||
+		(asset.MediaType == "" && asset.Role == modelRole && modelSourceParameter(parameter)) {
 		return true
 	}
-	for _, candidate := range allowed {
+	for _, candidate := range parameter.MediaTypes {
 		if candidate == asset.MediaType ||
 			(strings.HasSuffix(candidate, "/*") &&
 				strings.HasPrefix(asset.MediaType, strings.TrimSuffix(candidate, "*"))) {
@@ -33,6 +35,13 @@ func inputMediaAllowed(allowed []string, asset generation.InputAsset) bool {
 		}
 	}
 	return false
+}
+
+// modelSourceParameter reports whether the parameter takes a 3D model file as
+// the source of a step.
+func modelSourceParameter(parameter generation.Parameter) bool {
+	role, source := schema.SourceParameterRole(parameter)
+	return source && role == schema.SemanticSourceAsset
 }
 
 // recordedMediaType fills in the type of a saved model that has none recorded
@@ -60,7 +69,7 @@ func (s *Service) recordedMediaType(ctx context.Context, parameter generation.Pa
 // the Schema's words (#1062); a Catalog without that text keeps the diagnostic.
 func formatRefusal(offering generation.Offering, parameter generation.Parameter, actual, diagnostic string) error {
 	reason := schema.InputRefusalMediaType
-	if role, source := schema.SourceParameterRole(parameter); source && role == schema.SemanticSourceAsset {
+	if modelSourceParameter(parameter) {
 		reason = schema.InputRefusalModelMediaType
 	}
 	if refusal := offering.ExecutionMessages.InputRefusal(reason, schema.InputRefusalValues{

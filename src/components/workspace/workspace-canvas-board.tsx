@@ -1213,7 +1213,7 @@ export function WorkspaceCanvasBoard() {
           <span className="rounded-full bg-panel-raised px-3 py-1 text-xs text-primary shadow">{ui.dropHint}</span>
         </div>
       ) : null}
-      <div className="pointer-events-none absolute inset-x-0 top-14 z-float flex flex-col items-center gap-1.5 px-4">
+      <div className="pointer-events-none absolute inset-x-0 top-14 z-float flex flex-col items-center gap-1.5 px-14">
         <CanvasSizeNotice sessionId={sessionID} delivery={canvasDelivery} className="pointer-events-auto max-w-[36rem] bg-panel-raised/95 shadow" />
         <CanvasUnavailablePictures sessionId={sessionID} className="pointer-events-auto max-w-[36rem] bg-panel-raised/95 shadow" />
       </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import { ClampHint } from '@/components/studio/clamp-hint';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FolderUp, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -162,6 +162,26 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
     return () => controller.abort();
   }, [load]);
 
+  // #1300: the board can add a picture to the project while this tab is open. Only the asset list is read again, so
+  // unsaved drafts stay; the panel's own changes are already shown.
+  const picturesRevision = useProjectStore((state) => state.picturesRevision);
+  const shownRevision = useRef(picturesRevision);
+  const noteOwnChange = () => {
+    shownRevision.current += 1;
+    useProjectStore.getState().notePicturesChanged();
+  };
+  useEffect(() => {
+    if (shownRevision.current === picturesRevision) return;
+    shownRevision.current = picturesRevision;
+    if (!projectId) return;
+    const controller = new AbortController();
+    projects.client.listAssets(projectId, controller.signal).then(
+      (next) => { if (!controller.signal.aborted) setAssets(next); },
+      () => undefined, // the list already shown stays
+    );
+    return () => controller.abort();
+  }, [picturesRevision, projectId, projects.client]);
+
   const maximumText = projectSchema?.style_guide.maximum_text_characters ?? 0;
   const maximumReferences = projectSchema?.style_guide.maximum_references ?? 0;
   const maximumPalette = projectSchema?.style_guide.maximum_palette_colors ?? 0;
@@ -196,7 +216,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
       const saved = await projects.client.setStyleGuide(projectId, {
         enabled: draftEnabled, text: draftText.trim(), palette, references: guide.references,
       });
-      useProjectStore.getState().notePicturesChanged();
+      noteOwnChange();
       setGuide(saved);
       setPaletteMirror(saved);
       toast.success(text('style_saved'));
@@ -239,7 +259,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
     setDeleting(assetId);
     try {
       await projects.client.deleteAsset(projectId, assetId);
-      useProjectStore.getState().notePicturesChanged();
+      noteOwnChange();
       setAssets((current) => current.filter((asset) => asset.id !== assetId));
       setConfirmingDelete(null);
     } catch {
@@ -256,7 +276,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
       const created = await projects.client.promoteAsset(projectId, {
         source: promotion.reference, kind: input.kind, name: input.name, description: input.description || undefined,
       });
-      useProjectStore.getState().notePicturesChanged();
+      noteOwnChange();
       setAssets((current) => [created, ...current]);
       setPromotion(null);
       toast.success(text('promotion_saved'));
@@ -280,7 +300,7 @@ export function ProjectPanel({ sessionId }: { sessionId: string | null }) {
         palette: guide.palette,
         references: references.slice(0, maximumReferences),
       });
-      useProjectStore.getState().notePicturesChanged();
+      noteOwnChange();
       setGuide(saved);
       setPaletteMirror(saved);
       setConfirmStyle(false);
