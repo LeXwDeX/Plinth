@@ -156,10 +156,10 @@ func TestReferenceSizeNoteReadsTheSubmittedSize(t *testing.T) {
 	executor := Executor{chat: schema}
 	offering := referencedPixelOffering()
 	nearest := strings.NewReplacer("{reference}", "1000×700", "{size}", "1008x704").Replace(schema.Context.ReferenceOutputSizeNearestTemplate)
-	if got := executor.referenceSizeNoteFor(offering, map[string]any{"size": "1008x704"}, 1000, 700, nil); got != nearest {
+	if got := executor.referenceSizeNoteFor(offering, map[string]any{"size": "1008x704"}, nil, 1000, 700, nil); got != nearest {
 		t.Fatalf("nearest note = %q; want %q", got, nearest)
 	}
-	if got := executor.referenceSizeNoteFor(offering, map[string]any{"size": "2048x2048"}, 1000, 700, nil); got != "" {
+	if got := executor.referenceSizeNoteFor(offering, map[string]any{"size": "2048x2048"}, nil, 1000, 700, nil); got != "" {
 		t.Fatalf("a size the rule does not pick must not be reported: %q", got)
 	}
 	if got := submittedReferences(offering, map[string]any{"image": []any{"a", "b"}}); len(got) != 2 {

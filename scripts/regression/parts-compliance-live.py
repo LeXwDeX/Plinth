@@ -719,13 +719,14 @@ def card_marker():
 
 
 def start_markers():
-    frame = marker("set_params", {"offering_id": EMULATED_OFFERING, "params": {"aspect_ratio": "1:1", "image_size": "1K", "background": "transparent"},
+    frame = marker("set_params", {"offering_id": EMULATED_OFFERING, "params": {"aspect_ratio": "1:1", "image_size": "1K"},
                                   "reasons": {"aspect_ratio": "the source picture is square", "image_size": "parts keep the source size"}})
     draws = "".join(marker(REFINE, {"prompt": f"Only the {part} of the character in @img1, same art "
                                               "style, colours and proportions, nothing else, no text",
-                                    "model": NANO_BANANA_3, "reference_handles": ["@img1"]}) for part in EMULATED_PARTS)
-    # The setting is for the parts only: null gives it back to automatic for the pictures after them.
-    return " " + frame + draws + marker("set_params", {"offering_id": EMULATED_OFFERING, "params": {"background": None}})
+                                    "model": NANO_BANANA_3, "background": "transparent",
+                                    "reference_handles": ["@img1"]}) for part in EMULATED_PARTS)
+    # Each call asks for its own transparent background (#1315): nothing stays on for the pictures after the parts.
+    return " " + frame + draws
 
 
 def remove_marker(handles):

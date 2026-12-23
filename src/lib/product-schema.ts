@@ -2100,6 +2100,8 @@ export interface ChatProductSchema {
     pending_capability: string;
     workspace_domain?: string;
     require_unique_offering?: boolean;
+    /** #1315: a setting a call makes for itself only, and the other defaults each Offering then takes. */
+    argument_defaults?: Array<{ parameter: string; value: unknown; parameters: Record<string, Record<string, unknown>> }>;
   }>;
   skills: {
     fields: ChatSkillCatalogFieldsSchema;

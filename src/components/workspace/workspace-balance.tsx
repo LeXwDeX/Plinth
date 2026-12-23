@@ -115,15 +115,15 @@ export function WorkspaceBalance() {
       onBlur={() => { dismissFocusReturn.current = false; }}
       // Enter and Space arrive as a trigger press too, but they are not the mouse press that follows a hover.
       onKeyDown={() => { openedByHover.current = false; }}
-      // #1275: below md the icon alone; the balance stays its accessible name and is the first thing in the popup.
-      className="flex h-9 min-w-0 shrink-0 items-center gap-1 rounded-lg px-1.5 text-xs text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:max-w-44 md:px-2"
+      // #1275: below lg the icon alone, a long amount does not fit beside a full bar at 768; the balance stays its accessible name and is the first thing in the popup.
+      className="flex h-9 min-w-0 shrink-0 items-center gap-1 rounded-lg px-1.5 text-xs text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:max-w-44 lg:px-2"
     >
-      <Coins className={cn('size-3.5 shrink-0 text-warning', attention && 'max-md:hidden')} aria-hidden="true" />
-      <span className="min-w-0 truncate whitespace-nowrap tabular-nums max-md:sr-only">
+      <Coins className={cn('size-3.5 shrink-0 text-warning', attention && 'max-lg:hidden')} aria-hidden="true" />
+      <span className="min-w-0 truncate whitespace-nowrap tabular-nums max-lg:sr-only">
         {summary}
       </span>
       {attention ? <>
-        <TriangleAlert className="size-3.5 shrink-0 text-warning md:size-3" aria-hidden="true" data-testid="provider-status-attention" />
+        <TriangleAlert className="size-3.5 shrink-0 text-warning lg:size-3" aria-hidden="true" data-testid="provider-status-attention" />
         <span className="sr-only">{text('ui.workspace.provider_status.attention')}</span>
       </> : null}
     </Popover.Trigger>

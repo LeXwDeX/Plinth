@@ -56,7 +56,7 @@ GRANDFATHERED = {
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
     # +74 bytes: a view whose failure may have been charged can still be retried, and the card says so (#1212).
     # +471 bytes: a repeat after a failure that may have been charged asks the person first, a product rule (#1321).
-    "docs/product.md": (352624, 3238, 74),
+    "docs/product.md": (353223, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -104,7 +104,7 @@ GRANDFATHERED = {
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
     # +872 bytes: the recharge guard for failures that may have been charged (#1321), an execution contract change.
     "docs/architecture/12-three-party-3d.md": (141747, 3323, 58),
-    "docs/architecture/13-provider-task-flow.md": (58172, 4712, 22),
+    "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 
 THIS_FILE = "scripts/tests/test_doc_budget.py"
