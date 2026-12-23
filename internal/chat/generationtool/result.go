@@ -144,17 +144,21 @@ func MayHaveCharged(chat catalog.ChatSchema, metered bool, failure *generation.F
 // PublicFailureDetail is a failed Task's public detail (detail, already in
 // the reader's locale) with the upstream text: in place of a listed class's
 // text, and in front of an ambiguous failure's text, which must keep saying
-// the upstream may already have charged (#136). An empty account keeps its
-// class text behind the upstream text: upstreams report it with 429 (OpenAI)
-// or 403 (Tripo, Ark) too, whose status reason says "rate limited" or "no
-// permission", and the class text names the real cause (#1285, #1302).
+// the upstream may already have charged (#136). An empty account's class text
+// is the reason after the status: upstreams report it with 429 (OpenAI) or 403
+// (Tripo, Ark) too, whose own reason says "rate limited, try again later" or
+// "no permission" (#1285, #1302).
 func PublicFailureDetail(chat catalog.ChatSchema, provider string, failure *generation.Failure, detail string, localize func(string) string) string {
 	upstream := UpstreamFailureMessage(chat, provider, failure, localize)
 	if upstream == "" {
 		return detail
 	}
-	if upstreamFailureAmbiguous(failure) || failure.Class == generation.FailureInsufficientBalance {
-		return chat.Presentation.Messages.UpstreamHTTPError.Combined(upstream, detail, localize)
+	texts := chat.Presentation.Messages.UpstreamHTTPError
+	if upstreamFailureAmbiguous(failure) {
+		return texts.Combined(upstream, detail, localize)
+	}
+	if failure.Class == generation.FailureInsufficientBalance && detail != "" {
+		return texts.MessageWithReason(provider, failure.UpstreamStatus, detail, localize)
 	}
 	return upstream
 }

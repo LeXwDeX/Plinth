@@ -27,14 +27,14 @@ func TestTaskFailureNamesTheUpstreamHTTPError(t *testing.T) {
 			"MeshyAI 网关返回 429，原因：上游服务器限流，请稍后再试。"},
 		{generation.Failure{Class: generation.FailureUpstreamUnavailable, Retryable: true, UpstreamStatus: 502},
 			"MeshyAI 网关返回 502，原因：上游服务器故障。"},
-		// An empty account keeps its class text behind the status: 429 and 403
-		// alone would read as rate limiting or a missing permission (#1302).
+		// An empty account's class text is the reason: the reasons of 429 and 403
+		// would read as rate limiting or a missing permission (#1302).
 		{generation.Failure{Class: generation.FailureInsufficientBalance, UpstreamStatus: 402},
-			"MeshyAI 网关返回 402，原因：上游账户余额不足。" + application.Content.Messages["failure.insufficient_balance"]},
+			"MeshyAI 网关返回 402，原因：" + application.Content.Messages["failure.insufficient_balance"]},
 		{generation.Failure{Class: generation.FailureInsufficientBalance, UpstreamStatus: 429},
-			"MeshyAI 网关返回 429，原因：上游服务器限流，请稍后再试。" + application.Content.Messages["failure.insufficient_balance"]},
+			"MeshyAI 网关返回 429，原因：" + application.Content.Messages["failure.insufficient_balance"]},
 		{generation.Failure{Class: generation.FailureInsufficientBalance, UpstreamStatus: 403},
-			"MeshyAI 网关返回 403，原因：上游凭据无效或无权限，请联系管理员。" + application.Content.Messages["failure.insufficient_balance"]},
+			"MeshyAI 网关返回 403，原因：" + application.Content.Messages["failure.insufficient_balance"]},
 		{generation.Failure{Class: generation.FailureTransport, Retryable: true},
 			"MeshyAI 网关连接失败，原因：无法连接上游服务器。"},
 		// Ambiguous: the may-have-charged text stays after the upstream text.
