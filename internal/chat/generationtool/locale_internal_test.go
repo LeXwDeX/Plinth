@@ -609,3 +609,25 @@ func TestHarnessParameterLabelKeepsTheIdentifierFallback(t *testing.T) {
 		t.Fatalf("nil-localizer separator = %q", got)
 	}
 }
+
+// #1321: a Catalog without the unconfirmed text says the plain waiting text for
+// an attempt that only may have been charged, never that it was charged.
+func TestUnconfirmedRechargeWithoutItsTextSaysOnlyThatItWaits(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts, err := catalog.NewTextLocalizer(product.Application())
+	if err != nil {
+		t.Fatal(err)
+	}
+	executor := Executor{chat: product.Application().Chat, texts: texts}
+	op := Operation{OwnerID: "owner-a", RechargeTaskID: "task-old"}
+	if got := executor.rechargeContent(context.Background(), chat.ToolCommand{}, op); !strings.Contains(got, "task-old") {
+		t.Fatalf("declared text = %q", got)
+	}
+	executor.chat.Agent.ConsentRechargeUnconfirmedContent = ""
+	if got := executor.rechargeContent(context.Background(), chat.ToolCommand{}, op); got != executor.chat.Agent.ConsentWaitingContent {
+		t.Fatalf("without the text = %q", got)
+	}
+}

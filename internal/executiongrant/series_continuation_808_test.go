@@ -99,7 +99,7 @@ func TestStrictConsentSparesOnlyTheMarkedTwoDSeriesSteps(t *testing.T) {
 	store := policyFixture("image-to-image")
 	store.grant.Source, store.grant.TriggerTurnID = AgentPending, "turn-a"
 	service := Service{Grants: store, Prepared: store, Policy: seriesPolicy(),
-		Recharge: func(context.Context, string, string, string) (string, error) { return "task-charged", nil }}
+		Recharge: func(context.Context, string, string, string, string) (string, error) { return "task-charged", nil }}
 	if _, err := service.ApproveByPolicy(ConsentedSeries(context.Background()), "owner-a", "request-a", "manual"); !errors.Is(err, ErrHumanRequired) {
 		t.Fatalf("a recharge was approved by consent: %v", err)
 	}

@@ -351,7 +351,7 @@ export function ThreeViewCardView({
         // #905: the person's own start is not held by the #294 recharge guard, so the card says what the start repeats;
         // #976, #978: the same for the 「重试」 of any view the person can try again (rejected, failed, canceled, denied): the
         // click spends again whatever the view's status, in step with the server's recharge_hint.
-        <p className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-recharge-hint">{text(schema, 'recharge_hint')}</p>
+        <p className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-recharge-hint">{text(schema, group.rechargeUnconfirmed ? 'recharge_unconfirmed_hint' : 'recharge_hint')}</p>
       ) : null}
       <footer className="flex flex-col gap-1.5 border-t border-border pt-2">
         {onStartRemaining && remaining.length > 0 && !autoContinuing ? (

@@ -722,8 +722,11 @@ def stack_env(work, name, catalog, key):
     return env, root
 
 
-def start_stack(processes, stack_binary, work, name, catalog, key):
+def start_stack(processes, stack_binary, work, name, catalog, key, llm_key=None):
     env, root = stack_env(work, name, catalog, key)
+    if llm_key:
+        # A provider key that names a fault must not break the chat model too.
+        env["LLM_API_KEY"] = llm_key
     require_free(STACK_PORT, "stack")
     require_free(MCP_PORT, "external MCP listener", "FAKE_STACK_MCP_PORT")
     child = processes.start([stack_binary, "-test.run", "^TestFakeUpstreamStack$", "-test.timeout", "0"], env,
@@ -3658,6 +3661,36 @@ def scenario_auto_approval(work, api, offerings):
            and _auto_card(api, stress) is None,
            f"{why or 'turn finished'}, receipts={len(submitted)}, refusals={len(refused)}, "
            f"tasks={len(stress_tasks)}, pending={_auto_card(api, stress) is not None}")
+
+def scenario_recharge_unconfirmed(api):
+    """#1321: under auto, a 3D step whose creation the fake accepted (and billed) without an answer ends
+    submission_unknown. The Agent's next step of the same kind waits on a card that says the charge is not
+    confirmed; approving it, twice, submits one Task."""
+    session = new_session(api)
+    marker = '[[fake:tool:create_model_3d {"prompt":"%s"}]]'
+    ok, why = _auto_turn(api, session, "make a cube " + marker % "a plain cube", creative_domain="3d", ai_model=TEXT_TO_3D)
+    tasks = session_tasks(api, session)
+    first = tasks[0] if len(tasks) == 1 else {}
+    if first:
+        first = wait_task(api, first["id"])
+    failure = first.get("failure") or {}
+    record("recharge-unconfirmed: a lost creation answer ends submission_unknown",
+           ok and first.get("state") == "FAILED" and failure.get("class") == "submission_unknown",
+           f"{why} {len(tasks)} tasks, state {first.get('state')}, class {failure.get('class')}")
+    ok, why = _auto_turn(api, session, "try again " + marker % "a plain cube, again", creative_domain="3d", ai_model=TEXT_TO_3D)
+    card = _auto_card(api, session) or {}
+    record("recharge-unconfirmed: the repeat waits on a card that names the unconfirmed attempt, whatever the auto mode",
+           ok and card.get("recharge_task_id") == first.get("id") and card.get("recharge_unconfirmed") is True
+           and len(session_tasks(api, session)) == 1,
+           f"{why} card {card.get('recharge_task_id')!r} unconfirmed={card.get('recharge_unconfirmed')!r}, {len(session_tasks(api, session))} tasks")
+    if not card:
+        return
+    answers = [api.json("PUT", f"/api/v1/tasks/grants/{card['request_id']}", decision_body(api, "approve")) for _ in range(2)]
+    ids = {body.get("task_id") for _status, body in answers if isinstance(body, dict) and body.get("task_id")}
+    record("recharge-unconfirmed: approving the card twice submits one Task",
+           len(ids) == 1 and len(session_tasks(api, session)) == 2,
+           f"approve {[status for status, _body in answers]}, {len(session_tasks(api, session))} tasks in all")
+
 
 def refetch_delivers(api, task, offerings, offering):
     """The free path after an expired URL: POST the Task's refetch, wait for the new
@@ -10907,7 +10940,7 @@ def scenario_import_browser(api, work, fixtures, engines):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", default="", help="comma-separated: balance,chain,meshy,hyper3d,hyper3d-agent,images,matting-faults,model-parts,model-convert,tripo,p2,project,agent,agent-background,agent-quality,image-self-check,image-purpose,next-step,image-parts,skill-draft,style-skill,mask-selection,offering-knowledge,work-ledger,self-check,vision-budget,three-view,four-view,multiview-text,visual-anchors,auto-approval,plan-checkpoint,plan-providers,plan-state,concept-candidates,reroll,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,faults,meshy-endpoints,hyper3d-endpoints,tripo-endpoints,l5-direct,import-model")
+    parser.add_argument("--only", default="", help="comma-separated: balance,chain,meshy,hyper3d,hyper3d-agent,images,matting-faults,model-parts,model-convert,tripo,p2,project,agent,agent-background,agent-quality,image-self-check,image-purpose,next-step,image-parts,skill-draft,style-skill,mask-selection,offering-knowledge,work-ledger,self-check,vision-budget,three-view,four-view,multiview-text,visual-anchors,auto-approval,plan-checkpoint,plan-providers,plan-state,concept-candidates,reroll,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,faults,recharge-unconfirmed,meshy-endpoints,hyper3d-endpoints,tripo-endpoints,l5-direct,import-model")
     # #241/#238: the preferences-off arm disables the feature in the private
     # Catalog (maximum_entries=0) without changing the revision.
     parser.add_argument("--preferences", choices=("on", "off"), default="on",
@@ -11055,6 +11088,13 @@ def main():
                 child, api = start_stack(processes, stack_binary, work, "fault-" + scenario, url_catalog, FAULT_KEYS.get(scenario, f"fake-{scenario}"))
                 offerings = {o["id"]: o for o in api.json("GET", "/api/v1/offerings")[1]["offerings"]}
                 scenario_fault(api, offerings, scenario)
+                processes.stop(child)
+        if "recharge-unconfirmed" in selected:
+            # #1321: its own stack, because the provider key makes every creation lose its answer.
+            child, api = start_stack(processes, stack_binary, work, "recharge-unconfirmed", catalog, "fake-lost-response", llm_key=GOOD_KEY)
+            try:
+                scenario_recharge_unconfirmed(api)
+            finally:
                 processes.stop(child)
         if "mask-selection" in selected:
             mask_catalog = private_catalog(work, manual_image_edits=True, name="catalog-mask.json")

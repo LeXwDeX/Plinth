@@ -559,7 +559,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 | 错误码 | 含义 |
 |---|---|
 | `step_cap_reached` | 资产的 3D 步数已用完，这一步没有执行 |
-| `needs_person` | 需要真人在网页界面处理（同一资产里更早的同类生成已被上游完成并可能扣费、结果没能保存）；Message 带那次的任务 ID |
+| `needs_person` | 需要真人在网页界面处理（同一资产里更早的同类生成可能已扣费但没有拿到结果：结果没能保存、提交结果未知或等待上游超时）；Message 带那次的任务 ID |
 | `service_unavailable` / `service_mismatch` / `no_service` | 服务不可用 / 不匹配 / 没有可用服务；不会换模型 |
 | `input_refused` | 服务拒绝了这组输入，按 `list_services` 修改后再试 |
 | `invalid_arguments` | 参数名、提示词、图片、`parameter_reasons` 等问题，写明 `$.路径`；路径后的原因取 Schema `mcp_public.messages.invalid_details`，随请求语言（#517） |

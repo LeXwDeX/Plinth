@@ -1054,6 +1054,41 @@ func TestApprovalCardNamesTheChargedAttemptItRepeats(t *testing.T) {
 	}
 }
 
+// #1321: when the earlier attempt only may have been charged, the card is marked
+// so, an attempt the upstream finished is not, and approving such a card submits
+// exactly one task however often it is approved.
+func TestApprovalCardMarksAnUnconfirmedChargeAndSubmitsOnce(t *testing.T) {
+	for name, tc := range map[string]struct {
+		failure     generation.Failure
+		unconfirmed bool
+	}{
+		"submission unknown": {generation.Failure{Class: generation.FailureSubmissionUnknown, Ambiguous: true}, true},
+		"queue timeout":      {generation.Failure{Class: generation.FailureUpstreamQueueTimeout, Ambiguous: true}, true},
+		"result not stored":  {generation.Failure{Class: generation.FailureIntegrity}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := openWorld(t, filepath.Join(t.TempDir(), "unconfirmed.db"), time.Hour)
+			w.gateway.modelTasks = map[generation.TaskID]generation.Task{"task_old": {ID: "task_old", OwnerID: "owner-a",
+				SessionID: "session-a", State: generation.TaskFailed, Failure: &tc.failure}}
+			w.recharge = "task_old"
+			_, grant := w.pending("call-recharge")
+			items, err := w.service.List(context.Background(), "owner-a", "session-a")
+			if err != nil || len(items) != 1 || items[0].RechargeTaskID != "task_old" || items[0].RechargeUnconfirmed != tc.unconfirmed {
+				t.Fatalf("list = %+v err=%v", items, err)
+			}
+			for range 3 {
+				outcome, handled, err := w.service.Decide(context.Background(), w.operator, grant.RequestID, executiongrant.Approve)
+				if err != nil || !handled || outcome.TaskID == "" {
+					t.Fatalf("approve = %+v handled=%v err=%v", outcome, handled, err)
+				}
+			}
+			if w.gateway.distinctTasks() != 1 {
+				t.Fatalf("approving three times accepted %d tasks", w.gateway.distinctTasks())
+			}
+		})
+	}
+}
+
 // Approving the card is the whole consent: exactly one task, however often the
 // card is approved, carrying the input the card showed (its consent flag set,
 // the extra credits equal to the card's), and the posted note shows the total.
