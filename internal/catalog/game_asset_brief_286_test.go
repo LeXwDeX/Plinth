@@ -259,15 +259,15 @@ func TestShippedCharacterDefaultsToAnAPoseWithoutAskingAboutRigging971(t *testin
 		"简报、用户和用户已确认的清单路线都没说角色要不要绑骨或动画时不用问，也不安排绑骨和动画步骤",
 		"游戏或实时用途的角色默认按 A 姿态（双臂略张开）建模，做完用一句话说明可以再加绑骨", "手办、打印和展示用途的姿态按画面需要定",
 		"不绑骨的角色，用户指定了姿态、或参考图已是明确的动作姿态又没说要改的，照那个姿态做", "要绑骨的仍须 A/T 姿态",
-		"不按 A 姿态做时，只对这个角色用 set_params 把 pose_mode 设为空字符串（T 姿态设 t-pose）、TAPose 设为 false，做完设回 null；", "出三视图时 subject_type 传 generic，humanoid 会改成 A 姿态",
+		"不按 A 姿态做时，用 set_params 改所选模型的姿态参数，这个角色做完设回 null：T 姿态只设 pose_mode 为 t-pose；其他姿态设 pose_mode 为空字符串或 TAPose 为 false", "三视图的 subject_type 传 generic（humanoid 会改成 A 姿态）",
 		"不为改姿态重画", "绑骨可能受限",
 		"非角色不提绑骨", "是否绑骨只有用户知道，不替用户写入简报",
 	}, nil)
 	requireAll873(t, "en brief context", app.Localization.Bundles["en"].Fields["chat.model3d_usage.brief.context_template"], []string{
-		"When neither the brief, the user nor the route of an asset list the user confirmed says", "for three views pass subject_type generic", "do not ask and add no rigging or animation step",
+		"When neither the brief, the user nor the route of an asset list the user confirmed says", "pass subject_type generic for three views (humanoid changes the pose to an A-pose)", "do not ask and add no rigging or animation step",
 		"for game or real-time use, model it in an A-pose (arms slightly away from the body) by default", "for a figurine, printing or display, choose the pose", "rigging can be added",
 		"for a character that is not to be rigged, when the user named a pose", "a character that needs rigging still needs an A-pose or T-pose",
-		"When the pose is not an A-pose, for this character only, use set_params to set pose_mode to an empty string (t-pose for a T-pose) and TAPose to false", "do not redraw a picture just to change it", "rigging may be limited",
+		"When the pose is not an A-pose, use set_params on the pose parameter the chosen model has, and set it back to null when this character is done: for a T-pose only set pose_mode to t-pose; for any other pose set pose_mode to an empty string or TAPose to false", "do not redraw a picture just to change it", "rigging may be limited",
 		"Do not mention rigging for anything that is not a character",
 	}, nil)
 	requireAll873(t, "system prompt", app.Chat.Agent.SystemPrompt,
@@ -277,6 +277,10 @@ func TestShippedCharacterDefaultsToAnAPoseWithoutAskingAboutRigging971(t *testin
 			requireAll873(t, "3D craft", prompt.Text, []string{
 				"角色按简报姿态，默认 A/T-pose", "其他角色按简报姿态图生低模", "需绑骨的再绑骨、动画",
 			}, []string{"角色之后绑骨、动画"})
+		}
+		// The asset craft keeps humanoid for an A-pose or T-pose, as the brief does.
+		if prompt.ID == "model3d_assets" {
+			requireAll873(t, "asset craft", prompt.Text, []string{"A/T 姿态角色 humanoid", "其他 generic"}, nil)
 		}
 	}
 	// The gate for a character that needs rigging stays; the person's own pose
