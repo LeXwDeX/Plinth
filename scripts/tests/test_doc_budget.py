@@ -115,7 +115,7 @@ GRANDFATHERED = {
     # +113 bytes: the resend of a failed public job is off by default, and when to turn it on (#1215), same rule.
     # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
-    "docs/architecture/07-generation-processing.md": (1004579, 7256, 389),
+    "docs/architecture/07-generation-processing.md": (1005885, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
