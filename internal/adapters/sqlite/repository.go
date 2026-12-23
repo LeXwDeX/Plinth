@@ -1462,7 +1462,7 @@ func (r *Repository) List(
 				Cause:     err,
 			}
 		}
-		clauses = append(clauses, "(created_at < ? OR (created_at = ? AND id < ?))")
+		clauses = append(clauses, taskListAfterCursor)
 		args = append(args, formatTime(createdAt), formatTime(createdAt), id)
 	}
 	var total int
@@ -1475,12 +1475,9 @@ func (r *Repository) List(
 		return generation.TaskPage{}, err
 	}
 
-	orderBy := "created_at DESC, id DESC"
+	orderBy := taskListOrder
 	if query.ActiveFirst {
-		orderBy = `CASE
-			WHEN state IN ('RUNNING', 'MATERIALIZING') THEN 0
-			ELSE 1
-		END, created_at DESC, id DESC`
+		orderBy = taskListActiveOrder
 	}
 	taskIDs, err := r.listTaskIDs(
 		ctx,

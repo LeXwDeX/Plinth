@@ -62,13 +62,16 @@ func TestBatchTaskReadDoesNotResurrectTombstones(t *testing.T) {
 	}
 }
 
+// The task list orders by real time (#1269), which its created_at indexes cannot
+// supply. Sorting the two time keys in a temporary B-tree is an accepted cost,
+// see time_order.go for the reason and the measurement. Everything else must
+// still come from the covering index: the rows and the active-first group.
 func TestTaskReadProjectionPlans(t *testing.T) {
 	r, err := openTestRepository(filepath.Join(t.TempDir(), "plans.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	order := `CASE WHEN state IN ('RUNNING', 'MATERIALIZING') THEN 0 ELSE 1 END, created_at DESC, id DESC`
 	for _, tc := range []struct {
 		name, where, index string
 		args               []any
@@ -79,7 +82,7 @@ func TestTaskReadProjectionPlans(t *testing.T) {
 		{"substring search", "owner_id = ? AND id LIKE ?", "generation_tasks_owner_active_created", []any{"owner", "%task%"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rows, err := r.db.Query("EXPLAIN QUERY PLAN SELECT id FROM generation_tasks WHERE "+tc.where+" AND NOT EXISTS (SELECT 1 FROM generation_task_tombstones WHERE task_id=generation_tasks.id) ORDER BY "+order+" LIMIT 20", tc.args...)
+			rows, err := r.db.Query("EXPLAIN QUERY PLAN SELECT id FROM generation_tasks WHERE "+tc.where+" AND NOT EXISTS (SELECT 1 FROM generation_task_tombstones WHERE task_id=generation_tasks.id) ORDER BY "+taskListActiveOrder+" LIMIT 20", tc.args...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -95,7 +98,8 @@ func TestTaskReadProjectionPlans(t *testing.T) {
 			}
 			joined := strings.Join(plan, "; ")
 			t.Log(joined)
-			if strings.Contains(joined, "TEMP B-TREE") || !strings.Contains(joined, tc.index) {
+			if strings.Count(joined, "TEMP B-TREE") != 1 || !strings.Contains(joined, "USE TEMP B-TREE FOR LAST 2 TERMS OF ORDER BY") ||
+				!strings.Contains(joined, "generation_tasks USING COVERING INDEX "+tc.index) {
 				t.Fatalf("unexpected task list plan: %s", joined)
 			}
 		})
@@ -167,7 +171,7 @@ func TestTaskListSnapshotDoesNotMixConcurrentDeletion(t *testing.T) {
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM generation_tasks").Scan(&total); err != nil {
 		t.Fatal(err)
 	}
-	ids, err := r.listTaskIDs(ctx, tx, []string{"1=1"}, nil, "created_at DESC, id DESC", 10, 0)
+	ids, err := r.listTaskIDs(ctx, tx, []string{"1=1"}, nil, taskListOrder, 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

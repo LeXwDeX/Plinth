@@ -34,3 +34,20 @@ func messagesInTimeOrder(messages []chat.Message) []chat.Message {
 	slices.SortStableFunc(messages, func(a, b chat.Message) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	return messages
 }
+
+// The public Task list orders by time as above. Its indexes end in the plain
+// created_at text, so they still select the rows (and the active-first group)
+// but SQLite sorts the selection in a temporary B-tree. That cost is accepted
+// instead of an expression index and its migration (#1269). Median on an Apple
+// M4 Pro under other load: 0.03 ms became 2.2 ms for one owner's 5,000 Tasks
+// and 21 ms for all 50,000 (TestTaskListSortCost1269 repeats the measurement).
+const (
+	taskListActiveGroup = `CASE WHEN state IN ('RUNNING', 'MATERIALIZING') THEN 0 ELSE 1 END`
+	taskListOrder       = `rtrim(created_at, 'Z') DESC, rowid DESC`
+	taskListActiveOrder = taskListActiveGroup + `, ` + taskListOrder
+	// taskListAfterCursor continues after the Task the cursor names, by the same
+	// key as taskListOrder. The cursor keeps carrying the public Task ID, so
+	// cursors handed out earlier stay valid.
+	taskListAfterCursor = `(rtrim(created_at, 'Z') < rtrim(?, 'Z') OR (rtrim(created_at, 'Z') = rtrim(?, 'Z')
+		AND rowid < (SELECT position.rowid FROM generation_tasks AS position WHERE position.id = ?)))`
+)
