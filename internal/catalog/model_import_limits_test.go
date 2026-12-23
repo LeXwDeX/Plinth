@@ -33,6 +33,7 @@ func TestDefaultImportLimitsEqualTheFormerHardcodedValues(t *testing.T) {
 }
 
 func TestImportLimitsAreValidatedAtLoad(t *testing.T) {
+	t.Parallel()
 	declare := func(t *testing.T, document map[string]any) map[string]any {
 		return importOfferingDocument(t, document)["provider_options"].(map[string]any)
 	}
@@ -77,6 +78,7 @@ func TestImportLimitsAreValidatedAtLoad(t *testing.T) {
 // A value inside the range is accepted, so the limits really are adjustable by
 // editing the Schema; the other directions declare none.
 func TestImportLimitsAreAdjustableAndImportOnly(t *testing.T) {
+	t.Parallel()
 	var loaded *Catalog
 	if err := mutateDefaultCatalogLoad(t, func(document map[string]any) {
 		options := importOfferingDocument(t, document)["provider_options"].(map[string]any)
@@ -120,6 +122,7 @@ func TestImportLimitsAreAdjustableAndImportOnly(t *testing.T) {
 // The bounds of each range are accepted, written as numbers here so that
 // moving a bound in schema.importLimitRanges fails this test.
 func TestImportLimitRangeBoundsLoad(t *testing.T) {
+	t.Parallel()
 	for name, limits := range map[string][5]int{
 		"floors":   {1 << 10, 4, 16, 1, 2048},
 		"ceilings": {1 << 20, 1 << 20, 4096, 64, 32768},

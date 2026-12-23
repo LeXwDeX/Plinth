@@ -311,6 +311,7 @@ func TestPublicApplicationSchemaKeepsBrowserContractWithoutServerWiring(t *testi
 }
 
 func TestCanvasBitmapLimitIsRequiredAndSeparateFromMergeLimit(t *testing.T) {
+	t.Parallel()
 	document, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -352,6 +353,7 @@ func publicPath(value map[string]any, path string) (any, bool) {
 }
 
 func TestAgentReconcileContentIsRequiredAndPrivate(t *testing.T) {
+	t.Parallel()
 	document, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -381,6 +383,7 @@ func TestAgentReconcileContentIsRequiredAndPrivate(t *testing.T) {
 }
 
 func TestCanvasPlacedResultsContractIsRequiredAndPublic(t *testing.T) {
+	t.Parallel()
 	document, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

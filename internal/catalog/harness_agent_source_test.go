@@ -7,6 +7,7 @@ import (
 )
 
 func TestHarnessAgentSourceSchemaPublicModesAndFailClosedValidation(t *testing.T) {
+	t.Parallel()
 	c, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

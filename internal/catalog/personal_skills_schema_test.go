@@ -70,6 +70,7 @@ func TestPersonalSkillCreationContractIsPublicAndValidated(t *testing.T) {
 }
 
 func TestPersonalSkillCreationDefaultMustMatchSkillOfferingOptions(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

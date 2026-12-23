@@ -10,6 +10,7 @@ import (
 )
 
 func TestProviderRoutesRejectMissingUnsafeAndIncompatibleDeclarations(t *testing.T) {
+	t.Parallel()
 	for _, id := range []string{"jimeng/seedream-5-5/text-to-image", "tripo/tripo-v3.1/text-to-3d", "tripo/tripo-v3.1/image-to-3d"} {
 		for _, endpoint := range []string{"", "https://other.invalid/submit", "//other.invalid/submit", "../submit", "safe/%2e%2e/submit", "submit?secret=x", "submit#fragment"} {
 			t.Run(id+"/"+endpoint, func(t *testing.T) {
@@ -31,6 +32,7 @@ func TestProviderRoutesRejectMissingUnsafeAndIncompatibleDeclarations(t *testing
 }
 
 func TestTripoRoutesRequireObserveAndUploadContracts(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"observe_endpoint", "upload_endpoint"} {
 		t.Run(field, func(t *testing.T) {
 			payload := mutatedProviderRoute(t, "tripo/tripo-v3.1/image-to-3d", func(offering map[string]any) {
@@ -72,6 +74,7 @@ func mutatedProviderRoute(t *testing.T, id string, update func(map[string]any)) 
 }
 
 func TestProviderRouteCanBeCustomizedWithoutChangingAdapter(t *testing.T) {
+	t.Parallel()
 	for _, id := range []string{"jimeng/seedream-5-5/text-to-image", "tripo/tripo-v3.1/text-to-3d"} {
 		payload := mutatedProviderRoute(t, id, func(offering map[string]any) {
 			offering["provider_options"].(map[string]any)["endpoint"] = "configured/submit"

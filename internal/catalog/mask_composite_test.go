@@ -11,6 +11,7 @@ import (
 // colour the reference is flattened over and an inline answer; anything else
 // would load a declaration the adapter cannot carry out.
 func TestLoadValidatesMaskComposite(t *testing.T) {
+	t.Parallel()
 	const masked = "openai/gpt-image-2/image-to-image"
 	parameter := func(offering map[string]any, name string) map[string]any {
 		for _, raw := range offering["parameters"].([]any) {
@@ -62,6 +63,7 @@ func TestLoadValidatesMaskComposite(t *testing.T) {
 // A Catalog written before #1107 has neither the declaration nor the masked
 // size note; it still loads. A note without its placeholders does not.
 func TestLoadTakesACatalogWithoutTheMaskedSizeNote(t *testing.T) {
+	t.Parallel()
 	load := func(change func(map[string]any)) error {
 		var doc map[string]any
 		if err := json.Unmarshal(defaultCatalog, &doc); err != nil {

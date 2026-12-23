@@ -616,6 +616,14 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - `application.chat.visual_anchors.reference_invalid_message`：缺了视觉锚参考图被拒时用 `invalid_template` 加短句，不说明哪些图可用。
 - 回滚见本节末「从 v1.10.0 回滚」。
 
+**升级说明：局部重绘合成与单次透明底（#1107、#1315）。** 没有数据库迁移。4 个新字段都可选，自定义 `CATALOG_FILE` 不写时照常启动，行为与升级前相同：
+
+- 图片服务的 `provider_options.mask_composite`：缺了局部重绘直接交付上游原图，圈选以外也可能变，原来透明的地方变成不透明底色。写它要求参考图参数已声明 `alpha_flatten`，否则拒绝启动。
+- `application.chat.context.canvas_output_size_masked_template`（须含 `{canvas}`、`{size}`）：写了 `mask_composite` 而缺它时，结果照常合成，但 Agent 读不到本次按选区合成与尺寸的说明。
+- `application.chat.tools[].panel_first_arguments`：缺了没有只对一张图生效的透明底，Agent 只能改会话设置，之后的图也沿用。照抄时连同 `refine_image` 的 `background` 参数及其在 `argument_mappings`、`override_mappings` 里的映射，缺映射拒绝启动。
+- `application.chat.tools[].argument_defaults`：缺了透明底图片用服务的默认尺寸，不改为 2K。它依赖上一项，点名的服务也必须都在文档里，否则拒绝启动。
+- 回滚见本节末「从 v1.10.0 回滚」。
+
 **升级说明：Tripo 失败任务的自动重提与重试提示（#1215、#1309）。** 没有数据库迁移，Catalog revision `2026-12-23.1215.2`。
 
 - 自定义 `CATALOG_FILE` 没有 `error_mapping.failed_task_retry` 时照常启动，行为与升级前相同：公开任务不自动重提，格式转换子作业最多重提 5 次。这一段可以照抄默认 Catalog。

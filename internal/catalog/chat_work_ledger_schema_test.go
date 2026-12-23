@@ -38,6 +38,7 @@ func TestDefaultWorkLedgerDeclarationIsValid(t *testing.T) {
 }
 
 func TestWorkLedgerDeclarationIsValidated(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		mutate func(*catalog.ApplicationSchema)

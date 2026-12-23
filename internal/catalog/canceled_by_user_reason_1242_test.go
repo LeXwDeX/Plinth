@@ -31,6 +31,7 @@ func TestCanceledByUserReasonIsInTheSchemaInBothLanguages1242(t *testing.T) {
 }
 
 func TestCanceledByUserReasonKeepsNoPlaceholder1242(t *testing.T) {
+	t.Parallel()
 	document := defaultCatalogDocument(t)
 	application := applicationOf(t, document)
 	application["content"].(map[string]any)["messages"].(map[string]any)[schemacontract.FailureReasonCanceledByUser] =

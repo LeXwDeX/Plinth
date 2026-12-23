@@ -3394,6 +3394,7 @@ func TestLoadRequiresConsistentShortProviderLabel(t *testing.T) {
 
 // #100: the model tables sort by provider; the rank is declared on the Offerings, once per provider is enough.
 func TestLoadValidatesProviderOrder(t *testing.T) {
+	t.Parallel()
 	offering := func(id, provider, model string, rank string, order int) string {
 		return fmt.Sprintf(`{
 			"id":%q,"revision":"1","provider_id":%q,"provider_name":"P","provider_short_label":"P",%s
@@ -3501,6 +3502,7 @@ func TestLoadValidatesMultipartImageProtocolDeclaration(t *testing.T) {
 // accepted only with one {prompt} slot, a condition on a declared parameter and
 // a prompt parameter to wrap.
 func TestLoadValidatesImagePromptWraps(t *testing.T) {
+	t.Parallel()
 	document := func(parameters, wraps string) []byte {
 		return testProductDocument(`[
 			{
@@ -3914,6 +3916,7 @@ func TestDefaultCatalogOwnsChatThinkingAndModelDefaults(t *testing.T) {
 }
 
 func TestLoadValidatesChatThinkingDeclaration(t *testing.T) {
+	t.Parallel()
 	document := testProductDocument(`[
 		{
 			"id":"one","revision":"1","provider_id":"p","provider_name":"P","provider_short_label":"P",

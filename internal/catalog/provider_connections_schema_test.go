@@ -162,6 +162,7 @@ func connectionByID(
 }
 
 func TestProviderConnectionsRejectUnknownProtocol(t *testing.T) {
+	t.Parallel()
 	document := defaultCatalogDocument(t)
 	connection := cloneValue(t, connectionsOf(t, document)[0])
 	connection["id"] = "acme"
@@ -177,6 +178,7 @@ func TestProviderConnectionsRejectUnknownProtocol(t *testing.T) {
 }
 
 func TestProviderConnectionsRejectDuplicateAdapterKey(t *testing.T) {
+	t.Parallel()
 	document := defaultCatalogDocument(t)
 	connection := cloneValue(t, connectionsOf(t, document)[0])
 	connection["id"] = "acme-duplicate"
@@ -191,6 +193,7 @@ func TestProviderConnectionsRejectDuplicateAdapterKey(t *testing.T) {
 }
 
 func TestProviderConnectionsRejectUnknownSettingReference(t *testing.T) {
+	t.Parallel()
 	document := defaultCatalogDocument(t)
 	connection := cloneValue(t, connectionsOf(t, document)[0])
 	connection["id"] = "acme"
@@ -207,6 +210,7 @@ func TestProviderConnectionsRejectUnknownSettingReference(t *testing.T) {
 }
 
 func TestProviderConnectionsRejectInvalidErrorClass(t *testing.T) {
+	t.Parallel()
 	document := defaultCatalogDocument(t)
 	connection := cloneValue(t, connectionMap(t, document, "tripo"))
 	connection["error_mapping"] = map[string]any{
@@ -222,6 +226,7 @@ func TestProviderConnectionsRejectInvalidErrorClass(t *testing.T) {
 }
 
 func TestProviderConnectionsRejectInvalidStatusPhase(t *testing.T) {
+	t.Parallel()
 	document := defaultCatalogDocument(t)
 	connection := cloneValue(t, connectionMap(t, document, "tripo"))
 	connection["status_mapping"] = map[string]any{
@@ -237,6 +242,7 @@ func TestProviderConnectionsRejectInvalidStatusPhase(t *testing.T) {
 }
 
 func TestProviderConnectionsRejectInvalidStatusBound(t *testing.T) {
+	t.Parallel()
 	for name, rule := range map[string]map[string]any{
 		"negative":        {"phase": "running", "class": "upstream_unavailable", "max_consecutive": -1},
 		"without a class": {"phase": "running", "max_consecutive": 5},
@@ -256,6 +262,7 @@ func TestProviderConnectionsRejectInvalidStatusBound(t *testing.T) {
 }
 
 func TestProviderConnectionsRejectConditionalOverlap(t *testing.T) {
+	t.Parallel()
 	document := defaultCatalogDocument(t)
 	connection := cloneValue(t, connectionMap(t, document, "matting"))
 	connection["conditional_capabilities"] = []any{map[string]any{
@@ -270,6 +277,7 @@ func TestProviderConnectionsRejectConditionalOverlap(t *testing.T) {
 }
 
 func TestProviderConnectionsRejectConditionalUnknownSetting(t *testing.T) {
+	t.Parallel()
 	document := defaultCatalogDocument(t)
 	connection := cloneValue(t, connectionMap(t, document, "matting"))
 	connection["conditional_capabilities"] = []any{map[string]any{
@@ -304,6 +312,7 @@ func replaceConnection(
 // TestPublicProjectionExcludesProviderConnections 是 §8.3 风格的负面哨兵：
 // 连接声明、secret 设置值、设置名与映射词表不得进入公开 Product Schema 投影。
 func TestPublicProjectionExcludesProviderConnections(t *testing.T) {
+	t.Parallel()
 	const (
 		settingNameSentinel  = "acme_secret_api_key"
 		settingValueSentinel = "SENTINEL_SECRET_acbe4f71"
@@ -413,6 +422,7 @@ func TestNormalizeAppliesDeclaredForcedWhen(t *testing.T) {
 // alias that still carries it is an unknown field. Each connection reads only
 // its own address variable.
 func TestProviderBaseURLAliasMayNotBorrowAnotherCanonicalVariable(t *testing.T) {
+	t.Parallel()
 	for _, borrowed := range []string{"LLM_BASE_URL", "MESHY_BASE_URL"} {
 		document := defaultCatalogDocument(t)
 		settingsOf(t, document)["openai_base_url"].(map[string]any)["environment"] = []any{

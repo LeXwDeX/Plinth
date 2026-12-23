@@ -270,6 +270,7 @@ func TestDefaultCatalogDeclaresTurnEfforts(t *testing.T) {
 }
 
 func TestLoadValidatesThinkingLevelsAndWindows(t *testing.T) {
+	t.Parallel()
 	profile := func(fields string) func(map[string]any) {
 		return func(document map[string]any) {
 			agent := document["application"].(map[string]any)["chat"].(map[string]any)["agent"].(map[string]any)
@@ -319,6 +320,7 @@ func TestLoadValidatesThinkingLevelsAndWindows(t *testing.T) {
 }
 
 func TestLoadValidatesContextCompaction(t *testing.T) {
+	t.Parallel()
 	set := func(key string, value any) func(map[string]any) {
 		return func(document map[string]any) {
 			compaction := document["application"].(map[string]any)["chat"].(map[string]any)["context_compaction"].(map[string]any)
@@ -418,6 +420,7 @@ func TestThinkingKindValuesAreTheAgentPorts(t *testing.T) {
 // plaintext for a profile that passes reasoning back, encrypted on the
 // Responses wire. A profile that declares only a kind is a declaration.
 func TestLoadValidatesThinkingKinds(t *testing.T) {
+	t.Parallel()
 	profile := func(fields string) func(map[string]any) {
 		return func(document map[string]any) {
 			agent := document["application"].(map[string]any)["chat"].(map[string]any)["agent"].(map[string]any)

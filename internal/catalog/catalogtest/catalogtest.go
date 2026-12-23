@@ -9,6 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -68,14 +71,49 @@ func DefaultCatalogBytes(tb testing.TB, enable ...string) []byte {
 	return out
 }
 
-// LoadDefaultEnabling loads the default Schema with the given Offerings enabled.
-func LoadDefaultEnabling(tb testing.TB, enable ...string) *catalog.Catalog {
+// sharedCatalogs holds one Catalog per variant this package loads. Parsing and
+// validating the whole document takes seconds under the race detector, and
+// tests ask for the same variant many times. Sharing is safe for the reason
+// catalog.LoadDefault is shared: a loaded Catalog is read-only and its read
+// methods return copies (TestLoadDefaultSharedInstanceIsNotChangedThroughReturnedValues).
+var sharedCatalogs = struct {
+	sync.Mutex
+	loaded map[string]*catalog.Catalog
+}{loaded: map[string]*catalog.Catalog{}}
+
+// loadShared returns the Catalog of a variant, loading document() the first
+// time only. A failed load is not kept: the next caller reports it too.
+func loadShared(tb testing.TB, variant string, document func() []byte) *catalog.Catalog {
 	tb.Helper()
-	loaded, err := catalog.Load(bytes.NewReader(DefaultCatalogBytes(tb, enable...)))
+	sharedCatalogs.Lock()
+	defer sharedCatalogs.Unlock()
+	if loaded, ok := sharedCatalogs.loaded[variant]; ok {
+		return loaded
+	}
+	loaded, err := catalog.Load(bytes.NewReader(document()))
 	if err != nil {
 		tb.Fatal(err)
 	}
+	sharedCatalogs.loaded[variant] = loaded
 	return loaded
+}
+
+// LoadDefaultEnabling returns the default Schema with the given Offerings
+// enabled. The Catalog is shared between callers.
+func LoadDefaultEnabling(tb testing.TB, enable ...string) *catalog.Catalog {
+	tb.Helper()
+	if len(enable) == 0 {
+		loaded, err := catalog.LoadDefault()
+		if err != nil {
+			tb.Fatal(err)
+		}
+		return loaded
+	}
+	ids := slices.Clone(enable)
+	slices.Sort(ids)
+	return loadShared(tb, "enabling "+strings.Join(slices.Compact(ids), " "), func() []byte {
+		return DefaultCatalogBytes(tb, enable...)
+	})
 }
 
 // LoadDefaultWithTripoConversion loads the default Schema with Tripo format
@@ -164,18 +202,17 @@ func SourceSideDocument(tb testing.TB) map[string]any {
 	return document
 }
 
-// LoadWithSourceSideOffering loads SourceSideDocument.
+// LoadWithSourceSideOffering returns the Catalog of SourceSideDocument, shared
+// between callers.
 func LoadWithSourceSideOffering(tb testing.TB) *catalog.Catalog {
 	tb.Helper()
-	encoded, err := json.Marshal(SourceSideDocument(tb))
-	if err != nil {
-		tb.Fatal(err)
-	}
-	loaded, err := catalog.Load(bytes.NewReader(encoded))
-	if err != nil {
-		tb.Fatal(err)
-	}
-	return loaded
+	return loadShared(tb, "source side", func() []byte {
+		encoded, err := json.Marshal(SourceSideDocument(tb))
+		if err != nil {
+			tb.Fatal(err)
+		}
+		return encoded
+	})
 }
 
 // DropUnusedOfferingTexts removes the offering translations no offering of a

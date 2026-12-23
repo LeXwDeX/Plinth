@@ -102,6 +102,7 @@ func TestSplatDedicatedSelectorIsPublicClonedAndUniquelyRouted(t *testing.T) {
 	t.Fatal("dedicated tool missing")
 }
 func TestSplatCatalogRejectsRepresentationBypass(t *testing.T) {
+	t.Parallel()
 	for name, mutate := range map[string]func(map[string]any){
 		"missing profile": func(o map[string]any) { delete(o, "delivery_profile") },
 		"model role":      func(o map[string]any) { o["role"] = "model" },

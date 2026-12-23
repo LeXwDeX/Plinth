@@ -86,7 +86,8 @@ type Step struct {
 	// ProviderShortLabel: see Conversion.ProviderShortLabel.
 	ProviderShortLabel string `json:"provider_short_label,omitempty"`
 	// ChargedCredits is set on a failed step whose provider already finished
-	// and billed the run (#330): the delivery failed after the charge. Next to
+	// and billed the run (#330): the delivery failed after the charge; or whose
+	// provider job failed and itself reported a charge (#1363). Next to
 	// PreviousFailure it is what that earlier run was charged (#1337).
 	ChargedCredits int `json:"charged_credits,omitempty"`
 	// ChargedAmount is the same charge of a run priced in its supplier's own
@@ -120,6 +121,9 @@ type StepRefetch struct {
 type Coverage struct {
 	PriceTotals []schema.NativeAmount `json:"price_totals,omitempty"`
 	TaskID      generation.TaskID     `json:"task_id"`
+	// OwnerID is the task's owner, so the HTTP layer can keep the owner's
+	// charge and plan facts from another reader (#1363). It is not published.
+	OwnerID generation.OwnerID `json:"-"`
 	// Applicable is false for tasks that are not finished 3D model tasks;
 	// the lists are then empty.
 	Applicable bool     `json:"applicable"`
@@ -245,7 +249,7 @@ type view struct {
 	// was created under. A paused plan counts: resuming it charges.
 	active map[string]processing.Plan
 	// refetch holds, per failed plan ID, the refetch view of its step Task
-	// when its provider finished the run (#330).
+	// when its provider finished the run (#330) or reported a charge (#1363).
 	refetch map[string]generation.RefetchEligibility
 	// keys maps a candidate's base plan key to the key its current plan lives
 	// under: a failed plan that can be neither retried nor fetched again gives
@@ -361,7 +365,7 @@ func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 			// A failed run whose provider charged it, and whose result no refetch
 			// delivered, stays what the format shows, whatever revision it ran
 			// under (#1337).
-			if refetch := v.refetch[plan.ID]; (refetch.ChargedCredits > 0 || refetch.ChargedAmount != nil) &&
+			if refetch := v.refetch[plan.ID]; (refetch.ChargedCredits > 0 || refetch.ChargedAmount != nil || selfReportedCharge(refetch)) &&
 				refetch.RefetchState != generation.TaskSucceeded {
 				charged = append(charged, plan)
 				continue
@@ -756,7 +760,8 @@ func (s *Service) record(ctx context.Context, v *view, plan processing.Plan, can
 // the format may still arrive upstream and must not be paid for a second time
 // (#478). A step that failed for a definite reason, or whose failed Task proves
 // it never charged, is not ambiguous; neither is a step with no Task to read,
-// because then nothing was charged.
+// because then nothing was charged, nor one whose failed job reported its charge:
+// that outcome is known, and refetchOf keeps it as a charged run (#1363).
 func (s *Service) ambiguousPlan(ctx context.Context, task generation.Task, plan processing.Plan) bool {
 	if plan.State != processing.Failed || len(plan.Steps) == 0 {
 		return false
@@ -840,7 +845,8 @@ var finalFailures = map[string]bool{
 // refetchOf reads the refetch view of a failed step Task. It reports false
 // when the kernel offers no refetch reads or the provider never finished the
 // run (nothing was charged and there is nothing to fetch), and the error when
-// neither could be read.
+// neither could be read. A job that failed and itself reported a charge has
+// nothing to fetch either, but its view is kept for what it cost (#1363).
 func (s *Service) refetchOf(ctx context.Context, owner generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, bool, error) {
 	reader, ok := s.gateway.(RefetchReader)
 	if !ok {
@@ -851,10 +857,25 @@ func (s *Service) refetchOf(ctx context.Context, owner generation.OwnerID, id ge
 		s.logger.Warn("读取格式补齐任务的重新取回状态失败", "task_id", id, "error", err)
 		return generation.RefetchEligibility{}, false, err
 	}
-	if refetch.Reason == generation.RefetchNotApplicable && !refetch.Eligible {
-		return generation.RefetchEligibility{}, false, nil
+	if selfReportedCharge(refetch) {
+		task, err := s.gateway.GetScoped(ctx, generation.OwnTasks(owner), id)
+		if err != nil {
+			s.logger.Warn("读取格式补齐任务的扣费标记失败", "task_id", id, "error", err)
+			return generation.RefetchEligibility{}, false, err
+		}
+		if task.Failure == nil || !task.Failure.Charged {
+			return generation.RefetchEligibility{}, false, nil
+		}
 	}
 	return refetch, true, nil
+}
+
+// selfReportedCharge reports a view that refetchOf keeps only because the
+// failed job itself reported a charge (Failure.Charged, #1329): there is no
+// result to fetch, and its outcome is known, so the person may retry. The
+// amount is the run's frozen price, absent when it had none.
+func selfReportedCharge(refetch generation.RefetchEligibility) bool {
+	return refetch.Reason == generation.RefetchNotApplicable && !refetch.Eligible
 }
 
 // stepRefetch projects a failed plan's refetch view onto its step.
@@ -872,6 +893,9 @@ func stepRefetch(out *Step, v view, plan processing.Plan) {
 		return
 	}
 	out.ChargedCredits, out.ChargedAmount = refetch.ChargedCredits, refetch.ChargedAmount
+	if selfReportedCharge(refetch) {
+		return
+	}
 	out.Refetch = &StepRefetch{Eligible: refetch.Eligible, Reason: string(refetch.Reason), TaskID: refetch.RefetchTaskID, State: string(refetch.RefetchState), Failed: refetch.FailedRefetches}
 }
 
@@ -1419,6 +1443,7 @@ func (s *Service) Coverage(ctx context.Context, scope generation.TaskListScope, 
 		return Coverage{}, err
 	}
 	state := s.analyze(ctx, task)
+	state.coverage.OwnerID = task.OwnerID
 	return state.coverage, state.err
 }
 

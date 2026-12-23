@@ -78,6 +78,7 @@ func connection(application map[string]any, id string) map[string]any {
 }
 
 func TestResultRefetchDeclarationsAreValidated(t *testing.T) {
+	t.Parallel()
 	for name, mutate := range map[string]func(map[string]any){
 		"one-shot image protocol": func(a map[string]any) {
 			connection(a, "openai-images")["result_refetch"] = map[string]any{"mode": "observe"}

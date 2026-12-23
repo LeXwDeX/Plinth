@@ -12,6 +12,7 @@ import (
 // Product Schema (application.chat.session_parameters), not a Go constant. A
 // declared bound must be a positive integer.
 func TestSessionParameterStoreBoundsAreDeclaredBySchema(t *testing.T) {
+	t.Parallel()
 	loaded, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -38,6 +39,7 @@ func TestSessionParameterStoreBoundsAreDeclaredBySchema(t *testing.T) {
 // a parameter the person sets on an Offering of a declared model family may
 // declare it; an input such as reference_views may not.
 func TestShareAcrossModelFamilyIsDeclaredPerParameter(t *testing.T) {
+	t.Parallel()
 	loaded, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

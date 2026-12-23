@@ -133,6 +133,7 @@ func TestOfferingMultiviewViewsFollowTheChatViewOrder(t *testing.T) {
 // #752: a Catalog that loads a broken declaration fails to load, through both
 // the Offering check and the chat view-order check.
 func TestCatalogLoadRefusesABrokenMultiviewDeclaration(t *testing.T) {
+	t.Parallel()
 	const meshy = "meshy/meshy-7.1-multiview/image-to-3d"
 	for name, change := range map[string]func(map[string]any){
 		"mode": func(multiview map[string]any) { multiview["mode"] = "positional" },

@@ -97,6 +97,7 @@ func TestDeniedExtraTextsRejectPreIssue870Placeholders(t *testing.T) {
 // A custom CATALOG_FILE copied from the release before #870 is refused at load
 // (the process does not start) instead of sending literal braces to the user.
 func TestCatalogFileWithPreIssue870DenialTextsDoesNotLoad(t *testing.T) {
+	t.Parallel()
 	app := defaultApplication870(t)
 	messages := app.Chat.PendingApprovals.Messages
 	english := app.Localization.Bundles["en"].Fields

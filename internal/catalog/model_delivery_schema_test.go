@@ -67,6 +67,7 @@ func TestDefaultModelDeliveryDeclaresEveryTargetFormatAndItsConversions(t *testi
 }
 
 func TestModelDeliveryRejectsInconsistentDeclarations(t *testing.T) {
+	t.Parallel()
 	product, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

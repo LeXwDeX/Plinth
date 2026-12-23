@@ -43,6 +43,7 @@ func TestCardInstructionsAreConditionalOnTextAlreadyWritten_832(t *testing.T) {
 // it incompletely is invalid: the note without its basis texts would leave a
 // reply with a hole in the sentence.
 func TestModelUsedNoteIsDeclaredAndValidated_810(t *testing.T) {
+	t.Parallel()
 	app := loadApplication856(t)
 	messages := app.Chat.Presentation.Messages
 	containsAll856(t, "model_used_note", messages.ModelUsedNote, "{models}")

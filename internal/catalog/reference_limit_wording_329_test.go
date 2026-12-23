@@ -15,6 +15,7 @@ func fillReferenceLimit(template, model string, count, total int) string {
 }
 
 func TestReferenceCapacityNoPromptIsOptionalAndPrivate(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

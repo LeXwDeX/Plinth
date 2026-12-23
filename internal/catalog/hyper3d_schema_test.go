@@ -87,6 +87,7 @@ func TestHyper3DConnectionAndRodinOfferings(t *testing.T) {
 }
 
 func TestHyper3DRoutesFailClosed(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"endpoint", "observe_endpoint", "download_endpoint"} {
 		t.Run(field, func(t *testing.T) {
 			payload := mutatedProviderRoute(t, "hyper3d/rodin-gen-2.5/text-to-3d", func(offering map[string]any) {

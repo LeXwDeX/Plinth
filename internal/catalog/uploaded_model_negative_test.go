@@ -11,6 +11,7 @@ import (
 )
 
 func TestCatalogLoadRejectsInvalidUploadedModelDeclarations(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		offering  string

@@ -56,6 +56,7 @@ func TestDefaultCatalogDeclaresStreamWatchdog(t *testing.T) {
 }
 
 func TestStreamWatchdogIsValidated(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
