@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"image/draw"
-	_ "image/jpeg"
 	"image/png"
 	"math"
 	"strconv"
 	"strings"
 
-	_ "golang.org/x/image/webp"
+	"github.com/LeXwDeX/Plinth/internal/imageinspect"
 )
 
 // SelectionPreviewStyle bounds and styles a server-composed selection preview
@@ -25,22 +23,22 @@ type SelectionPreviewStyle struct {
 	TintOpacity float64
 }
 
-// maximumPreviewInputBytes bounds each decoded preview input. The snapshot and
-// mask are owned uploads; an upload limit far below this is enforced earlier.
-const maximumPreviewInputBytes = 64 << 20
-
 // RenderSelectionPreview composes the picture the Agent reads beside a frozen
 // selection mask: pixels outside the transparent (redrawn) region are dimmed,
 // pixels inside it are tinted, so the selected area stands out. The mask is
 // scaled to the picture if the two sizes differ (the turn's own check already
 // requires equality; scaling keeps a preview harmless). The picture is
 // downscaled to stay within MaxPixels. The result is an opaque PNG.
-func RenderSelectionPreview(picture, mask []byte, style SelectionPreviewStyle) ([]byte, error) {
-	decodedPicture, err := decodePreviewImage(picture)
+//
+// limits bound each input: a picture or mask over them is refused from its
+// header, before its pixels are decoded (#1317). style.MaxPixels bounds only
+// the output.
+func RenderSelectionPreview(picture, mask []byte, limits imageinspect.Limits, style SelectionPreviewStyle) ([]byte, error) {
+	decodedPicture, err := imageinspect.Decode(picture, limits)
 	if err != nil {
 		return nil, fmt.Errorf("selection preview: decode picture: %w", err)
 	}
-	decodedMask, err := decodePreviewImage(mask)
+	decodedMask, err := imageinspect.Decode(mask, limits)
 	if err != nil {
 		return nil, fmt.Errorf("selection preview: decode mask: %w", err)
 	}
@@ -96,20 +94,6 @@ func RenderSelectionPreview(picture, mask []byte, style SelectionPreviewStyle) (
 		return nil, fmt.Errorf("selection preview: encode: %w", err)
 	}
 	return encoded.Bytes(), nil
-}
-
-func decodePreviewImage(data []byte) (*image.NRGBA, error) {
-	if len(data) == 0 || len(data) > maximumPreviewInputBytes {
-		return nil, errors.New("empty or oversized picture")
-	}
-	decoded, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	bounds := decoded.Bounds()
-	nrgba := image.NewNRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
-	draw.Draw(nrgba, nrgba.Bounds(), decoded, bounds.Min, draw.Src)
-	return nrgba, nil
 }
 
 func parseHexColour(value string) (color.NRGBA, error) {

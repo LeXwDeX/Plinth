@@ -131,6 +131,26 @@ func TestVisionBudgetRejectsBrokenDeclarations(t *testing.T) {
 	}
 }
 
+// #1317: vision_derivative.maximum_pixels also bounds inspect_image's region
+// view and the contact sheet, where zero would mean no limit, so a Catalog that
+// omits it or sets it to zero does not load.
+func TestCatalogRequiresAPositiveVisionDerivativePixelLimit(t *testing.T) {
+	source, err := os.ReadFile("default_catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const declared = `"maximum_pixels": 100000000,`
+	if bytes.Count(source, []byte(declared)) != 1 {
+		t.Fatalf("fixture text is not unique: %s", declared)
+	}
+	for name, to := range map[string]string{"omitted": "", "zero": `"maximum_pixels": 0,`} {
+		changed := bytes.Replace(source, []byte(declared), []byte(to), 1)
+		if _, err := catalog.Load(bytes.NewReader(changed)); err == nil || !strings.Contains(err.Error(), "vision_derivative") {
+			t.Fatalf("%s: error = %v", name, err)
+		}
+	}
+}
+
 // A Catalog without context.vision keeps loading and keeps the legacy keys.
 func TestCatalogWithoutVisionBudgetStaysValid(t *testing.T) {
 	source, err := os.ReadFile("default_catalog.json")

@@ -106,6 +106,55 @@ func TestContactSheetReplacesOverflowCandidatesWithHandles(t *testing.T) {
 	}
 }
 
+// #1317: a picture over vision_derivative.maximum_pixels is left out of the
+// sheet without being decoded; the others keep their tiles.
+func TestContactSheetLeavesOutPicturesOverThePixelLimit(t *testing.T) {
+	schema := visionTestSchema(t, []catalog.ChatVisionRoleSchema{
+		visionRole("recent_result", []string{"generated"}, 2, 100, "high"),
+	}, 10, 10000)
+	schema.Context.VisionDerivative.MaximumPixels = 32 * 32
+	large := image.NewRGBA(image.Rect(0, 0, 33, 32))
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, large); err != nil {
+		t.Fatal(err)
+	}
+	orchestrator := contactSheetOrchestrator(t, schema, []string{
+		pngDataURI(t, 30), "data:image/png;base64," + base64.StdEncoding.EncodeToString(encoded.Bytes()), pngDataURI(t, 90),
+	})
+	sheet, ok := orchestrator.contactSheet(context.Background(), "owner", []ToolPicture{
+		{Handle: "@img1", URL: "/a"}, {Handle: "@img2", URL: "/b"}, {Handle: "@img3", URL: "/c"},
+	}, orchestrator.visionBudget(TurnOptions{}), &visionSpend{})
+	if !ok {
+		t.Fatal("no contact sheet")
+	}
+	if handles := sheet.parts[len(sheet.parts)-1].Text; handles != "@img1 @img3" {
+		t.Fatalf("handles = %q", handles)
+	}
+	if len(sheet.dropped) != 1 || sheet.dropped[0] != "@img2" {
+		t.Fatalf("dropped = %q", sheet.dropped)
+	}
+}
+
+// #1317: the overflow note names a picture the sheet leaves out, so the Agent
+// knows it has not seen every candidate.
+func TestContactSheetNamesPicturesItLeavesOut(t *testing.T) {
+	schema := visionTestSchema(t, []catalog.ChatVisionRoleSchema{
+		visionRole("recent_result", []string{"generated"}, 2, 100, "high"),
+	}, 10, 10000)
+	orchestrator := contactSheetOrchestrator(t, schema, []string{pngDataURI(t, 30)})
+	reply := agents.Message{Role: "tool", Content: "four candidates"}
+	orchestrator.attachToolPictures(context.Background(), "owner", &reply, []ToolPicture{
+		{Handle: "@img1", URL: "/a", Purpose: ToolPictureResult}, {Handle: "@img2", URL: "broken", Purpose: ToolPictureResult},
+		{Handle: "@img3", URL: "/c", Purpose: ToolPictureResult}, {Handle: "@img4", URL: "/d", Purpose: ToolPictureResult},
+	}, orchestrator.visionBudget(TurnOptions{}), &visionSpend{})
+	if images := imagePartsOf(reply, schema.Context.ImagePartKind); len(images) != 1 {
+		t.Fatalf("pictures = %d, want one sheet", len(images))
+	}
+	if !strings.Contains(reply.Content, "@img2") || strings.Contains(reply.Content, "@img1") {
+		t.Fatalf("the overflow note must name only the left-out picture: %q", reply.Content)
+	}
+}
+
 // When the pictures cannot be decoded into a sheet, the place count keeps
 // evenly spaced candidates and the overflow note names the rest.
 func TestContactSheetFallsBackToSamplingWhenCompositionFails(t *testing.T) {

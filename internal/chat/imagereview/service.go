@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"strings"
 
@@ -52,6 +53,13 @@ type Config struct {
 	// Scope bounds a picture the Agent names by asset ID instead of a handle
 	// of the session (OpenAgentPicture, #665). Nil keeps the owner-only read.
 	Scope *chat.AgentReadScope
+	// AcquireDecode waits for a place to decode a whole source picture for a
+	// region view and returns its release (#1317). Nil does not wait.
+	AcquireDecode func(context.Context) (func(), error)
+	// PictureTooLargeTemplate answers a region view of a picture over
+	// context.vision_derivative.maximum_pixels ({bytes}, {pixels}). Empty
+	// falls back to Review.UnreadableTemplate.
+	PictureTooLargeTemplate string
 }
 
 type Service struct {
@@ -64,6 +72,8 @@ type Service struct {
 	imageField string
 	offerings  OfferingLookup
 	scope      *chat.AgentReadScope
+	acquire    func(context.Context) (func(), error)
+	tooLarge   string
 }
 
 func New(config Config) (*Service, error) {
@@ -73,7 +83,7 @@ func New(config Config) (*Service, error) {
 	return &Service{
 		context: config.Context, canvas: config.CanvasLayers, review: config.Review, inputs: config.Inputs, tasks: config.Tasks,
 		usage: config.Usage, imageField: config.Brief.FieldNameOfType("image_profile"), offerings: config.Offerings,
-		scope: config.Scope,
+		scope: config.Scope, acquire: config.AcquireDecode, tooLarge: config.PictureTooLargeTemplate,
 	}, nil
 }
 
@@ -177,25 +187,11 @@ func (service *Service) Inspect(ctx context.Context, command chat.ToolCommand) (
 	// region crop's own bytes only exist inside the region branch.
 	originalWidth, originalHeight := 0, 0
 	if regionRequested {
-		decoded, decodeErr := visionview.Decode(data)
-		if decodeErr != nil {
-			return chat.ToolResult{Error: service.unreadable(picture, decodeErr), NoSubmission: true}, nil
+		cropped, source, rect, refusal := service.cropSource(ctx, picture, data, region, crop)
+		if refusal != "" {
+			return chat.ToolResult{Error: refusal, NoSubmission: true}, nil
 		}
-		source := decoded.Bounds()
 		originalWidth, originalHeight = source.Dx(), source.Dy()
-		cropped, rect, cropErr := visionview.CropRegion(decoded, region,
-			crop.MaximumPixels, crop.MinimumSidePixels)
-		if cropErr != nil {
-			if tooLarge, ok := cropErr.(*visionview.RegionTooLargeError); ok {
-				message := strings.NewReplacer(
-					"{width}", fmt.Sprint(tooLarge.Width),
-					"{height}", fmt.Sprint(tooLarge.Height),
-					"{maximum}", fmt.Sprint(tooLarge.Maximum),
-				).Replace(crop.TooLargeTemplate)
-				return chat.ToolResult{Error: message, NoSubmission: true}, nil
-			}
-			return chat.ToolResult{Error: "invalid region", NoSubmission: true}, nil
-		}
 		maxBytes := service.context.VisionInlineMaxBytes
 		encoded, encodeErr := visionview.EncodeJPEG(cropped, maxBytes,
 			service.context.VisionDerivative.JPEGQualities)
@@ -479,6 +475,61 @@ func (service *Service) unreadable(picture chat.ResolvedAttachment, err error) s
 		"{handle}", picture.Attachment.Handle,
 		"{reason}", err.Error(),
 	).Replace(service.review.UnreadableTemplate)
+}
+
+// cropSource decodes the whole source picture and cuts region out of it. The
+// decode place is held only here: the crop is a copy, so the full picture is
+// let go before the crop is encoded and inspected (#1317). refusal is the
+// tool's answer when there is no crop.
+func (service *Service) cropSource(
+	ctx context.Context, picture chat.ResolvedAttachment, data []byte,
+	region visionview.Region, crop catalog.ChatVisionCropSchema,
+) (cropped image.Image, source image.Rectangle, rect visionview.PixelRect, refusal string) {
+	if service.acquire != nil {
+		release, err := service.acquire(ctx)
+		if err != nil {
+			// The turn ended while it waited. A Go error would be stored as a
+			// failed call and fail the turn a restart resumes, so this answers
+			// like any other read that did not happen.
+			return nil, source, rect, service.unreadable(picture, &PictureReadFailure{Cause: err})
+		}
+		defer release()
+	}
+	// The bound of the model's vision copy, not review.Limits.MaxPixels: a
+	// large photo the whole-picture check refuses can still be looked at
+	// region by region (#1317). The Catalog requires it to be positive.
+	decoded, err := visionview.Decode(data, service.context.VisionDerivative.MaximumPixels)
+	if errors.Is(err, imageinspect.ErrTooLarge) {
+		return nil, source, rect, service.pictureTooLarge(picture)
+	}
+	if err != nil {
+		return nil, source, rect, service.unreadable(picture, err)
+	}
+	source = decoded.Bounds()
+	cropped, rect, err = visionview.CropRegion(decoded, region, crop.MaximumPixels, crop.MinimumSidePixels)
+	if tooLarge, ok := err.(*visionview.RegionTooLargeError); ok {
+		return nil, source, rect, strings.NewReplacer(
+			"{width}", fmt.Sprint(tooLarge.Width),
+			"{height}", fmt.Sprint(tooLarge.Height),
+			"{maximum}", fmt.Sprint(tooLarge.Maximum),
+		).Replace(crop.TooLargeTemplate)
+	}
+	if err != nil {
+		return nil, source, rect, "invalid region"
+	}
+	return cropped, source, rect, ""
+}
+
+// pictureTooLarge is the Schema refusal of a picture with too many pixels for a
+// region view. It names the limits and the next step, never the decoder's error.
+func (service *Service) pictureTooLarge(picture chat.ResolvedAttachment) string {
+	pixels := fmt.Sprint(service.context.VisionDerivative.MaximumPixels)
+	if service.tooLarge == "" {
+		return service.unreadable(picture, errors.New("> "+pixels+" px"))
+	}
+	return strings.NewReplacer(
+		"{bytes}", fmt.Sprint(service.review.Limits.MaxBytes), "{pixels}", pixels,
+	).Replace(service.tooLarge)
 }
 
 // truncate bounds a measured value kept in the persisted summary.

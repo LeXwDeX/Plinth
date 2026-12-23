@@ -1141,6 +1141,12 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	if applicationSchema.Project != nil {
 		agentReadScope.ProjectReference = repository.ProjectRepository().RegisteredReference
 	}
+	// mcp_public is optional in a custom Catalog; without it the review's own
+	// unreadable text answers.
+	pictureTooLargeTemplate := ""
+	if applicationSchema.MCPPublic != nil {
+		pictureTooLargeTemplate = applicationSchema.MCPPublic.Messages.ImageTooLarge
+	}
 	imageReview, err := imagereview.New(imagereview.Config{
 		Context:      applicationSchema.Chat.Context,
 		CanvasLayers: applicationSchema.Chat.CanvasLayers,
@@ -1148,6 +1154,10 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		Inputs:       inputAssetService,
 		Tasks:        module,
 		Scope:        agentReadScope,
+		// #1317: a region view decodes the whole source picture, so it shares
+		// the vision copy's decode places and its pixel bound.
+		AcquireDecode:           visionDerivative.AcquireDecode,
+		PictureTooLargeTemplate: pictureTooLargeTemplate,
 		// #282/#284/#287: the delivery checklist judges a picture against the
 		// session's 2D purpose, and names the Offerings that can reach its
 		// minimum resolution from the Catalog.

@@ -2,11 +2,15 @@ package imaging_test
 
 import (
 	"bytes"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/png"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/imageinspect"
 	"github.com/LeXwDeX/Plinth/internal/imaging"
 )
 
@@ -57,7 +61,7 @@ func TestRenderSelectionPreviewDimsKeptAndTintsSelected(t *testing.T) {
 			mask.SetNRGBA(x, y, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
 		}
 	}
-	encoded, err := imaging.RenderSelectionPreview(pngBytes(t, picture), pngBytes(t, mask), imaging.SelectionPreviewStyle{
+	encoded, err := imaging.RenderSelectionPreview(pngBytes(t, picture), pngBytes(t, mask), imageinspect.Limits{}, imaging.SelectionPreviewStyle{
 		MaxPixels: 1000, DimOpacity: 0.5, TintColor: "#0000ff", TintOpacity: 0.5,
 	})
 	if err != nil {
@@ -87,7 +91,7 @@ func TestRenderSelectionPreviewRespectsThePixelBound(t *testing.T) {
 			mask.SetNRGBA(x, y, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
 		}
 	}
-	encoded, err := imaging.RenderSelectionPreview(pngBytes(t, picture), pngBytes(t, mask), imaging.SelectionPreviewStyle{
+	encoded, err := imaging.RenderSelectionPreview(pngBytes(t, picture), pngBytes(t, mask), imageinspect.Limits{}, imaging.SelectionPreviewStyle{
 		MaxPixels: 2500, DimOpacity: 0.5, TintColor: "#ff8a00", TintOpacity: 0.5,
 	})
 	if err != nil {
@@ -98,7 +102,42 @@ func TestRenderSelectionPreviewRespectsThePixelBound(t *testing.T) {
 		t.Fatalf("preview size = %v", preview.Bounds())
 	}
 	if _, err := imaging.RenderSelectionPreview(pngBytes(t, picture), []byte("not a picture"),
-		imaging.SelectionPreviewStyle{}); err == nil {
+		imageinspect.Limits{}, imaging.SelectionPreviewStyle{}); err == nil {
 		t.Fatal("unreadable mask composed")
+	}
+}
+
+// headerOnlyPNG is a small file whose valid header claims width x height
+// pixels and which has no pixel data: decoding it always fails, so a refusal
+// that names the pixel limit proves the pixels were never decoded.
+func headerOnlyPNG(width, height uint32) []byte {
+	chunk := append([]byte("IHDR"), make([]byte, 13)...)
+	binary.BigEndian.PutUint32(chunk[4:], width)
+	binary.BigEndian.PutUint32(chunk[8:], height)
+	chunk[12], chunk[13] = 8, 6
+	data := append([]byte("\x89PNG\r\n\x1a\n"), 0, 0, 0, 13)
+	data = append(data, chunk...)
+	return binary.BigEndian.AppendUint32(data, crc32.ChecksumIEEE(chunk))
+}
+
+// #1317: an oversized picture or mask is refused from its header. The output
+// bound (style.MaxPixels) is not an input bound.
+func TestRenderSelectionPreviewRefusesOversizedInputsBeforeDecoding(t *testing.T) {
+	limits := imageinspect.Limits{MaxBytes: 1 << 20, MaxPixels: 40_000_000}
+	style := imaging.SelectionPreviewStyle{MaxPixels: 2500, TintColor: "#ff8a00"}
+	small := pngBytes(t, solid(100, 100, color.NRGBA{R: 200, A: 255}))
+	huge := headerOnlyPNG(50_000, 50_000)
+	if _, err := imaging.RenderSelectionPreview(huge, small, limits, style); !errors.Is(err, imageinspect.ErrTooLarge) {
+		t.Fatalf("oversized picture: %v", err)
+	}
+	if _, err := imaging.RenderSelectionPreview(small, huge, limits, style); !errors.Is(err, imageinspect.ErrTooLarge) {
+		t.Fatalf("oversized mask: %v", err)
+	}
+	if _, err := imaging.RenderSelectionPreview(small, small, limits, style); err != nil {
+		t.Fatalf("a picture over the output bound only: %v", err)
+	}
+	// A 4K picture stays within the shipped limit.
+	if _, err := imageinspect.Config(headerOnlyPNG(3840, 2160), limits); err != nil {
+		t.Fatalf("4K header: %v", err)
 	}
 }

@@ -20,6 +20,8 @@ import (
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/basicfont"
 	"golang.org/x/image/math/fixed"
+
+	"github.com/LeXwDeX/Plinth/internal/imageinspect"
 )
 
 // Region is a normalized area of a picture: x and y are the top-left corner,
@@ -71,8 +73,13 @@ func (err *InvalidRegionError) Error() string {
 	return "visionview: region must be inside 0..1 and have an area"
 }
 
-// Decode reads a picture from its stored bytes.
-func Decode(data []byte) (image.Image, error) {
+// Decode reads a picture from its stored bytes. The header is read first: a
+// picture over maximumPixels is refused with imageinspect.ErrTooLarge before
+// its pixels are allocated (#1317). Zero means no pixel limit.
+func Decode(data []byte, maximumPixels int64) (image.Image, error) {
+	if _, err := imageinspect.Config(data, imageinspect.Limits{MaxPixels: maximumPixels}); errors.Is(err, imageinspect.ErrTooLarge) {
+		return nil, err
+	}
 	picture, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("visionview: decode picture: %w", err)
@@ -80,8 +87,9 @@ func Decode(data []byte) (image.Image, error) {
 	return picture, nil
 }
 
-// DecodeDataURI reads a picture from a base64 data URI.
-func DecodeDataURI(value string) (image.Image, error) {
+// DecodeDataURI reads a picture from a base64 data URI under Decode's pixel
+// limit.
+func DecodeDataURI(value string, maximumPixels int64) (image.Image, error) {
 	lower := strings.ToLower(value)
 	if !strings.HasPrefix(lower, "data:image/") {
 		return nil, errors.New("visionview: not an image data URI")
@@ -94,7 +102,7 @@ func DecodeDataURI(value string) (image.Image, error) {
 	if err != nil {
 		return nil, fmt.Errorf("visionview: decode data URI: %w", err)
 	}
-	return Decode(data)
+	return Decode(data, maximumPixels)
 }
 
 // CropRegion cuts region out of picture at its original resolution. It never
@@ -214,6 +222,42 @@ func drawTileLabel(target *image.RGBA, label string, x, y, width, height int) {
 	drawer.DrawString(text)
 }
 
+// longestFilteredSide is the longest side shrunk with CatmullRom. Its working
+// memory grows with the side itself, whatever the pixel count: a 1x10000000
+// PNG of 39 KB, a tenth of the pixel limit, took 914 MB (#1317). It is the
+// longest side a JPEG can have, so no photo is over it.
+const longestFilteredSide = 1<<16 - 1
+
+// ShrinkToTile returns a copy of picture that fits a tilePixels square, at the
+// size ComposeSheet draws it, so the caller can let go of the full picture. A
+// picture that already fits is returned as is.
+func ShrinkToTile(picture image.Image, tilePixels int) image.Image {
+	bounds := picture.Bounds()
+	if tilePixels <= 0 || (bounds.Dx() <= tilePixels && bounds.Dy() <= tilePixels) {
+		return picture
+	}
+	width, height := fitSize(bounds, tilePixels, tilePixels)
+	shrunk := image.NewRGBA(image.Rect(0, 0, width, height))
+	var scaler xdraw.Scaler = xdraw.CatmullRom
+	if max(bounds.Dx(), bounds.Dy()) > longestFilteredSide {
+		// Samples the source directly, without a working buffer.
+		scaler = xdraw.ApproxBiLinear
+	}
+	scaler.Scale(shrunk, shrunk.Bounds(), picture, bounds, xdraw.Src, nil)
+	return shrunk
+}
+
+// fitSize is the largest size of bounds' aspect ratio inside width x height,
+// at least one pixel a side. bounds must not be empty. Whole numbers make the
+// long side exact, so a picture already shrunk to a tile is drawn as is
+// instead of being scaled a second time (#1317).
+func fitSize(bounds image.Rectangle, width, height int) (int, int) {
+	if bounds.Dx()*height >= bounds.Dy()*width {
+		return width, max(1, bounds.Dy()*width/bounds.Dx())
+	}
+	return max(1, bounds.Dx()*height/bounds.Dy()), height
+}
+
 // drawScaled fits picture inside target preserving its aspect ratio, with the
 // unused space left white.
 func drawScaled(target *image.RGBA, picture image.Image, area image.Rectangle) {
@@ -221,18 +265,7 @@ func drawScaled(target *image.RGBA, picture image.Image, area image.Rectangle) {
 	if bounds.Dx() <= 0 || bounds.Dy() <= 0 {
 		return
 	}
-	scale := float64(area.Dx()) / float64(bounds.Dx())
-	if vertical := float64(area.Dy()) / float64(bounds.Dy()); vertical < scale {
-		scale = vertical
-	}
-	width := int(float64(bounds.Dx()) * scale)
-	height := int(float64(bounds.Dy()) * scale)
-	if width < 1 {
-		width = 1
-	}
-	if height < 1 {
-		height = 1
-	}
+	width, height := fitSize(bounds, area.Dx(), area.Dy())
 	x := area.Min.X + (area.Dx()-width)/2
 	y := area.Min.Y + (area.Dy()-height)/2
 	destination := image.Rect(x, y, x+width, y+height)
