@@ -3715,11 +3715,11 @@ func (orchestrator *Orchestrator) executeTools(
 			noteChoiceOpened(ctx, call.ID)
 		}
 		if err == nil && failedStep(result) {
-			// #832: the round's failed steps, by tool name, for the notice an
+			// #832: the round's failed steps, by failedStepName, for the notice an
 			// empty follow-up round after an open card would otherwise leave
 			// unsaid. A call that failed as a Go error ends the turn failed
 			// instead and is not recorded.
-			turn.Checkpoint.noteFailedStep(call.Name)
+			turn.Checkpoint.noteFailedStep(failedStepName(tool, call))
 		}
 		if err == nil && !failedStep(result) {
 			turn.Checkpoint.noteModelUse(call.ID, result.ModelUse)
@@ -4427,20 +4427,6 @@ func requestHasPictures(request agents.Request) bool {
 		}
 	}
 	return false
-}
-
-// cardFailureNotice is the Schema's notice for the steps that failed in the
-// round of an open card (#832), with {step} filled by their tool names; empty
-// when no step failed or the Schema declares no text.
-func (orchestrator *Orchestrator) cardFailureNotice(ctx context.Context, steps []string) string {
-	if len(steps) == 0 {
-		return ""
-	}
-	template := orchestrator.text(ctx, orchestrator.schema.Presentation.Messages.CardFailureNotice)
-	if template == "" {
-		return ""
-	}
-	return strings.ReplaceAll(template, "{step}", strings.Join(steps, ", "))
 }
 
 // withErrorReference appends the Schema's error reference with the assistant

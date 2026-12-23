@@ -1140,6 +1140,7 @@ type TextLocalizer struct {
 	labels        map[string]string
 	base          map[string]string
 	messages      map[string]map[string]string
+	fields        map[string]map[string]string
 	texts         map[string]map[string]string
 }
 
@@ -1150,6 +1151,7 @@ func NewTextLocalizer(application ApplicationSchema) (*TextLocalizer, error) {
 		labels:        map[string]string{},
 		base:          application.Content.Messages,
 		messages:      map[string]map[string]string{},
+		fields:        map[string]map[string]string{},
 		texts:         map[string]map[string]string{},
 	}
 	for _, locale := range localization.Locales {
@@ -1196,6 +1198,7 @@ func NewTextLocalizer(application ApplicationSchema) (*TextLocalizer, error) {
 			}
 		}
 		result.messages[locale] = bundle.Messages
+		result.fields[locale] = bundle.Fields
 		result.texts[locale] = texts
 	}
 	return result, nil
@@ -1222,6 +1225,18 @@ func (l *TextLocalizer) Text(locale, text string) string {
 		return translated
 	}
 	return text
+}
+
+// Field returns the locale's copy of the Schema field at path, whose
+// default-locale value is text. Text alone cannot tell two fields apart that
+// share one default text but are translated differently (#1294).
+func (l *TextLocalizer) Field(locale, path, text string) string {
+	if l != nil {
+		if translated := l.fields[locale][path]; translated != "" {
+			return translated
+		}
+	}
+	return l.Text(locale, text)
 }
 
 // TextIn is Text in the UI locale carried by ctx (see WithLocale).

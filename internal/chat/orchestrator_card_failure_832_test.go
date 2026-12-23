@@ -69,6 +69,7 @@ func runFailureReply832(t *testing.T, rounds []cardRound827) (stored string, ask
 	agent := &cardAgent827{rounds: rounds, toolName: schema.Tools[0].Name}
 	orchestrator, err := chat.NewOrchestrator(chat.OrchestratorConfig{
 		Service: service, Schema: schema, Model: "configured-model", Agent: agent, Tools: failureExecutor832{},
+		Capabilities: capabilities1294(t),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +108,7 @@ func failureNotice832(t *testing.T) string {
 	if !strings.Contains(notice, "{step}") {
 		t.Fatalf("the Schema's notice %q has no {step}", notice)
 	}
-	return strings.ReplaceAll(notice, "{step}", schema.Tools[0].Name)
+	return strings.ReplaceAll(notice, "{step}", publicStep1294(t, schema.Tools[0].PendingCapability))
 }
 
 func wantNoticeAfterCard832(t *testing.T, stored string, turn chat.Turn) {
@@ -272,6 +273,7 @@ func TestFailedStepsAreRecordedPerRoundAndOncePerTool_832(t *testing.T) {
 	agent := &cardAgent827{rounds: rounds, toolName: schema.Tools[0].Name}
 	orchestrator, err := chat.NewOrchestrator(chat.OrchestratorConfig{
 		Service: service, Schema: schema, Model: "configured-model", Agent: agent, Tools: failureExecutor832{},
+		Capabilities: capabilities1294(t),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -294,8 +296,8 @@ func TestFailedStepsAreRecordedPerRoundAndOncePerTool_832(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Two failed calls of one tool name it once.
-	if got := strings.Count(messages[1].Content, schema.Tools[0].Name); got != 1 {
-		t.Fatalf("reply = %q names the tool %d times, want once", messages[1].Content, got)
+	if got := strings.Count(messages[1].Content, publicStep1294(t, schema.Tools[0].PendingCapability)); got != 1 {
+		t.Fatalf("reply = %q names the step %d times, want once", messages[1].Content, got)
 	}
 }
 
@@ -359,6 +361,7 @@ func TestFailedStepSurvivesSuspensionAndWake_832(t *testing.T) {
 		orchestrator, err := chat.NewOrchestrator(chat.OrchestratorConfig{
 			Service: service, Schema: schema, Model: "model", Agent: agent,
 			Tools: failureWakeExecutor{waitingExecutor: waiting, generate: "refine_image"}, TaskGet: waiting.get,
+			Texts: texts1294(t),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -407,7 +410,8 @@ func TestFailedStepSurvivesSuspensionAndWake_832(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored := messages[1].Content
-	notice := strings.ReplaceAll(schema.Presentation.Messages.CardFailureNotice, "{step}", "set_params")
+	notice := strings.ReplaceAll(schema.Presentation.Messages.CardFailureNotice, "{step}",
+		unnamedStep1294(t))
 	if !strings.Contains(stored, notice) {
 		t.Fatalf("reply = %q, want the notice %q after the wake", stored, notice)
 	}

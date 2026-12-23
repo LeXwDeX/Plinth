@@ -6968,7 +6968,7 @@ type ChatMessageTexts struct {
 	AgentEmptyResponse string `json:"agent_empty_response,omitempty"`
 	// CardFailureNotice is what the reply says when it ends at an open card
 	// while a tool of the same round failed and the follow-up round wrote
-	// nothing (#832): {step} names the failed tool or tools. The card stays,
+	// nothing (#832): {step} is the public name of the failed step or steps. The card stays,
 	// and the person answers it or asks for the step again. Required, and
 	// {step} is its only placeholder.
 	CardFailureNotice string `json:"card_failure_notice,omitempty"`
