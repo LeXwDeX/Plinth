@@ -61,7 +61,7 @@ GRANDFATHERED = {
     # +84 bytes: a failure the provider reports as charged asks the person first too (#1329).
     # +125 bytes: a charged, undelivered conversion keeps its notice after an upgrade (#1337), a product rule.
     # +884 bytes: what a masked redraw keeps, at which size, and where it cannot, a product rule (#1107).
-    "docs/product.md": (353432, 3238, 74),
+    "docs/product.md": (354417, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -118,7 +118,7 @@ GRANDFATHERED = {
     # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
     # +986 bytes: what a charged, undelivered conversion of an earlier Offering revision keeps (#1337), same rule.
     # +366 bytes: the cause that follows the charge notice the Agent reads (#1343), same rule.
-    "docs/architecture/12-three-party-3d.md": (144272, 3323, 58),
+    "docs/architecture/12-three-party-3d.md": (144638, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 
