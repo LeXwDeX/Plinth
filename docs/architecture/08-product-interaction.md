@@ -37,8 +37,8 @@ SQLite migration 0041 继续保存不可覆盖的共享 Agent Configuration 版�
 **同一弹框里的供应商状态（#1263）。** 余额下方是一张小表：状态、供应商、队列任务、执行中、失败率。数据来自 `GET /api/v1/provider-status`（Schema 路由 `provider_status`），登录可读，全平台合计，只含供应商标识、名称、合计数字和状态。没有余额账户的供应商也有一行；没有任何余额账户时入口仍可打开。
 
 - **口径。** 队列是 `QUEUED`（含上游限流排队）加上游仍报告在自己队列里的 `RUNNING`；执行中是其余 `RUNNING` 与 `MATERIALIZING`，两者不重复。失败率是窗口内结束的任务里 `FAILED ÷ (SUCCEEDED + FAILED)`，按 Task 终态算，取消与任务内 Attempt 重试不计，没有样本时为 `null`，界面写「—」。已删除的未完成任务不计入队列和执行中。
-- **判定只在服务端。** `internal/providerstatus` 按 `application.provider_status` 的窗口、最小样本数与失败率阈值得出正常或异常，没有可用 Offering 时为不可用；只展示，不参与提交准入。结果按 `cache_seconds` 短时缓存，并发请求合并成一次读取，失败不缓存。
-- **读取。** `sqlite.Repository.ProviderTaskCounts` 用既有索引和任务事件序号定位窗口内结束的任务，没有新增迁移或索引。
+- **判定只在服务端。** `internal/providerstatus` 按 `application.provider_status` 的窗口、最小样本数与失败率阈值得出正常或异常，没有可用 Offering 时为不可用；`user_failure_classes` 列出的用户原因失败（内容被拒、输入无效或过期，#1289）仍计入失败率，但判定时既不算失败也不算样本；只展示，不参与提交准入。结果按 `cache_seconds` 短时缓存，并发请求合并成一次读取，失败不缓存。
+- **读取。** `sqlite.Repository.ProviderTaskCounts` 用既有索引和任务事件序号定位窗口内结束的任务，没有新增迁移或索引。缺 `provider_id` 的任务记录不进任何一行，数量变化时写一条服务端警告日志（#1289）。
 - **前端。** 打开时立即刷新，打开与关闭各用一个 Schema 刷新间隔，页面隐藏时不轮询；有异常供应商时，收起的入口带提示图标和读屏文字，不可用只在表里显示（未配置的供应商会让标记一直亮着）；读取失败时余额照常显示。
 
 Hyper3D（Rodin）账户余额（#91）：与 Meshy、Tripo 一样只由 Schema 声明——`provider_accounts.hyper3d` 走通用 `http-json` 读取器（`GET {hyper3d_base_url}/check_balance`，`Authorization: Bearer`，响应字段 `balance`，原生单位 `hyper3d.credit`），并在 `legacy_provider_balance.accounts` 登记，兼容接口、管理端汇总和前端顶栏不增加 Provider 分支。官方依据为 [Check Balance](https://docs.hyper3d.ai/en/api-specification/check-balance)（可选 `usage_page` 未使用）。该账户读取器构造需要非空 `hyper3d_base_url`（Schema 默认已给出）。本次只做了 httptest 与 mock 模式验证，未调用真实 Rodin 接口。

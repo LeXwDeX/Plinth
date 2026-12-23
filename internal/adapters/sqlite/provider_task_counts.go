@@ -2,8 +2,10 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/providerstatus"
 )
 
@@ -28,8 +30,11 @@ const providerTaskEventSlack = 5 * time.Minute
 // (task_id, sequence) index instead. finished_at then
 // decides exactly; it is compared as a time because the stored text does not
 // sort by time within a second. A Task deleted after it ended still counts.
+//
+// A Task without a provider_id is counted under the empty provider (#1289), so
+// one bad record does not hide every provider's row.
 const providerTaskCountsSQL = `
-	SELECT json_extract(summary.offering_json, '$.provider_id'),
+	SELECT COALESCE(json_extract(summary.offering_json, '$.provider_id'), ''),
 		CASE WHEN generation_tasks.state = 'QUEUED'
 			OR COALESCE(` + upstreamQueueColumn + `, 'null') NOT IN ('', 'null')
 			THEN 'queued' ELSE 'running' END AS bucket,
@@ -40,8 +45,10 @@ const providerTaskCountsSQL = `
 	  AND NOT EXISTS (SELECT 1 FROM generation_task_tombstones tombstone WHERE tombstone.task_id = generation_tasks.id)
 	GROUP BY 1, 2
 	UNION ALL
-	SELECT json_extract(summary.offering_json, '$.provider_id'),
-		CASE WHEN ended.state = 'SUCCEEDED' THEN 'succeeded' ELSE 'failed' END AS bucket,
+	SELECT COALESCE(json_extract(summary.offering_json, '$.provider_id'), ''),
+		CASE WHEN ended.state = 'SUCCEEDED' THEN 'succeeded'
+			WHEN json_extract(ended.failure_json, '$.class') IN (SELECT value FROM json_each(?)) THEN 'user_failed'
+			ELSE 'failed' END AS bucket,
 		COUNT(*)
 	FROM (
 		SELECT DISTINCT recent.task_id FROM generation_task_events recent NOT INDEXED
@@ -56,15 +63,23 @@ const providerTaskCountsSQL = `
 	  AND unixepoch(ended.finished_at, 'subsec') >= unixepoch(?, 'subsec')
 	GROUP BY 1, 2`
 
-func providerTaskCountsArgs(since time.Time) []any {
-	return []any{formatTime(since.Add(-providerTaskEventSlack)), formatTime(since)}
+func providerTaskCountsArgs(since time.Time, userFailures []generation.FailureClass) ([]any, error) {
+	classes, err := json.Marshal(userFailures)
+	if err != nil {
+		return nil, err
+	}
+	return []any{string(classes), formatTime(since.Add(-providerTaskEventSlack)), formatTime(since)}, nil
 }
 
 // ProviderTaskCounts implements providerstatus.Source: per provider, the Tasks
 // waiting and executing now and those that ended at or after since. It reads
 // one snapshot and returns numbers only.
-func (r *Repository) ProviderTaskCounts(ctx context.Context, since time.Time) (map[string]providerstatus.Counts, error) {
-	rows, err := r.db.QueryContext(ctx, providerTaskCountsSQL, providerTaskCountsArgs(since)...)
+func (r *Repository) ProviderTaskCounts(ctx context.Context, since time.Time, userFailures []generation.FailureClass) (map[string]providerstatus.Counts, error) {
+	args, err := providerTaskCountsArgs(since, userFailures)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.db.QueryContext(ctx, providerTaskCountsSQL, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +100,10 @@ func (r *Repository) ProviderTaskCounts(ctx context.Context, since time.Time) (m
 		case "succeeded":
 			counts.Succeeded = count
 		case "failed":
-			counts.Failed = count
+			counts.Failed += count
+		case "user_failed":
+			counts.Failed += count
+			counts.UserFailed = count
 		}
 		result[provider] = counts
 	}
