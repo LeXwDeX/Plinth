@@ -421,6 +421,10 @@ func validateChat(schema ChatSchema, content ContentSchema, runtime RuntimeSchem
 			return fmt.Errorf("presentation.generation_failed_metered_by_class[%q] 必须是已声明的失败分类并带文案", class)
 		}
 	}
+	if text := schema.Presentation.Messages.GenerationFailedChargedReason; text != "" &&
+		(!strings.Contains(text, "{message}") || !strings.Contains(text, "{detail}")) {
+		return errors.New("presentation.generation_failed_charged_reason 必须包含 {message} 与 {detail}（#1343）")
+	}
 	if !strings.Contains(schema.Presentation.Messages.CanvasSourceToolRefused, "{tools}") {
 		return errors.New("presentation.canvas_source_tool_refused 必须包含 {tools}")
 	}
@@ -1891,6 +1895,12 @@ func validateSelectionMask(context ChatContextSchema) error {
 		strings.TrimSpace(context.SelectionMaskNote) == "" ||
 		strings.TrimSpace(context.SelectionMaskPreviewLabel) == "" {
 		return errors.New("context 的选区蒙版文案缺少占位符或为空（selection_mask_item_template 需要 {handle} {bbox} {coverage}，selection_mask_note 与 selection_mask_preview_label 不能为空）")
+	}
+	// Optional (#1107): a Catalog written before it existed still loads, and a
+	// masked turn then has no size note.
+	if masked := context.CanvasOutputSizeMaskedTemplate; strings.TrimSpace(masked) != "" &&
+		(!strings.Contains(masked, "{canvas}") || !strings.Contains(masked, "{size}")) {
+		return errors.New("context.canvas_output_size_masked_template 需要 {canvas} {size}")
 	}
 	if preview.MaxPixels <= 0 || strings.TrimSpace(preview.MediaType) == "" ||
 		preview.DimOpacity < 0 || preview.DimOpacity > 1 ||

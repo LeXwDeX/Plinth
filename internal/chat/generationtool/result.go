@@ -308,6 +308,29 @@ func ChargedFailureMessage(chat catalog.ChatSchema, failure *generation.Failure)
 	return chat.Presentation.Messages.GenerationFailedAmbiguous
 }
 
+// ChargedFailureText is ChargedFailureMessage with the cause of the failure and
+// its next step (#1343), for the Agent: the public text the task card shows, so
+// an empty account is not hidden behind the charge. The class texts that
+// instruct the Agent say the step was not run, which a charge contradicts, so
+// they are not used here. "" for any other failure, or when the Schema declares
+// no generation_failed_charged_reason: the caller keeps its text. message and
+// localize are those of PublicTaskFailureText.
+func ChargedFailureText(chat catalog.ChatSchema, provider string, metered bool, failure *generation.Failure, message func(key string) string, localize func(string) string) string {
+	if localize == nil {
+		localize = func(text string) string { return text }
+	}
+	frame := chat.Presentation.Messages.GenerationFailedChargedReason
+	charged := ChargedFailureMessage(chat, failure)
+	if frame == "" || charged == "" || MeteredFailureMessage(chat, metered, failure) != "" {
+		return ""
+	}
+	detail := PublicFailureDetail(chat, provider, failure, PublicFailureText(chat, failure, message, localize), localize)
+	if detail == "" {
+		return ""
+	}
+	return strings.NewReplacer("{message}", localize(charged), "{detail}", detail).Replace(localize(frame))
+}
+
 // AmbiguousFailureMessage is the Schema text the Agent relays for a failure
 // whose upstream may already have run and charged (#136): the class text,
 // else the shared ambiguous text. Empty for any other failure.

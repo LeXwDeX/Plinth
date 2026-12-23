@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.1329.1",
+    "revision": "2026-12-23.1343.1",
     "terminology": {
       "user_facing": [
         {
@@ -4814,7 +4814,7 @@
         "failure.rejected": "上游拒绝或取消了任务",
         "failure.insufficient_balance": "该模型服务商的账户余额不足、已欠费，或没有可用的 API 订阅（未开通，或套餐不含 API 权限），暂时无法生成。请联系管理员处理",
         "failure.credential_quota": "上游服务的 API Key 额度已用完，暂时无法生成。请联系管理员调整 Key 额度或更换 Key",
-        "failure.plan_upgrade_required": "服务商账户当前的套餐不包含这次请求用到的功能，这一步没有执行。这不是余额不足，充值不能解决。如果这项功能还有其他可用的模型，可以换用后重新生成，优先选其他服务商的模型（同一服务商的模型可能受同样的套餐限制）。要继续用这项功能，请联系管理员升级服务商套餐",
+        "failure.plan_upgrade_required": "服务商账户当前的套餐不包含这次请求用到的功能，请求被拒绝，没有生成结果。这不是余额不足，充值不能解决。如果这项功能还有其他可用的模型，可以换用后重新生成，优先选其他服务商的模型（同一服务商的模型可能受同样的套餐限制）。要继续用这项功能，请联系管理员升级服务商套餐",
         "failure.upstream_unavailable": "供应商（模型服务）出错、暂时不可用或资源不足，不是你的输入问题。可以重试；如果反复出现，请联系管理员",
         "failure.submission_unknown": "无法确认上游是否已接受任务",
         "failure.integrity_failure": "生成资产未通过完整性校验",
@@ -5992,6 +5992,7 @@
         "ui.canvas.unavailable.picture": "第 {index} 张不可用的图",
         "ui.canvas.size.adopt": "画布改为 {ratio}",
         "ui.canvas.size.follows": "本轮以画板为来源：按画布比例 {ratio}、以当前模型的最高画质出图，{output}",
+        "ui.canvas.size.follows_mask": "本轮只重画圈选的区域：模型按 {output} 出图，结果与画板同为 {canvas}，没圈选的地方保持原样",
         "ui.canvas.size.follows_nearest": "本轮以画板为来源：当前模型没有画布比例 {ratio}，将按最接近的比例 {nearest}、以最高画质出图，{output}。可以把画布改为 {nearest}，或换一个支持 {ratio} 的模型",
         "ui.canvas.size.ratio_missing": "当前模型没有画布比例 {ratio}：以画板出图时将按最接近的比例 {nearest}、以最高画质出图，{output}。可以把画布改为 {nearest}，或换一个支持 {ratio} 的模型",
         "ui.canvas.size.ratio_label": "画布比例",
@@ -7744,11 +7745,12 @@
         "selection_canvas_note": "\n（画板版面：标为画板版面的那张图就是用户在画板上摆好的构图，本轮读图的生成工具会自动把它作为第一张参考图。用户说“按摆放”“按结构”“按位置”“合并成一张”时，以这张版面为准整体合成：融合成一张自然完整的画面，同时保留每个图层在版面里的位置、大小、比例和主体，不要删掉、合并或重排某个图层的主体。版面已经包含各图层的画面，除非用户明确要求，不要再把这些图层的原图（历史图片句柄）作为额外参考传入。输出尺寸跟随画板。画板尺寸是用户的决定，制作简报里的画幅只是建议：两者不一致时照样按画板出图，并用一句话说明画板与简报画幅不同；不要要求用户改画板。只有用户明确要求换尺寸时，才告诉他可以先调整画板尺寸。）",
 
         "selection_mask_item_template": "\n- 选区蒙版（目标图片 {handle}）：包围盒 {bbox}，覆盖 {coverage}；透明区域=要重画，不透明区域=保持原样",
-        "selection_mask_note": "\n（用户在这一轮圈选了上面这张图的一块区域。透明处=要改，不透明处=保持；refine_image 会自动带上这个蒙版，不要整图重画，也不要在提示词里另选区域。读图工具本轮已经看到选区预览。) ",
+        "selection_mask_note": "\n（用户在这一轮圈选了上面这张图的一块区域。透明处=要改，不透明处=保持；refine_image 会自动带上这个蒙版，不要整图重画，也不要在提示词里另选区域。带选区时不要传 model，除非用户点名模型。读图工具本轮已经看到选区预览。) ",
         "selection_mask_preview_label": "\n[上图是用户圈选区域的预览：压暗的是保持区域，着色的是要重画的区域]",
         "selection_mask_preview": {"max_pixels": 1048576, "dim_opacity": 0.55, "tint_color": "#ff8a00", "tint_opacity": 0.45, "media_type": "image/png"},        "maximum_canvas_layers": 1000,
         "canvas_output_size_template": "画板比例 {ratio}：输出尺寸按所选模型在这个比例下的最高画质设为 {size}。",
         "canvas_output_size_nearest_template": "所选模型没有画板比例 {ratio}，本次按它最接近的比例、以最高画质出图：{size}。回复用户时请说明这一点，并告诉用户可以把画板改成这个比例，或换一个支持 {ratio} 的模型。",
+        "canvas_output_size_masked_template": "本轮只重画圈选的区域：模型按 {size} 出图，再按选区合成回 {canvas} 的原图，没圈选的地方保持原样。结果图不是 {canvas} 时说明没有合成，没圈选的地方可能也变了，请如实告诉用户。",
         "reference_output_size_template": "输出尺寸按参考图的比例设为 {size}（参考图 {reference}）。",
         "reference_output_size_nearest_template": "所选模型给不了参考图的比例（参考图 {reference}），本次改用最接近的合法尺寸 {size}。回复用户时请说明这一点；用户想要别的尺寸时，可以在参数里选择。",
         "unknown_handle_template": "句柄 {handle} 无效：本会话里没有这个对象，按它的这一步没有执行。请使用历史图片标签里的句柄、当前选中对象的句柄，或 list_session_models 返回的任务；最终回复里如实告诉用户这一步没有执行，不要把工具参数写进回复。",
@@ -11293,6 +11295,7 @@
           },
           "generation_failed_ambiguous": "服务商已经受理或可能已经受理这一步，但平台没能确认结果（例如执行超时或提交结果不明）；服务商可能已经执行并扣除积分，所以系统没有自动重新提交。请如实告诉用户：结果未知，可能已经扣费。先用 get_task 查看这个任务的最新状态，不要自行重新提交；是否重新生成由用户决定，重新生成会再次计费。",
           "generation_failed_charged": "上游任务已经失败，没有产出结果，但服务商在任务状态里报告这一次扣了积分；平台没有核对账单，所以按可能已经扣费处理，系统没有自动重新提交。请如实告诉用户：这一步失败了，没有结果，服务商可能已经扣费；是否重试由用户决定，重试会作为新的一步再次计费。不要自行重新提交，也不要说可以免费取回结果。用户同意后再重新发起：服务商出错时按原参数（任务卡上有「重试」时也可以让用户点它）；输入或参数被拒绝时先和用户商量怎么改，原样重试多半会再次失败并再次计费。",
+          "generation_failed_charged_reason": "{message}失败的具体原因也要一起告诉用户；原因要靠管理员处理、更换模型或修改输入才能解决时，先说明对应的下一步，不要只问是否重做：没有解决就重做，多半会在同一处再次失败并再次计费。具体原因：{detail}",
           "generation_failed_vendor_metered": "这一步失败在服务商（上游模型服务）一侧，不是用户的输入问题；系统没有自动重新提交。这个服务按积分计费，失败的那次是否已经扣费没有核实，重新提交会作为新的一步再次计费。请如实告诉用户：这是供应商出错，不是输入问题，并问用户是否重试；不要自行重新提交，也不要改写提示词或换图来规避。用户同意后再按原参数重新发起（或让用户在任务卡上点「重试」），批准方式照旧。",
           "generation_failed_metered_by_class": {
             "integrity_failure": "上游已经完成生成，可能已经扣除积分，但结果在本地存储或完整性校验时失败。系统没有自动重新提交，以免再次计费；是否重试由用户决定。上游还保留着结果时，可以免费重新取回（任务详情里的「重新取回结果」，或由 Agent 调用 recover_task_result）：只读取已受理的上游作业，不会重新提交，也不再计费。不能取回时，再次生成同类结果需要在批准卡上确认再次计费。"
@@ -20139,7 +20142,7 @@
             "failure.rejected": "The upstream rejected or canceled the task",
             "failure.insufficient_balance": "The model provider's account balance is insufficient or overdue, or the account has no usable API subscription (not activated, or a plan without API access), so generation is temporarily unavailable. Please contact an administrator",
             "failure.credential_quota": "The upstream service's API key has used up its quota, so generation is temporarily unavailable. Please contact an administrator to raise the key's quota or switch to another key",
-            "failure.plan_upgrade_required": "The provider account's current plan does not include a feature this request uses, so this step was not run. The account is not out of credits, and topping up does not help. If another model is available for this feature, you can generate again with it, preferably from another provider (models of the same provider may have the same plan limit). To keep using this feature, please contact an administrator to upgrade the provider plan",
+            "failure.plan_upgrade_required": "The provider account's current plan does not include a feature this request uses, so the request was refused and no result was produced. The account is not out of credits, and topping up does not help. If another model is available for this feature, you can generate again with it, preferably from another provider (models of the same provider may have the same plan limit). To keep using this feature, please contact an administrator to upgrade the provider plan",
             "failure.upstream_unavailable": "The provider (model service) failed, is temporarily unavailable or is short of resources; this is not a problem with your input. You can retry; if this keeps happening, please contact an administrator",
             "failure.submission_unknown": "Unable to confirm whether the upstream accepted the task",
             "failure.integrity_failure": "The generated asset failed the integrity check",
@@ -21317,6 +21320,7 @@
             "ui.canvas.unavailable.picture": "Unavailable picture {index}",
             "ui.canvas.size.adopt": "Set canvas to {ratio}",
             "ui.canvas.size.follows": "This turn uses the artboard as its source: output at the canvas ratio {ratio} in the current model's highest quality, {output}",
+            "ui.canvas.size.follows_mask": "This turn redraws only the selected area: the model outputs at {output}, the result keeps the canvas size {canvas}, and everything outside the selection stays as it is",
             "ui.canvas.size.follows_nearest": "This turn uses the artboard as its source: the current model has no {ratio}, so it will output at the nearest ratio {nearest} in its highest quality, {output}. Set the canvas to {nearest}, or switch to a model that supports {ratio}",
             "ui.canvas.size.ratio_missing": "The current model has no {ratio}: a turn from the artboard will output at the nearest ratio {nearest} in its highest quality, {output}. Set the canvas to {nearest}, or switch to a model that supports {ratio}",
             "ui.canvas.size.ratio_label": "Canvas ratio",
@@ -22887,6 +22891,7 @@
             "chat.presentation.messages.submission_unconfirmed": "The paid submission of this step could not be confirmed as accepted or not within the time limit, so this turn stopped and nothing was submitted again. If the task was accepted, it continues as usual and its result will appear in the task list; check it later before deciding whether to generate again, which charges again.",
             "chat.presentation.messages.generation_failed_ambiguous": "The provider accepted this step, or may have, but the platform could not confirm the result (for example the job timed out or the submission outcome is unknown); the provider may already have run it and charged credits, so it was not resubmitted automatically. Tell the user plainly that the result is unknown and that credits may already have been charged. Check the task's latest state with get_task first and do not resubmit on your own; whether to generate again is the user's decision, and generating again charges again.",
             "chat.presentation.messages.generation_failed_charged": "The upstream job failed and produced no result, but the provider's task status reports credits consumed for it; the platform has not checked the bill, so it is treated as possibly charged and the system did not resubmit it. Tell the user plainly that this step failed without a result and that the provider may already have charged for it; whether to retry is the user's decision, and a retry is a new step that is charged again. Do not resubmit on your own, and do not say the result can be fetched for free. Once the user agrees, start it again: with the same parameters when the provider had an error (or let the user click Retry if the task card shows it); when the input or a parameter was refused, first agree with the user on what to change, because the same request will most likely fail and be charged again.",
+            "chat.presentation.messages.generation_failed_charged_reason": "{message} Tell the user the specific cause of this failure as well. When it takes an administrator, another model or a changed input to resolve it, give that next step first instead of only asking whether to retry: starting again before it is resolved will most likely fail at the same point and be charged again. Specific cause: {detail}",
             "chat.presentation.messages.generation_failed_vendor_metered": "This step failed on the provider's side (the upstream model service), not because of the user's input; the system did not resubmit it. This service bills in credits, whether the failed attempt was charged is not confirmed, and submitting again is a new step that is charged again. Tell the user plainly that the provider failed, not their input, and ask whether to retry; do not resubmit on your own, and do not rewrite the prompt or swap images to work around it. Once the user agrees, start it again with the same parameters (or let the user click Retry on the task card); the approval mode stays as it is.",
             "chat.presentation.messages.generation_failed_by_class.upstream_queue_timeout": "This step waited too long in the provider's queue (past the upstream queue wait limit), so the platform stopped waiting and marked the task failed. The provider may still run it and charge credits, so it was not resubmitted automatically. Tell the user plainly that it waited too long in the provider's queue, that credits may already have been charged and that the result is unknown. Check the task's latest state with get_task first and do not resubmit on your own; whether to generate again is the user's decision, and generating again charges again.",
             "chat.presentation.messages.generation_failed_by_class.insufficient_balance": "This model provider's account balance is insufficient or overdue, or the account has no usable API subscription (not activated, or a plan without API access), so this step was not run. Please contact an administrator",
@@ -23307,7 +23312,7 @@
             "平台固定 2K（15 积分档）；官方 v2 的 meshy-7 贴图可到 8K，本服务不放开。": "Fixed to 2K on this platform (the 15-credit tier); the official v2 meshy-7 texture can reach 8K, which this service does not open.",
             "不能保证输出透明通道：提示词里写透明背景只会画出灰白棋盘格；自带的去背景选项产出是否带透明通道没有核实，交付前要实测。": "Cannot guarantee an alpha channel: asking for a transparent background in the prompt only draws a grey-and-white checkerboard. Whether the built-in background removal option yields an alpha channel is unverified, so measure the result before delivering.",
             "背景选透明时能直接输出带真实透明通道的 PNG，不需要再去背景。": "With the background set to transparent it outputs a PNG with a real alpha channel directly, no background removal needed.",
-            "带蒙版的局部编辑固定为不透明底，不输出透明通道。": "Masked local edits are fixed to an opaque background and carry no alpha channel.",
+            "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明，被包住的白底仍是白色；尺寸不同时交付模型原样输出。": "With a mask the model redraws the selection on opaque white. When the output has the size of the first reference picture, everything outside the selection keeps the original pixels (transparency included), and white backdrop inside it that connects to the transparent area outside becomes transparent again; enclosed white stays white. At another size the model's own output is delivered.",
             "中心": "Center",
             "FDM（熔融沉积）": "FDM (fused deposition)",
             "SLA（光固化）": "SLA (resin)",
@@ -26558,7 +26563,7 @@
     {
       "id": "openai/gpt-image-2/image-to-image",
       "estimated_credits_unit_parameter": "n",
-      "revision": "2026-12-09.816.1",
+      "revision": "2026-12-23.1107.1",
       "provider_id": "openai",
       "provider_name": "OpenAI",
       "provider_short_label": "GPT",
@@ -26578,7 +26583,7 @@
         "limitations": [
           "参考图数量与体积有上限。",
           "不提供独立反向提示词。",
-          "带蒙版的局部编辑固定为不透明底，不输出透明通道。"
+          "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明，被包住的白底仍是白色；尺寸不同时交付模型原样输出。"
         ],
         "prompt": {
           "language": "en",
@@ -26966,6 +26971,9 @@
             "template": "Edit only the masked area: {prompt}. Keep everything outside the masked area exactly unchanged."
           }
         ],
+        "mask_composite": {
+          "background_tolerance": 12
+        },
         "response": {
           "images_path": "data.*",
           "base64_field": "b64_json",
@@ -26983,7 +26991,7 @@
       {
       "id": "openai/gpt-image-2.5-sunburst/image-to-image",
       "estimated_credits_unit_parameter": "n",
-      "revision": "2026-11-25.586.1",
+      "revision": "2026-12-23.1107.1",
       "provider_id": "openai",
       "provider_name": "OpenAI",
       "provider_short_label": "GPT",
@@ -27002,7 +27010,7 @@
         "limitations": [
           "参考图数量与体积有上限。",
           "不提供独立反向提示词。",
-          "带蒙版的局部编辑固定为不透明底，不输出透明通道。"
+          "带蒙版时模型按不透明白底重画选区；输出尺寸与第一张参考图相同时，选区外保留原图（含透明），选区内与外部透明处相连的白底还原为透明，被包住的白底仍是白色；尺寸不同时交付模型原样输出。"
         ],
         "prompt": {
           "language": "en",
@@ -27386,6 +27394,9 @@
             "template": "Edit only the masked area: {prompt}. Keep everything outside the masked area exactly unchanged."
           }
         ],
+        "mask_composite": {
+          "background_tolerance": 12
+        },
         "response": {
           "images_path": "data.*",
           "base64_field": "b64_json",

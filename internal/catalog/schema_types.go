@@ -5949,9 +5949,8 @@ type ChatContextSchema struct {
 	// is empty. SelectionCanvasTemplate is the snapshot's selection detail
 	// ({layout}); SelectionCanvasNote follows the selection block and tells the
 	// Agent to compose from the layout. MaximumCanvasLayers bounds the layer
-	// count a client may claim. The output-size templates are the tool-result
-	// note on a canvas turn: the size followed the canvas, or the model could
-	// not produce it and the nearest legal size was used ({canvas} {size}).
+	// count a client may claim. The output-size templates are a canvas turn's tool-result note: the size follows the
+	// canvas ratio, the nearest ratio was used ({ratio} {size}), or a selection keeps the canvas size (#1107, {canvas} {size}).
 	CanvasLayoutTemplate            string `json:"canvas_layout_template"`
 	CanvasLayersTemplate            string `json:"canvas_layers_template"`
 	SelectionCanvasTemplate         string `json:"selection_canvas_template"`
@@ -5959,6 +5958,7 @@ type ChatContextSchema struct {
 	MaximumCanvasLayers             int    `json:"maximum_canvas_layers"`
 	CanvasOutputSizeTemplate        string `json:"canvas_output_size_template"`
 	CanvasOutputSizeNearestTemplate string `json:"canvas_output_size_nearest_template"`
+	CanvasOutputSizeMaskedTemplate  string `json:"canvas_output_size_masked_template,omitempty"`
 	// The tool-result note when the one reference picture set the output size
 	// (#296, tools with reference_size "single"): the size kept the picture's
 	// shape, or the model could not produce that shape and the nearest legal
@@ -7165,6 +7165,11 @@ type ChatMessageTexts struct {
 	// Agent does not resubmit, and a repeat of the same kind waits for a
 	// person. Empty falls back to GenerationFailedAmbiguous.
 	GenerationFailedCharged string `json:"generation_failed_charged,omitempty"`
+	// GenerationFailedChargedReason joins that text ({message}) with the cause
+	// of the failure and its next step ({detail}: the public text the task card
+	// shows, #1343), so a person asked to pay again knows what refused the step.
+	// Optional: without it the Agent reads the charge notice alone.
+	GenerationFailedChargedReason string `json:"generation_failed_charged_reason,omitempty"`
 	// GenerationFailedVendorMetered is the text of a vendor failure
 	// (generation.VendorFailure: the provider was busy, unreachable or failed
 	// the job on its side) of an Offering that bills in credits, when no

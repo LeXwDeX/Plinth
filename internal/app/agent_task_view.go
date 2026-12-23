@@ -262,7 +262,7 @@ func newSessionAgentTaskReader(
 func agentTaskViewJSON(ctx context.Context, tasks agentTaskReader, task generation.Task,
 	chatSchema catalog.ChatSchema, messages map[string]string, texts *catalog.TextLocalizer) (json.RawMessage, error) {
 	locale := catalog.LocaleFrom(ctx)
-	view := buildAgentTaskViewIn(task, chatSchema, texts, locale)
+	view := buildAgentTaskViewIn(task, chatSchema, messages, texts, locale)
 	if refetcher, ok := tasks.(agentTaskRefetcher); ok && task.State == generation.TaskFailed {
 		if eligibility, err := refetcher.RefetchEligibility(ctx, task.OwnerID, task.ID); err == nil {
 			view.ResultRecovery = agentRecoveryView(eligibility, chatSchema, messages, texts, locale)
@@ -271,13 +271,24 @@ func agentTaskViewJSON(ctx context.Context, tasks agentTaskReader, task generati
 	return json.Marshal(view)
 }
 
-// buildAgentTaskViewIn writes the failure reason in the turn's locale. The
+// buildAgentTaskViewIn writes the failure reason in the turn's locale; that of
+// a job that reports a charge also names its cause and next step (#1343). The
 // metered decision is made on the canonical text before this translation.
 func buildAgentTaskViewIn(task generation.Task, chatSchema catalog.ChatSchema,
-	texts *catalog.TextLocalizer, locale string) agentTaskView {
+	messages map[string]string, texts *catalog.TextLocalizer, locale string) agentTaskView {
 	view := buildAgentTaskView(task, chatSchema)
-	if view.Failure != nil && view.Failure.Reason != "" && texts != nil {
-		view.Failure.Reason = texts.Text(locale, view.Failure.Reason)
+	if view.Failure != nil && view.Failure.Reason != "" {
+		localize := func(text string) string { return texts.Text(locale, text) }
+		message := func(key string) string {
+			if texts == nil {
+				return messages[key]
+			}
+			return texts.Message(locale, key)
+		}
+		view.Failure.Reason = localize(view.Failure.Reason)
+		if text := generationtool.ChargedFailureText(chatSchema, "", task.Offering.CreditsMetered, task.Failure, message, localize); text != "" {
+			view.Failure.Reason = text
+		}
 	}
 	if view.Failure != nil && view.Failure.Advice != "" && texts != nil {
 		view.Failure.Advice = texts.Text(locale, view.Failure.Advice)

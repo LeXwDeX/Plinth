@@ -626,7 +626,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：自动补齐的上限按供应商单位（#1081）。** Catalog revision `2026-12-23.1081.1`，迁移 0122 给 `model_delivery_auto_completions` 加一列。
 
-- 自定义 `CATALOG_FILE` 仍用旧积分（`max_credits`）时行为不变。要按 Meshy credits 记账，须照抄 `meshy/processing/convert` 的 `native_pricing`、该路线的 `max_native_amount` 与 `max_native_amounts_per_task`，缺一项拒绝启动；漏抄 `*_native` 文案只是不显示已扣金额。
+- 自定义 `CATALOG_FILE` 仍用旧积分时行为不变。要按 Meshy credits 记账：照抄 `meshy/processing/convert` 的 `native_pricing`、该路线的 `max_native_amount` 与 `max_native_amounts_per_task`，删掉旧的 `estimated_credits`、`max_credits`，缺项或新旧并存都拒绝启动；`*_native` 文案中英文一起抄，只抄一种拒绝启动，都没抄则不显示已扣金额，「补齐格式」按钮也没有文字。
 - 清单预计花费的文案 `asset_list.messages.proposed_estimate`、`proposed_unpriced` 与 `ui.asset_list.price_*` 可选。
 - 升级前冻结的 Convert 任务与授权仍按旧积分结算。回滚到旧镜像须恢复升级前的数据库与旧 Catalog。
 
@@ -635,6 +635,12 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - 新增可选 `chat.presentation.messages.generation_failed_charged`（不补时沿用 `generation_failed_ambiguous`）与 Tripo 连接的 `error_mapping.failed_task_retry.private_max_charged_retries`。
 - 自定义 `CATALOG_FILE` 不补后者时为 0：转换子作业失败并自报已扣费就不再重提，任务直接失败。要与默认一致写成 1。
 - 升级前保存的失败没有这项记录，行为不变。回滚到旧镜像时换回升级前的自定义 Catalog；已保存的失败可以照常读取，只是不再要求人工批准。
+
+**升级说明：已扣费失败的原因与清单暂停（#1343）。** 没有数据库迁移，Catalog revision `2026-12-23.1343.1`。
+
+- 新增可选 `chat.presentation.messages.generation_failed_charged_reason`（须含 `{message}` 与 `{detail}`，中文与各 bundle）；不补时 Agent 只读到扣费说明，没有具体原因。
+- 补它时把 `failure.plan_upgrade_required` 一起换成默认文案：旧文案写着「这一步没有执行」，与可能已扣费矛盾。
+- 回滚到旧镜像须同时换回没有这个键的旧 Catalog，否则拒绝启动。
 
 **回滚说明：保留数据时新失败说明在旧镜像上的表现（#1194、#1196）。** 已保存的失败记录不影响旧镜像启动。v1.9.16 及更早没有 `plan_upgrade_required` 与 `failure.reason.adapter_unavailable_after_submit` 的文案：前一类任务仍显示失败，但没有套餐不足的具体说明；后一类只显示通用的内部失败说明，不提示可能已产生费用，要核对费用时看上游账单。再次升级后恢复原说明。
 

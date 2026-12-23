@@ -27,6 +27,7 @@ type submitRuns struct {
 	runErr    error
 	finish    assetlist.FinishItemInput
 	finishErr error
+	pauseErr  error
 	// deferred and nextActionAt record the deferral write of a done report
 	// whose delivery is not stable yet (#459).
 	deferred     assetlist.DeferReportInput

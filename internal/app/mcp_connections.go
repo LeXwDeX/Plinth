@@ -58,7 +58,7 @@ func buildWorkspaceMCP(taskCatalog *catalog.Catalog, kernel *generation.Module, 
 			}
 			views := make([]agentTaskView, 0, len(page.Tasks))
 			for _, task := range page.Tasks {
-				views = append(views, buildAgentTaskView(task, application.Chat))
+				views = append(views, buildAgentTaskViewIn(task, application.Chat, application.Content.Messages, nil, ""))
 			}
 			return json.Marshal(map[string]any{"tasks": views, "next_cursor": page.NextCursor, "total": page.Total})
 		},
@@ -70,7 +70,7 @@ func buildWorkspaceMCP(taskCatalog *catalog.Catalog, kernel *generation.Module, 
 			if err != nil || task.SessionID != scope.SessionID {
 				return nil, mcp.ErrToolDenied
 			}
-			view := buildAgentTaskView(task, application.Chat)
+			view := buildAgentTaskViewIn(task, application.Chat, application.Content.Messages, nil, "")
 			// Only locally cached task assets receive same-origin routes.
 			assets := []map[string]any{}
 			for _, asset := range task.Assets {

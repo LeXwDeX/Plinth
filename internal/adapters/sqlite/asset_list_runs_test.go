@@ -819,8 +819,27 @@ func TestAssetListRunRepositoryTransitionRunCASAndIdempotency(t *testing.T) {
 		t.Fatalf("foreign pause reason = %v; want ErrConflict", err)
 	}
 
+	// A failure the person must decide on takes over any pause, under the same
+	// CAS (#1343); no other pause takes over the failure.
+	if _, err := runs.TransitionRun(ctx, "owner-a", "alist_1",
+		assetlist.RunPaused, assetlist.RunPaused, assetlist.PauseFailure,
+		presence.UpdatedAt, assetListTestNow.Add(6*time.Second)); !errors.Is(err, assetlist.ErrConflict) {
+		t.Fatalf("stale failure pause = %v; want ErrConflict", err)
+	}
+	failure, err := runs.TransitionRun(ctx, "owner-a", "alist_1",
+		assetlist.RunPaused, assetlist.RunPaused, assetlist.PauseFailure,
+		upgraded.UpdatedAt, assetListTestNow.Add(6*time.Second))
+	if err != nil || failure.PauseReason != assetlist.PauseFailure {
+		t.Fatalf("failure pause = %+v, %v", failure, err)
+	}
+	if _, err := runs.TransitionRun(ctx, "owner-a", "alist_1",
+		assetlist.RunPaused, assetlist.RunPaused, assetlist.PauseUser,
+		failure.UpdatedAt, assetListTestNow.Add(6*time.Second)); !errors.Is(err, assetlist.ErrConflict) {
+		t.Fatalf("user pause over the failure = %v; want ErrConflict", err)
+	}
+
 	stopped, err := runs.TransitionRun(ctx, "owner-a", "alist_1",
-		assetlist.RunPaused, assetlist.RunStopped, "", upgraded.UpdatedAt, assetListTestNow.Add(6*time.Second))
+		assetlist.RunPaused, assetlist.RunStopped, "", failure.UpdatedAt, assetListTestNow.Add(6*time.Second))
 	if err != nil || stopped.Status != assetlist.RunStopped || stopped.PauseReason != "" {
 		t.Fatalf("stop = %+v, %v", stopped, err)
 	}

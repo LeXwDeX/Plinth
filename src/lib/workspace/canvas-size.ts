@@ -146,6 +146,29 @@ export function imageSizeAllows(constraint: ImageSizeConstraintWire, width: numb
 }
 
 /**
+ * The size asked for when the answer has to fit back onto the canvas snapshot (#1107, server:
+ * ImageSizeConstraint.Covering): the canvas size when legal, else the smallest legal size not below it that shrinks to
+ * exactly the canvas (2064x1376 for 2048x1365). Null when no legal size does.
+ */
+export function coveringSize(constraint: ImageSizeConstraintWire, canvas: CanvasPixels): CanvasPixels | null {
+  const { width, height } = canvas;
+  if (width <= 0 || height <= 0) return null;
+  if (imageSizeAllows(constraint, width, height)) return { width, height };
+  const long = Math.max(width, height);
+  const short = Math.min(width, height);
+  const step = Math.max(constraint.multiple ?? 0, 1);
+  const maxEdge = constraint.max_edge ?? 0;
+  const limit = maxEdge > 0 ? maxEdge : Math.ceil(Math.sqrt(constraint.max_pixels * long / short));
+  for (let edge = Math.ceil(long / step) * step; edge <= limit; edge += step) {
+    const other = Math.round(edge * short / long / step) * step;
+    if (Math.round(other * long / edge) !== short) continue;
+    const size = height > width ? { width: other, height: edge } : { width: edge, height: other };
+    if (imageSizeAllows(constraint, size.width, size.height)) return size;
+  }
+  return null;
+}
+
+/**
  * The value of one output-size parameter that comes closest to the canvas: the canvas size itself when the
  * parameter accepts it, else the candidate of the nearest shape and then the nearest area, in declared order on
  * a tie. Candidates are the declared options and, for a parameter that takes custom sizes, the canvas size
@@ -436,7 +459,26 @@ export function canvasRatioValues(offering: OfferingWire, canvas: CanvasPixels, 
   return values;
 }
 
+/**
+ * The values a canvas turn with a selection sets (#1107, server: maskedCanvasValues): the size covering the canvas, for
+ * an Offering that composes the result back onto the snapshot. Null when it does not or no legal size covers it; the
+ * turn then follows the canvas ratio.
+ */
+function maskedCanvasValues(offering: OfferingWire, canvas: CanvasPixels): Record<string, string> | null {
+  const parameters = canvasSizeParameters(offering);
+  if (!offering.mask_composite || parameters.length === 0) return null;
+  const values: Record<string, string> = {};
+  for (const parameter of parameters) {
+    const size = parameter.image_size ? coveringSize(parameter.image_size, canvas) : null;
+    if (!size) return null;
+    values[parameter.name] = `${size.width}x${size.height}`;
+  }
+  return values;
+}
+
 export interface CanvasRatioTurnOutput extends CanvasTurnOutput {
+  /** The turn redraws only a selection: the result keeps the canvas size (#1107). */
+  masked?: boolean;
   /** The canvas ratio ("16:9"). */
   ratio: string;
   /** The ratio of the size sent: the canvas ratio, or the nearest one the model has (`nearest`). */
@@ -447,7 +489,8 @@ export interface CanvasRatioTurnOutput extends CanvasTurnOutput {
  * The output size a turn whose source is the artboard really sends (#653): canvasRatioValues, then the Offering's
  * forced_when. `nearest` means the model has no size of the canvas ratio. Null when the Offering has no output size a
  * person may choose, or (#614) when the Agent chose one of them with set_params: the server then carries out the
- * Agent's size instead of the canvas's (applyCanvasOutputSize), so the canvas sets nothing.
+ * Agent's size instead of the canvas's (applyCanvasOutputSize), so the canvas sets nothing. `hasMask`: the turn carries
+ * a selection, whose result keeps the canvas size when the Offering composes it (maskedCanvasValues).
  */
 export function canvasRatioTurnOutput(
   offering: OfferingWire | undefined,
@@ -455,11 +498,13 @@ export function canvasRatioTurnOutput(
   canvas: CanvasPixels,
   tables: RatioTables,
   states?: ParameterStates,
+  hasMask = false,
 ): CanvasRatioTurnOutput | null {
   if (!offering || canvas.width <= 0 || canvas.height <= 0) return null;
   const parameters = canvasSizeParameters(offering);
   if ([...parameters, ...canvasTierParameters(offering, tables)].some((parameter) => states?.[parameter.name]?.source === 'agent')) return null;
-  const input: Record<string, unknown> = { ...values, ...canvasRatioValues(offering, canvas, tables) };
+  const masked = hasMask ? maskedCanvasValues(offering, canvas) : null;
+  const input: Record<string, unknown> = { ...values, ...(masked ?? canvasRatioValues(offering, canvas, tables)) };
   for (const wire of offering.parameters ?? []) {
     for (const rule of wire.forced_when ?? []) {
       if (parameterConditionMatches(rule.when, input)) { input[wire.name] = rule.value; break; }
@@ -475,7 +520,7 @@ export function canvasRatioTurnOutput(
       : outputPixels([{ name: parameter.name, label: parameter.label, type: 'select' }], input, tables, tierDefaults(offering, tables));
     const nearest = !sameRatio(size.ratio, shape.ratio);
     const outputRatio = !nearest ? shape.label : size.width === 0 ? text : canvasShapeOf({ width: size.width, height: size.height }, tables).label;
-    return { value: text, pixels, ratioOnly: size.width === 0, nearest, ratio: shape.label, outputRatio };
+    return { value: text, pixels, ratioOnly: size.width === 0, nearest: nearest && !masked, ratio: shape.label, outputRatio, ...(masked ? { masked: true } : {}) };
   }
   return null;
 }

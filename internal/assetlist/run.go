@@ -268,9 +268,10 @@ type FinishItemInput struct {
 //   - UpdateRunStatus applies the expected from status and the Go-layer
 //     transition rules (idle→running, running↔paused, →stopped,
 //     running→completed). Repeating the target status returns the current run.
-//   - TransitionRun is the person's control write: the same transition rules
-//     plus a CAS on the run's updated_at token. Repeating the target status is
-//     idempotent; a presence pause may upgrade to the sticky user pause.
+//   - TransitionRun is the person's control write and the automatic resume: the
+//     same transition rules plus a CAS on the run's updated_at token. Repeating the target status is
+//     idempotent; a presence pause may upgrade to the sticky user pause, and
+//     any pause to the failure pause (PauseForFailure).
 //   - ClaimItem picks the first returned or todo item by position only while
 //     the run is running, then moves it to working. A returned item keeps its
 //     round (the return already counted it, #329b); a todo item gets round+1.
@@ -305,8 +306,9 @@ type RunStore interface {
 	// TransitionRun applies one person-requested transition under a CAS on
 	// expectedUpdatedAt, the run's updated_at version token. A current status
 	// already equal to to returns the current run untouched, except that a
-	// presence pause upgrades to the sticky user pause. A stale token, a
-	// status mismatch or an illegal transition is ErrConflict.
+	// presence pause upgrades to the sticky user pause and any pause to the
+	// failure pause. A stale token, a status mismatch or an illegal transition
+	// is ErrConflict.
 	TransitionRun(ctx context.Context, ownerID, listID, from, to, pauseReason string, expectedUpdatedAt, at time.Time) (Run, error)
 	// RunSummaries reads every run of the owner's project with its per-state
 	// item counts, keyed by list id. A list without a run is absent.
