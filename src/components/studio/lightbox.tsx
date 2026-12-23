@@ -23,6 +23,10 @@ import { useStudioStore } from '@/store/studio-store';
 const DOUBLE_CLICK_ZOOM = 2.5;
 const FIT: View = { zoom: ZOOM_MINIMUM, x: 0, y: 0 };
 
+/** Whether the pointer left the place of the press far enough for a drag. */
+const movedPast = (start: { x: number; y: number }, event: { clientX: number; clientY: number }) =>
+  Math.abs(event.clientX - start.x) + Math.abs(event.clientY - start.y) > 3;
+
 /**
  * 全窗口大图：滚轮或按钮缩放、拖动平移、双击在适合窗口与放大之间切换，左右切换版本。
  * 键盘（空格、Esc、←/→）由工作台的快捷键统一处理，输入框里不会触发。
@@ -46,7 +50,7 @@ function LightboxView() {
   const drag = useRef<{ x: number; y: number; view: View; backdrop: boolean; moved: boolean } | null>(null);
   const openedAt = useRef(0);
   const openingPress = useRef(false);
-  const secondPress = useRef(false);
+  const secondPress = useRef<{ x: number; y: number } | null>(null);
   const item = lightbox ? lightbox.items[lightbox.index] : undefined;
   const itemKey = item?.key;
   const sessionId = useChatStore((state) => state.activeSessionId);
@@ -120,7 +124,7 @@ function LightboxView() {
     if (!start) return;
     const dx = event.clientX - start.x;
     const dy = event.clientY - start.y;
-    if (Math.abs(dx) + Math.abs(dy) > 3) start.moved = true;
+    if (movedPast(start, event)) start.moved = true;
     if (start.view.zoom > ZOOM_MINIMUM) setView(clampPan({ ...start.view, x: start.view.x + dx, y: start.view.y + dy }, boxSize()));
   };
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -162,7 +166,13 @@ function LightboxView() {
       data-shortcut-passthrough
       data-shortcut-arrows
       // #1284: runs on the click, not the press, so the rest of the gesture does not reach what is under the large view.
-      onPointerDownCapture={(event) => { secondPress.current = isSecondClick(event); }}
+      onPointerDownCapture={(event) => { secondPress.current = isSecondClick(event) ? { x: event.clientX, y: event.clientY } : null; }}
+      // A drag still ends in a click, and is no second click.
+      onPointerMoveCapture={(event) => {
+        const start = secondPress.current;
+        if (start && movedPast(start, event)) secondPress.current = null;
+      }}
+      onPointerCancelCapture={() => { secondPress.current = null; }}
       onClickCapture={(event) => { if (secondPress.current && event.detail > 0) lightbox.secondClick?.run(); }}
       overlayClassName="bg-black/90 backdrop-blur-none"
       className="top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 bg-transparent p-0 text-foreground ring-0 sm:max-w-none"

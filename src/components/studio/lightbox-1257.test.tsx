@@ -94,6 +94,18 @@ describe('second click of the thumbnail that opened it (#1284)', () => {
     expect(useStudioStore.getState().lightbox).not.toBeNull();
   });
 
+  it.each(['pointerMove', 'pointerCancel'] as const)('is not handed back when the press turns into a drag or is cancelled (%s)', (end) => {
+    now += 100;
+    const picture = screen.getByTestId('lightbox-image');
+    fireEvent.pointerDown(picture, { button: 0, pointerId: 1, ...inside });
+    fireEvent[end](picture, { pointerId: 1, clientX: 40, clientY: 20 });
+    // Back where it was pressed: the way there still made it a drag.
+    fireEvent.pointerUp(picture, { button: 0, pointerId: 1, ...inside });
+    fireEvent.click(picture, { detail: 1, ...inside });
+    expect(run).not.toHaveBeenCalled();
+    expect(useStudioStore.getState().lightbox).not.toBeNull();
+  });
+
   it('is an ordinary click away from the thumbnail, and on a button', () => {
     now += 100;
     click(screen.getByTestId('lightbox-image'), { clientX: 200, clientY: 200 });
