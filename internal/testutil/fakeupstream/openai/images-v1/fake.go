@@ -806,7 +806,6 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request, endpoint string
 		width, height = editor.width, editor.height
 	}
 	weight := h.env.PictureWeightOf(r, req.prompt, width, height)
-	mark := req.mark()
 	body := fakeupstream.Clone(h.ok[endpoint])
 	if list, ok := body["data"].([]any); ok && len(list) > 0 {
 		if template, ok := list[0].(map[string]any); ok {
@@ -823,7 +822,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request, endpoint string
 			items := make([]any, 0, maxCandidates)
 			for index := 0; index < count; index++ {
 				item := fakeupstream.Clone(template)
-				candidate, err := h.candidate(editor, format, width, height, transparent, index, weight, mark)
+				candidate, err := h.candidate(editor, format, width, height, transparent, index, weight, req)
 				if err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
@@ -876,14 +875,16 @@ func outputSize(value string) (width, height int) {
 }
 
 // candidate draws picture number index: the masked composition of the
-// reference when an edit carries a mask, else the fake subject picture at the
-// requested size and format (an alpha PNG for background=transparent). Every
+// reference when an edit carries a mask, else the picture the prompt and the first
+// reference ask for, at the requested size and format (an alpha PNG for
+// background=transparent). Every
 // index shades the picture differently, so n>1 answers distinct bytes; mark
 // (request.mark) makes different requests answer distinct bytes too.
 //
 // weight pads the picture to a real answer's byte count when a test asks for
 // it (fakeupstream weight.go, #629); the zero weight keeps the drawn bytes.
-func (h *handler) candidate(editor *maskedEditor, format string, width, height int, transparent bool, index int, weight fakeupstream.PictureWeight, mark string) ([]byte, error) {
+func (h *handler) candidate(editor *maskedEditor, format string, width, height int, transparent bool, index int, weight fakeupstream.PictureWeight, req request) ([]byte, error) {
+	mark := req.mark()
 	if editor != nil {
 		data, err := editor.encode(format, index)
 		if err != nil {
@@ -897,6 +898,7 @@ func (h *handler) candidate(editor *maskedEditor, format string, width, height i
 	}
 	file, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{
 		Format: format, Width: width, Height: height, Transparent: transparent && format == "png", Variant: index, Mark: mark,
+		Prompt: req.prompt, Reference: string(req.imageData),
 	}, weight)
 	if err != nil {
 		return nil, err

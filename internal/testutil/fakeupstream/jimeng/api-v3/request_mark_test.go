@@ -98,3 +98,29 @@ func TestSeedream55PicturesAreMarkedPerRequest(t *testing.T) {
 		t.Fatalf("5.5 closed endpoint: %d %s", status, raw)
 	}
 }
+
+// #979: the picture is what the request asks for, inline and as a signed URL.
+func TestPicturesFollowTheRequest(t *testing.T) {
+	f := newFixture(t, fakeupstream.Config{})
+	for _, format := range []string{"b64_json", "url"} {
+		testkit.AssertPicturesFollowTheRequest(t, func(prompt string, reference []byte) []byte {
+			extra := map[string]any{"size": "1024x1024"}
+			if reference != nil {
+				extra["image"] = align.DataURI(reference)
+			}
+			status, body := generateRequest(f, body40(prompt, format, extra))
+			if status != http.StatusOK {
+				t.Fatalf("%d %v", status, body)
+			}
+			if format == "url" {
+				_, _, data := f.Download(testkit.Field(t, body, "data", 0, "url").(string))
+				return data
+			}
+			data, err := base64.StdEncoding.DecodeString(testkit.Field(t, body, "data", 0, "b64_json").(string))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return data
+		})
+	}
+}

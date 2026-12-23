@@ -327,6 +327,19 @@ func (r generateRequest) references() (count int, invalid string) {
 	return count, ""
 }
 
+// firstReference is the bytes of the first inlineData part, or "".
+func (r generateRequest) firstReference() string {
+	for _, content := range r.Contents {
+		for _, p := range content.Parts {
+			if p.InlineData != nil {
+				data, _ := base64.StdEncoding.DecodeString(p.InlineData.Data)
+				return string(data)
+			}
+		}
+	}
+	return ""
+}
+
 func (r generateRequest) promptText() string {
 	var text strings.Builder
 	for _, content := range r.Contents {
@@ -502,6 +515,7 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 	contents, _ := json.Marshal(request.Contents)
 	weight := h.env.PictureWeightOf(r, request.promptText(), dimensions[0], dimensions[1])
 	file, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: "jpeg", Width: dimensions[0], Height: dimensions[1],
+		Prompt: request.promptText(), Reference: request.firstReference(),
 		Mark: fakeupstream.RequestMark([]byte(Model), contents)}, weight)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
