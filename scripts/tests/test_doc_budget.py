@@ -80,7 +80,8 @@ GRANDFATHERED = {
     # +681 bytes: the upgrade and rollback note of #1329 (two optional Catalog keys, and what the absent one does).
     # +563 bytes: the upgrade and rollback note of #1343 (an optional message, and the text to replace with it).
     # +891 bytes: the upgrade and rollback note of #1081 (a migration, and which Catalog keys go together or must go).
-    "docs/deployment.md": (172791, 1752, 39),
+    # +330 bytes: the upgrade note of #1348 (an optional text).
+    "docs/deployment.md": (173121, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -110,7 +111,8 @@ GRANDFATHERED = {
     # +2887 bytes: the budget and invariants of system retries and their public notice (#1215, #1309), same rule.
     # +703 bytes: the per-unit ceilings of the automatic completion and the list estimate (#1081), same rule.
     # +380 bytes: a failure that reports a charge in the retry budgets (#1329), same rule.
-    "docs/architecture/07-generation-processing.md": (1004466, 7256, 389),
+    # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
+    "docs/architecture/07-generation-processing.md": (1004632, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
@@ -118,7 +120,8 @@ GRANDFATHERED = {
     # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
     # +986 bytes: what a charged, undelivered conversion of an earlier Offering revision keeps (#1337), same rule.
     # +366 bytes: the cause that follows the charge notice the Agent reads (#1343), same rule.
-    "docs/architecture/12-three-party-3d.md": (144638, 3323, 58),
+    # +2367 bytes: where a failed refetch, flow step or charged task leads to (#1348), same rule.
+    "docs/architecture/12-three-party-3d.md": (147005, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.1343.1",
+    "revision": "2026-12-23.1348.1",
     "terminology": {
       "user_facing": [
         {
@@ -5825,6 +5825,7 @@
         "ui.task.refetch.open": "查看取回任务",
         "ui.task.refetch.in_progress": "正在重新取回这次结果。",
         "ui.task.refetch.succeeded": "这次结果已经重新取回。",
+        "ui.task.refetch.plan_step": "这一步属于一个多步流程，不能单独重试，请从下面的入口继续。",
         "ui.task.refetch.check_failed": "暂时无法确认能否重新取回结果，请稍后重试。",
         "ui.task.refetch.start_failed": "没能开始重新取回：{reason}",
         "ui.task.refetch.unavailable.not_supported": "这个模型的上游只交付一次结果，无法重新取回；再次生成会重新计费。",
@@ -21153,6 +21154,7 @@
             "ui.task.refetch.open": "View recovery task",
             "ui.task.refetch.in_progress": "This result is being fetched again.",
             "ui.task.refetch.succeeded": "This result has been fetched again.",
+            "ui.task.refetch.plan_step": "This step belongs to a multi-step flow and can't be retried on its own. Continue from the entry below.",
             "ui.task.refetch.check_failed": "Can't check right now whether the result can be fetched again. Please try again later.",
             "ui.task.refetch.start_failed": "Couldn't start fetching the result again: {reason}",
             "ui.task.refetch.unavailable.not_supported": "This model's provider hands over its result only once, so it can't be fetched again. Generating again charges again.",
