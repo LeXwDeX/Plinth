@@ -972,6 +972,13 @@ func (executor *Executor) executeProcessing(
 	choice := processing.Choice
 	if choice != nil {
 		allowed[choice.OfferingArgument], allowed[choice.DefaultArgument] = true, true
+		// #1361: the service the picked card option names runs when the call
+		// names none.
+		if model := command.ChoiceScope.ModelFor(command.Tool.Name, capability); model != "" &&
+			choice.OfferingArgument != "" && rawString(arguments[choice.OfferingArgument]) == "" {
+			arguments[choice.OfferingArgument], _ = json.Marshal(model)
+			delete(arguments, choice.DefaultArgument)
+		}
 	}
 	for argument := range processing.ParameterArguments {
 		allowed[argument] = true

@@ -1,0 +1,236 @@
+package chat_test
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/LeXwDeX/Plinth/internal/agents"
+	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/harness"
+	"github.com/LeXwDeX/Plinth/internal/harness/resolve"
+)
+
+// #1361: an option that said "Meshy 7.1, 30 Meshy credits" showed 110 Tripo
+// credits, the price of the session's current model. The option names the
+// model in its step and the card shows the server's quote of that model (40 at
+// its defaults: 30 plus 8K textures and Ultra geometry).
+
+const missingModel1361 = "选择卡还没有打开：选项 {options} 提到了别的模型。"
+
+func modelKind1361() catalog.ChatChoiceKindSchema {
+	kind := oneStepNextStepKind()
+	kind.Step.MissingModelCorrection = missingModel1361
+	return kind
+}
+
+func openModelService1361(t *testing.T, unavailable ...generation.OfferingID) (*chat.Service, context.Context) {
+	t.Helper()
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, ctx := openOneStepServiceWith(t, func(config *chat.ServiceConfig) {
+		config.ChoiceKinds = []catalog.ChatChoiceKindSchema{modelKind1361()}
+		config.ChoiceStepTools = map[string][]string{
+			"refine_image":     {"image-to-image", "text-to-image"},
+			"create_model_3d":  {"text-to-3d"},
+			"retexture_model":  {"retexture"},
+			"convert_model_as": {"format-conversion"},
+		}
+	})
+	service.SetProductionPlans(chat.ProductionPlanPolicy{
+		Budget:            shippedBudgetSchema(t),
+		Offerings:         func() []generation.Offering { return product.List("") },
+		OfferingAvailable: func(id generation.OfferingID) bool { return !slices.Contains(unavailable, id) },
+		Usage:             product.Application().Chat.Model3DUsage,
+		Image2D:           product.Application().Chat.Image2DUsage,
+		Store:             promptBudgetStore{},
+		StepModels: func(tool, capability string) []string {
+			var models []string
+			for _, offering := range product.List(generation.Capability(capability)) {
+				if !offering.Enabled || slices.Contains(unavailable, offering.ID) {
+					continue
+				}
+				switch tool {
+				case "refine_image", "create_model_3d":
+					models = append(models, offering.ModelID)
+				case "retexture_model":
+					models = append(models, string(offering.ID))
+				}
+			}
+			return models
+		},
+	})
+	return service, ctx
+}
+
+func modelCard1361(label string, step chat.ChoiceStep) chat.AskChoiceArguments {
+	return chat.AskChoiceArguments{Kind: "next_step", Options: []chat.ChoiceOptionInput{
+		{ID: "again", Label: label, Steps: []chat.ChoiceStep{step}}, {ID: "keep", Label: "先不做"}}}
+}
+
+// gameBrief is the session of the report: its purpose recommends Tripo P2.
+func gameBrief1361() chat.TurnOptions {
+	return chat.TurnOptions{CreativeDomain: string(generation.DomainModel3D),
+		ProductionBrief: chat.ProductionBrief{"purpose": json.RawMessage(`"game_character"`)}}
+}
+
+func TestTheCardShowsThePriceOfTheNamedModel_1361(t *testing.T) {
+	for _, tc := range []struct {
+		name, model, stored, unit, amount string
+		tool, capability                  string
+	}{
+		{"no model: the session's own", "", "", "tripo.credit", "110", "create_model_3d", "text-to-3d"},
+		{"model id", "meshy-7.1", "meshy-7.1", "meshy.credit", "40", "create_model_3d", "text-to-3d"},
+		{"Offering ID", "meshy/meshy-7.1/text-to-3d", "meshy-7.1", "meshy.credit", "40", "create_model_3d", "text-to-3d"},
+		{"provider and model", "meshy/meshy-t2.5", "meshy-t2.5", "meshy.credit", "15", "create_model_3d", "text-to-3d"},
+		{"a service by its Offering ID", "tripo/processing/texture", "tripo/processing/texture", "tripo.credit", "", "retexture_model", "retexture"},
+		{"a service by its model id", "tripo-texture", "tripo/processing/texture", "tripo.credit", "", "retexture_model", "retexture"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service, ctx := openModelService1361(t)
+			command := oneStepCommand("turn-1")
+			command.Options = gameBrief1361()
+			result, err := service.AskChoice(ctx, command, modelKind1361(),
+				modelCard1361("再出一版", chat.ChoiceStep{Tool: tc.tool, Capability: tc.capability, Model: tc.model}))
+			if err != nil || result.Error != "" || !result.ChoiceOpened {
+				t.Fatalf("card = %+v %v", result, err)
+			}
+			// Read back from the store, as the answer turn does.
+			option := storedCards1202(t, service)[0].Options[0]
+			if option.Step == nil || option.Step.Model != tc.stored || option.NativeQuote == nil || option.NativeQuote.Unit != tc.unit ||
+				(tc.amount != "" && option.NativeQuote.TotalAmount != tc.amount) {
+				t.Fatalf("option = %+v step=%+v quote=%+v", option, option.Step, option.NativeQuote)
+			}
+			if tc.stored != "" && !strings.Contains(result.AgentContent, `"model":"`+tc.stored+`"`) {
+				t.Fatalf("the Agent does not read the model back: %s", result.AgentContent)
+			}
+		})
+	}
+}
+
+// A model the option cannot run is refused with the reason and no card is
+// stored; the card never falls back to another model's price.
+func TestAnOptionWithAModelItCannotRunIsRefused_1361(t *testing.T) {
+	locked := gameBrief1361()
+	locked.ExplicitModel3D = "tripo-p2-text"
+	fixed := gameBrief1361()
+	fixed.Harness = &resolve.Snapshot{Selection: harness.Selection{OperationID: "text-to-3d", OfferingID: "tripo/tripo-p2/text-to-3d"}}
+	create := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: "meshy-7.1"}
+	unknown, wrongStep, noModels := create, create, create
+	unknown.Model = "meshy-99"
+	wrongStep.Model = "nano-banana-pro"
+	noModels.Tool, noModels.Capability = "convert_model_as", "format-conversion"
+	for _, tc := range []struct {
+		name        string
+		step        chat.ChoiceStep
+		options     chat.TurnOptions
+		action      *chat.ChoiceAction
+		unavailable generation.OfferingID
+		want        string
+	}{
+		{"unknown", unknown, gameBrief1361(), nil, "", `"meshy-99" is not available`},
+		{"a model of another step", wrongStep, gameBrief1361(), nil, "", `"nano-banana-pro" is not available`},
+		{"not available now", create, gameBrief1361(), nil, "meshy/meshy-7.1/text-to-3d", `"meshy-7.1" is not available`},
+		{"the person locked another", create, locked, nil, "", "the person locked the 3D model to tripo-p2-text"},
+		{"a fixed function runs another", create, fixed, nil, "", "the selected function runs tripo/tripo-p2/text-to-3d"},
+		{"the tool takes no model", noModels, gameBrief1361(), nil, "", "omit step.model"},
+		{"switching to a function", chat.ChoiceStep{Tool: "retexture_model", Model: "tripo-texture"}, gameBrief1361(),
+			&chat.ChoiceAction{Type: "switch_operation", OperationID: "retexture"}, "", "omit step.model"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service, ctx := openModelService1361(t, tc.unavailable)
+			command := oneStepCommand("turn-1")
+			command.Options = tc.options
+			arguments := modelCard1361("再出一版", tc.step)
+			arguments.Options[0].Action = tc.action
+			result, err := service.AskChoice(ctx, command, modelKind1361(), arguments)
+			if err != nil || result.ChoiceOpened || !strings.Contains(result.Error, "choice options invalid") ||
+				!strings.Contains(result.Error, tc.want) || len(storedCards1202(t, service)) != 0 {
+				t.Fatalf("card = %+v %v; want a refusal with %q", result, err, tc.want)
+			}
+		})
+	}
+}
+
+// The text names a model, the step does not: the card goes back to the Agent
+// once, before the person could read the wrong price. The second call opens.
+func TestACardThatOnlyWritesTheModelIsHandedBackOnce_1361(t *testing.T) {
+	service, ctx := openModelService1361(t)
+	step := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d"}
+	arguments := modelCard1361("换 Meshy 7.1 出高细节版", step)
+	command := oneStepCommand("turn-1")
+	command.Options = gameBrief1361()
+	result, err := service.AskChoice(ctx, command, modelKind1361(), arguments)
+	if err != nil || result.Error != strings.ReplaceAll(missingModel1361, "{options}", "again") || !result.NoSubmission ||
+		!result.NotFailure || len(storedCards1202(t, service)) != 0 {
+		t.Fatalf("first call = %+v %v; want the correction and no card", result, err)
+	}
+	command.EarlierCalls = []chat.ToolCall{{ID: command.Call.ID, Name: "ask_choice"}}
+	command.Call.ID = "call-again"
+	if result, err = service.AskChoice(ctx, command, modelKind1361(), arguments); err != nil || !result.ChoiceOpened {
+		t.Fatalf("unchanged second call = %+v %v; want an open card", result, err)
+	}
+	// With the model in the step, with no model in the text, or on a Catalog
+	// without the text, the card opens at once.
+	named := step
+	named.Model = "meshy-7.1"
+	for name, open := range map[string]struct {
+		kind      catalog.ChatChoiceKindSchema
+		arguments chat.AskChoiceArguments
+	}{
+		"the step names it": {modelKind1361(), modelCard1361("换 Meshy 7.1 出高细节版", named)},
+		"no model in it":    {modelKind1361(), modelCard1361("换一个造型再出一版", step)},
+		"an old Catalog":    {oneStepNextStepKind(), arguments},
+	} {
+		service, ctx := openModelService1361(t)
+		command := oneStepCommand("turn-1")
+		command.Options = gameBrief1361()
+		if result, err := service.AskChoice(ctx, command, open.kind, open.arguments); err != nil || !result.ChoiceOpened {
+			t.Errorf("%s = %+v %v; want an open card", name, result, err)
+		}
+	}
+}
+
+// refusingOnce1361 answers the first paid call the way the generation tools
+// refuse a mismatch: nothing submitted.
+type refusingOnce1361 struct {
+	stepToolExecutor
+	refused bool
+}
+
+func (executor *refusingOnce1361) Execute(ctx context.Context, command chat.ToolCommand,
+	observe func(chat.ToolObservation) error) (chat.ToolResult, error) {
+	if !executor.refused {
+		executor.refused = true
+		if command.ChoiceScope == nil || command.ChoiceScope.Quote == nil {
+			return chat.ToolResult{Error: "the turn is not scoped by the card's price"}, nil
+		}
+		return chat.ToolResult{AgentContent: "请按卡上的步骤重新调用", NoSubmission: true}, nil
+	}
+	return executor.stepToolExecutor.Execute(ctx, command, observe)
+}
+
+// One click is enough (#1362): the call that did not match the card is
+// repeated in the same reply and runs, and only once (#549).
+func TestAMismatchedCallIsRepeatedInTheSameReply_1362(t *testing.T) {
+	call := func(id string) agents.Completion {
+		return agents.Completion{ToolCalls: []agents.ToolCall{{ID: id, Name: "refine_image", Arguments: []byte(`{"prompt":"redraw"}`)}}}
+	}
+	rig := newOneStepRig(t, nil, call("call-1"), call("call-2"), call("call-3"), agents.Completion{Content: "已重画。"})
+	executor := &refusingOnce1361{}
+	rig.domain, rig.executor = "image", executor
+	step := &chat.ChoiceStep{Tool: "refine_image", Capability: "image-to-image"}
+	rig.options = []chat.ChoiceOption{{ID: "redraw", Label: "重画概念图", Step: step, EstimatedCredits: 6, Arguments: json.RawMessage(`{}`)}}
+	rig.run(t, "auto", "选择：重画概念图", "redraw", step)
+	results := rig.toolResults()
+	if !slices.Equal(executor.calls, []string{"refine_image"}) || len(results) != 3 ||
+		results[0] != "请按卡上的步骤重新调用" || results[1] != "ran refine_image" || !strings.Contains(results[2], "重画概念图") {
+		t.Fatalf("ran %v, results = %q; want one run, on the second call", executor.calls, results)
+	}
+}

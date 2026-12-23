@@ -929,6 +929,8 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// #839: a rigging or animation step is quoted at the provider that made
 		// the model, the rule the processing tools run it by.
 		SourceProviderFirst: chat.SourceProviderCapabilities(applicationSchema.Chat.Tools),
+		StepModels: choiceStepModels(applicationSchema.Chat.Tools,
+			func() []generation.Offering { return module.Offerings("") }, module.OfferingAvailable),
 	})
 	// #331: the read-only crop_image_regions tool cuts normalized regions out
 	// of one owned picture at original resolution and stores every crop as a

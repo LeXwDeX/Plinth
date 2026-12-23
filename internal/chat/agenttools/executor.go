@@ -1026,7 +1026,7 @@ func (e *Executor) askChoiceCard(ctx context.Context, command chat.ToolCommand) 
 		}
 		steps, valid := choiceOptionSteps(option.Step)
 		if !valid {
-			return chat.ToolResult{Error: "choice options invalid: step must be one object with tool and capability", NoSubmission: true}
+			return chat.ToolResult{Error: "choice options invalid: step must be one object with tool, capability and model", NoSubmission: true}
 		}
 		input.Steps = steps
 		options = append(options, input)
@@ -1034,6 +1034,7 @@ func (e *Executor) askChoiceCard(ctx context.Context, command chat.ToolCommand) 
 	if kind.Step != nil {
 		step := *kind.Step
 		step.MissingStepCorrection = e.texts.Text(command.Options.Locale, step.MissingStepCorrection)
+		step.MissingModelCorrection = e.texts.Text(command.Options.Locale, step.MissingModelCorrection)
 		kind.Step = &step
 	}
 	result, err := e.askChoice(ctx, command, kind, chat.AskChoiceArguments{
