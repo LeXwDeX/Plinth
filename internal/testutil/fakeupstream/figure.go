@@ -32,14 +32,9 @@ import (
 // YCbCr planes the standard encoder takes, its one full-size buffer (about 1.5
 // bytes a pixel).
 
-// The clay sphere is exactly mirror symmetric. The three- and four-view consistency
-// check (internal/imageinspect CompareMirror) samples the silhouette onto a
-// 64 x 64 grid at the left edge of each cell, which shifts a mirrored copy by
-// one cell; the Schema accepts a view only when the unmirrored overlap does not
-// beat the mirrored one by more than 0.1, and the sphere is the same picture
-// for every view. A narrow figure lost about 0.11 to that shift and needed a
-// lopsided detail (the mannequin's right hand, #970); a round, wide silhouette
-// loses a few hundredths and passes as it is (internal/threeview
+// The clay sphere is exactly mirror symmetric and the same picture for every
+// view, so it passes the three- and four-view consistency check
+// (internal/imageinspect CompareMirror) as it is (internal/threeview
 // fake_views_970_test.go).
 
 // figurePart is one shaded solid of a subject: a capsule from a to b whose

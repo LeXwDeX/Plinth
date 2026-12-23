@@ -45,11 +45,10 @@ func (orchestrator *Orchestrator) stepLabel(ctx context.Context, step string) st
 		step = tool.PendingCapability
 		break
 	}
-	label := orchestrator.capabilityLabel(step)
-	if label == step {
+	if orchestrator.capabilityLabel(step) == step {
 		return ""
 	}
-	return orchestrator.texts.Field(catalog.LocaleFrom(ctx), "capabilities[id="+step+"].label_cn", label)
+	return orchestrator.capabilityName(ctx, step)
 }
 
 // unnamedStepMessageKey is the content message that stands for a failed step

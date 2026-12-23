@@ -80,16 +80,17 @@ GRANDFATHERED = {
     # +908 bytes: the failure reason of an adapter found missing after the submission (#1196), same contract.
     # +153 bytes: the row of the new module internal/providerstatus (#1263).
     # +276 bytes: the failure reason after an earlier accepted Attempt (#1289), same contract.
+    # +335 bytes: the failure reason of an adapter found missing while PREPARING (#1302), same contract.
     # +228 bytes: the contract of the automatic retry classes (#1212, #1213), an execution contract change.
     # +29 bytes: the recharge guard also covers a charge that is not confirmed (#1321).
-    "docs/architecture/03-backend-modules.md": (375593, 3488, 138),
+    "docs/architecture/03-backend-modules.md": (375928, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     "docs/architecture/05-schema-constants.md": (43754, 3172, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
     # architecture change that AGENTS.md requires to be written here.
     # +1349 bytes: the failure class plan_upgrade_required and the not-sent mark of the parameter report (#1194), same rule.
     # +863 bytes: the public failure text of a posted approval result (#1285), same rule.
-    "docs/architecture/07-generation-processing.md": (994138, 7270, 388),
+    "docs/architecture/07-generation-processing.md": (994133, 7270, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

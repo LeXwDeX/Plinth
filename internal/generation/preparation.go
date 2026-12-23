@@ -32,7 +32,13 @@ func (m *Module) resumePreparation(ctx context.Context, lease Lease) error {
 	}
 	port, ok := m.providers.Provider(task.Offering)
 	if !ok {
-		return m.invalidPreparation(ctx, lease, attempt)
+		// The first dispatch only uploads a file, which proves no charge; the
+		// second one creates the job (#1302).
+		failure := m.adapterMissingFailure
+		if m.upstreamAccepted(ctx, task.ID) {
+			failure = m.adapterMissingAfterSubmitFailure
+		}
+		return m.finishFailed(ctx, lease, attempt, failure(task.ID, task.Offering), "attempt.adapter_missing", nil)
 	}
 	resumer, ok := port.(ProviderPreparationResumer)
 	if !ok {

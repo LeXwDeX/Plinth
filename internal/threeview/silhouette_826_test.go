@@ -154,23 +154,17 @@ func correctBackScene() statueScene {
 }
 
 // The scene is built so the old rule rejects a correct back view: this pins the
-// failure the Issue reports, with the production measurements.
+// failure the Issue reports, with the production measurements. The old rule also
+// measured a mirror overlap of 0.42, under its limit of 0.5; part of that was the
+// sampling error of #1304, and it now measures 0.5, so only the size is pinned.
 func TestThePlainDistanceRuleRejectsACorrectBackOfAPaleSubject(t *testing.T) {
 	schema := defaultThreeViewSchema(t)
-	options := imageinspect.AppearanceOptions{
-		SubjectThreshold: schema.Consistency.Appearance.SubjectThreshold,
-		PaletteColours:   schema.Consistency.Appearance.Palette.Colours, PaletteMinShare: schema.Consistency.Appearance.Palette.MinShare,
-		PaletteMergeDistance: schema.Consistency.Appearance.Palette.MergeDistance,
-		PartMinShare:         schema.Consistency.Appearance.Parts.MinShare,
-		NormalizedSide:       schema.Consistency.Appearance.Mirror.NormalizedSide,
-	}
 	limits := imageinspect.Limits{}
-	frontData, backData := scenePNG(t, frontScene().picture()), scenePNG(t, correctBackScene().picture())
-	frontReport, err := imageinspect.Inspect(frontData, limits)
+	frontReport, err := imageinspect.Inspect(scenePNG(t, frontScene().picture()), limits)
 	if err != nil {
 		t.Fatal(err)
 	}
-	backReport, err := imageinspect.Inspect(backData, limits)
+	backReport, err := imageinspect.Inspect(scenePNG(t, correctBackScene().picture()), limits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,21 +175,7 @@ func TestThePlainDistanceRuleRejectsACorrectBackOfAPaleSubject(t *testing.T) {
 			failed[check.Name] = true
 		}
 	}
-	frontPicture, err := imageinspect.Decode(frontData, limits)
-	if err != nil {
-		t.Fatal(err)
-	}
-	backPicture, err := imageinspect.Decode(backData, limits)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, check := range imageinspect.CompareMirror(imageinspect.MeasureAppearance(frontPicture, options),
-		imageinspect.MeasureAppearance(backPicture, options), imageinspect.MirrorLimits{MinOverlap: 0.5, MaxOrientationMargin: 0.1}) {
-		if check.Status == imageinspect.StatusFail {
-			failed[check.Name] = true
-		}
-	}
-	if !failed["subject_size_delta"] || !failed["mirror_overlap"] {
+	if !failed["subject_size_delta"] {
 		t.Fatalf("the old rule no longer rejects the pale scene (failed: %v); the scene does not reproduce #826", failed)
 	}
 }
