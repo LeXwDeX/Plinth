@@ -148,8 +148,8 @@ func TestMaskedEditOfATransparentPartKeepsItsTransparency(t *testing.T) {
 						if got != stored {
 							t.Fatalf("picture %d pixel %d,%d outside the selection = %v, want %v", index, x, y, got, stored)
 						}
-					case stored.A != 0 && got.A != 255:
-						t.Fatalf("picture %d pixel %d,%d opened a hole in the part: %v", index, x, y, got)
+					case stored.A != 0 && got.A == 255: // #1349: the drawing does not reach the block
+						t.Fatalf("picture %d pixel %d,%d of the block the model removed stayed: %v", index, x, y, got)
 					case got.A == 0:
 						restored++
 					default:

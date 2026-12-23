@@ -738,7 +738,7 @@ func (m *Module) GetScoped(ctx context.Context, scope TaskListScope, id TaskID) 
 			return Task{}, mapRepositoryError("get", err)
 		}
 		tasks := []Task{task}
-		if err := m.withUpstreamJobFacts(ctx, tasks); err != nil {
+		if err := m.withReadFacts(ctx, tasks); err != nil {
 			return Task{}, err
 		}
 		return tasks[0], nil
@@ -752,10 +752,19 @@ func (m *Module) GetScoped(ctx context.Context, scope TaskListScope, id TaskID) 
 		task.ProviderData = append(json.RawMessage(nil), aggregate.CurrentAttempt.Opaque...)
 	}
 	tasks := []Task{task}
-	if err := m.withUpstreamJobFacts(ctx, tasks); err != nil {
+	if err := m.withReadFacts(ctx, tasks); err != nil {
 		return Task{}, err
 	}
 	return tasks[0], nil
+}
+
+// withReadFacts fills what the public task reads add to stored Tasks: the
+// upstream-job facts (#326) and the outlook of a failed refetch (#1348).
+func (m *Module) withReadFacts(ctx context.Context, tasks []Task) error {
+	if err := m.withUpstreamJobFacts(ctx, tasks); err != nil {
+		return err
+	}
+	return m.withRetryOutlook(ctx, tasks)
 }
 
 // withUpstreamJobFacts fills each succeeded Task's upstream-job facts
@@ -884,7 +893,7 @@ func (m *Module) List(
 	if page.Tasks == nil {
 		page.Tasks = []Task{}
 	}
-	if err := m.withUpstreamJobFacts(ctx, page.Tasks); err != nil {
+	if err := m.withReadFacts(ctx, page.Tasks); err != nil {
 		return TaskPage{}, err
 	}
 	return page, nil

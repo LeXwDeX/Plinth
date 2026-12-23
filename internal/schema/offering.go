@@ -705,8 +705,10 @@ const PromptPlaceholder = "{prompt}"
 // reference picture (#1107): the mask only guides the upstream, which answers
 // a whole opaque picture. Pixels the mask keeps are the stored reference's own,
 // alpha included. Inside the selection the upstream's pixels are used, except
-// that the backdrop alpha_flatten put under a fully transparent area becomes
-// transparent again. The request is the same with or without the declaration.
+// that the backdrop colour of alpha_flatten becomes transparent where it connects
+// to the transparent outside, unless the reference was that colour already or
+// the upstream left it as it was (#1349). The request is the same with or
+// without the declaration.
 type MaskComposite struct {
 	// BackgroundTolerance is the largest difference of any colour channel
 	// (0-255) between a pixel and the reference parameter's

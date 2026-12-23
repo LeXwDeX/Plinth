@@ -14,13 +14,15 @@ interface TaskRetryState {
   retrying: Record<string, boolean>;
   awaiting: Record<string, PendingDirectTask>;
   retried: Record<string, string>;
+  /** Source tasks whose result is being fetched again from a failure card (#1348), with that refetch task. */
+  refetched: Record<string, string>;
 }
 
 /**
  * #665: one retry state for the page, keyed by task: the task center and the chat's failure cards show the same task,
  * so a retry started (or awaiting confirmation) in one place is seen in the other and cannot be submitted twice.
  */
-export const useTaskRetryStore = create<TaskRetryState>(() => ({ retrying: {}, awaiting: {}, retried: {} }));
+export const useTaskRetryStore = create<TaskRetryState>(() => ({ retrying: {}, awaiting: {}, retried: {}, refetched: {} }));
 
 // Taken synchronously before the first await: a double click (or both places at once) gets past no re-render.
 const inFlight = new Set<string>();
