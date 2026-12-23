@@ -1294,7 +1294,14 @@ func (s *Service) failureText(ctx context.Context, task generation.Task) string 
 	if detail == "" {
 		return localize(s.schema.Presentation.Messages.GenerationFailed)
 	}
-	detail = generationtool.PublicFailureDetail(s.schema, s.providerNames[task.Offering.AdapterKey], task.Failure, detail, localize)
+	public := detail
+	detail = generationtool.PublicFailureDetail(s.schema, s.providerNames[task.Offering.AdapterKey], task.Failure, public, localize)
+	if task.Failure.Class == generation.FailureInsufficientBalance && !task.Failure.Ambiguous && detail != public {
+		// Upstreams report an empty account with 429 (OpenAI) or 403 (Tripo,
+		// Ark) too, whose status reason says "rate limited" or "no permission":
+		// the class text stays behind it and names the real cause.
+		detail = s.schema.Presentation.Messages.UpstreamHTTPError.Combined(detail, public, localize)
+	}
 	frame := s.schema.PendingApprovals.Messages.FailedMayHaveCharged
 	if frame == "" || generationtool.PublicFailureReason(task.Failure, message) != "" ||
 		!generationtool.MayHaveCharged(s.schema, task.Offering.CreditsMetered, task.Failure) {

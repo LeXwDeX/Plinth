@@ -62,6 +62,13 @@ func TestAFailedApprovalPostsThePublicFailureText(t *testing.T) {
 	if charged == "" {
 		t.Fatal("the default Schema declares no may-have-charged text")
 	}
+	// A result the upstream still keeps is free to fetch again: the text names
+	// that action by its label before the person pays for a new one.
+	for _, locale := range []string{"", "en"} {
+		if text, action := texts.Text(locale, charged), texts.Message(locale, "ui.task.refetch.action"); action == "" || !strings.Contains(text, action) {
+			t.Fatalf("%q does not name the free refetch %q", text, action)
+		}
+	}
 	for name, test := range map[string]struct {
 		failure generation.Failure
 		metered bool
@@ -114,6 +121,11 @@ func TestAFailedApprovalKeepsTheReviewReasonsAndTheUpstreamText(t *testing.T) {
 		contains []string
 	}{
 		{generation.Failure{Class: generation.FailureUpstreamDenied, UpstreamStatus: 403}, []string{"MeshyAI", "403"}},
+		// The status alone would read as rate limiting or a missing permission.
+		{generation.Failure{Class: generation.FailureInsufficientBalance, UpstreamStatus: 429},
+			[]string{"MeshyAI", "429", texts.Message("", "failure.insufficient_balance")}},
+		{generation.Failure{Class: generation.FailureInsufficientBalance, UpstreamStatus: 403},
+			[]string{"MeshyAI", "403", texts.Message("", "failure.insufficient_balance")}},
 		{generation.Failure{Class: generation.FailureSubmissionUnknown, Ambiguous: true, UpstreamStatus: 502},
 			[]string{"MeshyAI", "502", "可能已经扣费", texts.Message("", "failure.submission_unknown")}},
 	} {
