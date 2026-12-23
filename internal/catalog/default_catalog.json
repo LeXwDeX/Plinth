@@ -1317,6 +1317,13 @@
               "1000": {"class": "upstream_unavailable", "retryable": true},
               "1001": {"class": "upstream_unavailable", "retryable": true}
             },
+            "failed_task_retry": {
+              "statuses": ["failed"],
+              "max_retries": 1,
+              "private_max_retries": 5,
+              "initial_backoff_seconds": 1,
+              "max_backoff_seconds": 32
+            },
             "upstream_code_map": {
               "1000": {
                 "class": "upstream_unavailable",
@@ -4759,6 +4766,8 @@
         "task.queue_reason.rate_limited": "上游限流，排队中；稍后会自动重试，不会重复扣积分",
         "task.queue_reason.upstream_queued": "上游排队中",
         "task.queue_reason.upstream_queued_ahead": "上游排队中（前方约 {ahead} 个任务）",
+        "task.retry_notice": "第 {attempt} 次尝试（系统自动重试）。上一次失败：{reason}",
+        "task.retry_reason.upstream_unavailable": "供应商（模型服务）出错或暂时不可用",
         "task.notice.partial_inputs": "部分图片没有处理成功，其余已完成。",
         "task.notice.partial_inputs_named": "{inputs}没有处理成功，其余已完成。",
         "task.notice.input": "第 {ordinal} 张",
@@ -20037,6 +20046,8 @@
             "task.queue_reason.rate_limited": "Upstream rate limit reached; queued and will retry automatically without charging credits again",
             "task.queue_reason.upstream_queued": "Queued at the provider",
             "task.queue_reason.upstream_queued_ahead": "Queued at the provider (about {ahead} tasks ahead)",
+            "task.retry_notice": "Attempt {attempt} (retried automatically). The previous attempt failed: {reason}",
+            "task.retry_reason.upstream_unavailable": "the provider (model service) failed or was temporarily unavailable",
             "task.notice.partial_inputs": "Some pictures were not processed; the rest are done.",
             "task.notice.partial_inputs_named": "Not processed: {inputs}. The rest are done.",
             "task.notice.input": "picture {ordinal}",

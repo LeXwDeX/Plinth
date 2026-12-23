@@ -176,6 +176,22 @@ describe('ResultDetail', () => {
     expect(html).toContain('上游排队中（前方约 1313 个任务）');
   });
 
+  it('says which attempt this is and why the last one failed, while it runs and after it ended (#1309)', () => {
+    const detail = '第 2 次尝试（系统自动重试）。上一次失败：上游服务暂时不可用';
+    const retry_notice = { attempt: 2, detail };
+    for (const [status, task] of [
+      ['running', ready({ state: 'RUNNING', finished_at: undefined, assets: [], retry_notice })],
+      ['ready', ready({ retry_notice })],
+    ] as const) {
+      state.task = task;
+      const html = renderToStaticMarkup(<ResultDetail target={{ ...target, ...(status === 'running' ? { url: '' } : {}), status }} />);
+      expect(html).toContain('data-testid="result-detail-retry-notice"');
+      expect(html).toContain(detail);
+    }
+    state.task = ready({});
+    expect(renderToStaticMarkup(<ResultDetail target={target} />)).not.toContain('result-detail-retry-notice');
+  });
+
   it('says which pictures a succeeded task did not deliver, without changing its state (#284)', () => {
     const detail = '第 2 张、第 4 张没有处理成功，其余已完成。';
     state.task = ready({ notices: [{ code: 'partial_inputs', detail, inputs: [2, 4] }] });

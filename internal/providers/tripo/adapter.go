@@ -857,15 +857,17 @@ func (a *Adapter) observation(
 		// The task's own error_code refines the class through the
 		// connection's task_error_code_map, unless the status word itself
 		// declares one. No word does today: banned and expired are plain
-		// refusals (#1212). Retryability stays with the status rule: a failed
-		// task is not retried because its code looks transient.
+		// refusals (#1212). Retryability stays with the status rule; a
+		// transient code only states that the job may be sent again, which the
+		// kernel does within the declared budget (#1215).
 		if mapped, known := a.mappedTaskErrorClass(code); known && rule.Class == "" {
 			class = mapped
 		}
 		observation.Failure = &generation.Failure{
-			Class:      class,
-			Retryable:  rule.Retryable,
-			SafeDetail: "Tripo 任务状态为 " + status,
+			Class:         class,
+			Retryable:     rule.Retryable,
+			JobResendable: a.failedTaskResendable(status, code, value.CreditsConsumed),
+			SafeDetail:    "Tripo 任务状态为 " + status,
 		}
 		observation.Failure.UpstreamCode = code
 		observation.Failure.UpstreamExcerpt = taskErrorExcerpt(request, code, value)
@@ -1011,18 +1013,6 @@ func (a *Adapter) mappedTaskErrorClass(code string) (generation.FailureClass, bo
 	return generation.FailureClass(rule.Class), true
 }
 
-// taskErrorCodeRetryable 报告一个失败任务的 error_code 是否被任务级词表声明
-// 为可重试（瞬时类）。未声明、声明为不可重试或没有码的任务都不是瞬时失败：
-// 转换子作业只对瞬时失败重提，确定性失败（1004 参数无效、2008 内容策略、
-// 2018 模型过于复杂等）重发不会成功。
-func (a *Adapter) taskErrorCodeRetryable(code string) bool {
-	if code == "" || a.errorMapping == nil {
-		return false
-	}
-	rule, ok := a.errorMapping.TaskErrorCodeMap[code]
-	return ok && rule.Retryable
-}
-
 // taskErrorExcerpt builds the internal-only evidence for a failed task. The
 // message is upstream-controlled (it can echo the prompt, signed URLs or keys),
 // so it goes through generation.UpstreamExcerpt with the frozen input's
@@ -1032,9 +1022,14 @@ func taskErrorExcerpt(request generation.ObserveRequest, code string, value task
 	if message == "" {
 		message = strings.TrimSpace(value.ErrorMsg)
 	}
-	parts := make([]string, 0, 2)
+	parts := make([]string, 0, 3)
 	if code != "" {
 		parts = append(parts, "code="+code)
+	}
+	// What the failed task itself says it consumed, for checking the bill of
+	// each Attempt (#1215).
+	if credits := strings.TrimSpace(string(value.CreditsConsumed)); validNativeCredit(value.CreditsConsumed) && credits != "" {
+		parts = append(parts, "credits_consumed="+credits)
 	}
 	if message != "" {
 		parts = append(parts, "message="+message)

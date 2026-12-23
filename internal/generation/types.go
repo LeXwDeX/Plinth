@@ -148,6 +148,17 @@ type Failure struct {
 	// 消耗重试次数的尝试（attempt.rate_limit_queued）。只落库在 Attempt 的
 	// failure_json 里，用来把"排队"与"已计入 max_attempts 的限流重试"区分开。
 	RateLimitQueued bool `json:"rate_limit_queued,omitempty"`
+	// SystemRetry marks an Attempt's failure the kernel answered with a new
+	// Attempt of the same Task, by which budget (#1215, #1309). It is written
+	// in the commit that schedules the retry, so a restart counts the same
+	// retries; a Task's final failure never carries it.
+	SystemRetry SystemRetryKind `json:"system_retry,omitempty"`
+	// JobResendable is the Provider's fact that an accepted job ended failed
+	// for a transient reason of the upstream's own, with a code the connection
+	// declares retryable (#1215). Retryable stays false: whether such a job was
+	// charged is not proven, which the person's retry card has to say. The
+	// kernel sends the job again within Offering.FailedJobRetry. Never stored.
+	JobResendable bool `json:"-"`
 	// UpstreamStatus/UpstreamCode/UpstreamExcerpt 是内部取证字段：仅落库、
 	// 日志与管理侧诊断使用，禁止进入面向用户的文案投影。
 	UpstreamStatus  int           `json:"upstream_status,omitempty"`
@@ -161,6 +172,25 @@ func (f *Failure) Error() string {
 		return ""
 	}
 	return f.SafeDetail
+}
+
+// SystemRetryKind names the budget a system retry was spent from.
+type SystemRetryKind string
+
+const (
+	// SystemRetryAttempt: Offering.Retry, by failure class.
+	SystemRetryAttempt SystemRetryKind = "attempt"
+	// SystemRetryFailedJob: Offering.FailedJobRetry (#1215).
+	SystemRetryFailedJob SystemRetryKind = "failed_job"
+)
+
+// SystemRetry says which Attempt of a Task the system is on and why the one
+// before failed (#1309).
+type SystemRetry struct {
+	// Attempt is the 1-based number of the current run: the system retries so
+	// far plus one. Waiting out an upstream rate limit is not a run.
+	Attempt     int
+	LastFailure *Failure
 }
 
 type RetryPolicy = schema.RetryPolicy
@@ -382,6 +412,9 @@ type Task struct {
 	// Attempt's completion observation; written only by the kernel. Empty for
 	// a Task that is not succeeded or delivered everything.
 	Notices []TaskNotice `json:"-"`
+	// SystemRetry is set once the system retried the Task by itself (#1309).
+	// Read only, derived from the failures of its earlier Attempts.
+	SystemRetry *SystemRetry `json:"-"`
 }
 
 // NoticePartialInputs is the notice of a completed batch in which some of the
@@ -531,7 +564,11 @@ type Attempt struct {
 	// 累计的"限流排队"次数。排队的 Attempt 不消耗 Retry.MaxAttempts：
 	// 下一个 Attempt 逐值继承，重试判定用 Ordinal - RateLimitQueued 作为
 	// 有效序号。
-	RateLimitQueued         int           `json:"-"`
+	RateLimitQueued int `json:"-"`
+	// FailedJobRetries is how many times this Task already sent a failed job
+	// again (#1215), up to and including this Attempt. Read only: derived from
+	// the Attempts' SystemRetry marks, carried into the next Attempt.
+	FailedJobRetries        int           `json:"-"`
 	LastObservationSequence int64         `json:"-"`
 	LastObservationAt       time.Time     `json:"-"`
 	LastObservationPhase    UpstreamPhase `json:"-"`

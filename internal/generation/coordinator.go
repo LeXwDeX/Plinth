@@ -118,10 +118,11 @@ func (m *Module) startAttempt(ctx context.Context, lease Lease) error {
 		attempt = m.newAttempt(task, 1)
 		fresh = true
 	case attempt.State == AttemptFailed:
-		queued := attempt.RateLimitQueued
-		attempt = m.newAttempt(task, attempt.Ordinal+1)
+		previous := attempt
+		attempt = m.newAttempt(task, previous.Ordinal+1)
 		// 限流排队次数逐值继承：排队不消耗重试次数。
-		attempt.RateLimitQueued = queued
+		attempt.RateLimitQueued = previous.RateLimitQueued
+		attempt.FailedJobRetries = previous.FailedJobRetries
 		fresh = true
 	case attempt.State == AttemptSubmitting:
 		if !task.Offering.IdempotentSubmission {
@@ -249,7 +250,7 @@ func (m *Module) startAttempt(ctx context.Context, lease Lease) error {
 		// 连接声明可重发的提交拒绝（503 + Retry-After）在重试不再放行时按
 		// 「提交结果不明」收尾：5xx 不能证明上游没有受理和计费（#563）。
 		if errors.Is(err, ErrDeclaredSubmitRetry) && failure.Retryable && !failure.Ambiguous &&
-			!task.Offering.Retry.Allows(failure.Class, attempt.Ordinal+1-attempt.RateLimitQueued) {
+			!retryAllowed(task, attempt, failure) {
 			failure.Ambiguous = true
 		}
 		// 只有 Start 的明确限流拒绝可以排队（上游未受理、不计费）；
@@ -830,15 +831,18 @@ func (m *Module) handleAttemptFailureQueueable(
 			return m.queueRateLimited(ctx, lease, attempt, failure, delay, settlement)
 		}
 	}
-	// 被限流排队的尝试不计入 max_attempts：有效序号扣除累计排队次数。
-	nextOrdinal := attempt.Ordinal + 1 - attempt.RateLimitQueued
-	if failure.Retryable && task.Offering.Retry.Allows(failure.Class, nextOrdinal) {
+	if kind, delay := m.systemRetry(task, attempt, failure); kind != "" {
+		scheduled := *failure
+		scheduled.SystemRetry = kind
+		failure = &scheduled
+		attempt.Failure = failure
 		task.State = TaskQueued
 		task.Failure = nil
 		task.Progress = 0
-		task.NextActionAt = now.Add(m.taskRetryDelay(task.Offering.Retry, attempt.Ordinal, failure.RetryAfter))
+		task.NextActionAt = now.Add(delay)
 		task.UpdatedAt = now
 		task.Version++
+		m.logSystemRetry(task, attempt, failure, delay)
 		return mapRepositoryError("schedule_retry", m.repository.Commit(ctx, Commit{
 			LeaseToken:      lease.Token,
 			ExpectedVersion: lease.Task.Version,
@@ -854,7 +858,7 @@ func (m *Module) handleAttemptFailureQueueable(
 			ClearLease:      true,
 		}))
 	}
-	return m.finishFailed(ctx, lease, attempt, failure, "attempt.failed", settlement)
+	return m.finishFailed(ctx, lease, attempt, finalAfterResend(attempt, failure), "attempt.failed", settlement)
 }
 
 // explicitRateLimitRefusal 报告失败是否为上游明确的限流拒绝：Class 为

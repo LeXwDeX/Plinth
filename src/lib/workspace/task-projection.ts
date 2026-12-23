@@ -71,6 +71,12 @@ export interface TrackedNotice {
   detail: string;
 }
 
+/** 系统自己重试过的任务：第几次尝试；detail 是服务端已解析好的整句（含上一次失败的原因），前端原样显示（#1309）。 */
+export interface TrackedRetryNotice {
+  attempt: number;
+  detail: string;
+}
+
 export interface TrackedTaskProjection {
   state: string;
   progress: number;
@@ -89,6 +95,8 @@ export interface TrackedTaskProjection {
   queueNotice?: TrackedQueueNotice;
   /** 仅在已成功但没有交付全部内容的任务上由服务端给出。 */
   notices?: TrackedNotice[];
+  /** 仅在系统自动重试过的任务上由服务端给出（#1309）。 */
+  retryNotice?: TrackedRetryNotice;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -204,6 +212,13 @@ export function projectQueueNotice(raw: unknown): TrackedQueueNotice | undefined
   return { reason: text(raw.reason), detail };
 }
 
+/** 只认带非空 detail 与整数次数的对象；形状不对一律忽略。 */
+export function projectRetryNotice(raw: unknown): TrackedRetryNotice | undefined {
+  if (!isRecord(raw) || !Number.isInteger(raw.attempt)) return undefined;
+  const detail = text(raw.detail).trim();
+  return detail === '' ? undefined : { attempt: raw.attempt as number, detail };
+}
+
 /** 只认带非空 detail 的对象；形状不对一律忽略，不让坏数据变成空白提示。 */
 export function projectNotices(raw: unknown): TrackedNotice[] {
   if (!Array.isArray(raw)) return [];
@@ -251,6 +266,7 @@ export function projectNativeTaskDetail(
     ...(Number.isFinite(Date.parse(text(raw.created_at))) ? { createdAt: Date.parse(text(raw.created_at)) } : {}),
     ...(projectQueueNotice(raw.queue_notice) ? { queueNotice: projectQueueNotice(raw.queue_notice) } : {}),
     ...(projectNotices(raw.notices).length > 0 ? { notices: projectNotices(raw.notices) } : {}),
+    ...(projectRetryNotice(raw.retry_notice) ? { retryNotice: projectRetryNotice(raw.retry_notice) } : {}),
   };
 }
 
