@@ -77,7 +77,8 @@ GRANDFATHERED = {
     # +908 bytes: the failure reason of an adapter found missing after the submission (#1196), same contract.
     # +153 bytes: the row of the new module internal/providerstatus (#1263).
     # +276 bytes: the failure reason after an earlier accepted Attempt (#1289), same contract.
-    "docs/architecture/03-backend-modules.md": (375336, 3488, 138),
+    # +335 bytes: the failure reason of an adapter found missing while PREPARING (#1302), same contract.
+    "docs/architecture/03-backend-modules.md": (375671, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     "docs/architecture/05-schema-constants.md": (43754, 3172, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an

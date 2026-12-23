@@ -144,13 +144,16 @@ func MayHaveCharged(chat catalog.ChatSchema, metered bool, failure *generation.F
 // PublicFailureDetail is a failed Task's public detail (detail, already in
 // the reader's locale) with the upstream text: in place of a listed class's
 // text, and in front of an ambiguous failure's text, which must keep saying
-// the upstream may already have charged (#136).
+// the upstream may already have charged (#136). An empty account keeps its
+// class text behind the upstream text: upstreams report it with 429 (OpenAI)
+// or 403 (Tripo, Ark) too, whose status reason says "rate limited" or "no
+// permission", and the class text names the real cause (#1285, #1302).
 func PublicFailureDetail(chat catalog.ChatSchema, provider string, failure *generation.Failure, detail string, localize func(string) string) string {
 	upstream := UpstreamFailureMessage(chat, provider, failure, localize)
 	if upstream == "" {
 		return detail
 	}
-	if upstreamFailureAmbiguous(failure) {
+	if upstreamFailureAmbiguous(failure) || failure.Class == generation.FailureInsufficientBalance {
 		return chat.Presentation.Messages.UpstreamHTTPError.Combined(upstream, detail, localize)
 	}
 	return upstream
@@ -178,14 +181,7 @@ func PublicTaskFailureText(chat catalog.ChatSchema, provider string, task genera
 	if task.Failure == nil {
 		return detail
 	}
-	public := detail
-	detail = PublicFailureDetail(chat, provider, task.Failure, public, localize)
-	if task.Failure.Class == generation.FailureInsufficientBalance && !task.Failure.Ambiguous && detail != public {
-		// Upstreams report an empty account with 429 (OpenAI) or 403 (Tripo,
-		// Ark) too, whose status reason says "rate limited" or "no permission":
-		// the class text stays behind it and names the real cause.
-		detail = chat.Presentation.Messages.UpstreamHTTPError.Combined(detail, public, localize)
-	}
+	detail = PublicFailureDetail(chat, provider, task.Failure, detail, localize)
 	frame := chat.PendingApprovals.Messages.FailedMayHaveCharged
 	if frame == "" || PublicFailureReason(task.Failure, message) != "" ||
 		!MayHaveCharged(chat, task.Offering.CreditsMetered, task.Failure) {
