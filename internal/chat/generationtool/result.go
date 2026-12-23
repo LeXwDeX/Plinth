@@ -58,7 +58,8 @@ func MeteredFailureMessage(chat catalog.ChatSchema, metered bool, failure *gener
 // with the Schema's upstream text naming provider (the connection's display
 // name), the status and its reason; a class text that guides the Agent
 // follows it, the generic failure text is replaced. A metered failure keeps
-// its own text.
+// its own text. These texts instruct the Agent: a message the person reads
+// takes PublicFailureText instead (#1285).
 func LocalizedFailureMessage(chat catalog.ChatSchema, provider string, metered bool, failure *generation.Failure, localize func(string) string) string {
 	if localize == nil {
 		localize = func(text string) string { return text }
@@ -101,6 +102,43 @@ func UpstreamFailureMessage(chat catalog.ChatSchema, provider string, failure *g
 		return texts.UnreachableMessage(provider, localize)
 	}
 	return ""
+}
+
+// failureReasonKeyPrefix limits Failure.Reason to the Schema's reason texts, so
+// a stored value can never select any other message.
+const failureReasonKeyPrefix = "failure.reason."
+
+// PublicFailureReason is the Schema text of the cause the platform named itself
+// (Failure.Reason), "" when the failure names none or the Schema has no text
+// for it. message reads a content message by key in the reader's locale.
+func PublicFailureReason(failure *generation.Failure, message func(key string) string) string {
+	if failure == nil || !strings.HasPrefix(failure.Reason, failureReasonKeyPrefix) {
+		return ""
+	}
+	return strings.ReplaceAll(message(failure.Reason), "{detail}", failure.ReasonArg)
+}
+
+// PublicFailureText is the text a person reads for a failure, before
+// PublicFailureDetail names the upstream: the platform-named reason, which is
+// the whole answer (the class text would only say "input invalid"), else the
+// public class text with what a content-safety review objected to. The task
+// card and a posted approval result share it; it never instructs the Agent.
+func PublicFailureText(chat catalog.ChatSchema, failure *generation.Failure, message func(key string) string, localize func(string) string) string {
+	if failure == nil {
+		return ""
+	}
+	if reason := PublicFailureReason(failure, message); reason != "" {
+		return reason
+	}
+	return message("failure."+string(failure.Class)) +
+		contentRejectedReasons(chat.Presentation.Messages, generation.ContentRejectedReasons(failure), localize)
+}
+
+// MayHaveCharged reports whether the upstream may already have charged for a
+// failed Task: the failures TaskFailureReport leaves to the person, and a
+// submission whose outcome is unknown.
+func MayHaveCharged(chat catalog.ChatSchema, metered bool, failure *generation.Failure) bool {
+	return failure != nil && (upstreamFailureAmbiguous(failure) || failureReason(chat, metered, failure) != "")
 }
 
 // PublicFailureDetail is a failed Task's public detail (detail, already in

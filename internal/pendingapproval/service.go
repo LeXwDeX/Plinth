@@ -1267,9 +1267,7 @@ func (s *Service) report(ctx context.Context, op generationtool.Operation, task 
 		}
 		s.chat.AttachResults(ctx, op.OwnerID, &posted, modelTasks)
 	case generation.TaskFailed, generation.TaskCanceled:
-		posted.Content = generationtool.LocalizedFailureMessage(s.schema, s.providerNames[task.Offering.AdapterKey],
-			task.Offering.CreditsMetered, task.Failure,
-			func(text string) string { return s.text(ctx, text) })
+		posted.Content = s.failureText(ctx, task)
 	default:
 		return outcome, nil
 	}
@@ -1277,6 +1275,32 @@ func (s *Service) report(ctx context.Context, op generationtool.Operation, task 
 		return outcome, err
 	}
 	return outcome, s.settleOperation(ctx, op)
+}
+
+// failureText is what the person reads when an approved step's Task failed
+// (#1285): the public text the task card shows for the same failure, never the
+// Schema's texts that instruct the Agent (LocalizedFailureMessage). A class
+// text does not always say that the provider may already have charged, so the
+// Schema's own frame says it; a reason the platform named is the whole answer
+// and states it itself.
+func (s *Service) failureText(ctx context.Context, task generation.Task) string {
+	localize := func(text string) string { return s.text(ctx, text) }
+	locale := catalog.LocaleFrom(ctx)
+	if defaultLocaleRequested(ctx) {
+		locale = ""
+	}
+	message := func(key string) string { return s.texts.Message(locale, key) }
+	detail := generationtool.PublicFailureText(s.schema, task.Failure, message, localize)
+	if detail == "" {
+		return localize(s.schema.Presentation.Messages.GenerationFailed)
+	}
+	detail = generationtool.PublicFailureDetail(s.schema, s.providerNames[task.Offering.AdapterKey], task.Failure, detail, localize)
+	frame := s.schema.PendingApprovals.Messages.FailedMayHaveCharged
+	if frame == "" || generationtool.PublicFailureReason(task.Failure, message) != "" ||
+		!generationtool.MayHaveCharged(s.schema, task.Offering.CreditsMetered, task.Failure) {
+		return detail
+	}
+	return strings.ReplaceAll(localize(frame), "{detail}", detail)
 }
 
 // originalArguments recovers the arguments of the tool call that asked for the

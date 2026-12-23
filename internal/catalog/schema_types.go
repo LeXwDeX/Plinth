@@ -4584,6 +4584,11 @@ type ChatPendingApprovalMessages struct {
 	SucceededWithNote string `json:"succeeded_with_note,omitempty"`
 	Denied            string `json:"denied"`
 	SubmitFailed      string `json:"submit_failed"`
+	// FailedMayHaveCharged frames the public text of an approved step's failed
+	// Task ({detail}) when the provider may already have charged for it and
+	// the failure names no reason of its own (#1285). Empty posts the public
+	// text alone.
+	FailedMayHaveCharged string `json:"failed_may_have_charged,omitempty"`
 	// Expired is posted once when an approval waited past its expiry without a
 	// decision; Cancelled when the turn was stopped before the approval card
 	// could be handed over to the person.

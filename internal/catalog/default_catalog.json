@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-22.1194.1",
+    "revision": "2026-12-23.1285.1",
     "terminology": {
       "user_facing": [
         {
@@ -12372,6 +12372,7 @@
           "succeeded_with_note": "生成完成。{note}",
           "denied": "已拒绝这次生成，没有消耗积分。",
           "submit_failed": "批准后提交没有成功，没有消耗积分。如仍需要，请在对话里重新发起。",
+          "failed_may_have_charged": "这一步没有拿到结果，服务商可能已经扣费；重新生成可能再次计费。详情：{detail}",
           "expired": "这项生成的批准已过期，没有消耗积分。如仍需要，请在对话里重新发起。",
           "cancelled": "这项生成在你停止对话时被取消了，没有消耗积分。如仍需要，请在对话里重新发起。",
           "denied_native_extra": "已拒绝：{model} 的这一步没有执行。想继续的话告诉我一声，我重新准备报价。",
@@ -23152,6 +23153,7 @@
             "chat.pending_approvals.messages.succeeded_with_note": "Finished generating. {note}",
             "chat.pending_approvals.messages.denied": "This generation was declined. No credits were used.",
             "chat.pending_approvals.messages.submit_failed": "Submitting after approval did not succeed. No credits were used. If you still need it, ask again in the chat.",
+            "chat.pending_approvals.messages.failed_may_have_charged": "This step returned no result, and the provider may already have charged for it; generating again may be charged again. Details: {detail}",
             "chat.pending_approvals.messages.expired": "The approval for this generation expired. No credits were used. If you still need it, ask again in the chat.",
             "chat.pending_approvals.messages.cancelled": "This generation was cancelled when you stopped the chat. No credits were used. If you still need it, ask again in the chat.",
             "chat.pending_approvals.messages.denied_native_extra": "Declined: this {model} step was not run. To continue, just tell me and I will prepare a new quote.",
