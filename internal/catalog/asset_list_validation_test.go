@@ -456,7 +456,7 @@ func TestDefaultAssetListDecomposeDeclaresCropContract(t *testing.T) {
 	}
 	if decompose.MaximumItemsPerImage != 24 ||
 		decompose.Crop.MinimumShortEdge != 64 ||
-		decompose.Crop.MaximumRegionPixels != 4_000_000 ||
+		decompose.Crop.MaximumRegionPixels != 2880*2880 ||
 		decompose.Crop.MaximumPNGBytes != 16<<20 {
 		t.Fatalf("decompose = %+v", decompose)
 	}

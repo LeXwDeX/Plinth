@@ -774,6 +774,34 @@ func TestCropRegionsRefusesOversizedSourceAndOutput(t *testing.T) {
 	})
 }
 
+// #1089: one region may cover a whole 2880x2880 picture, the default size of
+// GPT Image; a region past that area is still refused and stores nothing.
+func TestCropRegionsTakesAWholeDefaultSizePicture1089(t *testing.T) {
+	t.Parallel()
+	whole := []listcrop.Region{{X: 0, Y: 0, Width: 1, Height: 1}}
+	for _, test := range []struct {
+		width, height int
+		refused       bool
+	}{{2880, 2880, false}, {3840, 2160, false}, {2944, 2880, true}} {
+		fixture := newCropFixture(t, nil)
+		_, encoded := quadrantPicture(t, test.width, test.height)
+		fixture.inputs.addInputAsset("owner-a", "source_1", "image", "image/png", encoded)
+		results, err := fixture.service.CropRegions(context.Background(), listcrop.Request{
+			Owner: "owner-a", Source: "source_1", Regions: whole,
+		})
+		if test.refused {
+			if !errors.Is(err, listcrop.ErrTooLarge) || len(fixture.inputs.uploads()) != 0 {
+				t.Fatalf("%dx%d: err = %v, uploads = %d; want ErrTooLarge and nothing stored",
+					test.width, test.height, err, len(fixture.inputs.uploads()))
+			}
+			continue
+		}
+		if err != nil || len(results) != 1 {
+			t.Fatalf("%dx%d: results = %v, err = %v", test.width, test.height, results, err)
+		}
+	}
+}
+
 // #331 review: a stored crop is a reference for the re-draw step, so it can
 // never be a crop source. Both the asset type and the provenance row mark it.
 func TestCropRegionsRejectsCropSource(t *testing.T) {
