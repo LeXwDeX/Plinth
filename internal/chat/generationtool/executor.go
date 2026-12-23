@@ -2376,14 +2376,19 @@ func (executor *Executor) executionFailure(
 
 // failureMessage is the public text of a failed Task in the turn's locale:
 // the Schema's text for its failure class when one is declared, else the
-// generic failure text. The metered classification itself stays canonical.
+// generic failure text. A job that reports a charge also names its cause and
+// next step (#1343). The metered classification itself stays canonical.
 func (executor *Executor) failureMessage(
 	command chat.ToolCommand,
 	offering generation.Offering,
 	failure *generation.Failure,
 ) string {
-	return LocalizedFailureMessage(executor.chat, executor.providerNames[offering.AdapterKey],
-		offering.CreditsMetered, failure, executor.localizeText(command))
+	provider, localize := executor.providerNames[offering.AdapterKey], executor.localizeText(command)
+	if text := ChargedFailureText(executor.chat, provider, offering.CreditsMetered, failure,
+		func(key string) string { return executor.texts.Message(command.Options.Locale, key) }, localize); text != "" {
+		return text
+	}
+	return LocalizedFailureMessage(executor.chat, provider, offering.CreditsMetered, failure, localize)
 }
 
 // taskPending is the tool result for a Task that is still running or queued

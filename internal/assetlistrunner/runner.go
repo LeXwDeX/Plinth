@@ -785,13 +785,7 @@ func (runner *Runner) failureReport(
 		return generation.FailureReport{}, false, err
 	}
 	if found {
-		if failed.Failure != nil {
-			// One that reports a charge (#1329) is the person's call like an
-			// ambiguous one: the run pauses before it pays for the next item.
-			return generation.ClassifyFailure(failed.Failure.Class, failed.Failure.Retryable,
-				failed.Failure.Ambiguous || failed.Failure.Charged), true, nil
-		}
-		return generation.ClassifyFailure("", false, false), true, nil
+		return chat.AssetListFailureReport(failed), true, nil
 	}
 	if runner.chat.TurnEndedInError(turn) {
 		return generation.ClassifyFailure("", false, false), true, nil

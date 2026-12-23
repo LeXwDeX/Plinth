@@ -74,7 +74,8 @@ GRANDFATHERED = {
     # +1312 bytes: the upgrade note of #1215 (an optional declaration, and what a rollback does) and of the texts of #1309.
     # +772 bytes: the upgrade and rollback note of #1081 (a migration, and which Catalog keys go together).
     # +681 bytes: the upgrade and rollback note of #1329 (two optional Catalog keys, and what the absent one does).
-    "docs/deployment.md": (172095, 1752, 39),
+    # +563 bytes: the upgrade and rollback note of #1343 (an optional message, and the text to replace with it).
+    "docs/deployment.md": (172658, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -90,7 +91,8 @@ GRANDFATHERED = {
     # +29 bytes: the recharge guard also covers a charge that is not confirmed (#1321).
     # +83 bytes: the one resend of a failed Tripo task in the retry contract (#1215), same rule.
     # +20 bytes: a failure that reports a charge pauses an asset list run (#1329), an execution contract change.
-    "docs/architecture/03-backend-modules.md": (376031, 3488, 138),
+    # +788 bytes: a failure the Agent reports itself pauses the list by the same rule (#1343), same contract.
+    "docs/architecture/03-backend-modules.md": (376819, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
@@ -108,7 +110,8 @@ GRANDFATHERED = {
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
     # +872 bytes: the recharge guard for failures that may have been charged (#1321), an execution contract change.
     # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
-    "docs/architecture/12-three-party-3d.md": (143286, 3323, 58),
+    # +366 bytes: the cause that follows the charge notice the Agent reads (#1343), same rule.
+    "docs/architecture/12-three-party-3d.md": (143652, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

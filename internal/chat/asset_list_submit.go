@@ -182,9 +182,17 @@ func (service *Service) SubmitAssetListItem(ctx context.Context, command ToolCom
 		if task, ok := latestAssetListTask(tasks, generation.TaskFailed); ok {
 			taskID = string(task.ID)
 			if task.Failure != nil {
-				report := generation.ClassifyFailure(task.Failure.Class,
-					task.Failure.Retryable, task.Failure.Ambiguous)
-				stateReason = string(report.Category)
+				stateReason = string(AssetListFailureReport(task).Category)
+			}
+		}
+		// The item is terminal after this report, so the runner never judges
+		// its turn: a charge that is possible pauses the list here (#1343). The
+		// pause comes first, or the runner could claim the next item between
+		// the two writes; without it the item stays working for the runner.
+		if assetListChargePossible(tasks) {
+			if err := policy.Service.PauseForFailure(ctx, command.OwnerID,
+				strings.TrimSpace(command.Options.ProjectID), item.ListID); err != nil {
+				return assetListRefusal(reportFailed), nil
 			}
 		}
 		finished, err := policy.Service.FinishItem(ctx, assetlist.FinishItemInput{
@@ -456,6 +464,40 @@ func latestAssetListTask(tasks []generation.Task, state generation.TaskState) (g
 		}
 	}
 	return latest, found
+}
+
+// AssetListFailureReport classifies the failed Task that ends a list item, for
+// the completion tool and the runner alike. UserDecisionRequired means the
+// upstream may already have charged: an unknown outcome, a job that reports a
+// charge (#1329), or a paid job the upstream finished and the platform could not
+// store or verify (#1343). The list pauses before it pays for the next item. The
+// category, which is what an item stores, does not depend on the charge.
+func AssetListFailureReport(task generation.Task) generation.FailureReport {
+	if task.Failure == nil {
+		return generation.ClassifyFailure("", false, false)
+	}
+	unstored := task.Offering.CreditsMetered && task.Failure.Class == generation.FailureIntegrity
+	return generation.ClassifyFailure(task.Failure.Class, task.Failure.Retryable,
+		task.Failure.Ambiguous || task.Failure.Charged || unstored)
+}
+
+// assetListChargePossible reports whether the newest paid Task of the item's
+// sub-session failed and may have been charged (#1343). A Task that bills
+// nothing is no answer to that charge, so it is passed over.
+func assetListChargePossible(tasks []generation.Task) bool {
+	paid := make([]generation.Task, 0, len(tasks))
+	for _, task := range tasks {
+		if task.Offering.CreditsMetered ||
+			task.State == generation.TaskFailed && AssetListFailureReport(task).UserDecisionRequired {
+			paid = append(paid, task)
+		}
+	}
+	failed, found := latestAssetListTask(paid, generation.TaskFailed)
+	if !found || !AssetListFailureReport(failed).UserDecisionRequired {
+		return false
+	}
+	succeeded, found := latestAssetListTask(paid, generation.TaskSucceeded)
+	return !found || !succeeded.CreatedAt.After(failed.CreatedAt)
 }
 
 // assetListItemResultAssets snapshots the public identity of a Task's assets.
