@@ -78,7 +78,7 @@ func TestUnpricedMeteredAgentStepIsNotFreeUnderTheManualThreshold(t *testing.T) 
 // started keeps following the mode.
 func TestRechargeGuardKeepsAgentStepsForAPersonInEveryMode(t *testing.T) {
 	var asked []string
-	guard := func(_ context.Context, owner, session, capability string) (string, error) {
+	guard := func(_ context.Context, owner, session, _, capability string) (string, error) {
 		asked = append(asked, owner+"/"+session+"/"+capability)
 		return "task-charged", nil
 	}
@@ -115,7 +115,7 @@ func TestRechargeGuardKeepsAgentStepsForAPersonInEveryMode(t *testing.T) {
 	store.grant.Source, store.grant.TriggerTurnID = AgentPending, "turn-a"
 	service = policyService(store, &modeReader{mode: "auto"})
 	failure := errors.New("task list failed")
-	service.Recharge = func(context.Context, string, string, string) (string, error) { return "", failure }
+	service.Recharge = func(context.Context, string, string, string, string) (string, error) { return "", failure }
 	if got, err := service.ApplyPolicy(context.Background(), store.grant); !errors.Is(err, failure) || got.Status != Pending {
 		t.Fatalf("guard failure: %+v err=%v", got, err)
 	}

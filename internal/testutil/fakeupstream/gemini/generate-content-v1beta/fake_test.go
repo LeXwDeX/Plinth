@@ -519,3 +519,21 @@ func promptImageTokens(t *testing.T, body map[string]any) float64 {
 	}
 	return 0
 }
+
+// #979: the picture is what the request asks for.
+func TestPicturesFollowTheRequest(t *testing.T) {
+	f := newFixture(t)
+	testkit.AssertPicturesFollowTheRequest(t, func(prompt string, reference []byte) []byte {
+		request := textBody(prompt, nil)
+		if reference != nil {
+			content := request["contents"].([]any)[0].(map[string]any)
+			content["parts"] = append(content["parts"].([]any), inline(base64.StdEncoding.EncodeToString(reference)))
+		}
+		status, _, body := generate(f, request)
+		if status != http.StatusOK {
+			t.Fatalf("%d %v", status, body)
+		}
+		_, data := picture(t, body)
+		return data
+	})
+}

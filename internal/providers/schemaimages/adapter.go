@@ -203,8 +203,8 @@ func failure(class generation.FailureClass, message string) error {
 	return &generation.ProviderError{Failure: &generation.Failure{Class: class, SafeDetail: message}}
 }
 
-// failureWithRetry is a declared failure that may be retried: the reason word
-// a connection maps to a retryable class (no_image) says so in the Schema.
+// failureWithRetry is a declared failure: whether the system may resend it is
+// what the connection's Schema says for the reason word.
 func failureWithRetry(class generation.FailureClass, message string, retryable bool) error {
 	return &generation.ProviderError{Failure: &generation.Failure{Class: class, SafeDetail: message, Retryable: retryable}}
 }

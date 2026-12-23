@@ -114,7 +114,7 @@ func TestBudgetCopyMatchesWhatTheServerDoes(t *testing.T) {
 		}
 	}
 	// The fixed note about the recharge guard stays, in the words of the guard.
-	if !strings.Contains(plan, "charged but whose result was not stored") {
+	if !strings.Contains(plan, "was, or may have been, charged and gave no result") {
 		t.Error("propose_production_plan.description lost the recharge-guard card reason")
 	}
 	// The correction_capabilities property names capabilities, not tools.

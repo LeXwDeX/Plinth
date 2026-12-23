@@ -108,7 +108,7 @@ func (h *handler) applyObserved(r *http.Request, request responsesRequest, chat 
 		// Different requests draw different bytes, the same request the same
 		// bytes again (fakeupstream.RequestMark over the model and the input).
 		input, _ := json.Marshal(request.Input)
-		picture, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: "png", Width: 1024, Height: 1024,
+		picture, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: "png", Width: 1024, Height: 1024, Prompt: last,
 			Mark: fakeupstream.RequestMark([]byte(request.Model), input)}, weight)
 		if err != nil {
 			return err

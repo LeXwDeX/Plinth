@@ -22,7 +22,7 @@ const (
 
 var constructedItems = []ConstructedItem{
 	{ID: "I21", Endpoints: []string{pathDownload},
-		Behavior:  "the download is an RGBA PNG of the source picture's pixel size (scaled down to " + maxEchoSideText + " px on the long side) with a transparent background and an opaque subject; a file whose header cannot be read gets 64x64",
+		Behavior:  "the download is an RGBA PNG of the source picture's pixel size (scaled down to " + maxEchoSideText + " px on the long side) with a transparent background and an opaque subject, cut from the uploaded PNG or JPEG by a flood fill of its plain background so the subject keeps its colours (#979; a background that is not plain keeps an ellipse in the middle, a picture the fake cannot decode gets a grey block); a file whose header cannot be read gets 64x64",
 		Basis:     "the committed live captures keep no artifact bytes, only image/png; matting semantics",
 		SettledBy: "live round: download of a 512x512 and a 256x256 source, record width, height, color type and header"},
 	{ID: "I23-bounds", Endpoints: []string{pathJobs},
@@ -57,6 +57,10 @@ var constructedItems = []ConstructedItem{
 		Behavior:  "a 5xx answers text/plain \"Internal Server Error\" (Starlette's default for an unhandled exception); rate-limit 429 stays JSON {\"detail\":\"Too Many Requests\"} with Retry-After",
 		Basis:     "Starlette's default error response; no 5xx or 429 was observed from the service or its proxy",
 		SettledBy: "not reachable on purpose; stays constructed unless an incident log shows one"},
+	{ID: "1213-no-idempotency", Endpoints: []string{pathJobs},
+		Behavior:  "every accepted POST /jobs is a new batch, also for an equal body and X-Request-ID; lost-response and accepted-502 create the batch and then drop the connection or answer 502",
+		Basis:     "the conservative reading: nothing the project holds (captures, the enums and bounds read from the service) shows an idempotency key or a duplicate check, no OpenAPI snapshot is committed, and a repeated create was never sent",
+		SettledBy: "reading the create route of the service source, or one repeated create against it"},
 }
 
 // Constructed returns every behavior of the fake that no real exchange backs.

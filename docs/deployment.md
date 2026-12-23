@@ -589,6 +589,24 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：批准后失败的扣费提示（#1285）。** 没有数据库迁移。`application.chat.pending_approvals.messages` 新增可选 `failed_may_have_charged`（须含 `{detail}`，否则校验失败、拒绝启动；译文放各 bundle 的 `fields`）。自定义 `CATALOG_FILE` 不补时照常启动，但批准后的步骤失败时，对话消息只发公开失败文案，不再另行提示可能已经扣费（升级前这句提示来自写给 Agent 的失败文案），建议照抄本版本默认 Catalog 的中文与译文补上。默认 Catalog 已包含。回滚到旧镜像时同时换回升级前的自定义 Catalog：旧镜像按严格方式解码，不认识该字段。
 
+**升级说明：可能已扣费的失败要求人工批准（#1321）。** 没有数据库迁移，Catalog revision `2026-12-23.1321.1`。
+
+- 是否拦截沿用已有声明：按积分计费的服务，加上 `chat.presentation.messages` 的 `generation_failed_ambiguous` 或该失败类的 `generation_failed_by_class` 文案。自定义 `CATALOG_FILE` 已有这些文案时，升级后即生效；两处都没有时不拦，与升级前相同。
+- 新增四条可选文案，不补照常启动：
+  - `chat.agent.consent_recharge_unconfirmed_content`（须含 `{task_id}`）：不补时 Agent 读到普通的等待批准文案。
+  - `mcp_public.messages.needs_person_unconfirmed`（须含 `{task_id}`）：不补时沿用 `needs_person`，它会说上一次「已完成」。
+  - `ui.studio.approval.card.recharge_unconfirmed_notice` 与 `ui.studio.three_view.recharge_unconfirmed_hint`：不补时卡片照常要求批准，但不显示可能重复扣费的提醒。
+- 建议照抄默认 Catalog 的中文与译文。回滚到旧镜像时换回升级前的自定义 Catalog：旧镜像不认识前两个字段。
+
+**升级说明：供应商状态表（#1263、#1289）。** 没有数据库迁移。`application.provider_status` 与路由 `application.runtime.http.routes.provider_status` 都可选，但必须成对：
+
+- 自定义 `CATALOG_FILE` 两处都不写时照常启动，没有状态表；只写一处拒绝启动。
+- 要启用时照抄默认 Catalog 的这两处，以及 `ui.workspace.provider_status.*` 的全部文案（中文与各 bundle）。缺任何一条中文文案都拒绝启动，错误信息写明键名；只补了一半的文档要在升级前补齐。
+- `user_failure_classes` 可选：列出的失败类计入失败率，但不用来判断「异常」；不写时全部失败都参与判断。
+- 回滚到旧镜像时换回升级前的自定义 Catalog：v1.9.16 及更早不认识整段，v1.9.17 不认识 `user_failure_classes`，留着都会拒绝启动。
+
+**回滚说明：保留数据时新失败说明在旧镜像上的表现（#1194、#1196）。** 已保存的失败记录不影响旧镜像启动。v1.9.16 及更早没有 `plan_upgrade_required` 与 `failure.reason.adapter_unavailable_after_submit` 的文案：前一类任务仍显示失败，但没有套餐不足的具体说明；后一类只显示通用的内部失败说明，不提示可能已产生费用，要核对费用时看上游账单。再次升级后恢复原说明。
+
 ## 7. 冒烟失败后的手工回滚
 
 自动回滚只覆盖发布脚本内的失败。冒烟失败且已有前一版本时（首次 bootstrap 版本没有前一版本，只能停止服务并保留现场）：

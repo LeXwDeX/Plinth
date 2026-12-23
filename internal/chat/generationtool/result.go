@@ -156,6 +156,51 @@ func PublicFailureDetail(chat catalog.ChatSchema, provider string, failure *gene
 	return upstream
 }
 
+// PublicTaskFailureText is what the person reads when a step's Task failed
+// (#1285, #1294): the public text the task card shows for the same failure,
+// never the Schema's texts that instruct the Agent (LocalizedFailureMessage). A
+// class text does not always say that the provider may already have charged, so
+// the Schema's own frame says it; a reason the platform named is the whole
+// answer and states it itself. A posted approval result and the task_update
+// event of a running turn share it. message and localize read in the reader's
+// locale; a nil localize keeps the default one.
+func PublicTaskFailureText(chat catalog.ChatSchema, provider string, task generation.Task, message func(key string) string, localize func(string) string) string {
+	if localize == nil {
+		localize = func(text string) string { return text }
+	}
+	detail := PublicFailureText(chat, task.Failure, message, localize)
+	if detail == "" {
+		// A custom Catalog may lack the text of a class the validation does not
+		// require (upstream_queue_timeout): the generic text stands for it, and
+		// the frame below still says the provider may have charged.
+		detail = localize(chat.Presentation.Messages.GenerationFailed)
+	}
+	if task.Failure == nil {
+		return detail
+	}
+	public := detail
+	detail = PublicFailureDetail(chat, provider, task.Failure, public, localize)
+	if task.Failure.Class == generation.FailureInsufficientBalance && !task.Failure.Ambiguous && detail != public {
+		// Upstreams report an empty account with 429 (OpenAI) or 403 (Tripo,
+		// Ark) too, whose status reason says "rate limited" or "no permission":
+		// the class text stays behind it and names the real cause.
+		detail = chat.Presentation.Messages.UpstreamHTTPError.Combined(detail, public, localize)
+	}
+	frame := chat.PendingApprovals.Messages.FailedMayHaveCharged
+	if frame == "" || PublicFailureReason(task.Failure, message) != "" ||
+		!MayHaveCharged(chat, task.Offering.CreditsMetered, task.Failure) {
+		return detail
+	}
+	return strings.ReplaceAll(localize(frame), "{detail}", detail)
+}
+
+// publicFailureText is the text of a failed Task the person reads (#1294).
+func (executor *Executor) publicFailureText(command chat.ToolCommand, task generation.Task) string {
+	return PublicTaskFailureText(executor.chat, executor.providerNames[task.Offering.AdapterKey], task,
+		func(key string) string { return executor.texts.Message(command.Options.Locale, key) },
+		executor.localizeText(command))
+}
+
 func upstreamFailureAmbiguous(failure *generation.Failure) bool {
 	return failure.Ambiguous || failure.Class == generation.FailureSubmissionUnknown
 }

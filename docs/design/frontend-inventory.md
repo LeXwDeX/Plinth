@@ -329,7 +329,7 @@
 | 操作 | Schema key | 中文文案 | 行为 | 文件:行 |
 |---|---|---|---|---|
 | 标题 | `ui.workspace.agent.title` | AI Agent | 头部标题。 | 214（page.tsx:30） |
-| 新建任务 | `ui.workspace.agent.new_task` | 新建任务 | 清空已跟踪任务（`clearTrackedTasks`），新建会话。 | 215；746-748；createTask 726-734（729） |
+| 新建任务 | `ui.workspace.agent.new_task` | 新建任务 | 清空已跟踪任务（`forgetEndedTasks`），新建会话。 | 215；746-748；createTask 726-734（729） |
 | 收起 | `ui.workspace.agent.close` | 收起 Agent 对话 | 关闭 Agent 浮层。 | 215、750；749-753 |
 | 会话创建失败 | `ui.workspace.agent.session_failed` | 创建 Agent 会话失败 | Toast。 | 220 |
 | 加载消息失败 | `ui.workspace.agent.load_failed` | 加载会话消息失败 | Toast。 | 222 |

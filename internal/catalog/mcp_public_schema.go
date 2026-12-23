@@ -301,24 +301,28 @@ type MCPPublicMessages struct {
 	// {seconds}; AssetNameInvalid {max}; UploadTooLarge
 	// {max}; UploadTypeNotAllowed {types}. A step that hit the asset's 3D step
 	// cap is worded by step_policy.messages.cap_reached.
-	NeedsPerson          string `json:"needs_person"`
-	ServiceUnavailable   string `json:"service_unavailable"`
-	ServiceMismatch      string `json:"service_mismatch"`
-	NoService            string `json:"no_service"`
-	InputRefused         string `json:"input_refused"`
-	SourceNotFound       string `json:"source_not_found"`
-	SourceNotReady       string `json:"source_not_ready"`
-	SourceIncompatible   string `json:"source_incompatible"`
-	ImageNotFound        string `json:"image_not_found"`
-	AssetNameInvalid     string `json:"asset_name_invalid"`
-	AssetProjectMismatch string `json:"asset_project_mismatch"`
-	ProjectNotFound      string `json:"project_not_found"`
-	IdempotencyConflict  string `json:"idempotency_conflict"`
-	InProgress           string `json:"in_progress"`
-	TooManyInFlight      string `json:"too_many_in_flight"`
-	UploadTooLarge       string `json:"upload_too_large"`
-	UploadInvalid        string `json:"upload_invalid"`
-	UploadTypeNotAllowed string `json:"upload_type_not_allowed"`
+	NeedsPerson string `json:"needs_person"`
+	// NeedsPersonUnconfirmed is NeedsPerson for an earlier Task that only may
+	// have been charged (#1321); it carries {task_id} too. Optional: NeedsPerson
+	// stands in.
+	NeedsPersonUnconfirmed string `json:"needs_person_unconfirmed,omitempty"`
+	ServiceUnavailable     string `json:"service_unavailable"`
+	ServiceMismatch        string `json:"service_mismatch"`
+	NoService              string `json:"no_service"`
+	InputRefused           string `json:"input_refused"`
+	SourceNotFound         string `json:"source_not_found"`
+	SourceNotReady         string `json:"source_not_ready"`
+	SourceIncompatible     string `json:"source_incompatible"`
+	ImageNotFound          string `json:"image_not_found"`
+	AssetNameInvalid       string `json:"asset_name_invalid"`
+	AssetProjectMismatch   string `json:"asset_project_mismatch"`
+	ProjectNotFound        string `json:"project_not_found"`
+	IdempotencyConflict    string `json:"idempotency_conflict"`
+	InProgress             string `json:"in_progress"`
+	TooManyInFlight        string `json:"too_many_in_flight"`
+	UploadTooLarge         string `json:"upload_too_large"`
+	UploadInvalid          string `json:"upload_invalid"`
+	UploadTypeNotAllowed   string `json:"upload_type_not_allowed"`
 	// The mask of an image-to-image call (#332). MaskInvalid carries {max};
 	// MaskSizeMismatch carries the four pixel sizes; MaskFormatMismatch
 	// carries {mask_format} and {image_format}, the formats the bytes of the

@@ -893,14 +893,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// #665: the recharge guard of #294 decides every Agent-originated
 		// step's policy approval (three-view views, their continuation and
 		// Agent processing-plan steps), not only the generation tools'.
-		Recharge: func(ctx context.Context, ownerID, sessionID, capability string) (string, error) {
-			unstored, err := generationtool.UnstoredChargedTasks(ctx, module, applicationSchema.Chat,
-				generation.OwnerID(ownerID), sessionID, []generation.Capability{generation.Capability(capability)})
-			if err != nil || len(unstored) == 0 {
-				return "", err
-			}
-			return string(unstored[0]), nil
-		},
+		Recharge: generationtool.RechargeGuard(module, applicationSchema.Chat, module.Offering),
 		// #702: the auto and budget modes ask a person once every window of
 		// approved steps of the session.
 		SessionPaidSteps: repository.SessionApprovedGrants,
@@ -2283,7 +2276,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	if config.AssetSigningKey != "" {
 		taskAssetLinks = newTaskAssetLinkSigner(assetlinks.NewSigner([]byte(config.AssetSigningKey)))
 	}
-	providerStatus, err := providerStatusFromSchema(applicationSchema, repository, module)
+	providerStatus, err := providerStatusFromSchema(applicationSchema, repository, module, logger)
 	if err != nil {
 		return nil, err
 	}

@@ -1565,7 +1565,7 @@ func (e *engine) getAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("name")
-	file, err := artifactFile(name, t)
+	file, err := artifactFile(name, t, e.cfg.Store)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -1585,7 +1585,7 @@ func (e *engine) getAsset(w http.ResponseWriter, r *http.Request) {
 
 // artifactFile returns the fixed bytes of an artifact name. A rigged
 // character carries a skeleton and an animation clip carries keyframes.
-func artifactFile(name string, t *task) (fakeupstream.File, error) {
+func artifactFile(name string, t *task, store *Store) (fakeupstream.File, error) {
 	fidelity := t.kind.Fidelity
 	// Within a rigging result only the animation clips carry keyframes.
 	if strings.Contains(name, "animations") || strings.Contains(name, "animation_") && fidelity == "skeleton" {
@@ -1624,7 +1624,7 @@ func artifactFile(name string, t *task) (fakeupstream.File, error) {
 	case ".png":
 		if isImageTask(t) {
 			// A picture task delivers a picture, not the model fixture's texture (#970).
-			return imagePicture(name, t)
+			return imagePicture(name, t, store, maxSourceChain)
 		}
 		return fakeupstream.ModelFile("png")
 	case ".bvh":

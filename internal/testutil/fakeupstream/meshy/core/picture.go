@@ -24,11 +24,14 @@ func isImageTask(t *task) bool {
 }
 
 // imagePicture is the picture of one image_urls entry of an image task: the
-// fake 2D subject (fakeupstream.Picture) at the requested aspect ratio, a
+// fake 2D picture of the request's prompt and first reference
+// (fakeupstream.Picture) at the requested aspect ratio, a
 // different picture for every entry (image_urls_<n> is variant n) and for every
 // request content, the same bytes for the same request. The name is the
-// artifact name artifactName derived from the URL field.
-func imagePicture(name string, t *task) (fakeupstream.File, error) {
+// artifact name artifactName derived from the URL field. An input_task_id wins
+// over the references: the picture is made from that task's first one, at most
+// hops tasks back.
+func imagePicture(name string, t *task, store *Store, hops int) (fakeupstream.File, error) {
 	request := t.request
 	if isV2Image(t) && request["pose_mode"] != nil && isNanoBanana(stringOf(request, "ai_model")) {
 		// The v2 Text to Image page: with a nano-banana model a posed image is
@@ -41,11 +44,25 @@ func imagePicture(name string, t *task) (fakeupstream.File, error) {
 	if index, err := strconv.Atoi(stem[strings.LastIndex(stem, "_")+1:]); err == nil {
 		variant = index
 	}
+	view := ""
+	if isV2Image(t) && t.request["generate_multi_view"] == true && variant < multiViewImages {
+		view = [multiViewImages]string{fakeupstream.ViewFront, fakeupstream.ViewLeft, fakeupstream.ViewBack}[max(0, variant)]
+	}
+	references, _ := json.Marshal(t.request["reference_image_urls"])
+	reference := fakeupstream.FirstReference(references)
+	if source := store.lookup(stringOf(t.request, "input_task_id")); source != nil && isImageTask(source) && hops > 0 {
+		file, err := imagePicture("image_urls_0.png", source, store, hops-1)
+		if err != nil {
+			return fakeupstream.File{}, err
+		}
+		reference = string(file.Data)
+	}
 	raw, _ := json.Marshal(t.request) // map keys marshal sorted: the same request, the same bytes
 	return fakeupstream.Picture(fakeupstream.PictureSpec{
 		Format: "png", Width: width, Height: height, Variant: variant,
 		Transparent: isV2Image(t) && transparentBackground(t.request),
 		Mark:        fakeupstream.RequestMark(raw),
+		Prompt:      stringOf(t.request, "prompt"), Reference: reference, View: view,
 	})
 }
 

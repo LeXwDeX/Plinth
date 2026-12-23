@@ -6,7 +6,7 @@ import (
 )
 
 // #832: a reply that ends at an open card while a tool of the same round
-// failed says so in the Schema's words, with {step} naming the failed tool.
+// failed says so in the Schema's words, with {step} naming the failed step.
 // The Schema is invalid without that text, and the text may carry no other
 // placeholder, so no brace reaches the person unfilled.
 func TestCardFailureNoticeIsDeclaredAndValidated_832(t *testing.T) {
