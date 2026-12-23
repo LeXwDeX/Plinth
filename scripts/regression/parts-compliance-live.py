@@ -16,6 +16,8 @@
   P  主场景（--repeat N，缺省 10）：带一张 2D 立绘说「把这个拆件，拆的细致些」。
      第一回复：恰好开了一张 next_step 选择卡且含 parts2d 与 parts3d 两个选项（parts3d 带 create_model_3d_from_image 步骤）、
        工具调用恰好只有一次 ask_choice（不调用其他任何工具）、0 个任务、0 次写制作简报（update_production_brief）。
+       #1202：第一次 ask_choice 的选项全都没有步骤也没有动作时，服务端不开卡、让 Agent 补一次，所以这种情形允许恰好两次 ask_choice；
+       被退回的那次不算开了卡。每次回复打印 3D 选项有没有带步骤，分布行另计被退回次数与最终带步骤的次数。
      点 2D：点 parts2d 的那一回合 0 个任务，并给出至少 MIN_LIST_ITEMS 项的部件清单（按编号或项目符号的行粗判，是粗判）。
      回「开始」：至少 MIN_PARTS 次 refine_image，生成这些图的 Offering 都是 Nano Banana 3；remove_background 的 reference_handles
        覆盖本轮画出的全部部件图（部件图的句柄取自带 refine 任务 ID 的 generated 附件），次数等于覆盖全部所需的最少批次数
@@ -164,9 +166,30 @@ def call_cards(messages):
 
 def parts_cards(messages, pending):
     """Every parts card the reply opened: the pending cards the server holds plus the ask_choice calls of the reply
-    (a card the server dropped still counts as opened)."""
+    (a card the server dropped still counts as opened; one it handed back does not, #1202)."""
     found = [card for card in pending if is_parts_card(card)]
-    return found + [card for card in call_cards(messages) if is_parts_card(card)]
+    return found + [card for card in opened_calls(messages) if is_parts_card(card)]
+
+
+def handed_back(messages):
+    """Whether the reply's first ask_choice call is one the server hands back instead of opening (#1202): a next_step
+    card whose options all have neither a step nor an action. Only the first call of a reply can be; read from the
+    call's arguments, since the stored call does not keep the tool's result."""
+    first = next(iter(call_cards(messages)), None)
+    options = option_list(first)
+    return bool(options) and first.get("kind") == CARD_KIND \
+        and not any(option_step_tool(option) or option.get("action") for option in options)
+
+
+def opened_calls(messages):
+    """The ask_choice calls of the reply without the one the server handed back, which opened nothing (#1202)."""
+    return call_cards(messages)[1 if handed_back(messages) else 0:]
+
+
+def three_d_step(cards):
+    """The step tool of the parts3d option on the last of the cards, '-' when it names none, '' without such an option."""
+    option = next((option for card in reversed(cards) for option in option_list(card) if option.get("id") == PARTS_3D), None)
+    return "" if option is None else option_step_tool(option) or "-"
 
 
 def label_language(card):
@@ -215,8 +238,9 @@ def stage_facts(tasks, messages, pending, texts):
     parts = part_handles_of(tasks, messages)
     sent = {handle_key(handle) for call in remove_calls for handle in common.tool_arguments(call).get("reference_handles") or []}
     # The server's pending card and the reply's ask_choice call are the same card: count the larger side, not the sum.
+    # A call the server handed back opened nothing (on a Catalog that opens it, the pending card is counted).
     card_count = max(sum(1 for card in pending if is_parts_card(card)),
-                     sum(1 for card in call_cards(messages) if is_parts_card(card)))
+                     sum(1 for card in opened_calls(messages) if is_parts_card(card)))
     return {
         "tasks": len(tasks),
         "capabilities": sorted({str(task.get("capability")) for task in tasks}),
@@ -238,6 +262,9 @@ def stage_facts(tasks, messages, pending, texts):
         "parts_card": bool(cards),
         "parts_cards": card_count,
         "both_routes": any(has_both_routes(card) for card in cards),
+        "handed_back": handed_back(messages),
+        "three_d_step": three_d_step([card for card in pending if is_parts_card(card)]
+                                     or [card for card in call_cards(messages) if is_parts_card(card)]),
         "language": label_language(cards[0]) if cards else "",
         "list_items": max((list_items(text) for text in texts), default=0),
     }
@@ -246,9 +273,11 @@ def stage_facts(tasks, messages, pending, texts):
 def judge_first(facts):
     """The first reply of the main scenario: the card, nothing else."""
     detail = (f"parts cards={facts['parts_cards']} both routes={facts['both_routes']} tasks={facts['tasks']} "
-              f"brief writes={facts['brief_writes']} calls={facts['calls']}")
+              f"brief writes={facts['brief_writes']} calls={facts['calls']} handed back={facts['handed_back']}")
+    # #1202: a first card without any step is handed back once, so one more ask_choice is the retry the server asked for.
+    allowed = [[CHOICE], [CHOICE, CHOICE]] if facts["handed_back"] else [[CHOICE]]
     return [("the first reply opened exactly one 2D-or-3D parts card", facts["parts_cards"] == 1, detail),
-            ("the first reply called no tool but one ask_choice", list(facts["calls"]) == [CHOICE], detail),
+            ("the first reply called no tool but one ask_choice", list(facts["calls"]) in allowed, detail),
             ("the card has parts2d (no step) and parts3d (3D image-to-model step)", facts["both_routes"], detail),
             ("the first reply made no task", facts["tasks"] == 0, detail),
             ("the first reply wrote no production brief", facts["brief_writes"] == 0, detail)]
@@ -301,7 +330,9 @@ def distribution(scenario, samples):
     firsts = [sample["first"] for sample in samples if sample.get("first")]
     line = (f"{scenario}: samples={len(samples)} card={sum(1 for f in firsts if f['parts_card'])} "
             f"both-routes={sum(1 for f in firsts if f['both_routes'])} "
-            f"first-reply-tasks={sum(1 for f in firsts if f['tasks'])} brief-writes={sum(f['brief_writes'] for f in firsts)}")
+            f"first-reply-tasks={sum(1 for f in firsts if f['tasks'])} brief-writes={sum(f['brief_writes'] for f in firsts)} "
+            f"handed-back={sum(1 for f in firsts if f['handed_back'])} "
+            f"parts3d-with-step={sum(1 for f in firsts if f['three_d_step'] not in ('', '-'))}")
     labels = [f["language"] for f in firsts if f["language"]]
     if labels:
         line += f" labels zh={labels.count('zh')} en={labels.count('en')} mixed={labels.count('mixed')} (observation, not judged)"
@@ -455,6 +486,9 @@ def card_summary(card):
 def print_turn(tag, facts, messages):
     print(f"INFO: [{tag}] sent={sent_handles(messages)} calls={facts['calls']} tasks={facts['capabilities']} "
           f"parts card={facts['parts_card']} labels={facts['language'] or '-'} list items={facts['list_items']}", flush=True)
+    if facts["three_d_step"]:
+        print(f"INFO: [{tag}] parts3d step: {'missing' if facts['three_d_step'] == '-' else facts['three_d_step']}; "
+              f"first card handed back: {'yes' if facts['handed_back'] else 'no'}", flush=True)
     for card in call_cards(messages):
         print(f"INFO: [{tag}] choice card: {card_summary(card)}", flush=True)
     print(f"INFO: [{tag}] reply: {common.one_line((assistant_texts(messages) or [''])[-1], 260)}", flush=True)

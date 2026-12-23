@@ -1029,6 +1029,11 @@ func (e *Executor) askChoiceCard(ctx context.Context, command chat.ToolCommand) 
 		input.Steps = steps
 		options = append(options, input)
 	}
+	if kind.Step != nil {
+		step := *kind.Step
+		step.MissingStepCorrection = e.texts.Text(command.Options.Locale, step.MissingStepCorrection)
+		kind.Step = &step
+	}
 	result, err := e.askChoice(ctx, command, kind, chat.AskChoiceArguments{
 		Kind: arguments.Kind, Question: arguments.Question, Recommended: arguments.Recommended,
 		Options: options, Proposal: arguments.Proposal.Arguments,
