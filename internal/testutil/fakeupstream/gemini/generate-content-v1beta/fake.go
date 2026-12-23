@@ -140,7 +140,7 @@ var pictureSizes = map[string][4][2]int{
 var endpoints = []fakeupstream.Endpoint{
 	{Method: "POST", Path: "/models/{model}", Evidence: fakeupstream.EvidenceReal, Sample: sampleKey,
 		DocURL: docsURL, CheckedAt: docsChecked,
-		Note: "POST /v1beta/models/gemini-nano-banana-3:generateContent (the {model} segment is the model and the :generateContent suffix, one path segment; the sanitizer keeps no ':' in a path, so the samples record it as {id}). Auth is the x-goog-api-key header (a missing key answers the gateway's 401 text/plain, copied from the chat/completions route of the same gateway: not observed on this route). The picture is a JPEG in candidates[0].content.parts[].inlineData.data (base64) with mimeType image/jpeg, drawn at the size of the official pixel table of " + docsURL + " for imageConfig.aspectRatio (the fourteen ratios 1:1 1:4 1:8 2:3 3:2 3:4 4:1 4:3 4:5 5:4 8:1 9:16 16:9 21:9) and imageConfig.imageSize (1K, 2K, 4K with an upper-case K; default 1:1 at 1K); the real cells are 1:1 at 1K (1024x1024) and 4K (4096x4096), 16:9 at 4K (5440x3060), 3:4 at 2K (1752x2336) and 4K (3504x4672), the 16:9 1K image-to-image (1344x756) and the 1:1 4K image-to-image (4096x4096) (the sizes were read from the picture headers, media bytes are not kept in the samples; the 2K and 4K answers had one picture part and no thought part), the other cells are constructed from the page, 8K is documented but beyond the fake's picture bound and answers a fake-only 400. The part also carries a short fixed thoughtSignature (the real one is about 230000 to 910000 characters and the sanitizer cannot keep a signature key), usageMetadata follows the real sample (image tokens per size from the official price table, the reference picture counted 1120 tokens as in the two real image-to-image samples, thoughtsTokenCount fixed from the samples) and modelVersion echoes the model. Reference pictures are inlineData parts {mimeType, data} (base64); more than 14, a missing mimeType or data, a mimeType outside image/png, image/jpeg, image/webp, image/heic and image/heif, a data that is not base64, a ratio or size outside the sets, a lower-case size ('1k') or responseModalities without IMAGE answer a constructed 400 invalid_request (whether the gateway refuses or ignores them is not recorded). Another model answers a constructed 404 model_not_found, another method a 404 not_found. The error vocabulary (invalid_request, permission_denied, not_found, model_not_found, quota_exceeded, rate_limit_exceeded, api_error, service_unavailable, deadline_exceeded) and statuses follow " + errorsURL + " (checked " + docsChecked + "), the envelope is {error:{code,message}} of that page; none was observed on the gateway's native route. The two picture-less 200 answers follow the REST reference " + referenceURL + ": finishReason IMAGE_SAFETY on a candidate without content (content-filtered scenario) and promptFeedback.blockReason PROHIBITED_CONTENT without candidates (task-failed scenario). Thought parts (part.thought) are not returned: the official guide says the model may return up to two interim images, the gateway's default is not recorded. " + ResponseBytesHeader + " (or the key fake-response-bytes-<n>) pads the picture to a real weight. " + fakeupstream.RequestMarkNote},
+		Note: "POST /v1beta/models/gemini-nano-banana-3:generateContent (the {model} segment is the model and the :generateContent suffix, one path segment; the sanitizer keeps no ':' in a path, so the samples record it as {id}). Auth is the x-goog-api-key header (a missing key answers the gateway's 401 text/plain, copied from the chat/completions route of the same gateway: not observed on this route). The picture is a JPEG in candidates[0].content.parts[].inlineData.data (base64) with mimeType image/jpeg, drawn at the size of the official pixel table of " + docsURL + " for imageConfig.aspectRatio (the fourteen ratios 1:1 1:4 1:8 2:3 3:2 3:4 4:1 4:3 4:5 5:4 8:1 9:16 16:9 21:9) and imageConfig.imageSize (1K, 2K, 4K with an upper-case K; default 1:1 at 1K); the real cells are 1:1 at 1K (1024x1024) and 4K (4096x4096), 16:9 at 4K (5440x3060), 3:4 at 2K (1752x2336) and 4K (3504x4672), the 16:9 1K image-to-image (1344x756) and the 1:1 4K image-to-image (4096x4096) (the sizes were read from the picture headers, media bytes are not kept in the samples; the 2K and 4K answers had one picture part and no thought part), the other cells are constructed from the page, 8K is documented but beyond the fake's picture bound and answers a fake-only 400. The part also carries a short fixed thoughtSignature (the real one is about 230000 to 910000 characters and the sanitizer cannot keep a signature key), usageMetadata follows the real sample (image tokens per size from the official price table, the reference picture counted 1120 tokens as in the two real image-to-image samples, thoughtsTokenCount fixed from the samples) and modelVersion echoes the model. Reference pictures are inlineData parts {mimeType, data} (base64); more than 14, a missing mimeType or data, a mimeType outside image/png, image/jpeg, image/webp, image/heic and image/heif, a data that is not base64, a ratio or size outside the sets, a lower-case size ('1k') or responseModalities without IMAGE answer a constructed 400 invalid_request (whether the gateway refuses or ignores them is not recorded). Another model answers a constructed 404 model_not_found, another method a 404 not_found. The error vocabulary (invalid_request, permission_denied, not_found, model_not_found, quota_exceeded, rate_limit_exceeded, api_error, service_unavailable, deadline_exceeded) and statuses follow " + errorsURL + " (checked " + docsChecked + "), the envelope is {error:{code,message}} of that page; none was observed on the gateway's native route. The two picture-less 200 answers follow the REST reference " + referenceURL + ": finishReason IMAGE_SAFETY on a candidate without content (content-filtered scenario) and promptFeedback.blockReason PROHIBITED_CONTENT without candidates (task-failed scenario). Thought parts (part.thought) are not returned: the official guide says the model may return up to two interim images, the gateway's default is not recorded. imageConfig.background (BACKGROUND_UNSPECIFIED, AUTO, TRANSPARENT, OPAQUE) and responseFormat.image.mimeType (IMAGE_PNG, IMAGE_JPEG) choose the picture (#1150): TRANSPARENT answers an RGBA PNG for text-to-image and for a request with reference pictures, as two real answers of the gateway did on 2026-12-11 (recorded in the Issue, no committed sample), TRANSPARENT with IMAGE_JPEG answers 400 with the text the gateway gave, another value a 400. " + ResponseBytesHeader + " (or the key fake-response-bytes-<n>) pads the picture to a real weight. " + fakeupstream.RequestMarkNote},
 }
 
 // Version is the Gemini native generateContent /v1beta fake.
@@ -303,7 +303,50 @@ type generateRequest struct {
 	GenerationConfig struct {
 		ResponseModalities []string                   `json:"responseModalities"`
 		ImageConfig        map[string]json.RawMessage `json:"imageConfig"`
+		ResponseFormat     struct {
+			Image struct {
+				MimeType *string `json:"mimeType"`
+			} `json:"image"`
+		} `json:"responseFormat"`
 	} `json:"generationConfig"`
+}
+
+// transparentNeedsPNG is the text the real gateway answered (400) to
+// TRANSPARENT with IMAGE_JPEG (#1150, 2026-12-11).
+const transparentNeedsPNG = "Transparent image generation requires output MIME type 'image/png' when output MIME type is set."
+
+// output reads imageConfig.background and responseFormat.image.mimeType: the
+// picture format, whether its background is transparent, or a refusal.
+// TRANSPARENT answers an RGBA PNG (PNG is also its default) and refuses JPEG;
+// AUTO and OPAQUE answer an opaque picture, a JPEG unless PNG is asked for.
+func (r generateRequest) output() (format string, transparent bool, refusal string) {
+	format = "jpeg"
+	named := r.GenerationConfig.ResponseFormat.Image.MimeType
+	if named != nil {
+		switch *named {
+		case "IMAGE_PNG":
+			format = "png"
+		case "IMAGE_JPEG":
+		default:
+			return "", false, "Invalid value at 'generation_config.response_format.image.mime_type': '" + *named + "'."
+		}
+	}
+	raw, present := r.GenerationConfig.ImageConfig["background"]
+	if !present || string(raw) == "null" {
+		return format, false, ""
+	}
+	var background string
+	_ = json.Unmarshal(raw, &background)
+	switch background {
+	case "BACKGROUND_UNSPECIFIED", "AUTO", "OPAQUE":
+		return format, false, ""
+	case "TRANSPARENT":
+		if named != nil && format != "png" {
+			return "", false, transparentNeedsPNG
+		}
+		return "png", true, ""
+	}
+	return "", false, "Invalid value at 'generation_config.image_config.background': " + string(raw) + "."
 }
 
 func (r generateRequest) references() (count int, invalid string) {
@@ -475,6 +518,10 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	aspect, sizeIndex, refusal := request.imageConfig()
+	format, transparent, badOutput := request.output()
+	if refusal == "" {
+		refusal = badOutput
+	}
 	references, invalid := request.references()
 	switch {
 	case refusal != "":
@@ -514,7 +561,7 @@ func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
 	// reference pictures); the ratio and size already change the picture.
 	contents, _ := json.Marshal(request.Contents)
 	weight := h.env.PictureWeightOf(r, request.promptText(), dimensions[0], dimensions[1])
-	file, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: "jpeg", Width: dimensions[0], Height: dimensions[1],
+	file, err := fakeupstream.WeightedPicture(fakeupstream.PictureSpec{Format: format, Transparent: transparent, Width: dimensions[0], Height: dimensions[1],
 		Prompt: request.promptText(), Reference: request.firstReference(),
 		Mark: fakeupstream.RequestMark([]byte(Model), contents)}, weight)
 	if err != nil {

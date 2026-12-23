@@ -264,9 +264,23 @@ func TestImage2DUsageValidationRefusesUnsafeDeclarations(t *testing.T) {
 				"meshy/nano-banana-pro/text-to-image": map[string]any{"aspect_ratio": "5:7"},
 			}
 		}, "aspect_ratio"},
-		{"a transparent background no recommendation can express", func(chat map[string]any, _ map[string]any) {
-			// Gemini offers neither a transparent background option nor a
-			// remove_background switch.
+		{"a transparent background no recommendation can express", func(chat map[string]any, document map[string]any) {
+			// Without its transparent option (#1150) Gemini offers neither that
+			// nor a remove_background switch.
+			for _, item := range document["offerings"].([]any) {
+				offering := item.(map[string]any)
+				if offering["id"] != "gemini/gemini-nano-banana-3/text-to-image" {
+					continue
+				}
+				offering["knowledge"].(map[string]any)["alpha_output"] = "none"
+				kept := []any{}
+				for _, parameter := range offering["parameters"].([]any) {
+					if name := parameter.(map[string]any)["name"]; name != "background" && name != "output_format" {
+						kept = append(kept, parameter)
+					}
+				}
+				offering["parameters"] = kept
+			}
 			requirements(chat, 0)["background"] = "transparent"
 		}, "transparent"},
 		{"a pose no recommendation can express", func(chat map[string]any, _ map[string]any) {

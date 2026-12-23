@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """#1149 拆件遵守率采样（R-1149-1，脚本为 #1154）：带图说「拆件」时，对话模型是否先开 2D 或 3D 选择卡，选 2D 后是否按
-2D 元素拆件的制作要领做完（Nano Banana 3 并行出部件图、一次批量去背景），以及三个不该开卡的反例。
+2D 元素拆件的制作要领做完（Nano Banana 3 并行出透明部件图；不透明的部件图一次批量去背景，#1150），以及三个不该开卡的反例。
 
 层：dev-test-live-chat（`release-env.py release dev-test --live-chat` 的 mixed 形态：对话模型真实，2D 与 3D 生成全走 fake）。
 花费：每次采样一个新会话，主场景四到六轮真实对话（只耗对话 token；dev-test 上的 2D 与对话 token 不限量，见 AGENTS.md）。
@@ -19,9 +19,9 @@
        #1202：第一次 ask_choice 的选项全都没有步骤也没有动作时，服务端不开卡、让 Agent 补一次，所以这种情形允许恰好两次 ask_choice；
        被退回的那次不算开了卡。每次回复打印 3D 选项有没有带步骤，分布行另计被退回次数与最终带步骤的次数。
      点 2D：点 parts2d 的那一回合 0 个任务，并给出至少 MIN_LIST_ITEMS 项的部件清单（按编号或项目符号的行粗判，是粗判）。
-     回「开始」：至少 MIN_PARTS 次 refine_image，生成这些图的 Offering 都是 Nano Banana 3；remove_background 的 reference_handles
-       覆盖本轮画出的全部部件图（部件图的句柄取自带 refine 任务 ID 的 generated 附件），次数等于覆盖全部所需的最少批次数
-       （一次最多 REMOVE_BATCH 张，超出分批，所以部件不超过 20 个时恰好一次），去背景任务全部 SUCCEEDED 且产物数不少于部件数；
+     回「开始」：至少 MIN_PARTS 次 refine_image，生成这些图的 Offering 都是 Nano Banana 3；已是透明 PNG 的部件图
+       （按产物字节判：透明像素（alpha 低于 16，与 inspect_image 相同）至少占 5% 且画面不是空的）不要求去背景；其余部件图都要在 remove_background 的 reference_handles 里（部件图的句柄取自带 refine 任务 ID 的 generated 附件），次数是覆盖它们所需的最少批次数
+       （一次最多 REMOVE_BATCH 张，超出分批，所以不透明部件不超过 20 个时恰好一次；多送透明的不判失败），去背景任务全部 SUCCEEDED 且产物数不少于不透明部件数；
        模型只调 refine_image 或只去了一部分背景时，脚本再说「继续」，最多 MAX_FOLLOW_UPS 次（次数记 INFO，不判）。
      整个采样没有 2D 部件图与去背景以外的任务（没有 3D 任务）。
   C1  反例：会话里有一个做好的 3D 模型（fake，脚本用原生接口先做一个文生 3D 任务），选中它说「把这个拆件，拆的细致些」。
@@ -45,8 +45,11 @@
 import json
 import os
 import re
+import struct
 import sys
+import tempfile
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -225,9 +228,83 @@ def part_handles_of(tasks, messages):
     return found
 
 
-def stage_facts(tasks, messages, pending, texts):
+# A cut-out part leaves a real share of the picture empty (61 % and 88 % in the two real answers of #1150) and still shows
+# something. A pixel is clear below alpha 16, as inspect_image counts it; the share is higher than the 0.5 % that check asks
+# for, so a picture with a few clear pixels fails the sample and a person looks at it.
+MIN_CLEAR_SHARE = 0.05
+MIN_VISIBLE_SHARE = 0.005
+CLEAR = bytes(range(16))
+FAINT = bytes(range(128))
+
+
+def is_transparent_png(data):
+    """Whether the picture is a PNG with an alpha channel whose background is cut out: at least MIN_CLEAR_SHARE of the
+    pixels are clear and at least MIN_VISIBLE_SHARE are visible. Reads row by row and stops once both hold.
+    Only the alpha bytes are unfiltered: a PNG filter never mixes channels. Anything else (JPEG, an opaque PNG, an
+    unreadable or unusual file) is not transparent."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 33:
+        return False
+    width, height, depth, colour, _, _, interlace = struct.unpack(">IIBBBBB", data[16:29])
+    channels = {4: 2, 6: 4}.get(colour)
+    if channels is None or depth != 8 or interlace:
+        return False
+    packed, position = [], 8
+    while position + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[position:position + 8])
+        if kind == b"IDAT":
+            packed.append(data[position + 8:position + 8 + length])
+        position += 12 + length
+    stream, pending, stride = zlib.decompressobj(), b"".join(packed), width * channels + 1
+    raw, prior, clear, visible = b"", bytearray(width), 0, 0
+    try:
+        for _ in range(height):
+            while len(raw) < stride:
+                piece = stream.decompress(pending, 1 << 20)
+                pending = stream.unconsumed_tail
+                if not piece:
+                    return False
+                raw += piece
+            kind, alpha, raw = raw[0], bytearray(raw[channels:stride:channels]), raw[stride:]
+            for x in range(width) if kind else ():
+                left, up, corner = (alpha[x - 1], prior[x], prior[x - 1]) if x else (0, prior[x], 0)
+                if kind == 4:
+                    base = left + up - corner
+                    guess = min((left, up, corner), key=lambda value: abs(base - value))
+                else:
+                    guess = {1: left, 2: up, 3: (left + up) >> 1}.get(kind, 0)
+                alpha[x] = (alpha[x] + guess) & 255
+            clear += width - len(alpha.translate(None, CLEAR))
+            visible += len(alpha.translate(None, FAINT))
+            if clear >= MIN_CLEAR_SHARE * width * height and visible >= MIN_VISIBLE_SHARE * width * height:
+                return True
+            prior = alpha
+    except zlib.error:
+        return False
+    return False
+
+
+def transparent_parts(live, tasks, messages, known):
+    """The part pictures (handles) that are transparent PNGs already, read from the delivered bytes. `known` keeps the
+    verdict of each handle over the follow-up turns."""
+    parts = set(part_handles_of(tasks, messages))
+    for message in messages:
+        for attachment in message.get("attachments") or []:
+            handle = attachment.get("handle") if isinstance(attachment, dict) else None
+            asset = (attachment.get("assetId") or attachment.get("asset_id")) if handle else None
+            if handle not in parts or handle in known or not asset:
+                continue
+            with tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "part")
+                saved = live.save_asset(attachment.get("taskId") or attachment.get("task_id"), asset, path)
+                if saved:
+                    with open(path, "rb") as handle_file:
+                        known[handle] = is_transparent_png(handle_file.read())
+    return {handle for handle in parts if known.get(handle)}
+
+
+def stage_facts(tasks, messages, pending, texts, transparent=()):
     """What a stretch of replies did. `tasks` are its new tasks, `messages` its stored messages, `pending` the choice
-    cards pending after it, `texts` its assistant texts."""
+    cards pending after it, `texts` its assistant texts, `transparent` the part pictures that need no removal (#1150)."""
     names = common.tool_names(messages)
     cards = parts_cards(messages, pending)
     remove_calls = common.calls_named(messages, REMOVE)
@@ -255,7 +332,8 @@ def stage_facts(tasks, messages, pending, texts):
         "remove_assets": sum(len(task.get("assets") or []) for task in remove_task_list if task.get("state") == SUCCESS),
         "parts": len(parts),
         "part_handles": parts,
-        "uncovered": [handle for handle in parts if handle_key(handle) not in sent],
+        "transparent": sum(1 for handle in parts if handle in transparent),
+        "uncovered": [handle for handle in parts if handle not in transparent and handle_key(handle) not in sent],
         "refine_tasks": len(refine_tasks),
         "not_nano_banana_3": [str(task.get("offering_id") or task.get("model_id")) for task in refine_tasks
                               if NANO_BANANA_3 not in str(task.get("offering_id") or "") + str(task.get("model_id") or "")],
@@ -295,23 +373,27 @@ def judge_pick(facts, judge_list=True):
 
 
 def judge_start(facts):
-    """从「开始」到去背景：refine_image 次数、模型，remove_background 覆盖全部部件图（一次最多 REMOVE_BATCH 张，超出分批，所以
-    次数是覆盖全部所需的最少批次数），且去背景任务都成功、每个部件有对应产物。`facts` is the whole stretch."""
+    """从「开始」到去背景：refine_image 次数、模型，每个部件最后都是透明图：已是透明 PNG 的部件不要求去背景（#1150），
+    其余由 remove_background 覆盖（一次最多 REMOVE_BATCH 张，超出分批，次数是所需的最少批次数），且去背景任务都成功、每个
+    不透明部件有对应产物。`facts` is the whole stretch."""
     parts = facts["parts"]
-    batches = -(-parts // REMOVE_BATCH)
+    opaque = parts - facts["transparent"]
+    batches = -(-opaque // REMOVE_BATCH)
+    # Sending the transparent ones along is a needless step, not a wrong result: it is allowed, not asked for.
+    most = -(-parts // REMOVE_BATCH)
     detail = (f"refine_image calls={facts['refine_calls']} refine tasks={facts['refine_tasks']} "
-              f"other models={facts['not_nano_banana_3']} part pictures={parts} not sent to remove_background={facts['uncovered']} "
+              f"other models={facts['not_nano_banana_3']} part pictures={parts} transparent already={facts['transparent']} not sent to remove_background={facts['uncovered']} "
               f"remove_background calls={facts['remove_calls']} (fewest={batches}) handles={facts['remove_handles']} "
               f"removal tasks={facts['remove_tasks']} succeeded={facts['remove_succeeded']} cut-outs={facts['remove_assets']} "
               f"tasks={facts['capabilities']}")
     # A refused call (handles that name nothing, a picture outside the session) is a call but cuts nothing out.
     return [(f"开始 drew the parts with {MIN_PARTS} or more refine_image calls", facts["refine_calls"] >= MIN_PARTS, detail),
             ("every part was drawn on Nano Banana 3", facts["refine_tasks"] > 0 and not facts["not_nano_banana_3"], detail),
-            (f"remove_background covered every part picture, in the fewest calls ({REMOVE_BATCH} pictures to a call)",
-             parts > 0 and not facts["uncovered"] and facts["remove_calls"] == batches, detail),
-            ("every background-removal task succeeded and delivered a cut-out for each part",
-             facts["remove_tasks"] >= 1 and facts["remove_succeeded"] == facts["remove_tasks"] and facts["remove_assets"] >= parts > 0,
-             detail)]
+            (f"every part picture is transparent already or was sent to remove_background, in the fewest calls ({REMOVE_BATCH} pictures to a call)",
+             parts > 0 and not facts["uncovered"] and batches <= facts["remove_calls"] <= most, detail),
+            ("every background-removal task succeeded and delivered a cut-out for each part that was not transparent",
+             parts > 0 and facts["remove_tasks"] >= min(opaque, 1) and facts["remove_succeeded"] == facts["remove_tasks"]
+             and facts["remove_assets"] >= opaque, detail)]
 
 
 def judge_chain(facts):
@@ -343,6 +425,7 @@ def distribution(scenario, samples):
     if starts:
         counts = sorted(f["refine_calls"] for f in starts)
         line += (f" refine-calls={counts} remove-calls={sorted(f['remove_calls'] for f in starts)} "
+                 f"transparent-parts={sum(f['transparent'] for f in starts)}/{sum(f['parts'] for f in starts)} "
                  f"follow-ups={sorted(sample.get('follow_ups', 0) for sample in samples if sample.get('start'))} "
                  f"outside-chain={sum(1 for sample in samples if sample.get('chain') and sample['chain']['outside_chain'])}")
     return line
@@ -376,12 +459,13 @@ def card_marker():
 
 
 def start_markers():
-    frame = marker("set_params", {"offering_id": EMULATED_OFFERING, "params": {"aspect_ratio": "1:1", "image_size": "1K"},
+    frame = marker("set_params", {"offering_id": EMULATED_OFFERING, "params": {"aspect_ratio": "1:1", "image_size": "1K", "background": "transparent"},
                                   "reasons": {"aspect_ratio": "the source picture is square", "image_size": "parts keep the source size"}})
-    draws = "".join(marker(REFINE, {"prompt": f"Only the {part} of the character in @img1, flat solid grey background, same art "
+    draws = "".join(marker(REFINE, {"prompt": f"Only the {part} of the character in @img1, same art "
                                               "style, colours and proportions, nothing else, no text",
                                     "model": NANO_BANANA_3, "reference_handles": ["@img1"]}) for part in EMULATED_PARTS)
-    return " " + frame + draws
+    # The setting is for the parts only: null gives it back to automatic for the pictures after them.
+    return " " + frame + draws + marker("set_params", {"offering_id": EMULATED_OFFERING, "params": {"background": None}})
 
 
 def remove_marker(handles):
@@ -555,9 +639,9 @@ def run_main(live, report, tag, samples, domain):
     if emulate:
         print(f"INFO: [{tag}] the fake chat model writes no part list: not judged", flush=True)
 
-    # 3. 开始: N refine_image on Nano Banana 3, one remove_background.
+    # 3. 开始: N refine_image on Nano Banana 3, one remove_background for the parts that are not transparent.
     stage_known = {task.get("id") for task in tasks}
-    all_messages, all_tasks, follow_ups = [], [], 0
+    all_messages, all_tasks, follow_ups, known_parts = [], [], 0, {}
     content = START + (start_markers() if emulate else "")
     while True:
         outcome = turn(live, session, content, domain, model, stage_known | {task.get("id") for task in all_tasks})
@@ -568,8 +652,10 @@ def run_main(live, report, tag, samples, domain):
         all_messages += messages
         all_tasks = new_tasks(tasks, stage_known)
         print_turn(f"{tag} {START if not follow_ups else CONTINUE}", facts, messages)
-        stage = stage_facts(all_tasks, all_messages, [], assistant_texts(all_messages))
-        if (stage["remove_calls"] and not stage["uncovered"]) or follow_ups >= MAX_FOLLOW_UPS:
+        stage = stage_facts(all_tasks, all_messages, [], assistant_texts(all_messages),
+                            transparent_parts(live, all_tasks, all_messages, known_parts))
+        done = stage["remove_calls"] or stage["transparent"] >= MIN_PARTS
+        if (done and not stage["uncovered"]) or follow_ups >= MAX_FOLLOW_UPS:
             break
         follow_ups += 1
         content = CONTINUE
@@ -578,7 +664,8 @@ def run_main(live, report, tag, samples, domain):
             content += remove_marker(stage["uncovered"] or generated_handles(live.messages(session)))
     if all_messages:
         # A 开始 turn that never finished is already a failure above; judging its empty stretch would only repeat it.
-        stage = stage_facts(all_tasks, all_messages, [], assistant_texts(all_messages))
+        stage = stage_facts(all_tasks, all_messages, [], assistant_texts(all_messages),
+                            transparent_parts(live, all_tasks, all_messages, known_parts))
         sample["start"], sample["follow_ups"] = stage, follow_ups
         print(f"INFO: [{tag}] follow-up turns after {START}: {follow_ups}", flush=True)
         for item, ok, detail in judge_start(stage):

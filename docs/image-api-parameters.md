@@ -94,7 +94,12 @@ GPT Image 2 文生图和图生图、Seedream 4.5、Meshy Nano Banana Pro/2 已�
 - 连接 `gemini-native`（`gemini-generate-content.v1beta`，`image-sync` 协议），地址变量 `GEMINI_NATIVE_BASE_URL` 填网关根地址（不带 `/v1`，Plinth 自己追加 `v1beta/models/<模型>:generateContent`），使用 `GEMINI_API_KEY`。它是 Gemini 唯一的地址变量（#1124 起 `GEMINI_BASE_URL` 不再被 Catalog 声明，残留无害）。没设时该连接不注册，Nano Banana 3 显示为不可用。
 - 请求：`contents[0].parts[0].text` 是提示词，参考图以 `{"inlineData":{"mimeType","data"}}` 追加到同一 `parts`（Offering 只收 PNG、JPEG、WebP：官方内联图只认 PNG、JPEG、WebP、HEIC、HEIF，平台铺底解不了 HEIC/HEIF；GIF 由输入适配转成 PNG（必要时 JPEG）后再发出，解码不了的在提交前拒绝）；`generationConfig.responseModalities` 固定 `["TEXT","IMAGE"]`，`generationConfig.imageConfig` 放 `aspectRatio` 与 `imageSize`（大写 K）。应答图在 `candidates.*.content.parts.*.inlineData`（`data` 为 base64，`mimeType` 为 `image/jpeg`）；`finishReason`（如 `IMAGE_SAFETY`）与 `promptFeedback.blockReason` 读成内容拒绝，其余错误走连接声明的 `error_mapping`。
 - 已验证（2026-12-10，1K 文生图与图生图各一次，另补采 2K 3:4 文生图一次、4K 的 1:1、16:9、3:4 文生图与 1:1 图生图各一次，共 7 份真实响应，脱敏样本在 `internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/`）：请求形态与应答键集；1:1 的 1K 出 1024×1024、16:9 的 1K（图生图）出 1344×756、3:4 的 2K 出 1752×2336、1:1 的 4K 出 4096×4096（文生图与图生图）、16:9 的 4K 出 5440×3060、3:4 的 4K 出 3504×4672 的 JPEG（均为单个图片部件，IMAGE token 1K 1120、2K 1680、4K 3780，与官方价格表一致）。其余比例格的 2K、4K 是否按档产出（平台首推用到的 16:9·4K 与 3:4·4K 已验证）、8K、缺 key 与错误请求的原生应答、是否返回思考图（官方指南称可能先返回至多两张 `part.thought` 中间图；七份真实响应都没有思考图，只能说网关默认没返回）都没有验证，fake 按官方文档构造并在登记表标 `constructed` 或 `gap`。
-- 官方文档（2026-12-10 核对）：像素表含 14 种比例与 1K/2K/4K/8K；参考图上限 14 张；建议超时不少于 300 秒（Offering 沿用 1800 秒）；`imageConfig.background` 与 8K 平台不开放。
+- 官方文档（2026-12-10 核对）：像素表含 14 种比例与 1K/2K/4K/8K；参考图上限 14 张；建议超时不少于 300 秒（Offering 沿用 1800 秒）；8K 平台不开放。
+- 透明底（#1150）：文生图与图生图都有 `background`（`auto` 缺省、`transparent`），与 GPT Image 同名同义，`alpha_output` 为 `native`。
+  选 `transparent` 时发 `imageConfig.background=TRANSPARENT` 与 `responseFormat.image.mimeType=IMAGE_PNG`（隐藏参数 `output_format`，由 `forced_when` 带出）；
+  `auto` 两个字段都不发，请求与以前相同。官方的 `OPAQUE` 不开放：缺省就是不透明；从别的模型带来的 `opaque` 由 `legacy_values` 读成 `auto`，不拒绝。参考图仍按 `alpha_flatten` 铺白后发送，真实验证过的正是不透明参考图。
+  上游没给透明图时任务照常成功，由 `inspect_image` 的 `alpha` 检查指出，再走去背景。
+  依据是 2026-12-11 的两次真实调用（1:1、1K，文生图与带参考图的图生图各一次，记录在 #1150，样本未入库）；2K、4K（PNG 粗估约 30 MB，`max_bytes` 为 50 MB）与发丝、玻璃等复杂部件没有验证。
 
 ## 旧模型名兼容
 

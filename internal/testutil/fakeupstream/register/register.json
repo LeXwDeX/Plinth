@@ -5952,6 +5952,52 @@
       "why_not_real": "没有对网关做过会被拒绝的否定探测（被拒不计费，但本轮未发起）；网关实际是拒绝还是忽略这些值未验证"
     },
     {
+      "id": "gemini-generate-content-v1beta/transparent-background",
+      "provider": "gemini",
+      "api": "generate-content-v1beta",
+      "endpoints": [
+        "POST /models/{model}"
+      ],
+      "category": "artifact-shape",
+      "status": "constructed",
+      "behavior": "imageConfig.background=TRANSPARENT（可带 responseFormat.image.mimeType=IMAGE_PNG）时，文生图与带参考图的图生图都直接返回背景 alpha 为 0、主体不透明、边缘半透明的 RGBA PNG，尺寸仍按像素表；AUTO、OPAQUE、BACKGROUND_UNSPECIFIED 与缺省为不透明图，缺省 JPEG，指定 IMAGE_PNG 时为不透明 PNG。",
+      "basis": [
+        {
+          "source": "Issue #1150 的两次真实调用记录（2026-12-11，文生图与带参考图的图生图各一次，1:1、1K）",
+          "section": "字节验证：1024x1024、颜色类型 6、四角 alpha 为 0、网关透传"
+        },
+        {
+          "source": "https://aistudio.google.com/docs/image-generation?generate-content=true",
+          "section": "ImageConfig.background 枚举与 TRANSPARENT 只配 PNG（Discovery v1beta revision 20261210）"
+        }
+      ],
+      "checked_at": "2026-12-11",
+      "why_not_real": "真实样本在工作树之外，没有脱敏入库；2K、4K、其余比例、AUTO 与 OPAQUE、只设 TRANSPARENT 不设 mimeType 都没有真实观测；真实图透明像素底层的 RGB 不是黑色、PNG 带 caBX 块，fake 不模拟"
+    },
+    {
+      "id": "gemini-generate-content-v1beta/transparent-background-refusals",
+      "provider": "gemini",
+      "api": "generate-content-v1beta",
+      "endpoints": [
+        "POST /models/{model}"
+      ],
+      "category": "request-validation",
+      "status": "constructed",
+      "behavior": "TRANSPARENT 配 IMAGE_JPEG 应答 400，文案为网关真实返回的 Transparent image generation requires output MIME type 'image/png' when output MIME type is set.；background 不在四个枚举值内应答 400 并指向 generation_config.image_config.background；mimeType 不是 IMAGE_PNG 或 IMAGE_JPEG 应答 400。",
+      "basis": [
+        {
+          "source": "Issue #1150 的两次免费否定探测记录（2026-12-11）",
+          "section": "background:\"BOGUS\" 与 TRANSPARENT 配 IMAGE_JPEG，均为 400、不计费"
+        },
+        {
+          "source": "https://aistudio.google.com/docs/image-generation?generate-content=true",
+          "section": "ImageConfig.background 枚举与 TRANSPARENT 只配 PNG（Discovery v1beta revision 20261210）"
+        }
+      ],
+      "checked_at": "2026-12-11",
+      "why_not_real": "探测应答没有脱敏入库：错误码沿用本 fake 构造的 invalid_request 信封，真实信封另有 requestid 字段，fake 没有加；BOGUS 只记录了指向的字段，完整文案与非法 mimeType 的应答是构造的"
+    },
+    {
       "id": "gemini-generate-content-v1beta/picture-less-answers",
       "provider": "gemini",
       "api": "generate-content-v1beta",

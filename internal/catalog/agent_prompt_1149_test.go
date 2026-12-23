@@ -58,7 +58,8 @@ func TestAskChoiceAsksOnceWhenPartsAre2DOr3D_1149(t *testing.T) {
 }
 
 // #1149: the 2D parts craft brief has no workspace domain (a 3D stage turn gets
-// it too), names the preferred model and the bulk background removal, and the
+// it too), names the preferred model, asks for a transparent background in one
+// step (#1150) with the bulk background removal as the fallback, and the
 // Offerings it names exist and are enabled.
 func TestShipped2DPartsCraftBriefIsDomainFreeAndNamesRealServices_1149(t *testing.T) {
 	product, err := catalog.LoadDefault()
@@ -91,11 +92,16 @@ func TestShipped2DPartsCraftBriefIsDomainFreeAndNamesRealServices_1149(t *testin
 			// before the route is settled, not for the 3D route or a 3D model.
 			"【2D 元素拆件】", "仅用于已定 2D 的拆件",
 			"列部件清单", "免费、不出图",
-			"每个部件一次 refine_image", "参考图用原图", "gemini-nano-banana-3", "纯色底", "只画该部件",
-			"写明出几张图、用哪个模型", "不可用时先告诉用户再换",
-			"一次 remove_background 批量去背景", "reference_handles 传各部件图", "超出分批",
+			"每个部件一次 refine_image", "参考图用原图", "gemini-nano-banana-3", "只画该部件",
+			// #1150: the model draws the transparent part itself; the prompt names no
+			// background, and the setting does not stay on for later pictures.
+			"set_params 设 background=transparent（画完传 null）", "prompt 不提背景",
+			"写明张数和模型", "不可用先告诉用户再换",
+			"无透明参数（画纯色底）或结果不透明才一次 remove_background 批量去背景",
+			// Without handles the tool takes the picture selected on the board.
+			"reference_handles 传它们", "20 张一批",
 			"image_transparent", "inspect_image",
-			"如实写“仍是纯色底”", "不说成已透明", "只列清单",
+			"如实写“仍是纯色底”，不称已透明", "只列清单",
 		} {
 			if !strings.Contains(prompt.Text, want) {
 				t.Errorf("image2d_parts lacks %q", want)
