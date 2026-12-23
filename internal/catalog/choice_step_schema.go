@@ -20,8 +20,9 @@ type ChatChoiceStepSchema struct {
 	MissingStepCorrection string `json:"missing_step_correction,omitempty"`
 	// MissingModelCorrection hands a card back to the Agent when the text of an
 	// option names a model or service its step does not (#1361, #1376): the card
-	// would show the price of another one ({options}: the option ids). The same card again,
-	// or the reply's third ask_choice call, opens. Empty opens it at once.
+	// would show the price of another one ({options}: the option ids, each with
+	// the step.model values its text names). The same card again, or the reply's
+	// third ask_choice call, opens. Empty opens it at once.
 	MissingModelCorrection string `json:"missing_model_correction,omitempty"`
 	// MismatchCorrection refuses, in the turn that answers a card of this kind
 	// on the card, a call of the chosen tool that would run another model, or

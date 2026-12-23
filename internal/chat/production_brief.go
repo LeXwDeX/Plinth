@@ -498,8 +498,9 @@ func (service *Service) AskChoice(
 			if refusal != nil {
 				return *refusal, nil
 			}
-			if service.choiceTextNamesOtherModel(step, action, label+"\n"+description) {
-				otherModel = append(otherModel, id)
+			if models := service.otherModelsInChoiceText(step, action, label+"\n"+description); len(models) > 0 {
+				// The Agent reads which value to write, not only which option.
+				otherModel = append(otherModel, fmt.Sprintf("%s (step.model: %s)", id, strings.Join(models, " | ")))
 			}
 			specs = append(specs, optionSpec{id: id, label: label, description: description,
 				thumbnail: thumbnail, arguments: append(json.RawMessage(nil), optionArguments...), action: action, step: step})
@@ -929,33 +930,34 @@ func (service *Service) onlyFunctionOffering(action *ChoiceAction, capability st
 	return running[0], true
 }
 
-// choiceTextNamesOtherModel reports an option whose text names a model or
-// service of its step's capability other than the one the card quotes, while
-// the step names none (#1361, #1376). Only a tool that takes one is judged. An
-// option that switches to a function takes no step.model, so it is not judged
-// either.
-func (service *Service) choiceTextNamesOtherModel(quote choiceStepQuote, action *ChoiceAction, text string) bool {
+// otherModelsInChoiceText lists the step.model values of the models or services
+// of the step's capability that an option's text names and the card does not
+// quote, while the step names none (#1361, #1376). A brand with several services
+// lists them all. Only a tool that takes one is judged. An option that switches
+// to a function takes no step.model, so it is not judged either.
+func (service *Service) otherModelsInChoiceText(quote choiceStepQuote, action *ChoiceAction, text string) []string {
 	if quote.step == nil || quote.step.Model != "" || service.productionPlans.StepModels == nil ||
 		action != nil && action.Type == catalog.ChoiceActionSwitchOperation {
-		return false
+		return nil
 	}
+	var named []string
 	models := service.productionPlans.StepModels(quote.step.Tool, quote.step.Capability)
 	words := modelWords(text)
 	quoted := modelWords(modelTitle(quote.offering))
 	for _, offering := range service.productionPlans.availableOfferings(quote.step.Capability) {
 		if quote.offering.Domain == generation.DomainProcessing {
 			if slices.Contains(models, string(offering.ID)) && namesOtherService(text, quote.offering, offering) {
-				return true
+				named = append(named, string(offering.ID))
 			}
 			continue
 		}
 		title := modelWords(modelTitle(offering))
-		if title != quoted && slices.Contains(models, offering.ModelID) &&
+		if title != quoted && slices.Contains(models, offering.ModelID) && !slices.Contains(named, offering.ModelID) &&
 			(namesModel(words, title) || namesModel(words, modelWords(offering.ModelID))) {
-			return true
+			named = append(named, offering.ModelID)
 		}
 	}
-	return false
+	return named
 }
 
 // namesOtherService reports whether the text of a processing option names

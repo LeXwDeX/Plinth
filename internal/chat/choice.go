@@ -117,8 +117,7 @@ type ChoiceScope struct {
 	Refusal string
 	// MismatchCorrection is the kind's Schema text for a call of the chosen
 	// tool that is not the step the card showed ({tool}, {option}, {step},
-	// {offering});
-	// empty (historical Catalogs) uses Refusal.
+	// {offering}); empty (historical Catalogs) uses Refusal.
 	MismatchCorrection string
 }
 

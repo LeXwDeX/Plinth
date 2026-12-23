@@ -148,11 +148,11 @@ func TestAnOptionTextThatNamesAnotherModel_1361(t *testing.T) {
 			t.Fatalf("offering %s is missing", tc.quoted)
 		}
 		quote := choiceStepQuote{step: &ChoiceStep{Tool: tc.tool, Capability: string(offering.Capability)}, offering: offering}
-		if got := service.choiceTextNamesOtherModel(quote, nil, tc.text); got != tc.want {
+		if got := len(service.otherModelsInChoiceText(quote, nil, tc.text)) > 0; got != tc.want {
 			t.Errorf("%q at %s = %v, want %v", tc.text, tc.quoted, got, tc.want)
 		}
 		quote.step.Model = "named"
-		if service.choiceTextNamesOtherModel(quote, nil, tc.text) {
+		if len(service.otherModelsInChoiceText(quote, nil, tc.text)) > 0 {
 			t.Errorf("%q with a step model is judged", tc.text)
 		}
 	}

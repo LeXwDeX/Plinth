@@ -55,10 +55,10 @@ func TestAProcessingOptionTextThatNamesAnotherService_1376(t *testing.T) {
 			t.Fatalf("offering %s is missing", tc.quoted)
 		}
 		quote := choiceStepQuote{step: &ChoiceStep{Tool: "process", Capability: string(offering.Capability)}, offering: offering}
-		if got := service.choiceTextNamesOtherModel(quote, nil, tc.text); got != tc.want {
+		if got := len(service.otherModelsInChoiceText(quote, nil, tc.text)) > 0; got != tc.want {
 			t.Errorf("%q at %s = %v, want %v", tc.text, tc.quoted, got, tc.want)
 		}
-		if switched := (&ChoiceAction{Type: catalog.ChoiceActionSwitchOperation}); service.choiceTextNamesOtherModel(quote, switched, tc.text) {
+		if switched := (&ChoiceAction{Type: catalog.ChoiceActionSwitchOperation}); len(service.otherModelsInChoiceText(quote, switched, tc.text)) > 0 {
 			t.Errorf("%q with switch_operation is judged", tc.text)
 		}
 	}

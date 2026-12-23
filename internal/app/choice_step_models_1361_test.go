@@ -56,6 +56,28 @@ func TestChoiceStepModelsFollowTheShippedToolArguments1361(t *testing.T) {
 	}
 }
 
+// #1376: a processing tool of a Catalog from before the service argument runs
+// the first service that takes the model, whatever the option names, so an
+// option names none. Format conversion routes by its format argument and does.
+func TestChoiceStepModelsNeedAWayToRunTheNamedService_1376(t *testing.T) {
+	defaults, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, takes := range map[string]bool{"retexture_model": false, "convert_model_format": true} {
+		tools := slices.Clone(defaults.Application().Chat.Tools)
+		index := slices.IndexFunc(tools, func(tool catalog.ChatToolSchema) bool { return tool.Name == name })
+		processing := *tools[index].Processing
+		processing.Choice = nil
+		tools[index].Processing = &processing
+		models := choiceStepModels(tools, func() []generation.Offering { return defaults.List("") },
+			func(generation.OfferingID) bool { return true })
+		if got := models(name, string(tools[index].Capability)); (len(got) > 0) != takes {
+			t.Errorf("%s without a service argument takes %v", name, got)
+		}
+	}
+}
+
 // #1361: a Catalog from before model_choices limits the tool's models with the
 // enum it writes by hand, by model ID or Offering ID. An option names only
 // those, as long as they can run the step now; an argument without an enum
