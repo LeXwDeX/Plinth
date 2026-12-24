@@ -1,7 +1,8 @@
 # CI（#257；本仓库唯一的 GitHub Actions 工作流）。门禁真源：dev_test.md §2「自动化门禁项」。
 # 触发（#876、#900、#957）：只手动触发（workflow_dispatch）；状态是已启用（API 读回 active），没有自动事件，不是停用。
 # CI 只在 code-review 之后触发，且只能由 reviewer 触发；开发过程（草稿 PR、就绪 PR、push、合并到 main）、
-# 主对话与 coder 都不触发它。整个版本发布前最佳情况下只触发一次，同一棵树只过一次。
+# 主对话与 coder 都不触发它。整个版本发布前最佳情况下只触发一次，同一棵树只过一次；
+# P0 改动例外（#1386）：可在发布前单独触发一次，判定标准见 dev_test.md §2「CI/CD 流程总览」。
 # 取得 CI 结果是一条 fallback 链（全文见 dev_test.md §2「CI/CD 流程总览」，这里不重复）：本工作流跑在自建 runner 上是首选，
 # 自建 runner 不可用时降级到 dev-test 主机 CI（scripts/host-ci，提交状态 host-ci/gates），两者都不可用时才用输入
 # runner=github-hosted 在 GitHub 托管 runner 上运行，那是最后兜底。发布门禁认可链上任一路径的成功证据（docs/release-gate.md）。
