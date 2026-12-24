@@ -99,12 +99,12 @@ GRANDFATHERED = {
     # +472 bytes: the upgrade note of #1391 (what a custom Catalog copies to get Meshy 7.5).
     # +522 bytes: the upgrade note of #1392 (what a custom Catalog copies to get Rodin's views).
     # +525 bytes: the upgrade note of #1356 (four optional texts).
-    # +974 bytes: one pull request per version, and the release of a version branch (#1423).
-    "docs/deployment.md": (184007, 1752, 39),
+    # +1077 bytes: one pull request per version, and the release of a version branch (#1423).
+    "docs/deployment.md": (184110, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
-    # +1814 bytes: one pull request and one full CI per version, a delivery rule of its own (#1423).
-    "dev_test.md": (159512, 3534, 38),
+    # +1883 bytes: one pull request and one full CI per version, a delivery rule of its own (#1423).
+    "dev_test.md": (159581, 3534, 38),
     "dev_ops.md": (40960, 2545, 5),
     "docs/architecture/00-overview-notes.md": (130512, 3219, 49),
     "docs/architecture/01-global-structure.md": (40960, 4047, 9),
