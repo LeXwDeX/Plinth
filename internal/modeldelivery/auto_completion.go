@@ -443,16 +443,19 @@ func (s *Service) autoPlans(
 				// rest waits for a later round instead of queueing (#478).
 				return plans, blocked
 			}
-			// A direct conversion the Agent started, or an unfinished plan of
-			// several steps (#1345), already converts one of these formats: no
-			// automatic route may start a second run for it (#478). Nor may a
-			// paid route run for a missing format an earlier run was, or may
-			// have been, charged for (#1337). One paid run is one charge
+			// A direct conversion the Agent started already converts one of
+			// these formats: no automatic route may start a second run for it
+			// (#478). Nor may a paid route run for one that an unfinished plan
+			// of several steps converts (#1345), or for a missing format an
+			// earlier run was, or may have been, charged for (#1337). One paid run is one charge
 			// whatever it converts, so such a format also keeps the others of
 			// that run waiting for a person (#1345 item 18).
 			held := false
 			for _, format := range candidate.providedFormats() {
-				_, running := state.view.inFlight[format]
+				task, running := state.view.inFlight[format]
+				// A plan of several steps has no Task here: it only keeps the
+				// platform from paying (#1398).
+				running = running && (route.paid || task.ID != "")
 				charged := route.paid && state.view.charged[format] && (remaining[format] || left[format])
 				if !running && !charged {
 					continue

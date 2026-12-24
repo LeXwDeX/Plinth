@@ -1453,8 +1453,10 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				}
 				result.coverage.CompletionCredits = price.Legacy
 				result.coverage.CanComplete = true
+				// This run converts every format of the step, also one that could
+				// be fetched for free.
 				for _, format := range step.formats {
-					if run := runs[format]; run != nil && !run.fetchable() && result.coverage.CompletionCharge != ChargeConfirmed && run.Charge != "" {
+					if run := runs[format]; run != nil && result.coverage.CompletionCharge != ChargeConfirmed && run.Charge != "" {
 						result.coverage.CompletionCharge = run.Charge
 					}
 				}

@@ -64,8 +64,8 @@ GRANDFATHERED = {
     # +137 bytes: a character is modeled in an A-pose without a rigging question (#971), a product rule.
     # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
     # +15 bytes: Meshy reports a charge as well (#1357), the same product rule as #1329.
-    # +595 bytes: what the format page says and offers after a run that may have been charged (#1398), a product rule.
-    "docs/product.md": (355679, 3238, 74),
+    # +727 bytes: what the format page says and offers after a run that may have been charged (#1398), a product rule.
+    "docs/product.md": (355811, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).

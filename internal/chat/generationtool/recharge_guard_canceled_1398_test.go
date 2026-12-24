@@ -54,3 +54,50 @@ func TestCanceledConversionThatMayBeChargedWaitsForAPerson1398(t *testing.T) {
 		})
 	}
 }
+
+// A paid conversion that succeeded without saving a file it was asked for was
+// charged: the Agent does not pay for the format again without a person.
+func TestFinishedConversionWithoutItsFileWaitsForAPerson1398(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-time.Hour)
+	run := func(state generation.ResourceStateCode, metered bool) generation.Task {
+		task := unstoredTask("task_old", string(schema.FormatConversion), past)
+		task.State, task.Failure = generation.TaskSucceeded, nil
+		task.Offering.CreditsMetered, task.Offering.Domain = metered, generation.DomainProcessing
+		task.Resources = map[string]generation.ResourceState{"model|fbx|": {State: generation.ResourceReady}, "model|usdz|": {State: state}}
+		// The file was given up ten minutes after the Task had succeeded.
+		task.UpdatedAt = past.Add(10 * time.Minute)
+		return task
+	}
+	later := func(after time.Duration) generation.Task {
+		task := run(generation.ResourceReady, true)
+		task.ID, task.CreatedAt = "task_later", past.Add(after)
+		return task
+	}
+	for name, tc := range map[string]struct {
+		tasks []generation.Task
+		held  bool
+	}{
+		"failed":                {[]generation.Task{run(generation.ResourceFailed, true)}, true},
+		"out of time":           {[]generation.Task{run(generation.ResourceIncomplete, true)}, true},
+		"still saving":          {[]generation.Task{run(generation.ResourcePending, true)}, false},
+		"saved":                 {[]generation.Task{run(generation.ResourceReady, true)}, false},
+		"free route":            {[]generation.Task{run(generation.ResourceFailed, false)}, false},
+		"answered since":        {[]generation.Task{run(generation.ResourceFailed, true), later(20 * time.Minute)}, false},
+		"other run before that": {[]generation.Task{run(generation.ResourceFailed, true), later(5 * time.Minute)}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tasks := &sessionTasks{tasks: tc.tasks}
+			got, err := generationtool.UnstoredChargedTasks(context.Background(), tasks, product.Application().Chat, "owner-a", "session-a", []generation.Capability{schema.FormatConversion})
+			if err != nil || (len(got) == 1 && got[0] == "task_old") != tc.held || len(got) > 1 {
+				t.Fatalf("held = %v, %v; want %v", got, err, tc.held)
+			}
+			if tc.held && generationtool.ChargeUnconfirmed(context.Background(), tasks, "owner-a", got[0]) {
+				t.Fatal("the card says that the charge is not confirmed")
+			}
+		})
+	}
+}

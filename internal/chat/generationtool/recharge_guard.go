@@ -90,20 +90,32 @@ func chargedWithoutResult(schema catalog.ChatSchema, metered bool, failure *gene
 // not say the provider finished it or that its result can be fetched for free.
 // So does a job that failed and reports a charge itself (#1329), and a canceled
 // one (#1398): there is no result to fetch, and the platform did not check the
-// account.
+// account. A conversion that succeeded without saving a file was charged.
 // A Task that cannot be read counts as unconfirmed: that wording claims less.
 func ChargeUnconfirmed(ctx context.Context, tasks interface {
 	Get(context.Context, generation.OwnerID, generation.TaskID) (generation.Task, error)
 }, owner generation.OwnerID, id generation.TaskID) bool {
 	task, err := tasks.Get(ctx, owner, id)
-	return err != nil || task.State == generation.TaskCanceled || task.Failure == nil || task.Failure.Charged || upstreamFailureAmbiguous(task.Failure)
+	return err != nil || task.State != generation.TaskSucceeded && (task.State == generation.TaskCanceled || task.Failure == nil || task.Failure.Charged || upstreamFailureAmbiguous(task.Failure))
+}
+
+// lostFile reports a Task that ended a file it was asked for without saving it.
+// These states are final (applyResourceUpdates).
+func lostFile(task generation.Task) bool {
+	for _, resource := range task.Resources {
+		switch resource.State {
+		case generation.ResourceFailed, generation.ResourceIncomplete, generation.ResourceDenied, generation.ResourceAbandoned:
+			return true
+		}
+	}
+	return false
 }
 
 // UnstoredChargedTasks returns the session's Tasks that failed when the upstream
 // had charged, or may have charged, and gave no result (chargedWithoutResult)
 // or that are format conversions canceled when they may have been charged
-// (#1398), and that nothing has answered since: no Task able to produce the same kind of
-// result was created in the session after the failure, and no asset recovery of
+// or succeeded without saving a file (#1398), and that nothing has answered
+// since: no Task able to produce the same kind of result was created in the session after the failure, and no asset recovery of
 // it is under way or done. The Tasks the upstream finished come first, then the
 // ones that only may have been charged (#1321, #1329), each newest first: callers name
 // the first one, and only a finished one may still have a result to fetch for
@@ -179,14 +191,19 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 		// The person who cancels a generation decided not to have it; a canceled
 		// format conversion is still a missing file of the model, which the Agent
 		// would convert again (#1398).
+		// So is one whose paid run succeeded without saving its file.
 		canceled := task.State == generation.TaskCanceled && task.Capability == schemacontract.FormatConversion
+		finishedRun := task.State == generation.TaskSucceeded && task.Capability == schemacontract.FormatConversion
 		failed := task.State == generation.TaskFailed && task.Failure != nil && chargedWithoutResult(schema, true, task.Failure)
-		if !kinds[task.Capability] || recovered[task.ID] || !canceled && !failed {
+		if !kinds[task.Capability] || recovered[task.ID] || !canceled && !finishedRun && !failed {
 			continue
 		}
 		failedAt := task.UpdatedAt
 		if task.FinishedAt != nil {
 			failedAt = *task.FinishedAt
+		}
+		if finishedRun {
+			failedAt = task.UpdatedAt // its files are saved, or given up, after it finished
 		}
 		if latestPaid.After(failedAt) {
 			continue // a same-kind paid Task was started after this failure was known
@@ -198,6 +215,12 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 		}
 		if latest.After(failedAt) && full.Offering.Domain != generation.DomainProcessing {
 			continue // any same-kind Task answers a generation step
+		}
+		if finishedRun {
+			if full.Offering.CreditsMetered && lostFile(full) {
+				finished = append(finished, task.ID)
+			}
+			continue
 		}
 		if canceled {
 			if !full.Offering.CreditsMetered {

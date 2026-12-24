@@ -135,7 +135,7 @@ func (s *Service) judgeAutomaticStep(ctx context.Context, plan processing.Plan) 
 			return processing.DeliveryDrop, nil
 		}
 		holder, active := v.active[id]
-		if v.paused[id] || active && holder.State == processing.Paused {
+		if missing[id] && v.paused[id] || active && holder.State == processing.Paused {
 			// That plan waits for a person, who may leave it for good: what is
 			// converted, and paid for, is theirs to decide (#1398).
 			return processing.DeliveryDrop, nil

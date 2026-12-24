@@ -325,3 +325,65 @@ func TestAPlanEndedByANewRevisionHoldsNothing1398(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A plan of several steps that waits for a person keeps the platform from
+// paying, not from running the free route for the same format.
+func TestAWaitingPlanDoesNotStopTheFreeRoute1398(t *testing.T) {
+	f := untouched1345(t)
+	f.unavailable[generatedGltf] = false
+	f.store.plans["person"] = processing.Plan{ID: "person", OwnerID: "owner", SessionID: "session-owner", SourceTaskID: "meshy-task",
+		State: processing.Paused, Failure: processing.ReasonConsentRequired, Steps: []processing.Step{
+			{OfferingID: tripoConvert, Input: []byte(`{"format":"GLTF"}`), State: processing.Paused},
+			{OfferingID: "meshy/processing/retexture", State: processing.Pending},
+		}}
+	f.runAuto1337(t, "meshy-task")
+	free := 0
+	for id, plan := range f.store.plans {
+		if id != "person" && plan.Steps[0].OfferingID == generatedGltf {
+			free++
+		}
+	}
+	if free != 1 {
+		t.Fatalf("free plans = %d, want 1", free)
+	}
+}
+
+// A paused plan that converts a format the model has by now decides nothing
+// about the others: the one automatic payment is not spent on a dropped plan.
+func TestAPausedPlanOfADeliveredFormatHoldsNothing1398(t *testing.T) {
+	f := untouched1345(t)
+	plannedConvert1345(f, processing.Paused, processing.ReasonConsentRequired, processing.Paused, processing.Pending)
+	f.addConversionTask("direct", "owner", "session-owner", meshyConvert, fbxInput1345, generation.TaskSucceeded, conversionAt(1), assetSpec{role: "model", variant: "fbx"})
+	if !f.paidFor1345(t, "obj") {
+		t.Fatal("no automatic plan")
+	}
+	for id, plan := range f.store.plans {
+		if id == "two-steps" {
+			continue
+		}
+		if got, err := f.service.CheckAutomaticStep(context.Background(), plan); got != processing.DeliverySubmit || err != nil {
+			t.Fatalf("verdict = %v, %v", got, err)
+		}
+	}
+}
+
+// Completing all formats pays for the whole run, also for a format of it that
+// could be fetched for free: the button says that it was charged already.
+func TestCompletionNamesTheChargeOfAFetchableFormat1398(t *testing.T) {
+	open := generation.RefetchEligibility{Eligible: true}
+	f := untouched1345(t)
+	f.addDirect1345("direct-open", `"fbx"`, 1, open)
+	coverage := f.coverage1337(t)
+	if run := rowRun1398(t, coverage, "fbx"); !run.fetchable() {
+		t.Fatalf("fbx = %#v", run)
+	}
+	if !coverage.CanComplete || coverage.CompletionCharge != ChargeConfirmed {
+		t.Fatalf("can complete = %v, charge = %q", coverage.CanComplete, coverage.CompletionCharge)
+	}
+	// Every format of the run can be fetched: completing pays for nothing.
+	f = untouched1345(t)
+	f.addDirect1345("direct-open", `"fbx","obj","usdz","stl","3mf"`, 1, open)
+	if coverage = f.coverage1337(t); coverage.CanComplete || coverage.CompletionCharge != "" {
+		t.Fatalf("can complete = %v, charge = %q", coverage.CanComplete, coverage.CompletionCharge)
+	}
+}
