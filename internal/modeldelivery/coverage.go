@@ -271,6 +271,13 @@ type view struct {
 	// deliver (#1337): the automatic completion pays for none of them again, by
 	// whatever route.
 	charged map[string]bool
+	// lastCharge maps a format to what the newest directly started conversion
+	// that was charged for it and did not deliver it cost (#1345): the step
+	// that offers the format again names it.
+	lastCharge map[string]directCharge
+	// planTasks are the Tasks the completion plans of this source run now: their
+	// charges are read with the plan, not as direct conversions.
+	planTasks map[generation.TaskID]bool
 	// pending maps a format to the post-success resource slot the task still
 	// owes (#459): the platform is converting it, so it is neither missing nor
 	// obtainable. failed marks a format whose slot ended without a file
@@ -304,7 +311,7 @@ func renewedKey(base, failedPlanID string) string {
 func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 	v := view{task: task, assets: sortedAssets(task), obtained: map[string]obtained{}, plans: map[string]processing.Plan{}, active: map[string]processing.Plan{}, refetch: map[string]generation.RefetchEligibility{},
 		keys: map[string]string{}, previous: map[string]processing.Plan{}, inFlight: map[string]generation.Task{},
-		unknown: map[string]generation.Task{}, charged: map[string]bool{},
+		unknown: map[string]generation.Task{}, charged: map[string]bool{}, lastCharge: map[string]directCharge{}, planTasks: map[generation.TaskID]bool{},
 		pending: map[string]generation.ResourceState{}, failed: map[string]bool{}}
 	v.own, v.rest = s.classify(v.assets)
 	s.recordResourceFormats(&v, task)
@@ -349,6 +356,9 @@ func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 			return v
 		}
 		for _, plan := range listed {
+			for _, step := range plan.Steps {
+				v.planTasks[step.TaskID] = true
+			}
 			if known[plan.ID] || plan.OwnerID != task.OwnerID || plan.SourceTaskID != task.ID {
 				continue
 			}
@@ -532,8 +542,16 @@ func (s *Service) requestedFormats(plan processing.Plan, candidateFormat string)
 	}
 	step := plan.Steps[len(plan.Steps)-1]
 	offering, exists := s.gateway.Offering(step.OfferingID)
+	if !exists {
+		return formats
+	}
+	return s.withoutLeftOut(formats, offering, step.Input)
+}
+
+// withoutLeftOut drops the formats a conversion's input chose not to produce.
+func (s *Service) withoutLeftOut(formats []string, offering generation.Offering, frozen json.RawMessage) []string {
 	var input map[string]any
-	if !exists || json.Unmarshal(step.Input, &input) != nil {
+	if json.Unmarshal(frozen, &input) != nil {
 		return formats
 	}
 	left := map[string]bool{}
@@ -1272,6 +1290,9 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				out.EstimatedCredits, out.NativeQuote = step.credits, step.quote
 			}
 			stepRefetch(&out, v, plan)
+			if plan.State == processing.Failed {
+				nameDirectCharge(&out, v)
+			}
 		} else if plan, locked := lockingPlan(v, step); locked {
 			// The Offering revision changed while a plan for these formats is
 			// still going: that plan, not a new one, is what the user waits for.
@@ -1301,6 +1322,7 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 			}
 			result.coverage.CompletionCredits = price.Legacy
 			result.coverage.CanComplete = true
+			nameDirectCharge(&out, v)
 		}
 		result.coverage.Steps = append(result.coverage.Steps, out)
 	}
@@ -1370,7 +1392,8 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				// slot that ended without a file (#459) is not a format that was
 				// never converted (#330).
 				_, renewed := v.previous[step.candidate.key]
-				if exists || renewed || v.failed[format.ID] {
+				_, charged := v.lastCharge[format.ID]
+				if exists || renewed || charged || v.failed[format.ID] {
 					row.Reason = reasonConversionFailed
 				} else {
 					row.Reason = reasonNotConverted
