@@ -40,22 +40,24 @@ func repeatsView(views []string) bool {
 // views and nobody chose one: neither the person's lock, the Agent's model
 // argument, nor the plan or card option they agreed to. Such a call is a
 // mistake, refused as before #1392 rather than moved to another paid model. A
-// call that names another model is left to that model's own view check, unless
-// its views are loose.
+// call whose lock or model argument names another model is left to that model's
+// own view check, unless its views are loose. A pin on another model is not:
+// the model choice passes over a pin that cannot take the views, so no view
+// check would word what is wrong.
 func (executor *Executor) needsNamedMarkedModel(ctx context.Context, command chat.ToolCommand,
 	arguments map[string]json.RawMessage, pictures *multiviewPictures) bool {
-	names := []string{executor.planModelLock(command, command.Tool.Capability),
-		executor.pinnedModel(ctx, command, command.Tool.Capability)}
+	chosen := []string{executor.planModelLock(command, command.Tool.Capability)}
 	if command.Tool.ModelArgument != "" {
-		names = append(names, rawString(arguments[command.Tool.ModelArgument]))
+		chosen = append(chosen, rawString(arguments[command.Tool.ModelArgument]))
 	}
-	names = slices.DeleteFunc(names, func(name string) bool { return strings.TrimSpace(name) == "" })
+	chosen = slices.DeleteFunc(chosen, func(name string) bool { return strings.TrimSpace(name) == "" })
+	names := append(slices.Clone(chosen), executor.pinnedModel(ctx, command, command.Tool.Capability))
 	for _, offering := range executor.gateway.Offerings(command.Tool.Capability) {
 		if takesMarkedViews(offering) && slices.ContainsFunc(names, func(name string) bool { return modelMatches(offering, name) }) {
 			return false
 		}
 	}
-	return pictures.loose || (len(names) == 0 && executor.onlyMarkedModelsTake(command.Tool.Capability, pictures))
+	return pictures.loose || (len(chosen) == 0 && executor.onlyMarkedModelsTake(command.Tool.Capability, pictures))
 }
 
 // onlyMarkedModelsTake reports whether an available marked Offering takes the

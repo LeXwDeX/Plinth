@@ -474,8 +474,17 @@ func (executor *Executor) modelConflictChoice(
 			Code: refusalMask,
 		}
 	}
+	choices := conflict.Candidates
+	if conflict.Named == "" {
+		// Nobody named a model (#1392: only a marked one is left): the refusal
+		// offers the models that take the input, not a single-picture one.
+		fits := executor.modelFits(command, input)
+		if fitting := slices.DeleteFunc(slices.Clone(choices), func(offering generation.Offering) bool { return !fits(offering) }); len(fitting) > 0 {
+			choices = fitting
+		}
+	}
 	return offeringChoice{
-		Refusal:       executor.modelUnavailableText(command, conflict.Candidates, conflict.Named),
+		Refusal:       executor.modelUnavailableText(command, choices, conflict.Named),
 		Code:          refusalModelUnavailable,
 		nothingToPick: len(conflict.Candidates) == 0,
 	}
@@ -569,6 +578,10 @@ func (executor *Executor) modelChoicesText(command chat.ToolCommand, candidates 
 
 func (executor *Executor) modelUnavailableText(command chat.ToolCommand, candidates []generation.Offering, name string) string {
 	template := executor.chat.Presentation.Messages.ModelChoiceUnavailable
+	// Nobody named a model: the text without {model} says what to choose from.
+	if choose := executor.chat.Presentation.Messages.OfferingChoiceUnavailable; name == "" && choose != "" {
+		template = choose
+	}
 	if template == "" {
 		return ""
 	}

@@ -206,6 +206,46 @@ func TestMarkedModelRunsOnlyWhenNamed1392(t *testing.T) {
 	}
 }
 
+// A pin on another model, the plan's or the picked card's, does not take the
+// views either: the refusal is about the views, not about that model. When only
+// Rodin is left, the refusal does not offer a single-picture model.
+func TestMarkedRefusalsNameWhatIsWrong1392(t *testing.T) {
+	const singlePicture = "tripo/tripo-p2/image-to-3d"
+	scenario := markedScenario
+	scenario.also = append([]string{singlePicture}, markedScenario.also...)
+	scenario.pictures = []string{"a-url", "b-url"}
+	for _, pinned := range []string{"tripo-v3.1-multiview", singlePicture} {
+		scenario.scope = &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "tripo", OptionLabel: "Tripo",
+			Step: &chat.ChoiceStep{Tool: "create_model_3d_from_views", Capability: "image-to-3d", Model: pinned}}
+		wantViewsInvalid(t, runMultiviewIn(t, scenario, nil,
+			`{"reference_handles":["@img1","@img2"],"reference_views":["front","front_left"]}`, nil))
+	}
+
+	scenario.scope, scenario.unavailable = nil, []string{multiviewOffering, meshyMultiviewImageTo3D}
+	run := runMultiviewIn(t, scenario, nil, `{"reference_handles":["@img1","@img2"]}`, nil)
+	wantNothingSubmitted(t, run)
+	if !strings.Contains(run.result.AgentContent, "Rodin") || strings.Contains(run.result.AgentContent, "Tripo") {
+		t.Fatalf("the refusal must offer only the model that takes the views: %s", run.result.AgentContent)
+	}
+	if strings.Contains(run.result.AgentContent, "指定的模型") {
+		t.Fatalf("the refusal speaks of a model nobody named: %s", run.result.AgentContent)
+	}
+
+	// The person's own request or group card on Rodin runs in one step, whether
+	// or not the Agent repeats the model and the others are available.
+	for _, unavailable := range [][]string{nil, scenario.unavailable} {
+		scenario.unavailable = unavailable
+		for _, arguments := range []string{`{}`, `{"model":"rodin-gen-2.5"}`} {
+			run = runMultiviewIn(t, scenario, nil, arguments, uploads("rodin-gen-2.5", "front", "front_left"))
+			wantMarkedRun(t, run, uploadURLs(1, 2), []string{"F", "FL"})
+			request := &chat.MultiviewRequest{Model: "rodin-gen-2.5", Group: "run-1", Views: []chat.MultiviewView{
+				{View: "front", TaskID: "task-front", AssetID: "asset-front"}, {View: "left", TaskID: "task-left", AssetID: "asset-left"}}}
+			run = runMultiviewIn(t, scenario, listedGroupOfFour(), arguments, request)
+			wantMarkedRun(t, run, []string{"/api/v1/tasks/task-front/assets/asset-front", "/api/v1/tasks/task-left/assets/asset-left"}, []string{"F", "L"})
+		}
+	}
+}
+
 // A call that names neither a model nor a side runs a multiview model that was
 // there before, whatever the Catalog order.
 func TestMarkedModelIsNeverTheDefault1392(t *testing.T) {
