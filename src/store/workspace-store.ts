@@ -104,6 +104,8 @@ export interface TrackedTask {
   formatOf?: string;
   /** Registered from the server's task list after a reload or history switch; see RegisterTaskInput.restored (#651). */
   restored?: boolean;
+  /** The person started it with a board tool, so its picture is theirs although it joins the board by itself (#1427). */
+  startedOnBoard?: boolean;
 }
 
 export interface RegisterTaskInput {
@@ -123,6 +125,8 @@ export interface RegisterTaskInput {
    * stays cleared, but unlike `restored` it counts as seen running, so its end is still announced.
    */
   listed?: boolean;
+  /** See TrackedTask.startedOnBoard. */
+  startedOnBoard?: boolean;
 }
 
 export interface TaskLivePatch {
@@ -214,6 +218,7 @@ function emptyTask(
     updatedAt: Date.now(),
     ...(input.formatOf ? { formatOf: input.formatOf } : {}),
     ...(input.restored ? { restored: true } : {}),
+    ...(input.startedOnBoard ? { startedOnBoard: true } : {}),
   };
 }
 

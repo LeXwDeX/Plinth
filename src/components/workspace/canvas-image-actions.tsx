@@ -720,7 +720,7 @@ export function BackgroundRemovalDialog({
         const taskId = await submitDirectTask(schema, pending);
         if (!taskId) throw new Error('task accepted without id');
         registerTask({ taskId, sessionId: sessionID, capability: 'background-removal',
-          progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false });
+          progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false, startedOnBoard: true });
         clearPendingDirectTask(sessionID, sourceIdentity, pending);
         onClose();
         return;
@@ -747,7 +747,7 @@ export function BackgroundRemovalDialog({
         const taskId = await submitDirectTask(schema, prepared);
         if (!taskId) throw new Error('task accepted without id');
         registerTask({ taskId, sessionId: sessionID, capability: 'background-removal',
-          progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false });
+          progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false, startedOnBoard: true });
         clearPendingDirectTask(sessionID, sourceIdentity, prepared);
         onClose();
         return;

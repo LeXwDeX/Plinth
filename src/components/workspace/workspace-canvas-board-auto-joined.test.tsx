@@ -136,13 +136,18 @@ describe('#1427: only a result that joined the board by itself says so', () => {
     expect(layers().map((node) => node.autoJoined)).toEqual([undefined, undefined]);
   });
 
-  it('does not mark the result of a background removal the person started, whichever path places it first', async () => {
-    await open([{ ...view('cut'), capability: 'background-removal' }]);
-    await waitFor(() => expect(layer('cut')).toBeDefined());
+  it('does not mark the result of a board tool the person started, whichever path places it first', async () => {
+    const start = (taskId: string, startedOnBoard: boolean) => useWorkspaceStore.getState().registerTask({
+      taskId, sessionId: 's', capability: 'background-removal', progressMaximum: 100, autoPreview: false, startedOnBoard,
+    });
+    start('cut', true);
+    start('agent', false);
+    await open([view('cut'), { ...view('agent'), capability: 'background-removal' }]);
+    await waitFor(() => expect(layers()).toHaveLength(2));
     expect(layer('cut')?.autoJoined).toBeUndefined();
-    const { registerTask } = useWorkspaceStore.getState();
-    act(() => registerTask({ taskId: 'cut2', sessionId: 's', capability: 'background-removal', progressMaximum: 100 }));
-    act(() => useWorkspaceStore.getState().setCurrentObject(object('cut2')));
+    // The Agent runs the same capability; its result still joined by itself.
+    expect(layer('agent')?.autoJoined).toBe(true);
+    act(() => { start('cut2', true); useWorkspaceStore.getState().setCurrentObject(object('cut2')); });
     await waitFor(() => expect(layer('cut2')).toBeDefined());
     expect(layer('cut2')?.autoJoined).toBeUndefined();
   });
