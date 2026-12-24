@@ -19,6 +19,9 @@ type HeldStep struct {
 	OfferingID       generation.OfferingID `json:"offering_id"`
 	EstimatedCredits int                   `json:"estimated_credits,omitempty"`
 	NativeQuote      *schema.NativeQuote   `json:"native_quote,omitempty"`
+	// NamesModel is a call that named its model itself. Any other call runs the
+	// same service again when it is repeated.
+	NamesModel bool `json:"names_model,omitempty"`
 }
 
 // heldStepSummaryKey is the member of a tool call summary with its HeldStep.
@@ -115,7 +118,7 @@ func (service *Service) takeHeldStep(ctx context.Context, command ToolCommand, q
 		if quote.offering.ID != held.OfferingID && slices.ContainsFunc(options, func(option ChoiceOptionInput) bool {
 			return slices.ContainsFunc(option.Steps, func(step ChoiceStep) bool {
 				return step.Tool == quote.step.Tool && (step.Capability == "" || step.Capability == string(held.Capability)) &&
-					(quote.step.Capability != string(held.Capability) || ModelNameMatches(offerings[ran], step.Model))
+					(quote.step.Capability != string(held.Capability) || held.NamesModel && ModelNameMatches(offerings[ran], step.Model))
 			})
 		}) {
 			continue
@@ -127,9 +130,9 @@ func (service *Service) takeHeldStep(ctx context.Context, command ToolCommand, q
 			said = policy.StepServices(ctx, command, step.Tool, step.Capability, label, description)
 		}
 		// A brand alone may only be mentioned. It keeps a model the Agent named off
-		// the option, not the one the session runs for the other shape of a
-		// picture: that call would be held on every pick.
-		otherBrand := len(said.Named) > 0 && !slices.Contains(said.Named, held.OfferingID)
+		// the option, not the one the server picked for this call (its parameters,
+		// or the other shape of a picture): that call would be held on every pick.
+		otherBrand := held.NamesModel && len(said.Named) > 0 && !slices.Contains(said.Named, held.OfferingID)
 		if otherBrand && quote.step.Capability != string(held.Capability) {
 			own, _, refusal := policy.stepOffering(command, string(held.Capability), "", service.choiceStepMaskTools[step.Tool])
 			otherBrand = refusal != "" || own.ID != held.OfferingID

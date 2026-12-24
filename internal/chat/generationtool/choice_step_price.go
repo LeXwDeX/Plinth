@@ -130,6 +130,6 @@ func (executor *Executor) cardPriceRefusal(ctx context.Context, command chat.Too
 		}),
 		NoSubmission: true,
 		Summary: chat.HeldStepSummary(chat.HeldStep{Capability: capability, OfferingID: offering.ID,
-			EstimatedCredits: prepared.EstimatedCredits, NativeQuote: prepared.NativeQuote}),
+			EstimatedCredits: prepared.EstimatedCredits, NativeQuote: prepared.NativeQuote, NamesModel: named}),
 	}, true
 }

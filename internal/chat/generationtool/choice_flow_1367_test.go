@@ -305,6 +305,27 @@ func TestAMentionedBrandDoesNotHoldTheEditAgain_1381(t *testing.T) {
 	}
 }
 
+// A transparent background moves the call to another service (#1315) without the
+// Agent naming one. The new card shows that service although the text mentions
+// another brand or another option names it: the same call would be held on
+// every pick.
+func TestAServiceTheParametersPickIsNotHeldAgain_1381(t *testing.T) {
+	other := [3]string{"b", "换个模型", gptModel1367}
+	for _, capability := range []string{"text-to-image", "image-to-image"} {
+		for _, arguments := range []string{`{"prompt":"a chair","background":"transparent"}`,
+			`{"prompt":"a chair","reference_image_indices":[1],"background":"transparent"}`} {
+			for _, options := range [][][3]string{twoOptions1378("重画，风格接近 Seedream 那张", ""), {{"a", "重画", ""}, other}} {
+				flow := newCardFlow1378(t, imagePurpose1378("model3d_input"))
+				flow.withPictures("front")
+				flow.wantOpen(flow.ask("refine_image", capability, options...))
+				if !flow.clickRuns(flow.pick("a", "call-1", arguments), "refine_image", capability, arguments, options...) {
+					t.Fatal("not held; the case proves nothing")
+				}
+			}
+		}
+	}
+}
+
 // A step that stops on its approval card shows its real price there, in
 // whatever unit: the new default model needs no second direction card.
 func TestTheApprovalCardShowsTheNewModelsPrice_1367(t *testing.T) {
