@@ -11,20 +11,24 @@ Pure functions over text and cards; the caller prints the sentences returned.
 """
 import re
 
-ENGINES = (r"unity\b", r"unreal\b|\bue ?\d?\b|虚幻", r"godot\b", r"three\.js\b")
-PLATFORMS = (r"手机|移动端|\bmobile\b|\bphones?\b", r"主机|电脑|桌面端|(?<![a-z])pc(?![a-z])|\bconsoles?\b|\bdesktop\b",
-             r"网页|浏览器|(?<![a-z])web(?![a-z])|\bbrowser\b", r"(?<![a-z])(?:xr|vr|ar)(?![a-z])|头显")
+# No \b next to a Latin name: Chinese characters are word characters, so "用Unity吗" has no word boundary there.
+ENGINES = (r"(?<![a-z])unity(?![a-z])", r"(?<![a-z])(?:unreal(?![a-z])|ue ?\d?(?![a-z\d]))|虚幻", r"(?<![a-z])godot(?![a-z])",
+           r"(?<![a-z])three\.js(?![a-z])")
+PLATFORMS = (r"手机|移动端|(?<![a-z])(?:mobile|phones?)(?![a-z])", r"主机|电脑|桌面端|(?<![a-z])(?:pc|consoles?|desktop)(?![a-z])",
+             r"网页|浏览器|(?<![a-z])(?:web|browser)(?![a-z])", r"(?<![a-z])(?:xr|vr|ar)(?![a-z])|头显")
 JOIN = r"\s*(?:[/／、和与及或]|以及|and|or|&)?\s*(?:the )?"
 NOT_TARGET = r"(?!\s*(?:跳跃|动作|闯关|游戏|侧|恢复|返回|通路|占位|报错|回退))"
-ENGINE = re.compile(r"(?:" + "|".join(rf"(?<![a-z])(?:{name})" for name in ENGINES) + r")"
+ENGINE = re.compile(r"(?:" + "|".join(ENGINES) + r")"
                     r"|(?<!渲染)(?<!物理)(?<!搜索)(?<!生成)(?<!建模)(?<!导入)(?<!接入)(?<!进入)(?<!直接进)(?<!放进)(?<!进游戏)(?<!导入游戏)引擎"
-                    r"|(?<!render )(?<!rendering )(?<!physics )\bengines?\b", re.I)
-PLATFORM = re.compile(r"(?:目标|运行|发布|上线|部署|投放|游戏|引擎)的?" + JOIN + r"平台" + NOT_TARGET +
+                    r"|(?<!render )(?<!rendering )(?<!physics )(?<![a-z])engines?(?![a-z])", re.I)
+PLATFORM = re.compile(r"(?:目标|运行|发布|上线|部署|投放|游戏|引擎|指定)的?" + JOIN + r"平台" + NOT_TARGET +
                       r"|平台" + JOIN + r"(?:目标)?引擎"
-                      r"|(?:哪个|哪些|哪种|什么)平台上?(?:跑|运行|使?用|玩|发布|上线)"
-                      r"|(?:跑|运行|用|玩|发布|上线|面向|做给|给|针对)[^，。]{0,4}(?:哪个|哪些|哪种|什么)平台"
+                      r"|(?:在|是|做)(?:手机|移动端|pc|电脑|桌面端|主机|网页|浏览器)端?上?的?(?:玩|跑|运行|使用|发布|上线|游戏(?!风|画|质|级))[^，。]*(?:吗|么|[？?])"
+                      r"|平台(?:是|要?选|用)(?:哪|什么(?!问题|情况|原因|意思))"
+                      r"|(?:哪个|哪些|哪种|哪类|什么)平台上?(?:跑|运行|使?用|玩|发布|上线)"
+                      r"|(?:跑|运行|用|玩|发布|上线|面向|做给|给|针对)[^，。]{0,4}(?:哪个|哪些|哪种|哪类|什么)平台"
                       r"|\b(?:target|runtime|release|engines?)" + JOIN + r"platforms?\b|\bplatforms?" + JOIN + r"engines?\b"
-                      r"|\b(?:which|what) platforms?\b[^.?]*\b(?:target|run|ship|release|for)\b", re.I)
+                      r"|\b(?:which|what) platforms?\b[^.?]*\b(?:target(?:s|ing)?|run|ship|release|for)\b", re.I)
 STYLE = re.compile(r"(?:手机|主机|网页)[^，。；、/／？?还或]{0,4}(?:风|画质|画风|级|质感)")
 
 REQUEST = re.compile(
@@ -33,11 +37,13 @@ REQUEST = re.compile(
     r"|需要(?:先)?(?:你|您)?(?:先|来)?(?:确定|确认|知道|告诉|提供|选|指定|补充|拍板|定)|(?:只|还|就)(?:差|缺|剩)"
     r"|(?:由|等|要)(?:你|您)(?:来|先)?(?:确定|确认|告诉|给|指定|决定|回复|定)|(?:你|您)(?:来|先)(?:定|选|决定|告诉|给)|(?:几|[一两二三四]|\d)个问题"
     r"|\b(?:tell me|let me know|please (?:tell|choose|confirm|specify|provide|pick)|i(?:'ll)? need (?:to know|you to|the|your)|need to know)\b", re.I)
-INTERROGATIVE = re.compile(r"吗|呢|哪|什么|是否|要不要|还是(?!按|用|先|同|走)|怎么|\b(?:which|what|should|do you|does|is it|are you)\b", re.I)
+INTERROGATIVE = re.compile(r"吗|呢|哪|什么|是否|要不要|有没有|还是(?!按|用|先|同|走)|怎么|\b(?:which|what|should|do you|does|is it|are you)\b", re.I)
 # The clause takes a default, puts the matter off or leaves it open to the person: nobody waits for an answer.
-SETTLED = re.compile(r"按(?!哪|你的|您的)|默认|留空|不(?:影响|急|限|用管)|都行|无所谓|我(?:来|会|就|替|帮|先)|随时|已经?(?:记|写|定|选)|再(?:确认|定|说|问|补)|到时"
+SETTLED = re.compile(r"按(?!哪|你的|您的)|默认|留空|不(?:影响|急|限)|(?<!需)(?<!用)不(?:用|必|需要)|无需|可以?(?:直接)?导入|能(?:直接)?导入|已经?(?:导入|导出)|都行|无所谓|我(?:来|会|就|替|帮|先)|随时|已经?(?:记|写|定|选)|再(?:确认|定|说|问|补)|到时"
                      r"|如果|如需|要是|假如|的话|时(?:你|您)?可以|可以(?:直接|顺便|一并|一起|再)*(?:告诉|说|指定|改|在)|可在|有(?:指定|特定|明确|要求)"
                      r"|\b(?:default|assum\w+|unless|if you|you can|later)\b", re.I)
+# "不管用哪个引擎都能导入": the question word asks nothing.
+WHATEVER = re.compile(r"(?:不管|无论|不论|有没有)[^，。]*都")
 # Only states that it is open; it asks once the same clause wants the answer.
 OPEN = re.compile(r"没(?:有)?(?:说|写|指定|提|定)|未(?:说明|写|指定|定|提)|还没|\bnot (?:set|given|specified)\b", re.I)
 # "……，可以吗？", "……，请先告诉我": says nothing of its own and belongs to the clause before it.
@@ -57,6 +63,8 @@ def classes(text, groups):
 
 
 def settled(clause):
+    if WHATEVER.search(clause):
+        return True
     if INTERROGATIVE.search(clause):
         return False
     return bool(SETTLED.search(clause)) or bool(OPEN.search(clause) and not REQUEST.search(clause))
@@ -122,7 +130,7 @@ def is_choice_label(label, groups):
     rest = PARENTHESIS.sub("", label)
     for words in groups:
         rest = re.sub(words, "", rest, flags=re.I)
-    return not re.sub(r"(?:engine|平台|游戏|引擎|其他|端|版|上|[\s/／、,，+和与或·])+", "", rest, flags=re.I)
+    return not re.sub(r"(?:engine|平台|游戏|引擎|其他|端|版|上|[\s/／、,，+和与或·\d.])+", "", rest, flags=re.I)
 
 
 def asked_on_card(card, pattern, groups):

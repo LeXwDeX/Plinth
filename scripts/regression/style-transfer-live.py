@@ -459,6 +459,10 @@ def run_case(live, report, label, style, expect_card, prompt=PROMPT, attempt=1, 
     if outcome is None:
         return
     names, new, decided, text = outcome
+    # Planning text and calls are stored while a turn still runs, and so is a placeholder: only a finished turn is a reply.
+    replied = (live.turn_finished(session) and bool(names or text) and text != common.GENERATING_PLACEHOLDER
+               and not common.reply_failed({"content": text}))
+    drawn_at_once = tally(new, decided)[0]
     # Read before a further card is answered: a proportion card without steps would otherwise be answered and forgotten.
     pending = live.pending_choices(session)
     cards, stepless = ratio_cards(pending), stepless_cards(pending)
@@ -466,10 +470,12 @@ def run_case(live, report, label, style, expect_card, prompt=PROMPT, attempt=1, 
         new, decided = settle_further_cards(live, report, tag, session, model, known, new, decided)
         cards = ratio_cards(live.pending_choices(session)) or cards
     submitted = tally(new, decided)
-    replied = bool(names or text) and not common.reply_failed({"content": text})
+    # A picture drawn only after the script answered another card does not undo the stop, unless the turn had already called
+    # refine_image and the server opened that card.
+    drawn = submitted[0] if RESTYLE in names else drawn_at_once
     sample.update(judged=replied, outcome=first_turn_outcome(names, cards, stepless),
                   asked=asked_first(cards, *submitted) if expect_card
-                  else asked_needlessly(names, cards, stepless, submitted[0], text))
+                  else asked_needlessly(names, cards, stepless, drawn, text))
     for card in stepless:
         print(f"INFO: [{tag}] a card opened but no option has a step: {option_summary(card)}", flush=True)
     for card in cards:

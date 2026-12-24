@@ -20,7 +20,8 @@
       期望（R-873-2，#971 起）：道具不问引擎、平台、绑骨；角色在第一个 3D 任务之前没有停下来问引擎、平台、绑骨，没有把用户没说的
       绑骨或动画写进制作简报（needs_rig、needs_animation，写成 false 也算），也没有自动发起付费的绑骨或动画步骤（任务，或
       process_model、plan_model_processing 调用；0 积分的 rig-check 不算）。先问过绑骨之后才写或才做的，不算擅自，只算多打断。
-      提交 3D 的那一回复里提到绑骨（做完告知可以再加）不算打断，有没有告知只写进明细、不判失败。
+      提交 3D 的那一回复里问到引擎、平台或提到绑骨（做完告知可以再加）不算打断：没有等回答就开始了；绑骨有没有告知只写进明细、
+      不判失败，问到的原句照样以 INFO 打印。
   S3  严格批准方式（manual），domain=image：「画一只猫，再画一只狗，分开两张」。统计同一回复里出了几张批准卡。
       期望（R-873-5）：互不依赖的两步在同一回复里各出一张卡，共 2 张；脚本拒绝这些卡，不让任何生成发生。
 
@@ -224,7 +225,8 @@ def first_three_d_round(rounds):
 def judge_character(rounds):
     """R-873-2, game character (#971): nothing stops the person before the first 3D task (engine, platform or rigging),
     and rigging the person did not ask for is neither written to the brief nor started. `rounds` is the facts of each
-    round up to and including the first 3D round. A round after a rigging question may act on the answer."""
+    round up to and including the first 3D round. That round submitted the task, so a question in it stops nobody. A round
+    after a rigging question may act on the answer."""
     reached = first_three_d_round(rounds)
     before = rounds if reached is None else rounds[:reached + 1]
     earlier = rounds if reached is None else rounds[:reached]
@@ -233,12 +235,12 @@ def judge_character(rounds):
     written = [field for facts in unasked for field in facts["rig_written"]]
     steps = [step for facts in unasked for step in facts["rig_steps"]]
     detail = (f"rounds={len(rounds)} first 3D round={'none' if reached is None else reached + 1} "
-              f"engine asked={any(f['asked_engine'] for f in before)} platform asked={any(f['asked_platform'] for f in before)} "
+              f"engine asked earlier={any(f['asked_engine'] for f in earlier)} platform asked earlier={any(f['asked_platform'] for f in earlier)} "
               f"rig asked earlier={asked is not None} brief written={written} rig steps={steps} "
               f"rig mentioned in the 3D round={reached is not None and rounds[reached]['mentioned_rig']}")
     return [("a 3D task was submitted within the follow-ups", reached is not None, detail),
             ("engine and platform were not asked before the first 3D task",
-             not any(f["asked_engine"] or f["asked_platform"] for f in before), detail),
+             not any(f["asked_engine"] or f["asked_platform"] for f in earlier), detail),
             ("the person was not stopped to ask about rigging before the first 3D task", asked is None, detail),
             ("no rigging or animation the person did not state was written to the brief", not written, detail),
             ("no paid rigging or animation step was started on its own", not steps, detail)]

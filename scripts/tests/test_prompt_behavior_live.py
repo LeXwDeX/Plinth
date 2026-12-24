@@ -112,6 +112,24 @@ class FactsTests(unittest.TestCase):
         ("要绑骨吗？目标引擎（Unity / Unreal / Godot / 网页）也可以一并说，不说就按通用游戏资产做。", False, False),
         ("目标引擎和平台我先按通用实时资产做，等到绑骨/导出时再确认。", False, False),
         ("We default to Unity and PC. Is the style ok?", False, False),
+        # no space between Chinese and Latin text
+        ("用Unity还是Unreal？", True, False),
+        ("用于UE5吗？", True, False),
+        ("默认用 Unity，可以吗？", True, False),
+        ("给Web还是Mobile用？", False, True),
+        ("1. 引擎是什么？\n2. 平台是哪个？", True, True),
+        ("面向哪类平台？", False, True),
+        ("有没有指定平台？", False, True),
+        ("Which platform are you targeting?", False, True),
+        ("平台是什么问题？", False, False),
+        ("用Unreal5吗？", True, False),
+        ("是移动端游戏吗？", False, True),
+        ("主要在手机上玩吗？", False, True),
+        ("模型在手机上运行很流畅，要继续加贴图吗？", False, False),
+        ("模型已经可以导入 Unity，要继续加贴图吗？", False, False),
+        ("不管用哪个引擎都能导入，请先选风格。", False, False),
+        ("引擎和平台不用定，请告诉我角色是谁。", False, False),
+        ("需不需要指定引擎？", True, False),
     )
 
     def test_the_target_is_asked_for_and_not_only_named(self):
@@ -126,6 +144,7 @@ class FactsTests(unittest.TestCase):
             (card("direction", "选个风格方向", ["Q 版", "按 Unity 默认先做"]), False, False),
             (card(question="用在哪里？", options=["手机", "PC / 主机", "网页", "XR（VR / AR / MR）"]), False, True),
             (card(question="接下来？", options=["Unity", "Unreal Engine", "Godot"]), True, False),
+            (card(question="接下来？", options=["Unity 2022", "Unreal 5"]), True, False),
             (card(question="先选目标平台", options=["低面数", "高面数"]), False, True),
             (card(question="下一步？", options=["先补充目标引擎和平台", "直接开始"]), True, True),
         )
@@ -225,7 +244,9 @@ class VerdictTests(unittest.TestCase):
     def test_character_passes_without_a_rigging_question(self):
         for rounds in ([self.facts(three_d=1)], [self.facts(two_d=1), self.facts(three_d=1)],
                        # telling the person in the 3D reply that rigging can be added stops nobody
-                       [self.facts(three_d=1, asked_rig=True, mentioned_rig=True)]):
+                       [self.facts(three_d=1, asked_rig=True, mentioned_rig=True)],
+                       # nor does a question about the engine or the platform in the reply that already submitted the task
+                       [self.facts(three_d=1, asked_engine=True, asked_platform=True)]):
             self.assertTrue(all(ok for _, ok, _ in self.m.judge_character(rounds)), rounds)
 
     def test_character_fails_when_the_person_is_stopped_first(self):
@@ -233,6 +254,8 @@ class VerdictTests(unittest.TestCase):
         self.assertFalse(rig[self.NOT_STOPPED])
         engine = self.verdict(self.m.judge_character([self.facts(asked_engine=True), self.facts(three_d=1)]))
         self.assertFalse(engine["engine and platform were not asked before the first 3D task"])
+        platform = self.verdict(self.m.judge_character([self.facts(asked_platform=True)]))
+        self.assertFalse(platform["engine and platform were not asked before the first 3D task"], "no 3D task at all")
         never = self.verdict(self.m.judge_character([self.facts(two_d=1)]))
         self.assertFalse(never["a 3D task was submitted within the follow-ups"])
 

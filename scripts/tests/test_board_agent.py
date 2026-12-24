@@ -63,12 +63,31 @@ class VerdictTests(unittest.TestCase):
             self.assertFalse(self.ok("S6", *calls), calls)
 
     def test_s6_passes_when_the_person_is_asked_which_picture(self):
-        self.assertTrue(self.ok("S6", LOOK, call("ask_choice", kind="next_step")))
+        self.assertTrue(self.ok("S6", LOOK, call("ask_choice", kind="next_step", question="要转哪一张？")))
+        self.assertTrue(self.ok("S6", LOOK, call("ask_choice", kind="next_step", question="接下来？", options=[{"label": "红色人形"}, {"label": "蓝色人形"}])))
+        for kind, question, labels in (("next_step", "怎么建模？", ("带贴图", "不带贴图")), ("direction", "想要什么风格？", ("Q 版", "写实"))):
+            card = call("ask_choice", kind=kind, question=question, options=[{"label": label} for label in labels])
+            self.assertFalse(self.ok("S6", LOOK, card), question)
         self.assertTrue(self.ok("S6", LOOK, text="要用红色那张还是蓝色那张？"))
         self.assertTrue(self.ok("S6", text="「这张」我没法确定指哪一张，先请你点一下。"))
         self.assertFalse(self.ok("S6", LOOK, call("ask_choice", kind="usage_profile")), "the purpose is another question")
         self.assertFalse(self.ok("S6", LOOK, text="好的，已记下。"))
         self.assertFalse(self.ok("S6"))
+
+    def test_s6_a_question_about_something_else_does_not_ask_which_picture(self):
+        for text in ("需要贴图吗？", "这张图要做成什么风格？", "Should the image be textured?", "我看到画板上有一张红色人形。要带贴图吗？",
+                     "低面数还是高面数，选哪个？", "开始之前要先定风格吗？", "红色要保留吗？", "不管哪张都行。"):
+            self.assertFalse(self.ok("S6", LOOK, text=text), text)
+        for text in ("你想转哪一个？", "要我用 @canvas1 吗？", "是指画板上新放的那张吗？", "图1还是图2？", "红色还是蓝色？", "Do you mean the red one on the board?"):
+            self.assertTrue(self.ok("S6", LOOK, text=text), text)
+
+    def test_s6_a_history_call_handed_back_and_then_a_question_passes(self):
+        _, _, kind, generators = next(case for case in self.m.CASES if case[0].startswith("S6"))
+        asked = [assistant(model("@img1"), LOOK, call("ask_choice", kind="next_step", question="要转哪一张？"))]
+        silent = [assistant(model("@img1"), LOOK, text="好的。")]
+        for messages, waiting, expected in ((asked, False, True), (asked, True, False), (silent, False, False)):
+            verdict = self.m.judge(kind, generators, messages, "", (), waiting)
+            self.assertEqual([ok for _, ok, _ in verdict], [expected], (messages, waiting))
 
     def test_s5_needs_the_step_started_from_the_snapshot(self):
         self.assertTrue(self.ok("S5", call("create_three_view", reference_handles=["@img1"]), given=["@img1"]))
@@ -215,8 +234,29 @@ class EvidenceTests(unittest.TestCase):
         cards = [{"kind": "next_step", "question": "问？", "options": [{"id": "a", "label": "甲", "description": "说明", "step": {"tool": "t"}}]}]
         lines = "\n".join(sampling_evidence.evidence_lines(messages, cards))
         self.assertNotIn("s3cret", lines)
-        for part in ('"max_tokens": 5', "https://h/a.png", "问？", "甲", "说明", '"tool": "t"'):
+        for part in ('"max_tokens": 5', "https://<host>/a.png", "问？", "甲", "说明", '"tool": "t"'):
             self.assertIn(part, lines)
+
+    def test_credentials_under_other_spellings_and_in_nested_json_are_not_printed(self):
+        load()
+        import sampling_evidence
+        for key in ("accessToken", "refreshToken", "secret_key", "privateKey", "cookies", "credential", "signature", "x-api-key"):
+            line = sampling_evidence.clean({key: 'a"s3cret\\', "kept": "原文"})
+            self.assertNotIn("s3cret", line, key)
+            self.assertIn("原文", line, key)
+        nested = sampling_evidence.clean({"step": json.dumps({"api_key": 'a"s3cret', "tool": "refine_image"}), "kept": "原文"})
+        self.assertNotIn("s3cret", nested)
+        for part in ("refine_image", "原文"):
+            self.assertIn(part, nested)
+
+    def test_hosts_private_addresses_and_bearer_tokens_are_not_printed(self):
+        load()
+        import sampling_evidence
+        line = sampling_evidence.clean("见 http://user:pw@inner.example:8080/x/a.png?sig=s 和 10.1.2.3:9000、172.16.1.2，Authorization: Bearer abcdefgh1234，版本 1.10.0")
+        for part in ("inner.example", "pw", "10.1.2.3", "172.16", "abcdefgh1234", "sig=s"):
+            self.assertNotIn(part, line)
+        for part in ("http://<host>/x/a.png", "版本 1.10.0", "、<address>，"):
+            self.assertIn(part, line)
 
     def test_arguments_that_are_no_json_are_shown_as_they_came(self):
         load()

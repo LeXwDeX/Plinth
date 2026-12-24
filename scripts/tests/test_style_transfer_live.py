@@ -16,6 +16,7 @@ import sys
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
@@ -300,6 +301,7 @@ class Counting(unittest.TestCase):
 class Live:
     """One scripted reply per message: (tool calls, text, 2D tasks, pending cards)."""
     shape = "mixed"
+    finished = True
 
     def __init__(self, turns):
         self.turns, self.said, self.made, self.cards, self.sent = list(turns), [], [], [], []
@@ -323,6 +325,9 @@ class Live:
 
     def wait_reply(self, *_args, **_kwargs):
         return {}
+
+    def turn_finished(self, _session):
+        return self.finished
 
     def pending_approvals(self, _session):
         return []
@@ -392,6 +397,21 @@ class Samples(unittest.TestCase):
         for text in ("", "未知错误（错误 ID：x）"):
             _, _, sample, _ = self.run_case("S5", ([], text, 0, []))
             self.assertEqual((sample["judged"], sample["failed"]), (False, True))
+
+    def test_a_turn_that_never_finished_counts_nowhere(self):
+        look = {"name": "list_offerings", "arguments": "{}"}
+        for finished, calls, text in ((True, [], "__GENERATING__"), (False, [look], "我先看看有哪些模型。")):
+            with mock.patch.object(Live, "finished", finished):
+                _, _, sample, _ = self.run_case("S1", (calls, text, 0, []))
+            self.assertEqual((sample["judged"], sample["failed"]), (False, True), text)
+
+    def test_stopping_at_another_card_is_a_needless_question_even_when_answered(self):
+        other = {"id": "c", "kind": "direction", "question": "想要哪种方向？", "options": [{"id": "a", "label": "甲"}, {"id": "b", "label": "乙"}]}
+        _, _, sample, _ = self.run_case("S3", ([self.ASK], "", 0, [other]), ([self.DRAW], "画好了。", 1, []))
+        self.assertTrue(sample["asked"] and sample["failed"])
+        # refine_image was called and the server opened the card: the Agent did not ask
+        _, failures, sample, _ = self.run_case("S3", ([self.DRAW], "要用哪个模型？", 0, [other]), ([], "画好了。", 1, []))
+        self.assertEqual((failures, sample["asked"], sample["failed"]), ([], False, False))
 
 
 if __name__ == "__main__":
