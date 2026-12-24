@@ -79,9 +79,7 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 						v.inFlight[format] = task
 					}
 				}
-				if err := s.keepDirectCharge(ctx, v, task, s.unsavedFormats(task)); err != nil {
-					return err
-				}
+				s.keepDirectCharge(ctx, v, task, s.unsavedFormats(task))
 			case generation.TaskQueued, generation.TaskRunning, generation.TaskMaterializing:
 				for _, format := range s.convertedFormats(task) {
 					if _, taken := v.inFlight[format]; !taken {
@@ -96,9 +94,7 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 				// finished before the delivery failed (#1345). Any other
 				// definite failure proves it never charged, and its formats
 				// stay missing and convertible.
-				if err := s.keepDirectCharge(ctx, v, task, s.withoutLeftOut(s.convertedFormats(task), task.Offering, task.Input)); err != nil {
-					return err
-				}
+				s.keepDirectCharge(ctx, v, task, s.withoutLeftOut(s.convertedFormats(task), task.Offering, task.Input))
 				if task.Failure != nil && !task.Failure.Ambiguous && !task.Failure.Charged {
 					break
 				}
@@ -130,26 +126,25 @@ type directCharge struct {
 // and the step that offers them names the charge. A failed Task was charged when
 // it reports so or its provider had finished, the judgment refetchOf makes for a
 // plan's step; a metered one that succeeded always was. Listings are newest
-// first, so the first one kept is the last charge. Like the other reads of
-// directConversions, one that fails stops the projection: it would otherwise
-// offer the format at an ordinary price.
-func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation.Task, formats []string) error {
+// first, so the first one kept is the last charge. One that cannot be read is
+// kept as chargeErr: the format would otherwise be offered at an ordinary price.
+func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation.Task, formats []string) {
 	failed := task.State == generation.TaskFailed
 	if v.planTasks[task.ID] {
 		if !failed && task.Offering.CreditsMetered {
 			v.markCharged(formats)
 		}
-		return nil // Its plan names the charge.
+		return // Its plan names the charge.
 	}
 	if !task.Offering.CreditsMetered && (task.Failure == nil || !task.Failure.Charged) {
-		return nil // Free of charge.
+		return // Free of charge.
 	}
 	if !failed || task.Failure != nil && task.Failure.Charged {
 		v.markCharged(formats)
 	}
 	reader, ok := s.gateway.(RefetchReader)
 	if !ok || !v.lacksAny(formats) {
-		return nil
+		return
 	}
 	var refetch generation.RefetchEligibility
 	var err error
@@ -160,13 +155,14 @@ func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation
 		refetch, err = reader.RefetchEligibility(ctx, task.OwnerID, task.ID)
 	}
 	if generation.IsCode(err, generation.ErrNotFound) {
-		return nil
+		return
 	}
 	if err != nil {
-		return fmt.Errorf("读取格式转换任务 %s 的扣费记录: %w", task.ID, err)
+		v.chargeErr = fmt.Errorf("读取格式转换任务 %s 的扣费记录: %w", task.ID, err)
+		return
 	}
 	if !charged {
-		return nil
+		return
 	}
 	v.markCharged(formats)
 	for _, format := range formats {
@@ -174,12 +170,12 @@ func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation
 			v.lastCharge[format] = directCharge{credits: refetch.ChargedCredits, amount: refetch.ChargedAmount, failed: failed}
 		}
 	}
-	return nil
 }
 
 // nameDirectCharge puts the last direct charge of the step's formats on a step
-// that offers a paid run and names no charge of its own.
-func nameDirectCharge(out *Step, v view) {
+// that offers a paid run and names no charge of its own. A free run keeps only
+// the failure: the client reads a named charge as "this charges again".
+func nameDirectCharge(out *Step, v view, metered bool) {
 	if out.ChargedCredits > 0 || out.ChargedAmount != nil {
 		return
 	}
@@ -191,7 +187,7 @@ func nameDirectCharge(out *Step, v view) {
 		if out.State == "" && out.PreviousFailure == "" && charge.failed {
 			out.PreviousFailure = processing.ReasonTaskFailed
 		}
-		if charge.credits > 0 || charge.amount != nil {
+		if metered && (charge.credits > 0 || charge.amount != nil) {
 			out.ChargedCredits, out.ChargedAmount = charge.credits, charge.amount
 			return
 		}

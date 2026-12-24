@@ -289,6 +289,10 @@ type view struct {
 	// could not see an active conversion must fail before offering or starting
 	// a paid run, never present the formats as unconverted.
 	err error
+	// chargeErr is a charge of a direct conversion that could not be read
+	// (#1345). It stops the format list and every new run like err, but not the
+	// ZIP: the saved files are known and carry no price.
+	chargeErr error
 }
 
 // key is the plan key the candidate's run lives under now.
@@ -356,8 +360,10 @@ func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 			return v
 		}
 		for _, plan := range listed {
-			for _, step := range plan.Steps {
-				v.planTasks[step.TaskID] = true
+			// Only a completion plan names its own charge below. The conversion
+			// step of a longer plan is read like a direct one (#1345).
+			if _, completion := s.completionFormat(plan); completion {
+				v.planTasks[plan.Steps[0].TaskID] = true
 			}
 			if known[plan.ID] || plan.OwnerID != task.OwnerID || plan.SourceTaskID != task.ID {
 				continue
@@ -1231,6 +1237,7 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 			result.err = result.view.err
 			return result
 		}
+		result.err = result.view.chargeErr
 		result.coverage.ArchiveAvailable = s.archiveFits(result.view)
 		result.coverage.PostSuccessProgress = postSuccessProgress(task)
 	}
@@ -1291,7 +1298,7 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 			}
 			stepRefetch(&out, v, plan)
 			if plan.State == processing.Failed {
-				nameDirectCharge(&out, v)
+				nameDirectCharge(&out, v, step.candidate.offering.CreditsMetered)
 			}
 		} else if plan, locked := lockingPlan(v, step); locked {
 			// The Offering revision changed while a plan for these formats is
@@ -1322,7 +1329,7 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 			}
 			result.coverage.CompletionCredits = price.Legacy
 			result.coverage.CanComplete = true
-			nameDirectCharge(&out, v)
+			nameDirectCharge(&out, v, step.candidate.offering.CreditsMetered)
 		}
 		result.coverage.Steps = append(result.coverage.Steps, out)
 	}

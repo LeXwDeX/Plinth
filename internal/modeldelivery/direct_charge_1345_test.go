@@ -127,3 +127,83 @@ func TestRetryOfAnUnchargedPlanNamesTheDirectCharge1345(t *testing.T) {
 		t.Fatalf("step = %#v", step)
 	}
 }
+
+// A conversion that ran as the first step of a longer plan has no completion
+// plan to name its charge, so it is read like a direct one.
+func TestChargedStepOfALongerPlanNamesItsCharge1345(t *testing.T) {
+	f := failedDirect1345(t, &generation.Failure{Class: generation.FailureIntegrity}, generation.RefetchEligibility{Eligible: true, ChargedAmount: meshyCharge1337()})
+	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task", "fbx"); err != nil {
+		t.Fatal(err)
+	}
+	for id, plan := range f.store.plans {
+		delete(f.store.plans, id)
+		plan.ID, plan.State, plan.Failure = "agent-plan", processing.Failed, processing.ReasonTaskFailed
+		first := plan.Steps[0]
+		first.State, first.Failure, first.TaskID = processing.Failed, processing.ReasonTaskFailed, "direct-failed"
+		next := plan.Steps[0]
+		next.State, next.TaskID = processing.Pending, ""
+		plan.Steps = []processing.Step{first, next}
+		f.store.plans[plan.ID] = plan
+	}
+	if step := convertStep330(t, f.coverage1337(t)); step.State != "" || step.ChargedAmount == nil || step.PreviousFailure != processing.ReasonTaskFailed {
+		t.Fatalf("step = %#v", step)
+	}
+	f.runAuto1337(t, "meshy-task")
+	for _, plan := range f.store.plans {
+		if plan.ID != "agent-plan" && slices.Contains(f.service.requestedFormats(plan, ""), "fbx") {
+			t.Fatalf("the platform paid again for fbx: %#v", plan)
+		}
+	}
+}
+
+// An unreadable charge hides prices, not files: the ZIP of what is saved needs
+// no price and is still packed.
+func TestUnreadableDirectChargeKeepsTheArchive1345(t *testing.T) {
+	f := failedDirect1345(t, &generation.Failure{Class: generation.FailureRejected, Charged: true}, generation.RefetchEligibility{})
+	f.eligibilityErr = errors.New("database is locked")
+	archive, err := f.service.Prepare(context.Background(), generation.OwnTasks("owner"), "meshy-task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	if archive.Entries < 2 || !slices.Contains(archive.MissingFormats, "fbx") {
+		t.Fatalf("entries = %d missing = %v", archive.Entries, archive.MissingFormats)
+	}
+}
+
+// A free run is never shown as one that charges again, whatever an earlier
+// direct conversion of the format cost: the client words a named charge so.
+func TestFreeRouteNamesNoDirectCharge1345(t *testing.T) {
+	f := failedDirect1345(t, &generation.Failure{Class: generation.FailureRejected}, generation.RefetchEligibility{})
+	delete(f.tasks, "direct-failed")
+	f.unavailable[generatedGltf] = false
+	task := f.addConversionTask("tripo-failed", "owner", "session-owner", tripoConvert,
+		`{"source_task":"meshy-task","format":"GLTF"}`, generation.TaskFailed, conversionAt(1))
+	task.Failure = &generation.Failure{Class: generation.FailureRejected, Charged: true}
+	f.tasks[task.ID] = task
+	f.eligibility[task.ID] = generation.RefetchEligibility{SourceTaskID: task.ID, Reason: generation.RefetchNotApplicable, ChargedCredits: 5}
+	freeStep := func() Step {
+		for _, step := range f.coverage1337(t).Steps {
+			if step.OfferingID == generatedGltf {
+				return step
+			}
+		}
+		t.Fatal("no free step")
+		return Step{}
+	}
+	if step := freeStep(); step.ChargedCredits != 0 || step.PreviousFailure != processing.ReasonTaskFailed {
+		t.Fatalf("step = %#v", step)
+	}
+	// Neither is the retry of a free run that failed.
+	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task", "gltf"); err != nil {
+		t.Fatal(err)
+	}
+	for id, plan := range f.store.plans {
+		plan.State, plan.Failure = processing.Failed, processing.ReasonTaskFailed
+		plan.Steps[0].State, plan.Steps[0].Failure, plan.Steps[0].Retryable = processing.Failed, processing.ReasonTaskFailed, true
+		f.store.plans[id] = plan
+	}
+	if step := freeStep(); step.State != processing.Failed || step.ChargedCredits != 0 {
+		t.Fatalf("step = %#v", step)
+	}
+}
