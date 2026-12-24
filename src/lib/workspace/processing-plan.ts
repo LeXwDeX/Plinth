@@ -104,9 +104,10 @@ export function checkpointStopsPlan(plan: ProcessingPlan | null | undefined): bo
 
 /**
  * Pauses that only wait for the person to confirm one step at its price: nothing was submitted and no approved
- * grant holds the step (the server freezes a step again on the saved file before asking, #326).
+ * grant holds the step (the server freezes a step again on the saved file before asking, #326). A free refetch of the
+ * step's earlier attempt may hold the confirmation back for a while (#1356); it holds the model no more than that.
  */
-const WAITING_FOR_PERSON = new Set(['plan_consent_required', 'plan_resume_saved_file']);
+const WAITING_FOR_PERSON = new Set(['plan_consent_required', 'plan_resume_saved_file', 'plan_retry_refetching']);
 
 /**
  * Whether a plan holds its model in the 加工 panel, so no other plan can be started there: while it is queued
