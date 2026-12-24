@@ -1,6 +1,7 @@
 package generationtool
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -102,6 +103,10 @@ func (executor *Executor) ReviseProcessingPlan(ctx context.Context, command chat
 		return executor.revisionRefusal(command, config, config.Messages.RevisionNotStarted)
 	case errors.Is(err, processing.ErrRevisionRetryPerson):
 		return executor.revisionDecisionRefusal(command, config, config.Messages.RevisionRetryPerson)
+	case errors.Is(err, processing.ErrRetryRefetching):
+		return executor.revisionRefusal(command, config, cmp.Or(config.Messages.StepRefetching, "The step's result is being fetched again for free; do not retry it until that ends."))
+	case errors.Is(err, processing.ErrRetryDelivered):
+		return executor.revisionRefusal(command, config, cmp.Or(config.Messages.StepDelivered, "The step's result was already fetched again for free; do not pay for it again."))
 	case errors.Is(err, processing.ErrRevisionCheckpointBlocked):
 		return executor.revisionRefusal(command, config, config.Messages.RevisionCheckpointBlocked)
 	case errors.Is(err, processing.ErrConflict):

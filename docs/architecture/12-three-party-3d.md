@@ -29,6 +29,9 @@
   - 管理员读他人任务时，`retry_outlook` 与格式清单只给判断，不给已扣金额、计划与 Task ID（#1363）。
   - `retry: refetching`（#1356）：来源的某次免费取回还没有结束，`refetch_task_id` 指向它。这时来源和它的所有取回都不给付费重试：重试接口返回 409（`task_not_retryable`，原因是「正在重新取回」），已有的付费重试仍按原幂等键返回。取回开始前就在等确认的付费重试，任务提交接口在建任务前用同一判断（`taskretry.CheckSubmit`）拦下，取回已交付时也拦；取回失败或取消后原来的确认照常提交。
     它只由取回 Task 的状态推出、不落库：取回失败、取消或被清除后，下一次读取就回到下面的判断；取回的重试次数有上限，用户也可以自己取消。前端的任务轮询在此期间继续读来源，卡片只显示进度与「查看取回任务」。
+  - 处理计划的付费重做看同一判断（#1356）：`processing.Gateway.RefetchEligibility`，规则在 `internal/processing/retry_refetch.go`。失败步骤的取回在进行或已交付时，面板重试、Agent 的 `retry` 和替代失败步骤的 `insert` 都拒绝（409 `processing_retry_refetching`、`processing_retry_delivered`），读出的计划同时标为不可重试并写原因；取回状态读不出也不付费；取回失败或取消后恢复。
+    步骤的 `retried_task_ids` 记下重试过的失败任务。重试已受理、取回后开始的，确认时同样拒绝；已确认未提交的排队等取回结束，取回失败才提交，已交付则退回原来的失败、不付费。已建任务的仍按幂等键找回。
+    计划不采用取回的结果：取回交付后计划仍是失败，后续步骤以取回的模型另起计划。
   - `retry: delivered`：同一来源的某次取回已成功，或来源已补全成功，`result_task_id` 指向有结果的 Task。`retry: plan_step`：来源的授权带 `plan_step_id`；是处理计划则带 `plan_id`，首步为格式转换带 `conversion`。这两种重试接口返回 `task_not_retryable`，公开的 `user_retryable` 也不给出。
   - `retry: allowed`：来源是独立任务。重试用**来源**的冻结输入与重试幂等键，来源和它的所有取回合起来最多产生一个付费重试；升级前已用某次取回自己的键发起过的，来源与其他取回都沿用那一个（用户拒绝过的只作用于那次取回）。`charges_again` 按当前 Catalog 的 Offering 是否计费给出，Offering 已移除时按会计费处理。
   - 已扣金额只在上游已完成时给出；上游自报扣费的失败没有记录金额，只写会再次计费。

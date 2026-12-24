@@ -45,7 +45,8 @@ OVERSIZE = {
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
     # +16: four optional texts of existing structs (#1405).
-    "internal/catalog/schema_types.go": 8622,
+    # +4: two optional texts of an existing struct (#1356).
+    "internal/catalog/schema_types.go": 8626,
     # +3: the call of the echo spellings' check, which has its own file (#1405).
     "internal/catalog/chat_validation.go": 4887,
     # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).

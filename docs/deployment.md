@@ -670,6 +670,11 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - 建议连同新的 `tool_call_note_template` 一起照抄默认 Catalog；换了模板时，旧模板必须留在 `tool_call_note_echoes` 里，否则历史里的旧标注认不出来。
 - 回滚到不认识这些字段的旧镜像时，同时换回升级前的自定义 Catalog。
 
+**升级说明：免费取回期间不付费重做（#1356）。** 没有数据库迁移，Catalog revision `2026-12-24.1356.1`。自定义 `CATALOG_FILE` 不改也会拦下付费重试，只是面板没有原因文字。
+
+- 新增可选文案：`ui.workspace.processing` 的 `plan_retry_refetching`、`plan_retry_delivered`（中英文），以及 `plan_model_processing` 工具 `messages` 的 `step_refetching`、`step_delivered`。
+- 补了后两项又回滚到旧镜像时，同时换回升级前的自定义 Catalog。
+
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交：不会扣费，但用户点继续、批准或重试都会一直失败。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql

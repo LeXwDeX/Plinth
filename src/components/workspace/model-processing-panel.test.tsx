@@ -132,6 +132,14 @@ describe('an old failed plan judged again (#326)', () => {
     expect(html).toContain(messages['ui.workspace.processing.plan_retry_source_expired']);
     expect(html).not.toContain(messages['ui.workspace.processing.plan_retry']);
   });
+  it('a step whose result is, or was, fetched again for free offers no paid retry (#1356)', () => {
+    for (const reason of ['plan_retry_refetching', 'plan_retry_delivered'] as const) {
+      mock.plan = failed(reason, false);
+      const html = render();
+      expect(html).toContain(messages[`ui.workspace.processing.${reason}`]);
+      expect(html).not.toContain(messages['ui.workspace.processing.plan_retry']);
+    }
+  });
   it('a retry that now uses the saved file is offered with that reason', () => {
     mock.plan = failed('plan_retry_saved_file', true);
     const html = render();
@@ -164,6 +172,13 @@ describe('a paused plan judged again (#326)', () => {
     expect(html).toContain(`${messages['ui.workspace.processing.plan_resume']} · 12`);
     expect(html).not.toContain(messages['ui.workspace.processing.plan_prepare_step']);
     expect(html).toContain(messages['ui.workspace.processing.plan_waiting_alternative']);
+    expect(checkbox(html)).not.toContain('disabled');
+  });
+  it('a confirmation held by a free refetch is not offered, says why, and does not hold the model (#1356)', () => {
+    mock.plan = paused('PAUSED', 'plan_retry_refetching', false);
+    const html = render();
+    expect(html).toContain(messages['ui.workspace.processing.plan_retry_refetching']);
+    expect(html).not.toContain(messages['ui.workspace.processing.plan_prepare_step']);
     expect(checkbox(html)).not.toContain('disabled');
   });
   it('a step waiting for consent can be confirmed, or left for another plan', () => {

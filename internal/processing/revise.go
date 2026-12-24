@@ -132,6 +132,12 @@ func (s *Service) reviseInsert(ctx context.Context, plan *Plan, command ReviseCo
 	if !checkpointTarget && !taskTarget {
 		return Plan{}, ErrConflict
 	}
+	if taskTarget {
+		// The repair is paid in place of a result that is, or was, fetched for free.
+		if _, err := s.refetchHold(ctx, plan.OwnerID, attempts(*step)); err != nil {
+			return Plan{}, err
+		}
+	}
 	contingency := command.Contingency
 	if contingency == nil || contingency.ID != command.ContingencyID {
 		return Plan{}, ErrRevisionOutsidePlan

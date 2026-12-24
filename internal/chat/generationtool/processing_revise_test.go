@@ -227,3 +227,41 @@ func jsonNumber(value int64) string {
 	raw, _ := json.Marshal(value)
 	return string(raw)
 }
+
+// #1356: the Agent's retry of a step whose result is, or was, fetched again for
+// free is refused with the reason, and reading the plan says the same.
+func TestReviseProcessingPlanDoesNotRetryDuringAFreeRefetch1356(t *testing.T) {
+	h := newAgentPlanHarness(t, "auto", false)
+	_, plan := h.propose(agentPlanArguments)
+	h.tick()
+	plan = h.get(plan.ID)
+	failed := h.gateway.tasks[plan.Steps[0].TaskID]
+	failed.State = generation.TaskFailed
+	failed.Failure = &generation.Failure{Class: generation.FailureIntegrity}
+	h.gateway.tasks[failed.ID] = failed
+	h.tick()
+	stopped := h.get(plan.ID)
+	if stopped.State != processing.Failed {
+		t.Fatalf("plan = %s/%s", stopped.State, stopped.Failure)
+	}
+	submissions := len(h.gateway.commands)
+	messages := h.tool("plan_model_processing").Processing.Messages
+	for text, view := range map[string]generation.RefetchEligibility{
+		messages.StepRefetching: {Eligible: true, RefetchTaskID: "refetch", RefetchState: generation.TaskRunning},
+		messages.StepDelivered:  {Reason: generation.RefetchDelivered, RefetchTaskID: "refetch", RefetchState: generation.TaskSucceeded},
+	} {
+		h.gateway.refetches = map[generation.TaskID]generation.RefetchEligibility{failed.ID: view}
+		result, err := h.executor.ReviseProcessingPlan(context.Background(), reviseCommand(`{"plan_id":"`+plan.ID+`","expected_plan_version":`+
+			jsonNumber(stopped.Version)+`,"operation":"retry","step_index":0,"reason":"重试"}`))
+		if err != nil || text == "" || result.Error != text || !result.NoSubmission {
+			t.Fatalf("retry = %+v %v, want %q", result, err, text)
+		}
+		read, err := h.executor.Execute(context.Background(), h.command(agentPlanArguments), nil)
+		if err != nil || h.content(read)["message"] != text {
+			t.Fatalf("plan = %s %v, want %q", read.AgentContent, err, text)
+		}
+	}
+	if len(h.gateway.commands) != submissions {
+		t.Fatal("a refused retry submitted paid work")
+	}
+}

@@ -93,7 +93,8 @@ GRANDFATHERED = {
     # +241 bytes: a new placeholder in one of the texts of #1361, and one more optional text (#1376).
     # +116 bytes: the same text says that parameters count (#1378).
     # +871 bytes: the upgrade note of #1405 (four optional texts, and which old template has to stay listed).
-    "docs/deployment.md": (181467, 1752, 39),
+    # +525 bytes: the upgrade note of #1356 (four optional texts).
+    "docs/deployment.md": (181992, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -132,7 +133,8 @@ GRANDFATHERED = {
     # +1812 bytes: the price with its parameters, where it is read and compared (#1378), same rule.
     # +60 bytes: a completion plan of unknown outcome gives its formats back (#1398), same rule.
     # +2705 bytes: where past tool calls reach the model, and the one correction of a copied note (#1405), same rule.
-    "docs/architecture/07-generation-processing.md": (1014608, 7256, 388),
+    # +90 bytes: a pointer to the rule of a plan retry during a free refetch (#1356), same rule.
+    "docs/architecture/07-generation-processing.md": (1014698, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
@@ -147,8 +149,9 @@ GRANDFATHERED = {
     # +386 bytes: which canceled direct conversions the automatic completion does not pay for again (#1345), same rule.
     # +817 bytes: the check of an automatic plan before each submission, and what else it does not pay for (#1345), same rule.
     # +1258 bytes: the last run of each format, runs that saved no file, and when an automatic plan ends (#1398), same rule.
-    # +858 bytes: no paid retry while a free refetch of the same result runs (#1356), an execution contract.
-    "docs/architecture/12-three-party-3d.md": (151120, 3323, 58),
+    # +1737 bytes: no paid retry, also of a plan step, while a free refetch of the same result runs (#1356), an
+    # execution contract.
+    "docs/architecture/12-three-party-3d.md": (151999, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

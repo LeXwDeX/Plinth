@@ -176,6 +176,10 @@ func (unusedPlanGateway) GetPreparedInput(context.Context, generation.OwnerID, g
 	return generation.PreparedInput{}, processing.ErrInvalid
 }
 
+func (unusedPlanGateway) RefetchEligibility(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error) {
+	return generation.RefetchEligibility{}, processing.ErrInvalid
+}
+
 func (unusedPlanGateway) VerifyPreparedTaskReplay(context.Context, generation.SubmitPreparedCommand) (generation.Task, error) {
 	return generation.Task{}, processing.ErrInvalid
 }
