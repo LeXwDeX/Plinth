@@ -93,6 +93,10 @@ func agentRecoveryView(view generation.RefetchEligibility, chatSchema catalog.Ch
 func refetchUnavailableText(view generation.RefetchEligibility, chatSchema catalog.ChatSchema,
 	messages map[string]string, texts *catalog.TextLocalizer, locale string) string {
 	text := chatSchema.Agent.RefetchUnavailableContent[string(view.Reason)]
+	if view.Reason == generation.RefetchTooLarge {
+		// #1395: the failure's own reason already says why and what is left.
+		text = messages[generation.FailureReasonModelTooLarge]
+	}
 	if texts != nil {
 		text = texts.Text(locale, text)
 	}

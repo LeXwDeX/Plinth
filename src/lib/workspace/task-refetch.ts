@@ -8,7 +8,7 @@ import { withRequestReference } from '@/lib/problem-reference';
 // charged, and the browser never names a job, URL or offering.
 
 /** `delivered`: a refetch already succeeded (#330); `eligible` is then false and `refetchTaskId` names it. */
-export type RefetchReason = 'not_applicable' | 'not_supported' | 'expired' | 'provider_unavailable' | 'repeated_failure' | 'delivered';
+export type RefetchReason = 'not_applicable' | 'not_supported' | 'expired' | 'provider_unavailable' | 'repeated_failure' | 'too_large' | 'delivered';
 
 export interface RefetchEligibility {
   sourceTaskId: string;
@@ -32,7 +32,7 @@ export interface RefetchStart {
   replayed: boolean;
 }
 
-const REASONS: readonly RefetchReason[] = ['not_applicable', 'not_supported', 'expired', 'provider_unavailable', 'repeated_failure', 'delivered'];
+const REASONS: readonly RefetchReason[] = ['not_applicable', 'not_supported', 'expired', 'provider_unavailable', 'repeated_failure', 'too_large', 'delivered'];
 const FAILURE_CLASS = /^[a-z_]{1,64}$/;
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const str = (value: unknown): string => typeof value === 'string' ? value : '';
@@ -67,6 +67,8 @@ export function parseRefetchEligibility(raw: unknown, taskId: string): RefetchEl
  */
 export function refetchUnavailableText(schema: ProductSchema, view: RefetchEligibility): string {
   const key = `ui.task.refetch.unavailable.${view.reason}`;
+  // #1395: the failure's own reason already says why fetching cannot help.
+  if (view.reason === 'too_large') return schemaText(schema, 'failure.reason.model_too_large');
   if (view.reason !== 'repeated_failure') return schemaText(schema, key);
   const cause = (view.failureClass && schemaText(schema, `failure.${view.failureClass}`)) || schemaText(schema, 'ui.workspace.tasks.error_title');
   return schemaMessage(schema, key, { cause });

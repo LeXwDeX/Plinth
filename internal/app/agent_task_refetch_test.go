@@ -102,6 +102,14 @@ func TestAgentTaskToolsOfferAndStartTheNoChargeRefetch(t *testing.T) {
 	if err != nil || json.Unmarshal(raw, &recovered) != nil || recovered["started"] != false || recovered["reason"] != want {
 		t.Fatalf("repeated recover = %s, %v", raw, err)
 	}
+
+	// A file over its limit (#1395) is not fetched again; the reason is the failure's own text.
+	tasks.result = generation.RefetchResult{Refetch: generation.RefetchEligibility{SourceTaskID: "task_old", Reason: generation.RefetchTooLarge}}
+	raw, err = recoverTask(ctx, "owner_a", "session_1", "task_old")
+	want = messages[generation.FailureReasonModelTooLarge]
+	if err != nil || want == "" || json.Unmarshal(raw, &recovered) != nil || recovered["started"] != false || recovered["reason"] != want {
+		t.Fatalf("too large recover = %s, %v", raw, err)
+	}
 }
 
 // #330 second follow-ups, observation 4: after a refetch delivered, the

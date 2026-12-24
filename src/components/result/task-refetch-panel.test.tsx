@@ -68,6 +68,14 @@ describe('TaskRefetchPanel', () => {
     expect(markup({ sourceTaskId: 'source-1', eligible: false, reason: 'not_applicable' })).toBe('');
   });
 
+  it('does not offer to fetch a file over its limit and gives the reason of the failure (#1395)', () => {
+    testState.schema = schema;
+    const html = markup({ sourceTaskId: 'source-1', eligible: false, reason: 'too_large' });
+    expect(html).toContain(messages['failure.reason.model_too_large']);
+    expect(html).toContain(messages['ui.unavailable.reason.result.refetch_repeated_failure']);
+    expect(html).not.toContain('data-testid="task-refetch-start"');
+  });
+
   it('closes a task whose refetch repeated its failure and names the cause', () => {
     testState.schema = schema;
     const html = markup({ sourceTaskId: 'source-1', eligible: false, reason: 'repeated_failure', failureClass: 'integrity_failure' });

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-24.1395.2",
+    "revision": "2026-12-24.1395.3",
     "terminology": {
       "user_facing": [
         {
@@ -4121,6 +4121,7 @@
         "ui.workspace.processing.plan_step_paused": "已暂停",
         "ui.workspace.processing.plan_step_queued": "排队等待提交",
         "ui.workspace.processing.plan_auto_rigging": "动作需要先绑骨，已加入绑骨步骤。",
+        "ui.workspace.processing.format_oversize": "这个模型的 {formats} 文件过大，没有保存。直接转换很可能仍然过大而失败，但会照常扣费；可以先加上重拓扑减面。",
         "ui.workspace.processing.plan_incompatible": "所选步骤没有可用的输入路径，请调整步骤或模型。",
         "ui.workspace.processing.source_refused": "当前模型（{size}）不能直接做这一步：{reasons}。可以先勾选「重拓扑」，把模型减面、缩小后再接着做这一步（它的结果按任务 ID 交给下一步，不再上传文件）；或换一个符合这些条件的模型。",
         "ui.workspace.processing.source_refused_face_limit": "{service} 最多接受 {limit} 个三角面，当前模型约 {faces} 个",
@@ -19494,6 +19495,7 @@
             "ui.workspace.processing.plan_step_paused": "Paused",
             "ui.workspace.processing.plan_step_queued": "Queued to submit",
             "ui.workspace.processing.plan_auto_rigging": "The animation requires rigging first; a rigging step has been added.",
+            "ui.workspace.processing.format_oversize": "The {formats} file of this model was too large to save. Converting it directly will most likely be too large again, and is still charged; you can add a remesh to fewer polygons first.",
             "ui.workspace.processing.plan_incompatible": "The selected steps have no usable input path. Adjust the steps or the model.",
             "ui.workspace.processing.source_refused": "The current model ({size}) cannot go into this step directly: {reasons}. Tick Remesh first to reduce the model's faces and size, then do this step on its result (passed on by task ID, with no file upload); or pick a model that meets these conditions.",
             "ui.workspace.processing.source_refused_face_limit": "{service} accepts at most {limit} triangles, and the current model has about {faces}",
@@ -28928,7 +28930,7 @@
     },
     {
       "id": "meshy/meshy-7.5/text-to-3d",
-      "revision": "2026-12-24.1395.2",
+      "revision": "2026-12-24.1395.3",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -30643,7 +30645,7 @@
     },
     {
       "id": "meshy/meshy-7.5/image-to-3d",
-      "revision": "2026-12-24.1395.2",
+      "revision": "2026-12-24.1395.3",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -38450,7 +38452,7 @@
     },
     {
       "id": "meshy/processing/retexture",
-      "revision": "2026-12-24.1395.2",
+      "revision": "2026-12-24.1395.3",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -50780,7 +50782,7 @@
     },
     {
       "id": "meshy/meshy-7.5-multiview/image-to-3d",
-      "revision": "2026-12-24.1395.2",
+      "revision": "2026-12-24.1395.3",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",

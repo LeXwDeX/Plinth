@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"strings"
 )
 
 // AssetStorageDiagnostic is an allowlisted, payload-free description for server
@@ -87,6 +88,13 @@ func assetStoreFailure(claim ArtifactClaim, diagnostic AssetStorageDiagnostic) *
 // failure and the background slot state (#576) share this rule.
 func deterministicStoreRejection(diagnostic AssetStorageDiagnostic) bool {
 	return diagnostic.Stage == "inspect" || diagnostic.Stage == "write" && diagnostic.Reason == "size_limit"
+}
+
+// sizeLimitFailure reports the failure assetStoreFailure records for a file over
+// the slot's max_bytes. The excerpt is the kernel's own (assetStoreForensics).
+func sizeLimitFailure(failure *Failure) bool {
+	return failure.Class == FailureIntegrity && failure.UpstreamCode == "asset_store_rejected" &&
+		strings.Contains(failure.UpstreamExcerpt, " stage=write reason=size_limit ")
 }
 
 func storageDiagnosticOf(err error) AssetStorageDiagnostic {

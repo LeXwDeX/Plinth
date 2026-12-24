@@ -81,12 +81,14 @@ function ScopedRefetchPanel({ taskId, sessionId, capability, prompt, onOpenTask 
   const charged = chargedNote ? (
     <span className="block" data-testid="task-refetch-charged">{chargedNote}</span>
   ) : null;
+  // A file over its limit (#1395) shares the short label of a refetch that would fail again.
+  const shortReason = view.reason === 'too_large' ? 'repeated_failure' : view.reason;
   // A refetch that already delivered (#330) is opened below; any other ineligible view says why.
   if (!view.eligible && !(view.reason === 'delivered' && view.refetchTaskId)) {
     return (
       <div className="flex flex-col gap-1 text-xs text-muted-foreground" data-testid="task-refetch-unavailable" data-reason={view.reason}>
         {charged}
-        <UnavailableNotice testId="task-refetch-unavailable-notice" label={unavailableLabel(schema, t(`ui.unavailable.reason.result.refetch_${view.reason}`))} detail={refetchUnavailableText(schema, view)} />
+        <UnavailableNotice testId="task-refetch-unavailable-notice" label={unavailableLabel(schema, t(`ui.unavailable.reason.result.refetch_${shortReason}`))} detail={refetchUnavailableText(schema, view)} />
       </div>
     );
   }

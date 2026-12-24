@@ -34,7 +34,7 @@ func TestMeshyProcessingOfferingsUseTheV2TaskRoutes(t *testing.T) {
 			// skips oversized formats since #1395.
 			revision := "2026-12-24.1391.1"
 			if tc.endpoint == "retexture" {
-				revision = "2026-12-24.1395.2"
+				revision = "2026-12-24.1395.3"
 			}
 			if offering.Revision != revision {
 				t.Fatalf("revision = %s", offering.Revision)

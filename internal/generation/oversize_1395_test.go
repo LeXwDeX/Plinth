@@ -237,13 +237,25 @@ func (s variantRefusingStore) Put(ctx context.Context, write generation.AssetWri
 
 func TestOversizedGLBFailsOnceAndSaysWhy1395(t *testing.T) {
 	adapter := newFormatAdapter(nil)
-	task, _ := runOversizeTask(t, adapter, nil, map[string]int64{"glb": 4}, false)
+	task, h := runOversizeTask(t, adapter, nil, map[string]int64{"glb": 4}, false)
 	if task.State != generation.TaskFailed || task.Failure == nil || task.Failure.Retryable || task.MaterializeFailures != 1 ||
 		task.Failure.Class != generation.FailureIntegrity || task.Failure.Reason != generation.FailureReasonModelTooLarge {
 		t.Fatalf("state=%s passes=%d failure=%+v", task.State, task.MaterializeFailures, task.Failure)
 	}
 	if adapter.opens["glb"] != 1 {
 		t.Fatalf("the GLB was opened %d times", adapter.opens["glb"])
+	}
+	// A free fetch meets the same limit, so none is offered or started; the
+	// person's own paid run stays possible.
+	view, err := h.module.RefetchEligibility(context.Background(), "owner-a", task.ID)
+	if err != nil || view.Eligible || view.Reason != generation.RefetchTooLarge {
+		t.Fatalf("refetch = %+v, %v", view, err)
+	}
+	if _, err := h.module.RefetchUpstreamResult(context.Background(), "owner-a", task.ID, generation.RefetchByAgent); !generation.IsCode(err, generation.ErrConflict) {
+		t.Fatalf("refetch started: %v", err)
+	}
+	if !generation.UserRetryable(task.Failure) {
+		t.Fatalf("the person cannot run the step again: %+v", task.Failure)
 	}
 	texts := defaultTexts(t)
 	for _, part := range []string{"文件过大", "已完成生成并扣费", "结果相同", "2K", "再次计费"} {

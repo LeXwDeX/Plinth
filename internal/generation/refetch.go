@@ -55,6 +55,10 @@ const (
 	// another one would fail again and is not offered. FailureClass names the
 	// cause.
 	RefetchRepeatedFailure RefetchReason = "repeated_failure"
+	// RefetchTooLarge: a required file is over its limit (#1395). A refetch
+	// reads the same file under the same frozen limit, so even the first one
+	// would only download it again. The text is the failure's own reason.
+	RefetchTooLarge RefetchReason = "too_large"
 	// RefetchDelivered: a refetch of this Task already succeeded
 	// (RefetchTaskID), so there is nothing left to fetch (#330). Asking again
 	// returns that Task; clients read Eligible alone and open it instead.
@@ -315,6 +319,10 @@ func (m *Module) refetchView(source Aggregate, refetches []Task) RefetchEligibil
 		if deadline, reported := upstreamRetentionDeadline(source.Claims); reported && !m.clock.Now().Before(deadline) {
 			view.AvailableUntil = &deadline
 		}
+		return view
+	}
+	if task.Failure != nil && task.Failure.Reason == FailureReasonModelTooLarge {
+		view.Reason = RefetchTooLarge
 		return view
 	}
 	if repeated != nil {

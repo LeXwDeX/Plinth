@@ -17,6 +17,26 @@ export interface ProcessingSourceTask {
   upstream_job_created_at?: string;
   /** A later step naming this Task's upstream job failed because the provider no longer keeps it (#326). */
   upstream_job_gone?: boolean;
+  /** The formats the Task did not save because their files are too large (#1395). */
+  oversize_formats?: string[];
+}
+
+/** The formats a succeeded Task's notices name as too large to save (#1395). */
+export function oversizeFormats(notices: unknown): string[] {
+  if (!Array.isArray(notices)) return [];
+  return notices.flatMap((notice) => (notice?.code === 'formats_oversize' && Array.isArray(notice.formats)
+    ? notice.formats.filter((format: unknown): format is string => typeof format === 'string') : []));
+}
+
+/**
+ * Which of those formats a plan converts the source to again: its first step is a conversion that asks for them.
+ * A conversion after another step works on that step's result. The panel says so; it does not refuse.
+ */
+export function oversizeConversions(source: ProcessingSourceTask | undefined, firstStep: { capability: string } | undefined, input: Record<string, unknown> | undefined): string[] {
+  if (firstStep?.capability !== 'format-conversion') return [];
+  // Services spell a format their own way (3MF, 3mf).
+  const asked = Object.values(input ?? {}).flat().map((value) => (typeof value === 'string' ? value.toLowerCase() : ''));
+  return (source?.oversize_formats ?? []).filter((format) => asked.includes(format.toLowerCase()));
 }
 
 /** `sourceRole` 是参数承担的来源角色（不是真实参数名）：真实参数名由
