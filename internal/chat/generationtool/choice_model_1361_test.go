@@ -49,7 +49,8 @@ func pickedCard1361(t *testing.T, mode string, step chat.ChoiceStep, quoted gene
 	// compared with (#1378).
 	h.gateway.normalize = true
 	amount := budget.EstimateOffering(offering)
-	scope := &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "redraw", OptionLabel: "重画概念图", Step: &step, Quote: &amount}
+	scope := &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "redraw", OptionLabel: "重画概念图", Step: &step, Quote: &amount,
+		CostHidden: offering.NativePricing == nil && !offering.CreditsMetered}
 	for _, kind := range h.app.Chat.Choice.Kinds {
 		if kind.ID == "next_step" {
 			scope.Refusal, scope.MismatchCorrection = kind.Step.UnchosenRefusal, kind.Step.MismatchCorrection

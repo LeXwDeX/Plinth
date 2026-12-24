@@ -166,6 +166,27 @@ func TestViewCanvasRefusesWhenTheTurnHasMaterial709(t *testing.T) {
 	}
 }
 
+// The references the server puts on a production-list item's turn do not close
+// the board on the first turn of an item the person returned (#753); the item's
+// own rounds keep it closed.
+func TestViewCanvasOpensForAReturnedItemWithReferences_753(t *testing.T) {
+	executor := canvasLayersExecutor(t)
+	reference := chat.Attachment{Handle: "@img1", Kind: "image"}
+	command := canvasCommand(&chat.CanvasContext{Total: 1, Layers: []chat.CanvasLayerContext{{ID: "n1", Type: "image", Handle: "@canvas1",
+		Picture: &chat.Attachment{Kind: "image", URL: "/api/assets/in_1"}}}})
+	command.Options.AssetListItemID = "item-1"
+	command.Options.Selection = []chat.Attachment{reference}
+	latest := &command.History[len(command.History)-1]
+	latest.Attachments = []chat.Attachment{reference}
+	if got := executor.viewCanvas(context.Background(), command).AgentContent; !strings.Contains(got, "@canvas1") {
+		t.Fatalf("returned item's first turn = %q", got)
+	}
+	latest.ServerGenerated = true
+	if got := executor.viewCanvas(context.Background(), command).AgentContent; got != executor.canvasLayers.TurnMaterialMessage {
+		t.Fatalf("the item's own round = %q", got)
+	}
+}
+
 func TestViewCanvasIsDispatched709(t *testing.T) {
 	executor := canvasLayersExecutor(t)
 	result, err := executor.execute(context.Background(), canvasCommand(&chat.CanvasContext{}), nil)

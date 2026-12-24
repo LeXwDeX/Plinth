@@ -46,13 +46,15 @@ OVERSIZE = {
     # +5: one optional message field of an existing struct (#1329).
     # +2: the optional query of #1401 and its comment in the existing query type.
     # +16: four optional texts of existing structs (#1405).
-    "internal/catalog/schema_types.go": 8624,
+    # +4: two optional texts of an existing struct (#1356).
+    "internal/catalog/schema_types.go": 8628,
     # +5: the check that views outside the view order come after it, in the existing function (#1391).
     # +3: the call of the echo spellings' check, which has its own file (#1405).
     "internal/catalog/chat_validation.go": 4892,
     # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
-    "internal/chat/orchestrator.go": 4642,
-    "internal/transport/httpapi/server.go": 4370,
+    "internal/chat/orchestrator.go": 4631,
+    # +3: the call of the check of a confirmed paid retry, which is in task_retry.go (#1356).
+    "internal/transport/httpapi/server.go": 4373,
     # +7: the registration of migration 0122 (#1081).
     "internal/adapters/sqlite/repository.go": 3317,
     "scripts/acceptance/release-1-9-0-browser.mjs": 3255,
@@ -63,7 +65,8 @@ OVERSIZE = {
     # +2: the optional query of #1401 and its comment in the existing query type.
     "src/lib/product-schema.ts": 2855,
     "internal/adapters/sqlite/chat_repository.go": 2683,
-    "internal/chat/generationtool/executor.go": 2546,
+    # +3: the call of the new-board-picture check, which has its own file (#753).
+    "internal/chat/generationtool/executor.go": 2549,
 }
 
 AGENTS = "internal/AGENTS.md"

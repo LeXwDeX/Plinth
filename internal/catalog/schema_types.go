@@ -6474,6 +6474,10 @@ type ChatToolProcessingMessages struct {
 	RevisionNotStarted  string `json:"revision_not_started,omitempty"`
 	RevisionRetryPerson string `json:"revision_retry_person,omitempty"`
 	RevisionApplied     string `json:"revision_applied,omitempty"`
+	// Optional (#1356): the failed step's result is being, or was, fetched again
+	// for free, so no paid attempt of it starts.
+	StepRefetching string `json:"step_refetching,omitempty"`
+	StepDelivered  string `json:"step_delivered,omitempty"`
 	// RevisionCheckpointBlocked refuses replace/skip while a failed
 	// checkpoint still blocks the plan; the Agent must insert the declared
 	// contingency or waive the checkpoint first (#251 fix).
