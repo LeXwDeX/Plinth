@@ -398,7 +398,7 @@ func (s *Server) mcpFreeze(call *mcpCall, request mcpStartRequest, defaults bool
 			return fail(outcome)
 		}
 	}
-	input, outcome := s.mcpBuildInput(call, offering, request, binding)
+	input, edited, outcome := s.mcpBuildInput(call, offering, request, binding)
 	if outcome != nil {
 		return fail(outcome)
 	}
@@ -416,7 +416,7 @@ func (s *Server) mcpFreeze(call *mcpCall, request mcpStartRequest, defaults bool
 	}
 	prepared, failure := s.prepareDirectInput(call.ctx, call.owner, directPrepare{
 		SessionID: asset.SessionID, Capability: request.capability, OfferingID: offering.ID, Input: input,
-		ParameterReasons: reasons,
+		ParameterReasons: reasons, EditedPicture: edited,
 	})
 	if failure != nil {
 		outcome, err := s.mcpDirectFailure(call, failure, subject)
@@ -843,11 +843,12 @@ func (s *Server) mcpProcessingOffering(call *mcpCall, request mcpStartRequest, s
 // set: a fixed, hidden, read-only or file-taking parameter is refused by name,
 // and one the service advises against changing needs its reason. Their values
 // are not checked here: the kernel normalizes and validates every one when the
-// input is frozen, the same way for every entry.
-func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, request mcpStartRequest, binding *generation.ModelSourceBinding) (json.RawMessage, *mcpOutcome) {
-	invalid := func(detail string) (json.RawMessage, *mcpOutcome) {
+// input is frozen, the same way for every entry. It also returns the size of the
+// picture a masked call edits, zero without a mask or when it could not be read.
+func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, request mcpStartRequest, binding *generation.ModelSourceBinding) (json.RawMessage, image.Point, *mcpOutcome) {
+	invalid := func(detail string) (json.RawMessage, image.Point, *mcpOutcome) {
 		outcome := s.mcpInvalidArguments(call.locale, detail)
-		return nil, &outcome
+		return nil, image.Point{}, &outcome
 	}
 	details := s.application.MCPPublic.Messages.InvalidDetails
 	declared := make(map[string]generation.Parameter, len(offering.Parameters))
@@ -906,6 +907,7 @@ func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, requ
 			input[referenceName] = request.images
 		}
 	}
+	var edited image.Point
 	if request.mask != "" {
 		parameter, declaredMask := mcpSemanticParameter(offering, generation.SemanticMask)
 		if !declaredMask {
@@ -917,11 +919,9 @@ func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, requ
 		input[parameter.Name] = request.mask
 		width, height, outcome := s.mcpMaskProblem(call, request, parameter)
 		if outcome != nil {
-			return nil, outcome
+			return nil, image.Point{}, outcome
 		}
-		// #1328: the caller named no size, so the result is asked for at the
-		// size that fits back onto the picture being edited, as in the chat.
-		generationtool.ApplyMaskedOutputSize(offering, input, width, height)
+		edited = image.Pt(width, height)
 	}
 	if binding != nil {
 		input[binding.Parameter] = binding.Value
@@ -938,7 +938,7 @@ func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, requ
 	if err != nil {
 		return invalid(s.mcpInvalidDetail(call.locale, "$.parameters", details.ParametersNotEncodable))
 	}
-	return consented, nil
+	return consented, edited, nil
 }
 
 // mcpMaskProblem checks a mask before anything is prepared or paid for (#332):

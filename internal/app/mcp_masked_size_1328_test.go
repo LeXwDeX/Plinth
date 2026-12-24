@@ -159,8 +159,13 @@ func TestMCPMaskedEditFollowsTheFirstPicture1328(t *testing.T) {
 			taskID := started["task_id"].(string)
 			var state string
 			for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-				task := client.call("get_task", map[string]any{"task_id": taskID})["task"].(map[string]any)
-				if state, _ = task["state"].(string); task["terminal"] == true {
+				// Read from the kernel: polling get_task would spend the key's
+				// requests per minute when the test runs slowly.
+				task, err := application.generation.Get(context.Background(), owner, generation.TaskID(taskID))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if state = string(task.State); task.State.Terminal() {
 					break
 				}
 			}

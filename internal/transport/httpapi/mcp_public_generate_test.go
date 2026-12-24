@@ -1213,6 +1213,53 @@ func TestMCPGenerateImageMaskEditsOnlyTheMaskedRegion(t *testing.T) {
 	}
 }
 
+// #1328: the size a masked edit takes from its first picture is only a default:
+// the size the session's 2D purpose gives stands above it, as in the chat, and
+// the caller's own above both. A retry with the same key is the same Task.
+func TestMCPMaskedSizeYieldsToThePurposeAndTheCaller1328(t *testing.T) {
+	t.Parallel()
+	f := newMCPFixture(t, nil)
+	key := f.issueKey("owner-a", "generate")
+	reference, mask := f.upload(key, testPNG(t, 1024)), f.upload(key, testMaskPNG(t, 1024))
+	start := func(parameters map[string]any) (string, string) {
+		t.Helper()
+		arguments := map[string]any{"prompt": "repaint the middle", "images": []any{reference}, "mask": mask,
+			"asset": "Masked", "service": "openai/gpt-image-2/image-to-image", "idempotency_key": idem("masked-size")}
+		if parameters != nil {
+			arguments["parameters"] = parameters
+		}
+		result := f.call(key, "generate_image", arguments)
+		if result.isError {
+			t.Fatalf("masked edit = %s", result.raw)
+		}
+		id := taskID(t, result)
+		if again := f.call(key, "generate_image", arguments); again.isError || taskID(t, again) != id {
+			t.Fatalf("the retry = %s, want task %s", again.raw, id)
+		}
+		task := f.finish("owner-a", id)
+		var frozen map[string]any
+		if err := json.Unmarshal(task.Input, &frozen); err != nil {
+			t.Fatal(err)
+		}
+		size, _ := frozen["size"].(string)
+		return size, result.structured["asset"].(map[string]any)["id"].(string)
+	}
+	size, session := start(nil)
+	if size != "1024x1024" {
+		t.Fatalf("without a purpose: size = %q, want the picture's", size)
+	}
+	brief := map[string]json.RawMessage{"image_use": json.RawMessage(`"icon_prop"`)}
+	if found, conflict, err := f.repository.ReplaceSessionBrief(context.Background(), "owner-a", session, nil, brief); err != nil || !found || conflict {
+		t.Fatalf("set the brief: found=%v conflict=%v err=%v", found, conflict, err)
+	}
+	if size, _ = start(nil); size != "2048x2048" {
+		t.Fatalf("with a purpose: size = %q, want the purpose's 2048x2048", size)
+	}
+	if size, _ = start(map[string]any{"size": "1536x1024"}); size != "1536x1024" {
+		t.Fatalf("with the caller's size: size = %q", size)
+	}
+}
+
 // #332: a mask is checked before anything is prepared or paid for, and every
 // refusal names the reason.
 func TestMCPGenerateImageMaskIsRefusedBeforeStarting(t *testing.T) {

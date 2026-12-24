@@ -59,8 +59,8 @@ func referenceTurnValues(offering generation.Offering, input map[string]any, cal
 // ApplyMaskedOutputSize sets the output size of a masked edit started outside
 // the chat (the external MCP, #1328) to the one covering its first picture of
 // width×height, so that the result is composed back onto it: the same rule as
-// referenceTurnValues. An output size the input already names is the caller's
-// and is kept. The input is left as it is without a mask to compose, for a
+// referenceTurnValues. An output size the input already names is a choice (the
+// caller's or the session purpose's) and is kept. The input is left as it is without a mask to compose, for a
 // picture whose size is unknown (0) and for one no legal size covers.
 func ApplyMaskedOutputSize(offering generation.Offering, input map[string]any, width, height int) {
 	if !composesMask(offering, input, false) {
