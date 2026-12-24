@@ -92,7 +92,7 @@ func (m *Module) mayHaveCharged(ctx context.Context, aggregate Aggregate) bool {
 	case task.State == TaskSucceeded:
 		return true
 	case task.State == TaskFailed:
-		return task.Failure == nil || task.Failure.Ambiguous || task.Failure.Charged || upstreamResultAccepted(attempt)
+		return task.Failure == nil || task.Failure.Ambiguous || task.Failure.Charged || task.Failure.ChargeUnconfirmed || upstreamResultAccepted(attempt)
 	}
 	return m.stoppedCharge(ctx, aggregate) != CanceledUncharged
 }
