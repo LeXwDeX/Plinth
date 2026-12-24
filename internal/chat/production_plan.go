@@ -43,7 +43,9 @@ var (
 // it with the Schema's continuation text. The turn is an ordinary one: the
 // service freezes the scope, brief, model lock and chat model as for any turn,
 // and it takes the workspace choices (domain, picked models) and the locale of
-// the turn that proposed the plan. Only the session's active plan continues;
+// the turn that proposed the plan. A plan a production-list item's turn proposed
+// continues as a turn of that item, so the Agent can report the item from it
+// (#1360). Only the session's active plan continues;
 // an active turn of the session refuses it with ErrTurnActive. It returns the
 // assistant message and the options the caller schedules the turn with.
 func (service *Service) StartPlanContinuation(ctx context.Context, ownerID, sessionID, budgetID, locale string) (Message, TurnOptions, error) {
@@ -59,6 +61,7 @@ func (service *Service) StartPlanContinuation(ctx context.Context, ownerID, sess
 		return Message{}, TurnOptions{}, ErrPlanNotActive
 	}
 	options := TurnOptions{Locale: locale}
+	var item *ServerTurnOptions
 	if production, err := policy.Store.GetBudget(ctx, ownerID, budgetID); err == nil && production.MessageID != "" {
 		if proposing, err := service.repository.GetTurn(ctx, ownerID, sessionID, production.MessageID); err == nil {
 			options.CreativeDomain = proposing.Options.CreativeDomain
@@ -67,11 +70,16 @@ func (service *Service) StartPlanContinuation(ctx context.Context, ownerID, sess
 			if proposing.Options.Locale != "" {
 				options.Locale = proposing.Options.Locale
 			}
+			if proposing.Options.AssetListItemID != "" {
+				// The person's approval caused this turn (#962).
+				item = &ServerTurnOptions{AssetListItemID: proposing.Options.AssetListItemID,
+					AssetListReferences: proposing.Options.AssetListReferences, PersonInitiated: true}
+			}
 		}
 	}
 	content := strings.ReplaceAll(policy.Budget.Continuation.Message, "{title}", summary.Plan.Title)
 	assistant, _, err := service.startTurn(ctx, StartTurn{OwnerID: ownerID, SessionID: sessionID,
-		Content: content, Options: options}, budgetID, nil)
+		Content: content, Options: options}, budgetID, item)
 	if err != nil {
 		return Message{}, TurnOptions{}, err
 	}

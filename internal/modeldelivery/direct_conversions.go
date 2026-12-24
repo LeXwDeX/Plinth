@@ -132,12 +132,12 @@ func (v view) keepCharge(formats []string, charge directCharge) {
 // pay for them again, and the row that offers them names the charge. A failed
 // Task was charged when it reports so or its provider had finished, the judgment
 // refetchOf makes for a plan's step, and may have been when its failure is
-// ambiguous or missing (#478); a metered one that succeeded always was. One
+// ambiguous, missing (#478) or leaves the charge open (#1360); a metered one that succeeded always was. One
 // that cannot be read may have been charged too, and is kept as chargeErr.
 func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation.Task, formats []string) {
 	failed := task.State == generation.TaskFailed
 	reported := task.Failure != nil && task.Failure.Charged
-	ambiguous := failed && (task.Failure == nil || task.Failure.Ambiguous)
+	ambiguous := failed && (task.Failure == nil || task.Failure.Ambiguous || task.Failure.ChargeUnconfirmed)
 	if !task.Offering.CreditsMetered && !reported {
 		return // Free of charge.
 	}

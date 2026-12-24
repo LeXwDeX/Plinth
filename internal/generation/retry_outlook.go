@@ -206,7 +206,7 @@ func (m *Module) retryOutlook(sourceID TaskID, facts RetryFacts, frozen Task) (o
 		// An Offering that left the Catalog is refused at preparation; until then
 		// say it charges.
 		current, listed := m.catalog.Get(frozen.Offering.ID)
-		outlook.ChargesAgain = !listed || current.CreditsMetered && (current.NativePricing == nil || !current.NativePricing.Free())
+		outlook.ChargesAgain = !listed || bills(current)
 	}
 	return outlook, charged
 }
