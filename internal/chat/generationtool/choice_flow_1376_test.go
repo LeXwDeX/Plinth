@@ -80,7 +80,11 @@ func newCardFlow1376(t *testing.T) *cardFlow1376 {
 		StepModels: func(_, capability string) []string {
 			var ids []string
 			for _, offering := range h.gateway.Offerings(generation.Capability(capability)) {
-				ids = append(ids, string(offering.ID))
+				if offering.Domain == generation.DomainProcessing {
+					ids = append(ids, string(offering.ID))
+				} else {
+					ids = append(ids, offering.ModelID) // as app.choiceStepModels
+				}
 			}
 			return ids
 		}})
@@ -173,7 +177,7 @@ func (flow *cardFlow1376) pick(id, callID, arguments string) chat.ToolResult {
 		Call: agents.ToolCall{ID: callID, Name: option.Step.Tool, Arguments: []byte(arguments)}, Tool: flow.tool(option.Step.Tool),
 		Options: flow.picked,
 		ChoiceScope: &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: id, OptionLabel: option.Label, Step: option.Step,
-			Quote:   &shown,
+			Quote: &shown, CostHidden: option.NativeQuote == nil && !option.CreditsMetered,
 			Refusal: correction.UnchosenRefusal, MismatchCorrection: correction.MismatchCorrection},
 		History: []chat.Message{message}})
 	flow.ran = append(flow.ran, chat.ToolCall{ID: callID, Name: option.Step.Tool, Arguments: json.RawMessage(arguments), TaskID: result.TaskID, Summary: result.Summary})

@@ -132,6 +132,12 @@ func (s *Service) reviseInsert(ctx context.Context, plan *Plan, command ReviseCo
 	if !checkpointTarget && !taskTarget {
 		return Plan{}, ErrConflict
 	}
+	if taskTarget {
+		// The repair is paid in place of a result that is, or was, fetched for free.
+		if _, err := s.refetchHold(ctx, plan.OwnerID, attempts(*step)); err != nil {
+			return Plan{}, err
+		}
+	}
 	contingency := command.Contingency
 	if contingency == nil || contingency.ID != command.ContingencyID {
 		return Plan{}, ErrRevisionOutsidePlan
@@ -186,6 +192,8 @@ func (s *Service) reviseInsert(ctx context.Context, plan *Plan, command ReviseCo
 		// and advance pass over it; the approved repair takes its place and
 		// binds the nearest successful source.
 		step.State = Skipped
+		// A refetch of that Task that starts later holds the repair too (#1356).
+		planned.RetriedTaskIDs = attempts(*step)
 	}
 	steps := slices.Insert(slices.Clone(plan.Steps), command.StepIndex+1, planned)
 	if err := s.validateRevisedChain(ctx, plan, steps); err != nil {
@@ -211,6 +219,11 @@ func (s *Service) reviseReplace(ctx context.Context, plan *Plan, command ReviseC
 	if !unstarted(*step) {
 		return Plan{}, ErrRevisionNotStarted
 	}
+	// An accepted retry waits unstarted while its result is fetched again for
+	// free: replacing it now would pay for the step in another way (#1356).
+	if _, err := s.refetchHold(ctx, plan.OwnerID, attempts(*step)); err != nil {
+		return Plan{}, err
+	}
 	offeringID := command.OfferingID
 	if offeringID == "" {
 		offeringID = step.OfferingID
@@ -230,6 +243,8 @@ func (s *Service) reviseReplace(ctx context.Context, plan *Plan, command ReviseC
 	// A replaced step keeps the checkpoint its approved contract declared.
 	planned.Checkpoint = step.Checkpoint
 	planned.Retry = step.Retry
+	// So does a hold: a refetch that starts later holds the new step too (#1356).
+	planned.RetriedTaskIDs = step.RetriedTaskIDs
 	planned.RevisionOperation, planned.RevisionReason = OperationReplace, reason
 	steps := slices.Clone(plan.Steps)
 	steps[command.StepIndex] = planned
