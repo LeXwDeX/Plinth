@@ -137,6 +137,14 @@ type ProductionPlanPolicy struct {
 	// names none (#1376); the generation tools that run it own the rule. Nil
 	// quotes such a step at the Catalog's default service.
 	StepServices func(ctx context.Context, command ToolCommand, tool, capability, label, description string) ChoiceStepServices
+	// StepInput is what the generation tools would freeze for an option's step
+	// before the Agent passes anything (#1378): the parameters the session sets.
+	// Nil, or a nil input, quotes the step at the service's defaults.
+	StepInput func(ctx context.Context, command ToolCommand, step ChoiceStep, offering generation.Offering) json.RawMessage
+	// Multiview is application.chat.three_view.multiview: the tool that runs
+	// only multiview models, so a direction-card option of it is quoted at the
+	// one it runs (#1378).
+	Multiview catalog.ChatThreeViewMultiviewSchema
 }
 
 // SetProductionPlanPurposeBudget installs the purpose budget check of planned
@@ -154,6 +162,14 @@ func (service *Service) SetProductionPlanPurposeBudget(note func(ToolCommand, ge
 func (service *Service) SetChoiceStepServices(services func(ctx context.Context, command ToolCommand, tool, capability, label, description string) ChoiceStepServices) {
 	if service.productionPlans != nil {
 		service.productionPlans.StepServices = services
+	}
+}
+
+// SetChoiceStepInput installs the parameters a direction card's step is quoted
+// with (#1378), like SetChoiceStepServices.
+func (service *Service) SetChoiceStepInput(input func(ctx context.Context, command ToolCommand, step ChoiceStep, offering generation.Offering) json.RawMessage) {
+	if service.productionPlans != nil {
+		service.productionPlans.StepInput = input
 	}
 }
 

@@ -135,36 +135,39 @@ func (scope *ChoiceScope) Permits(tool, capability string) bool {
 }
 
 // Covers reports whether the step a call of the chosen tool resolved to is the
-// one the person picked by its price on the card (#1361, #1362). The model the
-// option names must be the one that runs. A new picture and an edit of one
-// (text-to-image and image-to-image) are the same step in two shapes: whether
-// the Agent passed a reference picture does not stop it. Neither may cost more
-// than the card showed, and on an option that names no model neither may a
-// call held to its price (priced: it names the model itself, or it is a
-// processing step whose service follows its source, #1376). Costs are compared
-// as the card quoted them, at the Offering's default parameters; amounts of
-// different units cannot be compared, so they do not pass. A generation step
-// where neither names a model runs as before.
-func (scope *ChoiceScope) Covers(tool string, capability generation.Capability, offering generation.Offering, priced bool) bool {
+// one the person picked (#1361, #1362); CoversPrice then compares its cost. The
+// model the option names must be the one that runs. A new picture and an edit
+// of one (text-to-image and image-to-image) are the same step in two shapes:
+// whether the Agent passed a reference picture does not stop it.
+func (scope *ChoiceScope) Covers(tool string, capability generation.Capability, offering generation.Offering) bool {
 	if scope == nil {
 		return true
 	}
 	if !scope.Permits(tool, "") {
 		return false
 	}
-	step := *scope.Step
-	sameCapability := scope.Permits(tool, string(capability))
-	if !sameCapability && !(imageGeneration(generation.Capability(step.Capability)) && imageGeneration(capability)) {
+	if !scope.Permits(tool, string(capability)) &&
+		!(imageGeneration(generation.Capability(scope.Step.Capability)) && imageGeneration(capability)) {
 		return false
 	}
-	if step.Model == "" && sameCapability && !priced {
+	return scope.Step.Model == "" || ModelNameMatches(offering, scope.Step.Model)
+}
+
+// CoversPrice reports whether a step Covers accepts costs no more than the card
+// showed. actual is the price frozen for this call, its parameters included
+// (#1378). Amounts of different units, or an unknown price on the card, cannot
+// be compared: they do not pass when the call is held to its price (held: it
+// names the model itself, or it is a processing step whose service follows its
+// source, #1376), when the option names its model, or in the other shape of a
+// picture. A generation step where neither names a model then runs as before.
+func (scope *ChoiceScope) CoversPrice(capability generation.Capability, held bool, actual budget.Amount) bool {
+	if scope == nil {
 		return true
 	}
-	if step.Model != "" && !ModelNameMatches(offering, step.Model) {
-		return false
+	if scope.Quote == nil || scope.Quote.Unit != actual.Unit {
+		return !held && scope.Step.Model == "" && scope.Permits(scope.Step.Tool, string(capability))
 	}
-	actual := budget.EstimateOffering(offering)
-	return scope.Quote != nil && scope.Quote.Unit == actual.Unit && actual.Micros <= scope.Quote.Micros
+	return actual.Micros <= scope.Quote.Micros
 }
 
 // ModelFor is the model the chosen option names for a call of tool that
@@ -234,15 +237,21 @@ func (option ChoiceOption) Title() string {
 
 // stepAmount is the price the card shows for the option's step.
 func (option ChoiceOption) stepAmount() *budget.Amount {
-	if quote := option.NativeQuote; quote != nil {
-		micros, err := schema.ParseNativeAmount(quote.TotalAmount)
-		if err != nil {
-			return nil
-		}
-		return &budget.Amount{Unit: quote.Unit, UnitLabel: quote.UnitLabel, Micros: micros}
+	return StepAmount(option.NativeQuote, option.EstimatedCredits)
+}
+
+// StepAmount is a step's price in its own unit: the native quote, or the
+// credits of a service without one. Nil is a quote that cannot be read.
+func StepAmount(native *schema.NativeQuote, credits int) *budget.Amount {
+	if native == nil {
+		amount := budget.Legacy(credits)
+		return &amount
 	}
-	amount := budget.Legacy(option.EstimatedCredits)
-	return &amount
+	micros, err := schema.ParseNativeAmount(native.TotalAmount)
+	if err != nil {
+		return nil
+	}
+	return &budget.Amount{Unit: native.Unit, UnitLabel: native.UnitLabel, Micros: micros}
 }
 
 // Choice is one card. Options are listed in Schema order; DefaultOptionID is

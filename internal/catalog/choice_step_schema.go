@@ -31,7 +31,7 @@ type ChatChoiceStepSchema struct {
 	MissingServiceCorrection string `json:"missing_service_correction,omitempty"`
 	// MismatchCorrection refuses, in the turn that answers a card of this kind
 	// on the card, a call of the chosen tool that would run another model, or
-	// cost more, than the card showed ({tool}, {option}, {step}: the option's
+	// cost more with its parameters (#1378), than the card showed ({tool}, {option}, {step}: the option's
 	// step as JSON, {offering}: the Offering ID the call would have run), and
 	// tells the Agent how to go on in the same reply (#1361, #1362, #1376).
 	// Nothing is submitted. Empty uses UnchosenRefusal.

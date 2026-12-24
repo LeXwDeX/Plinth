@@ -3,6 +3,7 @@ package generationtool_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -29,18 +30,29 @@ type cardFlow1376 struct {
 	repo  *sqlite.Repository
 	card  *chat.Service
 	calls []chat.ToolCall
+	// ran are the calls of the turn that answers the card, as they are stored.
+	ran []chat.ToolCall
 	// options are the turn's own (the selected model, a fixed function).
 	options chat.TurnOptions
+	// picked are those of the turn that answers the card (#1378).
+	picked  chat.TurnOptions
 	history []chat.Message
 	// made is what this reply produced before the card.
 	made chat.Message
 	// asked counts the questions the card put to the service rule.
 	asked int
+	// pictures are those of the message that answers the card (#1378).
+	pictures []string
+	// bothShapes adds the edit of a picture as another option (#1378).
+	bothShapes bool
+	// cardCalls numbers the ask_choice calls.
+	cardCalls int
 }
 
 func newCardFlow1376(t *testing.T) *cardFlow1376 {
 	t.Helper()
 	h, repo := sourceProviderHarness(t, "auto")
+	h.gateway.normalize = true // the kernel freezes the quote of the normalized input
 	service, err := chat.NewService(chat.ServiceConfig{Repository: repo, ApprovalPolicy: approvalpolicy.New("auto", []string{"auto", "manual"}, h.manual, h.known),
 		DefaultTitle: "test", UserRole: "user", AssistantRole: "assistant", PendingContent: "pending",
 		StreamActive: "active", StreamDone: "done", StreamError: "error", TurnQueued: "queued", TurnRunning: "running",
@@ -53,17 +65,18 @@ func newCardFlow1376(t *testing.T) *cardFlow1376 {
 		ChoiceKinds:       h.app.Chat.Choice.Kinds,
 		ChoiceMaxOptions:  h.app.Chat.Choice.MaxOptions,
 		ChoiceStepTools: map[string][]string{"retexture_model": {"retexture"}, "process_model": {"remesh", "rigging", "model-split", "model-merge"},
-			"convert_model_format": {"format-conversion"}, "create_model_3d": {"text-to-3d"}}})
+			"convert_model_format": {"format-conversion"}, "create_model_3d": {"text-to-3d"}, "create_model_3d_from_views": {"image-to-3d"}, "refine_image": {"text-to-image", "image-to-image"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	service.SetChoices(repo, 20)
 	flow := &cardFlow1376{processingHarness: h, repo: repo, card: service}
-	service.SetProductionPlans(chat.ProductionPlanPolicy{Budget: h.app.Chat.ApprovalPolicy.Budget, Usage: h.app.Chat.Model3DUsage,
+	service.SetProductionPlans(chat.ProductionPlanPolicy{Budget: h.app.Chat.ApprovalPolicy.Budget, Usage: h.app.Chat.Model3DUsage, Image2D: h.app.Chat.Image2DUsage,
 		Store:               struct{ chat.ProductionPlanStore }{}, // no card reads a plan
 		Offerings:           func() []generation.Offering { return h.gateway.Offerings("") },
 		OfferingAvailable:   func(id generation.OfferingID) bool { return h.gateway.OfferingAvailable(id) },
 		SourceProviderFirst: chat.SourceProviderCapabilities(h.app.Chat.Tools),
+		Multiview:           h.app.Chat.ThreeView.Multiview,
 		StepModels: func(_, capability string) []string {
 			var ids []string
 			for _, offering := range h.gateway.Offerings(generation.Capability(capability)) {
@@ -74,6 +87,9 @@ func newCardFlow1376(t *testing.T) *cardFlow1376 {
 	service.SetChoiceStepServices(func(ctx context.Context, command chat.ToolCommand, tool, capability, label, description string) chat.ChoiceStepServices {
 		flow.asked++
 		return h.executor.ChoiceStepServices(ctx, command, tool, capability, label, description)
+	})
+	service.SetChoiceStepInput(func(ctx context.Context, command chat.ToolCommand, step chat.ChoiceStep, offering generation.Offering) json.RawMessage {
+		return h.executor.ChoiceStepInput(ctx, command, step, offering)
 	})
 	return flow
 }
@@ -95,11 +111,16 @@ func (flow *cardFlow1376) ask(tool, capability string, options ...[3]string) cha
 		arguments.Options = append(arguments.Options, chat.ChoiceOptionInput{ID: option[0], Label: label, Description: description,
 			Steps: []chat.ChoiceStep{{Tool: tool, Capability: capability, Model: option[2]}}})
 	}
+	if flow.bothShapes {
+		arguments.Options = append(arguments.Options, chat.ChoiceOptionInput{ID: "edit", Label: "在原图上改",
+			Steps: []chat.ChoiceStep{{Tool: tool, Capability: "image-to-image"}}})
+	}
 	raw, err := json.Marshal(options)
 	if err != nil {
 		flow.t.Fatal(err)
 	}
-	call := agents.ToolCall{ID: "ask-" + string(rune('1'+len(flow.calls))), Name: "ask_choice", Arguments: raw}
+	flow.cardCalls++
+	call := agents.ToolCall{ID: fmt.Sprintf("ask-%d", flow.cardCalls), Name: "ask_choice", Arguments: raw}
 	result, err := flow.card.AskChoice(context.Background(), chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a",
 		AssistantMessageID: "turn-a", Call: call, EarlierCalls: slices.Clone(flow.calls), Options: flow.options, History: flow.history, Turn: flow.made}, flow.kind(), arguments)
 	if err != nil {
@@ -107,6 +128,23 @@ func (flow *cardFlow1376) ask(tool, capability string, options ...[3]string) cha
 	}
 	flow.calls = append(flow.calls, chat.ToolCall{ID: call.ID, Name: call.Name, Arguments: call.Arguments})
 	return result
+}
+
+// askAgain is the ask_choice of the reply that answered the card: a new reply
+// whose earlier calls are the ones the pick made (#1378).
+func (flow *cardFlow1376) askAgain(tool, capability string, options ...[3]string) chat.ToolResult {
+	flow.t.Helper()
+	for _, card := range flow.cards(flow.repo) {
+		if card.State != chat.ChoicePending {
+			continue
+		}
+		if _, err := flow.repo.AnswerChoice(context.Background(), "owner-a", "session-a", card.ID,
+			chat.ChoiceRecord{OptionID: "a", MessageID: "user-1", Source: chat.ChoiceAnsweredOnCard}); err != nil {
+			flow.t.Fatal(err)
+		}
+	}
+	flow.calls = flow.ran
+	return flow.ask(tool, capability, options...)
 }
 
 // pick runs one call of the Agent after a click on that option of the open
@@ -126,13 +164,19 @@ func (flow *cardFlow1376) pick(id, callID, arguments string) chat.ToolResult {
 		shown = budget.Amount{Unit: quote.Unit, UnitLabel: quote.UnitLabel, Micros: micros}
 	}
 	correction := flow.kind().Step
+	// The turn's picture is for the texture services that need one.
+	message := chat.Message{ID: "user-1", Role: flow.app.Chat.Roles.User, Content: "选择：" + option.Label, ImageURLs: flow.pictures}
+	if flow.tool(option.Step.Tool).Processing != nil {
+		message.ImageURLs = []string{"/api/v1/input-assets/style"}
+	}
 	result, _ := flow.execute(chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a",
 		Call: agents.ToolCall{ID: callID, Name: option.Step.Tool, Arguments: []byte(arguments)}, Tool: flow.tool(option.Step.Tool),
+		Options: flow.picked,
 		ChoiceScope: &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: id, OptionLabel: option.Label, Step: option.Step,
 			Quote:   &shown,
 			Refusal: correction.UnchosenRefusal, MismatchCorrection: correction.MismatchCorrection},
-		History: []chat.Message{{ID: "user-1", Role: flow.app.Chat.Roles.User, Content: "选择：" + option.Label,
-			ImageURLs: []string{"/api/v1/input-assets/style"}}}})
+		History: []chat.Message{message}})
+	flow.ran = append(flow.ran, chat.ToolCall{ID: callID, Name: option.Step.Tool, Arguments: json.RawMessage(arguments), TaskID: result.TaskID, Summary: result.Summary})
 	return result
 }
 
@@ -506,7 +550,7 @@ func TestTheThreeTextureServicesOnOneCard_1376(t *testing.T) {
 	flow.wantOpen(flow.ask("retexture_model", "retexture", textureOptions1376("", "", "")...))
 	for id, call := range map[string]string{"call-1": onModel, "call-2": onModel[:len(onModel)-1] + `,"offering_id":"` + tripoTexture1376 + `"}`} {
 		result := flow.pick("tripo", id, call)
-		if flow.gateway.submitCount != 0 || len(flow.gateway.frozen) != 0 || !strings.Contains(result.AgentContent, tripoTexture1376) {
+		if flow.gateway.submitCount != 0 || !strings.Contains(result.AgentContent, tripoTexture1376) {
 			t.Fatalf("result = %+v submits=%d; want no charge and the service to name", result, flow.gateway.submitCount)
 		}
 	}
