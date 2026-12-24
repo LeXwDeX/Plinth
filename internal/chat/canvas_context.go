@@ -350,18 +350,23 @@ func copyFrozenCanvas(options *TurnOptions, stored TurnOptions) {
 
 // CanvasTurnHasMaterial reports whether the turn itself carries material: a
 // picture or model attached to the person's message or a selected object.
-// The board fallback stays closed for such a turn (#709).
+// The board fallback stays closed for such a turn (#709). The server puts a
+// production-list item's references on each of its turns as a selection (#328);
+// on the first turn of an item the person returned they are not the person's
+// choice, so that turn may look at the board (#753).
 func CanvasTurnHasMaterial(command ToolCommand, userRole string) bool {
-	if len(command.Options.Selection) > 0 {
-		return true
-	}
+	selected := len(command.Options.Selection) > 0
 	for index := len(command.History) - 1; index >= 0; index-- {
 		message := command.History[index]
-		if message.Role == userRole {
-			return len(message.ImageURLs) > 0 || len(message.Attachments) > 0
+		if message.Role != userRole {
+			continue
 		}
+		if command.Options.AssetListItemID != "" && !message.ServerGenerated {
+			return false
+		}
+		return selected || len(message.ImageURLs) > 0 || len(message.Attachments) > 0
 	}
-	return false
+	return selected
 }
 
 // canvasPrompt is the one board line of a turn that is not a canvas turn

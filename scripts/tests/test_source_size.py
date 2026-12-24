@@ -52,7 +52,7 @@ OVERSIZE = {
     # +3: the call of the echo spellings' check, which has its own file (#1405).
     "internal/catalog/chat_validation.go": 4892,
     # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
-    "internal/chat/orchestrator.go": 4642,
+    "internal/chat/orchestrator.go": 4631,
     # +3: the call of the check of a confirmed paid retry, which is in task_retry.go (#1356).
     # +2: the formats of a task notice, one field of an existing struct (#1395).
     "internal/transport/httpapi/server.go": 4375,
@@ -65,7 +65,8 @@ OVERSIZE = {
     # +1: the route of #1300 in the existing route type.
     "src/lib/product-schema.ts": 2853,
     "internal/adapters/sqlite/chat_repository.go": 2683,
-    "internal/chat/generationtool/executor.go": 2546,
+    # +3: the call of the new-board-picture check, which has its own file (#753).
+    "internal/chat/generationtool/executor.go": 2549,
 }
 
 AGENTS = "internal/AGENTS.md"
