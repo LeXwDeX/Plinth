@@ -486,6 +486,14 @@ func TestStartTurnMovesARetiredMultiviewRequest1391(t *testing.T) {
 			if request.Model != named {
 				t.Fatalf("the caller's request was changed to %q", request.Model)
 			}
+			// The switch is the request's own: the 3D domain's pick did not move.
+			if switched, moved := turn.Options.RetiredModelFor(chat.ModelShapeMultiviewTo3D); moved != (named != want) ||
+				moved && (switched.From != "meshy-7.1-multiview" || switched.To != "meshy-7.5-multiview") {
+				t.Fatalf("recorded switch = %+v, %v", switched, moved)
+			}
+			if _, moved := turn.Options.RetiredModelFor("model-3d"); moved {
+				t.Fatalf("the 3D pick reads as moved: %+v", turn.Options.RetiredModels)
+			}
 		})
 	}
 }

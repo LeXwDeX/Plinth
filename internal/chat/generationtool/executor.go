@@ -1285,24 +1285,24 @@ func (executor *Executor) userModel(command chat.ToolCommand) string {
 	return command.Options.ModelFor(toolDomain(command))
 }
 
-// retiredModelNote is the Schema note for a step that ran on the successor
-// of the retired model the person picked for the tool's domain (#329
-// follow-up): the service moved the pick when the turn started. It is the
-// person's decision that was moved, so the note is written only when the
-// person's own choice (the session lock, this turn's structured request) made
-// this step; a step the production purpose or the Offering default chose says
-// so in the reply's closing model line (#810), and "the model you picked was
-// retired" would contradict it (#1087).
+// retiredModelNote is the Schema note for a step that ran on the successor of
+// the retired model the person picked for the tool's domain (#329 follow-up) or
+// named in this turn's structured multiview request (#1391): the service moved
+// it when the turn started. The note is written only when the person's own
+// choice (the session lock, that request) made this step; a step the purpose or
+// the Offering default chose says so in the reply's closing model line (#810),
+// and "the model you picked was retired" would contradict it (#1087).
 func (executor *Executor) retiredModelNote(command chat.ToolCommand, offering generation.Offering, choice *modelChoice) string {
 	template := executor.localized(command, executor.chat.Presentation.Messages.RetiredModelFallback)
-	if template == "" || command.Tool.ResultFields.ModelNote == "" || command.Tool.IgnoreUserModel {
+	if template == "" || command.Tool.ResultFields.ModelNote == "" || choice == nil || choice.Source != "user" || choice.Planned {
 		return ""
 	}
-	if choice == nil || choice.Source != "user" || choice.Planned {
-		return ""
+	switched, ok := command.Options.RetiredModelFor(chat.ModelShapeMultiviewTo3D)
+	if !ok || offering.ModelID != switched.To {
+		switched, ok = command.Options.RetiredModelFor(toolDomain(command))
+		ok = ok && !command.Tool.IgnoreUserModel && offering.ModelID == switched.To && executor.userModel(command) == switched.To
 	}
-	switched, ok := command.Options.RetiredModelFor(toolDomain(command))
-	if !ok || offering.ModelID != switched.To || executor.userModel(command) != switched.To {
+	if !ok {
 		return ""
 	}
 	to := executor.localized(command, offering.ModelName)

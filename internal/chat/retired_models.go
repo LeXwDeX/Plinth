@@ -10,6 +10,8 @@ import (
 // RetiredModelSwitch records that a turn named a retired generation model
 // for Domain and the service moved it to the successor (#329 follow-up). The
 // generation step of that domain tells the Agent so (result model_note).
+// Domain is ModelShapeMultiviewTo3D when the turn's structured multiview
+// request named the model: that is not a pick of the 3D domain (#1391).
 type RetiredModelSwitch struct {
 	Domain   string `json:"Domain"`
 	From     string `json:"From"`
@@ -129,17 +131,25 @@ func (service *Service) moveRetiredModels(options *TurnOptions) {
 // request as currentLock moves a lock (#1391). A request may name a retired
 // model from before it was retired: an old message sent again, a card answer
 // carrying its message's request, or a tab opened earlier. The request is
-// copied, because it may be the one a stored message holds.
+// copied, because it may be the one a stored message holds. The switch is
+// recorded for the step's note; it stays after moveRetiredModels, which starts
+// the record anew.
 func (service *Service) moveRetiredMultiview(options *TurnOptions) {
 	if options.Multiview == nil {
 		return
 	}
 	model := strings.TrimSpace(options.Multiview.Model)
-	if successor := service.currentLock(model); successor != model {
-		moved := *options.Multiview
-		moved.Model = successor
-		options.Multiview = &moved
+	entry, retired := service.retiredModels[model]
+	if !retired {
+		return
 	}
+	moved := *options.Multiview
+	moved.Model = service.currentLock(model)
+	options.Multiview = &moved
+	options.RetiredModels = append(options.RetiredModels, RetiredModelSwitch{
+		Domain: ModelShapeMultiviewTo3D, From: entry.ModelID, FromName: entry.ModelName,
+		To: entry.SuccessorModelID, ToName: entry.SuccessorModelName,
+	})
 }
 
 // RetiredModelFor is the switch the turn recorded for a domain, if any.

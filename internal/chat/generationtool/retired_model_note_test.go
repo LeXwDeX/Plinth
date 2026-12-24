@@ -139,6 +139,36 @@ func TestRetiredLockNoteWithoutAModelChoiceKey1087(t *testing.T) {
 	}
 }
 
+// #1391: the person's structured multiview request named Meshy 7.1 multiview and
+// the service moved it, so the step says so, although the multiview tool ignores
+// the workspace pick. A moved pick of the 3D domain is not this step's model.
+func TestMovedMultiviewRequestSaysSo1391(t *testing.T) {
+	moved := chat.RetiredModelSwitch{Domain: chat.ModelShapeMultiviewTo3D, From: "meshy-7.1-multiview", FromName: "Meshy 7.1 多视图",
+		To: "meshy-7.5-multiview", ToName: "Meshy 7.5 多视图"}
+	pick := chat.RetiredModelSwitch{Domain: "model-3d", From: "meshy-7.1", FromName: "Meshy 7.1", To: "meshy-7.5", ToName: "Meshy 7.5"}
+	for name, test := range map[string]struct {
+		switches []chat.RetiredModelSwitch
+		noted    bool
+	}{
+		"the request moved":              {[]chat.RetiredModelSwitch{moved}, true},
+		"the request and the pick moved": {[]chat.RetiredModelSwitch{pick, moved}, true},
+		"only the pick moved":            {[]chat.RetiredModelSwitch{pick}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scenario := meshyScenario(nil)
+			scenario.retired = test.switches
+			run := runMultiviewIn(t, scenario, nil, `{}`, &chat.MultiviewRequest{Model: "meshy-7.5-multiview",
+				Views: []chat.MultiviewView{{View: "front", AssetID: "upload-1"}, {View: "left", AssetID: "upload-2"}}})
+			wantMeshyRun(t, run)
+			want := strings.NewReplacer("{from}", moved.FromName, "{to}", moved.ToName).Replace(run.chat.Presentation.Messages.RetiredModelFallback)
+			note, _ := run.content["model_note"].(string)
+			if (note == want) != test.noted || !test.noted && note != "" {
+				t.Fatalf("model note = %q, noted = %v", note, test.noted)
+			}
+		})
+	}
+}
+
 // #358: the retired-model note follows the turn locale. Only Schema names are
 // translated; a person's or provider's own string stays as it is.
 func TestRetiredModelNoteTranslatesOnlySchemaNames(t *testing.T) {

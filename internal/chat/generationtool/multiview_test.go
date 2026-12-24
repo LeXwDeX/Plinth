@@ -68,6 +68,9 @@ type multiviewScenario struct {
 	// undeclared strips the multiview declaration of these scenario Offerings,
 	// as an external or older Catalog would ship them (#752 review).
 	undeclared []string
+	// retired are the switches the service recorded with the turn; the finished
+	// Task then ran on the last of also (#1391).
+	retired []chat.RetiredModelSwitch
 }
 
 const (
@@ -130,6 +133,9 @@ func runMultiviewIn(t *testing.T, scenario multiviewScenario, views *fakeThreeVi
 		tasks: []generation.Task{{ID: "configured-task", State: generation.TaskSucceeded, Offering: offering,
 			Assets: []generation.Asset{{ID: "model-thumb", Role: "thumbnail"}}}},
 	}
+	if len(scenario.retired) > 0 {
+		gateway.tasks[0].Offering = offerings[len(offerings)-1]
+	}
 	for _, id := range scenario.unavailable {
 		gateway.unavailable[generation.OfferingID(id)] = true
 	}
@@ -160,7 +166,8 @@ func runMultiviewIn(t *testing.T, scenario multiviewScenario, views *fakeThreeVi
 		last.ImageURLs = append([]string(nil), scenario.pictures...)
 		last.Attachments = attachments
 	}
-	options := chat.TurnOptions{Multiview: request, ExplicitModel3D: scenario.locked, AttachmentPurposes: scenario.purposes}
+	options := chat.TurnOptions{Multiview: request, ExplicitModel3D: scenario.locked, AttachmentPurposes: scenario.purposes,
+		RetiredModels: scenario.retired}
 	for _, url := range scenario.selection {
 		options.Selection = append(options.Selection, chat.Attachment{Kind: chat.AttachmentKindImage, URL: url})
 	}
