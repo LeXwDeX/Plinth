@@ -144,7 +144,9 @@ func assetListUnavailableCopy(application catalog.ApplicationSchema) string {
 // assetListPendingApprovals tells the asset-list runner whether an item's
 // sub-session still has an undecided approval card (#508). It reads the same
 // detached-operation query the pending-approval list uses, with the grant
-// expiry cutoff, so an expired card no longer holds the item.
+// expiry cutoff, so an expired card no longer holds the item. An undecided
+// production plan is such a card too: a turn that proposed one also ends
+// awaiting approval (#1360).
 type assetListPendingApprovals struct {
 	operations interface {
 		ListPendingDetached(ctx context.Context, owner, session string, limit int, pendingAfter time.Time) ([]generationtool.Operation, error)
@@ -161,5 +163,12 @@ func (approvals assetListPendingApprovals) PendingApproval(ctx context.Context, 
 	if err != nil {
 		return false, err
 	}
-	return len(pending) > 0, nil
+	if len(pending) > 0 || approvals.grants == nil {
+		return len(pending) > 0, nil
+	}
+	plans, err := approvals.grants.PendingBudgets(ctx, ownerID, sessionID)
+	if err != nil {
+		return false, err
+	}
+	return len(plans) > 0, nil
 }
