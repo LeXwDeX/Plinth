@@ -152,6 +152,32 @@ func (service *Service) moveRetiredMultiview(options *TurnOptions) {
 	})
 }
 
+// moveRetiredChoiceSteps moves the model a direction-card option names (#1361)
+// as currentLock moves a lock (#1391): a card opened before the model was
+// retired would otherwise pin the answer's step to a model that cannot run. The
+// price stays the one the card showed, so a dearer successor is still refused
+// (ChoiceScope.Covers). Only this read changes, not the stored card.
+func (service *Service) moveRetiredChoiceSteps(choices []Choice) {
+	for index := range choices {
+		copied := false
+		for position, option := range choices[index].Options {
+			if option.Step == nil {
+				continue
+			}
+			model := strings.TrimSpace(option.Step.Model)
+			if _, retired := service.retiredModels[model]; !retired {
+				continue
+			}
+			if !copied {
+				choices[index].Options, copied = slices.Clone(choices[index].Options), true
+			}
+			step := *option.Step
+			step.Model = service.currentLock(model)
+			choices[index].Options[position].Step = &step
+		}
+	}
+}
+
 // RetiredModelFor is the switch the turn recorded for a domain, if any.
 func (options TurnOptions) RetiredModelFor(domain string) (RetiredModelSwitch, bool) {
 	if domain == "" {

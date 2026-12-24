@@ -1860,7 +1860,12 @@ func (service *Service) ListChoices(ctx context.Context, ownerID, sessionID stri
 	if !owned {
 		return nil, ErrSessionNotFound
 	}
-	return service.choices.ListChoices(ctx, ownerID, sessionID, service.choiceLimit)
+	choices, err := service.choices.ListChoices(ctx, ownerID, sessionID, service.choiceLimit)
+	if err != nil {
+		return nil, err
+	}
+	service.moveRetiredChoiceSteps(choices)
+	return choices, nil
 }
 
 // answerChoice answers the card this turn carries, bound to the turn's user

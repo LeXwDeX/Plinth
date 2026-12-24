@@ -561,6 +561,68 @@ func TestCardAnswerMovesACarriedRetiredMultiviewRequest1391(t *testing.T) {
 	}
 }
 
+// #1391: an option of a direction card opened before the upgrade names Meshy
+// 7.1 as its model (#1361). The answer's step is pinned to that name, so it reads
+// as Meshy 7.5; the stored card and its other options stay as they are.
+func TestDirectionCardOptionReadsARetiredModelAsItsSuccessor1391(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	repository, err := sqlitetest.Open(filepath.Join(t.TempDir(), "chat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repository.Close() })
+	service := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
+		config.RetiredModels = product.RetiredModelSuccessors()
+	})
+	service.SetChoices(repository, 20)
+	session := lockedSession(t, service, "", "")
+	first, err := service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: session.ID, Content: "再出一版"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]string{
+		"meshy-7.1":                  "meshy-7.5",
+		"meshy-7.1-multiview":        "meshy-7.5-multiview",
+		"meshy/meshy-7.1/text-to-3d": "meshy/meshy-7.5/text-to-3d",
+		"tripo-p2":                   "tripo-p2",
+		"":                           "",
+	}
+	options := []chat.ChoiceOption{{ID: "keep", Label: "先不做"}}
+	for model := range named {
+		options = append(options, chat.ChoiceOption{ID: "run:" + model, Label: model,
+			Step: &chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: model}})
+	}
+	card, err := repository.CreateChoice(ctx, chat.Choice{OwnerID: "owner-a", SessionID: session.ID, AssistantMessageID: first.ID,
+		CallID: "call-card", Capability: "next_step", StepIndex: -1, Kind: "next_step", Options: options, State: chat.ChoicePending})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards, err := service.ListChoices(ctx, "owner-a", session.ID)
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("cards = %+v, %v", cards, err)
+	}
+	stored, err := repository.GetChoice(ctx, "owner-a", session.ID, card.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for model, want := range named {
+		read, _ := cards[0].Option("run:" + model)
+		if read.Step == nil || read.Step.Model != want {
+			t.Errorf("option %q reads as %+v, want %q", model, read.Step, want)
+		}
+		if kept, _ := stored.Option("run:" + model); kept.Step == nil || kept.Step.Model != model {
+			t.Errorf("stored option %q changed to %+v", model, kept.Step)
+		}
+	}
+	if keep, _ := cards[0].Option("keep"); keep.Step != nil {
+		t.Errorf("an option without a step got %+v", keep.Step)
+	}
+}
+
 // #844: the asset list asks what a turn of the session would run, so a 3D
 // lock written as a retired Offering id moves as startTurn moves it: to the
 // successor's Offering of the same capability, and it stays off the other
