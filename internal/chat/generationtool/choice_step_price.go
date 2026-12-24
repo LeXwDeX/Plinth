@@ -110,9 +110,10 @@ func (executor *Executor) cardPriceRefusal(ctx context.Context, command chat.Too
 	}
 	// Two services that show no cost look the same on both cards: the person
 	// would pick again without seeing why (#1381). A card that did show a number
-	// does not stand for a service whose cost nobody can read.
+	// does not stand for a service whose cost nobody can read, nor does a card
+	// without one for a service that shows its cost.
 	if scope.Quote != nil && !showsCost && scope.CostHidden && !named ||
-		(showsCost || scope.CostHidden) && scope.CoversPrice(*actual) {
+		showsCost != scope.CostHidden && scope.CoversPrice(*actual) {
 		return chat.ToolResult{}, false
 	}
 	// The approval card shows the price of the step the person picked. A model
@@ -130,6 +131,7 @@ func (executor *Executor) cardPriceRefusal(ctx context.Context, command chat.Too
 		}),
 		NoSubmission: true,
 		Summary: chat.HeldStepSummary(chat.HeldStep{Capability: capability, OfferingID: offering.ID,
-			EstimatedCredits: prepared.EstimatedCredits, NativeQuote: prepared.NativeQuote, NamesModel: named}),
+			EstimatedCredits: prepared.EstimatedCredits, NativeQuote: prepared.NativeQuote,
+			NamesModel: scope.Step.Model != "" || callNamesModel(command)}),
 	}, true
 }

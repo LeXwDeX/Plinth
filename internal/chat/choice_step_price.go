@@ -19,8 +19,9 @@ type HeldStep struct {
 	OfferingID       generation.OfferingID `json:"offering_id"`
 	EstimatedCredits int                   `json:"estimated_credits,omitempty"`
 	NativeQuote      *schema.NativeQuote   `json:"native_quote,omitempty"`
-	// NamesModel is a call that named its model itself. Any other call runs the
-	// same service again when it is repeated.
+	// NamesModel is a call whose model was named, by the Agent or by the option
+	// it answered. Any other call runs the same service again when it is
+	// repeated, whatever the new card's option says.
 	NamesModel bool `json:"names_model,omitempty"`
 }
 
@@ -129,7 +130,7 @@ func (service *Service) takeHeldStep(ctx context.Context, command ToolCommand, q
 		if quote.step.Model == "" && policy.StepServices != nil {
 			said = policy.StepServices(ctx, command, step.Tool, step.Capability, label, description)
 		}
-		// A brand alone may only be mentioned. It keeps a model the Agent named off
+		// A brand alone may only be mentioned. It keeps a model that was named off
 		// the option, not the one the server picked for this call (its parameters,
 		// or the other shape of a picture): that call would be held on every pick.
 		otherBrand := held.NamesModel && len(said.Named) > 0 && !slices.Contains(said.Named, held.OfferingID)

@@ -171,6 +171,44 @@ func TestAServiceWithoutAShownCostIsNotHeld_1381(t *testing.T) {
 	}
 }
 
+// A service billed in platform credits, on a card that showed no cost: even a
+// lower number is shown first, whoever changed the model, and one more pick
+// runs it.
+func TestAPlatformCreditCostIsShownBeforeItRuns_1367(t *testing.T) {
+	const metered, metered2 = "meshy/nano-banana-2/text-to-image", "nano-banana-2"
+	for _, tc := range []struct{ name, locked, called string }{{"the person locks it", metered2, ""}, {"the Agent names it", "", metered2}} {
+		t.Run(tc.name, func(t *testing.T) {
+			flow := newCardFlow1378(t, imagePurpose1378("icon_prop"))
+			flow.gateway.parameterFixture = func(offering generation.Offering) generation.Offering {
+				if offering.ID == metered {
+					offering.NativePricing, offering.CreditsMetered, offering.EstimatedCredits = nil, true, 5
+				}
+				return offering
+			}
+			flow.gateway.offering = func(id generation.OfferingID) (generation.Offering, bool) {
+				offering, found := flow.gateway.product.Get(id)
+				return flow.gateway.parameterFixture(offering), found
+			}
+			options := twoOptions1378("画图标", "")
+			flow.wantOpen(flow.ask("refine_image", "text-to-image", options...))
+			if option := flow.option("a"); option.CreditsMetered || option.NativeQuote != nil || option.EstimatedCredits < 5 {
+				t.Fatalf("option = %+v; want no cost shown, and a hidden number that would cover 5", option)
+			}
+			flow.options.ExplicitModelImage, flow.picked.ExplicitModelImage = tc.locked, tc.locked
+			arguments := argumentsWith1367(textOnly1361, "model", tc.called)
+			flow.wantHeld(flow.pick("a", "call-1", arguments))
+			flow.wantOpen(flow.askAgain("refine_image", "text-to-image", options...))
+			if option := flow.option("a"); !option.CreditsMetered || option.NativeQuote != nil || option.EstimatedCredits != 5 {
+				t.Fatalf("option = %+v; want 5 platform credits shown", option)
+			}
+			result := flow.pick("a", "call-again", arguments)
+			if frozen := flow.gateway.frozen; flow.gateway.submitCount != 1 || frozen[len(frozen)-1].OfferingID != metered {
+				t.Fatalf("result = %+v submits=%d; want one run of %s", result, flow.gateway.submitCount, metered)
+			}
+		})
+	}
+}
+
 // Every generation model the Agent can call, on a card that names none: held at
 // most once, whatever the purpose and the shape of the picture.
 func TestAModelTheAgentNamesIsHeldAtMostOnce_1381(t *testing.T) {
@@ -321,6 +359,31 @@ func TestAServiceTheParametersPickIsNotHeldAgain_1381(t *testing.T) {
 				if !flow.clickRuns(flow.pick("a", "call-1", arguments), "refine_image", capability, arguments, options...) {
 					t.Fatal("not held; the case proves nothing")
 				}
+			}
+		}
+	}
+}
+
+// The option wrote its model, and the call was held for a parameter saved since.
+// On the new card that model stays with the option that writes it: another one,
+// or one whose text asks for another brand, keeps the session's own.
+func TestAHeldModelTheOptionWroteStaysOffOtherOptions_1381(t *testing.T) {
+	for _, arguments := range []string{textOnly1361, argumentsWith1367(textOnly1361, "model", tripoH1378)} {
+		for _, again := range [][][3]string{
+			{{"a", "重新生成", ""}, {"b", "加四边面", tripoH1378}},
+			twoOptions1378("用 Meshy 重新生成", ""),
+		} {
+			flow := newCardFlow1378(t, purpose1378("game_character"))
+			flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
+			own := flow.option("a").NativeQuote
+			flow = newCardFlow1378(t, purpose1378("game_character"))
+			flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", tripoH1378)...))
+			flow.saveQuads()
+			flow.wantHeld(flow.pick("a", "call-1", arguments))
+			flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", again...))
+			flow.wantShown("a", own.Unit, own.TotalAmount)
+			if model := flow.option("a").Step.Model; model != "" {
+				t.Fatalf("%s: step.model = %q; want none", again[0][1], model)
 			}
 		}
 	}
