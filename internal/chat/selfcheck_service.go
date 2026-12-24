@@ -40,6 +40,8 @@ type InheritedSelfCheckStore interface {
 	// InheritedSelfCheckTasks lists the Tasks the owner's branch session
 	// inherited that have a self-check record of the owner in any session.
 	InheritedSelfCheckTasks(ctx context.Context, owner, session string) ([]string, error)
+	// ParentSession returns the session a branch was made from, empty for none.
+	ParentSession(ctx context.Context, owner, session string) (string, error)
 }
 
 // SessionSelfCheck is one result's self-check as a session shows it. Record
@@ -139,9 +141,10 @@ func (service *SelfCheckService) SelfCheckByTask(ctx context.Context, owner, tas
 // any session (SelfCheckByTask) is, so a branch reads the conclusion its
 // ancestor wrote for an inherited model instead of calling it unchecked. A task
 // without a concluded record keeps the session's own record, if any, and so does
-// one this session corrected after that conclusion: a paid correction sends the
-// result back to unchecked, and an older conclusion must not undo it. Writes stay
-// per session: the counters a branch's own checks are limited by are its own.
+// one this session or an ancestor of it corrected after that conclusion: a paid
+// correction sends the result back to unchecked, and an older conclusion must not
+// undo it. Writes stay per session: the counters a branch's own checks are
+// limited by are its own.
 func (service *SelfCheckService) SessionRecords(ctx context.Context, owner, session string,
 	taskIDs []string) (map[string]SelfCheckRecord, error) {
 	records, err := service.List(ctx, owner, session)
@@ -152,6 +155,7 @@ func (service *SelfCheckService) SessionRecords(ctx context.Context, owner, sess
 	for _, record := range records {
 		byTask[record.TaskID] = record
 	}
+	var ancestors [][]SelfCheckRecord // read once, and only when a conclusion is inherited
 	for _, taskID := range taskIDs {
 		own, listed := byTask[taskID]
 		if listed && own.Conclusion != nil {
@@ -161,11 +165,49 @@ func (service *SelfCheckService) SessionRecords(ctx context.Context, owner, sess
 		if err != nil {
 			return nil, err
 		}
-		if found && inherited.Conclusion != nil && !correctedAfter(own, inherited.Conclusion.At) {
+		if !found || inherited.Conclusion == nil || correctedAfter(own, inherited.Conclusion.At) {
+			continue
+		}
+		if ancestors == nil {
+			if ancestors, err = service.ancestorRecords(ctx, owner, session); err != nil {
+				return nil, err
+			}
+		}
+		if !slices.ContainsFunc(ancestors, func(records []SelfCheckRecord) bool {
+			return slices.ContainsFunc(records, func(record SelfCheckRecord) bool {
+				return record.TaskID == taskID && correctedAfter(record, inherited.Conclusion.At)
+			})
+		}) {
 			byTask[taskID] = inherited
 		}
 	}
 	return byTask, nil
+}
+
+// ancestorRecords returns the records of every session this one descends from,
+// one list per session, never nil. A deleted ancestor ends the walk, and so does
+// a malformed parent cycle.
+func (service *SelfCheckService) ancestorRecords(ctx context.Context, owner, session string) ([][]SelfCheckRecord, error) {
+	ancestors := [][]SelfCheckRecord{}
+	store, ok := service.store.(InheritedSelfCheckStore)
+	if !ok {
+		return ancestors, nil
+	}
+	for seen := map[string]bool{session: true}; ; {
+		parent, err := store.ParentSession(ctx, owner, session)
+		if err != nil {
+			return nil, err
+		}
+		if parent == "" || seen[parent] {
+			return ancestors, nil
+		}
+		records, err := service.List(ctx, owner, parent)
+		if err != nil {
+			return nil, err
+		}
+		seen[parent], session = true, parent
+		ancestors = append(ancestors, records)
+	}
 }
 
 // correctedAfter reports whether the record counts a paid correction made after

@@ -161,8 +161,12 @@ func TestBranchSelfChecksShowInheritedConclusions(t *testing.T) {
 		t.Fatalf("corrected = %+v; want unchecked with the branch's own evidence", corrected)
 	}
 	if nested := selfChecks1400(t, handler, cookie, branch1400(t, handler, cookie, branch, copiedMessage1400(t, repository, branch))); nested["checked"].Status != "passed" ||
-		nested["rechecked"].RoundsUsed != 0 || len(nested) != 3 {
-		t.Fatalf("nested branch = %+v", nested)
+		nested["rechecked"].RoundsUsed != 0 || len(nested) != 2 {
+		t.Fatalf("nested branch = %+v; want checked and rechecked, the correction of its parent voids the third", nested)
+	}
+	// A sibling branch has no part in that correction.
+	if sibling := selfChecks1400(t, handler, cookie, branch1400(t, handler, cookie, parent, "message-1400")); sibling["corrected"].Status != "passed" {
+		t.Fatalf("sibling branch = %+v; want the parent's conclusion", sibling)
 	}
 	if own := selfChecks1400(t, handler, cookie, parent); len(own) != 5 || own["checked"].RoundsUsed != 1 ||
 		own["unconcluded"].Status != "unchecked" {
