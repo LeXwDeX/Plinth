@@ -1701,9 +1701,9 @@ func (m *Module) adapterMissingAfterSubmitFailure(taskID TaskID, offering Offeri
 }
 
 // upstreamAccepted reports whether an earlier Attempt of the Task was accepted
-// by the upstream and may have been charged (#1289). Only the wording of a
-// failure depends on it, so a failed read is logged and answers yes: the
-// wording says "may".
+// by the upstream and may have been charged (#1289). The wording of a
+// failure and the charge of a canceled Task (#1345) depend on it, so a failed
+// read is logged and answers yes: both mean "may".
 func (m *Module) upstreamAccepted(ctx context.Context, taskID TaskID) bool {
 	reader, ok := m.repository.(UpstreamAcceptanceReader)
 	if !ok {
