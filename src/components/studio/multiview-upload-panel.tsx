@@ -10,7 +10,7 @@ import { UnavailableNotice } from '@/components/ui/unavailable-notice';
 import { useSessionMessages } from '@/hooks/use-picture-handles';
 import { formatSchemaText, schemaText } from '@/lib/product-schema';
 import { unavailableLabel } from '@/lib/unavailable';
-import { defaultViewChoices, multiviewInvalidText, validViewChoices, viewChoicesFor, type MultiviewLockNote, type MultiviewOffering } from '@/lib/workspace/multiview-upload';
+import { defaultViewChoices, modelsWithMoreViews, multiviewInvalidText, validViewChoices, viewChoicesFor, type MultiviewLockNote, type MultiviewOffering } from '@/lib/workspace/multiview-upload';
 import { handleOfPicture } from '@/lib/workspace/object-handle';
 import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
@@ -64,6 +64,9 @@ export function MultiviewUploadPanel({ images, target, targets = [], onTargetCha
   // before it, which is React error #300 and replaced the whole chat region with its error boundary (#387).
   if (dismissedFor === signature) return null;
   const valid = validViewChoices(choices, target);
+  const useText = schemaText(schema, 'ui.studio.multiview_upload.more_views_use');
+  const moreViews = onTargetChange && useText ? modelsWithMoreViews(targets, target) : [];
+  const viewSeparator = schemaText(schema, 'ui.chat.review.views_separator');
   const viewOptions = [{ value: '', label: schemaText(schema, 'ui.studio.multiview_upload.view_none') }, ...target.views];
   const chooseView = (index: number, view: string) => {
     setTouched((current) => new Set(current).add(index));
@@ -98,6 +101,19 @@ export function MultiviewUploadPanel({ images, target, targets = [], onTargetCha
         {formatSchemaText(schemaText(schema, `ui.studio.multiview_upload.${target.mode === 'marked' ? 'hint_marked' : 'hint'}`), { model: target.offering.model_name, maximum: target.maxPictures })}
       </p>
       <p className="text-muted-foreground">{schemaText(schema, 'ui.studio.multiview_upload.tip')}</p>
+      {moreViews.length ? (
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-muted-foreground" data-testid="studio-multiview-upload-more-views">
+          <span>{schemaText(schema, 'ui.studio.multiview_upload.more_views')}</span>
+          {moreViews.map(({ modelId, model, views }) => (
+            <Action
+              key={modelId} type="button" size="xs" variant="outline" disabled={disabled} className="h-auto min-h-6 max-w-full shrink text-left whitespace-normal"
+              onClick={() => onTargetChange?.(modelId)} data-testid="studio-multiview-upload-more-views-use"
+            >
+              {formatSchemaText(useText, { model, views: views.join(viewSeparator) })}
+            </Action>
+          ))}
+        </div>
+      ) : null}
       {lockNote ? (
         <p className="text-muted-foreground" data-testid="studio-multiview-upload-lock-note">
           {formatSchemaText(schemaText(schema, 'ui.studio.multiview_upload.lock_note'), { locked: lockNote.locked, model: lockNote.model })}

@@ -79,6 +79,15 @@ export function multiviewLockNote(offerings: readonly OfferingWire[], target: Mu
   return { locked: picked?.model_name || pickedModelId, model: target.offering.model_name };
 }
 
+/** The other models that take views the target has not, each with those views' labels (#1392): what the panel offers to switch to. */
+export function modelsWithMoreViews(targets: readonly MultiviewOffering[], target: MultiviewOffering): { modelId: string; model: string; views: string[] }[] {
+  const has = new Set(target.views.map((view) => view.value));
+  return targets.flatMap(({ offering, views }) => {
+    const more = views.filter((view) => !has.has(view.value)).map((view) => view.label);
+    return more.length ? [{ modelId: offering.model_id, model: offering.model_name, views: more }] : [];
+  });
+}
+
 /** Image i gets the target's i-th default view; pictures beyond them, or beyond the most it takes, get none. */
 export function defaultViewChoices(count: number, target: Pick<MultiviewOffering, 'defaultViews' | 'maxPictures'>): string[] {
   return Array.from({ length: count }, (_, index) => (index < target.maxPictures ? target.defaultViews[index] ?? '' : ''));

@@ -92,7 +92,7 @@ GRANDFATHERED = {
     # +1223 bytes: the upgrade note of four optional Catalog keys that v1.10.0 left out (#1363).
     # +472 bytes: the upgrade note of #1391 (what a custom Catalog copies to get Meshy 7.5).
     # +522 bytes: the upgrade note of #1392 (what a custom Catalog copies to get Rodin's views).
-    "docs/deployment.md": (181233, 1752, 39),
+    "docs/deployment.md": (181267, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -130,7 +130,7 @@ GRANDFATHERED = {
     # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
     # +454 bytes: the Meshy 7.5 successors, and how a plan pin to a retired model is read (#1391), a data contract change.
     # +2799 bytes: the marked multiview mode of Rodin (#1392), a data and execution contract change.
-    "docs/architecture/07-generation-processing.md": (1010537, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1010628, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

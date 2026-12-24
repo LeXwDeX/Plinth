@@ -137,6 +137,21 @@ describe('the model and the views of the multiview panel (#1392)', () => {
       target={targets.find((item) => item.offering.model_id === model)!} />;
   }
 
+  it('names the models that take the views the chosen one has not, and switches with one press', () => {
+    const view = render(<Panel onConfirm={vi.fn()} />);
+    const others = () => view.queryAllByTestId('studio-multiview-upload-more-views-use');
+    expect(others().map((node) => node.textContent)).toEqual([
+      '换 Meshy 7.5（顶部、底部）', '换 Rodin Gen-2.5（顶部、底部、左前、右前、左后、右后、不确定）',
+    ]);
+    choose(view.getAllByTestId('studio-multiview-upload-view')[1], '右侧');
+    fireEvent.click(others()[0]);
+    expect(view.getByTestId('studio-multiview-upload-model').textContent).toContain('Meshy 7.5');
+    expect(shown(view)[1]).toBe('右侧');
+    expect(others().map((node) => node.textContent)).toEqual(['换 Rodin Gen-2.5（左前、右前、左后、右后、不确定）']);
+    fireEvent.click(others()[0]);
+    expect(view.queryByTestId('studio-multiview-upload-more-views')).toBeNull();
+  });
+
   it('lists the models and gives each picture the views of the chosen one', () => {
     const view = render(<Panel onConfirm={vi.fn()} />);
     const model = view.getByTestId('studio-multiview-upload-model');

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-24.1392.1",
+    "revision": "2026-12-24.1392.2",
     "terminology": {
       "user_facing": [
         {
@@ -5741,6 +5741,8 @@
         "ui.studio.multiview_upload.question": "把这几张图用作同一物体的多个视角",
         "ui.studio.multiview_upload.model_label": "这次用哪个模型",
         "ui.studio.multiview_upload.tip": "按每张图拍到的那一面来选；正交图和弱透视图效果更好。",
+        "ui.studio.multiview_upload.more_views": "还要标别的视角，可以换模型：",
+        "ui.studio.multiview_upload.more_views_use": "换 {model}（{views}）",
         "ui.studio.multiview_upload.hint": "给每张图标上视角（必须有正面，每个视角只能用一次），最多用 {maximum} 张，确认后用 {model} 生成一个 3D 模型。",
         "ui.studio.multiview_upload.hint_marked": "给每张图标上视角（同一视角可以标多张，不必有正面），最多用 {maximum} 张，确认后用 {model} 生成一个 3D 模型。",
         "ui.studio.multiview_upload.lock_note": "当前选的 3D 模型是 {locked}，这次用 {model}；已选的模型保持不变。",
@@ -21081,6 +21083,8 @@
             "ui.studio.multiview_upload.question": "Use these pictures as views of one object",
             "ui.studio.multiview_upload.model_label": "Model for this one",
             "ui.studio.multiview_upload.tip": "Pick the side each picture shows; orthographic and low-perspective pictures work best.",
+            "ui.studio.multiview_upload.more_views": "Need another view? Switch the model:",
+            "ui.studio.multiview_upload.more_views_use": "Use {model} ({views})",
             "ui.studio.multiview_upload.hint": "Label each picture with its view (a front view is required and each view is used once), up to {maximum} pictures, then make one 3D model with {model}.",
             "ui.studio.multiview_upload.hint_marked": "Label each picture with its view (several may share a view, and no front view is needed), up to {maximum} pictures, then make one 3D model with {model}.",
             "ui.studio.multiview_upload.lock_note": "The 3D model you picked is {locked}; this one uses {model}. Your pick stays as it is.",
