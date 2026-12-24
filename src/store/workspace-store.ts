@@ -371,11 +371,15 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         // restore registered without one (its list named none) is listed under no session,
         // so the Agent stream's later registration completes it; a session already set
         // is never replaced.
-        if (known.sessionId || !input.sessionId) return state;
+        // The board tool's own registration also says who started the task, however late it comes (#1427).
+        const sessionId = known.sessionId || input.sessionId;
+        const startedOnBoard = known.startedOnBoard || input.startedOnBoard;
+        if (sessionId === known.sessionId && startedOnBoard === known.startedOnBoard) return state;
         return {
           trackedTasks: patchTask(state.trackedTasks, input.taskId, (task) => ({
             ...task,
-            sessionId: input.sessionId,
+            sessionId,
+            ...(startedOnBoard ? { startedOnBoard: true } : {}),
           })),
         };
       }
