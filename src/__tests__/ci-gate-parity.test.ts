@@ -807,7 +807,7 @@ describe('one CI per tree (#957)', () => {
     const start = dev.indexOf('### CI/CD 流程总览');
     expect(start).toBeGreaterThan(-1);
     const overview = dev.slice(start, dev.indexOf('\n### ', start + 1));
-    for (const stage of ['①开发中', '②任务收尾', '③合并', '④发布候选冻结', '⑤发布门禁', '⑥dev-test 发布与验收', '⑦prod 预准备与激活']) {
+    for (const stage of ['①开发中', '②任务收尾', '③dev-test 验收', '④发布候选冻结', '⑤合并版本 PR', '⑥发布门禁', '⑦prod 预准备与激活']) {
       expect(overview, stage).toContain(stage);
     }
     expect(overview).toMatch(/自建 runner 上的 Actions[^\n]*>[^\n]*dev-test 主机 CI[^\n]*>[^\n]*GitHub 托管 runner 上的 Actions/);

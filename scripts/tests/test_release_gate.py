@@ -1271,13 +1271,18 @@ class UpgradeDrillTests(unittest.TestCase):
         changes = {**v196_changes([gate.MATRIX_PATH]), "migrations": migrations}
         return gate.evaluate(changes, with_notes(matrix(rows), {"R-705-10": note}), rules(), phase=phase)
 
-    def test_no_migration_change_requires_no_drill(self):
+    def test_without_a_migration_change_the_script_passes_and_the_agent_is_told_to_check_the_drill(self):
         result = self.evaluate([], self.STALE_NOTE)
         self.assertEqual(result["status"], "pass", result["reasons"])
         self.assertEqual(result["migrations"], {"read": True, "path": gate.MIGRATIONS_PATH, "changes": [], "numbers": [],
                                                 "drill_required": False, "problems": []})
-        self.assertIn("没有变化（R-705-10 可按回归表第 6 节以 prod 激活代替）", gate.render(result))
-        self.assertEqual(result["agent_checks"], list(gate.AGENT_CHECKS))
+        self.assertIn("没有变化（R-705-10 仍须本版真跑，由门禁 Agent 核对）", gate.render(result))
+        # #1423: the drill is run on every version; the script does not judge it here, so the Agent's list names it,
+        # also on "promote", where the script defers this prod-readonly row.
+        for phase in ("promote", "tag"):
+            checks = self.evaluate([], self.STALE_NOTE, phase=phase)["agent_checks"]
+            self.assertEqual(checks[:-1], list(gate.AGENT_CHECKS))
+            self.assertIn("R-705-10：迁移目录没有变化，本版仍须真跑 upgrade-drill.py", checks[-1])
 
     def test_a_migration_change_with_a_note_copied_from_the_previous_release_fails(self):
         result = self.evaluate(self.ADDED, self.STALE_NOTE)
@@ -1325,6 +1330,7 @@ class UpgradeDrillTests(unittest.TestCase):
         result = gate.evaluate(changes, matrix(passing_rows()), rules())
         self.assertEqual((result["status"], result["migrations"]["read"]), ("pass", False))
         self.assertNotIn("升级演练（#1151", gate.render(result))
+        self.assertEqual(result["agent_checks"], list(gate.AGENT_CHECKS))
 
     def test_a_stale_drill_row_fails_in_both_phases_even_when_the_note_names_the_migration(self):
         # A modified migration whose number the previous release's note already names: the note alone would pass, so

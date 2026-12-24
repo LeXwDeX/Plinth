@@ -8,8 +8,7 @@ secrets. deploy/environments.example.json is its template.
 
   release-env.py list
   release-env.py show <env>
-  release-env.py release <env> [--revision SHA] [--acceptance-note ID] [--release-version NAME] [--live-upstream]
-  release-env.py release <env> [--revision SHA] [--acceptance-note ID] [--release-version NAME] [--live-chat]
+  release-env.py release <env> [--branch release/vX.Y.Z] [--release-version NAME] [--live-upstream | --live-chat]
   release-env.py release prod ...                           # refused (#733): use prepare / activate
   release-env.py prepare prod --release-version NAME --acceptance-note ID [--revision SHA] [--real-2d-report FILE]
   release-env.py activate prod [--confirm-image <first 12 hex of the image ID>]   # without it: card, exit 2
@@ -20,6 +19,10 @@ secrets. deploy/environments.example.json is its template.
                                                   # ART_AI_UPSTREAM_SHAPE set
   release-env.py compose-env <env>                # GO_* layout for manual compose and
                                                   # ART_AI_PROTECTED_PATHS for the migration tools
+
+Version branch (one pull request per version): `release dev-test --branch release/vX.Y.Z` releases the pushed tip of
+that branch, so a version is accepted before its only pull request is merged; hotfix/<name> is the same for a P0 fix.
+Without --branch the release is origin/main. prod takes no branch: its revision has to be on origin/main.
 
 An environment with "promote_from" only receives an exact origin/main revision
 that the source environment released successfully (its manifest) AND that has a
@@ -434,6 +437,24 @@ def promotion_revision(document, name, revision, note_id):
     return Promotion(revision, report["image_tag"], smoke)
 
 
+# One pull request per version: dev-test may release a version branch or a P0 branch before it is merged, nothing else.
+RELEASE_BRANCH = re.compile(r"release/v[0-9]+\.[0-9]+\.[0-9]+|hotfix/[A-Za-z0-9][A-Za-z0-9_-]{0,62}")
+
+
+def branch_revision(branch):
+    """The full SHA of the pushed tip of a version or P0 branch."""
+    if not RELEASE_BRANCH.fullmatch(branch):
+        raise EnvironmentError_(f"--branch {branch!r} is not a version branch (release/vX.Y.Z) or a P0 branch (hotfix/<name>)")
+    # The tip is asked from the remote: a tracking ref can outlive a deleted branch.
+    ref = f"refs/heads/{branch}"
+    lines = [line.split("\t") for line in run("git", "ls-remote", "origin", ref).splitlines()]
+    revision = next((fields[0] for fields in lines if fields[1:] == [ref]), None)
+    if revision is None:
+        raise EnvironmentError_(f"origin has no branch {branch}; push it first")
+    run("git", "fetch", "-q", "origin", ref)
+    return revision
+
+
 # #676: the release string is a plain name; it rides in RELEASE_SERVER_ENV and in -ldflags.
 RELEASE_VERSION_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
@@ -541,12 +562,15 @@ def release(document, name, args):
                                 f"then `release-env.py activate {name} --confirm-image CODE` (--build-on-host was removed "
                                 "from the entry; see docs/deployment.md §5)")
     if args.revision or args.acceptance_note:
-        raise EnvironmentError_(f"{name} always releases the pushed origin/main; --revision is for promotions")
+        raise EnvironmentError_(f"{name} releases the pushed origin/main or --branch; --revision is for promotions")
     shape = upstream_shape(environment, live_upstream=getattr(args, "live_upstream", False) is True,
                            live_chat=getattr(args, "live_chat", False) is True)
+    branch = getattr(args, "branch", None)
+    if isinstance(branch, str):
+        revision = branch_revision(branch)
     requested = getattr(args, "release_version", None)
     version = release_version(requested if isinstance(requested, str) else None, revision)
-    print(f"[release-env] {name}: {environment['base_url']}" + (f" revision={revision}" if revision else " origin/main")
+    print(f"[release-env] {name}: {environment['base_url']}" + (f" {branch} revision={revision}" if revision else " origin/main")
           + f" upstream={shape} release={version}")
     environment_variables = {**os.environ, **release_variables(environment, revision, shape, version)}
     if not environment.get("promote_from") and align_to_chat(environment):
@@ -1374,6 +1398,8 @@ def main(argv=None):
         sub.add_parser(mode).add_argument("environment")
     entry = sub.add_parser("release")
     entry.add_argument("environment")
+    entry.add_argument("--branch", help="release the pushed tip of a version branch (release/vX.Y.Z) or a P0 branch "
+                                        "(hotfix/<name>) instead of origin/main; not for prod")
     entry.add_argument("--revision")
     entry.add_argument("--acceptance-note", type=int)
     entry.add_argument("--release-version",

@@ -23,7 +23,7 @@ ARCH_DETAIL_DOCS = tuple(sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / 
 SCANNED_DOCS = ("AGENTS.md", "docs/dev-acceptance-rules.md") + TIMING_DOCS + ("docs/regression-matrix.md", "dev_ops.md") + ARCH_DETAIL_DOCS
 POINTER_DOCS = ("AGENTS.md", "docs/dev-acceptance-rules.md", "docs/deployment.md", "docs/git-delivery.md",
                 "docs/architecture.md", "docs/acceptance-1.0.md", "CONTRIBUTING.md", "dev_ops.md", "docs/regression-matrix.md")
-STAGES = ("①开发中", "②任务收尾", "③合并", "④发布候选冻结", "⑤发布门禁", "⑥dev-test 发布与验收", "⑦prod 预准备与激活")
+STAGES = ("①开发中", "②任务收尾", "③dev-test 验收", "④发布候选冻结", "⑤合并版本 PR", "⑥发布门禁", "⑦prod 预准备与激活")
 FALLBACK_CHAIN = re.compile(r"自建 runner 上的 Actions[^\n]*>[^\n]*dev-test 主机 CI[^\n]*>[^\n]*GitHub 托管 runner 上的 Actions")
 
 DEVELOPMENT_RUNS_NO_CI = re.compile(r"(开发过程|开发期)[^。\n]{0,40}不(运行|读|触发)\s*(CI|GitHub Actions|Actions)")
@@ -118,8 +118,8 @@ class CITimingTests(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, overview)
         # The CodeQL stage no longer carries a hard-coded "not counted" exception; the reviewer judges its effect.
-        stage = next((line for line in overview.splitlines() if line.startswith("| ③合并 |")), None)
-        self.assertIsNotNone(stage, "the overview has no 「③合并」 row")
+        stage = next((line for line in overview.splitlines() if line.startswith("| ⑤合并版本 PR |")), None)
+        self.assertIsNotNone(stage, "the overview has no 「⑤合并版本 PR」 row")
         self.assertIn("CodeQL", stage)
         self.assertIn("由 reviewer 判断并留痕", stage)
 
@@ -141,6 +141,20 @@ class CITimingTests(unittest.TestCase):
         for path in SCANNED_DOCS + ("README.md", "README.en.md"):
             with self.subTest(path=path):
                 self.assertIsNone(re.search(full_run, read(path)))
+
+    def test_each_version_has_one_pull_request_and_one_full_ci(self):
+        """#1423 (maintainer, 2026-12-24): one pull request and one full CI per version, P0 changes excepted."""
+        overview = read("dev_test.md").split("### CI/CD 流程总览", 1)[1].split("\n### ", 1)[0]
+        for needle in ("**每版本一个 PR", "本版唯一的 PR", "不各自开 PR", "**每版本一次", "一次成功的全量 CI", "非 P0 的改动一律进下一版",
+                       "由用户决定", "单独开一个 PR、单独触发一次 CI"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, overview)
+        self.assertIn("每个版本只开一个 PR、只跑一次全量 CI，P0 例外", read("AGENTS.md"))
+        retired = r"每个 Issue 单独分支、单独 PR|每个 PR 关闭其 Issue|正常的再一次|正常的第二个候选|对新候选重跑"
+        for path in SCANNED_DOCS:
+            with self.subTest(path=path):
+                found = re.search(retired, read(path))
+                self.assertIsNone(found, f"{path} states a retired per-issue PR or repeated CI rule: {found and found[0]}")
 
     def test_the_overview_says_issues_and_prs_do_not_deal_with_ci(self):
         overview = read("dev_test.md").split("### CI/CD 流程总览", 1)[1].split("\n### ", 1)[0]
