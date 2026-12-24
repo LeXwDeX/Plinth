@@ -110,13 +110,13 @@ def tool_names(messages):
 
 def picture_refs(call):
     """The pictures a tool call names, as lower-case handles. An index counts the pictures of the conversation, which are
-    numbered like their @imgN handles, so it never means a board layer. A three-view call that names handles ignores its
+    numbered like their @imgN handles, so it never means a board layer. A create_three_view that names handles ignores its
     indices (threeViewImages in internal/chat/agenttools/three_view.go)."""
     arguments = common.tool_arguments(call)
     handles = arguments.get("reference_handles") or []
     indices = arguments.get("reference_image_indices") or []
     handles, indices = ([value] if isinstance(value, (str, int)) else value for value in (handles, indices))
-    if handles and call.get("name") in THREE_VIEW_TOOLS:
+    if handles and call.get("name") == "create_three_view":
         indices = []
     named = [str(handle).strip().lower() for handle in handles] + [f"@img{index}" for index in indices]
     return [handle if handle.startswith("@") else f"@{handle}" for handle in named]
