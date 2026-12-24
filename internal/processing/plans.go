@@ -44,7 +44,8 @@ const (
 	ReasonSubmitRejected      = "plan_submit_rejected"
 	// ReasonDeliverySkipped: the platform ended its own format conversion
 	// before submitting it (#1398): the formats arrived, may already have been
-	// paid for, or could not be judged in time, or the model was deleted.
+	// paid for, or could not be judged in time, the Offering or its price
+	// changed while it was queued, or the model was deleted.
 	// Nothing was submitted or charged, and the person may convert them.
 	ReasonDeliverySkipped = "plan_delivery_skipped"
 	// ReasonSourceExpired: the source's original Provider task is gone
@@ -1252,7 +1253,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 			if step.SubmissionUncertain {
 				return s.stop(ctx, plan, step, Paused, ReasonSubmitUnreconciled)
 			}
-			return s.stop(ctx, plan, step, Paused, ReasonOfferingChanged)
+			return s.offeringChanged(ctx, plan, step)
 		}
 		input, err := buildInput(offering, source, assetID, s.sourcePreference, step.Input)
 		if err != nil {
@@ -1276,7 +1277,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 				return s.stop(ctx, plan, step, Paused, ReasonPrepareUnavailable)
 			}
 			if !schema.SameNativeQuote(prepared.NativeQuote, step.NativeQuote) {
-				return s.stop(ctx, plan, step, Paused, ReasonOfferingChanged)
+				return s.offeringChanged(ctx, plan, step)
 			}
 			step.PreparedInputID, step.PreparedInputHash = prepared.ID, prepared.InputHash
 			step.OperationID, step.PlanStepID, step.IdempotencyKey = plan.ID, fmt.Sprintf("%d:%d", index, step.Retry), stepKey

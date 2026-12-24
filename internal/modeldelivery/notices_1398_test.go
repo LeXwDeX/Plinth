@@ -185,7 +185,7 @@ func TestAutomaticStepDoesNotWaitForEver1398(t *testing.T) {
 	for name, change := range map[string]func(*refetchFixture){
 		"unreadable": func(f *refetchFixture) { f.listErr = errors.New("database is locked") },
 		"other plan": func(f *refetchFixture) {
-			plannedConvert1345(f, processing.Paused, processing.ReasonConsentRequired, processing.Paused, processing.Pending)
+			plannedConvert1345(f, processing.Running, "", processing.Running, processing.Pending)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

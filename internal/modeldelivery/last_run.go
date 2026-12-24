@@ -61,7 +61,8 @@ func (s *Service) lastRun(v view, step plannedStep, format string) *LastRun {
 	if !exists {
 		plan, exists = v.previous[step.candidate.key]
 	}
-	if exists && plan.Failure != processing.ReasonDeliverySkipped {
+	// A finished plan counts once nameUndelivered found what it was charged.
+	if _, read := v.refetch[plan.ID]; exists && plan.Failure != processing.ReasonDeliverySkipped && (plan.State != processing.Succeeded || read) {
 		if requested = s.requestedFormats(plan, step.candidate.format); slices.Contains(requested, format) {
 			charges = append(charges, v.planCharge(plan))
 		}

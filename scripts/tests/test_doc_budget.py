@@ -64,8 +64,8 @@ GRANDFATHERED = {
     # +137 bytes: a character is modeled in an A-pose without a rigging question (#971), a product rule.
     # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
     # +15 bytes: Meshy reports a charge as well (#1357), the same product rule as #1329.
-    # +517 bytes: what the format page says and offers after a run that may have been charged (#1398), a product rule.
-    "docs/product.md": (355601, 3238, 74),
+    # +595 bytes: what the format page says and offers after a run that may have been charged (#1398), a product rule.
+    "docs/product.md": (355679, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -139,8 +139,8 @@ GRANDFATHERED = {
     # +390 bytes: what a charged, undelivered direct conversion shows and blocks (#1345), same rule.
     # +386 bytes: which canceled direct conversions the automatic completion does not pay for again (#1345), same rule.
     # +817 bytes: the check of an automatic plan before each submission, and what else it does not pay for (#1345), same rule.
-    # +793 bytes: the last run of each format and how long an automatic plan waits (#1398), same rule.
-    "docs/architecture/12-three-party-3d.md": (149797, 3323, 58),
+    # +1258 bytes: the last run of each format, runs that saved no file, and when an automatic plan ends (#1398), same rule.
+    "docs/architecture/12-three-party-3d.md": (150262, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

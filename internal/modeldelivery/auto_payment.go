@@ -44,6 +44,9 @@ func (s *Service) holdAutoPayments(ctx context.Context, v *view) error {
 			if _, taken := v.inFlight[format]; !taken && v.lacksAny([]string{format}) {
 				v.inFlight[format] = generation.Task{}
 			}
+			if plan.State == processing.Paused {
+				v.paused[format] = true
+			}
 		}
 	}
 	reader, ok := s.gateway.(DeletedChargeReader)
@@ -88,13 +91,14 @@ func (s *Service) requestedConversion(id generation.OfferingID, input []byte) []
 // CheckAutomaticStep is the processing.DeliveryCheck of the plans the automatic
 // completion made (#1345). Between the plan and its submission a run started by
 // a person or the Agent may have delivered the formats, or have been charged
-// for them, so the rules the plan was made under are read again without it. A
-// plan that has to wait, for another run or plan or for a read that fails, gives
-// its platform slot back at the automatic completion's deadline (#1398).
+// for them, so the rules the plan was made under are read again without it. At
+// the automatic completion's deadline a plan that may charge ends, whether it
+// has to wait or could be submitted now, and gives its platform slot back
+// (#1398).
 func (s *Service) CheckAutomaticStep(ctx context.Context, plan processing.Plan) (processing.DeliveryVerdict, error) {
 	verdict, err := s.judgeAutomaticStep(ctx, plan)
-	if verdict == processing.DeliveryWait && s.deadlinePassed(plan.CreatedAt) {
-		s.logger.Warn("自动补齐计划等到时限仍不能提交，不再等待", "plan_id", plan.ID, "source_task_id", plan.SourceTaskID, "error", err)
+	if verdict != processing.DeliveryDrop && s.paidRoute(plan.Steps[0].OfferingID) && s.deadlinePassed(plan.CreatedAt) {
+		s.logger.Warn("自动补齐计划到时限仍未提交，不再等待也不再付费", "plan_id", plan.ID, "source_task_id", plan.SourceTaskID, "error", err)
 		return processing.DeliveryDrop, nil
 	}
 	return verdict, err
@@ -130,7 +134,12 @@ func (s *Service) judgeAutomaticStep(ctx context.Context, plan processing.Plan) 
 		if missing[id] && v.charged[id] {
 			return processing.DeliveryDrop, nil
 		}
-		_, active := v.active[id]
+		holder, active := v.active[id]
+		if v.paused[id] || active && holder.State == processing.Paused {
+			// That plan waits for a person, who may leave it for good: what is
+			// converted, and paid for, is theirs to decide (#1398).
+			return processing.DeliveryDrop, nil
+		}
 		_, converting := v.inFlight[id]
 		owed, running = owed || missing[id], running || active || converting
 	}
