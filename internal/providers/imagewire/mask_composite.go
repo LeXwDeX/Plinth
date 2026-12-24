@@ -159,13 +159,14 @@ func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 	if shrunk && picture.Rect.Size() != c.covering {
 		return nil, sizeMismatch("result", picture, c.base)
 	}
+	answered := &image.NRGBA{Pix: slices.Clone(picture.Pix), Stride: picture.Stride, Rect: picture.Rect}
 	c.softenEdges(picture, c.restoreTransparency(picture))
 	var solid []bool
 	if shrunk {
 		solid = c.solidContent(picture)
-		picture = shrink(picture, c.base.Rect)
+		picture, answered = shrink(picture, c.base.Rect), shrink(answered, c.base.Rect)
 	}
-	untouched := c.untouchedEdges(picture)
+	untouched := c.untouchedEdges(picture, answered)
 	for index, kept := range c.kept {
 		pixel, stored := picture.Pix[4*index:4*index+4], c.base.Pix[4*index:4*index+4]
 		switch {

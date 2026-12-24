@@ -104,7 +104,7 @@ func TestMaskCompositeOfTheRealAnswerLeavesNoWhitePatch(t *testing.T) {
 	if specks > 2 { // one pixel of the halo is 14 off white
 		t.Errorf("%d light pixels are left on the transparent backdrop", specks)
 	}
-	if softened > drawn/20 { // a rim of one pixel, not the drawing
+	if softened > drawn/50 { // a rim of one pixel, not the drawing
 		t.Errorf("%d of %d drawn pixels became half-transparent", softened, drawn)
 	}
 	if opened < 2000 || drawn < 4000 {

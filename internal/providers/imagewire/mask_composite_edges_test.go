@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"image/draw"
 	"math"
+	"math/rand"
 	"testing"
 
 	xdraw "golang.org/x/image/draw"
@@ -250,6 +251,105 @@ func TestMaskCompositeOfAWideShadow(t *testing.T) {
 	for index := 0; index < len(got.Pix); index += 4 {
 		if stored := shadow.Pix[index : index+4]; stored[3] > 0 && [4]uint8(got.Pix[index:index+4]) != [4]uint8(stored) {
 			t.Fatalf("pixel %d,%d of the shadow = %v, want %v", index/4%200, index/4/200, got.Pix[index:index+4], stored)
+		}
+	}
+}
+
+// roundShadow is a black shadow that fades from peak to nothing at radius.
+func roundShadow(bounds image.Rectangle, centre image.Point, peak, radius float64) *image.NRGBA {
+	shadow := image.NewNRGBA(bounds)
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			if distance := math.Hypot(float64(x-centre.X), float64(y-centre.Y)); distance < radius {
+				shadow.SetNRGBA(x, y, color.NRGBA{A: uint8(peak * (1 - distance/radius))})
+			}
+		}
+	}
+	return shadow
+}
+
+// shifted moves every pixel by offset and up to noise more, all channels alike.
+func shifted(picture *image.NRGBA, offset, noise int) *image.NRGBA {
+	random := rand.New(rand.NewSource(1))
+	for index := 0; index < len(picture.Pix); index += 4 {
+		step := offset + random.Intn(2*noise+1) - noise
+		for channel := range 3 {
+			picture.Pix[index+channel] = uint8(min(max(int(picture.Pix[index+channel])+step, 0), 255))
+		}
+	}
+	return picture
+}
+
+// A pale card over a part of a shadow has no hole where the colours meet, the
+// steep shadow and the slow one, whether all is selected or the card alone.
+func TestMaskCompositeOfACardOverAPartOfAShadow(t *testing.T) {
+	bounds := image.Rect(0, 0, 500, 500)
+	card := image.Rect(250, 20, 480, 480)
+	alone := laidOn(image.NewNRGBA(bounds), color.Black)
+	draw.Draw(alone, card, image.Transparent, image.Point{}, draw.Src)
+	for name, shadow := range map[string]*image.NRGBA{
+		"steep": roundShadow(bounds, image.Pt(250, 250), 102, 60),
+		"slow":  roundShadow(bounds, image.Pt(250, 250), 102, 240),
+		"faint": roundShadow(bounds, image.Pt(250, 250), 40, 200),
+	} {
+		for _, level := range []uint8{170, 190, 210, 230, 238} {
+			for _, noise := range []int{0, 2} {
+				answer := laidOn(shadow, color.White)
+				draw.Draw(answer, card, image.NewUniform(color.NRGBA{R: level, G: level, B: level, A: 255}), image.Point{}, draw.Src)
+				shifted(answer, 0, noise)
+				for selection, mask := range map[string]*image.NRGBA{"all": image.NewNRGBA(bounds), "card": alone} {
+					got, holes := compose(t, shadow, mask, answer), 0
+					for y := card.Min.Y + 2; y < card.Max.Y-2; y++ {
+						for x := card.Min.X + 2; x < card.Max.X-2; x++ {
+							if got.NRGBAAt(x, y) != answer.NRGBAAt(x, y) {
+								holes++
+							}
+						}
+					}
+					if holes > 0 {
+						t.Errorf("%s shadow, level %d, noise %d, %s selected: %d pixels of the card changed", name, level, noise, selection, holes)
+					}
+				}
+			}
+		}
+	}
+}
+
+// A shadow left alone comes back although the answer is lighter or noisy.
+func TestMaskCompositeKeepsAShadowThatCameBackOff(t *testing.T) {
+	bounds := image.Rect(0, 0, 500, 500)
+	for _, radius := range []float64{60, 240} {
+		shadow := roundShadow(bounds, image.Pt(250, 250), 102, radius)
+		for _, off := range [][2]int{{1, 0}, {2, 0}, {3, 0}, {-2, 0}, {0, 1}, {0, 2}, {1, 1}} {
+			got, lost := compose(t, shadow, image.NewNRGBA(bounds), shifted(laidOn(shadow, color.White), off[0], off[1])), 0
+			for index := 0; index < len(got.Pix); index += 4 {
+				if shadow.Pix[index+3] > 0 && [4]uint8(got.Pix[index:index+4]) != [4]uint8(shadow.Pix[index:index+4]) {
+					lost++
+				}
+			}
+			if lost > 0 {
+				t.Errorf("radius %v, offset %d, noise %d: %d pixels of the shadow changed", radius, off[0], off[1], lost)
+			}
+		}
+	}
+}
+
+// An object recoloured on its shadow keeps no light ring: every shadow pixel
+// beside it is the stored one.
+func TestMaskCompositeOfARecolouredObjectOnItsShadow(t *testing.T) {
+	bounds := image.Rect(0, 0, 200, 200)
+	object := func(ink color.NRGBA) *image.NRGBA {
+		picture := roundShadow(bounds, image.Pt(100, 100), 102, 60)
+		draw.Draw(picture, bounds, softDisc(bounds, image.Pt(100, 100), 25, ink), image.Point{}, draw.Over)
+		return picture
+	}
+	base := object(color.NRGBA{R: 200, A: 255})
+	got := compose(t, base, image.NewNRGBA(bounds), laidOn(object(color.NRGBA{B: 200, A: 255}), color.White))
+	for y := 0; y < 200; y++ {
+		for x := 0; x < 200; x++ {
+			if math.Hypot(float64(x-100), float64(y-100)) >= 25.5 && got.NRGBAAt(x, y) != base.NRGBAAt(x, y) {
+				t.Fatalf("pixel %d,%d of the shadow = %v, want %v", x, y, got.NRGBAAt(x, y), base.NRGBAAt(x, y))
+			}
 		}
 	}
 }

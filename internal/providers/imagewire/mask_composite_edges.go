@@ -11,6 +11,15 @@ import (
 // steps of generation noise would turn into a lot of transparency.
 const edgeContrast = 4
 
+// clearCourse is the sum of squares, of the three channels added up, from which
+// follows can tell the course of a shadow from the noise of an answer: a grey one
+// that varies by ten steps squared over nine pixels. farthestStep is how far
+// apart it takes these pixels before the reference counts as even.
+const (
+	clearCourse  = 9 * 9 * 10
+	farthestStep = 64
+)
+
 // ring is the eight neighbours in order around a pixel, so that index ±1 is the
 // next one round and index 4 further the opposite one.
 var ring = [8]image.Point{{X: 1}, {X: 1, Y: 1}, {Y: 1}, {X: -1, Y: 1}, {X: -1}, {X: -1, Y: -1}, {Y: -1}, {X: 1, Y: -1}}
@@ -128,15 +137,18 @@ func (c *MaskCompositor) unmix(picture *image.NRGBA, x, y int) ([4]uint8, bool) 
 // untouchedEdges lists the redrawn pixels, half-transparent in the reference,
 // that the model left alone (#1339): Compose writes the stored pixel back in
 // place of its mix with the backdrop. Left alone means that the pixel and its
-// eight neighbours all look, on the backdrop, as the reference does on it, and
-// that such pixels connect it to something transparent. One pixel is not enough:
-// somewhere on an old edge or shadow under a new drawing the two colours meet by
-// chance, and writing that back would put a hole in the drawing.
-func (c *MaskCompositor) untouchedEdges(picture *image.NRGBA) []int {
+// eight neighbours all look, on the backdrop, as the reference does on it, that
+// the answer follows the reference around it (see follows), and that such pixels
+// connect it to something transparent. The colour alone is not enough: somewhere
+// on an old edge or shadow under a new drawing the two meet by chance, and
+// writing that back would put a hole in the drawing. The pixels of an untouched
+// shadow that border on something the model changed are listed last, from their
+// listed neighbours. answered is the result before the backdrop was opened.
+func (c *MaskCompositor) untouchedEdges(picture, answered *image.NRGBA) []int {
 	width, height := c.base.Rect.Dx(), c.base.Rect.Dy()
 	soft := func(index int) bool {
 		alpha := c.base.Pix[4*index+3]
-		return !c.kept[index] && alpha != 0 && alpha < opaqueAlpha && picture.Pix[4*index+3] != 0
+		return !c.kept[index] && alpha != 0 && alpha < opaqueAlpha
 	}
 	around := func(index int, accept func(int) bool) bool {
 		x, y := index%width, index/width
@@ -159,25 +171,29 @@ func (c *MaskCompositor) untouchedEdges(picture *image.NRGBA) []int {
 		same = 1 + iota
 		differs
 		listed
+		strays // the same colour, but the answer does not follow the reference
 	)
 	var known []uint8
+	var colours []colourPair
 	different := func(index int) bool {
 		if known[index] == 0 {
 			known[index] = same
-			if !c.kept[index] {
-				answered, stored := c.onBackdrop(picture.Pix[4*index:4*index+4]), c.onBackdrop(c.base.Pix[4*index:4*index+4])
-				if !c.near(answered[0], stored[0]) || !c.near(answered[1], stored[1]) || !c.near(answered[2], stored[2]) {
-					known[index] = differs
-				}
+			if !c.kept[index] && !c.alike(answered, index, c.tolerance) {
+				known[index] = differs
 			}
 		}
 		return known[index] == differs
 	}
 	var untouched []int
-	list := func(index int) bool {
-		if soft(index) && known[index] != listed && !different(index) && !around(index, different) {
+	add := func(index int) {
+		if known[index] = strays; c.follows(answered, colours, index) {
 			known[index] = listed
 			untouched = append(untouched, index)
+		}
+	}
+	list := func(index int) bool {
+		if soft(index) && !different(index) && known[index] == same && !around(index, different) {
+			add(index)
 		}
 		return false // look at every neighbour
 	}
@@ -186,12 +202,116 @@ func (c *MaskCompositor) untouchedEdges(picture *image.NRGBA) []int {
 			continue
 		}
 		if known == nil {
-			known = make([]uint8, len(c.kept))
+			known, colours = make([]uint8, len(c.kept)), c.colourPairs(answered)
 		}
 		next := len(untouched)
 		for list(index); next < len(untouched); next++ {
 			around(untouched[next], list)
 		}
 	}
+	for _, index := range untouched[:len(untouched):len(untouched)] {
+		around(index, func(beside int) bool {
+			if soft(beside) && known[beside] == same {
+				add(beside)
+			}
+			return false
+		})
+	}
 	return untouched
+}
+
+// alike reports a pixel answered in the colour the reference shows on the backdrop.
+func (c *MaskCompositor) alike(answered *image.NRGBA, index, tolerance int) bool {
+	seen, stored := answered.Pix[4*index:4*index+3], c.onBackdrop(c.base.Pix[4*index:4*index+4])
+	return within(seen[0], stored[0], tolerance) && within(seen[1], stored[1], tolerance) && within(seen[2], stored[2], tolerance)
+}
+
+// colourPair is the three channels of a pixel added up, plus one, in the
+// reference on the backdrop and in the answer. Only seen is set where the two are
+// not alike, and neither where the pixel is kept.
+type colourPair struct{ stored, seen uint16 }
+
+func (c *MaskCompositor) colourPairs(answered *image.NRGBA) []colourPair {
+	pairs := make([]colourPair, len(c.kept))
+	for index, kept := range c.kept {
+		if kept {
+			continue
+		}
+		if !c.alike(answered, index, c.tolerance) {
+			pairs[index].seen = 1
+			continue
+		}
+		stored, seen := c.onBackdrop(c.base.Pix[4*index:4*index+4]), answered.Pix[4*index:4*index+3]
+		pairs[index] = colourPair{
+			1 + uint16(stored[0]) + uint16(stored[1]) + uint16(stored[2]),
+			1 + uint16(seen[0]) + uint16(seen[1]) + uint16(seen[2]),
+		}
+	}
+	return pairs
+}
+
+// follows reports that the answer varies as the reference does around a pixel:
+// a flat drawing over a shadow crosses its colour, an untouched shadow, a little
+// lighter or noisy, runs along with it. It is the slope of the one on the other
+// in each of the four quarters around the pixel, so that beside the edge of a
+// drawing one of them holds the drawing alone. All that can tell have to follow:
+// in doubt the answer stays, as a light spot is better than a hole. Where the
+// reference is even all around, the colour has to be closer instead.
+func (c *MaskCompositor) follows(answered *image.NRGBA, colours []colourPair, index int) bool {
+	told := false
+	for _, turn := range [4]image.Point{{X: 1, Y: 1}, {X: -1, Y: 1}, {X: 1, Y: -1}, {X: -1, Y: -1}} {
+		follows, clear := c.quarterFollows(colours, index, turn)
+		if clear && !follows {
+			return false
+		}
+		told = told || clear
+	}
+	return told || c.alike(answered, index, c.tolerance/paintedShare)
+}
+
+// quarterFollows compares nine pixels to one side, those of another colour left
+// out: as close to the pixel as the reference varies enough to tell, wider where
+// a shadow is slow. The answer has to rise by a third of the reference. Where
+// something of another colour cuts that short, less of a course has to do, and
+// the answer has to rise by two thirds of it: a drawing a few steps off the
+// shadow would else pass for an even part of it.
+func (c *MaskCompositor) quarterFollows(colours []colourPair, index int, turn image.Point) (follows, clear bool) {
+	var faintFollows, faint, cut bool
+	width, height := c.base.Rect.Dx(), c.base.Rect.Dy()
+	x, y := index%width, index/width
+	for step := 1; step <= farthestStep; step *= 2 {
+		var count, sumStored, sumSeen, both, square int
+		for down := 0; down <= 2; down++ {
+			besideY := y + down*step*turn.Y
+			if besideY < 0 || besideY >= height {
+				break
+			}
+			for across := 0; across <= 2; across++ {
+				besideX := x + across*step*turn.X
+				if besideX < 0 || besideX >= width {
+					break
+				}
+				pair := colours[besideY*width+besideX]
+				if pair.stored == 0 {
+					cut = cut || pair.seen != 0
+					continue
+				}
+				stored, seen := int(pair.stored), int(pair.seen)
+				count++
+				sumStored += stored
+				sumSeen += seen
+				both += stored * seen
+				square += stored * stored
+			}
+		}
+		// Both times count, to stay with integers.
+		both, square = both*count-sumStored*sumSeen, square*count-sumStored*sumStored
+		if square >= max(clearCourse*count, 1) {
+			return 3*both > square, true
+		}
+		if square >= max(clearCourse/8*count, 1) {
+			faintFollows, faint = 3*both > 2*square, true
+		}
+	}
+	return faintFollows, faint && cut
 }
