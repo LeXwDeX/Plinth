@@ -314,7 +314,7 @@ WEB_ASSETS_ROOT=build/go-web go run ./cmd/art-ai
 ```
 
 Development mode uses the Mock Provider and a development identity by default and
-listens on `127.0.0.1:13333`. Run `python3 scripts/verify-local.py` before you push. Dev
+listens on `127.0.0.1:13333`. Run the tests your change affects before you push. Dev
 setup, checks and commit conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation

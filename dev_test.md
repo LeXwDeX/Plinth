@@ -29,15 +29,20 @@
 
 | 阶段 | 做什么 | 谁触发 | 跑几次 | 结果证据放哪 | 细则 |
 |---|---|---|---|---|---|
-| ①开发中 | 本机窄测试（受影响的 `go test`、`vitest`、`tsc`），不跑 CI，不 push 中间步骤 | 开发者或 coder 自己 | 随改随跑 | 不留；PR 说明里写本地检查 | 「交付硬门禁」「开发期窄测试」 |
-| ②任务收尾 | `scripts/verify-local.py` 全套只对最终 diff 跑一次，已有输入未变的凭据复用（`--check`）；reviewer 的 PR 轮只做 code-review 与修复，**不触发 CI** | 任务执行者；reviewer | 全套一次，CI 零次 | 本机凭据；PR 里的检查记录与评审结论 | 「本地统一入口与 pre-push 复用」「交付硬门禁」 |
+| ①开发中 | 只做小测试：受影响的 `go test`、`vitest`、`tsc` 与 fake 场景，不跑 CI，不 push 中间步骤 | 开发者或 coder 自己 | 随改随跑 | 不留；PR 说明里写本地检查 | 「交付硬门禁」「开发期窄测试」 |
+| ②任务收尾 | 对最终 diff 补齐受影响的小测试与静态检查，不跑 `scripts/verify-local.py` 全套；reviewer 的 PR 轮只做 code-review 与修复，**不触发 CI**（P0 见「P0 例外」） | 任务执行者；reviewer | 全套零次，CI 零次 | PR 里的检查记录与评审结论 | 「开发期窄测试」「交付硬门禁」 |
 | ③合并 | 合并到 `main`，不要求 CI 或任何状态检查；CodeQL 是 GitHub 默认设置下的自动安全扫描（每个 PR head 与 `main` 上每个提交各一次），自动运行、不由本流程触发，不改变这里的 CI 次数；它的结果对发布有什么影响由 reviewer 判断并留痕，不改扫描配置 | 维护者；Codex 审核见 `docs/deployment.md` | CI 零次 | PR | `docs/deployment.md`「Codex 审核」 |
-| ④发布候选冻结 | `main` 上选定版本候选；reviewer 发布轮对它做 code-review（high）加修复，**通过（或已修复且复审通过）之后**触发一次 CI，按下面的 fallback 链取得结果；同一棵树只过一次，候选因运行产物变化成为新 tree 才是正常的再一次；候选之后只改非运行产物的提交默认沿用候选的结果（是否适用由 reviewer 判断并留痕；发布轮结束后的回填以发布门禁 Agent 写明的依据为留痕） | 只有 reviewer | 最佳情况下一次 | `host-ci/gates` 提交状态或 `ci.yml` 的运行记录；回填到发布跟踪 Issue 与回归表 | 「主机 CI」的「reviewer 发布轮」「同一棵树只过一次」 |
+| ④发布候选冻结 | 本版改动全部合并后才在 `main` 上选定版本候选；reviewer 发布轮对它做 code-review（high）加修复，**通过（或已修复且复审通过）之后**触发一次 CI，按下面的 fallback 链取得结果；同一棵树只过一次，候选因运行产物变化成为新 tree 才是正常的再一次；候选之后只改非运行产物的提交默认沿用候选的结果（是否适用由 reviewer 判断并留痕；发布轮结束后的回填以发布门禁 Agent 写明的依据为留痕） | 只有 reviewer | 最佳情况下一次 | `host-ci/gates` 提交状态或 `ci.yml` 的运行记录；回填到发布跟踪 Issue 与回归表 | 「主机 CI」的「reviewer 发布轮」「同一棵树只过一次」 |
 | ⑤发布门禁 | `release-gate` 核对：认 fallback 链上任一路径的成功证据（同 SHA、同树，或祖先且此后无运行产物变化），回执写明路径与依据 | 主会话派发 | 每次发布一次 | 回执贴到 #2 | `docs/release-gate.md` ①、⑥ |
 | ⑥dev-test 发布与验收 | fake 形态、全新数据发布，L0/L1/L1 Agent 与相关验收；本机 `--race` 全量视同已跑的条件不变（该 revision 上已有输入未变的 `--race` 全量凭据，或已有完整门禁成功证据） | Agent | 每个候选一次 | 冒烟机器报告、#2 评论 | `docs/deployment.md` 阶段 3、本文 §3 |
 | ⑦prod 预准备与激活 | `release-env.py prepare prod`，经用户确认后 `activate prod`，验收与门禁通过才打 tag | 主会话与用户确认 | 一次 | 预准备记录、确认卡、#2 | `docs/deployment.md` 阶段 4、5 |
 
-**触发规则**：CI（自建 runner 上的 Actions 与主机 CI 一样）只在 code-review 之后触发，且只能由 reviewer 触发；主对话、coder、开发过程、push、PR、合并都不触发，也没有开发期手动运行 `run.py` 做诊断的做法（诊断用本机窄测试或 `verify-local.py`）；整个版本发布前最佳情况下只触发一次。`ci.yml` 的状态是已启用（API 读回 `active`），只是 `on:` 里没有自动事件，不是停用；PR 与 push 不触发它（#876）。
+**触发规则**：CI（自建 runner 上的 Actions 与主机 CI 一样）只在 code-review 之后触发，且只能由 reviewer 触发；主对话、coder、开发过程、push、PR、合并都不触发，也没有开发期手动运行 `run.py` 做诊断的做法（诊断用本机窄测试）；整个版本发布前最佳情况下只触发一次，P0 改动例外（见下）。`ci.yml` 的状态是已启用（API 读回 `active`），只是 `on:` 里没有自动事件，不是停用；PR 与 push 不触发它（#876）。
+
+**P0 例外（#1386）**：P0 改动可以不等版本发布，单独触发一次 CI；只放开时机，其余规则不变。
+
+- **判定**，满足任一：`prod` 不可用，或登录、对话、生成、产物交付等核心流程大面积失败且没有绕过办法；数据丢失或损坏、跨用户越权、凭据泄露；重复扣费或错误扣费。用户可直接认定；Agent 判定时在该 Issue 写明命中哪一条，拿不准按非 P0。
+- **做法**：先跑小测试并过 code-review，再由 reviewer 对修复的最终提交按 fallback 链触发一次；同一棵树不重跑，之后的发布候选与它同树时直接沿用。CI 仍不是 PR 合并条件。
 
 **fallback 链**：取得 CI 结果按顺序降级，每一级只在上一级不可用时才用，同一候选（同一棵树）只走链上一条并得到一次 success，不并行跑两条：
 
@@ -46,7 +51,7 @@
 3. 触发前先查另两条路径是否已有成功：`gh api "repos/{owner}/{repo}/commits/<SHA>/statuses" --jq '[.[]|select(.context=="host-ci/gates")][0]'` 与 `gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=<SHA>&event=workflow_dispatch" --jq '.workflow_runs[]|{status,conclusion,html_url}'`；`run.py` 开跑前只预检 `host-ci/gates`（见「同一棵树只过一次」），不读 `ci.yml` 的运行，所以这一步由 reviewer 在触发前做。
 4. 触发方式：Actions 用 `gh workflow run ci.yml --ref <分支或标签> -f runner=self-hosted`（默认）或 `-f runner=github-hosted`；运行精确的 `main` revision 的做法见「自建 runner」第 2 条；主机 CI 用 `python3 scripts/host-ci/run.py <完整 SHA>`。三条路径跑的是同一批门禁（见「自动化门禁项」），Actions 的结果只称 Actions 的结果，主机 CI 的结果只称主机 CI 的结果，发布门禁认链上任一路径。
 
-**没有固定例外**：本流程不设写死的例外清单。「默认沿用、不重跑」是常态：纯文档的提交走纯文档轻量通道、不跑完整门禁（见「主机 CI」）；同 SHA 或同一棵树已有成功结果就沿用（目标自身已有失败状态时不被同树的成功覆盖，纯文档轻量通道的成功只对纯文档目标沿用，见「同一棵树只过一次」）；候选之后只改非运行产物的提交沿用候选的结果。这些情形是否适用，以及自建 runner 不可用（上面 fallback 链第 2 条的探测是判断的输入）、自动安全扫描等其他例外情形，都不写成固定条款，例外由 reviewer 判断并留痕：reviewer 在每次触发前后判断，把依据（路径、SHA 或 tree、改动文件范围）写进发布跟踪 Issue 的回填；发布轮结束后的回填提交（reviewer 不再参与）是否沿用，以发布门禁 Agent 在结论里写明的依据（祖先或同树，`docs/release-gate.md` ⑥ 第 6 条）为留痕。判断偏置是减少重复 CI、整个版本尽量只过一次，拿不准按沿用、不重跑处理；唯一的反向情形是怀疑某份文档会影响测试时，用 `--no-docs-fast-path` 改走完整门禁（见「主机 CI」的纯文档轻量通道），须在触发前决定，这样只换通道、不增加次数（同一 SHA 已有轻量通道 success 后再改走完整门禁，`run.py` 不沿用那次 success，会多跑一次）；判断只能让 CI 次数不变或更少，不构成多触发一次的理由（候选改了运行产物成为新 tree 仍是上文说的正常的再一次）。结果沿用的口径（运行产物范围）以 `scripts/release-gate.py` 的 `runtime_files` 为准，本节不改它。
+**除 P0 外没有固定例外**：本流程不设写死的例外清单。「默认沿用、不重跑」是常态：纯文档的提交走纯文档轻量通道、不跑完整门禁（见「主机 CI」）；同 SHA 或同一棵树已有成功结果就沿用（目标自身已有失败状态时不被同树的成功覆盖，纯文档轻量通道的成功只对纯文档目标沿用，见「同一棵树只过一次」）；候选之后只改非运行产物的提交沿用候选的结果。这些情形是否适用，以及自建 runner 不可用（上面 fallback 链第 2 条的探测是判断的输入）、自动安全扫描等其他例外情形，都不写成固定条款，例外由 reviewer 判断并留痕：reviewer 在每次触发前后判断，把依据（路径、SHA 或 tree、改动文件范围）写进发布跟踪 Issue 的回填；发布轮结束后的回填提交（reviewer 不再参与）是否沿用，以发布门禁 Agent 在结论里写明的依据（祖先或同树，`docs/release-gate.md` ⑥ 第 6 条）为留痕。判断偏置是减少重复 CI、整个版本尽量只过一次，拿不准按沿用、不重跑处理；唯一的反向情形是怀疑某份文档会影响测试时，用 `--no-docs-fast-path` 改走完整门禁（见「主机 CI」的纯文档轻量通道），须在触发前决定，这样只换通道、不增加次数（同一 SHA 已有轻量通道 success 后再改走完整门禁，`run.py` 不沿用那次 success，会多跑一次）；除 P0 例外外，判断只能让 CI 次数不变或更少，不构成多触发一次的理由（候选改了运行产物成为新 tree 仍是上文说的正常的再一次）。结果沿用的口径（运行产物范围）以 `scripts/release-gate.py` 的 `runtime_files` 为准，本节不改它。
 
 **Issue 与 PR 不干涉 CI**：Issue 与 PR 不写触发 CI 的步骤，也不把「CI 通过」「跑过 CI」当作 Issue 验收项或 PR 合并条件；CI 的触发、次数、路径与证据只归口在本节和发布流程（reviewer 发布轮），Issue 与 PR 只在发布候选回填证据时（发布跟踪 Issue、回归表）引用结果。历史 Issue 里与此不一致的旧措辞以本节为准。
 
@@ -138,8 +143,8 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
   - **隔离**：每次使用新建的私有临时目录和独立容器，不挂业务目录、数据库、资产存储、宿主 HOME、SSH 凭据或 Docker socket，不修改其他栈；执行前核查可用内存、磁盘和运行负载；容器限制 CPU、内存与 swap，运行阶段不接外网。依赖预取只发生在镜像构建阶段，只执行已审查的下载命令，使用公共源，不运行项目安装脚本；不可信代码不能以此在共享主机运行。
   - **门禁与放行**：工具链与 `Dockerfile.go-runtime` 的 Node、Go 和 `package.json` 的 pnpm 版本对应；复用 `python3 scripts/verify-local.py --race --force` 的完整门禁并单独执行 `node scripts/check-build-external-links.mjs`，不能用空的 `--pre-push` 输入冒充完成。依赖缺失、源码变化、失败、超时、OOM、失联、缺项或跳过均不得放行；因代码原因失败按失败处理，不得记为通过。
   - **证据与清理**：在发布跟踪 Issue 记录 SHA、工具链与镜像身份、资源限制、各门禁的实际结果和失败原因；只称“主机 CI 结果”。只清理本次明确创建的临时资源，不做广域 prune，也不清理或重启其他栈。隔离、预检、SHA 绑定与清理的实现见下文各条与 `scripts/host-ci/run.py`，结果 JSON 就是要记录的证据；不得使用临时目录里的手工 stage/launch 流程。
-- **何时运行与合并的关系（#876、#900）**：触发规则与 fallback 链见「CI/CD 流程总览」；分支保护不要求状态检查，主机 CI 的结果写成提交状态 `host-ci/gates`，同一棵树只算一次（`run.py` 开跑前预检，见下条）。状态有两种来源：含任何非文档文件的提交跑完整门禁；判定为纯文档的提交走上面的轻量通道，状态描述以「纯文档轻量通道（含相关测试），未跑完整门禁」开头（有固定加跑的测试后总是如此，#893；没跑测试时的「纯文档轻量通道，未跑完整门禁」已不再出现），可与完整门禁的结果区分（#714、#737）。「标为就绪」这一步保留（触发 Codex 审核，见 `docs/deployment.md`「Codex 审核」）。外部 fork PR 由维护者审查后合并，完整门禁在发布前统一运行。零 Key 的 Mock 自部署冒烟 `scripts/smoke/smoke-public-mock.sh` 要求环境文件显式写 `PROVIDER_MODE=mock`、`AGENT_MODE=mock`，是本地手动验收（自部署后运行，覆盖登录、健康、一次 Mock 图片与一次 Mock 3D 任务的全部产物下载核对、restart 与 down/up 持久化及 `down -v` 清理）。维护者内部环境（`dev-test`、`prod`）的部署与 L0/L1/L1 Agent 冒烟经 `scripts/release-env.py release`/`smoke` 走 `scripts/smoke/` 的脚本，真实模型付费验收也只由维护者在内部测试环境执行（§3、§11），都不是外部 PR 的合并条件。
-- **reviewer 发布轮（#893）**：版本的发布候选选定后，由 reviewer（审查门禁 agent，全局子 agent，不随仓库提供）对该候选做 code-review（high）加修复；修复改了运行产物时，对修复部分再审一轮（发布门禁 ③第 6 项③要求被审范围之后到候选没有未审的运行产物变化）；code-review 通过（或已修复且复审通过）之后，由 reviewer 在该轮最终的 `main` SHA 上触发一次 CI（触发规则、fallback 链与降级记录见「CI/CD 流程总览」，#957）。这个 SHA 就是本版最终候选，也是发布门禁 ⑥「最终 CI 确认」问的那一个候选（`docs/release-gate.md`）；之后只改非运行产物的提交默认沿用它的 CI 结果（是否适用由 reviewer 判断并留痕；发布轮结束后的回填由发布门禁 Agent 写明依据，见「交付硬门禁」），改了运行产物就对新候选重走这一轮。code-review、修复与 CI 都在这一轮里由 reviewer 一并完成，不另设独立的 CI 环节；这一轮的 CI 按 fallback 链取得，同一候选只走一条；这一轮之外不触发 CI。
+- **何时运行与合并的关系（#876、#900）**：触发规则与 fallback 链见「CI/CD 流程总览」；分支保护不要求状态检查，主机 CI 的结果写成提交状态 `host-ci/gates`，同一棵树只算一次（`run.py` 开跑前预检，见下条）。状态有两种来源：含任何非文档文件的提交跑完整门禁；判定为纯文档的提交走上面的轻量通道，状态描述以「纯文档轻量通道（含相关测试），未跑完整门禁」开头（有固定加跑的测试后总是如此，#893；没跑测试时的「纯文档轻量通道，未跑完整门禁」已不再出现），可与完整门禁的结果区分（#714、#737）。「标为就绪」这一步保留（触发 Codex 审核，见 `docs/deployment.md`「Codex 审核」）。外部 fork PR、Mock 自部署冒烟与内部环境验收的分工见上文「CI 与内部验收的分工」。
+- **reviewer 发布轮（#893）**：版本的发布候选选定后，由 reviewer（审查门禁 agent，全局子 agent，不随仓库提供）对该候选做 code-review（high）加修复；修复改了运行产物时，对修复部分再审一轮（发布门禁 ③第 6 项③要求被审范围之后到候选没有未审的运行产物变化）；code-review 通过（或已修复且复审通过）之后，由 reviewer 在该轮最终的 `main` SHA 上触发一次 CI（触发规则、fallback 链与降级记录见「CI/CD 流程总览」，#957）。这个 SHA 就是本版最终候选，也是发布门禁 ⑥「最终 CI 确认」问的那一个候选（`docs/release-gate.md`）；之后只改非运行产物的提交默认沿用它的 CI 结果（是否适用由 reviewer 判断并留痕；发布轮结束后的回填由发布门禁 Agent 写明依据，见「交付硬门禁」），改了运行产物就对新候选重走这一轮。code-review、修复与 CI 都在这一轮里由 reviewer 一并完成，不另设独立的 CI 环节；这一轮的 CI 按 fallback 链取得，同一候选只走一条；这一轮之外只有 P0 例外可以触发 CI。
 - **同一棵树只过一次（#957）**：每个发布候选 tree 最多一次完整门禁，通过的候选不重跑；候选修了运行产物就是新 tree，是正常的第二个候选，不算重复。`run.py`（门禁模式，纯文档轻量通道同样）开跑前先读目标 SHA 的 `host-ci/gates` 状态：已是 `success` 就退出 0，打印已有结果与链接，不连主机、不起容器；再在 `origin/main` 最近的提交（含合并提交带进来的 PR head）里找 tree 相同且有 `host-ci/gates` success 的提交，命中则沿用并标明来源 SHA，不给目标 SHA 另写状态；`--force` 跳过两步预检（有意重跑），同样只由 reviewer 在发布轮使用。目标 SHA 自己已有失败状态时不被同树的成功覆盖，照常重跑；纯文档轻量通道的成功只对纯文档目标沿用；读不到状态（没有 `gh`、`origin` 不是 GitHub）只警告并继续运行。写出的状态描述末尾带 `tree=<tree 前 12 位>`，便于以后检索。GitHub 上还有一个不属于本仓库手写 workflow 的自动运行：CodeQL 是 GitHub 默认设置下的自动安全扫描，每个 PR head 与合并到 `main` 后的每个提交各跑一次；它是自动运行、不由本流程触发，不改变这里的 CI 次数；它的结果对发布有什么影响由 reviewer 判断并留痕，本规约不改扫描配置。
 - **镜像 `Dockerfile.ci`**：Node 22 与 Go 1.27（两个基础镜像按摘要固定）、pnpm 取 `package.json` 的 `packageManager`，并把 pnpm store 与 Go 模块缓存预取进镜像，所以容器可以 `--network none`。构建只访问公共来源（Docker Hub、`registry.npmjs.org`、`proxy.golang.org`），不依赖内网，任何有 Docker 和公网的 runner 都能直接构建。`verify-local.py` 不需要浏览器，镜像不含 Playwright 浏览器。在测试主机上标签是 `plinth-ci:<12 位 hash>`，hash 由 `Dockerfile.ci`、`scripts/host-ci/entry.sh` 和被测提交的 `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`go.mod`、`go.sum` 决定；这些不变就复用已有镜像，不重建，变化时才联网构建一次（几分钟）。入口在每次运行时再核对容器里的 Node、Go 与被测提交 `Dockerfile.go-runtime` 里 `node:`、`golang:` 基础镜像的版本一致，pnpm 与 `package.json` 一致，不一致即失败（退出 22）；`Dockerfile.go-runtime` 的基础镜像不再是 `FROM node:<版本>`、`FROM golang:<版本>` 的写法时，读不到版本同样以退出 22 失败，须同时改入口的 `runtime_version` 与 `ci-gate-parity.test.ts`。`Dockerfile.go-runtime` 不在镜像 hash 的输入里：升级 Node 或 Go 时须同步改 `Dockerfile.ci` 的基础镜像（hash 随之变化，重建一次），否则入口核对失败。`python3 scripts/host-ci/run.py <sha> --print-image-tag` 只打印标签。
 - **容器**：`--network none`、4 CPU、10 GiB 内存且 swap 等于内存（即无 swap）、非 root（UID 10001）、移除全部 capability、`no-new-privileges`、只读根文件系统；不挂业务目录、数据库、资产存储、宿主 HOME、SSH 凭据或 Docker socket。挂载只有：只读的 `source.bundle`，可写的绑定目录 `/scratch`（HOME、Go 构建缓存、pnpm store 副本）和 `/out`（结果），以及两个 tmpfs：`/work`（容器内从 bundle 新检出，上限 6 GiB）和 `/tmp`（4 GiB）。两个 tmpfs 的占用计入 10 GiB 内存上限。`/work` 和 `/tmp` 不能是绑定挂载：`internal/testutil/wirefixture` 的测试会拒绝位于非根绑定挂载下的工作树或证据目录。“源码只读”指输入 bundle 只读；门禁必须能写 `node_modules` 和构建产物，所以 `/work` 可写，入口在检出后和结束时都核对 HEAD、tree、工作区干净与 `source_identity` 未变，变了即失败（退出 21）。`docker create` 之后，主机再按 `docker inspect` 核对上述参数（网络、内存、swap、CPU、只读根、用户、capability、挂载），与请求不符就不启动。
@@ -235,17 +240,17 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 
 ### 交付硬门禁
 
-- 开发过程不触发 CI，合并不需要 CI（规则见「CI/CD 流程总览」），合并前要验证什么由维护者的全局 agent 指令规定。本项目的事实：钩子不纳入仓库，维护者本机的 `.git/hooks/pre-push` 默认不跑 `scripts/verify-local.py`，推送不会自动跑本地十项，需要时手动运行该入口（下节的钩子安装脚本默认只预览）；证据（被测 SHA、命令与原始输出）写进 PR。推送与合并以整个任务为单位：任务内的中间步骤只跑受影响的测试、不 push，整个任务写完并完成 review 修复后再推送；同一 head 上已有输入未变的本机门禁凭据时（`python3 scripts/verify-local.py --check` 可检查），不重复跑。
-- CI 在 reviewer 发布轮里对版本的发布候选（精确 `main` SHA，规则见「CI/CD 流程总览」）触发，不是合并条件，也不按任务运行；主机 CI 这一级在 `dev-test` 主机 `<发布根>/ci` 的一次性 Docker 容器里跑完整门禁（`host-ci/gates` success），结果记录在发布跟踪 Issue。交付到 `dev-test` 以整个任务为单位，任务内的中间步骤不交付，交付本身不要求主机 CI；同一精确 SHA 已有成功证据的不重跑，同一棵树（如合并提交与 PR head）也只算一次（`run.py` 预检，`--force` 才重跑）；门禁失败时先读完全部失败项并在本地修完，再重跑，不修一项跑一次。
+- 开发过程不触发 CI，合并不需要 CI（规则见「CI/CD 流程总览」），合并前只要求受影响的小测试与 code-review。本项目的事实：钩子不纳入仓库，维护者本机的 `.git/hooks/pre-push` 默认不跑 `scripts/verify-local.py`，推送不会自动跑本地十项（下节的钩子安装脚本默认只预览）；证据（被测 SHA、命令与原始输出）写进 PR。推送与合并以整个任务为单位：任务内的中间步骤只跑受影响的测试、不 push，整个任务写完并完成 review 修复后再推送。
+- CI 在 reviewer 发布轮里对版本的发布候选（精确 `main` SHA，规则见「CI/CD 流程总览」）触发，不是合并条件，也不按任务运行（P0 例外见该节）；主机 CI 这一级在 `dev-test` 主机 `<发布根>/ci` 的一次性 Docker 容器里跑完整门禁（`host-ci/gates` success），结果记录在发布跟踪 Issue。交付到 `dev-test` 以整个任务为单位，任务内的中间步骤不交付，交付本身不要求主机 CI；同一精确 SHA 已有成功证据的不重跑，同一棵树（如合并提交与 PR head）也只算一次（`run.py` 预检，`--force` 才重跑）；门禁失败时先读完全部失败项并在本地修完，再重跑，不修一项跑一次。
 - 进入 `prod` 预准备（阶段 4）前，本轮所有问题已在 `dev-test` 解决后，待晋级的精确 `main` SHA 须有 fallback 链上任一路径的完整门禁成功结果（全部测试与门禁，不按 diff 缩减）；这是发布门禁核对的完整 CI 证据，由 reviewer 发布轮取得，这个 SHA 即本版最终候选。之后按 `docs/deployment.md`「五阶段发布流程」阶段 4、5 预准备并经用户确认更新 `prod`，验收与门禁通过才打 tag 并发布 GitHub Release。
 - 门禁因代码原因失败时不得放行；各路径的结果只称各自的结果（主机 CI 不冒称 Actions success，反之亦然）。旧 SHA、其他提交的结果、缺项或 skip 都不算；沿用默认成立、不重跑，是否适用由 reviewer 判断并在发布跟踪 Issue 的回填里写明依据（发布轮结束后的回填提交由发布门禁 Agent 在回执里写明依据），依据是下面两种之一：候选之后的提交只改非运行产物（口径同 `docs/release-gate.md` 的运行产物，脚本 `runtime_files`）时，沿用候选的 CI 结果，改了运行产物就对新候选重跑；或提交与已有成功证据的提交 tree 相同（#957，发布门禁回执写明依据）。
-- 发布到 `dev-test` 前，还要在同一个待发布 `main` revision 上再跑一次本机 `--race` 全量（该 revision 上已有输入未变的 `--race` 全量凭据时，`python3 scripts/verify-local.py --check --race` 判定可复用，则不重复跑；同一 revision 已有完整门禁的 `host-ci/gates` success 时，视同本机 `--race` 全量已跑，同样不重复）；发布后照常做 L0、L1、L1 Agent 和相关验收。L5 真实能力回归（`scripts/smoke/smoke-l5-*.py`，入口 `smoke-l5-all.sh`，用法与费用见 `scripts/smoke/README.md`）会产生真实费用，不再每次发布必跑，只在用户当次同意后运行，验收报告逐项列出每个脚本的 PASS/FAIL/SKIP 结果，真实结果回灌 fake（`AGENTS.md`「上游接口与 Fake」）。CI 只作门禁，不承担部署。
+- 发布到 `dev-test` 前，待发布的 `main` revision 已有 fallback 链上任一路径的完整门禁成功结果时，不再跑本机 `--race` 全量；没有时才在该 revision 上跑一次（`python3 scripts/verify-local.py --check --race` 判定已有凭据可复用则不跑）；发布后照常做 L0、L1、L1 Agent 和相关验收。L5 真实能力回归（`scripts/smoke/smoke-l5-*.py`，入口 `smoke-l5-all.sh`，用法与费用见 `scripts/smoke/README.md`）会产生真实费用，不再每次发布必跑，只在用户当次同意后运行，验收报告逐项列出每个脚本的 PASS/FAIL/SKIP 结果，真实结果回灌 fake（`AGENTS.md`「上游接口与 Fake」）。CI 只作门禁，不承担部署。
 
 ### 本地统一入口与 pre-push 复用
 
-安装本工作树依赖后，最终源内容使用 `python3 scripts/verify-local.py` 执行上述标为本地的各项（十项，不含 race）。开发过程中可先跑受影响的测试；最终全套和 pre-push 使用同一入口。`--force` 强制完整重跑，`--check` 只检查是否有可复用结果，不执行门禁，`--race` 额外执行仅 CI 的 race 项（可与前两者组合）。CI 仍独立执行标为 CI 的各项（`.github/workflows/ci.yml`），不读取本机凭据。
+`python3 scripts/verify-local.py` 执行上述标为本地的各项（十项，不含 race），运行前先安装本工作树依赖。它是手动入口，不是每个任务的必跑项（#1386）；可选的 pre-push 使用同一入口。`--force` 强制完整重跑，`--check` 只检查是否有可复用结果，不执行门禁，`--race` 额外执行仅 CI 的 race 项（可与前两者组合）。CI 仍独立执行标为 CI 的各项（`.github/workflows/ci.yml`），不读取本机凭据。
 
-开发期窄测试（#876）：开发过程不运行 CI，race、全量 `go test ./...`、`pnpm build` 等问题会推迟到发布前才暴露，所以改动时按类型先跑对应的窄检查：改 Go 并发代码跑受影响包的 `go test -race`；改前端跑 `pnpm exec tsc --noEmit` 与相关 vitest；改依赖或构建配置跑一次 `pnpm build`。这些只是开发期的自查，不是新增门禁，也不替代发布前的主机 CI。
+开发期窄测试（#876）：开发过程不运行 CI，race、全量 `go test ./...`、`pnpm build` 等问题会推迟到发布前才暴露，所以改动时按类型先跑对应的窄检查：改 Go 并发代码跑受影响包的 `go test -race`；改前端跑 `pnpm exec tsc --noEmit` 与相关 vitest；改依赖或构建配置跑一次 `pnpm build`；改共享接口、Schema 或公共组件，加跑直接调用方的测试。这些只是开发期的自查，不是新增门禁，也不替代发布前的主机 CI。
 
 凭据记录实际通过的门禁名。默认运行的凭据不含 race，`--race`（含 `--check --race`）不会把它当作已覆盖 race，而是完整重跑；`--race` 运行的凭据覆盖默认十项，之后的 pre-push 可直接复用。输出中的复用与完整通过行列出实际覆盖的门禁，未跑 race 时注明 race 项不在本次运行内（脚本输出写作 “runs in the host CI only”）。
 
@@ -285,9 +290,9 @@ Hook 安装默认只预览：`python3 scripts/install-local-verification-hook.py
 
 0. `dev-test` 默认每次发布都是全新数据（环境文件 `"data": "ephemeral"`，#28）：发布不做备份，冒烟与相关验收都从空库开始，只存在运行环境引导的管理员测试账号；Agent 专用账号由 `release-env.py release dev-test` 在发布成功后自动运行 `scripts/smoke/ensure-agent-account.sh` 经管理接口重新创建（#215，见 `docs/deployment.md`「授权与运维边界」），随后同一命令自动跑 L0、L1、L1 Agent 并写机器报告（#411，见 `docs/deployment.md` §4「机器冒烟报告」）；数据由测试流程按真实用户流程自己创建；`prod` 不适用。
 1. 本地代码修改完成；
-2. 在待合并 head 上运行本机 `python3 scripts/verify-local.py --race` 全量（清单见 §2，本地十项加 race 共 11 项），完成独立审核；
+2. 在待合并 head 上跑完受影响的小测试（§2「开发期窄测试」），完成独立审核；
 3. 将已验收提交合并并推送到 `main`，以 `main` 的精确提交 SHA 生成不可变
-   镜像标签；生产不得部署只存在于功能分支或未提交工作区的源码。交付 `dev-test` 前，在最终待发布 `main` 的同一精确 SHA 上运行本机 `python3 scripts/verify-local.py --race`，并取得该 SHA 完整门禁的主机 CI 结果（`host-ci/gates` success，见 §2「交付硬门禁」）；旧 SHA、缺项或有 skip 的结果不算；
+   镜像标签；生产不得部署只存在于功能分支或未提交工作区的源码。交付 `dev-test` 前，取得最终待发布 `main` 同一精确 SHA 的完整门禁成功结果（fallback 链上任一路径，见 §2「交付硬门禁」）；旧 SHA、缺项或有 skip 的结果不算；
 4. `dev-test` 测试栈的普通 Go 发布不得重跑 ETL、不得改写
    `production/migration-ready.txt`。
    构建新镜像后，先执行
