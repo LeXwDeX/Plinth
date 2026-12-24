@@ -263,7 +263,7 @@ export function ModelFormatsView({
         // A start needs the completion route (onConvert); a retry is the plan's own and always available. A free
         // refetch needs its handler; without one the charged retry is what the row offers.
         let offered = formatRowAction(schema.task_states, coverage, row);
-        if (offered?.kind === 'refetch' && !onRefetch) offered = { ...offered, kind: 'retry' };
+        if (offered?.kind === 'refetch' && !onRefetch) offered = { ...offered, kind: offered.step.state === '' ? 'start' : 'retry', formats: offered.step.formats };
         const action = offered && (offered.kind !== 'start' || onConvert) ? offered : null;
         const texts = action ? rowActionTexts(schema, action, row.label) : null;
         const actionName = texts?.name ?? '';
@@ -664,7 +664,7 @@ export function ModelFormatsPanel({ taskId, sessionId, collapsible = false, pinn
   const refetch = useCallback(async (step: ModelFormatStep) => {
     if (busy || !step.resultTaskId) return;
     setBusy(true);
-    setPendingFormat(step.formats[0] ?? '');
+    setPendingFormat((step.refetch?.formats ?? step.formats)[0] ?? '');
     setError('');
     try {
       const result = await startRefetch(schema, step.resultTaskId);
