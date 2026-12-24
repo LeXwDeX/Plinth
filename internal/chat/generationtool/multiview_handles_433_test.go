@@ -99,13 +99,15 @@ func TestMultiviewHandlesRunTheLockFamilysMultiviewShape(t *testing.T) {
 	}
 }
 
-// The lock has no multiview shape (Rodin is a plain multi-reference model): the
-// four pictures cannot run as they are, so the step refuses with the Schema's
-// wording and submits nothing. It must not submit the front picture alone.
+// The lock has no multiview shape (Meshy T2.5 takes one picture): the four
+// pictures cannot run as they are, so the step refuses with the Schema's wording
+// and submits nothing. It must not submit the front picture alone. #1392: Rodin
+// was this test's model until it took marked views; a lock on it now runs, see
+// TestMarkedHandlesUnderARodinLock1392.
 func TestMultiviewHandlesUnderASinglePictureLockRefuse(t *testing.T) {
 	run := runMultiviewIn(t, multiviewScenario{
-		locked:   "rodin-gen-2.5",
-		also:     []string{rodinImageTo3D},
+		locked:   "meshy-t2.5",
+		also:     []string{meshyT25ImageTo3D},
 		pictures: fourViewPictures(),
 	}, nil, `{"reference_handles":["@img1","@img2","@img3","@img4"]}`, nil)
 	if run.err != nil {
@@ -115,7 +117,7 @@ func TestMultiviewHandlesUnderASinglePictureLockRefuse(t *testing.T) {
 		t.Fatalf("a lock without a multiview shape must refuse: %+v (submitted %q, resolved %v)",
 			run.result, run.gateway.submitted.OfferingID, run.resolver.urls)
 	}
-	want := strings.ReplaceAll(run.chat.ThreeView.Messages.ViewsUnsupported, "{model}", "Rodin Gen-2.5")
+	want := strings.ReplaceAll(run.chat.ThreeView.Messages.ViewsUnsupported, "{model}", "Meshy T2.5 智能拓扑")
 	if !strings.Contains(run.result.AgentContent, want) {
 		t.Fatalf("refusal = %q, want the Schema's views_unsupported copy %q", run.result.AgentContent, want)
 	}

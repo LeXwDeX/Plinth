@@ -160,7 +160,8 @@ import { useSessionContextStore } from '@/store/session-context-store';
 import { useProjectStore } from '@/store/project-store';
 import { branchConversation, branchCopiedCurrentState, branchUnavailableReason } from '@/lib/chat/session-branch';
 import { MultiviewUploadPanel } from '@/components/studio/multiview-upload-panel';
-import { buildMultiviewRequest, chosenViewLabels, multiviewEntryOffered, multiviewLockNote, multiviewOffering } from '@/lib/workspace/multiview-upload';
+import { useMultiviewUpload } from '@/hooks/use-multiview-upload';
+import { buildMultiviewRequest, chosenViewLabels, multiviewInvalidText } from '@/lib/workspace/multiview-upload';
 import { referenceLimit } from '@/lib/workspace/reference-limit';
 import { safePreviewURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { sameData } from '@/lib/core/keep-unchanged';
@@ -353,17 +354,6 @@ export function ChatColumn() {
   // Several uploaded pictures may be views of one object when a 3D Offering takes them (found by its Schema parameter).
   const { offeringsByCapability: model3dOfferings } = useWorkspaceOfferings(schema, 'model-3d');
   const picked3dModel = useWorkspaceStore((state) => state.modelByDomain['model-3d']);
-  const multiviewOfferings = useMemo(() => Object.values(model3dOfferings ?? {}).flat(), [model3dOfferings]);
-  const multiviewTarget = useMemo(
-    () => multiviewOffering(multiviewOfferings, picked3dModel ?? undefined),
-    [multiviewOfferings, picked3dModel],
-  );
-  // #373: the panel makes its target even when the 3D model the person picked takes no views; the request names the
-  // target and the server leaves the session's pick as it is, so the panel says which model it uses and why.
-  const multiviewNote = useMemo(
-    () => (multiviewTarget ? multiviewLockNote(multiviewOfferings, multiviewTarget, picked3dModel) : null),
-    [multiviewOfferings, multiviewTarget, picked3dModel],
-  );
   useRestoreSessionModels();
   const registerTask = useWorkspaceStore((state) => state.registerTask);
   const applyTaskLive = useWorkspaceStore((state) => state.applyTaskLive);
@@ -569,15 +559,16 @@ export function ChatColumn() {
   // confirming the views makes the model from all of them with the multiview model.
   // #721: the offer is the 用作多视角 entry beside the attachments, not a question above the box. The views panel opens
   // only after the person presses it, for the pictures attached then; other pictures close it again.
-  const multiviewOffered = multiviewEntryOffered(multiviewTarget, attachedImages.length, Boolean(editing));
-  const [multiviewOpenFor, setMultiviewOpenFor] = useState<string | null>(null);
-  const multiviewSignature = attachedImages.join('\n');
-  const multiviewOpen = multiviewOffered && multiviewOpenFor === multiviewSignature;
+  // #373, #1392: the panel makes its own target, the 3D model the person picked or another one chosen on it; the request
+  // names it and the server leaves the session's pick as it is, so the panel says which model it uses.
+  const multiviewUpload = useMultiviewUpload(model3dOfferings, picked3dModel, attachedImages, Boolean(editing));
+  const multiviewTarget = multiviewUpload.target;
   const composerReferenceLimit = modelGeneration.allowed
     ? referenceLimit(
       modelGeneration.nextTurn.offering,
       attachedImages.length + (hasCanvasReference ? 1 : 0),
-      multiviewOffered && !hasCanvasReference ? multiviewTarget?.offering.model_name ?? '' : '',
+      // #1392: the note says the multiview way uses every picture, so it is named only while its model takes them all.
+      multiviewUpload.offered && !hasCanvasReference && multiviewTarget && attachedImages.length <= multiviewTarget.maxPictures ? multiviewTarget.offering.model_name : '',
     )
     : null;
   // #154: the label shows while the session has a saved lock; its notice follows this turn's exemption.
@@ -1282,7 +1273,7 @@ export function ChatColumn() {
           ? buildMultiviewRequest(routes, multiviewTarget.offering.model_id, images, extra.multiviewViews)
           : null) ?? undefined;
         if (!multiview) {
-          toast.error(schemaText(schema, 'ui.studio.multiview_upload.invalid'));
+          toast.error(multiviewTarget ? multiviewInvalidText(schema, multiviewTarget) : schemaText(schema, 'ui.unavailable.reason.composer.multiview_invalid'));
           return;
         }
       }
@@ -2789,10 +2780,10 @@ export function ChatColumn() {
           </div>
           </div>
 
-          {multiviewTarget && multiviewOpen ? (
+          {multiviewTarget && multiviewUpload.open ? (
             <MultiviewUploadPanel
-              images={attachedImages} target={multiviewTarget} lockNote={multiviewNote} disabled={uploading || preparing || isStreaming}
-              onDismiss={() => setMultiviewOpenFor(null)}
+              images={attachedImages} target={multiviewTarget} lockNote={multiviewUpload.note} disabled={uploading || preparing || isStreaming}
+              targets={multiviewUpload.targets} onTargetChange={multiviewUpload.chooseModel} onDismiss={multiviewUpload.close}
               onConfirm={(choices) => {
                 const picked = attachedImages.flatMap((url, index) => (choices[index] ? [url] : []));
                 const views = choices.filter((view) => view !== '');
@@ -2820,10 +2811,8 @@ export function ChatColumn() {
             canSend={(input.trim() !== '' || attachedImages.length > 0 || hasCanvasReference || Boolean(currentSkill?.tool)) && Boolean(activeSessionId)}
             chip={objectDeselected ? null : composerChip}
             boardMode={composerBoardMode}
-            multiview={multiviewOffered && multiviewTarget ? {
-              model: multiviewTarget.offering.model_name,
-              open: multiviewOpen,
-              onToggle: () => setMultiviewOpenFor(multiviewOpen ? null : multiviewSignature),
+            multiview={multiviewUpload.offered && multiviewTarget ? {
+              model: multiviewTarget.offering.model_name, open: multiviewUpload.open, onToggle: multiviewUpload.toggle,
             } : null}
             onDeselectChip={() => {
               if (sessionSelection) setDeselectedObject(objectKey(sessionSelection));

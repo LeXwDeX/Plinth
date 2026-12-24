@@ -244,6 +244,11 @@ describe('multiview from a three-view group (#65)', () => {
     // The person's pick still wins, and an ordered model is the default when it is the only one.
     expect(pickMultiviewModel({ 'image-to-3d': [meshy, p2] }, 'meshy-7.5-multiview')?.modelId).toBe('meshy-7.5-multiview');
     expect(pickMultiviewModel({ 'image-to-3d': [meshy] }, undefined)?.modelId).toBe('meshy-7.5-multiview');
+    // #1392: Rodin is offered last, and a group needs its front and another view on it although it takes one picture.
+    const rodin = offering([pictures], { model_id: 'rodin-gen-2.5',
+      multiview: { mode: 'marked', views: viewList, min_items: 1, max_items: 5, default_views: viewList.map((view) => view.value) } });
+    expect(pickMultiviewModel({ 'image-to-3d': [rodin, meshy] }, undefined)?.modelId).toBe('meshy-7.5-multiview');
+    expect(pickMultiviewModel({ 'image-to-3d': [rodin, meshy] }, 'rodin-gen-2.5')).toMatchObject({ modelId: 'rodin-gen-2.5', requiredView: 'front', minimumViews: 2 });
   });
 
   it('builds the structured request from the finished views the model takes', () => {

@@ -169,7 +169,7 @@ func TestAPlainClickIsNeverHeld_1378(t *testing.T) {
 // single-picture one of the same capability.
 func TestAMultiviewStepShowsTheMultiviewModelsPrice_1378(t *testing.T) {
 	for _, purpose := range []string{"", "render", "game_character", "game_prop", "web_ar", "print"} {
-		for _, lock := range []string{"", tripoH1378, "tripo-p2", "meshy-7.5", "tripo-v3.1-multiview"} {
+		for _, lock := range []string{"", tripoH1378, "tripo-p2", "meshy-7.5", "tripo-v3.1-multiview", "rodin-gen-2.5"} {
 			options := chat.TurnOptions{}
 			if purpose != "" {
 				options = purpose1378(purpose)

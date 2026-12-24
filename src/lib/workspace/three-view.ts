@@ -228,7 +228,7 @@ export function remainingCredits(slots: readonly ThreeViewSlot[]): number {
 export interface MultiviewModel {
   modelId: string;
   modelName: string;
-  /** `labelled` reads each picture's view; `ordered` reads the first picture as the required view (#752). */
+  /** `labelled` reads each picture's view; `ordered` reads the first picture as the required view (#752); `marked` takes each one's side (#1392). */
   mode: OfferingMultiviewWire['mode'];
   /** The view every set must include (the front). */
   requiredView: string;
@@ -236,7 +236,7 @@ export interface MultiviewModel {
   firstViewOnly: boolean;
   /** The view keys and labels, in the Offering's order. */
   views: { value: string; label: string }[];
-  /** The Offering's own lower bound: 2 for a labelled model, its min_items (Meshy: 1) for an ordered one. */
+  /** The Offering's own lower bound: 2 for a labelled model, its min_items (Meshy: 1) for an ordered one, at least 2 for a marked one. */
   minimumViews: number;
   /** The picture types the Offering takes (empty when it does not say). */
   mediaTypes: string[];
@@ -251,10 +251,12 @@ export function multiviewModelOf(offering: OfferingWire): MultiviewModel | null 
     modelId: offering.model_id,
     modelName: offering.model_name || offering.model_id,
     mode: multiview.mode,
-    requiredView: multiview.required_view,
+    // #1392: a marked model (Rodin) needs no front and takes one picture, but a group is worth a multiview step only
+    // from its front and another view on; its front alone is converted as one picture.
+    requiredView: multiview.required_view || (multiview.default_views?.[0] ?? multiview.views[0].value),
     firstViewOnly: multiview.first_view_only === true,
     views: multiview.views,
-    minimumViews: multiview.min_items,
+    minimumViews: multiview.mode === 'marked' ? Math.max(multiview.min_items, 2) : multiview.min_items,
     mediaTypes: pictures?.media_types ?? [],
   };
 }

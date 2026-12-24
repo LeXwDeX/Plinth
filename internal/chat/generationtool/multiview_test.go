@@ -68,6 +68,11 @@ type multiviewScenario struct {
 	// undeclared strips the multiview declaration of these scenario Offerings,
 	// as an external or older Catalog would ship them (#752 review).
 	undeclared []string
+	// styles are the asset IDs of the session's style pictures, in a Catalog
+	// that lets image-to-3D carry them (the shipped one does not) (#1392).
+	styles []string
+	// scope is the step of the card option the person picked (#1361).
+	scope *chat.ChoiceScope
 	// retired are the switches the service recorded with the turn; the finished
 	// Task then ran on the last of also (#1391).
 	retired []chat.RetiredModelSwitch
@@ -76,6 +81,9 @@ type multiviewScenario struct {
 const (
 	rodinImageTo3D = "hyper3d/rodin-gen-2.5/image-to-3d"
 	p2Multiview    = "tripo/tripo-p2-multiview/image-to-3d"
+	// meshyT25ImageTo3D takes one picture and has no multiview shape. It is
+	// the "takes no views" example since Rodin takes marked ones (#1392).
+	meshyT25ImageTo3D = "meshy/meshy-t2.5/image-to-3d"
 )
 
 // runMultiview runs the shipped multiview tool on the shipped multiview
@@ -128,6 +136,9 @@ func runMultiviewIn(t *testing.T, scenario multiviewScenario, views *fakeThreeVi
 		}
 		offerings = append(offerings, other)
 	}
+	if len(scenario.styles) > 0 {
+		application.Chat.StyleLock.ReferenceCapabilities = append(slices.Clone(application.Chat.StyleLock.ReferenceCapabilities), generation.ImageTo3D)
+	}
 	gateway := &fakeGateway{
 		offerings: offerings, unavailable: map[generation.OfferingID]bool{}, submittedTask: true,
 		tasks: []generation.Task{{ID: "configured-task", State: generation.TaskSucceeded, Offering: offering,
@@ -171,13 +182,16 @@ func runMultiviewIn(t *testing.T, scenario multiviewScenario, views *fakeThreeVi
 	for _, url := range scenario.selection {
 		options.Selection = append(options.Selection, chat.Attachment{Kind: chat.AttachmentKindImage, URL: url})
 	}
+	if len(scenario.styles) > 0 {
+		options.StyleLock = chat.StyleLock{Enabled: true, References: scenario.styles}
+	}
 	if scenario.canvas {
 		options.InputSource = application.Chat.Context.CanvasInputSource
 	}
 	result, err := executor.Execute(context.Background(), chat.ToolCommand{
 		OwnerID: "owner-a", SessionID: "session-a", Tool: tool, History: history,
 		Call:    agents.ToolCall{ID: "call-views", Name: tool.Name, Arguments: []byte(arguments)},
-		Options: options,
+		Options: options, ChoiceScope: scenario.scope,
 	}, func(chat.ToolObservation) error { return nil })
 	run := multiviewRun{result: result, err: err, resolver: resolver, gateway: gateway, chat: application.Chat}
 	if result.AgentContent != "" {
@@ -336,19 +350,20 @@ func TestMultiviewRequestAcceptsTheOfferingID(t *testing.T) {
 }
 
 // #373: the model the person picked on the multiview panel is the pick of this
-// turn. A session lock on a model that takes no views (Rodin) or on another
+// turn. A session lock on a model that takes no views (Meshy T2.5) or on another
 // multiview model neither refuses the step nor replaces the model: the Task is
 // frozen on the requested Offering, and the result says the person chose it.
 func TestMultiviewRequestRunsItsModelWhateverTheSessionLocked(t *testing.T) {
 	request := chat.MultiviewRequest{Model: "tripo-v3.1-multiview", Views: []chat.MultiviewView{
 		{View: "front", AssetID: "upload-1"}, {View: "left", AssetID: "upload-2"}, {View: "back", AssetID: "upload-3"}}}
 	for _, test := range []struct{ name, locked string }{
-		{"a lock on a model that takes no views", "rodin-gen-2.5"},
+		{"a lock on a model that takes no views", "meshy-t2.5"},
+		{"a lock on a marked multiview model", "rodin-gen-2.5"},
 		{"a lock on another multiview model", "tripo-p2-multiview"},
 		{"a lock on the requested model", "tripo-v3.1-multiview"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			scenario := multiviewScenario{locked: test.locked, also: []string{rodinImageTo3D, p2Multiview}}
+			scenario := multiviewScenario{locked: test.locked, also: []string{rodinImageTo3D, meshyT25ImageTo3D, p2Multiview}}
 			// The Agent follows the turn directive: it names the requested model.
 			run := runMultiviewIn(t, scenario, nil, `{"model":"tripo-v3.1-multiview"}`, &request)
 			if run.err != nil || run.result.NoSubmission || run.gateway.submitted.OfferingID != multiviewOffering {
