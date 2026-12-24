@@ -61,7 +61,8 @@ func darkest(pixel color.NRGBA) uint8 { return min(pixel.R, pixel.G, pixel.B) }
 func TestMaskCompositeOfTheRealAnswerLeavesNoWhitePatch(t *testing.T) {
 	base, mask, answer := lanternPicture(t, "reference"), lanternPicture(t, "mask"), lanternPicture(t, "answer")
 	got := composeCase(t, compositeCase{tolerance: shippedTolerance(t)}, base, mask, answer)
-	opened, drawn, specks := 0, 0, 0
+	onWhite := laidOn(got, color.White)
+	opened, drawn, specks, softened := 0, 0, 0, 0
 	light := func(x, y int) bool {
 		if !(image.Point{X: x, Y: y}).In(got.Rect) {
 			return true
@@ -81,8 +82,17 @@ func TestMaskCompositeOfTheRealAnswerLeavesNoWhitePatch(t *testing.T) {
 			switch {
 			case darkest(painted) < 200: // the lantern, the belt and their outlines
 				drawn++
-				if pixel != painted {
+				// The rim beside the opened backdrop has its alpha back (#1352).
+				if pixel.A == 255 && pixel != painted {
 					t.Fatalf("pixel %d,%d of the drawing = %v, want %v", x, y, pixel, painted)
+				}
+				if pixel.A != 255 {
+					softened++
+				}
+				for _, difference := range [3]int{int(onWhite.NRGBAAt(x, y).R) - int(painted.R), int(onWhite.NRGBAAt(x, y).G) - int(painted.G), int(onWhite.NRGBAAt(x, y).B) - int(painted.B)} {
+					if difference > 12 || difference < -12 {
+						t.Fatalf("pixel %d,%d of the drawing = %v, not %v on the backdrop", x, y, pixel, painted)
+					}
 				}
 			case stored.A == 255 && pixel.A == 0:
 				opened++
@@ -93,6 +103,9 @@ func TestMaskCompositeOfTheRealAnswerLeavesNoWhitePatch(t *testing.T) {
 	}
 	if specks > 2 { // one pixel of the halo is 14 off white
 		t.Errorf("%d light pixels are left on the transparent backdrop", specks)
+	}
+	if softened > drawn/20 { // a rim of one pixel, not the drawing
+		t.Errorf("%d of %d drawn pixels became half-transparent", softened, drawn)
 	}
 	if opened < 2000 || drawn < 4000 {
 		t.Errorf("%d pixels of the old bag opened, %d drawn: the crop no longer shows the case", opened, drawn)
