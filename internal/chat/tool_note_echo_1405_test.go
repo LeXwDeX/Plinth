@@ -448,7 +448,14 @@ func TestCopiedToolNoteWhileAPlanWaitsIsOnlyRemoved_1405(t *testing.T) {
 func TestQuotedToolNoteStaysInCode_1405(t *testing.T) {
 	schema := configuredChatSchema(t)
 	note := note1405(copiedNote1405, schema.Tools[0].Name)
-	for _, words := range []string{"标注写作 `" + note + "`，不是调用。", "例子：\n```text\n甲\n" + note + "\n```\n完。"} {
+	for _, words := range []string{
+		"标注写作 `" + note + "`，不是调用。",
+		"标注写作 ``" + note + "``，或 `` a`b" + note + " ``。",
+		"例子：\n```text\n甲\n" + note + "\n```\n完。",
+		"例子：\n~~~text\n```\n" + note + "\n~~~\n完。",
+		"例子：\n````\n```\n" + note + "\n````\n完。",
+		"- 例子：\n    ```\n    ~~~\n" + note + "\n    ```\n完。",
+	} {
 		service := newChatService(t, newMemoryChatRepository())
 		agent := &runeAgent{responses: []agents.Completion{{Content: words}}}
 		command, err := processOnce(t, service, schema, agent, noToolExecutor{})
@@ -460,9 +467,62 @@ func TestQuotedToolNoteStaysInCode_1405(t *testing.T) {
 			t.Fatalf("stored %q, streamed %q, want %q in %d requests", reply, streamed, words, len(agent.requests))
 		}
 	}
-	reply, requests := runNoteTurn1405(t, newChatService(t, newMemoryChatRepository()), nil, noToolExecutor{},
-		agents.Completion{Content: "```\n甲\n```\n开始。" + note})
-	if requests != 2 || strings.Contains(reply.Content, "已调用工具") {
-		t.Fatalf("reply = %q in %d requests", reply.Content, requests)
+	for _, code := range []string{"```\n甲\n```\n", "~~~\n```\n~~~\n", "用 ``a`b`` 和 ```c``` ", "用 `a`\n"} {
+		reply, requests := runNoteTurn1405(t, newChatService(t, newMemoryChatRepository()), nil, noToolExecutor{},
+			agents.Completion{Content: code + "开始。" + note})
+		if requests != 2 || strings.Contains(reply.Content, "已调用工具") {
+			t.Fatalf("reply = %q in %d requests", reply.Content, requests)
+		}
+	}
+}
+
+// The correction runs no tool, so it leaves the turn's tool rounds untouched.
+func TestCorrectionLeavesTheToolRoundsToTheAgent_1405(t *testing.T) {
+	service := newChatService(t, newMemoryChatRepository())
+	schema := configuredChatSchema(t)
+	schema.Agent.MaxToolRoundsPerTurn = 2
+	tool := schema.Tools[0].Name
+	agent := &runeAgent{responses: []agents.Completion{
+		{Content: claimedWords + note1405(copiedNote1405, tool)},
+		{ToolCalls: []agents.ToolCall{budgetCall("c1", tool, "one")}},
+		{ToolCalls: []agents.ToolCall{budgetCall("c2", tool, "two")}},
+		{ToolCalls: []agents.ToolCall{budgetCall("c3", tool, "three")}},
+	}}
+	tools := &recordingToolExecutor{commands: make(chan chat.ToolCommand, 8)}
+	if _, err := processOnce(t, service, schema, agent, tools); err != nil {
+		t.Fatal(err)
+	}
+	if executed := drainPrompts(tools); strings.Contains(executed, "three") || !strings.Contains(executed, "one") || !strings.Contains(executed, "two") {
+		t.Fatalf("executed %q, want exactly the two allowed rounds", executed)
+	}
+}
+
+// A Schema of before #1405 has no text for a wordless reply: a stored reply
+// that is nothing but a copied note then keeps it, never an empty message.
+func TestStoredNoteAloneStaysSendableWithoutThePlaceholder_1405(t *testing.T) {
+	ctx := context.Background()
+	service := newChatService(t, newMemoryChatRepository())
+	schema := configuredChatSchema(t)
+	schema.Context.WordlessReply = ""
+	session, err := service.CreateSession(ctx, "owner-a", "Owner", "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := &runeAgent{responses: []agents.Completion{{Content: "好。"}}}
+	runBudgetTurn(t, service, schema, agent, noToolExecutor{}, &session)
+	messages, err := service.ListMessages(ctx, "owner-a", session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := messages[len(messages)-1]
+	reply.Content, reply.ToolCalls = note1405(copiedNote1405, schema.Tools[0].Name), nil
+	if err := service.UpdateMessage(ctx, "owner-a", reply); err != nil {
+		t.Fatal(err)
+	}
+	runBudgetTurn(t, service, schema, agent, noToolExecutor{}, &session)
+	for index, message := range agent.requests[len(agent.requests)-1].Messages {
+		if strings.TrimSpace(requestText1405(message)) == "" {
+			t.Fatalf("message %d is empty: %#v", index, message)
+		}
 	}
 }

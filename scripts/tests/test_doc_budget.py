@@ -95,7 +95,7 @@ GRANDFATHERED = {
     # +116 bytes: the same text says that parameters count (#1378).
     # +871 bytes: the upgrade note of #1405 (four optional texts, and which old template has to stay listed).
     # +472 bytes: the upgrade note of #1391 (what a custom Catalog copies to get Meshy 7.5).
-    "docs/deployment.md": (182004, 1752, 39),
+    "docs/deployment.md": (181952, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -136,7 +136,7 @@ GRANDFATHERED = {
     # +60 bytes: a completion plan of unknown outcome gives its formats back (#1398), same rule.
     # +2705 bytes: where past tool calls reach the model, and the one correction of a copied note (#1405), same rule.
     # +454 bytes: the Meshy 7.5 successors, and how a plan pin to a retired model is read (#1391), a data contract change.
-    "docs/architecture/07-generation-processing.md": (1016160, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1015062, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
