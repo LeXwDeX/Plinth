@@ -28,10 +28,10 @@ describe('restorableSessionModels (#318)', () => {
   });
 
   it('restores the successor of a retired model the session used (#329)', () => {
-    const retired = [{ provider_id: 'meshy', model_id: 'meshy-7', model_name: 'Meshy 7', successor_model_id: 'meshy-7.1' }];
+    const retired = [{ provider_id: 'meshy', model_id: 'meshy-7', model_name: 'Meshy 7', successor_model_id: 'meshy-7.5' }];
     expect(
-      restorableSessionModels({ image: null, 'model-3d': null }, { 'model-3d': 'meshy-7' }, { image: [], 'model-3d': ['meshy-7.1'] }, retired),
-    ).toEqual({ 'model-3d': 'meshy-7.1' });
+      restorableSessionModels({ image: null, 'model-3d': null }, { 'model-3d': 'meshy-7' }, { image: [], 'model-3d': ['meshy-7.5'] }, retired),
+    ).toEqual({ 'model-3d': 'meshy-7.5' });
     expect(
       restorableSessionModels({ image: null, 'model-3d': null }, { 'model-3d': 'meshy-7' }, { image: [], 'model-3d': ['meshy-t2.5'] }, retired),
     ).toEqual({});

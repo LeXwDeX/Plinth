@@ -682,7 +682,12 @@ func TestWireCoverageDoesNotCarryEvidenceAcrossModels(t *testing.T) {
 			if row.Evidence == evidenceReal {
 				t.Errorf("%s is %q: no real meshy-t2.5 request is attributed to it, the meshy-7.1 samples are not its evidence", row.ID, row.Evidence)
 			}
-		case "tripo/tripo-v3.1-full/text-to-3d", "meshy/meshy-7.1/image-to-3d":
+		case "meshy/meshy-7.5/text-to-3d", "meshy/meshy-7.5/image-to-3d", "meshy/meshy-7.5-multiview/image-to-3d":
+			// #1391: no real 7.5 request was run either.
+			if row.Evidence == evidenceReal {
+				t.Errorf("%s is %q: no real meshy-7.5 request has been captured, the meshy-7.1 samples are not its evidence", row.ID, row.Evidence)
+			}
+		case "tripo/tripo-v3.1-full/text-to-3d":
 			if row.Evidence != evidenceReal {
 				t.Errorf("%s is %q: its model is the one the samples were requested with", row.ID, row.Evidence)
 			}

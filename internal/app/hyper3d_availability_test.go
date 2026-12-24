@@ -90,7 +90,7 @@ func TestHyper3DRuntimeAvailabilityThroughApplication(t *testing.T) {
 			for id, want := range map[generation.OfferingID]bool{
 				"hyper3d/rodin-gen-2.5/text-to-3d":  tc.available,
 				"hyper3d/rodin-gen-2.5/image-to-3d": tc.available,
-				"meshy/meshy-7.1/text-to-3d":        true,
+				"meshy/meshy-7.5/text-to-3d":        true,
 			} {
 				declared, ok := source.Get(id)
 				if !ok || !declared.Enabled {

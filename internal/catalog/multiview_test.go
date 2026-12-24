@@ -15,7 +15,7 @@ func TestMeshyMultiviewHasAnIndependentFrozenContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := schema.OfferingID("meshy/meshy-7.1-multiview/image-to-3d")
+	id := schema.OfferingID("meshy/meshy-7.5-multiview/image-to-3d")
 	o, ok := c.Get(id)
 	if !ok || !o.Enabled || o.ReferenceSelectionPolicy != "preserve" || o.NativePricing == nil || o.NativePricing.Unit != "meshy.credit" {
 		t.Fatalf("candidate=%+v", o)
@@ -33,7 +33,7 @@ func TestMeshyMultiviewHasAnIndependentFrozenContract(t *testing.T) {
 	if !found || assets.ImageInput == nil || assets.ImageInput.MinWidth != 32 || assets.ImageInput.MaxPixels != 178956970 {
 		t.Fatalf("reference_assets = %+v", assets.ImageInput)
 	}
-	old, _ := c.Get("meshy/meshy-7.1/image-to-3d")
+	old, _ := c.Get("meshy/meshy-7.5/image-to-3d")
 	if old.ModelID == o.ModelID || old.ReferenceSelectionPolicy != "" {
 		t.Fatal("legacy single-view identity changed")
 	}
@@ -95,7 +95,7 @@ func TestMeshyMultiviewDeclaresExactDeliveryMIMEForEveryModelSlot(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	o, ok := c.Get("meshy/meshy-7.1-multiview/image-to-3d")
+	o, ok := c.Get("meshy/meshy-7.5-multiview/image-to-3d")
 	if !ok {
 		t.Fatal("multiview offering missing")
 	}
@@ -181,7 +181,7 @@ func TestMeshyMultiviewAdvisedPricesAndDeliveryBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := schema.OfferingID("meshy/meshy-7.1-multiview/image-to-3d")
+	id := schema.OfferingID("meshy/meshy-7.5-multiview/image-to-3d")
 	o, _ := c.Get(id)
 	for _, p := range o.Parameters {
 		if p.Presentation != nil && p.Presentation.Surface == schema.SurfaceReadOnly && (p.AdjustmentPolicy != "advised" || p.AdjustmentReason == "" || p.Fixed || o.UserParameterAllowed(p) || !o.AgentParameterAllowed(p)) {
@@ -200,6 +200,7 @@ func TestMeshyMultiviewAdvisedPricesAndDeliveryBounds(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, input, total string }{
 		{"highest", `{"reference_assets":["front"],"authorize_extra_credits":true}`, "40"},
+		{"four-k-geometry", `{"reference_assets":["front"],"geometry_resolution":"4k","authorize_extra_credits":true}`, "40"},
 		{"standard-eight-k", `{"reference_assets":["front"],"geometry_resolution":"standard","authorize_extra_credits":true}`, "35"},
 		{"ultra-four-k", `{"reference_assets":["front"],"texture_resolution":"4k","authorize_extra_credits":true}`, "35"},
 		{"standard-two-k", `{"reference_assets":["front"],"geometry_resolution":"standard","texture_resolution":"2k","authorize_extra_credits":true}`, "30"},
@@ -219,7 +220,8 @@ func TestMeshyMultiviewAdvisedPricesAndDeliveryBounds(t *testing.T) {
 	}
 	for _, input := range []string{
 		`{"reference_assets":["front"]}`,
-		`{"reference_assets":["front"],"geometry_resolution":"4k","authorize_extra_credits":true}`,
+		`{"reference_assets":["front"],"geometry_resolution":"4k"}`,
+		`{"reference_assets":["front","left","back","right","top"],"authorize_extra_credits":true}`,
 		`{"reference_assets":["front"],"topology":"quad","authorize_extra_credits":true}`,
 		`{"reference_assets":["front"],"target_formats":["glb"],"authorize_extra_credits":true}`,
 	} {
@@ -235,7 +237,7 @@ func TestMultiviewNativeModelDoesNotRequireOrAcceptLegacyIntegerMapping(t *testi
 		t.Fatal(err)
 	}
 	configured := c.Application().ProviderDiscovery.LegacyModels
-	native := ProviderDiscoveryLegacyModel{ModelID: "meshy-7.1-multiview", ProviderKey: "meshy-3d"}
+	native := ProviderDiscoveryLegacyModel{ModelID: "meshy-7.5-multiview", ProviderKey: "meshy-3d"}
 	// 先确认默认声明本身通过，否则下面两条否定断言会因无关错误而空过（#1008）。
 	if err := validateProviderDiscoveryLegacyModels(configured, c.byID); err != nil {
 		t.Fatalf("shipped legacy model mappings rejected: %v", err)

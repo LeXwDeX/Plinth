@@ -16,7 +16,7 @@ import (
 // URL text otherwise (the fake never fetches a URL), and the ai_model it sent.
 // A create that names input_task_id is not recorded: the page says the task
 // wins over image_urls. The Multi Image to 3D page
-// says that with meshy-7.1 or latest the first image is the front view, so a
+// says that with meshy-7.5, meshy-7.1 or latest the first image is the front view, so a
 // regression compares the first digest with the front view's picture. The
 // record keeps no picture bytes and no URL text, and the create's wire answer
 // does not change.

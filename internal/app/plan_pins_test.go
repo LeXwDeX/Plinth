@@ -28,7 +28,7 @@ func TestBudgetPlanStoreResolvesALegacyPlanAgainstTheDefaultCatalog(t *testing.T
 	if err != nil {
 		t.Fatalf("load the default catalog: %v", err)
 	}
-	store := budgetPlanStore(repository, product.List)
+	store := budgetPlanStore(repository, product.List, product.RetiredModelSuccessors())
 	ctx := context.Background()
 	now := time.Date(2026, 11, 18, 8, 0, 0, 0, time.UTC)
 
@@ -37,11 +37,11 @@ func TestBudgetPlanStoreResolvesALegacyPlanAgainstTheDefaultCatalog(t *testing.T
 	if err != nil || !found || summary.ID != stored.ID {
 		t.Fatalf("summary found=%v err=%v id=%q", found, err, summary.ID)
 	}
-	const multiview = "meshy/meshy-7.1-multiview/image-to-3d"
+	const multiview = "meshy/meshy-7.5-multiview/image-to-3d"
 	if !summary.Plan.Allows("image-to-3d", multiview) || !summary.Plan.Covers("image-to-3d", multiview, 1) {
 		t.Fatalf("legacy pin not resolved for its Offering: %+v", summary.Plan.Steps)
 	}
-	if !summary.Plan.Allows("text-to-3d", "meshy/meshy-7.1/text-to-3d") {
+	if !summary.Plan.Allows("text-to-3d", "meshy/meshy-7.5/text-to-3d") {
 		t.Fatalf("legacy contingency pin not resolved: %+v", summary.Plan.Contingencies)
 	}
 	if summary.Plan.Allows("text-to-image", "openai/gpt-image-2/text-to-image") {
@@ -52,8 +52,8 @@ func TestBudgetPlanStoreResolvesALegacyPlanAgainstTheDefaultCatalog(t *testing.T
 	if err != nil {
 		t.Fatalf("read the stored plan: %v", err)
 	}
-	if raw.Plan.Steps[0].OfferingID != "meshy-7.1-multiview" ||
-		raw.Plan.Contingencies[0].Step.OfferingID != "meshy-7.1" {
+	if raw.Plan.Steps[0].OfferingID != "meshy-7.5-multiview" ||
+		raw.Plan.Contingencies[0].Step.OfferingID != "meshy-7.5" {
 		t.Fatalf("the stored plan was rewritten: %+v", raw.Plan)
 	}
 
@@ -79,19 +79,54 @@ func TestBudgetPlanStoreResolvesALegacyPlanAgainstTheDefaultCatalog(t *testing.T
 			return offerings
 		}
 		return append(offerings, generation.Offering{
-			ID: "vendor/twin/image-to-3d", ProviderID: "vendor", ModelID: "meshy-7.1-multiview",
+			ID: "vendor/twin/image-to-3d", ProviderID: "vendor", ModelID: "meshy-7.5-multiview",
 			Capability: generation.ImageTo3D, Enabled: true,
 		})
 	}
 	ambiguousPlan := activeLegacyPlanInSession(t, repository, "session-c", now.Add(2*time.Minute))
-	ambiguousSummary, found, err := budgetPlanStore(repository, ambiguous).
+	ambiguousSummary, found, err := budgetPlanStore(repository, ambiguous, product.RetiredModelSuccessors()).
 		ProductionBudgetSummary(ctx, "owner-a", ambiguousPlan.SessionID)
 	if err != nil || !found {
 		t.Fatalf("ambiguous plan found=%v err=%v", found, err)
 	}
-	if ambiguousSummary.Plan.Steps[0].OfferingID != "meshy-7.1-multiview" ||
+	if ambiguousSummary.Plan.Steps[0].OfferingID != "meshy-7.5-multiview" ||
 		ambiguousSummary.Plan.Allows("image-to-3d", multiview) {
 		t.Fatalf("an ambiguous name was guessed: %+v", ambiguousSummary.Plan.Steps)
+	}
+}
+
+// #1391: an approved plan that pins the retired Meshy 7.1, by Offering ID or by
+// model name, covers the step the successor runs; the stored bytes stay.
+func TestBudgetPlanStoreMovesARetiredPin1391(t *testing.T) {
+	repository, err := sqlite.Open(filepath.Join(t.TempDir(), "retired-pins.db"))
+	if err != nil {
+		t.Fatalf("open repository: %v", err)
+	}
+	t.Cleanup(func() { _ = repository.Close() })
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatalf("load the default catalog: %v", err)
+	}
+	store := budgetPlanStore(repository, product.List, product.RetiredModelSuccessors())
+	ctx := context.Background()
+	stored := activePlan(t, repository, "session-a", budget.Plan{Title: "旧计划", Steps: []budget.PlanStep{
+		{Capability: "image-to-3d", OfferingID: "meshy/meshy-7.1/image-to-3d", Purpose: "主体", Estimate: budget.Legacy(40)},
+		{Capability: "image-to-3d", OfferingID: "meshy-7.1-multiview", Purpose: "多视图", Estimate: budget.Legacy(40)},
+		{Capability: "text-to-3d", OfferingID: "meshy-7", Purpose: "道具", Estimate: budget.Legacy(40)},
+	}}, time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC))
+	summary, found, err := store.ProductionBudgetSummary(ctx, "owner-a", "session-a")
+	if err != nil || !found {
+		t.Fatalf("summary found=%v err=%v", found, err)
+	}
+	for index, want := range []string{"meshy/meshy-7.5/image-to-3d", "meshy/meshy-7.5-multiview/image-to-3d", "meshy/meshy-7.5/text-to-3d"} {
+		step := summary.Plan.Steps[index]
+		if step.OfferingID != want || !summary.Plan.Allows(step.Capability, want) {
+			t.Errorf("step %d pin = %q, want %q", index, step.OfferingID, want)
+		}
+	}
+	raw, err := repository.GetProductionBudget(ctx, "owner-a", stored.ID)
+	if err != nil || raw.Plan.Steps[0].OfferingID != "meshy/meshy-7.1/image-to-3d" {
+		t.Fatalf("the stored plan was rewritten: %+v, %v", raw.Plan, err)
 	}
 }
 
@@ -100,7 +135,7 @@ func legacyPlan() budget.Plan {
 	return budget.Plan{
 		Title: "三视图主体",
 		Steps: []budget.PlanStep{
-			{Capability: "image-to-3d", OfferingID: "meshy-7.1-multiview", Purpose: "三视图主体",
+			{Capability: "image-to-3d", OfferingID: "meshy-7.5-multiview", Purpose: "三视图主体",
 				Estimate: budget.Legacy(40)},
 			{Capability: "text-to-image", OfferingID: "never-declared", Purpose: "参考图",
 				Estimate: budget.Legacy(5)},
@@ -108,7 +143,7 @@ func legacyPlan() budget.Plan {
 		CorrectionCapabilities: []string{"retexture"},
 		Contingencies: []budget.PlanContingency{{
 			ID: "repair", Trigger: []string{"self_check"}, Step: budget.PlanStep{
-				Capability: "text-to-3d", OfferingID: "meshy-7.1", Purpose: "修补", Estimate: budget.Legacy(10)},
+				Capability: "text-to-3d", OfferingID: "meshy-7.5", Purpose: "修补", Estimate: budget.Legacy(10)},
 		}},
 	}
 }

@@ -1450,8 +1450,8 @@ func TestTextureUrlsRemainNonContractualExtraAssets(t *testing.T) {
 		t.Fatalf("task %s never succeeded", id)
 		return ""
 	}
-	texturedID := create(map[string]any{"prompt": "castle", "ai_model": "meshy-7.1", "texture_model": "meshy-7", "enable_pbr": true, "target_formats": []string{"glb"}})
-	plainID := create(map[string]any{"prompt": "castle", "ai_model": "meshy-7.1", "should_texture": false, "target_formats": []string{"glb"}})
+	texturedID := create(map[string]any{"prompt": "castle", "ai_model": "meshy-7.5", "texture_model": "meshy-7", "enable_pbr": true, "target_formats": []string{"glb"}})
+	plainID := create(map[string]any{"prompt": "castle", "ai_model": "meshy-7.5", "should_texture": false, "target_formats": []string{"glb"}})
 	adapter := upstream.adapter(t)
 	// 沙箱只放宽资产主机白名单；ProviderOptions（wire result_assets，含
 	// texture_urls array-map 声明）与 Outputs（资源契约）保持真实目录原样。

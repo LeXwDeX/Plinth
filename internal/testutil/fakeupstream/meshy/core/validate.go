@@ -25,15 +25,16 @@ import (
 
 // ai_model values of each endpoint family.
 var (
-	standardModels = []string{"meshy-6-lite", "meshy-6", "meshy-7.1", "latest", "meshy-7"}
+	standardModels = []string{"meshy-6-lite", "meshy-6", "meshy-7.1", "meshy-7.5", "latest", "meshy-7"}
 	smartModels    = []string{"meshy-t2", "meshy-t2.5"}
 	// textureModels are the retexture ai_model values (and the text-to-3d
 	// refine texture models).
 	retextureModels = []string{"meshy-6-lite", "meshy-6", "meshy-7", "meshy-n1", "latest"}
 	// geometry2KModels and geometry4KModels are the ai_model values that run
-	// 2k and 4k geometry (Text to 3D and Image to 3D pages).
-	geometry2KModels = []string{"meshy-7.1", "latest", "meshy-7"}
-	geometry4KModels = []string{"meshy-7.1", "latest"}
+	// 2k and 4k geometry (Text to 3D and Image to 3D pages; meshy-7.5 takes the
+	// parameters of meshy-7.1, changelog of 2026-12-04, #1391).
+	geometry2KModels = []string{"meshy-7.5", "meshy-7.1", "latest", "meshy-7"}
+	geometry4KModels = []string{"meshy-7.5", "meshy-7.1", "latest"}
 	targetFormats    = []string{"glb", "obj", "fbx", "stl", "usdz", "3mf"}
 	resolutions      = []string{"2k", "4k", "8k"}
 	imageModels      = []string{
@@ -137,7 +138,8 @@ func targetFormatsError(request map[string]any) string {
 
 // effectiveModel is the generation model a request runs on: its ai_model, else
 // the Smart Topology default when model_type asks for it, else latest (Meshy
-// 7.1), as the Text to 3D and Image to 3D pages document the defaults.
+// 7.5 since 2026-12-04), as the Text to 3D and Image to 3D pages document the
+// defaults.
 func effectiveModel(request map[string]any) string {
 	if model := stringOf(request, "ai_model"); model != "" {
 		return model
@@ -149,9 +151,9 @@ func effectiveModel(request map[string]any) string {
 }
 
 // geometryResolutionError is the documented geometry_resolution rule: the
-// value is standard, 2k or 4k; 2k needs meshy-7.1, latest or meshy-7, and 4k
-// needs meshy-7.1 or latest; "Other models return 400". Smart Topology models
-// run neither.
+// value is standard, 2k or 4k; 2k needs meshy-7.5, meshy-7.1, latest or
+// meshy-7, and 4k needs meshy-7.5, meshy-7.1 or latest; "Other models return
+// 400". Smart Topology models run neither.
 func geometryResolutionError(request map[string]any) string {
 	if message := enumError(request, "geometry_resolution", []string{"standard", "2k", "4k"}); message != "" {
 		return message
@@ -159,11 +161,11 @@ func geometryResolutionError(request map[string]any) string {
 	switch stringOf(request, "geometry_resolution") {
 	case "2k":
 		if model := effectiveModel(request); !slices.Contains(geometry2KModels, model) {
-			return "geometry_resolution 2k needs ai_model meshy-7.1, latest or meshy-7, not " + model
+			return "geometry_resolution 2k needs ai_model meshy-7.5, meshy-7.1, latest or meshy-7, not " + model
 		}
 	case "4k":
 		if model := effectiveModel(request); !slices.Contains(geometry4KModels, model) {
-			return "geometry_resolution 4k needs ai_model meshy-7.1 or latest, not " + model
+			return "geometry_resolution 4k needs ai_model meshy-7.5, meshy-7.1 or latest, not " + model
 		}
 	}
 	return ""
@@ -446,7 +448,7 @@ func multiImageError(request map[string]any, textured bool) string {
 		// "Requires ai_model of meshy-7.1, latest or meshy-7, or texture_model of
 		// meshy-7 or meshy-n1": the default model is latest.
 		if effective := effectiveModel(request); !slices.Contains(geometry2KModels, effective) && texture != "meshy-7" && texture != "meshy-n1" {
-			return "texture_image_urls needs ai_model meshy-7.1, latest or meshy-7, or texture_model meshy-7 or meshy-n1"
+			return "texture_image_urls needs ai_model meshy-7.5, meshy-7.1, latest or meshy-7, or texture_model meshy-7 or meshy-n1"
 		}
 	}
 	return ""

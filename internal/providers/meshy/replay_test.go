@@ -97,7 +97,7 @@ func replayPolicy(host, assetHost string) wirefixture.Policy {
 		"obj", "fbx", "stl", "usdz", "3mf", "mtl", "base_color", "metallic", "normal", "roughness", "emission", "metallic_roughness", "occlusion", "orm", "height",
 	}
 	allowed := []string{
-		"castle", "preview", "meshy-7.1", "glb", "obj", "fbx", "stl", "usdz", "3mf",
+		"castle", "preview", "meshy-7.5", "glb", "obj", "fbx", "stl", "usdz", "3mf",
 		"4k", "8k", "triangle", "refine", "v2", "application/json", "openapi", "text-to-3d",
 		"SUCCEEDED", "PENDING", "IN_PROGRESS", "tasks", "meshy-7", "2k", "meshy",
 	}
@@ -147,7 +147,7 @@ func TestMeshyAdapterOfflineReplay(t *testing.T) {
 	store := replayStore(t)
 	recorder, err := wirefixture.NewDeferredRecorderWithEvidence(wirefixture.Metadata{
 		Scenario: "meshy-replay", Connection: "meshy", APIVersion: "v2",
-		RequestedModel: "meshy-7.1", ReportedModel: "meshy-7.1", ServerBuild: "offline",
+		RequestedModel: "meshy-7.5", ReportedModel: "meshy-7.5", ServerBuild: "offline",
 		CapturedAt: time.Now().UTC(), AppRevision: "replay", CatalogRevision: "replay",
 		Environment: "test", Provenance: wirefixture.ProvenanceCaptured,
 	}, wirefixture.DeferredLimits{MaxBytes: 8 << 20, MaxExchanges: 16}, store)
@@ -165,7 +165,7 @@ func TestMeshyAdapterOfflineReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	offering, ok := product.Get("meshy/meshy-7.1/text-to-3d")
+	offering, ok := product.Get("meshy/meshy-7.5/text-to-3d")
 	if !ok {
 		t.Fatal("missing Meshy offering")
 	}

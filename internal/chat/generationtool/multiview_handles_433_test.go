@@ -16,8 +16,8 @@ import (
 // picture as a single-image 3D step.
 
 const (
-	meshyImageTo3D          = "meshy/meshy-7.1/image-to-3d"
-	meshyMultiviewImageTo3D = "meshy/meshy-7.1-multiview/image-to-3d"
+	meshyImageTo3D          = "meshy/meshy-7.5/image-to-3d"
+	meshyMultiviewImageTo3D = "meshy/meshy-7.5-multiview/image-to-3d"
 )
 
 func fourViewPictures() []string {
@@ -49,8 +49,8 @@ func wantReferenceOrder(t *testing.T, run multiviewRun, urls []string) {
 	}
 }
 
-// A session lock on Meshy 7.1 and a multiview call that gives four handles: the
-// person's model is the family, so the step runs Meshy 7.1 multiview with all
+// A session lock on Meshy 7.5 and a multiview call that gives four handles: the
+// person's model is the family, so the step runs Meshy 7.5 multiview with all
 // four pictures. Before #433 the views were unknown here, the lock resolved to
 // the single-image shape and its one-picture limit cut the list to the front.
 func TestMultiviewHandlesRunTheLockFamilysMultiviewShape(t *testing.T) {
@@ -64,7 +64,7 @@ func TestMultiviewHandlesRunTheLockFamilysMultiviewShape(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			run := runMultiviewIn(t, multiviewScenario{
-				locked:   "meshy-7.1",
+				locked:   "meshy-7.5",
 				also:     []string{meshyImageTo3D, meshyMultiviewImageTo3D},
 				pictures: test.pictures,
 			}, nil, `{"reference_handles":`+test.handles+`}`, nil)
@@ -99,13 +99,15 @@ func TestMultiviewHandlesRunTheLockFamilysMultiviewShape(t *testing.T) {
 	}
 }
 
-// The lock has no multiview shape (Rodin is a plain multi-reference model): the
-// four pictures cannot run as they are, so the step refuses with the Schema's
-// wording and submits nothing. It must not submit the front picture alone.
+// The lock has no multiview shape (Meshy T2.5 takes one picture): the four
+// pictures cannot run as they are, so the step refuses with the Schema's wording
+// and submits nothing. It must not submit the front picture alone. #1392: Rodin
+// was this test's model until it took marked views; a lock on it now runs, see
+// TestMarkedHandlesUnderARodinLock1392.
 func TestMultiviewHandlesUnderASinglePictureLockRefuse(t *testing.T) {
 	run := runMultiviewIn(t, multiviewScenario{
-		locked:   "rodin-gen-2.5",
-		also:     []string{rodinImageTo3D},
+		locked:   "meshy-t2.5",
+		also:     []string{meshyT25ImageTo3D},
 		pictures: fourViewPictures(),
 	}, nil, `{"reference_handles":["@img1","@img2","@img3","@img4"]}`, nil)
 	if run.err != nil {
@@ -115,7 +117,7 @@ func TestMultiviewHandlesUnderASinglePictureLockRefuse(t *testing.T) {
 		t.Fatalf("a lock without a multiview shape must refuse: %+v (submitted %q, resolved %v)",
 			run.result, run.gateway.submitted.OfferingID, run.resolver.urls)
 	}
-	want := strings.ReplaceAll(run.chat.ThreeView.Messages.ViewsUnsupported, "{model}", "Rodin Gen-2.5")
+	want := strings.ReplaceAll(run.chat.ThreeView.Messages.ViewsUnsupported, "{model}", "Meshy T2.5 智能拓扑")
 	if !strings.Contains(run.result.AgentContent, want) {
 		t.Fatalf("refusal = %q, want the Schema's views_unsupported copy %q", run.result.AgentContent, want)
 	}
@@ -167,8 +169,10 @@ func TestMultiviewHandlesKeepTheCallsViewLabels(t *testing.T) {
 		`{"reference_handles":["@img1","@img2"],"reference_views":["front","front"]}`,
 		// No front view.
 		`{"reference_handles":["@img1","@img2"],"reference_views":["left","back"]}`,
-		// A view the platform does not declare.
+		// A view the running model does not take (#1391: only Meshy 7.5 multiview
+		// takes a top view), and one no model takes.
 		`{"reference_handles":["@img1","@img2"],"reference_views":["front","top"]}`,
+		`{"reference_handles":["@img1","@img2"],"reference_views":["front","diagonal"]}`,
 	} {
 		bad := runMultiviewIn(t, multiviewScenario{pictures: fourViewPictures()}, nil, arguments, nil)
 		if bad.err != nil || !bad.result.NoSubmission || bad.gateway.submitted.OfferingID != "" ||
@@ -183,7 +187,7 @@ func TestMultiviewHandlesKeepTheCallsViewLabels(t *testing.T) {
 // with both pictures and no view labels.
 func TestMultiviewHandlesRunFrontPlusBackOnAnOrderOnlyModel(t *testing.T) {
 	run := runMultiviewIn(t, multiviewScenario{
-		locked:   "meshy-7.1",
+		locked:   "meshy-7.5",
 		also:     []string{meshyImageTo3D, meshyMultiviewImageTo3D},
 		pictures: fourViewPictures(),
 	}, nil, `{"reference_handles":["@img1","@img3"],"reference_views":["front","back"]}`, nil)
@@ -203,7 +207,7 @@ func TestMultiviewHandlesRunFrontPlusBackOnAnOrderOnlyModel(t *testing.T) {
 // front.
 func TestMultiviewHandlesKeepTheirOrderWhenAPictureIsMarkedInput(t *testing.T) {
 	run := runMultiviewIn(t, multiviewScenario{
-		locked:   "meshy-7.1",
+		locked:   "meshy-7.5",
 		also:     []string{meshyImageTo3D, meshyMultiviewImageTo3D},
 		pictures: fourViewPictures(),
 		purposes: map[string]string{"@img3": "input"},
@@ -250,7 +254,7 @@ func TestMultiviewHandlesKeepTheirOrderOnAnArtboardTurn(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			run := runMultiviewIn(t, multiviewScenario{
-				locked:    "meshy-7.1",
+				locked:    "meshy-7.5",
 				also:      []string{meshyImageTo3D, meshyMultiviewImageTo3D},
 				pictures:  test.pictures,
 				selection: test.selection,
@@ -272,7 +276,7 @@ func TestMultiviewHandlesKeepTheirOrderOnAnArtboardTurn(t *testing.T) {
 // order is the views, not a base picture (#433).
 func TestMultiviewHandlesDoNotRequireAnInputPictureToLead(t *testing.T) {
 	run := runMultiviewIn(t, multiviewScenario{
-		locked:          "meshy-7.1",
+		locked:          "meshy-7.5",
 		also:            []string{meshyImageTo3D, meshyMultiviewImageTo3D},
 		pictures:        fourViewPictures(),
 		purposes:        map[string]string{"@img3": "input"},

@@ -2,16 +2,16 @@
 """#738 三视图 → 多视图 3D 回归（dev-test，fake 上游，零费用；只走 API）。
 
 多视图 Offering 现场从 /api/v1/offerings 选出：capability 为 image-to-3d 的可用 Offering 里，投影带 multiview 的
-（#752 公开多视角声明：mode、views、required_view、min_items、max_items；与前端 multiviewModelOf 相同）；当前是 Tripo v3.1 / P2 多视图（labelled）与 Meshy 7.1 多视图（ordered）。每个 Offering 一个会话
+（#752 公开多视角声明：mode、views、required_view、min_items、max_items；与前端 multiviewModelOf 相同）；当前是 Tripo v3.1 / P2 多视图（labelled）与 Meshy 7.5 多视图（ordered）。每个 Offering 一个会话
 （auto 方式），锁定该 3D 模型，Agent 先出一张 fake 源图，再用 create_three_view 出三视图（正面、左侧、背面），
 然后走两条入口：
   card   用户在三视图卡片上点「用三视图生成 3D」：发 Schema 文案 ui.studio.three_view.multiview_turn，带结构化
          多视图请求（chat.api.fields.multiview：group、model、已完成视角的 asset_id/task_id，与前端
          groupMultiview 相同）；fake 对话模型按标记调用 create_model_3d_from_views，图片与视角由服务端按请求绑定。
-         #752 PR3 起卡片也给顺序型模型（Meshy 7.1 多视图），它在正面完成后就可点、只发已完成的视角，所以顺序型
+         #752 PR3 起卡片也给顺序型模型（Meshy 7.5 多视图），它在正面完成后就可点、只发已完成的视角，所以顺序型
          另跑 card-1：同一个按钮只带正面 1 张（服务端只读请求里点名的视角，等价于其余视角还没完成时点下）。
   agent  Agent 自己用三视图组：create_model_3d_from_views 只带 three_view_group（组的 run_id），服务端取组里
-         已完成的视角（3 张）。顺序型多视图（Meshy 7.1 多视图，判定见 O）另走 handles 路径（#752）：每种张数一个新会话，
+         已完成的视角（3 张）。顺序型多视图（Meshy 7.5 多视图，判定见 O）另走 handles 路径（#752）：每种张数一个新会话，
          一个回合附上颜色不同的小 PNG（新会话里依次是 @img1、@img2、@img3），用 reference_handles 调用：
            handles-1  只附正面 1 张（ordered 的下限取 Offering 自己的 min_items，Meshy 为 1）；
            handles-2  附背面、正面 2 张（正面在第二位，带 reference_views 让服务端认出正面并挪到第一位）；
@@ -24,11 +24,11 @@
   L   血缘（chat_session_lineage）里该 3D 任务恰好有 3 条参考来源，每条都是：三个视角任务之一；或 unknown（fake 的
       三张视角图字节相同，血缘按字节找来源时有多个候选，#720 的已知限制，只记 INFO）；或者只在 O 路径上，是替换该视角
       的那张上传图（kind 为 upload 且持有该资产；card 入口按前端写法只给被替换视角带 asset_id）。来源节点不存在、是别的任务或别的节点一律 FAIL。
-  O   （R-752-4，#752）Meshy 7.1 多视图（provider meshy、ID 带 -multiview/；图片没有视角标签，按顺序送）的 card、
+  O   （R-752-4，#752）Meshy 7.5 多视图（provider meshy、ID 带 -multiview/；图片没有视角标签，按顺序送）的 card、
       card-1 与 agent 入口：先用免费的 replace 动作把左侧、背面换成两张颜色不同的小 PNG，让三张视角图字节各不相同（handles-1/2/3
       本来就附不同字节的图，张数分别是 1、2、3）；提交后读 fake 的
       测试控制路由 /fake/control/meshy-multi-image-requests（只记顺序、sha256 与 ai_model，不改 wire），断言该任务
-      恰好对应 1 条新的创建记录；记录的 ai_model 是 meshy-7.1 或 latest（没写按 latest）时，再断言张数等于发出的图数（card 3、card-1 1、agent 3、handles-1/2/3 为 1、2、3）、
+      恰好对应 1 条新的创建记录；记录的 ai_model 是 meshy-7.5、meshy-7.1 或 latest（没写按 latest）时，再断言张数等于发出的图数（card 3、card-1 1、agent 3、handles-1/2/3 为 1、2、3）、
       第一张的 sha256 等于正面视角图（官方：这两种模型把第一张当正面，其余顺序无所谓；别的模型官方未写，只记 INFO）。
       控制路由地址由环境变量 FAKE_CONTROL_ORIGIN 给出（fake 上游的 http 源，例如本机 fake 栈的 127.0.0.1 端口）：
         - 没设：打印「INFO ... O 正面第一：顺序未覆盖」，不计 PASS 也不计 FAIL（dev-test 的 fake 上游只在 Compose
@@ -75,28 +75,28 @@ REPLACEMENT_COLORS = {"left": (40, 120, 220), "back": (40, 180, 90)}
 # handles-3 (#752 review, PR #795): three pictures with the front in the middle (left, front, back).
 HANDLE_CASES = (("handles-1", ("front",)), ("handles-2", ("back", "front")), ("handles-3", ("left", "front", "back")))
 HANDLE_COLORS = {"front": (200, 60, 60), "back": (40, 180, 90), "left": (60, 90, 200)}
-# The Multi Image to 3D page: "With meshy-7.1 or latest, Meshy uses the first image as the front view, and the order
-# of the others doesn't matter"; it names no rule for the other models. A create without ai_model runs on latest.
-FRONT_FIRST_MODELS = ("meshy-7.1", "latest")
+# The Multi Image to 3D page (read 2026-12-24): Meshy uses the first image as the front view. The older page said so for
+# meshy-7.1 and latest only, so the older models are not checked. A create without ai_model runs on latest.
+FRONT_FIRST_MODELS = ("meshy-7.5", "meshy-7.1", "latest")
 DEFAULT_MODEL = "latest"
 
 
 def card_offers(offering):
     """The card's multiview model (src/lib/workspace/three-view.ts multiviewModelOf): the public multiview projection
-    (#752 PR3; Meshy 7.1 multiview included)."""
+    (#752 PR3; Meshy 7.5 multiview included)."""
     return bool(offering.get("multiview"))
 
 
 def select(api, wanted):
     # #752: /api/v1/offerings 给每个多视图 Offering 投影 multiview（mode、views、min_items、max_items）。
-    # #752 PR3 起卡片按这份投影给出，Meshy 7.1 多视图（ordered）也走卡片入口（见 card_offers）。
+    # #752 PR3 起卡片按这份投影给出，Meshy 7.5 多视图（ordered）也走卡片入口（见 card_offers）。
     found = {oid: o for oid, o in offerings(api).items()
              if o.get("capability") == "image-to-3d" and o.get("available") and (o.get("multiview") or card_offers(o))}
     return {k: v for k, v in sorted(found.items()) if not wanted or k in wanted}
 
 
 def ordered(offering):
-    """Meshy 7.1 多视图: Meshy's multiview Offering, whose pictures carry no view labels and go in order."""
+    """Meshy 7.5 多视图: Meshy's multiview Offering, whose pictures carry no view labels and go in order."""
     # #752 PR3: the card offers it too (card_offers reads the public multiview projection), so that is no test here.
     return offering.get("provider_id") == "meshy" and "-multiview/" in str(offering.get("id") or "")
 

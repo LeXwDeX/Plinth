@@ -177,7 +177,7 @@ def run(offering, cap, inp, **k):
     return wait(tid), info
 
 T2I, I2I, MAT = "openai/gpt-image-2/text-to-image", "openai/gpt-image-2/image-to-image", "matting/default/background-removal"
-TXT3D, IMG3D = "meshy/meshy-7.1/text-to-3d", "meshy/meshy-7.1/image-to-3d"
+TXT3D, IMG3D = "meshy/meshy-7.5/text-to-3d", "meshy/meshy-7.5/image-to-3d"
 offerings = {o["id"]: o for o in a.j("GET", "/api/v1/offerings")[1].get("offerings", [])}
 
 # ---- IMG-01/02

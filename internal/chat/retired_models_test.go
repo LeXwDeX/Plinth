@@ -2,6 +2,8 @@ package chat_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -16,7 +18,7 @@ import (
 
 var meshyRetired = []catalog.RetiredModelSuccessor{{
 	ProviderID: "meshy", ModelID: "meshy-7", ModelName: "Meshy 7",
-	SuccessorModelID: "meshy-7.1", SuccessorModelName: "Meshy 7.1",
+	SuccessorModelID: "meshy-7.5", SuccessorModelName: "Meshy 7.5",
 }}
 
 // gptImageRetired is the 2D entry of the shipped Schema (#224), the one a 2D
@@ -50,15 +52,15 @@ func TestStartTurnMovesRetiredModelsToTheirSuccessor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if turn.Options.AIModel != "meshy-7.1" || turn.Options.DomainModels["model-3d"] != "meshy-7.1" || turn.Options.DomainModels["image"] != "image-model" {
+	if turn.Options.AIModel != "meshy-7.5" || turn.Options.DomainModels["model-3d"] != "meshy-7.5" || turn.Options.DomainModels["image"] != "image-model" {
 		t.Fatalf("stored models = %q %v", turn.Options.AIModel, turn.Options.DomainModels)
 	}
-	want := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.1", ToName: "Meshy 7.1"}}
+	want := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.5", ToName: "Meshy 7.5"}}
 	if !reflect.DeepEqual(turn.Options.RetiredModels, want) {
 		t.Fatalf("recorded switches = %+v", turn.Options.RetiredModels)
 	}
 	models, retired, err := service.SessionModels(ctx, "owner-a", session.ID)
-	if err != nil || models["model-3d"] != "meshy-7.1" || models["image"] != "image-model" || len(retired) != 1 || retired["model-3d"] != "meshy-7" {
+	if err != nil || models["model-3d"] != "meshy-7.5" || models["image"] != "image-model" || len(retired) != 1 || retired["model-3d"] != "meshy-7" {
 		t.Fatalf("session models = %v, retired %v, %v", models, retired, err)
 	}
 }
@@ -80,7 +82,7 @@ func TestSessionModelsReadRetiredPicksAsTheirSuccessor(t *testing.T) {
 		Options:   chat.TurnOptions{CreativeDomain: "image", AIModel: "image-model", DomainModels: map[string]string{"model-3d": "meshy-7"}},
 		CreatedAt: at, UpdatedAt: at}
 	models, retired, err := service.SessionModels(ctx, "owner-a", session.ID)
-	if err != nil || models["model-3d"] != "meshy-7.1" || models["image"] != "image-model" || len(retired) != 1 || retired["model-3d"] != "meshy-7" {
+	if err != nil || models["model-3d"] != "meshy-7.5" || models["image"] != "image-model" || len(retired) != 1 || retired["model-3d"] != "meshy-7" {
 		t.Fatalf("session models = %v, retired %v, %v", models, retired, err)
 	}
 	if repository.turns["old"].Options.DomainModels["model-3d"] != "meshy-7" {
@@ -153,11 +155,11 @@ func TestStartTurnMovesExplicitModelLocksOfRetiredModels(t *testing.T) {
 		lock3D, lockImage string
 		want3D, wantImage string
 	}{
-		{"a 3D lock on a retired model", "model-3d", "meshy-7", "", "meshy-7.1", ""},
+		{"a 3D lock on a retired model", "model-3d", "meshy-7", "", "meshy-7.5", ""},
 		{"a 2D lock on a retired model", "image", "", "gpt-image-2.5-sunburst", "", "gpt-image-2.6-sunburst"},
-		{"both locks while the other domain is in view", "image", "meshy-7", "gpt-image-2.5-sunburst", "meshy-7.1", "gpt-image-2.6-sunburst"},
-		{"locks on models that are not retired", "model-3d", "meshy-7.1", "gpt-image-2.6-sunburst", "meshy-7.1", "gpt-image-2.6-sunburst"},
-		{"one retired and one current lock", "model-3d", "meshy-7", "gpt-image-2.6-sunburst", "meshy-7.1", "gpt-image-2.6-sunburst"},
+		{"both locks while the other domain is in view", "image", "meshy-7", "gpt-image-2.5-sunburst", "meshy-7.5", "gpt-image-2.6-sunburst"},
+		{"locks on models that are not retired", "model-3d", "meshy-7.5", "gpt-image-2.6-sunburst", "meshy-7.5", "gpt-image-2.6-sunburst"},
+		{"one retired and one current lock", "model-3d", "meshy-7", "gpt-image-2.6-sunburst", "meshy-7.5", "gpt-image-2.6-sunburst"},
 		{"no locks", "model-3d", "", "", "", ""},
 	}
 	for _, tc := range cases {
@@ -190,7 +192,7 @@ func TestStartTurnMovesARetiredLockOnEveryTurn(t *testing.T) {
 	session := lockedSession(t, service, "meshy-7", "")
 	for turnNumber := 1; turnNumber <= 2; turnNumber++ {
 		turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "model-3d"})
-		if turn.Options.ExplicitModel3D != "meshy-7.1" {
+		if turn.Options.ExplicitModel3D != "meshy-7.5" {
 			t.Fatalf("turn %d froze the lock %q", turnNumber, turn.Options.ExplicitModel3D)
 		}
 	}
@@ -206,14 +208,14 @@ func TestStartTurnMovesRetiredLocksTogetherWithPicks(t *testing.T) {
 	session := lockedSession(t, service, "meshy-7", "gpt-image-2.5-sunburst")
 	turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "model-3d", AIModel: "meshy-7",
 		DomainModels: map[string]string{"model-3d": "meshy-7", "image": "gpt-image-2.5-sunburst"}})
-	if turn.Options.AIModel != "meshy-7.1" || turn.Options.DomainModels["image"] != "gpt-image-2.6-sunburst" {
+	if turn.Options.AIModel != "meshy-7.5" || turn.Options.DomainModels["image"] != "gpt-image-2.6-sunburst" {
 		t.Fatalf("picks = %q %v", turn.Options.AIModel, turn.Options.DomainModels)
 	}
-	if turn.Options.ExplicitModel3D != "meshy-7.1" || turn.Options.ExplicitModelImage != "gpt-image-2.6-sunburst" {
+	if turn.Options.ExplicitModel3D != "meshy-7.5" || turn.Options.ExplicitModelImage != "gpt-image-2.6-sunburst" {
 		t.Fatalf("locks = %q %q", turn.Options.ExplicitModel3D, turn.Options.ExplicitModelImage)
 	}
 	want := []chat.RetiredModelSwitch{
-		{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.1", ToName: "Meshy 7.1"},
+		{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.5", ToName: "Meshy 7.5"},
 		{Domain: "image", From: "gpt-image-2.5-sunburst", FromName: "GPT Image 2.5 Sunburst (OpenAI)",
 			To: "gpt-image-2.6-sunburst", ToName: "GPT Image 2.6 Sunburst (OpenAI)"},
 	}
@@ -265,7 +267,7 @@ func TestStartTurnStoresAMovedLockWithTheTurn(t *testing.T) {
 	})
 	session := lockedSession(t, service, "meshy-7", "")
 	turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "model-3d"})
-	if turn.Options.ExplicitModel3D != "meshy-7.1" || turn.Options.ExplicitModelImage != "" {
+	if turn.Options.ExplicitModel3D != "meshy-7.5" || turn.Options.ExplicitModelImage != "" {
 		t.Fatalf("stored locks = %q %q", turn.Options.ExplicitModel3D, turn.Options.ExplicitModelImage)
 	}
 	requireLocksStored(t, service, session.ID, "meshy-7", "")
@@ -422,6 +424,205 @@ func TestStartTurnMovesARetiredModelNamedByItsOfferingID(t *testing.T) {
 	}
 }
 
+// #1391: a session locked on Meshy 7.1 in any form, or a pick of it, runs on
+// Meshy 7.5 in the same step shape, and the turn records the switch for the
+// generation step's note. A lock on Meshy 7 goes to 7.5 as well, not to the
+// also retired 7.1.
+func TestStartTurnMovesMeshy71LocksAndPicks1391(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ retired, lock, pick, from, fromName, toName string }{
+		{"meshy-7.1", "meshy-7.5", "meshy-7.5", "meshy-7.1", "Meshy 7.1", "Meshy 7.5"},
+		{"meshy/meshy-7.1/text-to-3d", "meshy/meshy-7.5/text-to-3d", "meshy-7.5", "meshy-7.1", "Meshy 7.1", "Meshy 7.5"},
+		{"meshy/meshy-7.1/image-to-3d", "meshy/meshy-7.5/image-to-3d", "meshy-7.5", "meshy-7.1", "Meshy 7.1", "Meshy 7.5"},
+		{"meshy-7.1-multiview", "meshy-7.5-multiview", "meshy-7.5-multiview", "meshy-7.1-multiview", "Meshy 7.1 多视图", "Meshy 7.5 多视图"},
+		{"meshy/meshy-7.1-multiview/image-to-3d", "meshy/meshy-7.5-multiview/image-to-3d", "meshy-7.5-multiview", "meshy-7.1-multiview", "Meshy 7.1 多视图", "Meshy 7.5 多视图"},
+		{"meshy-7", "meshy-7.5", "meshy-7.5", "meshy-7", "Meshy 7", "Meshy 7.5"},
+	} {
+		t.Run(c.retired, func(t *testing.T) {
+			service := newChatServiceWith(t, newMemoryChatRepository(), func(config *chat.ServiceConfig) {
+				config.RetiredModels = product.RetiredModelSuccessors()
+			})
+			session := lockedSession(t, service, c.retired, "")
+			turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "model-3d", AIModel: c.retired})
+			if turn.Options.ExplicitModel3D != c.lock || turn.Options.AIModel != c.pick {
+				t.Fatalf("frozen lock %q, pick %q", turn.Options.ExplicitModel3D, turn.Options.AIModel)
+			}
+			want := []chat.RetiredModelSwitch{{Domain: "model-3d", From: c.from, FromName: c.fromName, To: c.pick, ToName: c.toName}}
+			if !reflect.DeepEqual(turn.Options.RetiredModels, want) {
+				t.Fatalf("recorded switches = %+v", turn.Options.RetiredModels)
+			}
+			requireLocksStored(t, service, session.ID, c.retired, "")
+		})
+	}
+}
+
+// #1391: a structured multiview request may name Meshy 7.1 multiview (an old
+// message sent again, a tab opened before the upgrade). The turn runs Meshy 7.5
+// multiview instead of being refused, and the caller's request stays as it was.
+func TestStartTurnMovesARetiredMultiviewRequest1391(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for named, want := range map[string]string{
+		"meshy-7.1-multiview":                   "meshy-7.5-multiview",
+		"meshy/meshy-7.1-multiview/image-to-3d": "meshy/meshy-7.5-multiview/image-to-3d",
+		"tripo-v3.1-multiview":                  "tripo-v3.1-multiview",
+	} {
+		t.Run(named, func(t *testing.T) {
+			service := newChatServiceWith(t, newMemoryChatRepository(), func(config *chat.ServiceConfig) {
+				config.RetiredModels = product.RetiredModelSuccessors()
+			})
+			service.SetMultiviewModelValid(func(model string) bool { return model == want })
+			session := lockedSession(t, service, "", "")
+			request := &chat.MultiviewRequest{Model: named, Views: []chat.MultiviewView{{View: "front", AssetID: "asset-front"}}}
+			turn := startedTurn(t, service, session.ID, chat.TurnOptions{CreativeDomain: "model-3d", Multiview: request})
+			if turn.Options.Multiview == nil || turn.Options.Multiview.Model != want {
+				t.Fatalf("turn request = %+v, want model %q", turn.Options.Multiview, want)
+			}
+			if request.Model != named {
+				t.Fatalf("the caller's request was changed to %q", request.Model)
+			}
+			// The switch is the request's own: the 3D domain's pick did not move.
+			if switched, moved := turn.Options.RetiredModelFor(chat.ModelShapeMultiviewTo3D); moved != (named != want) ||
+				moved && (switched.From != "meshy-7.1-multiview" || switched.To != "meshy-7.5-multiview") {
+				t.Fatalf("recorded switch = %+v, %v", switched, moved)
+			}
+			if _, moved := turn.Options.RetiredModelFor("model-3d"); moved {
+				t.Fatalf("the 3D pick reads as moved: %+v", turn.Options.RetiredModels)
+			}
+		})
+	}
+}
+
+// #1391: a card answered after the upgrade carries the multiview request of the
+// message it was opened on, stored with Meshy 7.1. The answer's turn runs Meshy
+// 7.5 multiview, and the stored message keeps the request it was sent with.
+func TestCardAnswerMovesACarriedRetiredMultiviewRequest1391(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	repository, err := sqlitetest.Open(filepath.Join(t.TempDir(), "chat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repository.Close() })
+	before := newChatServiceWith(t, repository, func(*chat.ServiceConfig) {})
+	session := lockedSession(t, before, "", "")
+	first, err := before.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: session.ID, Content: "生成 3D",
+		Options: chat.TurnOptions{Multiview: &chat.MultiviewRequest{Model: "meshy-7.1-multiview",
+			Views: []chat.MultiviewView{{View: "front", AssetID: "asset-front"}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err := repository.CreateChoice(ctx, chat.Choice{
+		OwnerID: "owner-a", SessionID: session.ID, AssistantMessageID: first.ID,
+		CallID: "call-card", ToolName: "ask_choice", Capability: "usage_profile", StepIndex: -1, Kind: "usage_profile",
+		Options: []chat.ChoiceOption{{ID: "render", Arguments: json.RawMessage(`{"purpose":"render"}`)}},
+		State:   chat.ChoicePending,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := before.FinishTurn(ctx, first.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := before.FinishStream(ctx, session.ID, first.ID, false); err != nil {
+		t.Fatal(err)
+	}
+
+	sequence := 0
+	after := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
+		config.RetiredModels = product.RetiredModelSuccessors()
+		config.NewID = func(kind string) string {
+			sequence++
+			return fmt.Sprintf("%s-after-%d", kind, sequence)
+		}
+	})
+	after.SetChoices(repository, 20)
+	after.SetMultiviewModelValid(func(model string) bool { return model == "meshy-7.5-multiview" })
+	if _, err := after.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: session.ID, Content: "用默认",
+		ChoiceAnswer: &chat.ChoiceAnswer{ChoiceID: card.ID, OptionID: "render"}}); err != nil {
+		t.Fatal(err)
+	}
+	messages, err := after.ListMessages(ctx, "owner-a", session.ID)
+	if err != nil || len(messages) != 4 {
+		t.Fatalf("messages = %d, %v", len(messages), err)
+	}
+	for index, want := range map[int]string{0: "meshy-7.1-multiview", 2: "meshy-7.5-multiview"} {
+		if got := messages[index].Multiview; got == nil || got.Model != want {
+			t.Errorf("message %d request = %+v, want %q", index, got, want)
+		}
+	}
+}
+
+// #1391: an option of a direction card opened before the upgrade names Meshy
+// 7.1 as its model (#1361). The answer's step is pinned to that name, so it reads
+// as Meshy 7.5; the stored card and its other options stay as they are.
+func TestDirectionCardOptionReadsARetiredModelAsItsSuccessor1391(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	repository, err := sqlitetest.Open(filepath.Join(t.TempDir(), "chat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = repository.Close() })
+	service := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
+		config.RetiredModels = product.RetiredModelSuccessors()
+	})
+	service.SetChoices(repository, 20)
+	session := lockedSession(t, service, "", "")
+	first, err := service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: session.ID, Content: "再出一版"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]string{
+		"meshy-7.1":                  "meshy-7.5",
+		"meshy-7.1-multiview":        "meshy-7.5-multiview",
+		"meshy/meshy-7.1/text-to-3d": "meshy/meshy-7.5/text-to-3d",
+		"tripo-p2":                   "tripo-p2",
+		"":                           "",
+	}
+	options := []chat.ChoiceOption{{ID: "keep", Label: "先不做"}}
+	for model := range named {
+		options = append(options, chat.ChoiceOption{ID: "run:" + model, Label: model,
+			Step: &chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: model}})
+	}
+	card, err := repository.CreateChoice(ctx, chat.Choice{OwnerID: "owner-a", SessionID: session.ID, AssistantMessageID: first.ID,
+		CallID: "call-card", Capability: "next_step", StepIndex: -1, Kind: "next_step", Options: options, State: chat.ChoicePending})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards, err := service.ListChoices(ctx, "owner-a", session.ID)
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("cards = %+v, %v", cards, err)
+	}
+	stored, err := repository.GetChoice(ctx, "owner-a", session.ID, card.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for model, want := range named {
+		read, _ := cards[0].Option("run:" + model)
+		if read.Step == nil || read.Step.Model != want {
+			t.Errorf("option %q reads as %+v, want %q", model, read.Step, want)
+		}
+		if kept, _ := stored.Option("run:" + model); kept.Step == nil || kept.Step.Model != model {
+			t.Errorf("stored option %q changed to %+v", model, kept.Step)
+		}
+	}
+	if keep, _ := cards[0].Option("keep"); keep.Step != nil {
+		t.Errorf("an option without a step got %+v", keep.Step)
+	}
+}
+
 // #844: the asset list asks what a turn of the session would run, so a 3D
 // lock written as a retired Offering id moves as startTurn moves it: to the
 // successor's Offering of the same capability, and it stays off the other
@@ -433,11 +634,11 @@ func TestAssetListStepMovesARetiredOfferingLockToTheSameCapability(t *testing.T)
 	service := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
 		config.RetiredModels = []catalog.RetiredModelSuccessor{{
 			ProviderID: "meshy", ModelID: "meshy-7", ModelName: "Meshy 7",
-			SuccessorModelID: "meshy-7.1", SuccessorModelName: "Meshy 7.1",
+			SuccessorModelID: "meshy-7.5", SuccessorModelName: "Meshy 7.5",
 			OfferingIDs: []string{"meshy/meshy-7/image-to-3d", "meshy/meshy-7/text-to-3d"},
 			SuccessorOfferingIDs: map[string]string{
-				"meshy/meshy-7/image-to-3d": "meshy/meshy-7.1/image-to-3d",
-				"meshy/meshy-7/text-to-3d":  "meshy/meshy-7.1/text-to-3d",
+				"meshy/meshy-7/image-to-3d": "meshy/meshy-7.5/image-to-3d",
+				"meshy/meshy-7/text-to-3d":  "meshy/meshy-7.5/text-to-3d",
 			},
 		}}
 	})
@@ -451,14 +652,14 @@ func TestAssetListStepMovesARetiredOfferingLockToTheSameCapability(t *testing.T)
 			offering("tripo-image-3d", "tripo-v3", "image-to-3d", true, true, "tripo"),
 			offering("meshy/meshy-7/text-to-3d", "meshy-7", "text-to-3d", false, false, "meshy"),
 			offering("meshy/meshy-7/image-to-3d", "meshy-7", "image-to-3d", false, false, "meshy"),
-			offering("meshy/meshy-7.1/text-to-3d", "meshy-7.1", "text-to-3d", true, false, "meshy"),
-			offering("meshy/meshy-7.1/image-to-3d", "meshy-7.1", "image-to-3d", true, false, "meshy"),
+			offering("meshy/meshy-7.5/text-to-3d", "meshy-7.5", "text-to-3d", true, false, "meshy"),
+			offering("meshy/meshy-7.5/image-to-3d", "meshy-7.5", "image-to-3d", true, false, "meshy"),
 		}
 	}
 	service.SetProductionPlans(chat.ProductionPlanPolicy{Budget: shippedBudgetSchema(t), Offerings: offerings, Store: &recordingProductionPlans{}})
 	ctx := context.Background()
 	step, err := service.ResolveAssetListStepAfter(ctx, "owner-a", "session-a", "image-to-3d", nil)
-	if err != nil || !step.Available || step.OfferingID != "meshy/meshy-7.1/image-to-3d" {
+	if err != nil || !step.Available || step.OfferingID != "meshy/meshy-7.5/image-to-3d" {
 		t.Fatalf("the locked step shape = %+v, %v", step, err)
 	}
 	step, err = service.ResolveAssetListStepAfter(ctx, "owner-a", "session-a", "text-to-3d", nil)
