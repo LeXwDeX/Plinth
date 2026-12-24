@@ -51,8 +51,8 @@ func (response taskResponse) reportsCharge() bool {
 	return json.Unmarshal(response.Raw["consumed_credits"], &credits) == nil && credits > 0
 }
 
-// reportsNoCharge says whether a CANCELED task states that it cost nothing
-// (#1398): a consumed_credits of zero. An absent, null or unreadable value
+// reportsNoCharge says whether a CANCELED (#1398) or FAILED (#1360) task states
+// that it cost nothing: a consumed_credits of zero. An absent, null or unreadable value
 // states nothing.
 func (response taskResponse) reportsNoCharge() bool {
 	var credits *float64

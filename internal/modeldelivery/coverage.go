@@ -858,7 +858,8 @@ func (s *Service) record(ctx context.Context, v *view, plan processing.Plan, can
 }
 
 // ambiguousPlan reports whether a failed plan's last step may already have been
-// paid for: its provider may have finished, or the submission is unknown, so
+// paid for: its provider may have finished, the submission is unknown, or the
+// provider timed the job out and did not say whether it charged (#1360), so
 // the format may still arrive upstream and must not be paid for a second time
 // (#478). A step that failed for a definite reason, or whose failed Task proves
 // it never charged, is not ambiguous; neither is a step with no Task to read,
@@ -886,7 +887,7 @@ func (s *Service) ambiguousPlan(ctx context.Context, task generation.Task, plan 
 		// charged: hold the format rather than risk paying twice.
 		return true
 	}
-	return result.Failure == nil || result.Failure.Ambiguous
+	return result.Failure == nil || result.Failure.Ambiguous || result.Failure.ChargeUnconfirmed
 }
 
 // givenUp reports a failed plan that holds nothing any more (#330): its

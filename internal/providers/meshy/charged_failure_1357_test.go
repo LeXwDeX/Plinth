@@ -67,8 +67,8 @@ func TestFailedMeshyTaskIsChargedOnlyWhenItSaysSo(t *testing.T) {
 				if test.phase == generation.UpstreamFailed && (failure.Class != generation.FailureUpstreamUnavailable || !failure.Retryable) {
 					t.Fatalf("%s: failure = %+v", source, failure)
 				}
-				// #1398: only a canceled task that reports zero says it was free.
-				if free := test.status == "CANCELED" && test.credits == "0"; failure != nil && failure.NotCharged != free {
+				// #1398, #1360: only an ended task that reports zero says it was free.
+				if free := test.credits == "0"; failure != nil && failure.NotCharged != free {
 					t.Fatalf("%s: failure = %+v, want not charged %v", source, failure, free)
 				}
 			}
