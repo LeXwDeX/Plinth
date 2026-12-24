@@ -41,12 +41,16 @@ export function imagesToPlace(
   return selection.imageUrls ?? [selection.url];
 }
 
+/** Steps the person starts from a picture on the board; the result is their work even though it joins by itself. */
+const PERSON_STEPS: ReadonlySet<string> = new Set(['background-removal']);
+
 /**
  * #1427: whether placing this object is the automatic join of a finished result (#239/#262) and not something the
- * person put on the board: their insert carries a `placement`, their 3D screenshot a capture record.
+ * person put on the board: their insert carries a `placement`, their 3D screenshot a capture record, and
+ * `capability` names a step they started on the board.
  */
-export function joinsByItself(selection: Pick<CurrentObject, 'placement' | 'captureId'>): boolean {
-  return !selection.placement && !selection.captureId;
+export function joinsByItself(selection: Pick<CurrentObject, 'placement' | 'captureId'>, capability = ''): boolean {
+  return !selection.placement && !selection.captureId && !PERSON_STEPS.has(capability);
 }
 
 /**

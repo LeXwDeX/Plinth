@@ -525,6 +525,8 @@ export function WorkspaceCanvasBoard() {
     };
     // 重渲染不取消这次放置（它只发生一次）；只有切走会话或换了当前对象时才放弃。
     const stillCurrent = () => useWorkspaceStore.getState().currentObject === selection && placementSession.current === sessionID;
+    const capability = useWorkspaceStore.getState().trackedTasks.find((task) => task.taskId === selection.taskId)?.capability
+      ?? sessionVersions.tiles.find((tile) => tile.taskId === selection.taskId)?.capability;
     // The person inserting a picture that had joined by itself makes it their own (#1427).
     const alreadyOnBoard = (url: string): boolean => {
       const store = useCanvasStore.getState();
@@ -560,7 +562,7 @@ export function WorkspaceCanvasBoard() {
           captureId: selection.captureId,
           x: placement.x, y: placement.y,
           width: placement.width, height: placement.height,
-          ...(joinsByItself(selection) ? { autoJoined: true } : {}),
+          ...(joinsByItself(selection, capability) ? { autoJoined: true } : {}),
         })) return;
         registerReceipt();
       }
@@ -618,7 +620,8 @@ export function WorkspaceCanvasBoard() {
           // At the picture limit the person was told; the rest of the list is not placed (#149).
           if (!latest.addNode(sessionID, {
             id: generateId(), type: 'image', taskId: result.taskId, imageUrl: url,
-            x: placement.x, y: placement.y, width: placement.width, height: placement.height, autoJoined: true,
+            x: placement.x, y: placement.y, width: placement.width, height: placement.height,
+            ...(joinsByItself({}, result.capability) ? { autoJoined: true } : {}),
           })) return;
         }
         register(result.key);

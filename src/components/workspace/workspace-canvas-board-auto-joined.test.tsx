@@ -136,6 +136,17 @@ describe('#1427: only a result that joined the board by itself says so', () => {
     expect(layers().map((node) => node.autoJoined)).toEqual([undefined, undefined]);
   });
 
+  it('does not mark the result of a background removal the person started, whichever path places it first', async () => {
+    await open([{ ...view('cut'), capability: 'background-removal' }]);
+    await waitFor(() => expect(layer('cut')).toBeDefined());
+    expect(layer('cut')?.autoJoined).toBeUndefined();
+    const { registerTask } = useWorkspaceStore.getState();
+    act(() => registerTask({ taskId: 'cut2', sessionId: 's', capability: 'background-removal', progressMaximum: 100 }));
+    act(() => useWorkspaceStore.getState().setCurrentObject(object('cut2')));
+    await waitFor(() => expect(layer('cut2')).toBeDefined());
+    expect(layer('cut2')?.autoJoined).toBeUndefined();
+  });
+
   it('makes a joined picture the person’s own when they insert it, without a second layer', async () => {
     await open([view('left')]);
     await waitFor(() => expect(layer('left')?.autoJoined).toBe(true));
