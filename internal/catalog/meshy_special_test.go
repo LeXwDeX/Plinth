@@ -164,7 +164,7 @@ func TestMeshySpecialQualifiedAvailabilityWithExactDelivery(t *testing.T) {
 				t.Fatalf("wrong frozen cross-provider source: %+v", p)
 			}
 			task := specialParameter(t, o, "source_task")
-			if task.Type != "task" || task.Semantic != schema.SemanticSourceTask || task.WireName != "input_task_id" || !task.SameProvider || task.UpstreamJobMaxAgeSeconds != 172800 || !slices.Contains(task.TaskOfferings, "meshy/processing/remesh") || !slices.Contains(task.TaskOfferings, "meshy/meshy-7.1/image-to-3d") {
+			if task.Type != "task" || task.Semantic != schema.SemanticSourceTask || task.WireName != "input_task_id" || !task.SameProvider || task.UpstreamJobMaxAgeSeconds != 172800 || !slices.Contains(task.TaskOfferings, "meshy/processing/remesh") || !slices.Contains(task.TaskOfferings, "meshy/meshy-7.5/image-to-3d") {
 				t.Fatalf("wrong Meshy source task: %+v", task)
 			}
 			if len(o.InputRules) == 0 || !slices.Equal(o.InputRules[0].Parameters, []string{"source_task", "source_asset"}) || o.InputRules[0].Minimum != 1 || o.InputRules[0].Maximum != 1 {
@@ -349,7 +349,7 @@ func TestMeshyQualifiedPromotionAvailabilityAndPublicContract(t *testing.T) {
 			t.Fatal("missing offering")
 		}
 		if tc.capability == "repair-printability" {
-			if o.Enabled || published[o.ModelID] || o.Revision != "2026-12-09.946.1" {
+			if o.Enabled || published[o.ModelID] || o.Revision != "2026-12-24.1391.1" {
 				t.Fatal("unqualified Repair became executable")
 			}
 			continue
@@ -359,14 +359,16 @@ func TestMeshyQualifiedPromotionAvailabilityAndPublicContract(t *testing.T) {
 		revision := "2026-12-02.626.1"
 		switch tc.capability {
 		case "uv-unwrap", "resize":
-			// Moved to the v2 task routes in #944; the price is the 626 one.
-			revision = "2026-12-09.944.1"
+			// Moved to the v2 task routes in #944, and with the Meshy 7.5 sources in
+			// #1391; the price is the 626 one.
+			revision = "2026-12-24.1391.1"
 		case "text-to-motion":
 			// Moved to the v2 task route in #945; the price is the 626 one.
 			revision = "2026-12-09.945.1"
 		case "analyze-printability", "multi-color-print":
-			// Moved to the v2 task routes in #946; the price is the 626 one.
-			revision = "2026-12-09.946.1"
+			// Moved to the v2 task routes in #946, and with the Meshy 7.5 sources in
+			// #1391; the price is the 626 one.
+			revision = "2026-12-24.1391.1"
 		}
 		if !o.Enabled || o.Revision != revision || !published[o.ModelID] || strings.Contains(o.ModelName, "候选") {
 			t.Errorf("qualified %s missing exact promoted availability", tc.id)

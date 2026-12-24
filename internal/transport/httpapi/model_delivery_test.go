@@ -21,7 +21,7 @@ import (
 func createSucceededMeshyModelTask(t *testing.T, module *generation.Module, owner generation.OwnerID) generation.Task {
 	t.Helper()
 	accepted, err := submitHarnessTask(t, module, context.Background(), generation.SubmitCommand{
-		OwnerID: owner, Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OwnerID: owner, Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input: []byte(`{"prompt":"model delivery"}`), IdempotencyKey: "model-delivery-" + string(owner),
 	})
 	if err != nil {

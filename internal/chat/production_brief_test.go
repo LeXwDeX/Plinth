@@ -686,7 +686,7 @@ func TestSetExplicitModel3DRefusesAModelTheValidatorRejects(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := newChatServiceWith(t, repository, func(config *chat.ServiceConfig) {
-		config.ExplicitModel3DValid = func(model string) bool { return model == "meshy-7.1" }
+		config.ExplicitModel3DValid = func(model string) bool { return model == "meshy-7.5" }
 	})
 	if _, err := service.SetExplicitModel3D(ctx, "owner-a", "session-a", "gpt-image-2.6-sunburst"); !errors.Is(err, chat.ErrInvalidExplicitModel3D) {
 		t.Fatalf("a 2D model was accepted: %v", err)
@@ -695,11 +695,11 @@ func TestSetExplicitModel3DRefusesAModelTheValidatorRejects(t *testing.T) {
 	if err != nil || stored != "" {
 		t.Fatalf("refused pick was stored: %q %v", stored, err)
 	}
-	accepted, err := service.SetExplicitModel3D(ctx, "owner-a", "session-a", "meshy-7.1")
-	if err != nil || accepted != "meshy-7.1" {
+	accepted, err := service.SetExplicitModel3D(ctx, "owner-a", "session-a", "meshy-7.5")
+	if err != nil || accepted != "meshy-7.5" {
 		t.Fatalf("a valid 3D model was refused: %q %v", accepted, err)
 	}
-	if stored, err := service.SessionExplicitModel3D(ctx, "owner-a", "session-a"); err != nil || stored != "meshy-7.1" {
+	if stored, err := service.SessionExplicitModel3D(ctx, "owner-a", "session-a"); err != nil || stored != "meshy-7.5" {
 		t.Fatalf("stored lock = %q %v", stored, err)
 	}
 }

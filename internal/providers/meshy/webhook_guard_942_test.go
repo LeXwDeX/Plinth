@@ -154,7 +154,7 @@ func droppedFor(t *testing.T, err error) string {
 // v1 webhook, v2 Offering (a one-call text-to-3d task): the v1 body has no
 // output; it is dropped with a reason, never read as a success.
 func TestV1WebhookPayloadToAV2OfferingIsDroppedWithAReason942(t *testing.T) {
-	adapter, offering, job, payload := deliveredTask(t, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a small robot"}`, "v1")
+	adapter, offering, job, payload := deliveredTask(t, "meshy/meshy-7.5/text-to-3d", `{"prompt":"a small robot"}`, "v1")
 	if bytes.Contains(payload, []byte(`"output"`)) {
 		t.Fatalf("the fake's v1 webhook delivered a v2 object: %s", payload)
 	}
@@ -185,7 +185,7 @@ func TestV2WebhookPayloadToAV1OfferingIsDroppedWithAReason942(t *testing.T) {
 // before #835 without task_endpoint reads those top-level results, so the body
 // is not taken for the v2 task object and still completes the task.
 func TestPerEndpointV2TextTo3DBodyStillCompletesAFrozenOffering942(t *testing.T) {
-	adapter, offering, job, payload := deliveredTask(t, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a small robot"}`, "v1")
+	adapter, offering, job, payload := deliveredTask(t, "meshy/meshy-7.5/text-to-3d", `{"prompt":"a small robot"}`, "v1")
 	var body map[string]any
 	if err := json.Unmarshal(payload, &body); err != nil {
 		t.Fatal(err)
@@ -224,7 +224,7 @@ func TestPerEndpointV2TextTo3DBodyStillCompletesAFrozenOffering942(t *testing.T)
 // task has been captured. If the real delivery is that shape, the guard lets it
 // through to a v2 Offering, which must then read output.* and complete.
 func TestPerEndpointShapedV1BodyStillCompletesAV2Offering942(t *testing.T) {
-	adapter, offering, job, payload := deliveredTask(t, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a small robot"}`, "v1")
+	adapter, offering, job, payload := deliveredTask(t, "meshy/meshy-7.5/text-to-3d", `{"prompt":"a small robot"}`, "v1")
 	var body map[string]any
 	if err := json.Unmarshal(payload, &body); err != nil {
 		t.Fatal(err)
@@ -253,7 +253,7 @@ func TestMatchingWebhookVersionStillCompletesTheTask942(t *testing.T) {
 		name, offering, input, version string
 		v1                             bool
 	}{
-		{"v2 webhook, v2 Offering", "meshy/meshy-7.1/text-to-3d", `{"prompt":"a small robot"}`, "v2", false},
+		{"v2 webhook, v2 Offering", "meshy/meshy-7.5/text-to-3d", `{"prompt":"a small robot"}`, "v2", false},
 		{"v1 webhook, v1 Offering", "meshy/nano-banana-pro/text-to-image", `{"prompt":"a small robot"}`, "v1", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

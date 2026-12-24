@@ -837,12 +837,12 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		chatService.SetMultiviewModelValid(func(model string) bool {
 			return generationtool.MultiviewModelAvailable(module.Offerings(""), capabilities, module.OfferingAvailable, model)
 		})
-		// #752 review: and only with at least as many views as that model's
-		// Offering takes (its multiview min_items).
+		// #752 review: and only with views that model's Offering takes (their
+		// number, and whether one may repeat, #1392).
 		defaults := applicationSchema.Chat.ThreeView.Multiview.MultiviewDefaults()
-		chatService.SetMultiviewViewsFit(func(model string, views int) bool {
+		chatService.SetMultiviewViewsFit(func(multiview chat.MultiviewRequest) bool {
 			return generationtool.MultiviewViewsFit(module.Offerings(""), capabilities, module.OfferingAvailable,
-				defaults, model, views)
+				defaults, multiview)
 		})
 	}
 	// The turn plan's Catalog view (#380 step 2): the Offerings a turn resolves
@@ -885,7 +885,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		Grants: repository, Prepared: repository,
 		// A plan stored before #426 pinned the Agent's model name; the read
 		// view resolves it to the Offering ID of the current Catalog (#434).
-		Budgets: budgetPlanStore(repository, module.Offerings),
+		Budgets: budgetPlanStore(repository, module.Offerings, taskCatalog.RetiredModelSuccessors()),
 		Policy:  approvalPolicy, Modes: chatService,
 		// An Agent approval stays approvable for the Schema's duration; after
 		// that it can only be requested again in a new turn.

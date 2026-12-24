@@ -174,13 +174,13 @@ func (w pendingApprovalWorld) inTurnApprovalWithOperation(t *testing.T, callID, 
 	}
 	prepare := generation.PrepareInputCommand{
 		OwnerID: "owner-a", SessionID: w.sessionID, Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"` + prompt + `","authorize_extra_credits":true}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: json.RawMessage(`{"prompt":"` + prompt + `","authorize_extra_credits":true}`),
 	}
 	for _, change := range customize {
 		change(&prepare)
 	}
 	// Like the Agent (ConsentInput), the operation's grant is the consent to
-	// the step's extra credits (#626: Meshy 7.1 quotes Ultra/8K/texture extras).
+	// the step's extra credits (#626: Meshy 7.5 quotes Ultra/8K/texture extras).
 	if offering, ok := w.module.Offering(prepare.OfferingID); ok {
 		consented, err := offering.WithExtraConsent(prepare.Input)
 		if err != nil {
@@ -241,7 +241,7 @@ func TestActiveConsentProjectsFrozenReferenceSource(t *testing.T) {
 		op.ReferenceSource = generationtool.ReferenceSourceFact{Version: 1, Selected: 2, Resolved: 1, Frozen: 1, Deduped: true, Identity: "private-source-fact"}
 	}, func(cmd *generation.PrepareInputCommand) {
 		cmd.Capability = generation.ImageTo3D
-		cmd.OfferingID = "meshy/meshy-7.1/image-to-3d"
+		cmd.OfferingID = "meshy/meshy-7.5/image-to-3d"
 		cmd.Input = json.RawMessage(`{"reference_assets":["` + string(asset.ID) + `"],"authorize_extra_credits":true}`)
 	})
 	prepared, err := w.module.GetPreparedInput(context.Background(), "owner-a", op.PreparedInputID)
@@ -280,7 +280,7 @@ func TestActiveConsentProjectsFrozenReferenceSource(t *testing.T) {
 		if strings.Contains(response.Body.String(), "private-source-fact") || strings.Contains(response.Body.String(), "front_task_id") {
 			t.Fatalf("private fact leaked: %s", response.Body.String())
 		}
-		want := strings.NewReplacer("{model}", "Meshy 7.1", "{count}", "1", "{total}", "2").Replace(localizer.Text(locale, application.Runtime.GenerationMessages.ReferenceSelectionNote))
+		want := strings.NewReplacer("{model}", "Meshy 7.5", "{count}", "1", "{total}", "2").Replace(localizer.Text(locale, application.Runtime.GenerationMessages.ReferenceSelectionNote))
 		if body.Consent.Pending.ReferenceNote != want {
 			t.Fatalf("%q note = %q, want %q", locale, body.Consent.Pending.ReferenceNote, want)
 		}
@@ -331,7 +331,7 @@ func TestActiveConsentProjectsFrozenReferenceSource(t *testing.T) {
 		op.ToolName = "create_model_3d_from_image"
 		op.ReferenceCount, op.ReferenceTotal = 1, 2
 	}, func(cmd *generation.PrepareInputCommand) {
-		cmd.Capability, cmd.OfferingID = generation.ImageTo3D, "meshy/meshy-7.1/image-to-3d"
+		cmd.Capability, cmd.OfferingID = generation.ImageTo3D, "meshy/meshy-7.5/image-to-3d"
 		cmd.Input = json.RawMessage(`{"reference_assets":["` + string(legacyAsset.ID) + `"],"authorize_extra_credits":true}`)
 	})
 	legacy := legacyWorld.getIn(t, legacyWorld.cookie, "/api/v1/agent/consent?scope="+legacyWorld.sessionID, "en")
@@ -354,7 +354,7 @@ func TestTextureReferenceStaysFrozenImageInBothApprovalPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	accepted, err := submitHarnessTask(t, w.module, ctx, generation.SubmitCommand{OwnerID: "owner-a", SessionID: w.sessionID, Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"historical model","authorize_extra_credits":true}`), IdempotencyKey: "historical-model"})
+	accepted, err := submitHarnessTask(t, w.module, ctx, generation.SubmitCommand{OwnerID: "owner-a", SessionID: w.sessionID, Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d", Input: json.RawMessage(`{"prompt":"historical model","authorize_extra_credits":true}`), IdempotencyKey: "historical-model"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +385,7 @@ func TestTextureReferenceStaysFrozenImageInBothApprovalPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	op, _ := w.inTurnApprovalWithOperation(t, "texture-reference", "image", func(op *generationtool.Operation) { op.ToolName = "create_model_3d_from_image" }, func(cmd *generation.PrepareInputCommand) {
-		cmd.Capability, cmd.OfferingID = generation.ImageTo3D, "meshy/meshy-7.1/image-to-3d"
+		cmd.Capability, cmd.OfferingID = generation.ImageTo3D, "meshy/meshy-7.5/image-to-3d"
 		cmd.Input = json.RawMessage(`{"reference_assets":["` + string(input.ID) + `"],"authorize_extra_credits":true}`)
 	})
 	active := w.getIn(t, w.cookie, "/api/v1/agent/consent?scope="+w.sessionID, "")
@@ -511,7 +511,7 @@ func TestDetachedApprovalModelIdentityUsesFrozenAssetID(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			accepted, err := submitHarnessTask(t, w.module, ctx, generation.SubmitCommand{OwnerID: "owner-a", SessionID: w.sessionID, Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"historical model","authorize_extra_credits":true}`), IdempotencyKey: "identity-model"})
+			accepted, err := submitHarnessTask(t, w.module, ctx, generation.SubmitCommand{OwnerID: "owner-a", SessionID: w.sessionID, Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d", Input: json.RawMessage(`{"prompt":"historical model","authorize_extra_credits":true}`), IdempotencyKey: "identity-model"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -798,10 +798,10 @@ func TestPendingApprovalDenialMarksGrantDeniedAndPostsAMessage(t *testing.T) {
 	}
 	message, ok := world.messageByID(t, body.MessageID)
 	product, _ := catalog.LoadDefault()
-	// #626: the default Meshy 7.1 step carries native extras, so the refusal uses
+	// #626: the default Meshy 7.5 step carries native extras, so the refusal uses
 	// the Schema's native-extra wording instead of the plain one. #870: that
 	// wording names the model only; the card's amounts are not repeated.
-	wantDenied := strings.NewReplacer("{model}", "Meshy 7.1").Replace(product.Application().Chat.PendingApprovals.Messages.DeniedNativeExtra)
+	wantDenied := strings.NewReplacer("{model}", "Meshy 7.5").Replace(product.Application().Chat.PendingApprovals.Messages.DeniedNativeExtra)
 	if strings.ContainsAny(message.Content, "{}") || strings.Contains(message.Content, "Meshy credits") ||
 		strings.Contains(message.Content, "基础金额") || strings.Contains(message.Content, "合计") {
 		t.Fatalf("denial repeats the quote: %q", message.Content)
@@ -1242,7 +1242,7 @@ func pendingApprovalExtraCreditsCatalog(t *testing.T) *catalog.Catalog {
 	patched := false
 	for _, raw := range document["offerings"].([]any) {
 		offering := raw.(map[string]any)
-		if offering["id"] != "meshy/meshy-7.1/text-to-3d" {
+		if offering["id"] != "meshy/meshy-7.5/text-to-3d" {
 			continue
 		}
 		// #626 prices this Offering natively; the test swaps that declaration
@@ -1296,7 +1296,7 @@ func pendingApprovalExtraCreditsCatalog(t *testing.T) *catalog.Catalog {
 	discovery := application["provider_discovery"].(map[string]any)
 	for _, raw := range discovery["legacy_models"].([]any) {
 		model := raw.(map[string]any)
-		if model["model_id"] != "meshy-7.1" {
+		if model["model_id"] != "meshy-7.5" {
 			continue
 		}
 		textTo3D := model["parameter_projections"].(map[string]any)["text-to-3d"].(map[string]any)

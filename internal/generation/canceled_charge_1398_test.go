@@ -24,7 +24,7 @@ func (p upstreamCanceled1398) Observe(_ context.Context, request generation.Obse
 func TestProviderCanceledJobIsFreeWhenItSaysSo1398(t *testing.T) {
 	for notCharged, want := range map[bool]generation.CanceledCharge{true: generation.CanceledUncharged, false: generation.CanceledMayBeCharged} {
 		h := newHarness(t, upstreamCanceled1398{mock.New(), notCharged}, nil)
-		id := h.submitRetryTask(t, generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"stool"}`)
+		id := h.submitRetryTask(t, generation.TextTo3D, "meshy/meshy-7.5/text-to-3d", `{"prompt":"stool"}`)
 		runToTerminal(t, h, "owner-a", id, 20)
 		if got := canceledCharge1345(t, h, id); got != want {
 			t.Fatalf("not charged %v: charge = %q, want %q", notCharged, got, want)

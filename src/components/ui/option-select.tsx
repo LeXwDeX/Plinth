@@ -32,6 +32,7 @@ export interface OptionSelectProps {
   className?: string
   id?: string
   "aria-label"?: string
+  "aria-labelledby"?: string
   "aria-describedby"?: string
   "aria-invalid"?: true
   "aria-required"?: true

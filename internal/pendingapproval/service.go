@@ -521,6 +521,11 @@ func (s *Service) item(ctx context.Context, owner string, op generationtool.Oper
 		if note := generationtool.ReferenceViewsNote(s.tools[op.ToolName], offering, s.schema.ThreeView.Multiview,
 			prepared.NormalizedInput, func(text string) string { return s.text(ctx, text) }); note != "" {
 			item.ReferenceNote = note
+			// A marked multiview step can also lose style pictures to the model's
+			// limit (#1392). Only the note frozen at the submission names them.
+			if op.ReferenceNote != "" && op.ReferenceCount < op.ReferenceTotal {
+				item.ReferenceNote = op.ReferenceNote
+			}
 		}
 		if name := maskParameter(offering); name != "" && preparedUsesParameter(prepared, name) {
 			item.MaskNote = s.text(ctx, s.schema.Presentation.Messages.MaskApprovalNote)
@@ -544,7 +549,7 @@ func (s *Service) item(ctx context.Context, owner string, op generationtool.Oper
 	var views []string
 	viewParameter := ""
 	if offeringKnown {
-		views, _ = generationtool.ReferenceViews(offering, prepared.NormalizedInput)
+		views, _ = generationtool.StepReferenceViews(op.ToolName, offering, s.schema.ThreeView.Multiview, prepared.NormalizedInput)
 		for _, parameter := range offering.Parameters {
 			if parameter.Semantic == generation.SemanticReferenceImage {
 				viewParameter = parameter.Name

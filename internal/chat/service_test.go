@@ -265,9 +265,9 @@ func TestStartTurnRefusesAMultiviewRequestWithFewerViewsThanItsModelTakes(t *tes
 		views int
 	}
 	var checks []asked
-	service.SetMultiviewViewsFit(func(model string, views int) bool {
-		checks = append(checks, asked{model, views})
-		return model == "meshy-7.1-multiview" || views >= 2
+	service.SetMultiviewViewsFit(func(request chat.MultiviewRequest) bool {
+		checks = append(checks, asked{request.Model, len(request.Views)})
+		return request.Model == "meshy-7.5-multiview" || len(request.Views) >= 2
 	})
 	start := func(request *chat.MultiviewRequest) error {
 		session, err := service.CreateSession(ctx, "owner-a", "Owner", "chat")
@@ -296,10 +296,10 @@ func TestStartTurnRefusesAMultiviewRequestWithFewerViewsThanItsModelTakes(t *tes
 			t.Fatalf("a refused request stored messages %#v", messages)
 		}
 	}
-	if err := start(&chat.MultiviewRequest{Group: "run-1", Model: "meshy-7.1-multiview", Views: []chat.MultiviewView{front}}); err != nil {
+	if err := start(&chat.MultiviewRequest{Group: "run-1", Model: "meshy-7.5-multiview", Views: []chat.MultiviewView{front}}); err != nil {
 		t.Fatalf("one front for an ordered model was refused: %v", err)
 	}
-	want := []asked{{"tripo-v3.1-multiview", 1}, {"tripo-v3.1-multiview", 1}, {"meshy-7.1-multiview", 1}}
+	want := []asked{{"tripo-v3.1-multiview", 1}, {"tripo-v3.1-multiview", 1}, {"meshy-7.5-multiview", 1}}
 	if !reflect.DeepEqual(checks, want) {
 		t.Fatalf("the views check was asked %v, want %v", checks, want)
 	}

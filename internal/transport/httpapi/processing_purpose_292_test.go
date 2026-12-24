@@ -165,7 +165,7 @@ func TestProcessingPlanOfAnOfferingWithNothingToFollowIsUntouched(t *testing.T) 
 	module, handler, cookie, _ := grantTestBrowserWithApplication(t, nil, []string{"user"})
 	session := styleLock187Session(t, handler, cookie, "processing purpose")
 	directPurposeSetBrief(t, handler, cookie, session, `{"purpose":"game_character","target_platform":"mobile"}`)
-	source, asset := processingPurposeSource(t, module, session, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a knight"}`)
+	source, asset := processingPurposeSource(t, module, session, "meshy/meshy-7.5/text-to-3d", `{"prompt":"a knight"}`)
 	frozen := processingPurposePlan(t, module, handler, cookie, session, source, asset, "meshy/processing/remesh",
 		map[string]any{"topology": "quad", "target_polycount": 20000}, "processing-purpose-plan-"+session)
 	if !reflect.DeepEqual(frozen, map[string]any{"topology": "quad", "target_polycount": float64(20000)}) {

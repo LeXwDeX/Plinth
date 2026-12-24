@@ -27,7 +27,7 @@ func TestProposeAssetListEstimatesTheWholeList1081(t *testing.T) {
 			schema.Messages.ProposedEstimate, schema.Messages.ProposedUnpriced = "", ""
 		}
 		step := 0
-		offerings := []string{"meshy/meshy-7.1/text-to-3d", "meshy/processing/convert", "gemini/gemini-nano-banana-3/text-to-image"}
+		offerings := []string{"meshy/meshy-7.5/text-to-3d", "meshy/processing/convert", "gemini/gemini-nano-banana-3/text-to-image"}
 		service := newAssetListProposalService(t, newAssetListRepo(), schema, func(config *assetlist.Config) {
 			config.ResolveStep = func(capability string) (assetlist.RouteStep, error) {
 				id := offerings[step%len(offerings)]

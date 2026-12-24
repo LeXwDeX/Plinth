@@ -22,6 +22,16 @@ func multiviewDeclarationOffering(mode schema.MultiviewMode) schema.Offering {
 			{Value: "front", Label: "正面"}, {Value: "left", Label: "左侧"},
 			{Value: "back", Label: "背面"}, {Value: "right", Label: "右侧"},
 		}
+	case schema.MultiviewMarked:
+		offering.ReferenceSelectionPolicy = ""
+		offering.Multiview.UnknownView = "unknown"
+		offering.Multiview.Views = []schema.MultiviewView{
+			{Value: "front", Mark: "F"}, {Value: "back", Mark: "B"}, {Value: "unknown", Mark: "?"},
+		}
+		offering.Parameters = append(offering.Parameters, schema.Parameter{
+			Name: "marks", Type: "string-array", Semantic: schema.SemanticReferenceImageLabels, AllowDuplicateValues: true, MaxItems: 4,
+			Options: []schema.ParameterOption{{Value: "B", Label: "背面"}, {Value: "F", Label: "正面"}, {Value: "?", Label: "不确定"}},
+		})
 	case schema.MultiviewLabelled:
 		offering.Parameters = append(offering.Parameters, schema.Parameter{
 			Name: "reference_views", Type: "string-array", Semantic: schema.SemanticReferenceViews,
@@ -34,7 +44,7 @@ func multiviewDeclarationOffering(mode schema.MultiviewMode) schema.Offering {
 // #752: every rule of the multiview declaration has a passing and a failing
 // case.
 func TestOfferingMultiviewDeclarationRules(t *testing.T) {
-	for _, mode := range []schema.MultiviewMode{schema.MultiviewOrdered, schema.MultiviewLabelled} {
+	for _, mode := range []schema.MultiviewMode{schema.MultiviewOrdered, schema.MultiviewLabelled, schema.MultiviewMarked} {
 		if err := validateOfferingMultiview(multiviewDeclarationOffering(mode)); err != nil {
 			t.Fatalf("%s: valid declaration refused: %v", mode, err)
 		}
@@ -54,8 +64,8 @@ func TestOfferingMultiviewDeclarationRules(t *testing.T) {
 		mutate func(*schema.Offering)
 		want   string
 	}{
-		"unknown mode": {schema.MultiviewOrdered, func(o *schema.Offering) { o.Multiview.Mode = "positional" }, "labelled 或 ordered"},
-		"empty mode":   {schema.MultiviewOrdered, func(o *schema.Offering) { o.Multiview.Mode = "" }, "labelled 或 ordered"},
+		"unknown mode": {schema.MultiviewOrdered, func(o *schema.Offering) { o.Multiview.Mode = "positional" }, "labelled、ordered 或 marked"},
+		"empty mode":   {schema.MultiviewOrdered, func(o *schema.Offering) { o.Multiview.Mode = "" }, "labelled、ordered 或 marked"},
 		"capability":   {schema.MultiviewOrdered, func(o *schema.Offering) { o.Capability = schema.TextTo3D }, "image-to-3d"},
 		"no reference image": {schema.MultiviewOrdered, func(o *schema.Offering) {
 			o.Parameters = nil
@@ -84,6 +94,21 @@ func TestOfferingMultiviewDeclarationRules(t *testing.T) {
 		"labelled with own views": {schema.MultiviewLabelled, func(o *schema.Offering) {
 			o.Multiview.Views = []schema.MultiviewView{{Value: "front", Label: "正面"}}
 		}, "不能另写 views"},
+		"ordered with a mark":          {schema.MultiviewOrdered, func(o *schema.Offering) { o.Multiview.Views[1].Mark = "L" }, "mark 只能用于 marked"},
+		"ordered with an unknown view": {schema.MultiviewOrdered, func(o *schema.Offering) { o.Multiview.UnknownView = "front" }, "unknown_view 只能用于 marked"},
+		// #1392: a marked Offering's views are its marks, one to one.
+		"marked without marks parameter": {schema.MultiviewMarked, func(o *schema.Offering) { o.Parameters = o.Parameters[:1] }, "reference-image-labels"},
+		"marked marks cannot repeat":     {schema.MultiviewMarked, func(o *schema.Offering) { o.Parameters[1].AllowDuplicateValues = false }, "可重复取值"},
+		"marked with reference-views": {schema.MultiviewMarked, func(o *schema.Offering) {
+			o.Parameters = append(o.Parameters, schema.Parameter{Name: "reference_views", Type: "string-array", Semantic: schema.SemanticReferenceViews})
+		}, "reference-views"},
+		"marked own label":       {schema.MultiviewMarked, func(o *schema.Offering) { o.Multiview.Views[0].Label = "正面" }, "不能另写"},
+		"marked empty view":      {schema.MultiviewMarked, func(o *schema.Offering) { o.Multiview.Views[0].Value = "" }, "value 不能为空"},
+		"marked repeated view":   {schema.MultiviewMarked, func(o *schema.Offering) { o.Multiview.Views[1].Value = "front" }, "重复"},
+		"marked repeated mark":   {schema.MultiviewMarked, func(o *schema.Offering) { o.Multiview.Views[1].Mark = "F" }, "重复"},
+		"marked undeclared mark": {schema.MultiviewMarked, func(o *schema.Offering) { o.Multiview.Views[1].Mark = "X" }, "不是参数"},
+		"marked missing mark":    {schema.MultiviewMarked, func(o *schema.Offering) { o.Multiview.Views = append(o.Multiview.Views[:1], o.Multiview.Views[2]) }, "一一对应"},
+		"marked unknown view":    {schema.MultiviewMarked, func(o *schema.Offering) { o.Multiview.UnknownView = "" }, "unknown_view"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			offering := multiviewDeclarationOffering(change.mode)
@@ -96,9 +121,9 @@ func TestOfferingMultiviewDeclarationRules(t *testing.T) {
 	}
 }
 
-// #752: an ordered Offering's views are keys of the chat view order and
-// contain the required view; a Catalog without a view order checks against the
-// platform order.
+// #752, #1391: an ordered Offering's views start with the required view; a view
+// outside the chat view order (the platform order when the Catalog has none),
+// such as top and bottom, comes after every view of the order.
 func TestOfferingMultiviewViewsFollowTheChatViewOrder(t *testing.T) {
 	multiview := ChatThreeViewMultiviewSchema{RequiredView: "front", ViewOrder: []string{"front", "left", "back", "right"},
 		OtherViewLabel: "其他视角", OrderedViewsNote: "由 {views} 视图生成；第 1 张按正面读取"}
@@ -113,10 +138,16 @@ func TestOfferingMultiviewViewsFollowTheChatViewOrder(t *testing.T) {
 		OrderedViewsNote: "由 {views} 视图生成"}, offerings(ordered)); err != nil {
 		t.Fatalf("platform order refused: %v", err)
 	}
-	unknown := multiviewDeclarationOffering(schema.MultiviewOrdered)
-	unknown.Multiview.Views[3] = schema.MultiviewView{Value: "top", Label: "顶部"}
-	if err := validateOfferingMultiviewViews(multiview, offerings(unknown)); err == nil || !strings.Contains(err.Error(), "view_order") {
-		t.Fatalf("unknown view error = %v", err)
+	extra := multiviewDeclarationOffering(schema.MultiviewOrdered)
+	extra.Multiview.Views = append(extra.Multiview.Views,
+		schema.MultiviewView{Value: "top", Label: "顶部"}, schema.MultiviewView{Value: "bottom", Label: "底部"})
+	if err := validateOfferingMultiviewViews(multiview, offerings(extra)); err != nil {
+		t.Fatalf("views after the view order refused: %v", err)
+	}
+	between := multiviewDeclarationOffering(schema.MultiviewOrdered)
+	between.Multiview.Views[2] = schema.MultiviewView{Value: "top", Label: "顶部"}
+	if err := validateOfferingMultiviewViews(multiview, offerings(between)); err == nil || !strings.Contains(err.Error(), "view_order") {
+		t.Fatalf("a further view before one of the order = %v", err)
 	}
 	noFront := multiviewDeclarationOffering(schema.MultiviewOrdered)
 	noFront.Multiview.Views = noFront.Multiview.Views[1:]
@@ -128,17 +159,27 @@ func TestOfferingMultiviewViewsFollowTheChatViewOrder(t *testing.T) {
 	if err := validateOfferingMultiviewViews(multiview, offerings(multiviewDeclarationOffering(schema.MultiviewLabelled))); err != nil {
 		t.Fatalf("labelled Offering refused: %v", err)
 	}
+	// #1392: a marked Offering's views start with the whole view order.
+	marked := multiviewDeclarationOffering(schema.MultiviewMarked)
+	if err := validateMarkedMultiviewViews(multiview, offerings(marked)); err == nil || !strings.Contains(err.Error(), "view_order") {
+		t.Fatalf("a marked Offering without the left view = %v", err)
+	}
+	marked.Multiview.Views = []schema.MultiviewView{{Value: "front", Mark: "F"}, {Value: "left", Mark: "L"},
+		{Value: "back", Mark: "B"}, {Value: "right", Mark: "R"}, {Value: "unknown", Mark: "?"}}
+	if err := validateMarkedMultiviewViews(multiview, offerings(marked)); err != nil {
+		t.Fatalf("a marked Offering with the view order first refused: %v", err)
+	}
 }
 
 // #752: a Catalog that loads a broken declaration fails to load, through both
 // the Offering check and the chat view-order check.
 func TestCatalogLoadRefusesABrokenMultiviewDeclaration(t *testing.T) {
 	t.Parallel()
-	const meshy = "meshy/meshy-7.1-multiview/image-to-3d"
+	const meshy = "meshy/meshy-7.5-multiview/image-to-3d"
 	for name, change := range map[string]func(map[string]any){
 		"mode": func(multiview map[string]any) { multiview["mode"] = "positional" },
 		"view": func(multiview map[string]any) {
-			multiview["views"] = []any{map[string]any{"value": "front", "label": "正面"}, map[string]any{"value": "top", "label": "左侧"}}
+			multiview["views"] = []any{map[string]any{"value": "front", "label": "正面"}, map[string]any{"value": "top", "label": "顶部"}, map[string]any{"value": "left", "label": "左侧"}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -157,8 +198,8 @@ func TestCatalogLoadRefusesABrokenMultiviewDeclaration(t *testing.T) {
 	}
 }
 
-// #752: the default Catalog declares only Meshy 7.1 multiview, as ordered with
-// labelled views; Tripo keeps no declaration and is labelled through its
+// #752, #1392: the default Catalog declares Meshy 7.5 multiview, as ordered with
+// labelled views, and Rodin, as marked; Tripo keeps no declaration and is labelled through its
 // reference-views parameter. Every multiview Offering is selected by
 // require_multiview, and the single-picture Meshy shape is not.
 func TestDefaultCatalogMultiviewDeclarations(t *testing.T) {
@@ -167,7 +208,7 @@ func TestDefaultCatalogMultiviewDeclarations(t *testing.T) {
 		t.Fatal(err)
 	}
 	defaults := loaded.Application().Chat.ThreeView.Multiview.MultiviewDefaults()
-	meshy, _ := loaded.Get("meshy/meshy-7.1-multiview/image-to-3d")
+	meshy, _ := loaded.Get("meshy/meshy-7.5-multiview/image-to-3d")
 	if meshy.Multiview == nil || meshy.Multiview.Mode != schema.MultiviewOrdered {
 		t.Fatalf("Meshy multiview declaration = %+v", meshy.Multiview)
 	}
@@ -177,6 +218,7 @@ func TestDefaultCatalogMultiviewDeclarations(t *testing.T) {
 		Views: []schema.MultiviewView{
 			{Value: "front", Label: "正面"}, {Value: "left", Label: "左侧"},
 			{Value: "back", Label: "背面"}, {Value: "right", Label: "右侧"},
+			{Value: "top", Label: "顶部"}, {Value: "bottom", Label: "底部"},
 		},
 	}
 	if !ok || !reflect.DeepEqual(spec, want) {
@@ -188,7 +230,8 @@ func TestDefaultCatalogMultiviewDeclarations(t *testing.T) {
 			t.Fatalf("%s declares multiview %+v; Tripo is derived from reference-views", id, offering.Multiview)
 		}
 		spec, ok := offering.MultiviewSpec(defaults)
-		if !ok || spec.Mode != schema.MultiviewLabelled || spec.MinItems != 2 || spec.MaxItems != 4 || spec.ViewLabel("front") != "正面" {
+		if !ok || spec.Mode != schema.MultiviewLabelled || spec.MinItems != 2 || spec.MaxItems != 4 ||
+			!reflect.DeepEqual(spec.ViewValues(), []string{"front", "left", "back", "right"}) || spec.ViewLabel("front") != "正面" {
 			t.Fatalf("%s spec = %+v", id, spec)
 		}
 		if !offeringTakesSeveralViews(offering) {
@@ -198,7 +241,29 @@ func TestDefaultCatalogMultiviewDeclarations(t *testing.T) {
 	if !offeringTakesSeveralViews(meshy) {
 		t.Fatal("Meshy multiview is not selected by require_multiview")
 	}
-	single, _ := loaded.Get("meshy/meshy-7.1/image-to-3d")
+	// #1392: Rodin's views start with the platform order, each is labelled as its
+	// mark is, the fifth picture starts as unknown, no view is required, and the
+	// spec that is projected carries no mark.
+	rodin, _ := loaded.Get(rodinImageOffering)
+	marked, ok := rodin.MultiviewSpec(defaults)
+	if !ok || marked.Mode != schema.MultiviewMarked || marked.RequiredView != "" || marked.MinItems != 1 || marked.MaxItems != 5 ||
+		marked.FirstViewOnly || !reflect.DeepEqual(marked.DefaultViews, []string{"front", "left", "back", "right", "unknown"}) {
+		t.Fatalf("Rodin spec = %+v", marked)
+	}
+	marks := map[string]string{"front": "F 正面", "left": "L 左侧", "back": "B 背面", "right": "R 右侧", "top": "U 顶部", "bottom": "D 底部",
+		"front_left": "FL 左前", "front_right": "FR 右前", "back_left": "BL 左后", "back_right": "BR 右后", "unknown": "? 不确定"}
+	if len(marked.Views) != len(marks) || !reflect.DeepEqual(marked.ViewValues()[:4], defaults.Order()) {
+		t.Fatalf("Rodin views = %v", marked.ViewValues())
+	}
+	for _, view := range marked.Views {
+		if got := marked.Mark(view.Value) + " " + view.Label; got != marks[view.Value] || view.Mark != "" || marked.ViewOfMark(marked.Mark(view.Value)) != view.Value {
+			t.Errorf("view %s = %q (%+v), want %q", view.Value, got, view, marks[view.Value])
+		}
+	}
+	if marked.UnknownMark() != "?" || marked.Mark("side") != "" || marked.ViewOfMark("side") != "" {
+		t.Errorf("unknown mark = %q", marked.UnknownMark())
+	}
+	single, _ := loaded.Get("meshy/meshy-7.5/image-to-3d")
 	if _, ok := single.MultiviewSpec(defaults); ok || offeringTakesSeveralViews(single) {
 		t.Fatal("single-picture Meshy reads as a multiview step")
 	}
@@ -208,8 +273,8 @@ func TestDefaultCatalogMultiviewDeclarations(t *testing.T) {
 			declared++
 		}
 	}
-	if declared != 1 {
-		t.Fatalf("%d Offerings declare multiview, want only Meshy 7.1 multiview", declared)
+	if declared != 2 {
+		t.Fatalf("%d Offerings declare multiview, want Meshy 7.5 multiview and Rodin", declared)
 	}
 }
 
@@ -265,14 +330,14 @@ func TestUndeclaredMultiviewOfferingsNamesEnabledLegacyOfferings(t *testing.T) {
 	if ids := product.UndeclaredMultiviewOfferings(); len(ids) != 0 {
 		t.Fatalf("the shipped Catalog has undeclared multiview Offerings %v", ids)
 	}
-	meshy, found := product.Get("meshy/meshy-7.1-multiview/image-to-3d")
+	meshy, found := product.Get("meshy/meshy-7.5-multiview/image-to-3d")
 	if !found {
 		t.Fatal("shipped Meshy multiview Offering missing")
 	}
 	meshy.Multiview = nil
 	disabled := meshy
 	disabled.ID, disabled.Enabled = "meshy/meshy-old-multiview/image-to-3d", false
-	single, _ := product.Get("meshy/meshy-7.1/image-to-3d")
+	single, _ := product.Get("meshy/meshy-7.5/image-to-3d")
 	legacy := &Catalog{application: product.Application(), byID: generationMap{meshy.ID: meshy, disabled.ID: disabled, single.ID: single}}
 	if ids := legacy.UndeclaredMultiviewOfferings(); !reflect.DeepEqual(ids, []schema.OfferingID{meshy.ID}) {
 		t.Fatalf("undeclared multiview Offerings = %v, want only the enabled Meshy", ids)
