@@ -135,7 +135,8 @@ GRANDFATHERED = {
     # +14 bytes: Meshy reports a charge as well (#1357), an execution contract.
     # +392 bytes: a self-reported charge in the format list, and what an administrator reads of a retry (#1363).
     # +390 bytes: what a charged, undelivered direct conversion shows and blocks (#1345), same rule.
-    "docs/architecture/12-three-party-3d.md": (147801, 3323, 58),
+    # +326 bytes: which canceled direct conversions the automatic completion does not pay for again (#1345), same rule.
+    "docs/architecture/12-three-party-3d.md": (148127, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 
