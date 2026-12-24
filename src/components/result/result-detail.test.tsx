@@ -218,6 +218,17 @@ describe('ResultDetail', () => {
     expect(html).toContain('data-testid="task-recovery-loading"');
   });
 
+  it('writes the reason of a canceled task in a neutral colour, and of a failed one in red (#1256)', () => {
+    const reason = (state_: string) => {
+      state.task = ready({ state: state_, session_id: 's1', assets: [], failure: { class: 'rejected', retryable: false, detail: '这项任务已按你的操作停止。' } });
+      const html = renderToStaticMarkup(<ResultDetail target={{ ...target, url: '', status: 'failed' }} />);
+      return html.match(/<p[^>]*data-testid="result-detail-failure".*?<\/p>/)![0];
+    };
+    expect(reason('CANCELED')).toContain('这项任务已按你的操作停止。');
+    expect(reason('CANCELED')).not.toContain('text-destructive');
+    expect(reason('FAILED')).toContain('text-destructive');
+  });
+
   it('links a recovered task to its original task and resolves its returned model bytes for preview', () => {
     state.task = ready({ session_id: 's1', recovery_source: {
       source_task_id: 'source-1', source_attempt_id: 'attempt-1', source_offering_id: 'model', source_offering_revision: 'r1', receipt_digest: 'opaque',

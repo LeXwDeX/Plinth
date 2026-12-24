@@ -38,7 +38,7 @@ import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { SideDrawer } from '@/components/ui/side-drawer';
 import { useStudioStore } from '@/store/studio-store';
 import { usePreferences } from '@/store/preference-store';
-import { filterTasks, isQueuedTask, TASK_FILTERS, type TaskFilter } from '@/lib/workspace/task-filter';
+import { filterTasks, isCanceledTask, isQueuedTask, TASK_FILTERS, type TaskFilter } from '@/lib/workspace/task-filter';
 import { newestFirst, taskListPage } from '@/lib/workspace/task-list-page';
 import {
   findTaskState,
@@ -438,6 +438,9 @@ export function TaskDrawer() {
         {page.shown.map((task) => {
           const chip = stateChip(task);
           const error = errorText(task);
+          // #1256: the reason of a canceled task stays (it may have been charged), but it is no failure.
+          const canceled = isCanceledTask(task, outcomeOf);
+          const ReasonIcon = canceled ? Ban : AlertTriangle;
           const running = !task.terminal && !task.notFound;
           const capabilityLabel = capabilityLabels.get(task.capability) ?? task.capability;
           const name = task.prompt !== '' ? task.prompt : capabilityLabel;
@@ -580,8 +583,8 @@ export function TaskDrawer() {
               ) : null}
 
               {error ? (
-                <p className="mt-2 flex items-start gap-1.5 text-xs text-destructive">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <p className={cn('mt-2 flex items-start gap-1.5 text-xs', canceled ? 'text-muted-foreground' : 'text-destructive')}>
+                  <ReasonIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>
                     {error}
                     {canRetryTask(task) ? formatSchemaText(text('ui.common.parenthetical'), { text: '', detail: ui.retryable }) : ''}

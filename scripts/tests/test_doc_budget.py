@@ -106,7 +106,8 @@ GRANDFATHERED = {
     # +20 bytes: a failure that reports a charge pauses an asset list run (#1329), an execution contract change.
     # +815 bytes: a failure the Agent reports itself pauses the list by the same rule (#1343), same contract.
     "docs/architecture/03-backend-modules.md": (376949, 3488, 138),
-    "docs/architecture/04-frontend.md": (206755, 9008, 56),
+    # +192 bytes: a canceled task is no failure in the filter and on the cards (#1256), a rule of the task state display.
+    "docs/architecture/04-frontend.md": (206947, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an

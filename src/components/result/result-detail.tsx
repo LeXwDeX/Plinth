@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import useSWR from 'swr';
-import { AlertTriangle, Box, ChevronLeft, ChevronRight, Copy, Download, Loader2, Maximize2, RotateCw, Share2, Eye } from 'lucide-react';
+import { AlertTriangle, Ban, Box, ChevronLeft, ChevronRight, Copy, Download, Loader2, Maximize2, RotateCw, Share2, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ResultAttachments } from './result-attachments';
@@ -135,7 +135,10 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
   );
   const splatAvailableCount = gaussianSplatAvailableCount(splatOfferings);
   const splatCanRun = canCreateGaussianSplat(splatTool, splatOfferings);
-  const stateLabel = task ? findTaskState(schema.task_states, task.state)?.label : undefined;
+  const taskState = task ? findTaskState(schema.task_states, task.state) : null;
+  const stateLabel = taskState?.label;
+  // #1256: a canceled task is no failure, so its reason is not written in red.
+  const canceled = taskState?.outcome === 'canceled';
   const failureText = status === 'failed'
     ? resolveErrorText(schema.content.messages, task?.failure?.detail || tracked?.failure?.detail || tracked?.liveError, text('ui.workspace.tasks.error_title'))
     : '';
@@ -291,8 +294,8 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]" data-testid="result-detail-body">
         {failureText ? (
-          <p className="flex items-start gap-1.5 text-xs text-destructive" role="alert" data-testid="result-detail-failure">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{failureText}
+          <p className={`flex items-start gap-1.5 text-xs ${canceled ? 'text-muted-foreground' : 'text-destructive'}`} role={canceled ? 'status' : 'alert'} data-testid="result-detail-failure">
+            {canceled ? <Ban className="mt-0.5 size-3.5 shrink-0" aria-hidden /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />}{failureText}
           </p>
         ) : null}
         {status === 'pending' || status === 'running' ? (
