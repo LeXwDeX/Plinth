@@ -19,7 +19,12 @@ type sessionTasks struct {
 	tasks     []generation.Task
 	recovered map[generation.TaskID]generation.TaskID // recovery task -> its source
 	refetches map[generation.TaskID]generation.TaskID // upstream refetch task -> its source
+	canceled  map[generation.TaskID]generation.CanceledCharge
 	lists     int
+}
+
+func (s *sessionTasks) RefetchEligibility(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
+	return generation.RefetchEligibility{SourceTaskID: id, CanceledCharge: s.canceled[id]}, nil
 }
 
 func (s *sessionTasks) SessionRefetchSources(_ context.Context, _ generation.OwnerID, _ string) (map[generation.TaskID]generation.TaskID, error) {

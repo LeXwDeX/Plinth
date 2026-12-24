@@ -402,13 +402,7 @@ func (orchestrator *Orchestrator) transcript(history []Message, from, through in
 		}
 		content := orchestrator.contextText(message) + orchestrator.imageLabels(message, indexed[index]) +
 			orchestrator.unpicturedLabels(message)
-		if len(message.ToolCalls) > 0 && message.Role == orchestrator.schema.Roles.Assistant {
-			names := make([]string, 0, len(message.ToolCalls))
-			for _, call := range message.ToolCalls {
-				names = append(names, call.Name)
-			}
-			content += "\n" + strings.ReplaceAll(orchestrator.schema.Context.ToolCallNote, "{tools}", strings.Join(names, ", "))
-		}
+		content += orchestrator.toolCallNote(message)
 		role := roles[message.Role]
 		if role == "" {
 			role = message.Role

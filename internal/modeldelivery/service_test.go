@@ -757,14 +757,15 @@ func TestFailedAndSucceededButEmptyPlansAreReported(t *testing.T) {
 	if coverage.CanComplete {
 		t.Fatal("a failed plan must be retried, not silently recreated")
 	}
-	// Succeeded, but the result task lacks the requested format.
+	// Succeeded, but the result task lacks the requested format: it can be
+	// converted again (#1398).
 	result := f.addTask("empty-result", "owner", "meshy", "remesh", assetSpec{role: "model", variant: "glb"})
 	for id, plan := range f.store.plans {
 		plan.State, plan.Steps[0].TaskID = processing.Succeeded, result.ID
 		f.store.plans[id] = plan
 	}
 	coverage, _ = f.service.Coverage(context.Background(), generation.OwnTasks("owner"), "meshy-task")
-	if usdz := formatByID(t, coverage, "usdz"); usdz.Status != StatusUnavailable || usdz.Reason != "conversion_incomplete" {
+	if usdz := formatByID(t, coverage, "usdz"); usdz.Status != StatusObtainable || !coverage.CanComplete {
 		t.Fatalf("usdz = %#v", usdz)
 	}
 }
