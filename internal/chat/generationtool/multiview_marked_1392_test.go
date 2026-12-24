@@ -246,6 +246,49 @@ func TestMarkedRefusalsNameWhatIsWrong1392(t *testing.T) {
 	}
 }
 
+// Views no available model takes are what is wrong with a call that names no
+// model: the refusal is about them, and offers no model that would refuse them
+// again.
+func TestViewsNoAvailableModelTakesAreRefusedAsViews1392(t *testing.T) {
+	scenario := markedScenario
+	scenario.also = append([]string{"tripo/tripo-p2/image-to-3d"}, markedScenario.also...)
+	scenario.pictures, scenario.unavailable = []string{"a-url", "b-url"}, []string{rodinImageTo3D}
+	wantViewsInvalid(t, runMultiviewIn(t, scenario, nil,
+		`{"reference_handles":["@img1","@img2"],"reference_views":["front","front_left"]}`, nil))
+
+	// With no multiview model left, the views are not what is wrong: the refusal
+	// points at the single-picture tool.
+	scenario.unavailable = []string{rodinImageTo3D, multiviewOffering, meshyMultiviewImageTo3D}
+	for _, arguments := range []string{`{"reference_handles":["@img1","@img2"],"reference_views":["front","left"]}`, `{"three_view_group":"run-1"}`} {
+		run := runMultiviewIn(t, scenario, listedGroupOfFour(), arguments, nil)
+		wantNothingSubmitted(t, run)
+		if !strings.Contains(run.result.AgentContent, "create_model_3d_from_image") {
+			t.Fatalf("%s: refusal = %s", arguments, run.result.AgentContent)
+		}
+	}
+}
+
+// A model the person locked or the Agent named that is unavailable is named in
+// the refusal, which offers only models that take the call's pictures.
+func TestUnavailableNamedModelOffersOnlyModelsThatTakeTheInput1392(t *testing.T) {
+	scenario := markedScenario
+	scenario.also = append([]string{"tripo/tripo-p2/image-to-3d"}, markedScenario.also...)
+	scenario.pictures, scenario.unavailable = []string{"a-url", "b-url"}, []string{meshyMultiviewImageTo3D}
+	const pictures = `"reference_handles":["@img1","@img2"],"reference_views":["front","left"]`
+	locked := scenario
+	locked.locked = "meshy-7.5-multiview"
+	for name, run := range map[string]multiviewRun{
+		"named":  runMultiviewIn(t, scenario, nil, `{"model":"meshy-7.5-multiview",`+pictures+`}`, nil),
+		"locked": runMultiviewIn(t, locked, nil, `{`+pictures+`}`, nil),
+	} {
+		wantNothingSubmitted(t, run)
+		text := run.result.AgentContent
+		if !strings.Contains(text, "指定的模型") || !strings.Contains(text, "Rodin") || !strings.Contains(text, "Tripo H3") || strings.Contains(text, "Tripo P2") {
+			t.Fatalf("%s: refusal = %s", name, text)
+		}
+	}
+}
+
 // A call that names neither a model nor a side runs a multiview model that was
 // there before, whatever the Catalog order.
 func TestMarkedModelIsNeverTheDefault1392(t *testing.T) {

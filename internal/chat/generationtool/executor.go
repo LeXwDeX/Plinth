@@ -638,6 +638,10 @@ func (executor *Executor) execute(
 			result.NoSubmission = true
 			return result, err
 		}
+		if choice.Code == refusalMultiviewViews {
+			// The views are wrong, not the model: refused as every view check does.
+			return executor.refusal(command, choice.Code, choice.Refusal), nil
+		}
 		if choice.Refusal != "" {
 			return executor.modelChoiceFailure(command, choice.Code, choice.Refusal, choice.nothingToPick), nil
 		}

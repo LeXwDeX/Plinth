@@ -445,7 +445,7 @@ func (executor *Executor) namesTurnRequestModel(command chat.ToolCommand, offeri
 
 // modelConflictChoice words a refused resolution with the Schema's copy: the
 // person's pick against another named model, a frozen mask no chosen model can
-// bind, or a model the call cannot use now.
+// bind, views no model takes, or a model the call cannot use now.
 func (executor *Executor) modelConflictChoice(
 	command chat.ToolCommand,
 	capability generation.Capability,
@@ -475,19 +475,45 @@ func (executor *Executor) modelConflictChoice(
 		}
 	}
 	choices := conflict.Candidates
-	if conflict.Named == "" {
-		// Nobody named a model (#1392: only a marked one is left): the refusal
-		// offers the models that take the input, not a single-picture one.
-		fits := executor.modelFits(command, input)
-		if fitting := slices.DeleteFunc(slices.Clone(choices), func(offering generation.Offering) bool { return !fits(offering) }); len(fitting) > 0 {
-			choices = fitting
+	if conflict.Kind == chat.ModelConflictInput && conflict.Named == "" {
+		// Nobody named a model and the default takes no input like this one. A
+		// mask or a view set no model takes is refused as such: a list of models
+		// would only offer ones that refuse it again.
+		messages := executor.chat.Presentation.Messages
+		if bindsMask(command) && !slices.ContainsFunc(choices, offeringSupportsMask) && messages.MaskNoSupportedModel != "" {
+			return offeringChoice{Refusal: executor.localized(command, messages.MaskNoSupportedModel), Code: refusalMask}
 		}
+		if takes := executor.modelViews(command, input); takes != nil && !slices.ContainsFunc(choices, takes) {
+			if refusal := executor.viewsRefusedText(command, choices, input); refusal != "" {
+				return offeringChoice{Refusal: refusal, Code: refusalMultiviewViews}
+			}
+		}
+	}
+	// The refusal offers the models that take the input, whoever named the one
+	// that cannot run.
+	fits := executor.modelFits(command, input)
+	if fitting := slices.DeleteFunc(slices.Clone(choices), func(offering generation.Offering) bool { return !fits(offering) }); len(fitting) > 0 {
+		choices = fitting
 	}
 	return offeringChoice{
 		Refusal:       executor.modelUnavailableText(command, choices, conflict.Named),
 		Code:          refusalModelUnavailable,
 		nothingToPick: len(conflict.Candidates) == 0,
 	}
+}
+
+// viewsRefusedText words views no candidate takes: no multiview model is left, a
+// three-view group is not ready for the ones there are, or the view set is
+// invalid.
+func (executor *Executor) viewsRefusedText(command chat.ToolCommand, candidates []generation.Offering, input modelInput) string {
+	messages := executor.chat.ThreeView.Messages
+	if len(candidates) > 0 && !slices.ContainsFunc(candidates, TakesSeveralViews) {
+		return executor.viewsUnsupportedText(command, candidates[0])
+	}
+	if input.Group {
+		return executor.localized(command, messages.GroupNotReady)
+	}
+	return executor.localized(command, messages.ViewsInvalid)
 }
 
 // planModelLock is the person's lock as the turn's frozen plan applies it to
