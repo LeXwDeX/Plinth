@@ -24,13 +24,13 @@ func TestChoiceStepModelsFollowTheShippedToolArguments1361(t *testing.T) {
 		tool, capability string
 		with, without    []string
 	}{
-		{"refine_image", "image-to-image", []string{"nano-banana-pro", "doubao-seedream-5-5-261028"}, []string{"meshy-7.1"}},
+		{"refine_image", "image-to-image", []string{"nano-banana-pro", "doubao-seedream-5-5-261028"}, []string{"meshy-7.5"}},
 		{"refine_image", "text-to-image", []string{"nano-banana-pro", "doubao-seedream-5-5-261028"}, nil},
 		// A disabled Offering, one that is not available now and one the tool
 		// excludes are not offered.
-		{"create_model_3d_from_image", "image-to-3d", []string{"meshy-7.1", "tripo-p2"},
-			[]string{"meshy-7", "meshy-t2.5", "meshy-7.1-multiview", "tripo-smartsegment-image"}},
-		{"create_model_3d_from_image", "text-to-3d", []string{"meshy-7.1"}, []string{"tripo-p2"}},
+		{"create_model_3d_from_image", "image-to-3d", []string{"meshy-7.5", "tripo-p2"},
+			[]string{"meshy-7", "meshy-t2.5", "meshy-7.5-multiview", "tripo-smartsegment-image"}},
+		{"create_model_3d_from_image", "text-to-3d", []string{"meshy-7.5"}, []string{"tripo-p2"}},
 		{"retexture_model", "retexture", []string{"meshy/processing/retexture", "tripo/processing/texture"}, []string{"meshy-processing"}},
 		{"process_model", "remesh", []string{"meshy/processing/remesh"}, []string{"meshy/processing/rigging"}},
 		{"convert_model_format", "format-conversion", []string{"meshy/processing/convert", "local/static-glb/to-gltf"},
@@ -95,11 +95,11 @@ func TestChoiceStepModelsKeepAHandwrittenEnum1361(t *testing.T) {
 			func(id generation.OfferingID) bool { return id != "meshy/meshy-t2.5/image-to-3d" })("make", "image-to-3d")
 	}
 	// meshy-t2.5 is not available now and the last one is another capability's.
-	got := modelsOf(`{"type":"string","enum":["tripo-p2","meshy/meshy-7.1/image-to-3d","meshy-t2.5","meshy/meshy-7.1/text-to-3d"]}`)
-	if want := []string{"tripo-p2", "meshy/meshy-7.1/image-to-3d"}; !slices.Equal(got, want) {
+	got := modelsOf(`{"type":"string","enum":["tripo-p2","meshy/meshy-7.5/image-to-3d","meshy-t2.5","meshy/meshy-7.5/text-to-3d"]}`)
+	if want := []string{"tripo-p2", "meshy/meshy-7.5/image-to-3d"}; !slices.Equal(got, want) {
 		t.Errorf("models = %v, want %v", got, want)
 	}
-	if got := modelsOf(`{"type":"string"}`); !slices.Contains(got, "meshy-7.1") || !slices.Contains(got, "tripo-p2") {
+	if got := modelsOf(`{"type":"string"}`); !slices.Contains(got, "meshy-7.5") || !slices.Contains(got, "tripo-p2") {
 		t.Errorf("models without an enum = %v", got)
 	}
 }

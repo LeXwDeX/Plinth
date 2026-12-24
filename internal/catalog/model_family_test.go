@@ -30,13 +30,13 @@ func TestModelFamilyDeclarations(t *testing.T) {
 			name: "one member is a typo",
 			change: func(offerings []map[string]json.RawMessage) {
 				for _, offering := range offerings {
-					if idOf(t, offering) != "meshy/meshy-7.1-multiview/image-to-3d" {
+					if idOf(t, offering) != "meshy/meshy-7.5-multiview/image-to-3d" {
 						continue
 					}
-					offering["model_family"] = json.RawMessage(`"meshy-7.1-alone"`)
+					offering["model_family"] = json.RawMessage(`"meshy-7.5-alone"`)
 				}
 			},
-			want: `model_family "meshy-7.1-alone" 只有 Offering "meshy/meshy-7.1-multiview/image-to-3d"`,
+			want: `model_family "meshy-7.5-alone" 只有 Offering "meshy/meshy-7.5-multiview/image-to-3d"`,
 		},
 		{
 			name: "a family ID is lower-case letters, digits, hyphens and dots",

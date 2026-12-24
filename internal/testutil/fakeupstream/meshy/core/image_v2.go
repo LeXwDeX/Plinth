@@ -30,14 +30,20 @@ import (
 //   - geometry_resolution: 2k needs meshy-7.5, meshy-7.1 or latest; 4k needs the
 //     same on the single-image page and only meshy-7.5 or latest on the
 //     multi-image page;
+//   - image_urls of the multi-image page takes a top and a bottom view with
+//     meshy-7.5 or latest (changelog 2026-12-09, page read 2026-12-24, #1391):
+//     there is no new parameter and still at most 4 pictures, front first. The
+//     fake cannot see which view a picture is, so it refuses nothing here;
 //   - auto_polycount (single image, Smart Topology T2.5 and its alias or
 //     meshy-t3-preview) conflicts with target_polycount and with other models.
 //
 // Not modelled: the low-poly model (add_low_poly validates, but no
 // output.low_poly is produced and its credits are not added), multi-view
 // thumbnails, save_pre_remeshed_model's pre_remeshed_glb, how many pictures an
-// input_task_id source produced, and the price of 4k geometry, meshy-7.5 and
-// meshy-t3-preview (the Pricing page was not re-read; the v1 table is used).
+// input_task_id source produced, and the meshy-t3-preview price (10 on the
+// Pricing page read 2026-12-24; Credits still prices it as a 20-credit mesh, and
+// no Offering sends it). meshy-7.5 costs what meshy-7.1 does and 4k geometry
+// what 2k does (same page, #1391).
 
 // imageV2Common are the request fields both v2 pages define.
 var imageV2Common = []string{

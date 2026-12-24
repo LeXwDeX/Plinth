@@ -34,11 +34,11 @@ func resolvePlanService(t *testing.T, store chat.ProductionPlanStore, offerings 
 // apart as Meshy's are (the multiview shape charges more).
 func familyPlanOfferings() []generation.Offering {
 	return []generation.Offering{
-		{ID: "meshy/meshy-7.1/image-to-3d", Revision: "v1", ProviderID: "meshy", ModelID: "meshy-7.1",
-			ModelFamily: "meshy-7.1", Capability: generation.ImageTo3D, Domain: generation.DomainModel3D,
+		{ID: "meshy/meshy-7.5/image-to-3d", Revision: "v1", ProviderID: "meshy", ModelID: "meshy-7.5",
+			ModelFamily: "meshy-7.5", Capability: generation.ImageTo3D, Domain: generation.DomainModel3D,
 			Enabled: true, Default: true, EstimatedCredits: 20},
-		{ID: "meshy/meshy-7.1-multiview/image-to-3d", Revision: "v1", ProviderID: "meshy", ModelID: "meshy-7.1-multiview",
-			ModelFamily: "meshy-7.1", Capability: generation.ImageTo3D, Domain: generation.DomainModel3D,
+		{ID: "meshy/meshy-7.5-multiview/image-to-3d", Revision: "v1", ProviderID: "meshy", ModelID: "meshy-7.5-multiview",
+			ModelFamily: "meshy-7.5", Capability: generation.ImageTo3D, Domain: generation.DomainModel3D,
 			Enabled: true, EstimatedCredits: 40},
 		{ID: "tripo/tripo-v3.1-multiview/image-to-3d", Revision: "v1", ProviderID: "tripo", ModelID: "tripo-v3.1-multiview",
 			ModelFamily: "tripo-v3.1", Capability: generation.ImageTo3D, Domain: generation.DomainModel3D,
@@ -52,26 +52,26 @@ func lockPlanCommand(arguments, model string) chat.ToolCommand {
 	return command
 }
 
-// #417: the person locked Meshy 7.1 and the plan's step names Meshy 7.1
+// #417: the person locked Meshy 7.5 and the plan's step names Meshy 7.5
 // multiview. That is the same model in the shape the step runs, so the plan
 // quotes and pins the multiview Offering instead of refusing the step.
 func TestProductionPlanRunsTheLockFamilysShapeForAMultiviewStep(t *testing.T) {
 	store := &recordingProductionPlans{}
 	service := resolvePlanService(t, store, familyPlanOfferings(), catalog.ChatModel3DUsageSchema{})
-	command := lockPlanCommand(`{"title":"多视图","steps":[{"capability":"image-to-3d","model":"meshy-7.1-multiview","purpose":"主体"}],
-		"budgets":[{"unit":"legacy.credits","amount":40}]}`, "meshy-7.1")
+	command := lockPlanCommand(`{"title":"多视图","steps":[{"capability":"image-to-3d","model":"meshy-7.5-multiview","purpose":"主体"}],
+		"budgets":[{"unit":"legacy.credits","amount":40}]}`, "meshy-7.5")
 	result, err := service.ProposeProductionPlan(context.Background(), command)
 	if err != nil || result.Error != "" || len(store.created) != 1 {
 		t.Fatalf("proposal = %+v err=%v stored=%d", result, err, len(store.created))
 	}
 	step := store.plans[0].Steps[0]
-	if step.OfferingID != "meshy/meshy-7.1-multiview/image-to-3d" || step.Estimate != budget.Legacy(40) {
+	if step.OfferingID != "meshy/meshy-7.5-multiview/image-to-3d" || step.Estimate != budget.Legacy(40) {
 		t.Fatalf("step = %+v, want the multiview Offering quoted at the plan's price", step)
 	}
-	if !store.plans[0].Allows("image-to-3d", "meshy/meshy-7.1-multiview/image-to-3d") {
+	if !store.plans[0].Allows("image-to-3d", "meshy/meshy-7.5-multiview/image-to-3d") {
 		t.Fatal("the plan must allow the Offering it quoted")
 	}
-	if store.plans[0].Allows("image-to-3d", "meshy/meshy-7.1/image-to-3d") {
+	if store.plans[0].Allows("image-to-3d", "meshy/meshy-7.5/image-to-3d") {
 		t.Fatal("the plan pinned the multiview shape; the single-picture shape is a different quote")
 	}
 }
@@ -82,9 +82,9 @@ func TestProductionPlanRefusesAStepOutsideTheLockFamily(t *testing.T) {
 	store := &recordingProductionPlans{}
 	service := resolvePlanService(t, store, familyPlanOfferings(), catalog.ChatModel3DUsageSchema{})
 	command := lockPlanCommand(`{"title":"多视图","steps":[{"capability":"image-to-3d","model":"tripo-v3.1-multiview","purpose":"主体"}],
-		"budgets":[{"unit":"legacy.credits","amount":10}]}`, "meshy-7.1")
+		"budgets":[{"unit":"legacy.credits","amount":10}]}`, "meshy-7.5")
 	result, err := service.ProposeProductionPlan(context.Background(), command)
-	want := "the person locked the 3D model to meshy-7.1; step image-to-3d must use it, not tripo-v3.1-multiview"
+	want := "the person locked the 3D model to meshy-7.5; step image-to-3d must use it, not tripo-v3.1-multiview"
 	if err != nil || result.Error != want || len(store.created) != 0 {
 		t.Fatalf("proposal = %q err=%v stored=%d, want %q", result.Error, err, len(store.created), want)
 	}
@@ -102,7 +102,7 @@ func TestProductionPlanIgnoresALockThatIsNotTheSteps(t *testing.T) {
 	store := &recordingProductionPlans{}
 	service := resolvePlanService(t, store, offerings, catalog.ChatModel3DUsageSchema{})
 	command := lockPlanCommand(`{"title":"加工","steps":[{"capability":"image-to-3d","purpose":"主体"},{"capability":"remesh","purpose":"减面"}],
-		"budgets":[{"unit":"legacy.credits","amount":25}]}`, "meshy-7.1")
+		"budgets":[{"unit":"legacy.credits","amount":25}]}`, "meshy-7.5")
 	result, err := service.ProposeProductionPlan(context.Background(), command)
 	if err != nil || result.Error != "" || len(store.created) != 1 {
 		t.Fatalf("proposal = %+v err=%v stored=%d", result, err, len(store.created))
@@ -110,7 +110,7 @@ func TestProductionPlanIgnoresALockThatIsNotTheSteps(t *testing.T) {
 	steps := store.plans[0].Steps
 	// The 3-D step follows the lock; the remesh step has its own default and no
 	// family or lock of its own to follow.
-	if steps[0].OfferingID != "meshy/meshy-7.1/image-to-3d" || steps[1].OfferingID != "" ||
+	if steps[0].OfferingID != "meshy/meshy-7.5/image-to-3d" || steps[1].OfferingID != "" ||
 		steps[1].Estimate != budget.Legacy(5) {
 		t.Fatalf("steps = %+v", steps)
 	}
@@ -125,7 +125,7 @@ func TestProductionPlanQuotesThePurposeRecommendation(t *testing.T) {
 		Profiles: []catalog.ChatModel3DUsageProfile{{
 			ID: "render", Label: "展示", Description: "展示用。", Reason: "展示用途优先完整细节。",
 			RecommendedOfferings: map[string][]string{
-				chat.ModelShapeImageTo3D: {"meshy/meshy-7.1-multiview/image-to-3d"},
+				chat.ModelShapeImageTo3D: {"meshy/meshy-7.5-multiview/image-to-3d"},
 			},
 		}},
 		Brief: catalog.ChatProductionBriefSchema{Fields: []catalog.ChatProductionBriefField{
@@ -145,7 +145,7 @@ func TestProductionPlanQuotesThePurposeRecommendation(t *testing.T) {
 		t.Fatalf("proposal = %+v err=%v stored=%d", result, err, len(store.created))
 	}
 	step := store.plans[0].Steps[0]
-	if step.OfferingID != "meshy/meshy-7.1-multiview/image-to-3d" || step.Estimate != budget.Legacy(40) {
+	if step.OfferingID != "meshy/meshy-7.5-multiview/image-to-3d" || step.Estimate != budget.Legacy(40) {
 		t.Fatalf("step = %+v, want the purpose's recommendation", step)
 	}
 }
@@ -159,7 +159,7 @@ func TestProductionPlanQuotesThePurposeRecommendationWhateverTheWorkspaceShows(t
 		Profiles: []catalog.ChatModel3DUsageProfile{{
 			ID: "render", Label: "展示", Description: "展示用。", Reason: "展示用途优先完整细节。",
 			RecommendedOfferings: map[string][]string{
-				chat.ModelShapeImageTo3D: {"meshy/meshy-7.1-multiview/image-to-3d"},
+				chat.ModelShapeImageTo3D: {"meshy/meshy-7.5-multiview/image-to-3d"},
 			},
 		}},
 		Brief: catalog.ChatProductionBriefSchema{Fields: []catalog.ChatProductionBriefField{
@@ -171,7 +171,7 @@ func TestProductionPlanQuotesThePurposeRecommendationWhateverTheWorkspaceShows(t
 		ID: "hyper3d/rodin-gen-2.5/image-to-3d", Revision: "v1", ProviderID: "hyper3d", ModelID: "rodin-gen-2.5",
 		Capability: generation.ImageTo3D, Domain: generation.DomainModel3D, Enabled: true, EstimatedCredits: 12,
 	})
-	for _, picker := range []string{"rodin-gen-2.5", "meshy-7.1-multiview", ""} {
+	for _, picker := range []string{"rodin-gen-2.5", "meshy-7.5-multiview", ""} {
 		store := &recordingProductionPlans{}
 		service := resolvePlanService(t, store, offerings, usage)
 		command := planCommand(`{"title":"推荐","steps":[{"capability":"image-to-3d","purpose":"主体"}],
@@ -183,7 +183,7 @@ func TestProductionPlanQuotesThePurposeRecommendationWhateverTheWorkspaceShows(t
 		}
 		result, err := service.ProposeProductionPlan(context.Background(), command)
 		if err != nil || result.Error != "" || len(store.created) != 1 ||
-			store.plans[0].Steps[0].OfferingID != "meshy/meshy-7.1-multiview/image-to-3d" {
+			store.plans[0].Steps[0].OfferingID != "meshy/meshy-7.5-multiview/image-to-3d" {
 			t.Fatalf("picker %q: proposal = %+v err=%v plans=%+v", picker, result, err, store.plans)
 		}
 	}
@@ -197,10 +197,10 @@ func TestProductionPlanRefusesARetiredLockInsteadOfQuotingAnotherModel(t *testin
 	store := &recordingProductionPlans{}
 	service := resolvePlanService(t, store, offerings, catalog.ChatModel3DUsageSchema{})
 	command := lockPlanCommand(`{"title":"退役","steps":[{"capability":"image-to-3d","purpose":"主体"}],
-		"budgets":[{"unit":"legacy.credits","amount":40}]}`, "meshy-7.1")
+		"budgets":[{"unit":"legacy.credits","amount":40}]}`, "meshy-7.5")
 	result, err := service.ProposeProductionPlan(context.Background(), command)
 	if err != nil || result.Error == "" || len(store.created) != 0 ||
-		!strings.Contains(result.Error, "the person locked the 3D model to meshy-7.1, which has no available offering") {
+		!strings.Contains(result.Error, "the person locked the 3D model to meshy-7.5, which has no available offering") {
 		t.Fatalf("proposal = %q err=%v stored=%d", result.Error, err, len(store.created))
 	}
 }

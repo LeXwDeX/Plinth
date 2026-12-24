@@ -9,7 +9,7 @@
           Agent 的 2D 自动执行、不出卡；多步 3D 请求不出计划卡；100 个 2D 直接执行后第 101 个（Agent 2D）出卡。
   manual  严格：Agent 的 2D 也出卡、批准后执行；Agent 的 3D 出卡；用户自己发起的 2D（面板/API 路径）不再出第二张卡、
           直接 SUCCEEDED；用户自己发起的 3D 仍要批准（grant pending），批准后 SUCCEEDED。
-  chain   三种方式各跑一遍 Meshy 7.1 文生 3D → 图生 3D → remesh → rigging → 格式转换：每步 SUCCEEDED、产物逐个下载、
+  chain   三种方式各跑一遍 Meshy 7.5 文生 3D → 图生 3D → remesh → rigging → 格式转换：每步 SUCCEEDED、产物逐个下载、
           字节数与 sha256 与清单一致；是否出卡只记录（auto 全不问；budget 只问文生/图生 3D；manual 除转换外都问）。
 
 用法（地址与 Agent 专用账号由 release-env.py 注入）：
@@ -27,7 +27,7 @@ from lib import (M3T, T2I, Api, Report, agent2d, decide, decision_body, deny_all
                  new_session, pending, pre_grants, require_fake, set_mode, submit2d, tasks, turn, upload,
                  wait_pending, wait_task, wait_tasks_settled, check_delivery, last_assistant, log)
 
-MARK3D = '[[fake:tool:create_model_3d {"prompt":"a plain cube","model":"meshy-7.1"}]]'
+MARK3D = '[[fake:tool:create_model_3d {"prompt":"a plain cube","model":"meshy-7.5"}]]'
 
 
 def agent3d(api, sid, text="make a cube"):
@@ -210,8 +210,8 @@ def chain(api, r):
     for mode in ("auto", "budget", "manual"):
         sid = new_session(api, f"rg-702-chain-{mode}")
         set_mode(api, sid, mode)
-        text = step(mode, sid, "text-to-3d", "meshy/meshy-7.1/text-to-3d", "text-to-3d", {"prompt": "a plain cube"})
-        step(mode, sid, "image-to-3d", "meshy/meshy-7.1/image-to-3d", "image-to-3d", {"reference_assets": [picture]})
+        text = step(mode, sid, "text-to-3d", "meshy/meshy-7.5/text-to-3d", "text-to-3d", {"prompt": "a plain cube"})
+        step(mode, sid, "image-to-3d", "meshy/meshy-7.5/image-to-3d", "image-to-3d", {"reference_assets": [picture]})
         if text:
             remesh = step(mode, sid, "remesh", "meshy/processing/remesh", "remesh",
                           {"source_task": text["id"], "topology": "triangle", "target_polycount": 10000})

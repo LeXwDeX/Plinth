@@ -17,7 +17,7 @@ func TestOrderedMultiviewGroupWithoutTheFrontSaysOnlyTheFrontIsMissing(t *testin
 			{View: "back", TaskID: "task-back", AssetID: "asset-back"},
 		},
 	}}
-	run := runMultiviewIn(t, meshyScenario(nil), views, `{"model":"meshy-7.1-multiview","three_view_group":"run-1"}`, nil)
+	run := runMultiviewIn(t, meshyScenario(nil), views, `{"model":"meshy-7.5-multiview","three_view_group":"run-1"}`, nil)
 	messages := run.chat.ThreeView.Messages
 	if messages.GroupNotReadyOrdered == "" || messages.GroupNotReadyOrdered == messages.GroupNotReady {
 		t.Fatalf("the shipped Catalog must declare a distinct group_not_ready_ordered: %q", messages.GroupNotReadyOrdered)
@@ -33,7 +33,7 @@ func TestOrderedMultiviewGroupWithoutTheFrontSaysOnlyTheFrontIsMissing(t *testin
 	onlyFront := &fakeThreeViews{groups: map[string][]generationtool.GroupView{
 		"owner-a/session-a/run-1": {{View: "front", TaskID: "task-front", AssetID: "asset-front"}},
 	}}
-	few := runMultiviewIn(t, meshyScenario(nil), onlyFront, `{"model":"meshy-7.1-multiview","three_view_group":"run-1"}`, nil)
+	few := runMultiviewIn(t, meshyScenario(nil), onlyFront, `{"model":"meshy-7.5-multiview","three_view_group":"run-1"}`, nil)
 	if few.err != nil || !few.result.NoSubmission ||
 		!strings.Contains(few.result.AgentContent, messages.GroupNotReady) ||
 		strings.Contains(few.result.AgentContent, messages.GroupNotReadyOrdered) {

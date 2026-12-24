@@ -80,7 +80,7 @@ func newAutoPay1345(t *testing.T) *autoPay {
 	if err := h.repo.SetAutoCompletionWatermark(ctx, modeldelivery.AutoCompletionCursor{UpdatedAt: h.clock.Now().Add(-time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	h.source = h.finish(h.submit("source", generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"stool","authorize_extra_credits":true}`))
+	h.source = h.finish(h.submit("source", generation.TextTo3D, "meshy/meshy-7.5/text-to-3d", `{"prompt":"stool","authorize_extra_credits":true}`))
 	// Meshy delivers six formats; the model of this test lacks its 3MF file.
 	result, err := openRawAppDatabase(t, filepath.Join(h.root, "auto.db")).Exec(`DELETE FROM generation_assets WHERE task_id = ? AND variant = '3mf'`, h.source.ID)
 	if err != nil {

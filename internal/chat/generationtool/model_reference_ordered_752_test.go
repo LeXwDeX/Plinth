@@ -17,7 +17,7 @@ func orderedReferenceTask(t *testing.T, declared bool) generation.Task {
 	t.Helper()
 	task := referenceTask("task-a", "owner-a", "session-a", reviewModelGLB(t, 1, 1))
 	task.Offering = generation.Offering{
-		ID: "meshy/meshy-7.1-multiview/image-to-3d", ProviderID: "meshy", ProviderName: "Meshy", ModelName: "Meshy 7.1 多视图",
+		ID: "meshy/meshy-7.5-multiview/image-to-3d", ProviderID: "meshy", ProviderName: "Meshy", ModelName: "Meshy 7.5 多视图",
 		Capability: generation.ImageTo3D, ReferenceSelectionPolicy: "preserve",
 		Parameters: []generation.Parameter{
 			{Name: "reference_assets", Type: "asset-array", Semantic: generation.SemanticReferenceImage, MinItems: 1, MaxItems: 4},

@@ -34,6 +34,10 @@ import (
 // real one-call task was run). The Pricing page was re-read on 2026-12-09 for
 // Retexture (#1025): 10 for 2k and 4k, 15 for 8k, which is textureCredits below;
 // the Catalog's native price of meshy/processing/retexture is checked against it.
+// Re-read on 2026-12-24 (#1391): meshy-7.5 (latest) and meshy-7.1 cost the same,
+// 20 without a texture, 30 with a 2K or 4K one and 35 with 8K, on all three
+// generation endpoints, and 2k and 4k geometry both add 5, as below. Not priced
+// here: the 10 credits of add_low_poly and the 10-credit meshy-t3-preview mesh.
 func Credits(typ string, request map[string]any) (int64, bool) {
 	switch typ {
 	case "text-to-image":

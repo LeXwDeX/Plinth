@@ -60,18 +60,18 @@ func TestMeshyRiggingRefusesFingersOnAQuadSourceBeforeAnythingIsSent(t *testing.
 		requestInput string
 		refused      bool
 	}{
-		{"a Meshy 7.1 quad model with fingers", "meshy/meshy-7.1/text-to-3d", TextTo3D,
+		{"a Meshy 7.5 quad model with fingers", "meshy/meshy-7.5/text-to-3d", TextTo3D,
 			`{"prompt":"a robot","topology":"quad","should_remesh":true,"target_polycount":8000}`,
 			`{"source_task":"source","include_fingers":true}`, true},
 		{"the Meshy 7 default is quad too", "meshy/meshy-7/image-to-3d", ImageTo3D,
 			`{"topology":"quad"}`, `{"source_task":"source","include_fingers":true,"skeleton_template":"ue5_mannequin"}`, true},
 		{"a quad remesh with fingers", "meshy/processing/remesh", Remesh,
 			`{"topology":"quad","target_polycount":10000}`, `{"source_task":"source","include_fingers":true}`, true},
-		{"a quad model without fingers", "meshy/meshy-7.1/text-to-3d", TextTo3D,
+		{"a quad model without fingers", "meshy/meshy-7.5/text-to-3d", TextTo3D,
 			`{"topology":"quad"}`, `{"source_task":"source","include_fingers":false}`, false},
-		{"a quad model with the fingers left out", "meshy/meshy-7.1/text-to-3d", TextTo3D,
+		{"a quad model with the fingers left out", "meshy/meshy-7.5/text-to-3d", TextTo3D,
 			`{"topology":"quad"}`, `{"source_task":"source"}`, false},
-		{"a triangle model with fingers", "meshy/meshy-7.1/text-to-3d", TextTo3D,
+		{"a triangle model with fingers", "meshy/meshy-7.5/text-to-3d", TextTo3D,
 			`{"topology":"triangle"}`, `{"source_task":"source","include_fingers":true}`, false},
 		// Smart Topology models have no topology parameter and deliver triangles.
 		{"a Smart Topology model with fingers", "meshy/meshy-t2.5/text-to-3d", TextTo3D,
@@ -82,7 +82,7 @@ func TestMeshyRiggingRefusesFingersOnAQuadSourceBeforeAnythingIsSent(t *testing.
 		{"a retexture carries no topology", "meshy/processing/retexture", Retexture,
 			`{"source_task":"earlier","text_style_prompt":"red"}`, `{"source_task":"source","include_fingers":true}`, false},
 		// An unreadable frozen input is not a reason to block.
-		{"a source whose input cannot be read", "meshy/meshy-7.1/text-to-3d", TextTo3D,
+		{"a source whose input cannot be read", "meshy/meshy-7.5/text-to-3d", TextTo3D,
 			`not json`, `{"source_task":"source","include_fingers":true}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -137,7 +137,7 @@ func TestSourceInputRulesBelongToTheirParameter(t *testing.T) {
 	for index := range plain.Parameters {
 		plain.Parameters[index].SourceInputRules = nil
 	}
-	repository, projection := riggingSource("meshy/meshy-7.1/text-to-3d", TextTo3D, `{"topology":"quad"}`)
+	repository, projection := riggingSource("meshy/meshy-7.5/text-to-3d", TextTo3D, `{"topology":"quad"}`)
 	module := &Module{repository: repository, providers: &dependencySourceRegistry{port: projection}}
 	request := json.RawMessage(`{"source_task":"source","include_fingers":true}`)
 

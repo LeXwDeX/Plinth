@@ -21,7 +21,7 @@
  *     service is not Meshy Convert; choosing it shows 1 Meshy credits (its supplier's own unit, #1081) and the
  *     saved-file route. Its six target formats are fixed by the Schema, so the step shows no field for them (the
  *     OBJ note lives in the Schema description the Agent reads and in the download archive's README).
- *  B. 加工 → 格式转换 on a mock Meshy 7.1 result: choosing Meshy Convert takes the original task; 确认
+ *  B. 加工 → 格式转换 on a mock Meshy 7.5 result: choosing Meshy Convert takes the original task; 确认
  *     posts a plan whose step is exactly Meshy Convert, and its Task succeeds and delivers the six model files.
  *  C. 格式 on the Rodin result: the FBX row reads 可转换 · Meshy AI at 1 Meshy credits; 补齐格式 starts the
  *     Meshy Convert plan; FBX/OBJ/USDZ/STL/3MF become 已有 on the open page, and the FBX file downloads.
@@ -137,7 +137,7 @@ const CONVERT_NAME = `${CONVERT.provider_name} · ${CONVERT.model_name}`;
 const CONVERT_CHARGE = { unit: 'meshy.credit', unit_label: 'Meshy credits', amount: '1' };
 const CONVERT_PRICE = '1 Meshy credits';
 const RODIN = 'hyper3d/rodin-gen-2.5/text-to-3d';
-const MESHY = 'meshy/meshy-7.1/text-to-3d';
+const MESHY = 'meshy/meshy-7.5/text-to-3d';
 const TRIPO = 'tripo/tripo-v3.1-full/text-to-3d';
 const REMESH_SERVICES = ['meshy/processing/remesh', 'tripo/geometry/decimate-triangle'];
 const completeRoute = (taskID) => routes.model_formats_complete.replace('{taskID}', encodeURIComponent(taskID));

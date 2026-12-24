@@ -59,16 +59,16 @@ class ModelsTest(unittest.TestCase):
 
     def test_the_locked_and_expected_models_are_selected_by_shape(self):
         offerings = [
-            offering("meshy/meshy-7.1/image-to-3d", "meshy-7.1", capability="image-to-3d"),
-            offering("meshy/meshy-7.1-multiview/image-to-3d", "meshy-7.1-multiview", capability="image-to-3d"),
+            offering("meshy/meshy-7.5/image-to-3d", "meshy-7.5", capability="image-to-3d"),
+            offering("meshy/meshy-7.5-multiview/image-to-3d", "meshy-7.5-multiview", capability="image-to-3d"),
             offering("tripo/tripo-v3.1-multiview/image-to-3d", "tripo-v3.1-multiview", capability="image-to-3d"),
         ]
-        self.assertEqual(m.single_view_offering(offerings, "meshy-7.1")["id"], "meshy/meshy-7.1/image-to-3d")
-        self.assertIsNone(m.single_view_offering(offerings, "meshy-7.1-multiview"))
-        self.assertEqual(m.multiview_offering(offerings, "meshy-7.1-multiview")["id"],
-                         "meshy/meshy-7.1-multiview/image-to-3d")
+        self.assertEqual(m.single_view_offering(offerings, "meshy-7.5")["id"], "meshy/meshy-7.5/image-to-3d")
+        self.assertIsNone(m.single_view_offering(offerings, "meshy-7.5-multiview"))
+        self.assertEqual(m.multiview_offering(offerings, "meshy-7.5-multiview")["id"],
+                         "meshy/meshy-7.5-multiview/image-to-3d")
         self.assertEqual(m.multiview_offering(offerings, "missing")["id"],
-                         "meshy/meshy-7.1-multiview/image-to-3d")
+                         "meshy/meshy-7.5-multiview/image-to-3d")
         self.assertIsNone(m.multiview_offering([], "x"))
 
 
@@ -166,7 +166,7 @@ class VerdictTest(unittest.TestCase):
     def test_a_succeeded_multiview_task_is_not_reproduced(self):
         verdict, reason = m.decide_verdict(
             True, True, GROUP, [], [{"id": "m1", "capability": "image-to-3d", "state": "SUCCEEDED",
-                                     "offering_id": "meshy/meshy-7.1-multiview/image-to-3d"}], [], True)
+                                     "offering_id": "meshy/meshy-7.5-multiview/image-to-3d"}], [], True)
         self.assertEqual(verdict, "not_reproduced")
         self.assertIn("SUCCEEDED", reason)
 
@@ -190,10 +190,10 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(m.decide_verdict(True, False, None, [], [], [], True)[0], "inconclusive")
         self.assertEqual(m.decide_verdict(True, True, view_group(back="failed"), [], [], [], True)[0], "inconclusive")
         single = [{"id": "s1", "capability": "image-to-3d", "state": "SUCCEEDED",
-                   "offering_id": "meshy/meshy-7.1/image-to-3d"}]
+                   "offering_id": "meshy/meshy-7.5/image-to-3d"}]
         self.assertEqual(m.decide_verdict(True, True, GROUP, [], single, [], True)[0], "inconclusive")
         failed = [{"id": "m1", "capability": "image-to-3d", "state": "FAILED",
-                   "offering_id": "meshy/meshy-7.1-multiview/image-to-3d"}]
+                   "offering_id": "meshy/meshy-7.5-multiview/image-to-3d"}]
         verdict, reason = m.decide_verdict(True, True, GROUP, [], failed, [], True)
         self.assertEqual(verdict, "inconclusive")
         self.assertIn("FAILED", reason)

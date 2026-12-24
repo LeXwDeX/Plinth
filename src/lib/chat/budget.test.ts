@@ -78,7 +78,7 @@ describe('the production plan contract (#251)', () => {
   it('reads the nested contingency step, its estimate and its trigger', () => {
     const plan = parseProductionPlan({
       title: '角色',
-      steps: [{ capability: 'text-to-3d', offering_id: 'meshy-7.1', purpose: '底模', estimate: tripo('7') }],
+      steps: [{ capability: 'text-to-3d', offering_id: 'meshy-7.5', purpose: '底模', estimate: tripo('7') }],
       checkpoints: [{ after_capability: 'remesh', checks: [{ check: 'triangles', maximum: 60000 }, { check: 'pivot_bottom_center', maximum_ratio: 0.01 }] }],
       contingencies: [{
         id: 'low_poly', trigger: ['triangles'],

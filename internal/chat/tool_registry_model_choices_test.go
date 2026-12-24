@@ -49,13 +49,13 @@ func TestToolRegistryDerivesModelEnumFromAvailableOfferings(t *testing.T) {
 	offerings := map[string][]generation.Offering{
 		"text-to-3d": {
 			knowledgeOffering("tripo/tripo-p2/text-to-3d", "tripo-p2-text", schema.TextTo3D, true, prompt),
-			knowledgeOffering("meshy/meshy-7.1/text-to-3d", "meshy-7.1", schema.TextTo3D, false, prompt),
+			knowledgeOffering("meshy/meshy-7.5/text-to-3d", "meshy-7.5", schema.TextTo3D, false, prompt),
 			knowledgeOffering("hyper3d/rodin-gen-2.5/text-to-3d", "rodin-gen-2.5", schema.TextTo3D, true, prompt),
 		},
 		"image-to-3d": {
 			knowledgeOffering("tripo/tripo-v3.1-full/image-to-3d", "tripo-v3.1-full", schema.ImageTo3D, true, reference),
 			knowledgeOffering("tripo/tripo-p2/image-to-3d", "tripo-p2", schema.ImageTo3D, true, reference),
-			knowledgeOffering("meshy/meshy-7.1-multiview/image-to-3d", "meshy-7.1-multiview", schema.ImageTo3D, true, reference),
+			knowledgeOffering("meshy/meshy-7.5-multiview/image-to-3d", "meshy-7.5-multiview", schema.ImageTo3D, true, reference),
 			knowledgeOffering("tripo/geometry/smartsegment-image", "tripo-smartsegment-image", schema.ImageTo3D, true, reference),
 			knowledgeOffering("tripo/tripo-v3.1-multiview/image-to-3d", "tripo-v3.1-multiview", schema.ImageTo3D, true, reference, views),
 			knowledgeOffering("tripo/tripo-p2-multiview/image-to-3d", "tripo-p2-multiview", schema.ImageTo3D, true, reference, views),

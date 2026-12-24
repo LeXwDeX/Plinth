@@ -12,16 +12,16 @@ import (
 // single rule has to tell apart.
 func TestApplicableModelLockFollowsTheCapabilitiesAnOfferingBelongsTo380(t *testing.T) {
 	glb := generation.Offering{
-		ID:         "meshy/meshy-7.1/text-to-3d",
+		ID:         "meshy/meshy-7.5/text-to-3d",
 		ProviderID: "meshy",
-		ModelID:    "meshy-7.1",
+		ModelID:    "meshy-7.5",
 		Capability: generation.TextTo3D,
 		Enabled:    true,
 	}
 	rigging := generation.Offering{
 		ID:         "meshy/processing/rigging",
 		ProviderID: "meshy",
-		ModelID:    "meshy-7.1",
+		ModelID:    "meshy-7.5",
 		Capability: generation.Rigging,
 		Enabled:    true,
 	}
@@ -33,10 +33,10 @@ func TestApplicableModelLockFollowsTheCapabilitiesAnOfferingBelongsTo380(t *test
 		capability string
 		want       string
 	}{
-		{"the capability's own model stays a lock", "meshy-7.1", string(generation.TextTo3D), "meshy-7.1"},
-		{"another capability's model is not a lock here", "meshy-7.1", string(generation.FormatConversion), ""},
+		{"the capability's own model stays a lock", "meshy-7.5", string(generation.TextTo3D), "meshy-7.5"},
+		{"another capability's model is not a lock here", "meshy-7.5", string(generation.FormatConversion), ""},
 		{"an empty lock is none", "  ", string(generation.TextTo3D), ""},
-		{"no capability is none", "meshy-7.1", "", ""},
+		{"no capability is none", "meshy-7.5", "", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := ApplicableModelLock(offerings, test.lock, test.capability); got != test.want {

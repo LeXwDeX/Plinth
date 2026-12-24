@@ -54,7 +54,7 @@ func chargedConversion(t *testing.T, h *harness, store *switchableStore, planKey
 	ctx := context.Background()
 	accepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"refetch retry source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"refetch retry source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
