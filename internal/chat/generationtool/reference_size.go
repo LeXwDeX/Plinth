@@ -56,6 +56,26 @@ func referenceTurnValues(offering generation.Offering, input map[string]any, cal
 	return referenceSizeValues(offering, callDefaults, width, height), false
 }
 
+// ApplyMaskedOutputSize sets the output size of a masked edit started outside
+// the chat (the external MCP, #1328) to the one covering its first picture of
+// width×height, so that the result is composed back onto it: the same rule as
+// referenceTurnValues. An output size the input already names is the caller's
+// and is kept. The input is left as it is without a mask to compose, for a
+// picture whose size is unknown (0) and for one no legal size covers.
+func ApplyMaskedOutputSize(offering generation.Offering, input map[string]any, width, height int) {
+	if !composesMask(offering, input, false) {
+		return
+	}
+	for _, parameter := range canvasSizeParameters(offering) {
+		if _, named := input[parameter.Name]; named {
+			return
+		}
+	}
+	for name, value := range coveringValues(offering, width, height) {
+		input[name] = value
+	}
+}
+
 // referenceDimensions reads the pixel size of an input asset the owner holds.
 // It reports false when the resolver cannot measure pictures or the picture
 // has no readable size; the size is then left to the defaults.

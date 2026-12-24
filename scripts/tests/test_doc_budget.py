@@ -64,7 +64,8 @@ GRANDFATHERED = {
     # +137 bytes: a character is modeled in an A-pose without a rigging question (#971), a product rule.
     # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
     # +15 bytes: Meshy reports a charge as well (#1357), the same product rule as #1329.
-    "docs/product.md": (355084, 3238, 74),
+    # +145 bytes: a masked redraw from the external MCP follows the first picture (#1328), a product rule.
+    "docs/product.md": (355229, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -123,7 +124,8 @@ GRANDFATHERED = {
     # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
     # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
-    "docs/architecture/07-generation-processing.md": (1007284, 7256, 388),
+    # +172 bytes: where the size of a masked edit from the external MCP is set (#1328), an execution contract change.
+    "docs/architecture/07-generation-processing.md": (1007456, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

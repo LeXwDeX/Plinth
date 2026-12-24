@@ -915,9 +915,13 @@ func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, requ
 			return invalid(s.mcpInvalidDetail(call.locale, "$.mask", details.MaskWithoutImage))
 		}
 		input[parameter.Name] = request.mask
-		if outcome := s.mcpMaskProblem(call, request, parameter); outcome != nil {
+		width, height, outcome := s.mcpMaskProblem(call, request, parameter)
+		if outcome != nil {
 			return nil, outcome
 		}
+		// #1328: the caller named no size, so the result is asked for at the
+		// size that fits back onto the picture being edited, as in the chat.
+		generationtool.ApplyMaskedOutputSize(offering, input, width, height)
 	}
 	if binding != nil {
 		input[binding.Parameter] = binding.Value
@@ -946,8 +950,9 @@ func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, requ
 // is the image-edit wire's: "The image to edit and mask must be of the same
 // format and size". Both formats are read from the bytes, and a picture of
 // another format is refused here with what to do, never converted silently
-// nor sent to fail upstream.
-func (s *Server) mcpMaskProblem(call *mcpCall, request mcpStartRequest, parameter generation.Parameter) *mcpOutcome {
+// nor sent to fail upstream. It returns the size of that first picture, 0 when
+// it could not be read.
+func (s *Server) mcpMaskProblem(call *mcpCall, request mcpStartRequest, parameter generation.Parameter) (int, int, *mcpOutcome) {
 	service := s.application.MCPPublic
 	limit := parameter.MaxBytes
 	if limit <= 0 {
@@ -955,34 +960,34 @@ func (s *Server) mcpMaskProblem(call *mcpCall, request mcpStartRequest, paramete
 	}
 	data, size, outcome, err := s.mcpPictureBytes(call, request.mask, limit)
 	if err != nil || outcome != nil {
-		return outcome
+		return 0, 0, outcome
 	}
 	if size > limit {
-		return s.mcpMessageProblem(call, "mask_invalid", service.Messages.MaskInvalid, mcppublic.Subject{},
+		return 0, 0, s.mcpMessageProblem(call, "mask_invalid", service.Messages.MaskInvalid, mcppublic.Subject{},
 			"{max}", strconv.FormatInt(limit, 10))
 	}
 	limits := imageinspect.Limits{MaxBytes: limit, MaxPixels: s.application.Runtime.InputAssets.ImageFitting.MaxDecodePixels}
 	report, err := imageinspect.MeasureMask(data, limits)
 	if err != nil || report.Coverage <= 0 {
 		// Not a PNG, unreadable, or nothing transparent to redraw.
-		return s.mcpMessageProblem(call, "mask_invalid", service.Messages.MaskInvalid, mcppublic.Subject{},
+		return 0, 0, s.mcpMessageProblem(call, "mask_invalid", service.Messages.MaskInvalid, mcppublic.Subject{},
 			"{max}", strconv.FormatInt(limit, 10))
 	}
 	width, height, format, outcome, err := s.mcpPictureSize(call, request.images[0])
 	if err != nil || outcome != nil {
-		return outcome
+		return 0, 0, outcome
 	}
 	// MeasureMask reads only a PNG, so the mask's format is png here.
 	if format != "png" {
-		return s.mcpMessageProblem(call, "mask_format_mismatch", service.Messages.MaskFormatMismatch, mcppublic.Subject{},
+		return 0, 0, s.mcpMessageProblem(call, "mask_format_mismatch", service.Messages.MaskFormatMismatch, mcppublic.Subject{},
 			"{mask_format}", "PNG", "{image_format}", strings.ToUpper(format))
 	}
 	if report.Width != width || report.Height != height {
-		return s.mcpMessageProblem(call, "mask_size_mismatch", service.Messages.MaskSizeMismatch, mcppublic.Subject{},
+		return 0, 0, s.mcpMessageProblem(call, "mask_size_mismatch", service.Messages.MaskSizeMismatch, mcppublic.Subject{},
 			"{mask_width}", strconv.Itoa(report.Width), "{mask_height}", strconv.Itoa(report.Height),
 			"{image_width}", strconv.Itoa(width), "{image_height}", strconv.Itoa(height))
 	}
-	return nil
+	return width, height, nil
 }
 
 // mcpPictureSize reads the pixel size and the format (sniffed from the bytes
