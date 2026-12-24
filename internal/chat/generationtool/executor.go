@@ -2365,8 +2365,11 @@ func (executor *Executor) failureMessage(
 	failure *generation.Failure,
 ) string {
 	provider, localize := executor.providerNames[offering.AdapterKey], executor.localizeText(command)
-	if text := ChargedFailureText(executor.chat, provider, offering.CreditsMetered, failure,
-		func(key string) string { return executor.texts.Message(command.Options.Locale, key) }, localize); text != "" {
+	message := func(key string) string { return executor.texts.Message(command.Options.Locale, key) }
+	if text := OversizeFailureText(failure, message); text != "" {
+		return text
+	}
+	if text := ChargedFailureText(executor.chat, provider, offering.CreditsMetered, failure, message, localize); text != "" {
 		return text
 	}
 	return LocalizedFailureMessage(executor.chat, provider, offering.CreditsMetered, failure, localize)

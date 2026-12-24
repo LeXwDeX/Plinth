@@ -304,6 +304,11 @@ type view struct {
 	// failed conversion rather than one that never ran.
 	pending map[string]generation.ResourceState
 	failed  map[string]bool
+	// oversize marks the formats the task did not save because their files are
+	// too large (#1395). Converting them again would be paid for and give a file
+	// of the same size: no route is planned for them, by a person or the
+	// platform.
+	oversize map[string]bool
 	// err is a read that failed while collecting the view. A projection that
 	// could not see an active conversion must fail before offering or starting
 	// a paid run, never present the formats as unconverted.
@@ -335,7 +340,10 @@ func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 	v := view{task: task, assets: sortedAssets(task), obtained: map[string]obtained{}, plans: map[string]processing.Plan{}, active: map[string]processing.Plan{}, refetch: map[string]generation.RefetchEligibility{},
 		keys: map[string]string{}, previous: map[string]processing.Plan{}, inFlight: map[string]generation.Task{},
 		unconfirmed: map[string]bool{}, charged: map[string]bool{}, paused: map[string]bool{}, lastCharge: map[string]directCharge{}, planTasks: map[generation.TaskID]bool{},
-		pending: map[string]generation.ResourceState{}, failed: map[string]bool{}}
+		pending: map[string]generation.ResourceState{}, failed: map[string]bool{}, oversize: map[string]bool{}}
+	for _, format := range OversizeFormats(s.schema, task) {
+		v.oversize[format] = true
+	}
 	v.own, v.rest = s.classify(v.assets)
 	s.recordResourceFormats(&v, task)
 	known := map[string]bool{}
@@ -759,6 +767,17 @@ func PendingResourceFormats(delivery catalog.ModelDeliverySchema, task generatio
 	}
 	sort.Strings(result)
 	return result
+}
+
+// OversizeFormats names the formats a succeeded Task did not save because their
+// files are too large (#1395), mapped from its notice by the Schema's format
+// matches. The coverage projection and the Agent's conversion route read it.
+func OversizeFormats(delivery catalog.ModelDeliverySchema, task generation.Task) []string {
+	var formats []string
+	for _, variant := range generation.OversizeFormats(task) {
+		formats = append(formats, delivery.PendingFormats(modelRole, variant)...)
+	}
+	return formats
 }
 
 // record records what one completion plan of the task contributes: the
@@ -1363,7 +1382,7 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 		_, own := v.own[format.ID]
 		_, got := v.obtained[format.ID]
 		_, converting := v.pending[format.ID]
-		if !own && !got && !converting {
+		if !own && !got && !converting && !v.oversize[format.ID] {
 			missing = append(missing, format.ID)
 		}
 	}
@@ -1501,6 +1520,10 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				// row reads as converting and no second run is offered. Its
 				// deadline is the kernel's, not a plan's.
 				row.Status, row.Reason = StatusConverting, reasonConverting
+				break
+			}
+			if v.oversize[format.ID] {
+				row.Status, row.Reason = StatusUnavailable, reasonFormatOversize
 				break
 			}
 			index, planned := stepOf[format.ID]

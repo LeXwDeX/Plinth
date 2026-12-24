@@ -774,6 +774,11 @@ func (executor *Executor) deliveryRoute(
 	if format, converting := pendingDeliveryFormat(executor.modelDelivery, source, requested); converting {
 		return selectedOffering{}, false, false, deliveryConverting{format: format}
 	}
+	// The source did not save this very format because its file is too large
+	// (#1395): another conversion would be paid for and give the same size.
+	if format := executor.oversizeFormat(source, requested); format != "" {
+		return selectedOffering{}, false, false, deliveryOversize{format: format}
+	}
 	listed := map[generation.OfferingID]generation.Offering{}
 	for _, offering := range executor.gateway.Offerings(capability) {
 		listed[offering.ID] = offering
@@ -825,6 +830,55 @@ func (executor *Executor) deliveryRoute(
 type deliveryConverting struct{ format string }
 
 func (e deliveryConverting) Error() string { return "format already converting: " + e.format }
+
+// deliveryOversize marks a requested format the source task did not save
+// because its file is too large (#1395): nothing is submitted.
+type deliveryOversize struct{ format string }
+
+func (e deliveryOversize) Error() string { return "format too large to save: " + e.format }
+
+// oversizeFormat returns which of the requested formats the source did not save
+// for its size, "" for none.
+func (executor *Executor) oversizeFormat(source generation.Task, requested ...string) string {
+	for _, format := range modeldelivery.OversizeFormats(executor.modelDelivery, source) {
+		if slices.ContainsFunc(requested, func(name string) bool { return strings.EqualFold(format, name) }) {
+			return format
+		}
+	}
+	return ""
+}
+
+// parameterWords lists the text values of a planned step's parameters, one level
+// of lists included. The formats a conversion asks for are among them, whichever
+// parameter its Offering names them in.
+func parameterWords(parameters json.RawMessage) []string {
+	var values map[string]any
+	if json.Unmarshal(parameters, &values) != nil {
+		return nil
+	}
+	var words []string
+	for _, value := range values {
+		items, ok := value.([]any)
+		if !ok {
+			items = []any{value}
+		}
+		for _, item := range items {
+			if text, ok := item.(string); ok {
+				words = append(words, text)
+			}
+		}
+	}
+	return words
+}
+
+// refuseOversize says that a skipped format is not converted, with the way on.
+func (executor *Executor) refuseOversize(command chat.ToolCommand, messages catalog.ChatToolProcessingMessages, format string) (chat.ToolResult, error) {
+	message := messages.FormatOversize
+	if message == "" {
+		message = messages.SourceIncompatible
+	}
+	return executor.reject(command, executor.fillText(command, message, "{format}", format, "{step}", string(generation.FormatConversion)))
+}
 
 // pendingDeliveryFormat names the format of the source task's pending
 // post-success resources the caller asked for (#459). The mapping is the
@@ -1027,6 +1081,10 @@ func (executor *Executor) executeProcessing(
 			// paid run, and the Agent is told so in the Schema's own words.
 			return executor.reject(command, executor.fillText(command, processing.Messages.FormatConverting,
 				"{format}", converting.format))
+		}
+		var oversize deliveryOversize
+		if errors.As(err, &oversize) {
+			return executor.refuseOversize(command, processing.Messages, oversize.format)
 		}
 		return chat.ToolResult{NoSubmission: true}, err
 	}

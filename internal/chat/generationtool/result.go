@@ -118,6 +118,16 @@ func PublicFailureReason(failure *generation.Failure, message func(key string) s
 	return strings.ReplaceAll(message(failure.Reason), "{detail}", failure.ReasonArg)
 }
 
+// OversizeFailureText is the Schema text of a paid model that is too large to
+// save (#1395), "" for any other failure. The Agent reads it in place of the
+// class text, which would offer a free fetch that ends the same way.
+func OversizeFailureText(failure *generation.Failure, message func(key string) string) string {
+	if failure == nil || failure.Reason != generation.FailureReasonModelTooLarge {
+		return ""
+	}
+	return PublicFailureReason(failure, message)
+}
+
 // PublicFailureText is the text a person reads for a failure, before
 // PublicFailureDetail names the upstream: the platform-named reason, which is
 // the whole answer (the class text would only say "input invalid"), else the

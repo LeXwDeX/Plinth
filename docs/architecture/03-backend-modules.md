@@ -648,6 +648,7 @@ STL 与 3MF 槽位还要求格式本身成立（#297；ASCII STL 只有本机构
 | `zip_truncated` | 记录越过文件边界，或读到文件尾 |
 | `zip_entry_limit` | 成员数超过 10000 |
 | `zip_size_limit` | 成员声明的展开大小，或全部成员之和，超过 1 GiB（绝对上限；与随文件大小放大的 XML 上限 `xml_size_limit` 是两条规则） |
+| `archive_expansion_limit` | 展开大小、模型 XML 或 USDC 超过上限，但交付文件本身小于展开量的 1/8：压缩比过高或头部虚报，不算文件过大（#1395） |
 | `zip_unsafe_path` | 成员名越出包、是绝对路径，或规范化后重名 |
 | `zip_nested_archive` | 成员名以 `.zip` 结尾，或成员内容是未检查的嵌套压缩包 |
 | `zip_member_corrupt` | 成员的 CRC、Deflate 流或声明大小与实际字节不符 |

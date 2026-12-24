@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -68,7 +69,13 @@ var escapedASCII = regexp.MustCompile(`(?i)\\u([0-9a-f]{4})`)
 // before an old READY blob is handed to a caller. The latter prevents legacy
 // content from bypassing a newer isolation rule.
 func inspectDeliveredAsset(file *os.File, role, variant, mediaType string) error {
-	format, err := inspectDeliveredAssetFormat(file, role, variant, mediaType)
+	return inspectDeliveredAssetContext(context.Background(), file, role, variant, mediaType)
+}
+
+// inspectDeliveredAssetContext is inspectDeliveredAsset whose wait for a shared
+// inspection slot ends with ctx.
+func inspectDeliveredAssetContext(ctx context.Context, file *os.File, role, variant, mediaType string) error {
+	format, err := inspectDeliveredAssetFormat(ctx, file, role, variant, mediaType)
 	if err != nil {
 		return labelInspectionFailure(format, err)
 	}
@@ -77,7 +84,7 @@ func inspectDeliveredAsset(file *os.File, role, variant, mediaType string) error
 
 // inspectDeliveredAssetFormat reports the wire family that rejected the bytes
 // so the typed diagnostic can name it without exposing content.
-func inspectDeliveredAssetFormat(file *os.File, role, variant, mediaType string) (string, error) {
+func inspectDeliveredAssetFormat(ctx context.Context, file *os.File, role, variant, mediaType string) (string, error) {
 	if role == schema.GaussianSplatRole || variant == schema.GaussianSplatVariant || normalizeMediaType(mediaType) == schema.GaussianSplatMediaType {
 		return "gaussian_splat", deliveryProfileError()
 	}
@@ -131,7 +138,7 @@ func inspectDeliveredAssetFormat(file *os.File, role, variant, mediaType string)
 		}
 	}
 	if archive {
-		if err := inspectArchive(file, info.Size()); err != nil {
+		if err := inspectArchiveWithXMLPart(ctx, file, info.Size(), ""); err != nil {
 			return "archive", err
 		}
 		// A slot declared as 3MF must also be a 3MF package, not any ZIP.
@@ -152,7 +159,9 @@ func inspectDeliveredAssetFormat(file *os.File, role, variant, mediaType string)
 	format := "text"
 	switch {
 	case isUSDCFormat(magic[:], variant):
-		format, err = "usdc", inspectUSDC(file, info.Size(), nil, "", newInspectionWorkBudgetForSize(info.Size()))
+		work := newInspectionWorkBudgetForSize(info.Size())
+		work.ctx = ctx
+		format, err = "usdc", inspectUSDC(file, info.Size(), nil, "", work)
 	case isBinaryFBXMagic(magic[:]):
 		format, err = "fbx", inspectBinaryFBX(file, info.Size(), newInspectionWorkBudgetForSize(info.Size()))
 	case bytes.Equal(magic[:4], []byte("glTF")):
@@ -520,12 +529,12 @@ func safeModelURI(uri string, archiveNames map[string]struct{}, base string) boo
 }
 
 func inspectArchive(file io.ReaderAt, size int64) error {
-	return inspectArchiveWithXMLPart(file, size, "")
+	return inspectArchiveWithXMLPart(context.Background(), file, size, "")
 }
 
 // A 3MF content-type declaration may identify its model XML independently of
 // the member suffix. Empty preserves the existing extension/magic contracts.
-func inspectArchiveWithXMLPart(file io.ReaderAt, size int64, xmlPart string) error {
+func inspectArchiveWithXMLPart(ctx context.Context, file io.ReaderAt, size int64, xmlPart string) error {
 	if err := validateZIPFraming(file, size); err != nil {
 		return fmt.Errorf("模型压缩包结构无效: %w", err)
 	}
@@ -560,7 +569,7 @@ func inspectArchiveWithXMLPart(file io.ReaderAt, size int64, xmlPart string) err
 			return rejectArchiveRule("zip_unsafe_path", "模型压缩包包含不安全路径")
 		}
 		if entry.UncompressedSize64 > maxArchiveBytes || total > maxArchiveBytes-entry.UncompressedSize64 {
-			return rejectArchiveRule("zip_size_limit", "模型压缩包展开大小超出限制")
+			return rejectArchiveRule(declaredSizeReason("zip_size_limit", size, entry.UncompressedSize64), "模型压缩包展开大小超出限制")
 		}
 		total += entry.UncompressedSize64
 		if _, duplicate := names[name]; duplicate {
@@ -586,6 +595,7 @@ func inspectArchiveWithXMLPart(file io.ReaderAt, size int64, xmlPart string) err
 	// USDC) scale with the delivered archive: a small file that claims a large
 	// expansion must not raise them.
 	budget.work.delivered = size
+	budget.work.ctx = ctx
 	budget.onArchiveDocument = buffers.addModel
 	work := &archiveInspectionWork{remaining: 3 * maxArchiveBytes}
 	models := make(map[*zip.File]bool)
@@ -646,7 +656,7 @@ func isArchiveXML(name string) bool {
 // while token size and nesting depth keep decoder memory fixed.
 func scanArchiveXML(reader io.Reader, size, limit int64) error {
 	if size > limit {
-		return rejectInspection("xml_size_limit", errors.New("模型 XML 超出检查上限"))
+		return rejectInspection(expandedSizeReason("xml_size_limit", limit), errors.New("模型 XML 超出检查上限"))
 	}
 	decoder := newArchiveXMLDecoder(reader, size)
 	for {

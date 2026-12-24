@@ -37,7 +37,16 @@ func TestMeshy75KeepsTheDefaultsAndPrice1391(t *testing.T) {
 				t.Errorf("%s %s default = %s, %s had %s", newID, parameter.Name, parameter.Default, oldID, old.Default)
 			}
 		}
-		if !reflect.DeepEqual(before.Outputs, after.Outputs) {
+		// #1395 raised the GLB limit and lets the other formats be skipped for
+		// their size; what is delivered is otherwise the same.
+		outputs := slices.Clone(after.Outputs)
+		for index := range outputs {
+			if outputs[index].Role == "model" && outputs[index].Variant == "glb" {
+				outputs[index].MaxBytes = before.Outputs[index].MaxBytes
+			}
+			outputs[index].OnOversize = ""
+		}
+		if !reflect.DeepEqual(before.Outputs, outputs) {
 			t.Errorf("%s outputs differ from %s", newID, oldID)
 		}
 		input := json.RawMessage(`{"prompt":"castle","reference_assets":["front"],"authorize_extra_credits":true}`)

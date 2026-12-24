@@ -351,6 +351,9 @@ var taskNoticeMessages = map[string][]string{
 	"task.notice.partial_inputs_named": {"inputs"},
 	"task.notice.input":                {"ordinal"},
 	"task.notice.input_separator":      nil,
+	// #1395: {formats} is filled from the formats the notice lists.
+	"task.notice." + schemacontract.NoticeFormatsOversize:            nil,
+	"task.notice." + schemacontract.NoticeFormatsOversize + "_named": {"formats"},
 }
 
 // importReasonMessages are the texts of an import's refusals (#953), one per
@@ -377,6 +380,7 @@ var platformFailureReasonMessages = map[string][]string{
 	schemacontract.FailureReasonAdapterUnavailable:            nil,
 	schemacontract.FailureReasonAdapterUnavailableAfterSubmit: nil,
 	schemacontract.FailureReasonCanceledByUser:                nil,
+	schemacontract.FailureReasonModelTooLarge:                 nil,
 }
 
 func validateUnavailableNotices(schema ApplicationSchema) error {

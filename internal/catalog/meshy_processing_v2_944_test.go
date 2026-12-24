@@ -30,8 +30,13 @@ func TestMeshyProcessingOfferingsUseTheV2TaskRoutes(t *testing.T) {
 	} {
 		t.Run(tc.endpoint, func(t *testing.T) {
 			offering := meshy329Offering(t, product, generation.OfferingID(tc.id))
-			// All five take the Meshy 7.5 tasks as sources since #1391.
-			if offering.Revision != "2026-12-24.1391.1" {
+			// All five take the Meshy 7.5 tasks as sources since #1391; Retexture
+			// skips oversized formats since #1395.
+			revision := "2026-12-24.1391.1"
+			if tc.endpoint == "retexture" {
+				revision = "2026-12-24.1395.1"
+			}
+			if offering.Revision != revision {
 				t.Fatalf("revision = %s", offering.Revision)
 			}
 			var options struct {

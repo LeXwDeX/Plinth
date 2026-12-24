@@ -53,7 +53,8 @@ GRANDFATHERED = {
     # +505 bytes: per-unit spending of the automatic completion, a pointer to 07 (#1081).
     # +241 bytes: a masked result is composed before it is stored (#1107), a data contract change.
     # +480 bytes: the price a direction card and its answer compare, a pointer to 07 (#1378).
-    "docs/architecture.md": (160943, 1518, 27),
+    # +486 bytes: the single slot of large USDC checks and the 2 GiB work budget (#1395), pointers to 12.
+    "docs/architecture.md": (161429, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -68,7 +69,8 @@ GRANDFATHERED = {
     # +727 bytes: what the format page says and offers after a run that may have been charged (#1398), a product rule.
     # +205 bytes: which picks and sessions move to Meshy 7.5, and its top and bottom views (#1391), a product rule.
     # +1307 bytes: which views each model takes, and changing the model on the panel (#1392), a product rule.
-    "docs/product.md": (357318, 3238, 74),
+    # +512 bytes: what a format too large to save means for the person (#1395), a product rule.
+    "docs/product.md": (357830, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -97,7 +99,8 @@ GRANDFATHERED = {
     # +871 bytes: the upgrade note of #1405 (four optional texts, and which old template has to stay listed).
     # +472 bytes: the upgrade note of #1391 (what a custom Catalog copies to get Meshy 7.5).
     # +522 bytes: the upgrade note of #1392 (what a custom Catalog copies to get Rodin's views).
-    "docs/deployment.md": (182508, 1752, 39),
+    # +793 bytes: the upgrade note of #1395 (an optional field, new messages, the larger GLB limit).
+    "docs/deployment.md": (183301, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -115,7 +118,8 @@ GRANDFATHERED = {
     # +20 bytes: a failure that reports a charge pauses an asset list run (#1329), an execution contract change.
     # +815 bytes: a failure the Agent reports itself pauses the list by the same rule (#1343), same contract.
     # +36 bytes: the Meshy 7.5 names beside the 7.1 ones (#1391).
-    "docs/architecture/03-backend-modules.md": (376985, 3488, 138),
+    # +191 bytes: the storage reason of an archive that expands too far (#1395).
+    "docs/architecture/03-backend-modules.md": (377176, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
@@ -154,7 +158,8 @@ GRANDFATHERED = {
     # +386 bytes: which canceled direct conversions the automatic completion does not pay for again (#1345), same rule.
     # +817 bytes: the check of an automatic plan before each submission, and what else it does not pay for (#1345), same rule.
     # +1258 bytes: the last run of each format, runs that saved no file, and when an automatic plan ends (#1398), same rule.
-    "docs/architecture/12-three-party-3d.md": (150262, 3323, 58),
+    # +1518 bytes: which oversized formats a succeeded Task may lack, and why (#1395), a data contract change.
+    "docs/architecture/12-three-party-3d.md": (151780, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
     "docs/architecture/13-provider-task-flow.md": (59087, 5024, 22),
 }

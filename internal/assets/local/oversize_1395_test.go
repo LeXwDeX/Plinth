@@ -1,0 +1,171 @@
+package local
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
+)
+
+// declaredMemberZIP is a 3MF package whose model member stores packed bytes and
+// declares expanded ones. The refusals under test read headers only.
+func declaredMemberZIP(t *testing.T, packed int64, expanded uint64) *os.File {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "declared.3mf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { file.Close() })
+	archive := zip.NewWriter(file)
+	for name, body := range map[string]string{
+		"[Content_Types].xml": `<Types xmlns="` + packageTypesNamespace + `"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="` + packageModelContentType + `"/></Types>`,
+		"_rels/.rels":         `<Relationships xmlns="` + packageRelationshipsNamespace + `"><Relationship Target="/3D/3dmodel.model" Id="r" Type="` + packageStartPartType + `"/></Relationships>`,
+	} {
+		entry, err := archive.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(entry, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entry, err := archive.CreateRaw(&zip.FileHeader{Name: "3D/3dmodel.model", Method: zip.Deflate, CompressedSize64: uint64(packed), UncompressedSize64: expanded})
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := make([]byte, 1<<20)
+	for left := packed; left > 0; left -= int64(len(block)) {
+		if _, err := entry.Write(block[:min(left, int64(len(block)))]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// A model whose own size explains the expansion is "too large"; a small file, or
+// a large one with a header no compression explains, is not (#1395). Only the
+// first may be skipped and called too large.
+func TestOnlyARealLargeArchiveIsASizeVerdict1395(t *testing.T) {
+	if testing.Short() {
+		t.Skip("writes 150 MiB files")
+	}
+	for _, test := range []struct {
+		name            string
+		packed          int64
+		expanded        uint64
+		plain, profiled string
+	}{
+		{"large file", 150 << 20, 1<<30 + 1<<20, "zip_size_limit", "xml_size_limit"},
+		{"large file, impossible header", 150 << 20, 1 << 40, "archive_expansion_limit", "archive_expansion_limit"},
+		{"small file", 1 << 20, 1<<30 + 1<<20, "archive_expansion_limit", "archive_expansion_limit"},
+	} {
+		file := declaredMemberZIP(t, test.packed, test.expanded)
+		if got := inspectionReasonOf(inspectDeliveredAsset(file, "model", "3mf", "model/3mf")); got != test.plain {
+			t.Errorf("%s: reason = %q, want %q", test.name, got, test.plain)
+		}
+		// Meshy 7.5 multiview declares this profile for its 3MF.
+		if got := inspectionReasonOf(inspectProfiledAsset(context.Background(), file, schema.DeliveryProfile3MFPackageV1, "model", "3mf", "model/3mf")); got != test.profiled {
+			t.Errorf("%s: profiled reason = %q, want %q", test.name, got, test.profiled)
+		}
+	}
+}
+
+// gatedReader reports its first read and then waits for the gate.
+type gatedReader struct {
+	started chan struct{}
+	gate    chan struct{}
+	body    io.Reader
+	begun   bool
+}
+
+func (r *gatedReader) Read(p []byte) (int, error) {
+	if !r.begun {
+		r.begun = true
+		close(r.started)
+		<-r.gate
+	}
+	return r.body.Read(p)
+}
+
+func TestLargeUSDCInspectionsRunOneAtATime1395(t *testing.T) {
+	size := maxUSDCBytes + 1
+	inspect := func(reader *gatedReader, done chan<- error) {
+		go func() { done <- inspectUSDC(reader, size, nil, "", newInspectionWorkBudgetForSize(size)) }()
+	}
+	first := &gatedReader{started: make(chan struct{}), gate: make(chan struct{}), body: bytes.NewReader(nil)}
+	second := &gatedReader{started: make(chan struct{}), gate: make(chan struct{}), body: bytes.NewReader(nil)}
+	close(second.gate)
+	firstDone, secondDone := make(chan error, 1), make(chan error, 1)
+	inspect(first, firstDone)
+	<-first.started
+	inspect(second, secondDone)
+	select {
+	case <-second.started:
+		t.Fatal("two large USDC layers were read at the same time")
+	case <-time.After(200 * time.Millisecond):
+	}
+	// A layer within the floor does not queue behind the large one.
+	small := make(chan error, 1)
+	go func() { small <- inspectUSDC(bytes.NewReader(make([]byte, 88)), 88, nil, "", nil) }()
+	select {
+	case <-small:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a small USDC waited for the large slot")
+	}
+	close(first.gate)
+	for _, done := range []chan error{firstDone, secondDone} {
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatal("an empty layer passed")
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the large slot was not released")
+		}
+	}
+}
+
+// A wait that is canceled is no verdict on the file: the same bytes are stored on
+// the next pass.
+func TestWaitForTheLargeUSDCSlotEndsWithItsContext1395(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds a USDC over 128 MiB")
+	}
+	crate, _ := usdcLargeVec2fFixture(t, 1<<20)
+	usdz := usdcTestZIP(t, crate, true, false)
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(ctx context.Context) error {
+		_, err := store.Put(ctx, generation.AssetWrite{AssetID: "large", OwnerID: "owner", TaskID: "task", AttemptID: "attempt",
+			Role: "model", Variant: "usdz", Ordinal: 1, MediaType: "model/vnd.usdz+zip", MaxBytes: maxArchiveBytes, Body: bytes.NewReader(usdz)})
+		return err
+	}
+	largeUSDCSlot <- struct{}{}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	err = put(ctx)
+	<-largeUSDCSlot
+	var diagnosed generation.DiagnosedAssetStorageError
+	if !errors.As(err, &diagnosed) || diagnosed.StorageDiagnostic().Stage != "inspect_unavailable" {
+		t.Fatalf("canceled wait = %v", err)
+	}
+	if failure, ok := generation.AssetStoreRejection(err, "model", "usdz"); !ok || !failure.Retryable {
+		t.Fatalf("canceled wait is not retryable: %+v", failure)
+	}
+	if err := put(context.Background()); err != nil {
+		t.Fatalf("the same file after the wait: %v", err)
+	}
+}

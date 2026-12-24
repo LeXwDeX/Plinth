@@ -3512,6 +3512,8 @@ type taskNotice struct {
 	Code   string `json:"code"`
 	Detail string `json:"detail"`
 	Inputs []int  `json:"inputs,omitempty"`
+	// Formats are the formats the notice is about (#1395).
+	Formats []string `json:"formats,omitempty"`
 }
 
 // queueNotice 是排队原因的公开投影：reason 是稳定的枚举值，detail 是按
@@ -3651,11 +3653,11 @@ func (s *Server) taskNotices(locale string, task generation.Task) []taskNotice {
 	}
 	notices := make([]taskNotice, 0, len(task.Notices))
 	for _, notice := range task.Notices {
-		detail := catalog.ComposeTaskNotice(func(key string) string { return s.messageIn(locale, key) }, notice.Code, notice.Inputs)
+		detail := catalog.ComposeTaskNotice(func(key string) string { return s.messageIn(locale, key) }, notice.Code, notice.Inputs, notice.Formats...)
 		if detail == "" {
 			continue
 		}
-		notices = append(notices, taskNotice{Code: notice.Code, Detail: detail, Inputs: notice.Inputs})
+		notices = append(notices, taskNotice{Code: notice.Code, Detail: detail, Inputs: notice.Inputs, Formats: notice.Formats})
 	}
 	return notices
 }

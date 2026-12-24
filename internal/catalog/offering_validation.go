@@ -1113,6 +1113,20 @@ func validateOfferingOutputs(offering schemacontract.Offering) error {
 				return fmt.Errorf("%s的 requested_when 必须引用 string-array 参数的声明选项（contains），并限定精确 on-demand 槽位", at)
 			}
 		}
+		// on_oversize only relaxes an exact slot that would otherwise fail the
+		// Task, and never the last one of its role: a success always keeps a
+		// required file (#1395).
+		if output.OnOversize != "" {
+			if output.OnOversize != schemacontract.AssetOversizeSkip || output.Variant == "" || output.MaxBytes <= 0 ||
+				output.Delivery != "" && output.Delivery != schemacontract.AssetDeliveryRequired ||
+				!slices.ContainsFunc(offering.Outputs, func(other schemacontract.AssetRequirement) bool {
+					return other.Role == output.Role && other.OnOversize == "" && other.RequiredWhen == nil &&
+						(other.Delivery == "" && other.Minimum == nil || other.Minimum != nil && *other.Minimum > 0 &&
+							(other.Delivery == "" || other.Delivery == schemacontract.AssetDeliveryRequired))
+				}) {
+				return fmt.Errorf("%s的 on_oversize 只能是 skip，须限定带 max_bytes 的精确阻断槽位，且同一 role 仍有不可跳过的必需产物", at)
+			}
+		}
 		// A sized output names the parameter that sets the edge of its textures
 		// (#292): a texture-size select of the Offering, on one exact variant.
 		if output.TextureSizeParameter != "" {

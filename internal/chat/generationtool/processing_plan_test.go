@@ -146,7 +146,7 @@ func newAgentPlanHarness(t *testing.T, mode string, requireHuman bool) *agentPla
 	}
 	plans.WithGrants(grants)
 	executor, err := generationtool.New(generationtool.Config{Gateway: gateway, References: &fakeReferences{}, Operations: h.gateway.repo,
-		Grants: grants, Processing: plans, PlanCatalog: c, Chat: h.app.Chat,
+		Grants: grants, Processing: plans, PlanCatalog: c, Chat: h.app.Chat, ModelDelivery: h.app.ModelDelivery,
 		StopRequested: func(context.Context, string, string, string) (bool, error) { return false, nil }})
 	if err != nil {
 		t.Fatal(err)

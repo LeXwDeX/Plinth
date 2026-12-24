@@ -20,6 +20,8 @@ type reportedNotice struct {
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
 	Inputs  []int  `json:"inputs,omitempty"`
+	// Formats are the formats the notice is about (#1395).
+	Formats []string `json:"formats,omitempty"`
 }
 
 // noticeReport lists the notices of a succeeded Task for the tools that
@@ -33,8 +35,9 @@ func (executor *Executor) noticeReport(command chat.ToolCommand, task generation
 	for _, notice := range task.Notices {
 		report = append(report, reportedNotice{
 			Code:    notice.Code,
-			Message: executor.texts.TaskNoticeText(command.Options.Locale, notice.Code, notice.Inputs),
+			Message: executor.texts.TaskNoticeText(command.Options.Locale, notice.Code, notice.Inputs, notice.Formats...),
 			Inputs:  notice.Inputs,
+			Formats: notice.Formats,
 		})
 	}
 	return report

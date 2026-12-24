@@ -495,6 +495,9 @@ const ResourceRejectedMessageKey = "post_success.resource_rejected"
 // 声明重试仍不符，属于确定性拒收。
 var errOptionalMediaType = errors.New("媒体类型不符")
 
+// errOptionalTooLarge 标记内联可选产物超过大小上限：同一字节再来仍会超限。
+var errOptionalTooLarge = errors.New("超过供给项大小上限")
+
 // rejectedResourceUpdate 是内核对确定性拒收产物的槽位断言（#576）：与
 // Provider 断言走同一 applyResourceUpdates 校验——只命中声明的非必需、
 // 仍 pending 且没有本地资产证据的精确/逐项槽位；聚合前缀槽位与
@@ -509,10 +512,10 @@ func rejectedResourceUpdate(claim ArtifactClaim) ResourceUpdate {
 }
 
 // deterministicAssetRejection 报告同一字节再次下载仍会得到的拒收：资产库
-// 内容检查结论、保真检查结论或媒体类型不符。下载、I/O 与检查不可用等
+// 内容检查结论、超过大小上限（#1395）、保真检查结论或媒体类型不符。下载、I/O 与检查不可用等
 // 可能下次成功的失败不在其内，槽位保持 pending 由 deadline 收尾。
 func deterministicAssetRejection(err error) bool {
-	if errors.Is(err, errOptionalMediaType) || isFidelityRejection(err) {
+	if errors.Is(err, errOptionalMediaType) || errors.Is(err, errOptionalTooLarge) || isFidelityRejection(err) {
 		return true
 	}
 	var diagnosed DiagnosedAssetStorageError

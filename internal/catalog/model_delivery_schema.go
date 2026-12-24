@@ -243,6 +243,11 @@ type ModelDeliveryReasons struct {
 	// 70 MiB, #457): the route is reported as unavailable instead of started
 	// and failing on every retry.
 	SourceTooLarge string `json:"source_too_large"`
+	// FormatOversize is shown for a format the task did not save because its
+	// file was too large (#1395); no route converts it again. Optional, so a
+	// custom Catalog written before it still starts; ConversionIncomplete
+	// stands in.
+	FormatOversize string `json:"format_oversize,omitempty"`
 }
 
 type ModelArchiveSchema struct {
