@@ -846,6 +846,8 @@ func (a *Adapter) observation(
 		observation.Failure = &generation.Failure{
 			Class:      generation.FailureRejected,
 			SafeDetail: "Tripo 任务已取消",
+			// Billing page: "Failed and cancelled tasks are not charged."
+			NotCharged: !reportsCharge(value.CreditsConsumed),
 		}
 	case "failed":
 		observation.Phase = generation.UpstreamFailed

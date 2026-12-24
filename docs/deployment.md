@@ -657,13 +657,20 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - Meshy 任务失败且自报已扣费时，系统不再自动重提，规则与 #1329 相同；自定义 `CATALOG_FILE` 不用改。
 - 4 个 nano-banana 图像服务与 Meshy 的重拓扑、换贴图、绑骨、动画，默认 Catalog 的 `retry.retryable` 没有 `timed_out`，与 v1.9.17 相同。自定义文档从中间版本抄过这一项的，一并删掉。
 
-**升级说明：选择卡选项的模型与费用（#1361、#1362）。** 没有数据库迁移，Catalog revision `2026-12-23.1361.1`。自定义 `CATALOG_FILE` 不改照常启动，升级前的卡照常可点。
+**升级说明：选择卡选项的模型与费用（#1361、#1362、#1376、#1378）。** 没有数据库迁移，Catalog revision `2026-12-24.1378.2`。自定义 `CATALOG_FILE` 不改照常启动，升级前的卡照常可点。
 
 - 要让卡片按选项换的模型报价，照抄默认 Catalog 里 `ask_choice` 的说明与 `options[].step.model` 参数，以及 `next_step` 的两个模板。
-- `application.chat.choice.kinds[].step.missing_model_correction` 与 `mismatch_correction` 可选（中文与各 bundle）：前者缺了，文字换了模型却没写 `model` 的卡直接打开；后者缺了，与卡上不符的调用沿用 `unchosen_refusal`，用户可能要再点一次。
+- `application.chat.choice.kinds[].step` 的 `missing_model_correction`、`missing_service_correction` 与 `mismatch_correction` 可选（中文与各 bundle）：前两条缺了，文字换了模型却没写 `model`、或定不下由哪家服务加工的卡直接打开；最后一条缺了，与卡上不符的调用沿用 `unchosen_refusal`，用户可能要再点一次。
+- 从中间版本抄过这几处的，换成默认文案：`mismatch_correction` 新增 `{offering}`（#1376），告诉 Agent 新卡写哪家服务；并说明参数的加价也算（#1378），缺了仍会拦下，但 Agent 可能去掉用户要的参数。
 - 回滚见本节末「从 v1.10.0 回滚」。
 
-**升级说明：Meshy 7.5 接替 7.1（#1391）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-24.1391.1`。自定义 `CATALOG_FILE` 不改照常启动，仍用 7.1；要换 7.5，照抄三个 7.5 Offering、停用的 7.1 三个、`retired_generation_models` 的三条 Meshy 登记，以及各加工步骤 `task_offerings` 里的 7.5。回滚见本节末「从 v1.10.0 回滚」：旧镜像的 Catalog 没有 7.5，不认识升级后生成的 7.5 任务。
+**升级说明：Agent 照抄工具调用标注（#1405）。** 没有数据库迁移，Catalog revision `2026-12-24.1405.2`。自定义 `CATALOG_FILE` 不改照常启动，工具记录移出 Agent 的回复、照抄的标注不再显示，都自动生效。
+
+- 新增四项可选：`chat.context` 的 `tool_call_note_echoes`、`tool_call_claim_note`、`wordless_reply`，以及 `chat.presentation.messages.tool_call_not_started`（译文放各 bundle 的 `fields`）。不补 `tool_call_claim_note` 就不会退回 Agent 重做，不补 `tool_call_not_started` 就不会告诉用户没有开始。
+- 建议连同新的 `tool_call_note_template` 一起照抄默认 Catalog；换了模板时，旧模板必须留在 `tool_call_note_echoes` 里，否则历史里的旧标注认不出来。
+- 回滚到不认识这些字段的旧镜像时，同时换回升级前的自定义 Catalog。
+
+**升级说明：Meshy 7.5 接替 7.1（#1391）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-24.1391.2`。自定义 `CATALOG_FILE` 不改照常启动，仍用 7.1；要换 7.5，照抄三个 7.5 Offering、停用的 7.1 三个、`retired_generation_models` 的三条 Meshy 登记，以及各加工步骤 `task_offerings` 里的 7.5。回滚见本节末「从 v1.10.0 回滚」：旧镜像的 Catalog 没有 7.5，不认识升级后生成的 7.5 任务。
 
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交：不会扣费，但用户点继续、批准或重试都会一直失败。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 

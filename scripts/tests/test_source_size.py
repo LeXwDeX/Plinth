@@ -44,15 +44,19 @@ OVERSIZE = {
     "scripts/smoke/smoke-fake-stack.py": 11206,
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
-    "internal/catalog/schema_types.go": 8606,
+    # +16: four optional texts of existing structs (#1405).
+    "internal/catalog/schema_types.go": 8622,
     # +5: the check that views outside the view order come after it, in the existing function (#1391).
-    "internal/catalog/chat_validation.go": 4889,
-    "internal/chat/orchestrator.go": 4595,
+    # +3: the call of the echo spellings' check, which has its own file (#1405).
+    "internal/catalog/chat_validation.go": 4892,
+    # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
+    "internal/chat/orchestrator.go": 4634,
     "internal/transport/httpapi/server.go": 4370,
     # +7: the registration of migration 0122 (#1081).
     "internal/adapters/sqlite/repository.go": 3317,
     "scripts/acceptance/release-1-9-0-browser.mjs": 3255,
-    "internal/app/app.go": 3114,
+    # +1: wiring the choice card's step parameters (#1378).
+    "internal/app/app.go": 3115,
     "src/components/studio/chat-column.tsx": 2924,
     # +1: the route of #1300 in the existing route type.
     "src/lib/product-schema.ts": 2853,

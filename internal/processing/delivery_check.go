@@ -12,13 +12,16 @@ import (
 type DeliveryVerdict int
 
 const (
-	// DeliveryWait: another run converts the same formats, so how it ends is
-	// not known yet. It is the zero value: an unread verdict submits nothing.
+	// DeliveryWait: another run or plan converts the same formats, so how it
+	// ends is not known yet. It is the zero value: an unread verdict submits
+	// nothing. The check itself ends the wait at its deadline, and at once when
+	// that plan waits for a person (#1398).
 	DeliveryWait DeliveryVerdict = iota
 	// DeliverySubmit: the formats are still owed and nothing paid for them.
 	DeliverySubmit
-	// DeliveryDrop: the formats arrived, another run owns them, or an earlier
-	// one was or may have been charged for them. The platform does not pay.
+	// DeliveryDrop: the formats arrived, an earlier run was or may have been
+	// charged for them, a paused plan converts them, or the deadline passed. The
+	// platform does not pay.
 	DeliveryDrop
 )
 
@@ -59,6 +62,18 @@ func personContinues(plan Plan, step *Step) {
 	}
 }
 
+// offeringChanged stops a step whose Offering or price is no longer the frozen
+// one. The caller just read that no Task has the step's key, so an automatic
+// step was never submitted: it ends and gives its formats back (#1398). Paused,
+// it would hold them for good, because its approved grant stays bound to the old
+// price and no continue is accepted. Any other step waits for the person.
+func (s *Service) offeringChanged(ctx context.Context, plan *Plan, step *Step) error {
+	if automaticStep(plan, step) {
+		return s.stop(ctx, plan, step, Failed, ReasonDeliverySkipped)
+	}
+	return s.stop(ctx, plan, step, Paused, ReasonOfferingChanged)
+}
+
 // checkDelivery judges an automatic step. It reports true when the step is
 // settled for this round: queued for another look, or ended without a
 // submission. The ended plan holds no format, so a person can convert it.
@@ -76,8 +91,8 @@ func (s *Service) checkDelivery(ctx context.Context, plan *Plan, step *Step) (bo
 	case DeliverySubmit:
 		return false, nil
 	case DeliveryDrop:
-		s.logger.Info("自动补齐步骤不再需要或可能已扣过费，不提交", "plan_id", plan.ID, "source_task_id", plan.SourceTaskID)
-		return true, s.stop(ctx, plan, step, Failed, ReasonSubmitRejected)
+		s.logger.Info("自动补齐步骤不再需要、可能已扣过费、要等用户处理或已到时限，不提交", "plan_id", plan.ID, "source_task_id", plan.SourceTaskID)
+		return true, s.stop(ctx, plan, step, Failed, ReasonDeliverySkipped)
 	}
 	until := time.Now().UTC().Add(generation.ConversionRetryAfter)
 	step.QueuedUntil = &until

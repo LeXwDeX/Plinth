@@ -487,6 +487,27 @@ func (o Offering) DefaultNativeQuote(input json.RawMessage) (*NativeQuote, error
 	if o.NativePricing == nil {
 		return nil, nil
 	}
+	body, e := o.pricePreviewInput(input)
+	if e != nil {
+		return nil, e
+	}
+	return o.EvaluateNativeQuote(body)
+}
+
+// DefaultTotalCredits is DefaultNativeQuote for an Offering without native
+// pricing (#1378): the estimate a submission of this partial input freezes once
+// the defaults and forced values are filled in.
+func (o Offering) DefaultTotalCredits(input json.RawMessage) (int, error) {
+	body, e := o.pricePreviewInput(input)
+	if e != nil {
+		return 0, e
+	}
+	return o.EstimateTotalCredits(body), nil
+}
+
+// pricePreviewInput fills a partial input with the defaults and forced values
+// its submission gets.
+func (o Offering) pricePreviewInput(input json.RawMessage) (json.RawMessage, error) {
 	values := map[string]json.RawMessage{}
 	if len(input) > 0 {
 		if e := json.Unmarshal(input, &values); e != nil || values == nil {
@@ -507,11 +528,7 @@ func (o Offering) DefaultNativeQuote(input json.RawMessage) (*NativeQuote, error
 		return nil, e
 	}
 	ApplyForcedValues(o.Parameters, resolved)
-	body, e = json.Marshal(resolved)
-	if e != nil {
-		return nil, e
-	}
-	return o.EvaluateNativeQuote(body)
+	return json.Marshal(resolved)
 }
 func (o Offering) UpperNativeQuote() (*NativeQuote, error) {
 	if o.NativePricing == nil {

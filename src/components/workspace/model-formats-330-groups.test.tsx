@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { ModelFormatsView } from '@/components/workspace/model-formats';
+import { withLastRuns } from '@/components/workspace/model-formats.test-support';
 import { schemaCountMessage, schemaMessage, type ProductSchema } from '@/lib/product-schema';
 import { parseModelFormatCoverage } from '@/lib/workspace/model-formats';
 
@@ -46,7 +47,7 @@ const convertStep = {
   failure: 'plan_task_failed', result_task_id: 'convert-failed', charged_credits: 1, refetch: { eligible: true },
 };
 const render = (s: ProductSchema, steps: object[], onRefetch: (() => void) | undefined = () => {}) => renderToStaticMarkup(
-  <ModelFormatsView schema={s} coverage={parseModelFormatCoverage({ task_id: 't1', applicable: true, formats, steps })!}
+  <ModelFormatsView schema={s} coverage={parseModelFormatCoverage({ task_id: 't1', applicable: true, formats: withLastRuns(formats, steps), steps })!}
     busy={false} error="" onComplete={() => {}} onRetry={() => {}} onConvert={() => {}} onRefetch={onRefetch} />,
 );
 const groupsOf = (html: string) => {

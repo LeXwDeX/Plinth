@@ -156,7 +156,7 @@ func (service *Service) moveRetiredMultiview(options *TurnOptions) {
 // as currentLock moves a lock (#1391): a card opened before the model was
 // retired would otherwise pin the answer's step to a model that cannot run. The
 // price stays the one the card showed, so a dearer successor is still refused
-// (ChoiceScope.Covers). Only this read changes, not the stored card.
+// (ChoiceScope.CoversPrice). Only this read changes, not the stored card.
 func (service *Service) moveRetiredChoiceSteps(choices []Choice) {
 	for index := range choices {
 		copied := false

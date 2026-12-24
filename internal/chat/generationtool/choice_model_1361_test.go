@@ -45,6 +45,9 @@ func pickedCard1361(t *testing.T, mode string, step chat.ChoiceStep, quoted gene
 	// priced in the same unit as Nano Banana 2.
 	h.gateway.unavailable = map[generation.OfferingID]bool{
 		"gemini/gemini-nano-banana-3/text-to-image": true, "gemini/gemini-nano-banana-3/image-to-image": true}
+	// The kernel freezes the quote of the normalized input, which the card's is
+	// compared with (#1378).
+	h.gateway.normalize = true
 	amount := budget.EstimateOffering(offering)
 	scope := &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "redraw", OptionLabel: "重画概念图", Step: &step, Quote: &amount}
 	for _, kind := range h.app.Chat.Choice.Kinds {
@@ -71,10 +74,11 @@ func (run *cardRun1361) wantRun(result chat.ToolResult, offering generation.Offe
 	}
 }
 
-// wantRefused requires that nothing was prepared or submitted, with this text.
+// wantRefused requires that nothing was submitted, with this text. A step held
+// for its price was frozen to read it (#1378); a frozen step costs nothing.
 func (run *cardRun1361) wantRefused(result chat.ToolResult, text string) {
 	run.t.Helper()
-	if run.gateway.submitCount != 0 || len(run.gateway.frozen) != 0 || !result.NoSubmission ||
+	if run.gateway.submitCount != 0 || !result.NoSubmission ||
 		!strings.Contains(result.AgentContent, text) {
 		run.t.Fatalf("result = %+v submits=%d; want no submission and %q", result, run.gateway.submitCount, text)
 	}
