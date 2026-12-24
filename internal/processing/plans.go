@@ -42,6 +42,11 @@ const (
 	ReasonOfferingUnavailable = "plan_offering_unavailable"
 	ReasonSourceIncompatible  = "plan_source_incompatible"
 	ReasonSubmitRejected      = "plan_submit_rejected"
+	// ReasonDeliverySkipped: the platform ended its own format conversion
+	// before submitting it (#1398): the formats arrived, may already have been
+	// paid for, or could not be judged in time, or the model was deleted.
+	// Nothing was submitted or charged, and the person may convert them.
+	ReasonDeliverySkipped = "plan_delivery_skipped"
 	// ReasonSourceExpired: the source's original Provider task is gone
 	// (#325), at submission or as the Task's failure. Never retryable: the
 	// frozen input names that task. A new plan binds the saved file instead.
@@ -1233,7 +1238,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 		if plan.Origin == OriginDelivery && generation.IsCode(err, generation.ErrNotFound) {
 			// The person deleted the model: nothing is left to deliver, and an
 			// active plan would keep one of the platform's slots for good (#1345).
-			return s.stop(ctx, plan, step, Failed, ReasonSubmitRejected)
+			return s.stop(ctx, plan, step, Failed, ReasonDeliverySkipped)
 		}
 		if err != nil {
 			return err

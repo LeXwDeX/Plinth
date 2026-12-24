@@ -17,9 +17,12 @@ func TestHideOwnerCoverageFacts1363(t *testing.T) {
 		return modeldelivery.Coverage{OwnerID: "owner-a", Steps: []modeldelivery.Step{{
 			State: "FAILED", PlanID: "plan-1", PlanVersion: 2, ResultTaskID: "result-task",
 			ChargedCredits: 7, ChargedAmount: &schema.NativeAmount{Unit: "meshy.credit", Amount: "9"}, Refetch: refetch,
-		}}}
+			CanceledRun: &modeldelivery.LastRun{Canceled: true, Charge: modeldelivery.ChargePossible},
+		}},
+			Formats:          []modeldelivery.Format{{ID: "fbx", LastRun: &modeldelivery.LastRun{Charge: modeldelivery.ChargeConfirmed, RefetchTaskID: "direct-task"}}},
+			CompletionCharge: modeldelivery.ChargeConfirmed}
 	}
-	facts := []string{"plan-1", "plan_version", "result-task", "refetch-task", "charged_credits", "charged_amount"}
+	facts := []string{"plan-1", "plan_version", "result-task", "refetch-task", "charged_credits", "charged_amount", "last_run", "direct-task", "canceled_run", "completion_charge"}
 	for reader, owns := range map[string]bool{"owner-a": true, "administrator": false} {
 		coverage := build()
 		hideOwnerCoverageFacts(&coverage, access.Principal{Claims: access.Claims{ID: reader}})

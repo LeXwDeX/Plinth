@@ -16,8 +16,9 @@ import (
 )
 
 // TestCrossOfferingAmbiguousPlanHoldsFormats478：旧修订下失败且结果不明的计划
-// 持有的格式必须读作 converting，自动补齐不得再发一次付费转换。
-func TestCrossOfferingAmbiguousPlanHoldsFormats478(t *testing.T) {
+// 可能已扣过费：自动补齐不得再发一次付费转换；用户看到「可能已扣费」，可以一步
+// 重新转换（#1398）。
+func TestCrossOfferingAmbiguousPlanIsNotPaidAgain478(t *testing.T) {
 	f := newAutoFixture(t)
 	task := f.meshyGlbOnly("meshy-task", "owner")
 	// 旧修订：计划按旧 Offering 修订的幂等键存放（键路径按当前修订查不到）。
@@ -45,8 +46,8 @@ func TestCrossOfferingAmbiguousPlanHoldsFormats478(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"fbx", "obj", "usdz", "stl", "3mf"} {
-		if row := formatByID(t, coverage, id); row.Status != StatusConverting {
-			t.Fatalf("%s = %#v；want converting（结果不明的旧计划可能已付费，不得当成从未转换）", id, row)
+		if row := formatByID(t, coverage, id); row.Status != StatusObtainable || row.LastRun == nil || row.LastRun.Charge != ChargePossible {
+			t.Fatalf("%s = %#v；结果不明的旧计划可能已付费，不得当成从未转换", id, row)
 		}
 	}
 	// 自动补齐不得为这些格式再发一次付费转换。

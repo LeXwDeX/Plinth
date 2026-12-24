@@ -22,6 +22,9 @@ type SessionTasks interface {
 	// SessionRefetchSources maps each upstream refetch Task (#295) of the
 	// session to the failed Task whose accepted result it reads again.
 	SessionRefetchSources(context.Context, generation.OwnerID, string) (map[generation.TaskID]generation.TaskID, error)
+	// RefetchEligibility says what a canceled Task was, or may have been,
+	// charged (CanceledCharge, #1345).
+	RefetchEligibility(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error)
 }
 
 // rechargeScanLimit bounds how many of the session's newest Tasks the guard
@@ -85,19 +88,21 @@ func chargedWithoutResult(schema catalog.ChatSchema, metered bool, failure *gene
 // ChargeUnconfirmed reports whether the earlier Task a held step repeats only
 // may have been charged (#1321), so the card, the Agent and the MCP answer must
 // not say the provider finished it or that its result can be fetched for free.
-// So does a job that failed and reports a charge itself (#1329): there is no
-// result to fetch, and the platform did not check the account.
+// So does a job that failed and reports a charge itself (#1329), and a canceled
+// one (#1398): there is no result to fetch, and the platform did not check the
+// account.
 // A Task that cannot be read counts as unconfirmed: that wording claims less.
 func ChargeUnconfirmed(ctx context.Context, tasks interface {
 	Get(context.Context, generation.OwnerID, generation.TaskID) (generation.Task, error)
 }, owner generation.OwnerID, id generation.TaskID) bool {
 	task, err := tasks.Get(ctx, owner, id)
-	return err != nil || task.Failure == nil || task.Failure.Charged || upstreamFailureAmbiguous(task.Failure)
+	return err != nil || task.State == generation.TaskCanceled || task.Failure == nil || task.Failure.Charged || upstreamFailureAmbiguous(task.Failure)
 }
 
 // UnstoredChargedTasks returns the session's Tasks that failed when the upstream
 // had charged, or may have charged, and gave no result (chargedWithoutResult)
-// and that nothing has answered since: no Task able to produce the same kind of
+// or that are format conversions canceled when they may have been charged
+// (#1398), and that nothing has answered since: no Task able to produce the same kind of
 // result was created in the session after the failure, and no asset recovery of
 // it is under way or done. The Tasks the upstream finished come first, then the
 // ones that only may have been charged (#1321, #1329), each newest first: callers name
@@ -171,8 +176,12 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 	}
 	var finished, unconfirmed []generation.TaskID
 	for _, task := range page.Tasks {
-		if task.State != generation.TaskFailed || task.Failure == nil || !kinds[task.Capability] ||
-			recovered[task.ID] || !chargedWithoutResult(schema, true, task.Failure) {
+		// The person who cancels a generation decided not to have it; a canceled
+		// format conversion is still a missing file of the model, which the Agent
+		// would convert again (#1398).
+		canceled := task.State == generation.TaskCanceled && task.Capability == schemacontract.FormatConversion
+		failed := task.State == generation.TaskFailed && task.Failure != nil && chargedWithoutResult(schema, true, task.Failure)
+		if !kinds[task.Capability] || recovered[task.ID] || !canceled && !failed {
 			continue
 		}
 		failedAt := task.UpdatedAt
@@ -189,6 +198,19 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 		}
 		if latest.After(failedAt) && full.Offering.Domain != generation.DomainProcessing {
 			continue // any same-kind Task answers a generation step
+		}
+		if canceled {
+			if !full.Offering.CreditsMetered {
+				continue
+			}
+			run, err := tasks.RefetchEligibility(ctx, owner, task.ID)
+			if err != nil {
+				return nil, err
+			}
+			if run.CanceledCharge != generation.CanceledUncharged {
+				unconfirmed = append(unconfirmed, task.ID)
+			}
+			continue
 		}
 		if !chargedWithoutResult(schema, full.Offering.CreditsMetered, full.Failure) {
 			continue

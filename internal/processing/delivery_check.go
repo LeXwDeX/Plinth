@@ -12,13 +12,14 @@ import (
 type DeliveryVerdict int
 
 const (
-	// DeliveryWait: another run converts the same formats, so how it ends is
-	// not known yet. It is the zero value: an unread verdict submits nothing.
+	// DeliveryWait: another run or plan converts the same formats, so how it
+	// ends is not known yet. It is the zero value: an unread verdict submits
+	// nothing. The check itself ends the wait at its deadline (#1398).
 	DeliveryWait DeliveryVerdict = iota
 	// DeliverySubmit: the formats are still owed and nothing paid for them.
 	DeliverySubmit
-	// DeliveryDrop: the formats arrived, another run owns them, or an earlier
-	// one was or may have been charged for them. The platform does not pay.
+	// DeliveryDrop: the formats arrived, an earlier run was or may have been
+	// charged for them, or the wait took too long. The platform does not pay.
 	DeliveryDrop
 )
 
@@ -76,8 +77,8 @@ func (s *Service) checkDelivery(ctx context.Context, plan *Plan, step *Step) (bo
 	case DeliverySubmit:
 		return false, nil
 	case DeliveryDrop:
-		s.logger.Info("自动补齐步骤不再需要或可能已扣过费，不提交", "plan_id", plan.ID, "source_task_id", plan.SourceTaskID)
-		return true, s.stop(ctx, plan, step, Failed, ReasonSubmitRejected)
+		s.logger.Info("自动补齐步骤不再需要、可能已扣过费或等待超时，不提交", "plan_id", plan.ID, "source_task_id", plan.SourceTaskID)
+		return true, s.stop(ctx, plan, step, Failed, ReasonDeliverySkipped)
 	}
 	until := time.Now().UTC().Add(generation.ConversionRetryAfter)
 	step.QueuedUntil = &until

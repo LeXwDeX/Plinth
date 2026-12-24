@@ -50,6 +50,11 @@ type Format struct {
 	// plan is paused, or failed and only holds the format. The client then
 	// stops reading the list again. No step says so when no route is usable.
 	Held bool `json:"held,omitempty"`
+	// LastRun is what became of the last conversion that was asked for this
+	// obtainable format and did not deliver it (#1398); absent when there was
+	// none. Its charge is this format's own: the step may convert others that
+	// nothing was ever charged for.
+	LastRun *LastRun `json:"last_run,omitempty"`
 }
 
 type Conversion struct {
@@ -104,6 +109,9 @@ type Step struct {
 	// ambiguous submission: the provider may already have the run, so a new
 	// one could charge twice). The client offers no retry for it.
 	RetryBlocked bool `json:"retry_blocked,omitempty"`
+	// CanceledRun is the canceled run a paused step would repeat when it is
+	// continued, present when that run was, or may have been, charged (#1398).
+	CanceledRun *LastRun `json:"canceled_run,omitempty"`
 }
 
 // StepRefetch tells the client whether the failed step's already charged
@@ -137,6 +145,9 @@ type Coverage struct {
 	// would start now; CanComplete is false when there are none.
 	CompletionCredits int  `json:"completion_credits"`
 	CanComplete       bool `json:"can_complete"`
+	// CompletionCharge says that the completion action would convert a format
+	// an earlier run was, or may have been, charged for (#1398).
+	CompletionCharge Charge `json:"completion_charge,omitempty"`
 	// ArchiveAvailable reports whether the task has saved model files that
 	// fit the Schema's archive entry and byte bounds, so the one-click ZIP
 	// can be prepared instead of answering 413.
@@ -265,21 +276,19 @@ type view struct {
 	// inFlight maps a format to a declared conversion the Agent started
 	// directly and that has not finished. No second run may be started for it.
 	inFlight map[string]generation.Task
-	// unknown maps a format to a directly started conversion that failed with
-	// an unknown result: it may already have been paid for and may still
-	// deliver its format upstream, so no second run may be started for it
-	// either (#478). One that failed and reports a charge counts too (#1329).
-	unknown map[string]generation.Task
-	// charged marks the formats a run of another Offering revision, or a direct
-	// conversion that succeeded without saving them, was charged for and did not
-	// deliver (#1337), or a canceled one may have been charged for (#1345): the
-	// automatic completion pays for none of them again, by whatever route. For
-	// it alone, holdAutoPayments adds what else it must not pay for.
+	// charged marks the formats an earlier run was, or may have been, charged
+	// for and did not deliver (#478, #1337, #1345): the automatic completion
+	// pays for none of them again, by whatever route. For it alone,
+	// holdAutoPayments adds what else it must not pay for.
 	charged map[string]bool
 	// lastCharge maps a format to what the newest directly started conversion
-	// that was charged for it and did not deliver it cost (#1345): the step
-	// that offers the format again names it.
+	// that was, or may have been, charged for it and did not deliver it cost
+	// (#1345), or else a failed plan that no step shows (#1398): the row that
+	// offers the format again names it.
 	lastCharge map[string]directCharge
+	// unconfirmed holds the IDs of the failed plans that may have been charged:
+	// their outcome is unknown (ambiguousPlan).
+	unconfirmed map[string]bool
 	// planTasks are the Tasks the completion plans of this source run now: their
 	// charges are read with the plan, not as direct conversions.
 	planTasks map[generation.TaskID]bool
@@ -295,8 +304,8 @@ type view struct {
 	// a paid run, never present the formats as unconverted.
 	err error
 	// chargeErr is a charge of a direct conversion that could not be read
-	// (#1345). It stops the format list and every new run like err, but not the
-	// ZIP: the saved files are known and carry no price.
+	// (#1345). The platform pays for nothing meanwhile; the person reads that
+	// the format may already have been charged for (#1398).
 	chargeErr error
 }
 
@@ -320,7 +329,7 @@ func renewedKey(base, failedPlanID string) string {
 func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 	v := view{task: task, assets: sortedAssets(task), obtained: map[string]obtained{}, plans: map[string]processing.Plan{}, active: map[string]processing.Plan{}, refetch: map[string]generation.RefetchEligibility{},
 		keys: map[string]string{}, previous: map[string]processing.Plan{}, inFlight: map[string]generation.Task{},
-		unknown: map[string]generation.Task{}, charged: map[string]bool{}, lastCharge: map[string]directCharge{}, planTasks: map[generation.TaskID]bool{},
+		unconfirmed: map[string]bool{}, charged: map[string]bool{}, lastCharge: map[string]directCharge{}, planTasks: map[generation.TaskID]bool{},
 		pending: map[string]generation.ResourceState{}, failed: map[string]bool{}}
 	v.own, v.rest = s.classify(v.assets)
 	s.recordResourceFormats(&v, task)
@@ -355,7 +364,7 @@ func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 	// not found above. They are found by what they convert, so a plan that is
 	// still running keeps its formats "converting" and a finished one still
 	// delivers its file; neither can be paid for a second time.
-	var charged, finished []processing.Plan
+	var charged, finished, ambiguous []processing.Plan
 	if task.SessionID != "" {
 		listed, err := s.plans.ListBySource(ctx, task.OwnerID, task.SessionID, task.ID)
 		if err != nil {
@@ -391,21 +400,24 @@ func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 				charged = append(charged, plan)
 				continue
 			}
-			// A run under another Offering revision has another key and is not
-			// found above. When it failed ambiguously (the provider may already
-			// have been paid and may still deliver its format), hold the format
-			// as converting so neither the automatic completion nor a person
-			// pays a second time, the same judgment the key path makes for a
-			// plan it found by key (#478). The same holds while its charge cannot
-			// be read. A run whose failure is definite and reports no charge stays
-			// missing and convertible.
-			if readErr != nil || s.ambiguousPlan(ctx, task, plan) {
+			// While its charge cannot be read, the format is held. A run that
+			// failed ambiguously (the provider may already have been paid and
+			// may still deliver its format, #478) is not paid for again by the
+			// platform, and a person converts the format again knowing that
+			// (#1398). A run whose failure is definite and reports no charge
+			// stays missing and convertible.
+			if readErr != nil {
 				s.hold(&v, plan, format)
+			} else if s.ambiguousPlan(ctx, task, plan) {
+				ambiguous = append(ambiguous, plan)
 			}
 		}
 	}
 	v.err = s.directConversions(ctx, &v)
 	s.keepCharged(ctx, &v, charged)
+	for _, plan := range ambiguous {
+		s.keepPlanCharge(&v, plan)
+	}
 	s.nameUndelivered(ctx, &v, finished)
 	return v
 }
@@ -481,22 +493,20 @@ func (v view) markCharged(formats []string) {
 // does, among several charged runs, one that can be fetched for free. A run
 // that asked for only some of the conversion's formats is not what a retry of
 // the step would have to run, so it is only named on the new run, unless its
-// result can be fetched for free. A charged run whose failure is also ambiguous
-// keeps holding its formats (#478) when a new run would be started for them.
+// result can be fetched for free. One that no step can show (its route is
+// retired, say) is named on the rows of its formats.
 func (s *Service) keepCharged(ctx context.Context, v *view, charged []processing.Plan) {
 	sort.SliceStable(charged, func(i, j int) bool {
 		return refetchOpen(v.refetch[charged[i].ID]) && !refetchOpen(v.refetch[charged[j].ID])
 	})
 	candidates := s.candidates(v.task)
-	var undelivered []processing.Plan
 	for _, plan := range charged {
 		format, _ := s.completionFormat(plan)
 		provided, requested := s.planFormats(plan, format), s.requestedFormats(plan, format)
 		if !v.lacksAny(requested) {
 			continue
 		}
-		undelivered = append(undelivered, plan)
-		v.markCharged(requested)
+		s.keepPlanCharge(v, plan)
 		if _, active := lockingPlan(*v, plannedStep{formats: provided}); active {
 			continue
 		}
@@ -517,31 +527,34 @@ func (s *Service) keepCharged(ctx context.Context, v *view, charged []processing
 			break
 		}
 	}
-	// Held last, so that one of them never hides a charged run shown above.
-	for _, plan := range undelivered {
-		format, _ := s.completionFormat(plan)
-		if s.ambiguousPlan(ctx, v.task, plan) && s.startsNewRun(ctx, *v, s.requestedFormats(plan, format)) {
-			s.hold(v, plan, format)
-		}
-	}
 }
 
-// startsNewRun reports whether the route now chosen for one of the formats has
-// no plan yet, so that completing the format would pay for a new run.
-func (s *Service) startsNewRun(ctx context.Context, v view, formats []string) bool {
-	var missing []string
-	for _, format := range formats {
-		if v.lacksAny([]string{format}) {
-			missing = append(missing, format)
-		}
+// keepPlanCharge records for the formats a failed plan was asked for that it
+// was, or may have been, charged.
+func (s *Service) keepPlanCharge(v *view, plan processing.Plan) {
+	format, _ := s.completionFormat(plan)
+	requested := s.requestedFormats(plan, format)
+	if !v.lacksAny(requested) {
+		return
 	}
-	steps, _ := s.planSteps(ctx, v.task, v, missing)
-	for _, step := range steps {
-		if _, exists := v.plans[step.candidate.key]; !exists {
-			return true
-		}
+	v.markCharged(requested)
+	v.keepCharge(requested, v.planCharge(plan))
+}
+
+// planCharge is what a failed plan's last run was charged, or that it may have
+// been; the zero charge when it cost nothing.
+func (v view) planCharge(plan processing.Plan) directCharge {
+	charge := directCharge{failed: plan.State == processing.Failed}
+	if len(plan.Steps) > 0 {
+		charge.taskID = plan.Steps[len(plan.Steps)-1].TaskID
 	}
-	return false
+	if refetch, charged := v.refetch[plan.ID]; charged {
+		charge.charged, charge.fetch = true, refetchOpen(refetch)
+		charge.credits, charge.amount = refetch.ChargedCredits, refetch.ChargedAmount
+		return charge
+	}
+	charge.unconfirmed = v.unconfirmed[plan.ID]
+	return charge
 }
 
 // requestedFormats is planFormats without the formats the plan's own input left
@@ -732,6 +745,7 @@ func (s *Service) record(ctx context.Context, v *view, plan processing.Plan, can
 	}
 	task := v.task
 	if len(plan.Steps) == 0 || plan.Steps[len(plan.Steps)-1].TaskID == "" {
+		s.markAmbiguous(ctx, v, plan, candidateFormat)
 		return nil
 	}
 	resultID := plan.Steps[len(plan.Steps)-1].TaskID
@@ -741,6 +755,9 @@ func (s *Service) record(ctx context.Context, v *view, plan processing.Plan, can
 		// converting; one that delivered stands in for the failed run.
 		refetch, ok, err := s.refetchOf(ctx, task.OwnerID, resultID)
 		if !ok {
+			if err == nil {
+				s.markAmbiguous(ctx, v, plan, candidateFormat)
+			}
 			return err
 		}
 		v.refetch[plan.ID] = refetch
@@ -822,18 +839,21 @@ func (s *Service) ambiguousPlan(ctx context.Context, task generation.Task, plan 
 // source no longer fits, the submission was rejected before any charge), and
 // its result can neither be fetched again for free nor is a refetch running
 // or done. Such a plan would otherwise keep its key and leave the formats with
-// no way to be obtained; an ambiguous failure keeps its plan, since a new run
-// could charge twice.
+// no way to be obtained. So would an ambiguous failure, which no retry repeats:
+// a new run could charge twice, so the platform makes none, and the person who
+// starts one is told so (#1398).
 func (s *Service) givenUp(ctx context.Context, v *view, plan processing.Plan) bool {
 	if plan.State != processing.Failed {
 		return false
 	}
-	final := false
+	final, ambiguous := false, false
 	for _, step := range plan.Steps {
 		if step.State != processing.Failed {
 			continue
 		}
-		if step.Retryable || !finalFailures[step.Failure] {
+		if !step.Retryable && !finalFailures[step.Failure] && s.ambiguousPlan(ctx, v.task, plan) {
+			ambiguous = true
+		} else if step.Retryable || !finalFailures[step.Failure] {
 			return false
 		}
 		final = true
@@ -858,7 +878,23 @@ func (s *Service) givenUp(ctx context.Context, v *view, plan processing.Plan) bo
 			}
 		}
 	}
+	if ambiguous {
+		format, _ := s.completionFormat(plan)
+		s.markAmbiguous(ctx, v, plan, format)
+	}
 	return true
+}
+
+// markAmbiguous records a failed plan that may have been charged for the
+// formats it was asked for. A free conversion costs nothing however it ended.
+func (s *Service) markAmbiguous(ctx context.Context, v *view, plan processing.Plan, format string) {
+	if s.ambiguousPlan(ctx, v.task, plan) {
+		if offering, exists := s.gateway.Offering(plan.Steps[len(plan.Steps)-1].OfferingID); exists && !offering.CreditsMetered {
+			return
+		}
+		v.unconfirmed[plan.ID] = true
+		v.markCharged(s.requestedFormats(plan, format))
+	}
 }
 
 // finalFailures are the plan failures after which the step can never run
@@ -869,6 +905,7 @@ var finalFailures = map[string]bool{
 	processing.ReasonRetrySourceIncompatible: true,
 	processing.ReasonSourceIncompatible:      true,
 	processing.ReasonSubmitRejected:          true,
+	processing.ReasonDeliverySkipped:         true,
 }
 
 // refetchOf reads the refetch view of a failed step Task. It reports false
@@ -1228,6 +1265,10 @@ type analysis struct {
 	coverage Coverage
 	view     view
 	steps    []plannedStep
+	// fetchable marks, per step, one without a run of its own whose every
+	// format can be fetched for free (#1345): completing all formats does not
+	// pay for it again; its rows offer the refetch.
+	fetchable []bool
 }
 
 func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
@@ -1242,7 +1283,6 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 			result.err = result.view.err
 			return result
 		}
-		result.err = result.view.chargeErr
 		result.coverage.ArchiveAvailable = s.archiveFits(result.view)
 		result.coverage.PostSuccessProgress = postSuccessProgress(task)
 	}
@@ -1269,6 +1309,8 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 		}
 	}
 	var price schema.PriceAccumulator
+	result.fetchable = make([]bool, len(steps))
+	runs := map[string]*LastRun{}
 	for index, step := range steps {
 		if plan, exists := v.plans[step.candidate.key]; exists && plan.State == processing.Failed && len(plan.Steps) > 0 {
 			// A retry runs the plan's own input, which may carry billed options
@@ -1278,6 +1320,11 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				step.credits, step.quote = credits, quote
 				steps[index] = step
 			}
+		}
+		fetchable := true
+		for _, format := range step.formats {
+			runs[format] = s.lastRun(v, step, format)
+			fetchable = fetchable && runs[format].fetchable()
 		}
 		out := Step{
 			OfferingID: step.candidate.offering.ID, Capability: step.candidate.offering.Capability,
@@ -1302,6 +1349,7 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				out.EstimatedCredits, out.NativeQuote = step.credits, step.quote
 			}
 			stepRefetch(&out, v, plan)
+			out.CanceledRun = s.canceledStep(ctx, task.OwnerID, plan)
 			if plan.State == processing.Failed {
 				nameDirectCharge(&out, v, step.candidate.offering.CreditsMetered)
 			}
@@ -1319,13 +1367,15 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 			// A failed plan that holds its formats may have been charged, or its
 			// charge cannot be read (#1337): no retry at an ordinary price.
 			out.RetryBlocked = plan.State == processing.Failed
+			out.CanceledRun = s.canceledStep(ctx, task.OwnerID, plan)
 		} else {
-			if previous, renewed := v.previous[step.candidate.key]; renewed {
+			if previous, renewed := v.previous[step.candidate.key]; renewed && previous.Failure != processing.ReasonDeliverySkipped {
 				out.PreviousFailure = previous.Failure
 				out.ChargedCredits, out.ChargedAmount = v.refetch[previous.ID].ChargedCredits, v.refetch[previous.ID].ChargedAmount
 			}
 			nameDirectCharge(&out, v, step.candidate.offering.CreditsMetered)
-			if !out.fetchesAll() {
+			result.fetchable[index] = fetchable
+			if !fetchable {
 				// A conversion that charges nothing owes no line: next to a natively
 				// priced one it would list the legacy bucket at 0 (#1081).
 				if step.quote != nil || step.credits != 0 || step.candidate.offering.CreditsMetered {
@@ -1336,6 +1386,11 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				}
 				result.coverage.CompletionCredits = price.Legacy
 				result.coverage.CanComplete = true
+				for _, format := range step.formats {
+					if run := runs[format]; run != nil && !run.fetchable() && result.coverage.CompletionCharge != ChargeConfirmed && run.Charge != "" {
+						result.coverage.CompletionCharge = run.Charge
+					}
+				}
 			}
 		}
 		result.coverage.Steps = append(result.coverage.Steps, out)
@@ -1405,12 +1460,14 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				// A failed run, one given up for a new run, or a post-success
 				// slot that ended without a file (#459) is not a format that was
 				// never converted (#330).
-				_, renewed := v.previous[step.candidate.key]
-				_, charged := v.lastCharge[format.ID]
-				if exists || renewed || charged || v.failed[format.ID] {
-					row.Reason = reasonConversionFailed
-				} else {
+				row.LastRun = runs[format.ID]
+				switch {
+				case row.LastRun == nil:
 					row.Reason = reasonNotConverted
+				case row.LastRun.Canceled:
+					row.Reason = reasonConversionCanceled
+				default:
+					row.Reason = reasonConversionFailed
 				}
 			}
 		}
@@ -1516,7 +1573,7 @@ func (s *Service) Complete(ctx context.Context, owner generation.OwnerID, taskID
 		if len(formats) > 0 && !deliversAny(step, formats) {
 			continue
 		}
-		if len(formats) == 0 && state.coverage.Steps[index].fetchesAll() {
+		if len(formats) == 0 && state.fetchable[index] {
 			continue
 		}
 		if _, exists := state.view.plans[step.candidate.key]; exists {

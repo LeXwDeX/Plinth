@@ -70,6 +70,10 @@ func TestTaskStatusMapping(t *testing.T) {
 			if tc.wantFailed && (obs.Failure == nil) {
 				t.Errorf("期望有 Failure，实际为空")
 			}
+			// #1398: only a canceled task is known to be free (billing page).
+			if obs.Failure != nil && obs.Failure.NotCharged != (tc.wantPhase == generation.UpstreamCanceled) {
+				t.Errorf("failure = %+v", obs.Failure)
+			}
 			if !tc.wantFailed && obs.Failure != nil {
 				t.Errorf("不期望 Failure，实际有: %v", obs.Failure)
 			}
