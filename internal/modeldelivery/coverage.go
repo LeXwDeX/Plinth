@@ -273,7 +273,8 @@ type view struct {
 	// charged marks the formats a run of another Offering revision, or a direct
 	// conversion that succeeded without saving them, was charged for and did not
 	// deliver (#1337), or a canceled one may have been charged for (#1345): the
-	// automatic completion pays for none of them again, by whatever route.
+	// automatic completion pays for none of them again, by whatever route. For
+	// it alone, holdAutoPayments adds what else it must not pay for.
 	charged map[string]bool
 	// lastCharge maps a format to what the newest directly started conversion
 	// that was charged for it and did not deliver it cost (#1345): the step
