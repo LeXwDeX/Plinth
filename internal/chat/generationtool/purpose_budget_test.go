@@ -133,7 +133,7 @@ func TestExplicitValueOverTheBudgetIsKeptAndReported(t *testing.T) {
 	}
 }
 
-// A model the Agent names takes the purpose's values for it. Meshy 7.1 is the
+// A model the Agent names takes the purpose's values for it. Meshy 7.5 is the
 // last of the game purposes' recommendations since #276, so naming it gets the
 // purpose's one-step remesh (a triangle prop at 8000 faces with 2K textures, all
 // inside the budget) rather than the 300000-face default or the budget's own
@@ -142,14 +142,14 @@ func TestNamedModelTakesTheTextureAndTriangleBudget(t *testing.T) {
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	command := chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a",
 		Call: agents.ToolCall{ID: "call-named", Name: "create_model_3d",
-			Arguments: []byte(`{"prompt":"a wooden crate","model":"meshy-7.1"}`)},
+			Arguments: []byte(`{"prompt":"a wooden crate","model":"meshy-7.5"}`)},
 		Tool: h.tool("create_model_3d"),
 		Options: chat.TurnOptions{CreativeDomain: "model-3d",
 			ProductionBrief: purposeBrief(t, map[string]any{"purpose": "game_prop"})}}
 	if _, err := h.executor.Execute(context.Background(), command, nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.gateway.frozen) != 1 || h.gateway.frozen[0].OfferingID != "meshy/meshy-7.1/text-to-3d" {
+	if len(h.gateway.frozen) != 1 || h.gateway.frozen[0].OfferingID != "meshy/meshy-7.5/text-to-3d" {
 		t.Fatalf("frozen = %+v", h.gateway.frozen)
 	}
 	input := h.frozenInput(0)

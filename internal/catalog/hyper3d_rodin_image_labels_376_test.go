@@ -44,8 +44,8 @@ func rodinImageParameters(t *testing.T) (offering schemacontract.Offering, label
 
 func TestRodinImageLabelsAreADeclaredHiddenPositionalList(t *testing.T) {
 	offering, labels, pictures, labelsIndex, picturesIndex := rodinImageParameters(t)
-	if offering.Revision != "2026-11-20.376.1" {
-		t.Errorf("revision = %q: the new parameter is a new Offering revision", offering.Revision)
+	if offering.Revision != "2026-12-24.1392.1" {
+		t.Errorf("revision = %q: the multiview declaration (#1392) is a new Offering revision", offering.Revision)
 	}
 	// Declaration order is wire order (imagewire): the marks come before the pictures.
 	if labelsIndex >= picturesIndex {
@@ -116,13 +116,20 @@ func TestRodinImageLabelsAreNobodysSetting(t *testing.T) {
 	}
 }
 
-// The new semantic is not reference-views: Rodin keeps taking its pictures as
-// one plain reference set, so it stays out of every multi-view path (the tool's
-// model choices, the card, the upload panel).
-func TestRodinImageLabelsDoNotMakeRodinAMultiviewService(t *testing.T) {
+// The marks semantic is not reference-views, and does not make an Offering a
+// multi-view one by itself. #376 therefore kept Rodin out of every multi-view
+// path; #1392 deliberately puts it there with a multiview declaration of its
+// own (marked), so that the person can say which side each picture shows. This
+// test had asserted the opposite until then.
+func TestRodinIsAMultiviewServiceThroughItsDeclarationOnly(t *testing.T) {
 	offering, _, _, _, _ := rodinImageParameters(t)
-	if offeringTakesSeveralViews(offering) {
-		t.Fatal("Rodin takes several views: the marks made it a multi-view Offering")
+	if !offeringTakesSeveralViews(offering) {
+		t.Fatal("Rodin takes no several views: its marked multiview declaration is missing")
+	}
+	undeclared := offering
+	undeclared.Multiview = nil
+	if offeringTakesSeveralViews(undeclared) {
+		t.Fatal("the marks parameter alone made it a multi-view Offering")
 	}
 	for _, parameter := range offering.Parameters {
 		if parameter.Semantic == schemacontract.SemanticReferenceViews || parameter.Name == "reference_views" {
@@ -151,8 +158,8 @@ func TestRodinImageLabelsDoNotMakeRodinAMultiviewService(t *testing.T) {
 	if fromViews.Name == "" || fromImage.Name == "" {
 		t.Fatal("3D tools are not declared")
 	}
-	if slices.Contains(DerivedModelChoices(fromViews, product.List(""), nil), "rodin-gen-2.5") {
-		t.Error("the multi-view tool selects Rodin")
+	if !slices.Contains(DerivedModelChoices(fromViews, product.List(""), nil), "rodin-gen-2.5") {
+		t.Error("the multi-view tool does not select Rodin (#1392)")
 	}
 	if !slices.Contains(DerivedModelChoices(fromImage, product.List(""), nil), "rodin-gen-2.5") {
 		t.Error("the single-picture 3D tool lost Rodin")

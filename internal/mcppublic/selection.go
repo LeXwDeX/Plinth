@@ -91,7 +91,7 @@ func (need OfferingNeed) accepts(offering generation.Offering) (*generation.Mode
 		}
 		return nil, false
 	case need.SeveralViews:
-		return nil, generationtool.TakesSeveralViews(offering)
+		return nil, generationtool.ReadsViewsUnmarked(offering)
 	}
 	return nil, true
 }

@@ -32,7 +32,7 @@ func TestCanceledChargeFollowsTheAttempts1345(t *testing.T) {
 	}
 	meshy := func(t *testing.T, port generation.ProviderPort) (*harness, generation.TaskID) {
 		h := newHarness(t, port, nil)
-		return h, h.submitRetryTask(t, generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"stool"}`)
+		return h, h.submitRetryTask(t, generation.TextTo3D, "meshy/meshy-7.5/text-to-3d", `{"prompt":"stool"}`)
 	}
 	t.Run("still queued", func(t *testing.T) {
 		h, id := meshy(t, mock.New())

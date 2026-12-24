@@ -14,7 +14,7 @@ it('reads how long a pending step stays valid from the server expiry', () => {
 
 it('builds one card shape from both sources', () => {
   const detached = cardFromPending({
-    requestId: 'r1', status: 'expired', kind: 'step', plan: null, budgets: [], tool: 'x', capability: 'image-to-3d', model: 'Meshy 7.1', provider: 'Meshy AI', providerId: 'meshy',
+    requestId: 'r1', status: 'expired', kind: 'step', plan: null, budgets: [], tool: 'x', capability: 'image-to-3d', model: 'Meshy 7.5', provider: 'Meshy AI', providerId: 'meshy',
     estimatedCredits: 35, baseCredits: 0, extraCredits: 0, extraLabel: '', extraItems: [], prompt: 'a knight', inputs: [{ parameter: 'image', kind: 'asset', role: 'reference', assetId: 'a1', taskId: 't1', handle: '@img5' }],
     messageId: 'm1', createdAt: '', expiresAt: '2026-10-09T09:30:00Z',
   });
@@ -28,7 +28,7 @@ it('builds one card shape from both sources', () => {
 });
 
 it('maps the active HTTP consent frozen assets and source note', () => {
-  const card = cardFromConsent({ capability: 'image-to-3d', model: 'Meshy 7.1', provider: 'Meshy AI',
+  const card = cardFromConsent({ capability: 'image-to-3d', model: 'Meshy 7.5', provider: 'Meshy AI',
     reference_assets: [{ parameter: 'reference_assets', asset_id: 'frozen-copy', role: 'reference' }],
     reference_note: 'Frozen source note' }, 'request-1');
   expect(card?.inputs[0]).toMatchObject({ parameter: 'reference_assets', assetId: 'frozen-copy', kind: 'asset' });
@@ -40,7 +40,7 @@ it('maps the active HTTP consent frozen assets and source note', () => {
 it('carries the note that only the first pictures are used to the card (#329 E)', () => {
   const base = {
     requestId: 'r1', status: 'pending' as const, kind: 'step' as const, plan: null, budgets: [],
-    tool: 'create_model_3d_from_image', capability: 'image-to-3d', model: 'Meshy 7.1', provider: 'Meshy AI', providerId: 'meshy',
+    tool: 'create_model_3d_from_image', capability: 'image-to-3d', model: 'Meshy 7.5', provider: 'Meshy AI', providerId: 'meshy',
     estimatedCredits: 40, baseCredits: 0, extraCredits: 0, extraLabel: '', extraItems: [], prompt: 'a stool', inputs: [], messageId: 'm1', createdAt: '', expiresAt: '2026-10-09T09:30:00Z',
   };
   expect(cardFromPending({ ...base, referenceNote: 'only the first of 2' }).referenceNote).toBe('only the first of 2');
@@ -63,17 +63,17 @@ it('carries the extra credits and what they pay for from either source, and none
 
 describe('approvalOfferingNames', () => {
   const offerings = [
-    { provider_id: 'meshy', provider_name: 'Meshy', model_id: 'meshy-7.1', model_name: 'Meshy 7.1' },
-    { provider_id: 'other', provider_name: 'Other', model_id: 'meshy-7.1', model_name: 'Meshy Other' },
+    { provider_id: 'meshy', provider_name: 'Meshy', model_id: 'meshy-7.5', model_name: 'Meshy 7.5' },
+    { provider_id: 'other', provider_name: 'Other', model_id: 'meshy-7.5', model_name: 'Meshy Other' },
   ] as unknown as OfferingWire[];
 
   it('names the model and provider by their Schema display names', () => {
-    expect(approvalOfferingNames(offerings, { model: 'meshy-7.1', provider: 'meshy' }))
-      .toEqual({ modelName: 'Meshy 7.1', providerName: 'Meshy' });
+    expect(approvalOfferingNames(offerings, { model: 'meshy-7.5', provider: 'meshy' }))
+      .toEqual({ modelName: 'Meshy 7.5', providerName: 'Meshy' });
   });
 
   it('falls back to the model match, then to the raw ids, so the step is never anonymous', () => {
-    expect(approvalOfferingNames(offerings, { model: 'meshy-7.1', provider: 'gone' }).modelName).toBe('Meshy 7.1');
+    expect(approvalOfferingNames(offerings, { model: 'meshy-7.5', provider: 'gone' }).modelName).toBe('Meshy 7.5');
     expect(approvalOfferingNames(undefined, { model: 'x-1', provider: 'x' })).toEqual({ modelName: 'x-1', providerName: 'x' });
   });
 });

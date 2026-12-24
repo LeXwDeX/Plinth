@@ -41,7 +41,7 @@ func TestAToolDescriptionCarriesTheTurnsNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	options := chat.TurnOptions{CreativeDomain: "image", DomainModels: map[string]string{"model-3d": "meshy-7.1"}}
+	options := chat.TurnOptions{CreativeDomain: "image", DomainModels: map[string]string{"model-3d": "meshy-7.5"}}
 	assistant, err := rig.service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: session.ID, Content: "hello", Options: options})
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestAToolDescriptionCarriesTheTurnsNote(t *testing.T) {
 		switch {
 		case tool.Name == "create_model_3d_from_image":
 			found = true
-			if !strings.HasPrefix(tool.Description, declared[tool.Name]) || !strings.HasSuffix(tool.Description, " NOTE for meshy-7.1") {
+			if !strings.HasPrefix(tool.Description, declared[tool.Name]) || !strings.HasSuffix(tool.Description, " NOTE for meshy-7.5") {
 				t.Fatalf("description = %q", tool.Description)
 			}
 		case declared[tool.Name] != "" && tool.Description != declared[tool.Name]:

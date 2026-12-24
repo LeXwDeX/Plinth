@@ -19,22 +19,22 @@ func threeViewsOfOneRig() *fakeThreeViews {
 	}}
 }
 
-// #417 / #380 step 1: a session lock on Meshy 7.1 and a multiview step. The
-// person's model is the family, so the step runs Meshy 7.1 multiview instead of
+// #417 / #380 step 1: a session lock on Meshy 7.5 and a multiview step. The
+// person's model is the family, so the step runs Meshy 7.5 multiview instead of
 // refusing the lock or falling to another vendor's multiview model.
 func TestAMultiviewStepRunsTheLockFamilysShape(t *testing.T) {
 	run := runMultiviewIn(t, multiviewScenario{
-		locked: "meshy-7.1",
-		also:   []string{"meshy/meshy-7.1/image-to-3d", "meshy/meshy-7.1-multiview/image-to-3d"},
+		locked: "meshy-7.5",
+		also:   []string{"meshy/meshy-7.5/image-to-3d", "meshy/meshy-7.5-multiview/image-to-3d"},
 	}, threeViewsOfOneRig(), `{"three_view_group":"run-1"}`, nil)
 	if run.err != nil || run.result.NoSubmission {
 		t.Fatalf("multiview under a lock on the family: %+v %v", run.result, run.err)
 	}
-	if run.gateway.submitted.OfferingID != "meshy/meshy-7.1-multiview/image-to-3d" {
+	if run.gateway.submitted.OfferingID != "meshy/meshy-7.5-multiview/image-to-3d" {
 		t.Fatalf("offering = %q, want the locked model's multiview shape", run.gateway.submitted.OfferingID)
 	}
-	if model, _ := run.content["model"].(string); !strings.Contains(model, "Meshy 7.1") {
-		t.Fatalf("model = %q, want the multiview shape of Meshy 7.1", model)
+	if model, _ := run.content["model"].(string); !strings.Contains(model, "Meshy 7.5") {
+		t.Fatalf("model = %q, want the multiview shape of Meshy 7.5", model)
 	}
 }
 
@@ -43,9 +43,9 @@ func TestAMultiviewStepRunsTheLockFamilysShape(t *testing.T) {
 // vendor's model instead.
 func TestAMultiviewStepDoesNotLeaveTheLockFamily(t *testing.T) {
 	run := runMultiviewIn(t, multiviewScenario{
-		locked:      "meshy-7.1",
-		also:        []string{"meshy/meshy-7.1/image-to-3d", "meshy/meshy-7.1-multiview/image-to-3d"},
-		unavailable: []string{"meshy/meshy-7.1-multiview/image-to-3d"},
+		locked:      "meshy-7.5",
+		also:        []string{"meshy/meshy-7.5/image-to-3d", "meshy/meshy-7.5-multiview/image-to-3d"},
+		unavailable: []string{"meshy/meshy-7.5-multiview/image-to-3d"},
 	}, threeViewsOfOneRig(), `{"three_view_group":"run-1"}`, nil)
 	if run.err != nil {
 		t.Fatal(run.err)

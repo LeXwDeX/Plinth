@@ -19,7 +19,7 @@ import (
 // and its reason; a session without a purpose is left exactly as it was; and a
 // caller can explain an advised change of its own with parameter_reasons.
 
-const directPurposeMeshy = "meshy/meshy-7.1/text-to-3d"
+const directPurposeMeshy = "meshy/meshy-7.5/text-to-3d"
 
 // directPurposeApplication gives the game character purpose values of its own on
 // one Offering, and a variant for one platform, so the assertions do not depend
@@ -98,8 +98,8 @@ type directPurposeView struct {
 func directPurposePrepare(t *testing.T, handler http.Handler, cookie *http.Cookie, session, capability, offering string,
 	input map[string]any, members map[string]any) (*directPurposeView, int, string) {
 	t.Helper()
-	// A direct caller states the consent to the Meshy 7.1 extras itself (#626).
-	if _, named := input["authorize_extra_credits"]; !named && strings.HasPrefix(offering, "meshy/meshy-7.1/") {
+	// A direct caller states the consent to the Meshy 7.5 extras itself (#626).
+	if _, named := input["authorize_extra_credits"]; !named && strings.HasPrefix(offering, "meshy/meshy-7.5/") {
 		consented := map[string]any{"authorize_extra_credits": true}
 		for name, value := range input {
 			consented[name] = value

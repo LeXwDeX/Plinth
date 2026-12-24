@@ -39,7 +39,7 @@ func multiImageOffering() generation.Offering {
 	maxBytes := int64(1024)
 	return generation.Offering{
 		ID: "meshy/test/multi-image-to-3d", Revision: "wire-test", ProviderID: "meshy",
-		ModelID: "meshy-7.1-multiview", Capability: generation.ImageTo3D, PollInterval: time.Second,
+		ModelID: "meshy-7.5-multiview", Capability: generation.ImageTo3D, PollInterval: time.Second,
 		AssetHosts: []string{"assets.meshy.ai"},
 		Parameters: []schema.Parameter{
 			{Name: "source_task", Type: "task", Semantic: schema.SemanticSourceTask, WireName: "input_task_id", TaskSourceKind: schema.TaskSourceUpstreamJob, SameProvider: true, TaskCapabilities: []generation.Capability{generation.TextToImage, generation.ImageToImage}, TaskOfferings: []generation.OfferingID{"meshy/test/text-to-image", "meshy/test/image-to-image"}},
@@ -48,7 +48,7 @@ func multiImageOffering() generation.Offering {
 			{Name: "texture_model", Type: "select", WireName: "texture_model", Default: json.RawMessage(`"meshy-7"`), Fixed: true, Options: []schema.ParameterOption{{Value: "meshy-7", Label: "Meshy 7"}}},
 		},
 		Outputs:         []generation.AssetRequirement{{Role: "model", Variant: "glb", MediaTypes: []string{"model/gltf-binary"}, Minimum: &one}, {Role: "thumbnail", Variant: "primary", Delivery: "background", Minimum: &zero}},
-		ProviderOptions: json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v2","task_endpoint":"tasks","task_type":"multi-image-to-3d","model_parameter":"ai_model","model_parameter_value":"meshy-7.1","result_assets":[{"path":"output.model_urls","role":"model","mode":"map"},{"path":"output.thumbnail_url","role":"thumbnail","mode":"scalar","variant":"primary"},{"path":"output.texture_urls","role":"texture","mode":"array-map"}]}`),
+		ProviderOptions: json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v2","task_endpoint":"tasks","task_type":"multi-image-to-3d","model_parameter":"ai_model","model_parameter_value":"meshy-7.5","result_assets":[{"path":"output.model_urls","role":"model","mode":"map"},{"path":"output.thumbnail_url","role":"thumbnail","mode":"scalar","variant":"primary"},{"path":"output.texture_urls","role":"texture","mode":"array-map"}]}`),
 	}
 }
 
@@ -57,14 +57,16 @@ func TestMultiImageOfferingSchemaContract(t *testing.T) {
 	if err := meshy.ValidateOffering(offering); err != nil {
 		t.Fatalf("valid multi-image schema rejected: %v", err)
 	}
-	// v2 gives 2k geometry to meshy-7.1 (as the default Offering sends) and
-	// standard to every model, so meshy-6 without a 2k option still loads.
+	// v2 gives 4k geometry to meshy-7.5 (as the default Offering sends), 2k to it
+	// and meshy-7.1, and standard to every model, so meshy-6 without a 2k option
+	// still loads (#1391).
 	for model, options := range map[string][]schema.ParameterOption{
+		"meshy-7.5": {{Value: "standard", Label: "Standard"}, {Value: "2k", Label: "2K"}, {Value: "4k", Label: "4K"}},
 		"meshy-7.1": {{Value: "standard", Label: "Standard"}, {Value: "2k", Label: "2K"}},
 		"meshy-6":   {{Value: "standard", Label: "Standard"}},
 	} {
 		candidate := multiImageOffering()
-		candidate.ProviderOptions = json.RawMessage(strings.Replace(string(candidate.ProviderOptions), `"meshy-7.1"`, `"`+model+`"`, 1))
+		candidate.ProviderOptions = json.RawMessage(strings.Replace(string(candidate.ProviderOptions), `"meshy-7.5"`, `"`+model+`"`, 1))
 		candidate.Parameters = append(candidate.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Default: json.RawMessage(`"standard"`), Options: options})
 		if err := meshy.ValidateOffering(candidate); err != nil {
 			t.Fatalf("%s geometry %v rejected: %v", model, options, err)
@@ -88,22 +90,23 @@ func TestMultiImageOfferingSchemaContract(t *testing.T) {
 			o.Parameters[3].Options = []schema.ParameterOption{{Value: "meshy-6-lite", Label: "x"}}
 			o.Parameters[3].Default = json.RawMessage(`"meshy-6-lite"`)
 		},
-		"4k geometry needs a newer model": func(o *generation.Offering) {
+		"4k geometry needs meshy-7.5": func(o *generation.Offering) {
+			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.5"`, `"meshy-7.1"`, 1))
 			o.Parameters = append(o.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Options: []schema.ParameterOption{{Value: "2k", Label: "2K"}, {Value: "4k", Label: "4K"}}})
 		},
-		"2k geometry needs meshy-7.1": func(o *generation.Offering) {
-			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.1"`, `"meshy-6"`, 1))
+		"2k geometry needs meshy-7.5 or meshy-7.1": func(o *generation.Offering) {
+			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.5"`, `"meshy-6"`, 1))
 			o.Parameters = append(o.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Default: json.RawMessage(`"standard"`), Options: []schema.ParameterOption{{Value: "standard", Label: "Standard"}, {Value: "2k", Label: "2K"}}})
 		},
-		"2k geometry default needs meshy-7.1": func(o *generation.Offering) {
-			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.1"`, `"meshy-6-lite"`, 1))
+		"2k geometry default needs meshy-7.5 or meshy-7.1": func(o *generation.Offering) {
+			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.5"`, `"meshy-6-lite"`, 1))
 			o.Parameters = append(o.Parameters, schema.Parameter{Name: "geometry_resolution", Type: "select", WireName: "geometry_resolution", Default: json.RawMessage(`"2k"`)})
 		},
 		"model_type was removed in v2": func(o *generation.Offering) {
 			o.Parameters = append(o.Parameters, schema.Parameter{Name: "model_type", Type: "select", WireName: "model_type"})
 		},
 		"deprecated model": func(o *generation.Offering) {
-			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.1"`, `"meshy-7"`, 1))
+			o.ProviderOptions = json.RawMessage(strings.Replace(string(o.ProviderOptions), `"meshy-7.5"`, `"meshy-7"`, 1))
 		},
 		"bad task capability": func(o *generation.Offering) {
 			o.Parameters[0].TaskCapabilities = []generation.Capability{generation.TextTo3D}
@@ -133,7 +136,7 @@ func TestMultiImageOfferingSchemaContract(t *testing.T) {
 func TestMultiImageScalarProjectionsMustCoverEveryRequiredModelSlot(t *testing.T) {
 	glb := `{"path":"output.model_urls.glb","role":"model","mode":"scalar","variant":"glb","media_type":"model/gltf-binary"}`
 	options := func(projections ...string) json.RawMessage {
-		return json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v2","task_endpoint":"tasks","task_type":"multi-image-to-3d","model_parameter":"ai_model","model_parameter_value":"meshy-7.1","result_assets":[` + strings.Join(projections, ",") + `]}`)
+		return json.RawMessage(`{"endpoint":"multi-image-to-3d","api_version":"v2","task_endpoint":"tasks","task_type":"multi-image-to-3d","model_parameter":"ai_model","model_parameter_value":"meshy-7.5","result_assets":[` + strings.Join(projections, ",") + `]}`)
 	}
 	one := 1
 
@@ -183,7 +186,7 @@ func TestMultiImageDirectAssetsAlwaysUsePluralFieldAndPreserveBytes(t *testing.T
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Fatal(err)
 		}
-		if body["ai_model"] != "meshy-7.1" || body["image_url"] != nil || body["reference_assets"] != nil {
+		if body["ai_model"] != "meshy-7.5" || body["image_url"] != nil || body["reference_assets"] != nil {
 			t.Errorf("body = %#v", body)
 		}
 		urls, ok := body["image_urls"].([]any)
@@ -375,7 +378,7 @@ func TestDefaultMultiviewObservationCarriesExactDeliveryTypes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	offering, ok := taskCatalog.Get("meshy/meshy-7.1-multiview/image-to-3d")
+	offering, ok := taskCatalog.Get("meshy/meshy-7.5-multiview/image-to-3d")
 	if !ok {
 		t.Fatal("multiview offering missing")
 	}

@@ -23,7 +23,7 @@ import type { ProductSchema } from '@/lib/product-schema';
 function approval(requestId: string, expiresAt: string, status: PendingApproval['status'] = 'pending'): PendingApproval {
   return {
     requestId, status, kind: 'step', plan: null, budgets: [], stepTotals: [], contingencyTotals: [],
-    tool: 'create_model_3d', capability: 'text-to-3d', model: 'meshy-7.1', provider: 'Meshy AI', providerId: 'meshy',
+    tool: 'create_model_3d', capability: 'text-to-3d', model: 'meshy-7.5', provider: 'Meshy AI', providerId: 'meshy',
     estimatedCredits: 20, baseCredits: 0, extraCredits: 0, extraLabel: '', extraItems: [], prompt: 'a chair', inputs: [], messageId: '', createdAt: '', expiresAt,
   };
 }
@@ -185,7 +185,7 @@ describe('a step that repeats a charged attempt whose result was not stored (#29
 
 describe('a step that uses only the first of the pictures given (#329 E)', () => {
   it('carries the server sentence to the card as it is', () => {
-    const note = 'Meshy 7.1 一次只用 1 张参考图：这次共 2 张，只用第 1 张。要用多张不同角度的图，请改选支持多图的模型。';
+    const note = 'Meshy 7.5 一次只用 1 张参考图：这次共 2 张，只用第 1 张。要用多张不同角度的图，请改选支持多图的模型。';
     const [item] = parsePendingApprovals({ items: [{ request_id: 'r5', status: 'pending', reference_note: note }] });
     expect(item.referenceNote).toBe(note);
   });

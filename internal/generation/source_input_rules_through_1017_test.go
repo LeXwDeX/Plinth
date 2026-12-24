@@ -69,7 +69,7 @@ func (s lineageStep) capability() Capability {
 }
 
 const (
-	generation71 OfferingID = "meshy/meshy-7.1/image-to-3d"
+	generation71 OfferingID = "meshy/meshy-7.5/image-to-3d"
 	retexture    OfferingID = "meshy/processing/retexture"
 	remesh       OfferingID = "meshy/processing/remesh"
 )

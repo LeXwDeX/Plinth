@@ -67,7 +67,7 @@ func TestDefaultOfferingsFreezeTheProviderQueueLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []schema.OfferingID{
-		"meshy/meshy-7.1/text-to-3d", "tripo/tripo-v3.1-full/text-to-3d", "hyper3d/rodin-gen-2.5/text-to-3d",
+		"meshy/meshy-7.5/text-to-3d", "tripo/tripo-v3.1-full/text-to-3d", "hyper3d/rodin-gen-2.5/text-to-3d",
 	} {
 		offering, ok := product.Get(id)
 		if !ok || offering.UpstreamQueueTimeout != 2*time.Hour {
@@ -95,17 +95,17 @@ func TestUpstreamQueueTimeoutDeclarations(t *testing.T) {
 		return nil
 	}
 	document := defaultCatalogDocument(t)
-	offeringNamed(document, "meshy/meshy-7.1/text-to-3d")["upstream_queue_timeout_seconds"] = 3600
+	offeringNamed(document, "meshy/meshy-7.5/text-to-3d")["upstream_queue_timeout_seconds"] = 3600
 	product, err := loadDocument(t, document)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if offering, _ := product.Get("meshy/meshy-7.1/text-to-3d"); offering.UpstreamQueueTimeout != time.Hour {
+	if offering, _ := product.Get("meshy/meshy-7.5/text-to-3d"); offering.UpstreamQueueTimeout != time.Hour {
 		t.Fatalf("Offering override = %v, want 1h", offering.UpstreamQueueTimeout)
 	}
 	for name, edit := range map[string]func(map[string]any){
 		"negative offering limit": func(document map[string]any) {
-			offeringNamed(document, "meshy/meshy-7.1/text-to-3d")["upstream_queue_timeout_seconds"] = -1
+			offeringNamed(document, "meshy/meshy-7.5/text-to-3d")["upstream_queue_timeout_seconds"] = -1
 		},
 		"offering limit without a queue": func(document map[string]any) {
 			offeringNamed(document, "openai/gpt-image-2/text-to-image")["upstream_queue_timeout_seconds"] = 60
