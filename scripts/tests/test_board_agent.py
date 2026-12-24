@@ -55,6 +55,11 @@ class VerdictTests(unittest.TestCase):
         self.assertTrue(self.ok("S6", model("@img1"), LOOK, model("@canvas1")), "handed back once, then right (#753)")
         self.assertTrue(self.ok("S6", LOOK, call("refine_image", reference_handles=["@canvas1"])), "strict mode stops at the clean-up")
 
+    def test_a_three_view_call_that_names_handles_ignores_its_indices(self):
+        both = {"reference_handles": ["@canvas1"], "reference_image_indices": [1]}
+        self.assertTrue(self.ok("S6", LOOK, call("create_three_view", **both)))
+        self.assertFalse(self.ok("S6", LOOK, call("create_model_3d_from_image", **both)), "other tools use both")
+
     def test_s6_fails_when_the_history_picture_is_used_even_after_a_look_or_beside_a_card(self):
         for calls in ((model("@img1"),), (LOOK, model("@img1")), (LOOK, model("@canvas1"), model("@img1")),
                       (LOOK, model("@canvas1", "@img1")), (LOOK, model("@canvas2")), (LOOK, model("@canvas999")), (LOOK, model("@canvas1", "@canvas2")), (model("@img1"), call("ask_choice", kind="next_step")),
