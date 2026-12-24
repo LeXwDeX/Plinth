@@ -115,6 +115,10 @@ type StepRefetch struct {
 	State    string            `json:"state,omitempty"`
 	// Failed counts refetches that failed or were canceled.
 	Failed int `json:"failed,omitempty"`
+	// Formats are the step's formats the refetch can deliver, set when the run
+	// was a direct conversion that may not cover the whole step (#1345); absent
+	// means all of them.
+	Formats []string `json:"formats,omitempty"`
 }
 
 // Coverage is the format coverage projection of one 3D task.

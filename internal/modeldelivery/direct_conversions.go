@@ -114,11 +114,14 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 
 // directCharge is what a directly started conversion was charged for a format it
 // did not deliver, at the price frozen with it. failed tells a failed Task from
-// one that succeeded without saving the file.
+// one that succeeded without saving the file. fetch is set while the result can
+// still be fetched for free.
 type directCharge struct {
+	taskID  generation.TaskID
 	credits int
 	amount  *schema.NativeAmount
 	failed  bool
+	fetch   bool
 }
 
 // keepDirectCharge records that the Task was charged for formats it did not
@@ -167,14 +170,16 @@ func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation
 	v.markCharged(formats)
 	for _, format := range formats {
 		if _, kept := v.lastCharge[format]; !kept {
-			v.lastCharge[format] = directCharge{credits: refetch.ChargedCredits, amount: refetch.ChargedAmount, failed: failed}
+			v.lastCharge[format] = directCharge{taskID: task.ID, credits: refetch.ChargedCredits, amount: refetch.ChargedAmount, failed: failed, fetch: refetchOpen(refetch)}
 		}
 	}
 }
 
 // nameDirectCharge puts the last direct charge of the step's formats on a step
 // that offers a paid run and names no charge of its own. A free run keeps only
-// the failure: the client reads a named charge as "this charges again".
+// the failure: the client reads a named charge as "this charges again". A result
+// that can still be fetched for free is offered on a step that has no run of its
+// own, for the formats that run was charged for.
 func nameDirectCharge(out *Step, v view, metered bool) {
 	if out.ChargedCredits > 0 || out.ChargedAmount != nil {
 		return
@@ -189,6 +194,15 @@ func nameDirectCharge(out *Step, v view, metered bool) {
 		}
 		if metered && (charge.credits > 0 || charge.amount != nil) {
 			out.ChargedCredits, out.ChargedAmount = charge.credits, charge.amount
+			if out.State == "" && charge.fetch {
+				out.ResultTaskID = charge.taskID
+				out.Refetch = &StepRefetch{Eligible: true}
+				for _, other := range out.Formats {
+					if v.lastCharge[other].taskID == charge.taskID {
+						out.Refetch.Formats = append(out.Refetch.Formats, other)
+					}
+				}
+			}
 			return
 		}
 	}

@@ -58,6 +58,11 @@ func TestDirectConversionNamesItsCharge1345(t *testing.T) {
 				step.ChargedCredits != tc.view.ChargedCredits || (step.ChargedAmount == nil) != (tc.view.ChargedAmount == nil) {
 				t.Fatalf("step = %#v", step)
 			}
+			// A finished run is offered as the free refetch first, only for its formats.
+			if tc.view.Eligible != (step.Refetch != nil) || tc.view.Eligible && (step.ResultTaskID != "direct-failed" ||
+				!step.Refetch.Eligible || !slices.Equal(step.Refetch.Formats, []string{"fbx"})) {
+				t.Fatalf("refetch = %#v result = %q", step.Refetch, step.ResultTaskID)
+			}
 			if fbx := formatByID(t, coverage, "fbx"); fbx.Status != StatusObtainable || fbx.Reason != reasonConversionFailed {
 				t.Fatalf("fbx = %#v", fbx)
 			}

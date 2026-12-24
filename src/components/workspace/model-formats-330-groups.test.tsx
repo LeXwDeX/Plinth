@@ -137,6 +137,26 @@ describe('failed conversions that cannot be retried (#330 second follow-ups)', (
     expect(fbx).toContain(messages['ui.workspace.model_formats.retry_charged_hint_native'].replace('{amount}', '1 Meshy credits'));
   });
 
+  it('offers the free refetch of a direct conversion for the formats it covers (#1345)', () => {
+    const direct = {
+      ...convertStep, state: '', plan_id: '', plan_version: 0, result_task_id: 'direct-failed', charged_credits: 0,
+      charged_amount: { unit: 'meshy.credit', unit_label: 'Meshy credits', amount: '1' }, previous_failure: 'plan_task_failed',
+      refetch: { eligible: true, formats: ['fbx'] },
+    };
+    const rowsOf = (html: string) => [
+      html.slice(html.indexOf('data-testid="model-format-fbx"'), html.indexOf('data-testid="model-format-obj"')),
+      html.slice(html.indexOf('data-testid="model-format-obj"')),
+    ];
+    const [fbx, obj] = rowsOf(render(schema, [direct]));
+    expect(fbx).toContain('data-action="refetch"');
+    expect(fbx).toContain(messages['ui.workspace.model_formats.refetch']);
+    expect(obj).toContain('data-action="start"');
+    expect(obj).toContain(messages['ui.workspace.model_formats.retry_charged']);
+    // After a failed refetch only the run that charges again remains.
+    const [again] = rowsOf(render(schema, [{ ...direct, refetch: { eligible: true, formats: ['fbx'], failed: 1 } }]));
+    expect(again).toContain('data-action="start"');
+  });
+
   it('shows no retry for a failure whose outcome is unknown', () => {
     const blocked = { ...gltfStep, retry_blocked: true };
     const [group] = groupsOf(render(schema, [blocked]));
