@@ -820,6 +820,7 @@ func (m *Module) handleAttemptFailureQueueable(
 		)
 	}
 
+	failure = unconfirmedTimeout(lease.Task.Offering, attempt, failure)
 	now := m.clock.Now()
 	attempt.State = AttemptFailed
 	attempt.Failure = failure
@@ -1767,6 +1768,7 @@ func (m *Module) finishFailed(
 		"retryable", failure.Retryable,
 		"ambiguous", failure.Ambiguous,
 		"charged", failure.Charged,
+		"charge_unconfirmed", failure.ChargeUnconfirmed,
 		"upstream_status", failure.UpstreamStatus,
 		"upstream_code", failure.UpstreamCode,
 		"upstream_excerpt", failure.UpstreamExcerpt,
