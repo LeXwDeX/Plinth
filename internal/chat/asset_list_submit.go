@@ -189,7 +189,7 @@ func (service *Service) SubmitAssetListItem(ctx context.Context, command ToolCom
 		// its turn: a charge that is possible pauses the list here (#1343). The
 		// pause comes first, or the runner could claim the next item between
 		// the two writes; without it the item stays working for the runner.
-		if assetListChargePossible(tasks) {
+		if _, possible := AssetListPossibleCharge(tasks); possible {
 			if err := policy.Service.PauseForFailure(ctx, command.OwnerID,
 				strings.TrimSpace(command.Options.ProjectID), item.ListID); err != nil {
 				return assetListRefusal(reportFailed), nil
@@ -469,7 +469,7 @@ func latestAssetListTask(tasks []generation.Task, state generation.TaskState) (g
 // AssetListFailureReport classifies the failed Task that ends a list item, for
 // the completion tool and the runner alike. UserDecisionRequired means the
 // upstream may already have charged: an unknown outcome, a job that reports a
-// charge (#1329), or a paid job the upstream finished and the platform could not
+// charge (#1329) or leaves it open (#1360), or a paid job the upstream finished and the platform could not
 // store or verify (#1343). The list pauses before it pays for the next item. The
 // category, which is what an item stores, does not depend on the charge.
 func AssetListFailureReport(task generation.Task) generation.FailureReport {
@@ -478,7 +478,7 @@ func AssetListFailureReport(task generation.Task) generation.FailureReport {
 	}
 	unstored := assetListTaskBills(task) && task.Failure.Class == generation.FailureIntegrity
 	return generation.ClassifyFailure(task.Failure.Class, task.Failure.Retryable,
-		task.Failure.Ambiguous || task.Failure.Charged || unstored)
+		task.Failure.Ambiguous || task.Failure.Charged || task.Failure.ChargeUnconfirmed || unstored)
 }
 
 // assetListTaskBills reports whether a Task costs anything: a metered provider
@@ -490,24 +490,40 @@ func assetListTaskBills(task generation.Task) bool {
 	return task.Offering.CreditsMetered && (quote == nil || quote.TotalAmount != "0")
 }
 
-// assetListChargePossible reports whether the newest paid Task of the item's
-// sub-session failed and may have been charged (#1343). A Task that bills
-// nothing is no answer to that charge, so it is passed over; the exception is a
-// free refetch that brought the paid result back.
-func assetListChargePossible(tasks []generation.Task) bool {
-	paid := make([]generation.Task, 0, len(tasks))
+// AssetListPossibleCharge returns the failed Task of the item's sub-session that
+// may have been charged and that nothing has answered since (#1343). The
+// completion tool and the runner share it (#1347). Only a later paid success or a
+// free refetch that brought the paid result back answers it: neither a Task that
+// bills nothing nor a paid failure that cost nothing (#1360) does. Without such a
+// paid Task, an unknown outcome of an unmetered one counts until any later Task
+// succeeds.
+func AssetListPossibleCharge(tasks []generation.Task) (generation.Task, bool) {
+	var billed, uncertain []generation.Task
 	for _, task := range tasks {
-		if assetListTaskBills(task) ||
-			task.State == generation.TaskFailed && AssetListFailureReport(task).UserDecisionRequired {
-			paid = append(paid, task)
+		if task.State == generation.TaskFailed && !AssetListFailureReport(task).UserDecisionRequired {
+			continue // It cost nothing.
+		}
+		if assetListTaskBills(task) {
+			billed = append(billed, task)
+		} else if task.State == generation.TaskFailed {
+			uncertain = append(uncertain, task)
 		}
 	}
-	failed, found := latestAssetListTask(paid, generation.TaskFailed)
-	if !found || !AssetListFailureReport(failed).UserDecisionRequired || assetListResultRefetched(tasks, failed) {
-		return false
+	if failed, found := assetListUnanswered(billed, billed); found && !assetListResultRefetched(tasks, failed) {
+		return failed, true
 	}
-	succeeded, found := latestAssetListTask(paid, generation.TaskSucceeded)
-	return !found || !succeeded.CreatedAt.After(failed.CreatedAt)
+	return assetListUnanswered(uncertain, tasks)
+}
+
+// assetListUnanswered returns the newest failed Task, whose charge is open, when
+// none of answers succeeded after it.
+func assetListUnanswered(tasks, answers []generation.Task) (generation.Task, bool) {
+	failed, found := latestAssetListTask(tasks, generation.TaskFailed)
+	if !found {
+		return generation.Task{}, false
+	}
+	succeeded, found := latestAssetListTask(answers, generation.TaskSucceeded)
+	return failed, !found || !succeeded.CreatedAt.After(failed.CreatedAt)
 }
 
 // assetListResultRefetched reports whether the result a paid job lost

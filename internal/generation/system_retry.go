@@ -11,7 +11,8 @@ import "time"
 // (#1215): it resends a paid job, so its own small count applies whatever the
 // class budget has left. Neither asks the person or reserves the price again:
 // the retry belongs to the Task that was approved. A failure that reports a
-// charge (#1329) is never answered this way.
+// charge (#1329) is never answered this way, nor is a timed-out job that does
+// not say it was free (unconfirmedTimeout).
 func (m *Module) systemRetry(task Task, attempt *Attempt, failure *Failure) (SystemRetryKind, time.Duration) {
 	if failure.Charged {
 		return "", 0
@@ -47,6 +48,27 @@ func finalAfterResend(attempt *Attempt, failure *Failure) *Failure {
 	final := *failure
 	final.Retryable = false
 	return &final
+}
+
+// unconfirmedTimeout leaves a paid job that the provider accepted and then ended
+// as timed out to the person (#1360), unless the provider says that nothing was
+// charged (Failure.NotCharged) or that it was (Charged, its own rule). The
+// general refund rule of a provider is no statement about this job. An upload
+// that timed out has no job yet, and a step at a price of zero charges nothing.
+func unconfirmedTimeout(offering Offering, attempt *Attempt, failure *Failure) *Failure {
+	if failure.Class != FailureTimedOut || failure.Charged || failure.NotCharged ||
+		attempt.UpstreamJob == nil || !bills(offering) {
+		return failure
+	}
+	unconfirmed := *failure
+	unconfirmed.ChargeUnconfirmed, unconfirmed.Retryable, unconfirmed.JobResendable = true, false, false
+	return &unconfirmed
+}
+
+// bills reports whether a run of the Offering costs anything: a metered
+// provider also runs steps at a price of zero.
+func bills(offering Offering) bool {
+	return offering.CreditsMetered && (offering.NativePricing == nil || !offering.NativePricing.Free())
 }
 
 // logSystemRetry records a failed Attempt the Task goes on from. The upstream

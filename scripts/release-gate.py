@@ -1923,7 +1923,7 @@ def render(result):
     if drill is not None and drill["read"]:
         lines.append(f"升级演练（#1151，迁移目录 {drill['path']} 的 diff）："
                      + (f"有变化 {len(drill['changes'])} 个文件（{DRILL_ROW} 必须真跑演练）"
-                        if drill["drill_required"] else f"没有变化（{DRILL_ROW} 可按回归表第 6 节以 prod 激活代替）"))
+                        if drill["drill_required"] else f"没有变化（{DRILL_ROW} 仍须本版真跑，由门禁 Agent 核对）"))
         lines.extend(f"  - {item['status']} {item['path']}" for item in drill["changes"])
         lines.extend(f"  - {problem}" for problem in drill["problems"])
     exemptions = result["exemptions"]

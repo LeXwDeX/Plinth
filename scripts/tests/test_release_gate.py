@@ -1276,7 +1276,7 @@ class UpgradeDrillTests(unittest.TestCase):
         self.assertEqual(result["status"], "pass", result["reasons"])
         self.assertEqual(result["migrations"], {"read": True, "path": gate.MIGRATIONS_PATH, "changes": [], "numbers": [],
                                                 "drill_required": False, "problems": []})
-        self.assertIn("没有变化（R-705-10 可按回归表第 6 节以 prod 激活代替）", gate.render(result))
+        self.assertIn("没有变化（R-705-10 仍须本版真跑，由门禁 Agent 核对）", gate.render(result))
         self.assertEqual(result["agent_checks"], list(gate.AGENT_CHECKS))
 
     def test_a_migration_change_with_a_note_copied_from_the_previous_release_fails(self):
