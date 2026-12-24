@@ -25,6 +25,9 @@ func TestTimedOutAcceptedJobKeepsItsBudgetReservationCharged(t *testing.T) {
 		{"queue timeout", generation.Failure{Class: generation.FailureUpstreamQueueTimeout, Ambiguous: true}, "charged", 7},
 		{"job timeout", generation.Failure{Class: generation.FailureTimedOut, Ambiguous: true}, "charged", 7},
 		{"unknown submission", generation.Failure{Class: generation.FailureSubmissionUnknown, Ambiguous: true}, "charged", 7},
+		// #1360: the provider timed the job out and did not say whether it charged.
+		{"provider timeout, not said", generation.Failure{Class: generation.FailureTimedOut, ChargeUnconfirmed: true}, "charged", 7},
+		{"provider timeout, free", generation.Failure{Class: generation.FailureTimedOut, Retryable: true, NotCharged: true}, "released", 0},
 		{"certain failure", generation.Failure{Class: generation.FailureRejected}, "released", 0},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
