@@ -6,6 +6,40 @@ import (
 	"time"
 )
 
+// CanceledCharge is what the kernel can prove about the charge of a canceled
+// Task (#1345): a local cancellation does not stop a provider that already has
+// the job.
+type CanceledCharge string
+
+const (
+	// CanceledUncharged: nothing was submitted, or the provider refused it.
+	CanceledUncharged CanceledCharge = ""
+	// CanceledMayBeCharged: the provider has the job, or may have it.
+	CanceledMayBeCharged CanceledCharge = "possible"
+	// CanceledCharged: the provider finished the job or reported its charge.
+	CanceledCharged CanceledCharge = "charged"
+)
+
+// canceledCharge judges a canceled Task by its Attempts. An Attempt is stored
+// before its submission is sent, so a Task without one never reached the
+// provider, and one canceled before an answer was recorded may have. An Attempt
+// that had already failed was waiting for its retry: only a definite failure is
+// retried, so it proves no charge unless a job of the Task was accepted.
+func (m *Module) canceledCharge(ctx context.Context, aggregate Aggregate) CanceledCharge {
+	task, attempt := aggregate.Task, aggregate.CurrentAttempt
+	if task.State != TaskCanceled || attempt == nil {
+		return CanceledUncharged
+	}
+	charged := func(failure *Failure) bool { return failure != nil && failure.Charged }
+	switch {
+	case upstreamResultAccepted(attempt) || charged(attempt.Failure) || charged(task.Failure):
+		return CanceledCharged
+	case attempt.State == AttemptFailed && attempt.Failure != nil && !attempt.Failure.Ambiguous && !m.upstreamAccepted(ctx, task.ID):
+		return CanceledUncharged
+	}
+	return CanceledMayBeCharged
+}
+
 func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, error) {
 	aggregate, err := m.repository.Load(ctx, id)
 	if err != nil {
