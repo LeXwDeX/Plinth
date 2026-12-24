@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/agents"
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
@@ -82,6 +83,46 @@ func TestActiveHarnessFreezesAllowedInputAndBinding(t *testing.T) {
 		t.Fatal("binding propagation lost")
 	}
 }
+
+// #1361: while a function is fixed the click runs its service, whether or not
+// the call repeats the offering_id. A card that quoted it runs. A card opened
+// before the person fixed that service shows another price, so nothing is
+// submitted. An option that switches to the function runs the service the
+// person then picked in the panel.
+func TestTheFixedFunctionRunsAtThePriceOnTheCard_1361(t *testing.T) {
+	const bare, named = `{"parameters":{"prompt":"wood"}}`, `{"offering_id":"meshy/processing/retexture","parameters":{"prompt":"wood"}}`
+	for _, tc := range []struct {
+		name, arguments string
+		quoted          generation.OfferingID
+		switches, runs  bool
+	}{
+		{"quoted", bare, "meshy/processing/retexture", false, true},
+		{"quoted, id repeated", named, "meshy/processing/retexture", false, true},
+		{"fixed after the card", bare, "tripo/processing/texture", false, false},
+		{"fixed after the card, id repeated", named, "tripo/processing/texture", false, false},
+		{"switched by the option", named, "tripo/processing/texture", true, true},
+	} {
+		h, command := activeHarness(t)
+		quoted, found := h.gateway.product.Get(tc.quoted)
+		if !found {
+			t.Fatalf("offering %s is missing", tc.quoted)
+		}
+		quote := budget.EstimateOffering(quoted)
+		command.Call.Arguments = []byte(tc.arguments)
+		command.ChoiceScope = &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "texture", OptionLabel: "换贴图",
+			Step: &chat.ChoiceStep{Tool: "retexture_model", Capability: "retexture"}, Quote: &quote,
+			SwitchesFunction: tc.switches, Refusal: "refused", MismatchCorrection: "mismatch"}
+		result, err := h.executor.Execute(context.Background(), command, nil)
+		if tc.runs && (err != nil || result.NoSubmission || len(h.gateway.submitted) != 1) {
+			t.Errorf("%s: result = %+v %v submits=%d; want one run", tc.name, result, err, len(h.gateway.submitted))
+		}
+		if !tc.runs && (err != nil || !result.NoSubmission || result.AgentContent != "mismatch" ||
+			len(h.gateway.frozen) != 0 || len(h.gateway.submitted) != 0) {
+			t.Errorf("%s: result = %+v %v submits=%d; want the correction and no run", tc.name, result, err, len(h.gateway.submitted))
+		}
+	}
+}
+
 func TestActiveHarnessRejectsCallOverridesBeforePreparing(t *testing.T) {
 	cases := map[string]func(*processingHarness, *chat.ToolCommand){
 		"tool": func(h *processingHarness, c *chat.ToolCommand) {

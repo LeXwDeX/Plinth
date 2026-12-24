@@ -28,6 +28,7 @@ func TestAdapterUnavailableReasonIsInTheSchemaInBothLanguages1169(t *testing.T) 
 }
 
 func TestAdapterUnavailableReasonCopyKeepsNoPlaceholder1169(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(messages, english map[string]any){
 		"the Chinese text gains {detail}": func(messages, _ map[string]any) {
 			messages[schemacontract.FailureReasonAdapterUnavailable] = "适配器 {detail} 未注册。"

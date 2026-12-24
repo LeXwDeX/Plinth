@@ -210,6 +210,7 @@ func TestMeshy330ConvertDoesNotBecomeTheDefaultConversion(t *testing.T) {
 }
 
 func TestMeshy330RemeshNoLongerSendsConvertFormatOnly(t *testing.T) {
+	t.Parallel()
 	product, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -253,6 +254,7 @@ func TestMeshy330RemeshNoLongerSendsConvertFormatOnly(t *testing.T) {
 // retired conversion still recognizes them (their files and running state),
 // but never plans a new run, and is exempt from the input declaration check.
 func TestMeshy330RetiredRemeshConversionOnlyRecognizesOldPlans(t *testing.T) {
+	t.Parallel()
 	product, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -297,6 +299,7 @@ func TestMeshy330RetiredRemeshConversionOnlyRecognizesOldPlans(t *testing.T) {
 // A Meshy Convert OBJ is a conversion result: the ZIP README says it has no
 // material library or textures when none came with it.
 func TestMeshy330ConvertedObjNoteCoversMeshyConvert(t *testing.T) {
+	t.Parallel()
 	product, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

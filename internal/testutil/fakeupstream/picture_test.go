@@ -466,3 +466,63 @@ func TestPadPNGKeepsAValidPicture(t *testing.T) {
 		t.Fatalf("a padded JPEG is %d bytes (%s)", len(padded.Data), padded.MediaType)
 	}
 }
+
+// #1369: a near-clear background changes nothing but the alpha of background
+// pixels: the subject and its rim are the ones of the exactly clear picture.
+func TestNearClearBackgroundKeepsTheSubject(t *testing.T) {
+	spec := fakeupstream.PictureSpec{Format: "png", Width: 512, Height: 384, Prompt: "a red helmet", Transparent: true}
+	draw := func(spec fakeupstream.PictureSpec) *image.NRGBA {
+		file, err := fakeupstream.Picture(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		picture, _ := decode(t, file.Data)
+		return picture.(*image.NRGBA)
+	}
+	clear := draw(spec)
+	for _, corner := range []uint8{5, 1} {
+		spec.NearClear = corner
+		near, faint := draw(spec), 0
+		for index := 0; index < len(clear.Pix); index += 4 {
+			want, got := clear.Pix[index:index+4], near.Pix[index:index+4]
+			if want[3] == 0 && got[3] > 0 && got[3] <= 5 {
+				faint++
+				want = append(append([]byte{}, want[:3]...), got[3])
+			}
+			if !bytes.Equal(want, got) {
+				t.Fatalf("corner %d: pixel %d is %v, want %v", corner, index/4, got, want)
+			}
+		}
+		if faint == 0 || near.NRGBAAt(0, 0).A != corner || near.NRGBAAt(511, 383).A != 0 {
+			t.Errorf("corner %d: %d faint pixels, corners %d and %d", corner, faint, near.NRGBAAt(0, 0).A, near.NRGBAAt(511, 383).A)
+		}
+	}
+}
+
+// #1369: the faint background pixels of a cut-out are not painted along with
+// its subject, so they do not add up over a chain of edits: an edit of a
+// near-clear reference is the one of the exactly clear picture.
+func TestFaintPixelsOfAReferenceAreNotRepainted(t *testing.T) {
+	draw := func(spec fakeupstream.PictureSpec) string {
+		spec.Format, spec.Width, spec.Height = "png", 2048, 2048
+		file, err := fakeupstream.Picture(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(file.Data)
+	}
+	near := draw(fakeupstream.PictureSpec{Prompt: "a cape", Transparent: true, NearClear: 5})
+	exact := draw(fakeupstream.PictureSpec{Prompt: "a cape", Transparent: true})
+	if near == exact {
+		t.Fatal("the reference has no faint pixel")
+	}
+	for _, transparent := range []bool{false, true} {
+		edit := fakeupstream.PictureSpec{Prompt: "make it better, keep it", Transparent: transparent}
+		edit.Reference = near
+		got := draw(edit)
+		edit.Reference = exact
+		if got != draw(edit) {
+			t.Errorf("transparent %v: the faint pixels of the reference show in the answer", transparent)
+		}
+	}
+}

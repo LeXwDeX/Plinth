@@ -2405,11 +2405,12 @@
 #### `gemini-generate-content-v1beta/transparent-background` · artifact-shape · constructed
 
 - 端点：`POST /models/{model}`
-- 行为：imageConfig.background=TRANSPARENT（可带 responseFormat.image.mimeType=IMAGE_PNG）时，文生图与带参考图的图生图都直接返回背景 alpha 为 0、主体不透明、边缘半透明的 RGBA PNG，尺寸仍按像素表；AUTO、OPAQUE、BACKGROUND_UNSPECIFIED 与缺省为不透明图，缺省 JPEG，指定 IMAGE_PNG 时为不透明 PNG。
+- 行为：imageConfig.background=TRANSPARENT（可带 responseFormat.image.mimeType=IMAGE_PNG）时，文生图与带参考图的图生图都直接返回背景近乎全透明、主体不透明、边缘半透明的 RGBA PNG，尺寸仍按像素表；背景绝大多数像素 alpha 为 0，全图约 0.1%–0.2% 的像素 alpha 为 1 到 5，四角 1K 为 0 到 5、4K 为 0 到 1（#1369），同一请求同字节；AUTO、OPAQUE、BACKGROUND_UNSPECIFIED 与缺省为不透明图，缺省 JPEG，指定 IMAGE_PNG 时为不透明 PNG。
 - 依据：Issue #1150 的两次真实调用记录（2026-12-11，文生图与带参考图的图生图各一次，1:1、1K）（字节验证：1024x1024、颜色类型 6、四角 alpha 为 0、网关透传）
+- 依据：Issue #1314 的真实透明图记录（2026-12-23，图生图，1K 7 张、4K 1 张 4096x4096），alpha 统计见 Issue #1369（四角 alpha：1K 为 0 到 5，4K 为 0 到 1；alpha 1 到 5 的像素占比：1K 0.11%–1.42%（7 张中 6 张不超过 0.36%），4K 0.05%）
 - 依据：https://aistudio.google.com/docs/image-generation?generate-content=true（ImageConfig.background 枚举与 TRANSPARENT 只配 PNG（Discovery v1beta revision 20261210））
-- 核对日期：2026-12-11
-- 没有真实样本的原因：真实样本在工作树之外，没有脱敏入库；2K、4K、其余比例、AUTO 与 OPAQUE、只设 TRANSPARENT 不设 mimeType 都没有真实观测；真实图透明像素底层的 RGB 不是黑色、PNG 带 caBX 块，fake 不模拟
+- 核对日期：2026-12-23
+- 没有真实样本的原因：真实样本在工作树之外，没有脱敏入库；1K 与 4K 的图生图透明已有真实观测，2K（四角按 1K 取值）、4K 文生图、其余比例、AUTO 与 OPAQUE、只设 TRANSPARENT 不设 mimeType 都没有；近零 alpha 像素的位置与四角各自的取值是构造；真实图还有少量 alpha 6 到 15 的像素、透明像素底层的 RGB 不是黑色、PNG 带 caBX 块，fake 不模拟
 
 #### `gemini-generate-content-v1beta/transparent-background-refusals` · request-validation · constructed
 

@@ -235,32 +235,60 @@ func (executor *Executor) prepareAgentOperation(
 
 // choiceScopeRefusal is the generation tools' half of the answer-turn scope
 // (#549): in a turn that answers a direction card on the card, a step must be
-// the chosen option's tool with the capability it resolved to, unless the
-// session's approved budget plan allows that capability and Offering (the
-// person approved those steps as a whole). The refusal is the Schema's words;
-// nothing is prepared, submitted or charged. The orchestrator already refused
-// other tools and a second run of the chosen one.
+// the chosen option's as the card showed it (ChoiceScope.Covers: the tool, the
+// capability, the model and the price, #1361, #1362), unless the session's
+// approved budget plan allows that capability and Offering (the person approved
+// those steps as a whole). The refusal is the Schema's words; nothing is
+// prepared, submitted or charged. The orchestrator already refused other tools
+// and a second run of the chosen one.
 func (executor *Executor) choiceScopeRefusal(ctx context.Context, command chat.ToolCommand,
 	capability generation.Capability, offering generation.Offering) (chat.ToolResult, bool) {
 	scope := command.ChoiceScope
 	if scope == nil {
 		return chat.ToolResult{}, false
 	}
-	if scope.Permits(command.Call.Name, string(capability)) {
+	refusal := scope.RefusalFor
+	if scope.Permits(command.Call.Name, "") {
 		// The orchestrator counts a second run of the chosen tool by the Task
 		// the first one submitted. A first run that stopped on an approval card
 		// has no Task yet, so a later call of the same reply with other
 		// arguments would raise a second card: that call is the second run.
 		if !executor.cardRaisedByAnotherCall(ctx, command) {
-			return chat.ToolResult{}, false
+			if scope.Covers(command.Call.Name, capability, offering, callNamesModel(command)) {
+				return chat.ToolResult{}, false
+			}
+			// The chosen step has not run yet: the Agent repeats the call as
+			// the card shows it, in this reply, without asking the person.
+			refusal = scope.MismatchFor
 		}
 	}
 	if executor.planAllowsStep(ctx, command, capability, offering) {
 		return chat.ToolResult{}, false
 	}
-	return chat.ToolResult{AgentContent: scope.RefusalFor(command.Call.Name, func(text string) string {
+	return chat.ToolResult{AgentContent: refusal(command.Call.Name, func(text string) string {
 		return executor.localized(command, text)
 	}), NoSubmission: true}, true
+}
+
+// callNamesModel reports whether the Agent named the model or service of this
+// call itself, so its price is compared with the card's. The service of a fixed
+// function counts as named, written in the call or not: the card quoted that
+// service, unless the person fixed another one after it opened. An option that
+// switched to the function is the exception: the card quoted its only service,
+// or the person picked one after the card, in the panel that shows the price.
+func callNamesModel(command chat.ToolCommand) bool {
+	if activeHarness(command) {
+		return !command.ChoiceScope.SwitchesFunction
+	}
+	if namedModel(command) != "" {
+		return true
+	}
+	var arguments map[string]json.RawMessage
+	if command.Tool.Processing == nil || json.Unmarshal(command.Call.Arguments, &arguments) != nil {
+		return false
+	}
+	_, requested := capabilityOfCall(command.Tool, arguments)
+	return requested != ""
 }
 
 // cardRaisedByAnotherCall reports whether another call of this reply already

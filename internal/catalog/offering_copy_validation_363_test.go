@@ -13,6 +13,7 @@ import (
 // reported leaks and the input-rule message that used to be copied from the
 // wire name.
 func TestOfferingCopyValidationRejectsInternalFieldLeaks(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		mutate func(document map[string]any)
@@ -77,6 +78,7 @@ func TestOfferingCopyValidationRejectsInternalFieldLeaks(t *testing.T) {
 // even when it is also the parameter's wire_name. Only machine-only
 // snake_case identifiers are rejected.
 func TestOfferingCopyAllowsCommonWordWireName(t *testing.T) {
+	t.Parallel()
 	err := mutateDefaultCatalog(t, func(document map[string]any) {
 		offering := offeringDocumentByID(t, document, "openai/gpt-image-2/text-to-image")
 		quality := parameterDocument(t, offering, "quality")
@@ -92,6 +94,7 @@ func TestOfferingCopyAllowsCommonWordWireName(t *testing.T) {
 // The translated Offering copy is user-visible too. Leaks in the English
 // offering_texts values must fail load, not only leaks in the default copy.
 func TestOfferingTextCopyRejectsInternalIdentifiers(t *testing.T) {
+	t.Parallel()
 	for _, leaked := range []string{"model_seed", "forced_when"} {
 		t.Run(leaked, func(t *testing.T) {
 			err := mutateDefaultCatalog(t, func(document map[string]any) {

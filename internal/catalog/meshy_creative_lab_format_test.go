@@ -159,6 +159,7 @@ func TestCreativeLabReliefBuildObservesOnlyTheRequestedFormat(t *testing.T) {
 }
 
 func TestCreativeLabRequiredWhenSelectDeclarationsFailClosed(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(output map[string]any, parameters []any){
 		"value-outside-options": func(output map[string]any, _ []any) {
 			output["required_when"] = map[string]any{"parameter": "output_format", "operator": "equals", "value": "obj"}

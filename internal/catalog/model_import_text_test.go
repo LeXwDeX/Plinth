@@ -45,6 +45,7 @@ func TestImportReasonAndNoticeTextsAreInTheSchemaInBothLanguages(t *testing.T) {
 }
 
 func TestImportReasonCopyKeepsItsPlaceholder(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(messages, english map[string]any){
 		"a detail reason loses {detail}": func(messages, _ map[string]any) {
 			messages["failure.reason.import_format_mismatch"] = "无法导入：文件头不符。"

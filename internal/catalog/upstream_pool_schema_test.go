@@ -47,6 +47,7 @@ func TestDefaultCatalogDeclaresUpstreamPoolSettings(t *testing.T) {
 // #468: each policy value is range-checked, its environment variable must be a
 // valid name, and the idle TTL must cover the largest poll interval.
 func TestUpstreamPoolSettingsRejectInvalidValues(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		edit func(pool map[string]any)
 		want string
@@ -83,6 +84,7 @@ func TestUpstreamPoolSettingsRejectInvalidValues(t *testing.T) {
 // A valid idle TTL that covers the poll interval loads, and the pool keeps the
 // declared values.
 func TestUpstreamPoolSettingsAcceptAValidIdleTTL(t *testing.T) {
+	t.Parallel()
 	document := defaultCatalogDocument(t)
 	pool := tripoPoolMap(t, document)
 	pool["idle_ttl_seconds"] = map[string]any{"default": 3}

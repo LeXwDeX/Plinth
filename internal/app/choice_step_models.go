@@ -1,0 +1,69 @@
+package app
+
+import (
+	"encoding/json"
+	"slices"
+
+	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
+)
+
+// choiceStepModels lists the names a tool takes as its model for one of its
+// capabilities (#1361): the values of its model argument, or the Offering IDs
+// of its service argument. A tool with neither runs what the server picks, so
+// an option cannot name a model for it.
+func choiceStepModels(tools []catalog.ChatToolSchema, offerings func() []generation.Offering,
+	available func(generation.OfferingID) bool) func(tool, capability string) []string {
+	return func(name, capability string) []string {
+		index := slices.IndexFunc(tools, func(tool catalog.ChatToolSchema) bool { return tool.Name == name })
+		if index < 0 {
+			return nil
+		}
+		tool := tools[index]
+		var running []generation.Offering
+		for _, offering := range offerings() {
+			if offering.Enabled && string(offering.Capability) == capability && available(offering.ID) {
+				running = append(running, offering)
+			}
+		}
+		if tool.ModelArgument != "" {
+			models := handwrittenModels(tool)
+			if len(models) == 0 {
+				if tool.ModelChoices == nil {
+					// No enum either: the argument takes any model name.
+					tool.ModelChoices = &catalog.ChatToolModelChoicesSchema{}
+				}
+				models = catalog.DerivedModelChoices(tool, offerings(), available)
+			}
+			return slices.DeleteFunc(models, func(model string) bool {
+				_, found := chat.MatchModel(running, model)
+				return !found
+			})
+		}
+		if tool.Processing == nil || tool.Processing.Choice == nil || tool.Processing.Choice.OfferingArgument == "" {
+			return nil
+		}
+		ids := make([]string, 0, len(running))
+		for _, offering := range running {
+			ids = append(ids, string(offering.ID))
+		}
+		return ids
+	}
+}
+
+// handwrittenModels is the enum a Catalog from before model_choices writes on
+// the tool's model argument. The run of a picked option does not check it
+// again, so an option must not name a model outside it. A tool that declares
+// model_choices has none (the Catalog refuses both).
+func handwrittenModels(tool catalog.ChatToolSchema) []string {
+	var parameters struct {
+		Properties map[string]struct {
+			Enum []string `json:"enum"`
+		} `json:"properties"`
+	}
+	if tool.ModelChoices != nil || json.Unmarshal(tool.Parameters, &parameters) != nil {
+		return nil
+	}
+	return parameters.Properties[tool.ModelArgument].Enum
+}

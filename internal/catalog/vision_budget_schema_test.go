@@ -12,6 +12,7 @@ import (
 // #247: the default Catalog declares the purpose-based vision budget, and the
 // loader refuses a broken one instead of letting it reach the orchestrator.
 func TestDefaultCatalogDeclaresTheVisionBudget(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +55,7 @@ func TestDefaultCatalogDeclaresTheVisionBudget(t *testing.T) {
 }
 
 func TestVisionBudgetRejectsBrokenDeclarations(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -135,6 +137,7 @@ func TestVisionBudgetRejectsBrokenDeclarations(t *testing.T) {
 // view and the contact sheet, where zero would mean no limit, so a Catalog that
 // omits it or sets it to zero does not load.
 func TestCatalogRequiresAPositiveVisionDerivativePixelLimit(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -153,6 +156,7 @@ func TestCatalogRequiresAPositiveVisionDerivativePixelLimit(t *testing.T) {
 
 // A Catalog without context.vision keeps loading and keeps the legacy keys.
 func TestCatalogWithoutVisionBudgetStaysValid(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

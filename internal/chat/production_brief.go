@@ -10,9 +10,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
@@ -444,6 +447,7 @@ func (service *Service) AskChoice(
 			return ToolResult{Error: "choice options invalid", NoSubmission: true}, nil
 		}
 		seen := map[string]bool{}
+		var otherModel []string
 		for _, option := range arguments.Options {
 			id := strings.TrimSpace(option.ID)
 			label := strings.TrimSpace(option.Label)
@@ -494,16 +498,37 @@ func (service *Service) AskChoice(
 			if refusal != nil {
 				return *refusal, nil
 			}
+			if service.choiceTextNamesOtherModel(step, action, label+"\n"+description) {
+				otherModel = append(otherModel, id)
+			}
 			specs = append(specs, optionSpec{id: id, label: label, description: description,
 				thumbnail: thumbnail, arguments: append(json.RawMessage(nil), optionArguments...), action: action, step: step})
 		}
 		// #1202: a card whose options all name no step is handed back once, so
 		// the Agent can add the step of a paid option; the person never sees it.
+		// #1361: so is a card whose option names a model in its text but not in
+		// its step, which would show another model's price.
 		// The reply's earlier calls are durable, so a replay decides the same.
-		if kind.Step != nil && strings.TrimSpace(kind.Step.MissingStepCorrection) != "" &&
-			!slices.ContainsFunc(specs, func(spec optionSpec) bool { return spec.step.step != nil || spec.action != nil }) &&
-			!slices.ContainsFunc(command.EarlierCalls, func(call ToolCall) bool { return call.Name == command.Call.Name }) {
-			return ToolResult{Error: kind.Step.MissingStepCorrection, NoSubmission: true, NotFailure: true}, nil
+		if kind.Step != nil {
+			asked, repeated := 0, false
+			for _, call := range command.EarlierCalls {
+				if call.Name == command.Call.Name {
+					asked++
+					repeated = repeated || sameJSON(call.Arguments, command.Call.Arguments)
+				}
+			}
+			if asked == 0 && strings.TrimSpace(kind.Step.MissingStepCorrection) != "" &&
+				!slices.ContainsFunc(specs, func(spec optionSpec) bool { return spec.step.step != nil || spec.action != nil }) {
+				return ToolResult{Error: kind.Step.MissingStepCorrection, NoSubmission: true, NotFailure: true}, nil
+			}
+			// The reply's first call may have been handed back or refused for
+			// another reason, so a changed second one is still checked: the wrong
+			// price must not slip through behind it. The same card again, or a
+			// third call, opens.
+			if asked < 2 && !repeated && strings.TrimSpace(kind.Step.MissingModelCorrection) != "" && len(otherModel) > 0 {
+				return ToolResult{Error: strings.ReplaceAll(kind.Step.MissingModelCorrection, "{options}", strings.Join(otherModel, ", ")),
+					NoSubmission: true, NotFailure: true}, nil
+			}
 		}
 	case "agent_proposal":
 		// The Agent's confirmation card offers its exact proposal as accept
@@ -739,6 +764,8 @@ type choiceStepQuote struct {
 	metered bool
 	credits int
 	native  *schema.NativeQuote
+	// offering is the one quoted.
+	offering generation.Offering
 }
 
 // choiceOptionStep checks the step an Agent put on a direction-card option
@@ -747,7 +774,9 @@ type choiceStepQuote struct {
 // function plus another step, is refused in the kind's Schema words. A switch
 // to a function is that function's step. The step must be a paid tool this
 // turn can run with one of its declared capabilities (required when the tool
-// declares several), and the server must be able to quote it.
+// declares several), and the server must be able to quote it. A step that names
+// its model (#1361) is quoted at that model, or refused when the model is not
+// one the tool can run now or is not the person's locked one.
 func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, optionID string, steps []ChoiceStep,
 	action *ChoiceAction, command ToolCommand) (choiceStepQuote, *ToolResult) {
 	if kind.Step == nil {
@@ -763,8 +792,10 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 	}
 	var chosen *ChoiceStep
 	if len(steps) == 1 {
-		chosen = &ChoiceStep{Tool: strings.TrimSpace(steps[0].Tool), Capability: strings.TrimSpace(steps[0].Capability)}
+		chosen = &ChoiceStep{Tool: strings.TrimSpace(steps[0].Tool), Capability: strings.TrimSpace(steps[0].Capability),
+			Model: strings.TrimSpace(steps[0].Model)}
 	}
+	var switchedModels []string
 	if action != nil && action.Type == catalog.ChoiceActionSwitchOperation {
 		for _, operation := range service.harnessOperations {
 			if operation.ID != action.OperationID {
@@ -775,7 +806,11 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 				(chosen.Capability != "" && chosen.Capability != switched.Capability)) {
 				return choiceStepQuote{}, oneThing
 			}
-			chosen = switched
+			if chosen != nil && chosen.Model != "" {
+				refusal := choiceOptionsInvalid("an option with switch_operation runs the service of that function; omit step.model")
+				return choiceStepQuote{}, &refusal
+			}
+			chosen, switchedModels = switched, operation.ModelIDs
 		}
 	}
 	if chosen == nil {
@@ -804,20 +839,158 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 	if chosen.Capability == "" || service.productionPlans == nil {
 		return invalid(fmt.Sprintf("step %s has no server credit estimate", chosen.Tool))
 	}
-	offering, _, refusal := service.productionPlans.stepOffering(command, chosen.Capability, "", service.choiceStepMaskTools[chosen.Tool])
+	var models []string
+	if chosen.Model != "" {
+		if service.productionPlans.StepModels != nil {
+			models = service.productionPlans.StepModels(chosen.Tool, chosen.Capability)
+		}
+		if len(models) == 0 {
+			return invalid(fmt.Sprintf("%s takes no model for %s; omit step.model", chosen.Tool, chosen.Capability))
+		}
+		named, found := MatchModel(service.productionPlans.availableOfferings(chosen.Capability), chosen.Model)
+		index := slices.IndexFunc(models, func(model string) bool { return found && ModelNameMatches(named, model) })
+		if index < 0 {
+			return invalid(fmt.Sprintf("step.model %q is not available for %s with %s (one of: %s)", chosen.Model,
+				chosen.Tool, chosen.Capability, strings.Join(models, ", ")))
+		}
+		if fixed := fixedFunctionService(command, action); fixed != "" && fixed != string(named.ID) {
+			return invalid(fmt.Sprintf("the selected function runs %s; step.model cannot change it", fixed))
+		}
+		chosen.Model = models[index]
+	}
+	var offering generation.Offering
+	var refusal string
+	if fixed := fixedFunctionService(command, action); fixed != "" {
+		offering, refusal = service.fixedFunctionOffering(fixed, chosen.Capability)
+	} else if only, found := service.onlyFunctionOffering(action, chosen.Capability, switchedModels); found {
+		offering = only
+	} else {
+		offering, _, refusal = service.productionPlans.stepOffering(command, chosen.Capability, chosen.Model, service.choiceStepMaskTools[chosen.Tool])
+	}
 	if refusal != "" {
 		return invalid(refusal)
 	}
 	if offering.CreditsMetered && budget.EstimateOffering(offering).Micros <= 0 {
 		return invalid(fmt.Sprintf("step %s has no server credit estimate", chosen.Capability))
 	}
-	quote := choiceStepQuote{step: chosen, metered: offering.CreditsMetered}
+	quote := choiceStepQuote{step: chosen, metered: offering.CreditsMetered, offering: offering}
 	if offering.NativePricing != nil {
 		quote.native, _ = offering.DefaultNativeQuote(nil)
 	} else {
 		quote.credits = offering.QuotedCredits()
 	}
 	return quote, nil
+}
+
+// fixedFunctionService is the Offering ID the function the person fixed runs
+// when the option is picked: its tool runs only that service, whatever the
+// session's own model is. clear_operation frees it before the step runs and
+// switch_operation replaces it.
+func fixedFunctionService(command ToolCommand, action *ChoiceAction) string {
+	fixed := command.Options.Harness
+	if fixed == nil || fixed.Selection.OperationID == "" || action != nil &&
+		(action.Type == catalog.ChoiceActionClearOperation || action.Type == catalog.ChoiceActionSwitchOperation) {
+		return ""
+	}
+	return fixed.Selection.OfferingID
+}
+
+// fixedFunctionOffering is that service for the option's capability, so the
+// card shows the price of what the click runs (#1361). When it cannot run the
+// capability now the click would run nothing, so the option is refused.
+func (service *Service) fixedFunctionOffering(fixed, capability string) (generation.Offering, string) {
+	for _, offering := range service.productionPlans.availableOfferings(capability) {
+		if string(offering.ID) == fixed {
+			return offering, ""
+		}
+	}
+	return generation.Offering{}, fmt.Sprintf("the selected function runs %s, which cannot run %s now; "+
+		"give the option the clear_operation or switch_operation action, or offer another step", fixed, capability)
+}
+
+// onlyFunctionOffering is the service the page fixes by itself when an option
+// switches to a function (switch_operation) that one available service runs:
+// the person sees no other price than the card's, so the card quotes that
+// service and not the session's own model (#1361). With several services the
+// person picks one in the function panel.
+func (service *Service) onlyFunctionOffering(action *ChoiceAction, capability string, models []string) (generation.Offering, bool) {
+	if action == nil || action.Type != catalog.ChoiceActionSwitchOperation {
+		return generation.Offering{}, false
+	}
+	running := service.productionPlans.availableOfferings(capability)
+	if len(models) > 0 {
+		running = slices.DeleteFunc(running, func(offering generation.Offering) bool {
+			return !slices.Contains(models, offering.ModelID)
+		})
+	}
+	if len(running) != 1 {
+		return generation.Offering{}, false
+	}
+	return running[0], true
+}
+
+// choiceTextNamesOtherModel reports an option whose text names a model of its
+// step's capability other than the one the card quotes, while the step names
+// none (#1361). Only a tool that takes a model is judged: the service of a
+// processing step follows the model it works on. An option that switches to a
+// function takes no step.model, so it is not judged either.
+func (service *Service) choiceTextNamesOtherModel(quote choiceStepQuote, action *ChoiceAction, text string) bool {
+	if quote.step == nil || quote.step.Model != "" || service.productionPlans.StepModels == nil ||
+		action != nil && action.Type == catalog.ChoiceActionSwitchOperation {
+		return false
+	}
+	models := service.productionPlans.StepModels(quote.step.Tool, quote.step.Capability)
+	text = modelWords(text)
+	quoted := modelWords(modelTitle(quote.offering))
+	for _, offering := range service.productionPlans.availableOfferings(quote.step.Capability) {
+		title := modelWords(modelTitle(offering))
+		if title != quoted && slices.Contains(models, offering.ModelID) &&
+			(namesModel(text, title) || namesModel(text, modelWords(offering.ModelID))) {
+			return true
+		}
+	}
+	return false
+}
+
+// modelTitle is the part of a model's display name every language writes
+// alike: "Meshy T2.5" of "Meshy T2.5 智能拓扑", "Seedream 5.5" of
+// "Seedream 5.5 (高质量)".
+func modelTitle(offering generation.Offering) string {
+	name := offering.ModelName
+	if cut := strings.IndexFunc(name, func(r rune) bool { return r == '(' || r >= utf8.RuneSelf }); cut >= 0 {
+		name = name[:cut]
+	}
+	return name
+}
+
+// modelWords folds what people write differently in a model name: letter case,
+// hyphens, underscores and repeated spaces.
+func modelWords(text string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return r == '-' || r == '_' || unicode.IsSpace(r)
+	}), " ")
+}
+
+// namesModel reports whether text contains a model name as its own words. A
+// name of one word (a bare brand) is too general to say which model it is, and
+// "Meshy 7" is not named by "Meshy 7.1".
+func namesModel(text, name string) bool {
+	if !strings.Contains(name, " ") {
+		return false
+	}
+	alnum := func(char byte) bool { return char >= 'a' && char <= 'z' || char >= '0' && char <= '9' }
+	for start := 0; ; {
+		index := strings.Index(text[start:], name)
+		if index < 0 {
+			return false
+		}
+		at, end := start+index, start+index+len(name)
+		if (at == 0 || !alnum(text[at-1])) && (end == len(text) || !alnum(text[end]) &&
+			!(text[end] == '.' && end+1 < len(text) && alnum(text[end+1]))) {
+			return true
+		}
+		start = end
+	}
 }
 
 // choiceKindOf finds the declared choice kind whose options come from one

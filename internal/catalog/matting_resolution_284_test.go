@@ -111,6 +111,7 @@ func TestMattingResolutionDescriptionsSayTheDefaultAndTheMemoryCost(t *testing.T
 // as it stands and carries the rule on SourceSideParameter alone, while the
 // shipped Offering it is copied from still declares none.
 func TestSourceSideTestOfferingCarriesTheRuleTheShippedOneDoesNot(t *testing.T) {
+	t.Parallel()
 	loaded := catalogtest.LoadWithSourceSideOffering(t)
 	offering, ok := loaded.Get(catalogtest.SourceSideOfferingID)
 	if !ok {
@@ -149,6 +150,7 @@ func TestSourceSideTestOfferingCarriesTheRuleTheShippedOneDoesNot(t *testing.T) 
 // Offering declares it (#299), so the declarations refused here are made on the
 // test-local Offering, whose own declaration loads as it stands.
 func TestDefaultBySourceSideDeclarationIsValidated(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		mutate func(parameter map[string]any, offering map[string]any)
 		want   string

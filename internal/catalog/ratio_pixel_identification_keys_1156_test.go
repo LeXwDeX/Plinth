@@ -14,6 +14,7 @@ func artboardOf(document map[string]any) map[string]any {
 // the tables and the Offering parameters, so a later Offering parameter with a
 // table's name cannot silently turn it into an output-size table.
 func TestRatioPixelIdentificationKeysAreCheckedWhenLoading(t *testing.T) {
+	t.Parallel()
 	if err := editDefaultCatalog(t, func(document map[string]any) {
 		keys := artboardOf(document)["ratio_pixel_identification_keys"].([]any)
 		if len(keys) != 1 || keys[0] != retiredTierKey {

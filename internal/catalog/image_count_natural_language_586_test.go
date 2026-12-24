@@ -68,6 +68,7 @@ func TestTwoDimensionalCraftBriefTurnsTheImageCountIntoNaturalLanguage(t *testin
 // declare the image count block, its English words and the count control's
 // texts. Load drops them and the document still loads.
 func TestCatalogWithRetiredImageCountStillLoads(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

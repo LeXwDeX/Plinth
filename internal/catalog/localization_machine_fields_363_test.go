@@ -8,6 +8,7 @@ import (
 // #363: a bundle field path may not translate a machine identity or route.
 // These leaves are compared by code, so a translation breaks behavior.
 func TestLocalizationRejectsMachineFieldLeaves(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{
 		"task_states[internal_state=QUEUED].internal_state",
 		"content.navigation[key=workspace].href",
@@ -28,6 +29,7 @@ func TestLocalizationRejectsMachineFieldLeaves(t *testing.T) {
 // Labels and descriptions next to machine fields stay translatable, as do
 // user-facing fields whose name is also a machine field elsewhere.
 func TestLocalizationAcceptsUserFacingFields(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{
 		"task_states[internal_state=QUEUED].label",
 		"content.navigation[key=workspace].label",

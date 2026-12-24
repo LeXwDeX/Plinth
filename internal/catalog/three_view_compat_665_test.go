@@ -39,6 +39,7 @@ func namedTool(t *testing.T, chat map[string]any, section, name string) map[stri
 // may lack include_right, and a generation tool's keyword outside the
 // toolschema subset (never enforced there) does not stop the load.
 func TestCatalogWithoutThe665KeysStillLoads(t *testing.T) {
+	t.Parallel()
 	added := []string{"turn_stopped", "model_unavailable", "image_unavailable", "arguments_invalid", "denied", "duplicate_run"}
 	loaded, err := loadAdjustedDefault(t, func(chat map[string]any) {
 		messages := chat["three_view"].(map[string]any)["messages"].(map[string]any)
@@ -96,6 +97,7 @@ func TestCatalogWithoutThe665KeysStillLoads(t *testing.T) {
 // tool, the parameter and the keyword named; include_right, when declared,
 // stays a boolean.
 func TestAgentToolKeywordOutsideTheSubsetIsNamed(t *testing.T) {
+	t.Parallel()
 	_, err := loadAdjustedDefault(t, func(chat map[string]any) {
 		tool := namedTool(t, chat, "agent_tools", "create_three_view")
 		purpose := tool["parameters"].(map[string]any)["properties"].(map[string]any)["purpose"].(map[string]any)
@@ -207,6 +209,7 @@ func TestDefaultCatalogDeclaresThe665ThreeViewTexts(t *testing.T) {
 // #905: a Catalog written before the continuation reason view_not_started_continue
 // still loads and the Agent reads the release's words, not the bare code.
 func TestCatalogWithoutTheNotStartedContinueReasonStillLoads905(t *testing.T) {
+	t.Parallel()
 	loaded, err := loadAdjustedDefault(t, func(chat map[string]any) {
 		reasons := chat["three_view"].(map[string]any)["continuation"].(map[string]any)["reasons"].(map[string]any)
 		delete(reasons, "view_not_started_continue")
@@ -223,6 +226,7 @@ func TestCatalogWithoutTheNotStartedContinueReasonStillLoads905(t *testing.T) {
 // #976: a Catalog written before the continuation reason view_rejected_continue
 // still loads and the Agent reads the release's words, not the bare code.
 func TestCatalogWithoutTheRejectedContinueReasonStillLoads976(t *testing.T) {
+	t.Parallel()
 	loaded, err := loadAdjustedDefault(t, func(chat map[string]any) {
 		reasons := chat["three_view"].(map[string]any)["continuation"].(map[string]any)["reasons"].(map[string]any)
 		delete(reasons, "view_rejected_continue")
@@ -239,6 +243,7 @@ func TestCatalogWithoutTheRejectedContinueReasonStillLoads976(t *testing.T) {
 // #978: a Catalog written before the continuation reason view_approval_may_lapse
 // still loads and the Agent reads the release's words, not the bare code.
 func TestCatalogWithoutTheApprovalMayLapseReasonStillLoads978(t *testing.T) {
+	t.Parallel()
 	loaded, err := loadAdjustedDefault(t, func(chat map[string]any) {
 		reasons := chat["three_view"].(map[string]any)["continuation"].(map[string]any)["reasons"].(map[string]any)
 		delete(reasons, "view_approval_may_lapse")

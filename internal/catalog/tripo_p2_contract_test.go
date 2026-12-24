@@ -269,6 +269,7 @@ func TestTripoP2FaceLimitRequiresAnAdjustmentReason(t *testing.T) {
 }
 
 func TestMaximumWhenDeclarationValidation(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		parameter string
@@ -363,6 +364,7 @@ func TestMaximumWhenDeclarationValidation(t *testing.T) {
 }
 
 func TestAdvisedRequiredParameterStillNeedsADefault(t *testing.T) {
+	t.Parallel()
 	err := loadCatalogWithOfferingMutation(t, "tripo/tripo-p2/image-to-3d", func(o map[string]any) {
 		parameters, _ := o["parameters"].([]any)
 		for _, item := range parameters {

@@ -52,6 +52,12 @@ func TestChargedMeshyFailureIsNotResent(t *testing.T) {
 				if err != nil || slices.Contains(held, id) != test.want {
 					t.Fatalf("held = %v err = %v, want held %v", held, err, test.want)
 				}
+				// #1363: there is no result to fetch, but the view names the frozen
+				// price: the format list reads what a charged conversion cost from it.
+				if view, err := h.module.RefetchEligibility(context.Background(), "owner-a", id); err != nil || view.Eligible ||
+					view.Reason != generation.RefetchNotApplicable || view.ChargedAmount == nil {
+					t.Fatalf("refetch view = %+v err = %v", view, err)
+				}
 			})
 		}
 	}

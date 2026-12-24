@@ -329,6 +329,7 @@ func TestRetiredGemini3ProPixelsOnlyIdentifyOldCanvases(t *testing.T) {
 // Without its tier declaration the first recommendation could not be shown to
 // reach the purpose's minimum short edge, and the Schema refuses to load.
 func TestNanoBanana3OutputResolutionsAreRequired(t *testing.T) {
+	t.Parallel()
 	err := loadMutatedImage2D(t, func(chat map[string]any, _ map[string]any) {
 		resolutions := chat["image2d_usage"].(map[string]any)["output_resolutions"].(map[string]any)
 		delete(resolutions, nanoBanana3TextToImg)
@@ -361,6 +362,7 @@ func TestGeminiDeprecationBaselineNamesNanoBanana3(t *testing.T) {
 // catalogtest, outside the shipped Schema: they load on top of the default one,
 // and the removed model cannot also be a retired one while it is enabled.
 func TestGeminiChatImagesFixtureIsOutsideTheShippedSchema(t *testing.T) {
+	t.Parallel()
 	fixture := catalogtest.LoadDefaultWithGeminiChatImages(t)
 	for _, id := range []generation.OfferingID{catalogtest.GeminiChatImagesTextToImageID, catalogtest.GeminiChatImagesImageToImageID} {
 		offering, found := fixture.Get(id)

@@ -13,6 +13,7 @@ import (
 // no longer pick its model from it. A tool with no model argument has to say it
 // ignores the user's model; one that reads the picker is refused at load.
 func TestToolWithoutModelArgumentMustIgnoreTheUserModel1087(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

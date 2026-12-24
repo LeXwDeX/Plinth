@@ -15,6 +15,7 @@ import (
 // URL mappings must be executable before accepting paid work. Exercise the
 // actual Catalog declarations, including private conversion result aliases.
 func TestRemoteAssetMappingsRequireAssetHosts(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -42,6 +43,7 @@ func TestRemoteAssetMappingsRequireAssetHosts(t *testing.T) {
 			{"blank", []string{" ", ".", ".."}},
 		} {
 			t.Run(offering["id"].(string)+"/"+hosts.name, func(t *testing.T) {
+				t.Parallel()
 				var document map[string]any
 				if err := json.Unmarshal(raw, &document); err != nil {
 					t.Fatal(err)
@@ -61,6 +63,7 @@ func TestRemoteAssetMappingsRequireAssetHosts(t *testing.T) {
 }
 
 func TestRemoteAssetHostsRemainSchemaDeclared(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

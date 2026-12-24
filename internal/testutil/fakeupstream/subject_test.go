@@ -3,6 +3,9 @@ package fakeupstream
 import (
 	"bytes"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"maps"
 	"slices"
 	"testing"
@@ -269,6 +272,35 @@ func TestMatteIsStable(t *testing.T) {
 	}
 	if _, ok := Matte([]byte("nothing"), 4096); ok {
 		t.Error("a file that is no picture has a matte")
+	}
+}
+
+// #1369: a clear pixel keeps its hidden colour when a picture is read. A dark
+// part that covers most of the border, on clear pixels that hide white (as the
+// fake's own cut-outs do), is no plain background and is not cut away.
+func TestDarkPartAtTheBorderIsNotCutAway(t *testing.T) {
+	part := image.NewNRGBA(image.Rect(0, 0, 256, 256))
+	for y := range 256 {
+		for x := range 256 {
+			switch { // set one by one: draw.Draw drops the colour of a clear pixel
+			case x >= 180:
+				part.SetNRGBA(x, y, color.NRGBA{255, 255, 255, 0})
+			case x >= 60 && x < 120 && y >= 60 && y < 120:
+				part.SetNRGBA(x, y, color.NRGBA{128, 128, 128, 255})
+			default:
+				part.SetNRGBA(x, y, color.NRGBA{20, 20, 20, 255})
+			}
+		}
+	}
+	for _, alpha := range []uint8{0, faintAlpha} {
+		part.SetNRGBA(255, 0, color.NRGBA{255, 255, 255, alpha})
+		var encoded bytes.Buffer
+		if err := png.Encode(&encoded, part); err != nil {
+			t.Fatal(err)
+		}
+		if subject := referenceSubjectOf(encoded.String()); subject == nil || !subject.whole {
+			t.Errorf("corner alpha %d: the dark part was taken for a plain background", alpha)
+		}
 	}
 }
 

@@ -22,9 +22,12 @@ export type PixelReader = (nodeId: string, sourceX: number, sourceY: number) => 
 
 const hex = (value: number) => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, '0');
 
-/** "#rrggbb" for an opaque enough pixel; fully transparent pixels are no colour at all. */
+/** Below this alpha a pixel cannot be seen: the same limit as the picture check of the server (inspect_image). */
+const VISIBLE_ALPHA = 16;
+
+/** "#rrggbb" for a pixel that can be seen; a transparent or nearly transparent one is no colour at all. */
 export function pixelHex(red: number, green: number, blue: number, alpha: number): string | null {
-  if (alpha <= 0) return null;
+  if (alpha < VISIBLE_ALPHA) return null;
   return `#${hex(red)}${hex(green)}${hex(blue)}`;
 }
 

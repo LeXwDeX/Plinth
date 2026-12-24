@@ -220,6 +220,7 @@ func loadMutatedImage2D(t *testing.T, change func(chat map[string]any, document 
 
 // The validator refuses 2D purposes the runtime could not honor.
 func TestImage2DUsageValidationRefusesUnsafeDeclarations(t *testing.T) {
+	t.Parallel()
 	usage := func(chat map[string]any) map[string]any {
 		return chat["image2d_usage"].(map[string]any)
 	}

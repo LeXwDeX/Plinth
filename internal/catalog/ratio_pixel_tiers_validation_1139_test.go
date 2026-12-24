@@ -42,6 +42,7 @@ func ratioTables(document map[string]any) (ratioPixels map[string]any, tiers map
 // loads. The default Catalog passes; the same shape under two names (1:1 and
 // 2:2) agrees.
 func TestRatioPixelsOneSizeIsOneRatioWhenLoading(t *testing.T) {
+	t.Parallel()
 	if err := editDefaultCatalog(t, func(map[string]any) {}); err != nil {
 		t.Fatalf("default Catalog: %v", err)
 	}
@@ -94,6 +95,7 @@ func TestRatioPixelsOneSizeIsOneRatioWhenLoading(t *testing.T) {
 // does not cover the parameter's ratios still reports the name clash, not a
 // coverage gap of that table.
 func TestRetiredRatioPixelTierKeyIsNoOfferingParameterWhenLoading(t *testing.T) {
+	t.Parallel()
 	for name, partial := range map[string]bool{"retired table covers the ratios": false, "retired table misses a ratio": true} {
 		t.Run(name, func(t *testing.T) {
 			err := editDefaultCatalog(t, func(document map[string]any) {

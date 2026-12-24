@@ -77,6 +77,7 @@ func TestVariantDerivationSchemaAcceptsDeclaredExpansion(t *testing.T) {
 }
 
 func TestVariantDerivationSchemaRejectsInvalidDeclarations(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		outputs string

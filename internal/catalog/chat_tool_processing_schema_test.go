@@ -146,6 +146,7 @@ func TestDefaultSchemaDeclaresModelProcessingTools(t *testing.T) {
 }
 
 func TestChatToolProcessingValidationRejectsInconsistentDeclarations(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		mutate func(*catalog.ApplicationSchema)

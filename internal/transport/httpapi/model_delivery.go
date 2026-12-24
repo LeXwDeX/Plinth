@@ -30,6 +30,7 @@ func (s *Server) getModelFormats(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 	s.auditCrossOwnerTaskRead(request, principal, generation.TaskID(request.PathValue("taskID")))
+	hideOwnerCoverageFacts(&coverage, principal)
 	writeJSON(writer, http.StatusOK, s.localizedSchemaData(request, coverage))
 }
 

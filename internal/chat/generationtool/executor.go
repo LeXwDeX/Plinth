@@ -629,7 +629,7 @@ func (executor *Executor) execute(
 		// workspace picker's value does not).
 		choice, err := executor.chooseOffering(command, capability, arguments,
 			modelInputFor(referenceURLs, multiview),
-			executor.planPinnedOffering(ctx, command, capability))
+			executor.pinnedModel(ctx, command, capability))
 		if err != nil {
 			result := executor.executionFailure(command, "")
 			result.NoSubmission = true

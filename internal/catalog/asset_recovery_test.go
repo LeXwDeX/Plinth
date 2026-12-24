@@ -10,6 +10,7 @@ import (
 )
 
 func TestRecoveryCatalogRejectsNetworkCostAndAmbiguousSlotContracts(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		change func(map[string]any, map[string]any)

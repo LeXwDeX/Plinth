@@ -57,6 +57,7 @@ func TestTaskAssetSourceParameterContract(t *testing.T) {
 }
 
 func TestTaskSourceOfferingReferencesAreValidatedDuringLoad(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"valid", "unknown", "wrong capability", "wrong provider"} {
 		t.Run(name, func(t *testing.T) {
 			var doc map[string]any

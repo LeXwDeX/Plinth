@@ -12,6 +12,7 @@ import (
 
 // Fixed parameters require a default and a hidden or explicit read-only surface.
 func TestFixedParameterRequiresNonEditableSurfaceAndDefault(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +52,7 @@ func TestFixedParameterRequiresNonEditableSurfaceAndDefault(t *testing.T) {
 }
 
 func TestReadOnlyRequiresFixedAndKeepsServerEnforcement(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)
@@ -108,6 +110,7 @@ func TestReadOnlyRequiresFixedAndKeepsServerEnforcement(t *testing.T) {
 // topology and texture choices later (dropping fixed, showing the control)
 // still cannot send the invalid combination upstream.
 func TestMeshy8KTextureQuadTopologyIsRejectedBySchemaRule(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

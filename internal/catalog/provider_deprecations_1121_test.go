@@ -27,6 +27,7 @@ func addGeminiDeprecation(document map[string]any, model map[string]any) {
 }
 
 func TestProviderDeprecationsReadTheModelFromTheEndpointPath(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		model   map[string]any

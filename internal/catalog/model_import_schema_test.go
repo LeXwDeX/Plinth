@@ -77,6 +77,7 @@ func TestDefaultSchemaDeclaresEveryRegisteredImportFormat(t *testing.T) {
 }
 
 func TestModelImportDeclarationIsValidatedAtLoad(t *testing.T) {
+	t.Parallel()
 	var loaded *Catalog
 	if err := mutateDefaultCatalogLoad(t, func(map[string]any) {}, &loaded); err != nil {
 		t.Fatal(err)
@@ -126,6 +127,7 @@ func TestModelImportDeclarationIsValidatedAtLoad(t *testing.T) {
 // parameter outside a model-import Offering and a model-import Offering without
 // one are both refused.
 func TestImportSourceParameterBelongsToTheImportOfferingOnly(t *testing.T) {
+	t.Parallel()
 	var broken *Catalog
 	err := mutateDefaultCatalogLoad(t, func(document map[string]any) {
 		importOfferingDocument(t, document)["capability"] = "format-conversion"

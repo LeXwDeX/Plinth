@@ -11,6 +11,7 @@ import (
 
 // 带 options 的 boolean 是二选一呈现：必须恰为 false/true，且每项有 label。
 func TestBooleanParameterOptionsMustBeFalseAndTrue(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

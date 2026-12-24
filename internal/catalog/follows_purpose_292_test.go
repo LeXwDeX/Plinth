@@ -66,6 +66,7 @@ func TestFollowsPurposeIsDeclaredOnTheProcessingExportSizeOnly(t *testing.T) {
 // follows_purpose fails closed: a parameter that is not an optional select the
 // person edits, or that has no default to stand on, does not load with it.
 func TestFollowsPurposeDeclarationFailsClosed(t *testing.T) {
+	t.Parallel()
 	find := func(document map[string]any, offering, parameter string) map[string]any {
 		t.Helper()
 		for _, rawOffering := range document["offerings"].([]any) {
