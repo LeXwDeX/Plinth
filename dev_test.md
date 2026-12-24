@@ -175,7 +175,7 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
   - **结果 JSON**：`mode: workflows`，`workflows` 下记录 act 版本、运行器镜像 ID、每个事件的退出码、耗时、各作业结果（日志里找不到结果的作业标 `not_run`）和作业容器内存峰值（每 5 秒取一次带标签容器的 `docker stats`，是采样值）；通过条件是该事件已重放、act 退出 0 且每个作业 `success`。
 - **结果 JSON**：`sha`、`tree`、`verdict`（pass/fail/not_run）与原因、预检读数（可用内存、swap 用量、磁盘）、镜像（标签、ID、是否本次构建、构建秒数）、每次尝试的容器退出码、`OOMKilled`、入口退出状态、各步骤与各门禁的结果和耗时（未运行的门禁标 `not_run`，不会被当作通过）、cgroup 的 `memory.peak` 与 `memory.events`（`oom_kill`）。通过的条件是：容器退出 0、未被 OOM（`OOMKilled` 与 cgroup `oom_kill` 计数都为 0）、没有超时、入口报告 `passed` 且每个门禁都是 `pass`。
 - **抖动**：启动器可能偶发“创建的身份/配置与请求不一致”，检出的提交/tree 与期望不符同属此类。遇到时自动用全新的暂存目录重试一次，首次尝试的证据（`attempt-1/` 下的创建配置、容器日志、结果）保留在结果里；第二次仍不一致就按失败处理，不再重试。门禁本身失败（测试红、类型错误等）不重试。
-- **本工具不是 GitHub self-hosted runner**：原先「不做 GitHub self-hosted runner」的决定（#79：公开仓库的 fork PR 可以改工作流，把任意代码送到内网主机上执行）已由 #685 改为注册上文「自建 runner」，现在它只接手动运行的 `ci.yml`（推送 `main` 早已不触发 Actions，PR 也不再触发，#876），fork 的代码仍不进自建机器。主机 CI 本身不变：只由 reviewer 在发布轮 code-review 之后对已审查的提交触发，不监听任何平台事件，也不注册 runner。
+- **本工具不是 GitHub self-hosted runner**：原先「不做 GitHub self-hosted runner」的决定（#79：公开仓库的 fork PR 可以改工作流，把任意代码送到内网主机上执行）已由 #685 改为注册上文「自建 runner」，现在它只接手动运行的 `ci.yml`（推送 `main` 早已不触发 Actions，PR 也不再触发，#876），fork 的代码仍不进自建机器。主机 CI 本身不变：只由 reviewer 在 code-review 之后对已审查的提交触发，不监听任何平台事件，也不注册 runner。
 - **换 runner 时复用**：门禁逻辑只在 `scripts/verify-local.py` 和 `Dockerfile.ci` 构建出的镜像里，`run.py` 与 `host_run.py` 只是把镜像送到测试主机运行的薄封装。别的 runner 做三件事：`docker build -f Dockerfile.ci -t plinth-ci .`；按 `scripts/host-ci/entry.sh` 文件头列的挂载（只读 bundle、`/work` 与 `/tmp` tmpfs、可写的 `/scratch` 与 `/out`）和 `CI_SHA`、`CI_TREE` 两个变量 `docker run`（`host_run.py` 的 `container_command` 是现成的参数清单；`/scratch`、`/out` 要让 UID 10001 可写）；读 `/out/result.json` 与退出码。把镜像直接用作某平台的 container job 没有验证过：镜像以非 root 用户运行，各平台对容器用户的要求不同。
 - **边界**：只证明被测提交在该镜像、该资源上限下通过了本节门禁；不代替 Git hooks、独立评审、`dev-test` 发布和发布后 L0/L1/L1 Agent 回归。bundle 带有该提交可达的全部历史，传输前依赖仓库的公开快照检查（`scripts/check-public-tree.sh`）保证历史不含内部标识。镜像构建需要访问公共 npm registry 与 Go proxy，只在依赖或 Dockerfile 变化时发生；运行阶段无网络。纯逻辑与 OOM/超时/预检/锁的离线单测见上文「离线单测与自动化回归」，随 `pnpm test` 运行。
 
@@ -250,7 +250,7 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 
 `python3 scripts/verify-local.py` 执行上述标为本地的各项（十项，不含 race），运行前先安装本工作树依赖。它是手动入口，不是每个任务的必跑项（#1386）；可选的 pre-push 使用同一入口。`--force` 强制完整重跑，`--check` 只检查是否有可复用结果，不执行门禁，`--race` 额外执行仅 CI 的 race 项（可与前两者组合）。CI 仍独立执行标为 CI 的各项（`.github/workflows/ci.yml`），不读取本机凭据。
 
-开发期窄测试（#876）：开发过程不运行 CI，race、全量 `go test ./...`、`pnpm build` 等问题会推迟到发布前才暴露，所以改动时按类型先跑对应的窄检查：改 Go 并发代码跑受影响包的 `go test -race`；改前端跑 `pnpm exec tsc --noEmit` 与相关 vitest；改依赖或构建配置跑一次 `pnpm build`；改共享接口、Schema 或公共组件，加跑直接调用方的测试。这些只是开发期的自查，不是新增门禁，也不替代发布前的主机 CI。
+开发期窄测试（#876）：开发过程不运行 CI，race、全量 `go test ./...`、`pnpm build` 等问题会推迟到发布前才暴露，所以改动时按类型先跑对应的窄检查：改 Go 并发代码跑受影响包的 `go test -race`；改前端跑 `pnpm lint`、`pnpm exec tsc --noEmit` 与相关 vitest；改依赖或构建配置跑一次 `pnpm build`；改共享接口、Schema 或公共组件，加跑直接调用方的测试；改文档或脚本跑 `scripts/tests` 相关项。这些是开发期自查，不是新增门禁，也不替代发布前的主机 CI。
 
 凭据记录实际通过的门禁名。默认运行的凭据不含 race，`--race`（含 `--check --race`）不会把它当作已覆盖 race，而是完整重跑；`--race` 运行的凭据覆盖默认十项，之后的 pre-push 可直接复用。输出中的复用与完整通过行列出实际覆盖的门禁，未跑 race 时注明 race 项不在本次运行内（脚本输出写作 “runs in the host CI only”）。
 
@@ -292,7 +292,7 @@ Hook 安装默认只预览：`python3 scripts/install-local-verification-hook.py
 1. 本地代码修改完成；
 2. 在待合并 head 上跑完受影响的小测试（§2「开发期窄测试」），完成独立审核；
 3. 将已验收提交合并并推送到 `main`，以 `main` 的精确提交 SHA 生成不可变
-   镜像标签；生产不得部署只存在于功能分支或未提交工作区的源码。交付 `dev-test` 前，取得最终待发布 `main` 同一精确 SHA 的完整门禁成功结果（fallback 链上任一路径，见 §2「交付硬门禁」）；旧 SHA、缺项或有 skip 的结果不算；
+   镜像标签；生产不得部署只存在于功能分支或未提交工作区的源码。交付 `dev-test` 前，最终待发布 `main` 的同一精确 SHA 须有完整门禁成功结果（fallback 链上任一路径），没有时跑一次本机 `--race` 全量，不为此触发 CI（见 §2「交付硬门禁」）；旧 SHA、缺项或有 skip 的结果不算；
 4. `dev-test` 测试栈的普通 Go 发布不得重跑 ETL、不得改写
    `production/migration-ready.txt`。
    构建新镜像后，先执行

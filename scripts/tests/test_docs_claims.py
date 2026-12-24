@@ -134,10 +134,12 @@ class CITimingTests(unittest.TestCase):
         for needle in ("只放开时机", "**判定**", "拿不准按非 P0", "过 code-review", "由 reviewer", "同一棵树不重跑"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, p0)
-        # No scanned document asks for the full local run per task or per merge again.
-        for path in SCANNED_DOCS + ("README.md",):
+        # No scanned document asks for the full local run per task, per PR or per merge again.
+        full_run = (r"全套只对最终 diff 跑|待合并 head 上运行本机|提交前运行\s*`python3 scripts/verify-local|提交 PR 前在本机运行："
+                    r"|Run `python3 scripts/verify-local\.py` before|Before opening a PR, run:")
+        for path in SCANNED_DOCS + ("README.md", "README.en.md"):
             with self.subTest(path=path):
-                self.assertIsNone(re.search(r"全套只对最终 diff 跑|待合并 head 上运行本机", read(path)))
+                self.assertIsNone(re.search(full_run, read(path)))
 
     def test_the_overview_says_issues_and_prs_do_not_deal_with_ci(self):
         overview = read("dev_test.md").split("### CI/CD 流程总览", 1)[1].split("\n### ", 1)[0]
