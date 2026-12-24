@@ -54,7 +54,7 @@ func TestConvertModelFormatRefusesAFormatThePlatformIsConverting459(t *testing.T
 	command := chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a",
 		Options: chat.TurnOptions{Selection: []chat.Attachment{{Kind: chat.AttachmentKindModel, TaskID: "tripo-1"}}}}
 	for label, known := range map[string]bool{"导出 FBX": false, "导出 USDZ": true} {
-		services := h.executor.ChoiceStepServices(context.Background(), command, "convert_model_format", "format-conversion", label)
+		services := h.executor.ChoiceStepServices(context.Background(), command, "convert_model_format", "format-conversion", label, "")
 		if (services.Runs != nil) != known || (len(services.Candidates) > 0) != known {
 			t.Fatalf("%s: services = %+v", label, services)
 		}

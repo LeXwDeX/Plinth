@@ -20,13 +20,19 @@ import (
 // price is certain; otherwise the card names no service and Candidates lists
 // the ones that could run. It only reads: nothing is submitted or stored.
 func (executor *Executor) ChoiceStepServices(ctx context.Context, command chat.ToolCommand,
-	toolName, capability, text string) chat.ChoiceStepServices {
+	toolName, capability, label, description string) chat.ChoiceStepServices {
 	index := slices.IndexFunc(executor.chat.Tools, func(tool catalog.ChatToolSchema) bool { return tool.Name == toolName })
 	if index < 0 || executor.chat.Tools[index].Processing == nil {
 		return chat.ChoiceStepServices{}
 	}
 	command.Tool = executor.chat.Tools[index]
+	text := label + "\n" + description
 	var result chat.ChoiceStepServices
+	if command.Tool.Processing.Messages.Service != nil {
+		for id := range executor.mentionsIn(ctx, command, generation.Capability(capability), chat.Message{Content: label}).named {
+			result.Named = append(result.Named, id)
+		}
+	}
 	certain := true
 	for _, source := range executor.choiceStepSources(ctx, command, text) {
 		services, runs := executor.choiceStepServicesOf(ctx, command, generation.Capability(capability), source, text)
@@ -55,32 +61,39 @@ type choiceStepSource struct {
 }
 
 // choiceStepSources are the models the step may run on: the ones the option's
-// text or the person's latest message names by handle, otherwise the selected
-// one, otherwise every model of the session.
+// text names by handle; otherwise the ones the person's latest message names,
+// or the selected one, together with the ones this reply made (#25), which the
+// person could not select yet; otherwise every model of the session.
 func (executor *Executor) choiceStepSources(ctx context.Context, command chat.ToolCommand, text string) []choiceStepSource {
 	prefer := command.Tool.Processing.SourceVariantPreference
-	texts := []string{text}
-	if latest := executor.latestUserIndex(command.History, len(command.History)); latest >= 0 {
-		texts = append(texts, command.History[latest].Content)
-	}
-	var named []string
-	for _, text := range texts {
+	namedIn := func(text string) (tasks []string) {
 		for _, message := range command.ReferenceHistory() {
 			for _, attachment := range message.Attachments {
 				if attachment.Kind == chat.AttachmentKindModel && attachment.Handle != "" && attachment.TaskID != "" &&
-					mentions(text, attachment.Handle) && !slices.Contains(named, attachment.TaskID) {
-					named = append(named, attachment.TaskID)
+					mentions(text, attachment.Handle) && !slices.Contains(tasks, attachment.TaskID) {
+					tasks = append(tasks, attachment.TaskID)
 				}
 			}
 		}
-		if len(named) > 0 {
-			break
-		}
+		return tasks
 	}
-	asset := ""
+	named, selected, asset := namedIn(text), "", ""
+	var made []string
 	if len(named) == 0 {
-		if task, selected := selectedModelTask(command); task != "" {
-			named, asset = []string{task}, selected
+		if latest := executor.latestUserIndex(command.History, len(command.History)); latest >= 0 {
+			named = namedIn(command.History[latest].Content)
+		}
+		if len(named) == 0 {
+			if selected, asset = selectedModelTask(command); selected != "" {
+				named = []string{selected}
+			}
+		}
+		// "Redo the texture" after a new model may mean the new one or the old:
+		// the service is certain only when both lead to the same.
+		for _, call := range command.Turn.ToolCalls {
+			if len(named) > 0 && call.TaskID != "" && !slices.Contains(named, call.TaskID) && !slices.Contains(made, call.TaskID) {
+				made = append(made, call.TaskID)
+			}
 		}
 	}
 	var sources []choiceStepSource
@@ -95,14 +108,20 @@ func (executor *Executor) choiceStepSources(ctx context.Context, command chat.To
 		}
 		return sources
 	}
-	for _, id := range named {
-		task, file, rejection, err := executor.resolveModelSource(ctx, command, id, asset, modelSourceContract{VariantPreference: prefer})
+	for _, id := range append(named, made...) {
+		file := ""
+		if id == selected {
+			file = asset
+		}
+		task, source, rejection, err := executor.resolveModelSource(ctx, command, id, file, modelSourceContract{VariantPreference: prefer})
 		if err != nil {
 			executor.logger.Warn("direction card cannot read its source model", "session_id", command.SessionID,
 				"call_id", command.Call.ID, "task_id", id, "error", err)
 		}
-		if err == nil && rejection == nil {
-			sources = append(sources, choiceStepSource{task: task, asset: file})
+		// A file this reply converted is no new model (#458).
+		converted := slices.Contains(made, id) && executor.isConversion != nil && executor.isConversion(task.Offering.ID, task.Input)
+		if err == nil && rejection == nil && !converted {
+			sources = append(sources, choiceStepSource{task: task, asset: source})
 		}
 	}
 	return sources
@@ -135,8 +154,9 @@ func (executor *Executor) choiceStepServicesOf(ctx context.Context, command chat
 	kept, none := chat.KeepSourceProvider(compatible, chat.SourceProvider(source.task.Offering.ProviderID, executor.gateway.Offerings("")),
 		func(candidate selectedOffering) string { return candidate.offering.ProviderID })
 	services = offeringsOf(kept)
-	// #839: running another provider's service needs the person to read why.
-	explained := none && slices.Contains(processing.SourceProviderFirst, capability)
+	// #839: running another provider's service needs the person to read why,
+	// unless they asked for that service themselves.
+	explained := none && len(said.named) == 0 && slices.Contains(processing.SourceProviderFirst, capability)
 	return services, len(services) > 0 && !explained && said.allows(services[0].ID) && chat.SameDefaultPrice(services)
 }
 

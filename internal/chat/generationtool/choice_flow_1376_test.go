@@ -32,6 +32,8 @@ type cardFlow1376 struct {
 	// options are the turn's own (the selected model, a fixed function).
 	options chat.TurnOptions
 	history []chat.Message
+	// made is what this reply produced before the card.
+	made chat.Message
 	// asked counts the questions the card put to the service rule.
 	asked int
 }
@@ -69,9 +71,9 @@ func newCardFlow1376(t *testing.T) *cardFlow1376 {
 			}
 			return ids
 		}})
-	service.SetChoiceStepServices(func(ctx context.Context, command chat.ToolCommand, tool, capability, text string) chat.ChoiceStepServices {
+	service.SetChoiceStepServices(func(ctx context.Context, command chat.ToolCommand, tool, capability, label, description string) chat.ChoiceStepServices {
 		flow.asked++
-		return h.executor.ChoiceStepServices(ctx, command, tool, capability, text)
+		return h.executor.ChoiceStepServices(ctx, command, tool, capability, label, description)
 	})
 	return flow
 }
@@ -83,12 +85,14 @@ func selected1376(t *testing.T, task string) *cardFlow1376 {
 	return flow
 }
 
-// ask is one ask_choice call of the reply; options are id, label, step.model.
+// ask is one ask_choice call of the reply; options are id, label (with the
+// description on a second line), step.model.
 func (flow *cardFlow1376) ask(tool, capability string, options ...[3]string) chat.ToolResult {
 	flow.t.Helper()
 	arguments := chat.AskChoiceArguments{Kind: "next_step"}
 	for _, option := range options {
-		arguments.Options = append(arguments.Options, chat.ChoiceOptionInput{ID: option[0], Label: option[1],
+		label, description, _ := strings.Cut(option[1], "\n")
+		arguments.Options = append(arguments.Options, chat.ChoiceOptionInput{ID: option[0], Label: label, Description: description,
 			Steps: []chat.ChoiceStep{{Tool: tool, Capability: capability, Model: option[2]}}})
 	}
 	raw, err := json.Marshal(options)
@@ -97,7 +101,7 @@ func (flow *cardFlow1376) ask(tool, capability string, options ...[3]string) cha
 	}
 	call := agents.ToolCall{ID: "ask-" + string(rune('1'+len(flow.calls))), Name: "ask_choice", Arguments: raw}
 	result, err := flow.card.AskChoice(context.Background(), chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a",
-		AssistantMessageID: "turn-a", Call: call, EarlierCalls: slices.Clone(flow.calls), Options: flow.options, History: flow.history}, flow.kind(), arguments)
+		AssistantMessageID: "turn-a", Call: call, EarlierCalls: slices.Clone(flow.calls), Options: flow.options, History: flow.history, Turn: flow.made}, flow.kind(), arguments)
 	if err != nil {
 		flow.t.Fatal(err)
 	}
@@ -302,6 +306,58 @@ func TestAnUnknownModelIsHandedBackOnce_1376(t *testing.T) {
 	flow.wantOpen(flow.ask("retexture_model", "retexture", [3]string{"a", "给 @model7 重做贴图", ""}, [3]string{"b", "重做贴图", ""}))
 	flow.wantPrice("a", tripoTexture1376)
 	flow.wantPrice("b", meshyTexture1376)
+}
+
+// A text that only mentions the service the card would quote does not run it:
+// the click sends the label alone, and a declined service is not asked for. The
+// card must not open at that service's price while another one runs.
+func TestAMentionOfTheQuotedServiceIsNoChoiceOfIt_1376(t *testing.T) {
+	for _, tc := range []struct{ source, tool, capability, label, runs string }{
+		{"tripo-full", "retexture_model", "retexture", "重做贴图\n比 Meshy 的贴图更细", tripoTexture1376},
+		{"tripo-full", "retexture_model", "retexture", "不用 Meshy，重做贴图", tripoTexture1376},
+		{"tripo-full", "process_model", "rigging", "绑骨\n骨架比 Meshy 的更全", rigTripo},
+		// Nor does it say which service runs when the model is not known.
+		{"", "retexture_model", "retexture", "不用 Meshy，重做贴图", tripoTexture1376},
+	} {
+		flow := newCardFlow1376(t)
+		if tc.source != "" {
+			flow = selected1376(t, tc.source)
+		}
+		flow.wantHandedBack(flow.ask(tc.tool, tc.capability, [3]string{"a", tc.label, ""}, [3]string{"b", tc.label, ""}), "a (step.model: ", tc.runs)
+		flow.wantOpen(flow.ask(tc.tool, tc.capability, [3]string{"a", tc.label, tc.runs}, [3]string{"b", tc.label, tc.runs}))
+		flow.wantPrice("a", generation.OfferingID(tc.runs))
+	}
+}
+
+// The reply made a Tripo model while a Meshy one is still selected: the next
+// step may mean either, so the card must not open at the selected one's service.
+func TestAModelThisReplyMadeIsNotTheSelectedOne_1376(t *testing.T) {
+	flow := selected1376(t, "model-1")
+	flow.made = chat.Message{ToolCalls: []chat.ToolCall{{ID: "gen", Name: "create_model_3d", TaskID: "tripo-full"}},
+		Attachments: []chat.Attachment{{Kind: chat.AttachmentKindModel, TaskID: "tripo-full", Handle: "@model7"}}}
+	flow.wantHandedBack(flow.ask("retexture_model", "retexture", [3]string{"a", "重做贴图", ""}, [3]string{"b", "换成石头材质", ""}),
+		meshyTexture1376, tripoTexture1376)
+	flow.wantOpen(flow.ask("retexture_model", "retexture", [3]string{"a", "给 @model7 重做贴图", ""}, [3]string{"b", "重做贴图", meshyTexture1376}))
+	flow.wantPrice("a", tripoTexture1376)
+
+	// Both of the same provider: one service, nothing to ask.
+	flow = selected1376(t, "tripo-full")
+	second := flow.gateway.tasks["tripo-full"]
+	second.ID = "tripo-second"
+	flow.gateway.tasks[second.ID] = second
+	flow.made.ToolCalls = []chat.ToolCall{{ID: "gen", Name: "create_model_3d", TaskID: "tripo-second"}}
+	flow.wantOpen(flow.ask("retexture_model", "retexture", [3]string{"a", "重做贴图", ""}, [3]string{"b", "换成石头材质", ""}))
+	flow.wantPrice("a", tripoTexture1376)
+}
+
+// The person asked for another provider's service themselves, so there is
+// nothing to explain (#839) and the first card names it.
+func TestTheServiceThePersonAskedForIsOnTheFirstCard_1376(t *testing.T) {
+	flow := selected1376(t, "tripo-full")
+	flow.history = []chat.Message{{ID: "m", Role: flow.app.Chat.Roles.User, Content: "用 Meshy 给它绑骨"}}
+	flow.wantOpen(flow.ask("process_model", "rigging", [3]string{"a", "Mixamo 骨架", ""}, [3]string{"b", "只绑骨", ""}))
+	flow.wantPrice("a", rigMeshy)
+	flow.wantOnly(flow.pick("a", "call-1", `{"step":"rigging","source_task_id":"tripo-full"}`), rigMeshy)
 }
 
 // Every model of the session leads to the same service, so nothing is unclear.

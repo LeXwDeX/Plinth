@@ -17,17 +17,24 @@ type ChoiceStepServices struct {
 	// Candidates are the services that could run it on the models it may mean;
 	// empty when no model of the session takes the step.
 	Candidates []generation.Offering
+	// Named are the services the option's label asks for, read as the tool reads
+	// the message of the pick: the page sends the label and not the
+	// description, and a service the label declines is not asked for.
+	Named []generation.OfferingID
 }
 
 // settleProcessingStep quotes a processing step that names no service at the
 // one that runs it and writes that service in the step, so the first card shows
 // the right price and one click runs it (#1376). When the service is not
 // certain and the possible ones differ in price, it returns the step.model
-// values the Agent can choose from. An option whose text names a service is
-// left to that text unless it is the one that runs. A fixed function, a switch
-// to one and a locked model already decide the service.
+// values the Agent can choose from. An option whose label asks for the quoted
+// service is left as it is, and one whose text names another is handed back for
+// that (otherModelsInChoiceText). A text that only mentions the quoted service
+// ("finer than Meshy", "not Meshy") does not run it, so its price is not
+// certain either. A fixed function, a switch to one and a locked model already
+// decide the service.
 func (service *Service) settleProcessingStep(ctx context.Context, command ToolCommand, quote choiceStepQuote,
-	action *ChoiceAction, text string) (choiceStepQuote, []string) {
+	action *ChoiceAction, label, description string) (choiceStepQuote, []string) {
 	policy := service.productionPlans
 	if quote.step == nil || quote.step.Model != "" || quote.offering.Domain != generation.DomainProcessing ||
 		policy.StepServices == nil || policy.StepModels == nil || fixedFunctionService(command, action) != "" ||
@@ -37,18 +44,17 @@ func (service *Service) settleProcessingStep(ctx context.Context, command ToolCo
 		return quote, nil
 	}
 	models := policy.StepModels(quote.step.Tool, quote.step.Capability)
-	services := policy.StepServices(ctx, command, quote.step.Tool, quote.step.Capability, text)
+	services := policy.StepServices(ctx, command, quote.step.Tool, quote.step.Capability, label, description)
 	if runs := services.Runs; runs != nil && slices.Contains(models, string(runs.ID)) && !unpriced(*runs) {
 		settled := quoteChoiceStep(quote.step, *runs)
-		if len(service.otherModelsInChoiceText(settled, action, text)) == 0 {
+		if len(service.otherModelsInChoiceText(settled, action, label+"\n"+description)) == 0 {
 			step := *quote.step
 			step.Model = string(runs.ID)
 			settled.step = &step
 			return settled, nil
 		}
-		return quote, nil
 	}
-	if namesService(text, quote.offering) || SameDefaultPrice(append(slices.Clone(services.Candidates), quote.offering)) {
+	if slices.Contains(services.Named, quote.offering.ID) || SameDefaultPrice(append(slices.Clone(services.Candidates), quote.offering)) {
 		return quote, nil
 	}
 	var values []string
@@ -58,13 +64,6 @@ func (service *Service) settleProcessingStep(ctx context.Context, command ToolCo
 		}
 	}
 	return quote, values
-}
-
-// namesService reports whether text names a service by one of its brands.
-func namesService(text string, offering generation.Offering) bool {
-	return slices.ContainsFunc(ServiceBrands(offering), func(brand string) bool {
-		return len(WordOffsets(ASCIILower(text), ASCIILower(brand))) > 0
-	})
 }
 
 // SameDefaultPrice reports that every service costs the same amount of the same
