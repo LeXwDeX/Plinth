@@ -1323,17 +1323,19 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				out.PreviousFailure = previous.Failure
 				out.ChargedCredits, out.ChargedAmount = v.refetch[previous.ID].ChargedCredits, v.refetch[previous.ID].ChargedAmount
 			}
-			// A conversion that charges nothing owes no line: next to a natively
-			// priced one it would list the legacy bucket at 0 (#1081).
-			if step.quote != nil || step.credits != 0 || step.candidate.offering.CreditsMetered {
-				if e := price.Add(step.credits, step.quote); e != nil {
-					result.err = e
-					return result
-				}
-			}
-			result.coverage.CompletionCredits = price.Legacy
-			result.coverage.CanComplete = true
 			nameDirectCharge(&out, v, step.candidate.offering.CreditsMetered)
+			if !out.fetchesAll() {
+				// A conversion that charges nothing owes no line: next to a natively
+				// priced one it would list the legacy bucket at 0 (#1081).
+				if step.quote != nil || step.credits != 0 || step.candidate.offering.CreditsMetered {
+					if e := price.Add(step.credits, step.quote); e != nil {
+						result.err = e
+						return result
+					}
+				}
+				result.coverage.CompletionCredits = price.Legacy
+				result.coverage.CanComplete = true
+			}
 		}
 		result.coverage.Steps = append(result.coverage.Steps, out)
 	}
@@ -1509,8 +1511,11 @@ func (s *Service) Complete(ctx context.Context, owner generation.OwnerID, taskID
 		return Coverage{}, ErrNotApplicable
 	}
 	started := 0
-	for _, step := range state.steps {
+	for index, step := range state.steps {
 		if len(formats) > 0 && !deliversAny(step, formats) {
+			continue
+		}
+		if len(formats) == 0 && state.coverage.Steps[index].fetchesAll() {
 			continue
 		}
 		if _, exists := state.view.plans[step.candidate.key]; exists {

@@ -212,3 +212,117 @@ func TestFreeRouteNamesNoDirectCharge1345(t *testing.T) {
 		t.Fatalf("step = %#v", step)
 	}
 }
+
+// addDirect1345 adds one more failed direct conversion to these formats.
+func (f *refetchFixture) addDirect1345(id, formats string, minute int, view generation.RefetchEligibility) {
+	task := f.addConversionTask(id, "owner", "session-owner", meshyConvert,
+		`{"source_asset":"meshy-task-a0","target_formats":[`+formats+`]}`, generation.TaskFailed, conversionAt(minute))
+	task.Failure = &generation.Failure{Class: generation.FailureIntegrity}
+	f.tasks[task.ID] = task
+	view.SourceTaskID, view.ChargedAmount = task.ID, meshyCharge1337()
+	f.eligibility[task.ID] = view
+}
+
+// Among several charged runs the one that can still be fetched for free comes
+// first, whether the others were for the same format or for another one.
+func TestFreeRefetchComesBeforeOtherDirectCharges1345(t *testing.T) {
+	expired := generation.RefetchEligibility{Reason: generation.RefetchExpired}
+	for name, tc := range map[string]struct {
+		open, closed             string
+		openMinute, closedMinute int
+	}{
+		"older run of the same format": {`"fbx"`, `"fbx"`, 1, 2},
+		"run of a later format":        {`"obj"`, `"fbx"`, 1, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := failedConvert330(t)
+			clear(f.store.plans)
+			delete(f.tasks, "convert-failed")
+			f.addDirect1345("direct-open", tc.open, tc.openMinute, generation.RefetchEligibility{Eligible: true})
+			f.addDirect1345("direct-closed", tc.closed, tc.closedMinute, expired)
+			step := convertStep330(t, f.coverage1337(t))
+			if step.ResultTaskID != "direct-open" || step.Refetch == nil || len(step.Refetch.Formats) != 1 || `"`+step.Refetch.Formats[0]+`"` != tc.open {
+				t.Fatalf("result = %q refetch = %#v", step.ResultTaskID, step.Refetch)
+			}
+		})
+	}
+}
+
+// Completing all formats pays for none that can be fetched for free, as with a
+// charged plan; a row may still convert its format again.
+func TestCompletionLeavesOutWhatCanBeFetchedForFree1345(t *testing.T) {
+	f := failedConvert330(t)
+	clear(f.store.plans)
+	delete(f.tasks, "convert-failed")
+	f.unavailable[generatedGltf], f.unavailable["local/static-glb/to-gltf"] = true, true
+	f.addDirect1345("direct-open", `"fbx","obj","usdz","stl","3mf"`, 1, generation.RefetchEligibility{Eligible: true})
+	coverage := f.coverage1337(t)
+	if step := convertStep330(t, coverage); !step.fetchesAll() || coverage.CanComplete || len(coverage.PriceTotals) != 0 {
+		t.Fatalf("step = %#v can_complete = %v totals = %v", step, coverage.CanComplete, coverage.PriceTotals)
+	}
+	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task"); !errors.Is(err, ErrNothingToComplete) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task", "fbx"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// It also comes before the charge of an earlier revision's plan, which nothing
+// can fetch any more.
+func TestFreeRefetchComesBeforeAnEarlierPlanCharge1345(t *testing.T) {
+	f, _ := staleConvert1337(t, generation.RefetchEligibility{Reason: generation.RefetchExpired, ChargedAmount: meshyCharge1337()})
+	f.onlyFBX1337()
+	f.addDirect1345("direct-open", `"obj"`, 1, generation.RefetchEligibility{Eligible: true})
+	step := convertStep330(t, f.coverage1337(t))
+	if step.State != "" || step.ChargedAmount == nil || step.ResultTaskID != "direct-open" || step.Refetch == nil || !slices.Equal(step.Refetch.Formats, []string{"obj"}) {
+		t.Fatalf("step = %#v refetch = %#v", step, step.Refetch)
+	}
+}
+
+// What the row shows while a free refetch runs and after it ended: the refetch
+// Task keeps the source's conversion Offering without its price.
+func TestRefetchOfADirectConversionInTheFormatList1345(t *testing.T) {
+	for state, want := range map[generation.TaskState]struct {
+		view   generation.RefetchEligibility
+		status Status
+		again  bool
+	}{
+		generation.TaskRunning:   {generation.RefetchEligibility{Eligible: true, RefetchTaskID: "refetch", RefetchState: generation.TaskRunning}, StatusConverting, false},
+		generation.TaskSucceeded: {generation.RefetchEligibility{Reason: generation.RefetchDelivered, RefetchTaskID: "refetch", RefetchState: generation.TaskSucceeded}, StatusAvailable, false},
+		generation.TaskFailed:    {generation.RefetchEligibility{Eligible: true, FailedRefetches: 1}, StatusObtainable, true},
+		generation.TaskCanceled:  {generation.RefetchEligibility{Eligible: true, FailedRefetches: 1}, StatusObtainable, true},
+	} {
+		t.Run(string(state), func(t *testing.T) {
+			f := failedConvert330(t)
+			clear(f.store.plans)
+			delete(f.tasks, "convert-failed")
+			f.addDirect1345("direct-failed", `"fbx"`, 1, want.view)
+			var files []assetSpec
+			if state == generation.TaskSucceeded {
+				files = append(files, assetSpec{role: "model", variant: "fbx"})
+			}
+			refetch := f.addConversionTask("refetch", "owner", "session-owner", meshyConvert,
+				`{"source_asset":"meshy-task-a0","target_formats":["fbx"]}`, state, conversionAt(2), files...)
+			refetch.Offering.CreditsMetered, refetch.Offering.NativePricing = false, nil
+			if state == generation.TaskFailed {
+				refetch.Failure = &generation.Failure{Class: generation.FailureIntegrity}
+			}
+			f.tasks[refetch.ID] = refetch
+			coverage := f.coverage1337(t)
+			if fbx := formatByID(t, coverage, "fbx"); fbx.Status != want.status {
+				t.Fatalf("fbx = %#v", fbx)
+			}
+			if state == generation.TaskRunning {
+				// It holds the whole step: nothing can be paid for beside it.
+				if len(coverage.Steps) != 0 || coverage.CanComplete {
+					t.Fatalf("steps = %#v", coverage.Steps)
+				}
+				return
+			}
+			if step := convertStep330(t, coverage); step.Refetch != nil || (step.ChargedAmount != nil) != want.again {
+				t.Fatalf("step = %#v refetch = %#v", step, step.Refetch)
+			}
+		})
+	}
+}

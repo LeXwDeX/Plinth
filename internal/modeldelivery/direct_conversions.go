@@ -129,8 +129,9 @@ type directCharge struct {
 // and the step that offers them names the charge. A failed Task was charged when
 // it reports so or its provider had finished, the judgment refetchOf makes for a
 // plan's step; a metered one that succeeded always was. Listings are newest
-// first, so the first one kept is the last charge. One that cannot be read is
-// kept as chargeErr: the format would otherwise be offered at an ordinary price.
+// first, so the first one kept is the last charge, unless only an older one can
+// still be fetched for free. One that cannot be read is kept as chargeErr: the
+// format would otherwise be offered at an ordinary price.
 func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation.Task, formats []string) {
 	failed := task.State == generation.TaskFailed
 	if v.planTasks[task.ID] {
@@ -168,9 +169,10 @@ func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation
 		return
 	}
 	v.markCharged(formats)
+	charge := directCharge{taskID: task.ID, credits: refetch.ChargedCredits, amount: refetch.ChargedAmount, failed: failed, fetch: refetchOpen(refetch)}
 	for _, format := range formats {
-		if _, kept := v.lastCharge[format]; !kept {
-			v.lastCharge[format] = directCharge{taskID: task.ID, credits: refetch.ChargedCredits, amount: refetch.ChargedAmount, failed: failed, fetch: refetchOpen(refetch)}
+		if last, kept := v.lastCharge[format]; !kept || charge.fetch && !last.fetch {
+			v.lastCharge[format] = charge
 		}
 	}
 }
@@ -178,12 +180,12 @@ func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation
 // nameDirectCharge puts the last direct charge of the step's formats on a step
 // that offers a paid run and names no charge of its own. A free run keeps only
 // the failure: the client reads a named charge as "this charges again". A result
-// that can still be fetched for free is offered on a step that has no run of its
-// own, for the formats that run was charged for.
+// that can still be fetched for free comes before the other charges, also that
+// of an earlier plan, and is offered on a step that has no run of its own, for
+// the formats that run was charged for.
 func nameDirectCharge(out *Step, v view, metered bool) {
-	if out.ChargedCredits > 0 || out.ChargedAmount != nil {
-		return
-	}
+	own := out.ChargedCredits > 0 || out.ChargedAmount != nil
+	var named directCharge
 	for _, format := range out.Formats {
 		charge, ok := v.lastCharge[format]
 		if !ok {
@@ -192,20 +194,31 @@ func nameDirectCharge(out *Step, v view, metered bool) {
 		if out.State == "" && out.PreviousFailure == "" && charge.failed {
 			out.PreviousFailure = processing.ReasonTaskFailed
 		}
-		if metered && (charge.credits > 0 || charge.amount != nil) {
-			out.ChargedCredits, out.ChargedAmount = charge.credits, charge.amount
-			if out.State == "" && charge.fetch {
-				out.ResultTaskID = charge.taskID
-				out.Refetch = &StepRefetch{Eligible: true}
-				for _, other := range out.Formats {
-					if v.lastCharge[other].taskID == charge.taskID {
-						out.Refetch.Formats = append(out.Refetch.Formats, other)
-					}
-				}
-			}
-			return
+		if metered && (charge.credits > 0 || charge.amount != nil) && (named.taskID == "" || charge.fetch && !named.fetch) {
+			named = charge
 		}
 	}
+	free := out.State == "" && named.fetch
+	if !own || free {
+		out.ChargedCredits, out.ChargedAmount = named.credits, named.amount
+	}
+	if !free {
+		return
+	}
+	out.ResultTaskID = named.taskID
+	out.Refetch = &StepRefetch{Eligible: true}
+	for _, format := range out.Formats {
+		if v.lastCharge[format].taskID == named.taskID {
+			out.Refetch.Formats = append(out.Refetch.Formats, format)
+		}
+	}
+}
+
+// fetchesAll reports a step without a run of its own whose every format can be
+// fetched for free from a direct conversion (#1345): completing all formats
+// does not pay for it again; its rows offer the refetch.
+func (step Step) fetchesAll() bool {
+	return step.State == "" && step.Refetch != nil && len(step.Refetch.Formats) == len(step.Formats)
 }
 
 // unsavedFormats lists the formats of a succeeded Task whose post-success
