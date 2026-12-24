@@ -122,9 +122,20 @@ func (service *Service) takeHeldStep(ctx context.Context, command ToolCommand, q
 		}
 		step := ChoiceStep{Tool: quote.step.Tool, Capability: string(held.Capability)}
 		taken := quoteChoiceStep(&step, offerings[ran])
+		var said ChoiceStepServices
+		if quote.step.Model == "" && policy.StepServices != nil {
+			said = policy.StepServices(ctx, command, step.Tool, step.Capability, label, description)
+		}
+		// A brand alone may only be mentioned. It keeps a model the Agent named off
+		// the option, not the one the session runs for the other shape of a
+		// picture: that call would be held on every pick.
+		otherBrand := len(said.Named) > 0 && !slices.Contains(said.Named, held.OfferingID)
+		if otherBrand && quote.step.Capability != string(held.Capability) {
+			own, _, refusal := policy.stepOffering(command, string(held.Capability), "", service.choiceStepMaskTools[step.Tool])
+			otherBrand = refusal != "" || own.ID != held.OfferingID
+		}
 		if quote.step.Model == "" && (len(service.otherModelsInChoiceText(taken, action, label+"\n"+description)) > 0 ||
-			policy.StepServices != nil && slices.Contains(policy.StepServices(ctx, command, step.Tool, step.Capability,
-				label, description).Declined, held.OfferingID)) {
+			otherBrand || slices.Contains(said.Declined, held.OfferingID)) {
 			if quote.offering.ID == held.OfferingID {
 				return quote, &held // only its price: the card quotes that service as it is
 			}

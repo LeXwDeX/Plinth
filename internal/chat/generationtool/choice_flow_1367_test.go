@@ -252,13 +252,51 @@ func TestTheHeldStepStaysOffOtherOptions_1381(t *testing.T) {
 	flow = held()
 	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("用 Tripo H3 v3.1 重新生成", "")...))
 	flow.wantShown("a", "tripo.credit", "90")
-	// Its text declines the service that was held.
+	// Its text declines the model that was held, by name or by brand.
+	for _, label := range []string{"不用 Meshy 7.1，重新生成", "不要 Meshy，重新生成"} {
+		flow = held()
+		if flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378(label, "")...).ChoiceOpened {
+			flow.wantShown("a", "tripo.credit", "90")
+			if model := flow.option("a").Step.Model; model != "" {
+				t.Fatalf("%s: step.model = %q; want none", label, model)
+			}
+		}
+	}
+	// Its text asks for another brand, without a full model name.
+	for _, text := range []string{"用 Tripo 重新生成", "重新生成\n继续用 Tripo"} {
+		flow = held()
+		flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378(text, "")...))
+		flow.wantShown("a", "tripo.credit", "90")
+	}
+	flow = held()
+	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("用 Meshy 重新生成", "")...))
+	flow.wantShown("a", "meshy.credit", "40")
+	// The same for a processing service.
 	flow = newCardFlow1378(t, chat.TurnOptions{})
 	flow.wantHandedBack(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", "")...))
 	flow.wantOpen(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", "")...))
 	flow.wantHeld(flow.pick("a", "call-1", `{"source_task_id":"tripo-full","prompt":"stone","offering_id":"`+tripoTexture1376+`"}`))
 	if result := flow.askAgain("retexture_model", "retexture", twoOptions1378("不用 Tripo，重做贴图", "")...); result.ChoiceOpened {
 		t.Fatalf("result = %+v, option = %+v; want the Agent to choose the service", result, flow.option("a").Step)
+	}
+}
+
+// Passing a picture moves the step to the session's own edit model. A brand the
+// text only mentions does not keep that step off the new card: the same call
+// would be held on every pick.
+func TestAMentionedBrandDoesNotHoldTheEditAgain_1381(t *testing.T) {
+	const edit = `{"prompt":"a chair","reference_image_indices":[1]}`
+	flow := newCardFlow1378(t, imagePurpose1378("icon_prop"))
+	flow.gateway.unavailable = map[generation.OfferingID]bool{}
+	for _, offering := range flow.gateway.Offerings(generation.ImageToImage) {
+		flow.gateway.unavailable[offering.ID] = offering.NativePricing == nil
+	}
+	flow.withPictures("front")
+	options := twoOptions1378("重画，风格接近 Seedream 那张", "")
+	flow.gateway.unavailable["jimeng/seedream-5-5/image-to-image"] = false
+	flow.wantOpen(flow.ask("refine_image", "text-to-image", options...))
+	if !flow.clickRuns(flow.pick("a", "call-1", edit), "refine_image", "text-to-image", edit, options...) {
+		t.Fatal("not held; the case proves nothing")
 	}
 }
 

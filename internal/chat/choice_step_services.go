@@ -19,7 +19,8 @@ type ChoiceStepServices struct {
 	Candidates []generation.Offering
 	// Named are the services the option's label asks for, read as the tool reads
 	// the message of the pick: the page sends the label and not the
-	// description, and a service the label declines is not asked for.
+	// description, and a service the label declines is not asked for. For a
+	// generation step, the models of the brands its label or description names.
 	Named []generation.OfferingID
 	// Declined are the services the option's label or description turns down.
 	Declined []generation.OfferingID

@@ -20,25 +20,33 @@ import (
 // price is certain; otherwise the card names no service and Candidates lists
 // the ones that could run. A service the option's own text declines is not
 // certain either: "不用 Meshy" may turn it down, or, as in "换掉 Meshy 模型的贴图",
-// speak of the model, so the Agent chooses among all of them. It only reads:
-// nothing is submitted or stored.
+// speak of the model, so the Agent chooses among all of them. A generation step
+// only gets the services its text names or declines (#1381). It only reads: nothing is
+// submitted or stored.
 func (executor *Executor) ChoiceStepServices(ctx context.Context, command chat.ToolCommand,
 	toolName, capability, label, description string) chat.ChoiceStepServices {
 	index := slices.IndexFunc(executor.chat.Tools, func(tool catalog.ChatToolSchema) bool { return tool.Name == toolName })
-	if index < 0 || executor.chat.Tools[index].Processing == nil {
+	if index < 0 {
 		return chat.ChoiceStepServices{}
 	}
 	command.Tool = executor.chat.Tools[index]
 	text := label + "\n" + description
 	var result chat.ChoiceStepServices
+	said := executor.mentionsIn(ctx, command, generation.Capability(capability), chat.Message{Content: text})
+	declined := said.declined
+	for id := range declined {
+		result.Declined = append(result.Declined, id)
+	}
+	if command.Tool.Processing == nil {
+		for id := range said.named {
+			result.Named = append(result.Named, id)
+		}
+		return result // a generation step has no source model to follow
+	}
 	if command.Tool.Processing.Messages.Service != nil {
 		for id := range executor.mentionsIn(ctx, command, generation.Capability(capability), chat.Message{Content: label}).named {
 			result.Named = append(result.Named, id)
 		}
-	}
-	declined := executor.mentionsIn(ctx, command, generation.Capability(capability), chat.Message{Content: text}).declined
-	for id := range declined {
-		result.Declined = append(result.Declined, id)
 	}
 	certain := true
 	for _, source := range executor.choiceStepSources(ctx, command, text) {
