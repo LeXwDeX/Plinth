@@ -142,6 +142,11 @@ type Failure struct {
 	// never set from silence: a Provider that does not report a consumption, or
 	// a failure stored before the field existed, leaves it false.
 	Charged bool `json:"charged,omitempty"`
+	// NotCharged is the opposite statement about a job the upstream itself ended
+	// as canceled (#1398): it reports that nothing was consumed, or its billing
+	// rules say a canceled job is free. Like Charged it is never set from
+	// silence, and it is set for no other end of a job.
+	NotCharged bool `json:"not_charged,omitempty"`
 	// Reason is the Schema message key (failure.reason.<code>) of a specific,
 	// person-facing cause the Provider can name without an upstream: the file
 	// a person chose cannot be imported because of Draco compression, say

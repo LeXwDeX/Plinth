@@ -575,9 +575,9 @@ func (adapter *Adapter) latestUserText(messages []agents.Message) string {
 	return ""
 }
 
-// ownText 去掉编排器追加在用户原文后面的图片句柄标签。
+// ownText 去掉编排器追加在用户原文后面的工具记录与图片句柄标签。
 func ownText(text string) string {
-	for _, marker := range []string{"\n[历史图片", "\n[图片 句柄", "\n[3D 模型 句柄"} {
+	for _, marker := range []string{"\n[平台记录", "\n[历史图片", "\n[图片 句柄", "\n[3D 模型 句柄"} {
 		if cut := strings.Index(text, marker); cut >= 0 {
 			text = text[:cut]
 		}

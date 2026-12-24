@@ -42,6 +42,12 @@ const (
 	ReasonOfferingUnavailable = "plan_offering_unavailable"
 	ReasonSourceIncompatible  = "plan_source_incompatible"
 	ReasonSubmitRejected      = "plan_submit_rejected"
+	// ReasonDeliverySkipped: the platform ended its own format conversion
+	// before submitting it (#1398): the formats arrived, may already have been
+	// paid for, or could not be judged in time, the Offering or its price
+	// changed while it was queued, or the model was deleted.
+	// Nothing was submitted or charged, and the person may convert them.
+	ReasonDeliverySkipped = "plan_delivery_skipped"
 	// ReasonSourceExpired: the source's original Provider task is gone
 	// (#325), at submission or as the Task's failure. Never retryable: the
 	// frozen input names that task. A new plan binds the saved file instead.
@@ -1233,7 +1239,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 		if plan.Origin == OriginDelivery && generation.IsCode(err, generation.ErrNotFound) {
 			// The person deleted the model: nothing is left to deliver, and an
 			// active plan would keep one of the platform's slots for good (#1345).
-			return s.stop(ctx, plan, step, Failed, ReasonSubmitRejected)
+			return s.stop(ctx, plan, step, Failed, ReasonDeliverySkipped)
 		}
 		if err != nil {
 			return err
@@ -1247,7 +1253,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 			if step.SubmissionUncertain {
 				return s.stop(ctx, plan, step, Paused, ReasonSubmitUnreconciled)
 			}
-			return s.stop(ctx, plan, step, Paused, ReasonOfferingChanged)
+			return s.offeringChanged(ctx, plan, step)
 		}
 		input, err := buildInput(offering, source, assetID, s.sourcePreference, step.Input)
 		if err != nil {
@@ -1271,7 +1277,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 				return s.stop(ctx, plan, step, Paused, ReasonPrepareUnavailable)
 			}
 			if !schema.SameNativeQuote(prepared.NativeQuote, step.NativeQuote) {
-				return s.stop(ctx, plan, step, Paused, ReasonOfferingChanged)
+				return s.offeringChanged(ctx, plan, step)
 			}
 			step.PreparedInputID, step.PreparedInputHash = prepared.ID, prepared.InputHash
 			step.OperationID, step.PlanStepID, step.IdempotencyKey = plan.ID, fmt.Sprintf("%d:%d", index, step.Retry), stepKey

@@ -339,6 +339,11 @@ func (s *Service) reasonText(code string) string {
 		return reasons.ConversionIncomplete
 	case reasonConversionFailed:
 		return reasons.ConversionFailed
+	case reasonConversionCanceled:
+		if reasons.ConversionCanceled == "" {
+			return reasons.ConversionFailed
+		}
+		return reasons.ConversionCanceled
 	case reasonSourceExpired:
 		return reasons.SourceExpired
 	case reasonSourceTooLarge:
@@ -359,6 +364,7 @@ const (
 	reasonConverting           = "converting"
 	reasonConversionIncomplete = "conversion_incomplete"
 	reasonConversionFailed     = "conversion_failed"
+	reasonConversionCanceled   = "conversion_canceled"
 	reasonSourceExpired        = "source_expired"
 	reasonSourceTooLarge       = "source_too_large"
 )

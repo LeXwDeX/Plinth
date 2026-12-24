@@ -14,16 +14,14 @@ import (
 // outside a Processing Plan) started directly for this session (#330): a
 // succeeded Task with a READY file of the source Task fills that format, and
 // a queued, running or materializing one, or a succeeded one still saving its
-// files, holds its formats against a second run. A failed one that may still
-// have been charged (an ambiguous failure, or none at all) holds its formats
-// the same way, because the money may be gone and the file may still arrive
-// upstream (#478); so does one that reports a charge (#1329), which the
-// platform must not pay for again by itself. Nor does the platform pay again
-// for a format that a charged, succeeded one could not save (#1337), or that a
-// canceled one may have been charged for (#1345). A person may still convert
-// either format again, told what the last run is known to have cost (#1345). Only a
-// conversion whose frozen source is this exact Task counts; the source Task's
-// own files stay ahead of every conversion.
+// files, holds its formats against a second run. The platform does not pay
+// again by itself for a format that a failed one may have been charged for (an
+// ambiguous failure, or none at all, #478) or reports a charge for (#1329),
+// that a charged, succeeded one could not save (#1337), or that a canceled one
+// may have been charged for (#1345). A person may still convert each of them
+// again, told what the last run cost or may have cost (#1398). Only the formats
+// the run was asked for count, and only a conversion whose frozen source is
+// this exact Task; the source Task's own files stay ahead of every conversion.
 func (s *Service) directConversions(ctx context.Context, v *view) error {
 	lister, ok := s.gateway.(SessionTaskLister)
 	if !ok || v.task.SessionID == "" {
@@ -87,22 +85,9 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 					}
 				}
 			case generation.TaskFailed:
-				// A run that failed ambiguously (or without saying why) may
-				// already have been paid for and may still deliver its format
-				// upstream: no second run may be started for it (#478). Nor
-				// for one that reports its charge (#1329), or whose provider
-				// finished before the delivery failed (#1345). Any other
-				// definite failure proves it never charged, and its formats
-				// stay missing and convertible.
+				// A definite failure without a charge proves that nothing was
+				// paid: its formats stay missing and convertible.
 				s.keepDirectCharge(ctx, v, task, s.withoutLeftOut(s.convertedFormats(task), task.Offering, task.Input))
-				if task.Failure != nil && !task.Failure.Ambiguous && !task.Failure.Charged {
-					break
-				}
-				for _, format := range s.convertedFormats(task) {
-					if _, taken := v.unknown[format]; !taken {
-						v.unknown[format] = task
-					}
-				}
 			case generation.TaskCanceled:
 				s.keepCanceledCharge(ctx, v, task, s.withoutLeftOut(s.convertedFormats(task), task.Offering, task.Input))
 			}
@@ -116,37 +101,51 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 
 // directCharge is what a directly started conversion was charged for a format it
 // did not deliver, at the price frozen with it. failed tells a failed Task from
-// one that succeeded without saving the file or was canceled. fetch is set while
-// the result can still be fetched for free.
+// one that succeeded without saving the file or was canceled. charged is a known
+// charge, unconfirmed a run that only may have been charged and names no price
+// (#1398). fetch is set while the result can still be fetched for free.
 type directCharge struct {
-	taskID  generation.TaskID
-	credits int
-	amount  *schema.NativeAmount
-	failed  bool
-	fetch   bool
+	taskID      generation.TaskID
+	credits     int
+	amount      *schema.NativeAmount
+	failed      bool
+	canceled    bool
+	charged     bool
+	unconfirmed bool
+	fetch       bool
 }
 
-// keepDirectCharge records that the Task was charged for formats it did not
-// deliver, and at what price (#1345): the platform does not pay for them again,
-// and the step that offers them names the charge. A failed Task was charged when
-// it reports so or its provider had finished, the judgment refetchOf makes for a
-// plan's step; a metered one that succeeded always was. Listings are newest
-// first, so the first one kept is the last charge, unless only an older one can
-// still be fetched for free. One that cannot be read is kept as chargeErr: the
-// format would otherwise be offered at an ordinary price.
+// keepCharge keeps the charge a person has to know most about for each format
+// (rank): one that can still be fetched for free, then one with a known price,
+// then one that may have been charged. Listings are newest first, so among
+// equals the last run stays.
+func (v view) keepCharge(formats []string, charge directCharge) {
+	for _, format := range formats {
+		if last, kept := v.lastCharge[format]; !kept || charge.rank() > last.rank() {
+			v.lastCharge[format] = charge
+		}
+	}
+}
+
+// keepDirectCharge records that the Task was, or may have been, charged for
+// formats it did not deliver, and at what price (#1345): the platform does not
+// pay for them again, and the row that offers them names the charge. A failed
+// Task was charged when it reports so or its provider had finished, the judgment
+// refetchOf makes for a plan's step, and may have been when its failure is
+// ambiguous or missing (#478); a metered one that succeeded always was. One
+// that cannot be read may have been charged too, and is kept as chargeErr.
 func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation.Task, formats []string) {
 	failed := task.State == generation.TaskFailed
-	if v.planTasks[task.ID] {
-		if !failed && task.Offering.CreditsMetered {
-			v.markCharged(formats)
-		}
-		return // Its plan names the charge.
-	}
-	if !task.Offering.CreditsMetered && (task.Failure == nil || !task.Failure.Charged) {
+	reported := task.Failure != nil && task.Failure.Charged
+	ambiguous := failed && (task.Failure == nil || task.Failure.Ambiguous)
+	if !task.Offering.CreditsMetered && !reported {
 		return // Free of charge.
 	}
-	if !failed || task.Failure != nil && task.Failure.Charged {
+	if !failed || reported || ambiguous {
 		v.markCharged(formats)
+	}
+	if v.planTasks[task.ID] {
+		return // Its plan names the charge.
 	}
 	reader, ok := s.gateway.(RefetchReader)
 	if !ok || !v.lacksAny(formats) {
@@ -165,52 +164,58 @@ func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation
 	}
 	if err != nil {
 		v.chargeErr = fmt.Errorf("读取格式转换任务 %s 的扣费记录: %w", task.ID, err)
-		return
 	}
-	if !charged {
-		return
-	}
-	v.markCharged(formats)
-	charge := directCharge{taskID: task.ID, credits: refetch.ChargedCredits, amount: refetch.ChargedAmount, failed: failed, fetch: refetchOpen(refetch)}
-	for _, format := range formats {
-		if last, kept := v.lastCharge[format]; !kept || charge.fetch && !last.fetch {
-			v.lastCharge[format] = charge
-		}
+	switch {
+	case charged && err == nil:
+		v.markCharged(formats)
+		v.keepCharge(formats, directCharge{taskID: task.ID, charged: true, credits: refetch.ChargedCredits, amount: refetch.ChargedAmount, failed: failed, fetch: refetchOpen(refetch)})
+	case ambiguous || err != nil:
+		v.keepCharge(formats, directCharge{taskID: task.ID, failed: failed, unconfirmed: true})
 	}
 }
 
 // keepCanceledCharge records what a canceled direct conversion was, or may have
 // been, charged for (#1345): its provider can finish and bill a job the platform
 // stopped following, so no paid run is started for its formats automatically. A
-// free route still may, and the person may convert them again. Only a proven
-// charge is named on the step; a possible one has no text there. The current run
-// of a completion plan is left to that plan, which holds its formats; a step of
-// a longer plan holds none and is read like a direct one.
+// free route still may, and the person may convert them again: a proven charge
+// is named with its price, a possible one without (#1398). The current run of a
+// completion plan is left to that plan, which holds its formats; a step of a
+// longer plan holds none and is read like a direct one.
 func (s *Service) keepCanceledCharge(ctx context.Context, v *view, task generation.Task, formats []string) {
-	reader, ok := s.gateway.(RefetchReader)
-	if !ok || !task.Offering.CreditsMetered || v.planTasks[task.ID] || !v.lacksAny(formats) {
+	if v.planTasks[task.ID] || !task.Offering.CreditsMetered || !v.lacksAny(formats) {
 		return
 	}
-	run, err := reader.RefetchEligibility(ctx, task.OwnerID, task.ID)
-	if generation.IsCode(err, generation.ErrNotFound) {
-		return
-	}
+	charge, charged, err := s.canceledRun(ctx, task.OwnerID, task.ID)
 	if err != nil {
 		v.chargeErr = fmt.Errorf("读取已取消的格式转换任务 %s 的扣费记录: %w", task.ID, err)
-		return
 	}
-	if run.CanceledCharge == generation.CanceledUncharged {
-		return
+	if charged {
+		v.markCharged(formats)
+		v.keepCharge(formats, charge)
 	}
-	v.markCharged(formats)
-	if run.CanceledCharge != generation.CanceledCharged {
-		return
+}
+
+// canceledRun reads what a canceled run was, or may have been, charged. It
+// reports false when nothing was; one that cannot be read may have been.
+func (s *Service) canceledRun(ctx context.Context, owner generation.OwnerID, id generation.TaskID) (directCharge, bool, error) {
+	reader, ok := s.gateway.(RefetchReader)
+	if !ok {
+		return directCharge{}, false, nil
 	}
-	for _, format := range formats {
-		if _, kept := v.lastCharge[format]; !kept {
-			v.lastCharge[format] = directCharge{taskID: task.ID, credits: run.ChargedCredits, amount: run.ChargedAmount}
-		}
+	run, err := reader.RefetchEligibility(ctx, owner, id)
+	if generation.IsCode(err, generation.ErrNotFound) {
+		return directCharge{}, false, nil
 	}
+	charge := directCharge{taskID: id, canceled: true}
+	switch {
+	case err != nil || run.CanceledCharge == generation.CanceledMayBeCharged:
+		charge.unconfirmed = true
+	case run.CanceledCharge == generation.CanceledCharged:
+		charge.charged, charge.credits, charge.amount = true, run.ChargedCredits, run.ChargedAmount
+	default:
+		return directCharge{}, false, nil
+	}
+	return charge, true, err
 }
 
 // nameDirectCharge puts the last direct charge of the step's formats on a step
@@ -248,13 +253,6 @@ func nameDirectCharge(out *Step, v view, metered bool) {
 			out.Refetch.Formats = append(out.Refetch.Formats, format)
 		}
 	}
-}
-
-// fetchesAll reports a step without a run of its own whose every format can be
-// fetched for free from a direct conversion (#1345): completing all formats
-// does not pay for it again; its rows offer the refetch.
-func (step Step) fetchesAll() bool {
-	return step.State == "" && step.Refetch != nil && len(step.Refetch.Formats) == len(step.Formats)
 }
 
 // unsavedFormats lists the formats of a succeeded Task whose post-success
