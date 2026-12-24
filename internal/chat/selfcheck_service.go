@@ -138,7 +138,9 @@ func (service *SelfCheckService) SelfCheckByTask(ctx context.Context, owner, tas
 // conclusion; otherwise the owner's newest concluded record of the same task in
 // any session (SelfCheckByTask) is, so a branch reads the conclusion its
 // ancestor wrote for an inherited model instead of calling it unchecked. A task
-// without a concluded record keeps the session's own record, if any. Writes stay
+// without a concluded record keeps the session's own record, if any, and so does
+// one this session corrected after that conclusion: a paid correction sends the
+// result back to unchecked, and an older conclusion must not undo it. Writes stay
 // per session: the counters a branch's own checks are limited by are its own.
 func (service *SelfCheckService) SessionRecords(ctx context.Context, owner, session string,
 	taskIDs []string) (map[string]SelfCheckRecord, error) {
@@ -151,18 +153,25 @@ func (service *SelfCheckService) SessionRecords(ctx context.Context, owner, sess
 		byTask[record.TaskID] = record
 	}
 	for _, taskID := range taskIDs {
-		if own, found := byTask[taskID]; found && own.Conclusion != nil {
+		own, listed := byTask[taskID]
+		if listed && own.Conclusion != nil {
 			continue
 		}
 		inherited, found, err := service.SelfCheckByTask(ctx, owner, taskID)
 		if err != nil {
 			return nil, err
 		}
-		if found && inherited.Conclusion != nil {
+		if found && inherited.Conclusion != nil && !correctedAfter(own, inherited.Conclusion.At) {
 			byTask[taskID] = inherited
 		}
 	}
 	return byTask, nil
+}
+
+// correctedAfter reports whether the record counts a paid correction made after
+// at. A correction from before the times were kept (#873) is not dated.
+func correctedAfter(record SelfCheckRecord, at time.Time) bool {
+	return slices.ContainsFunc(record.CorrectionTimes, func(corrected time.Time) bool { return corrected.After(at) })
 }
 
 // SessionView returns the session's own records and, for a branch, the

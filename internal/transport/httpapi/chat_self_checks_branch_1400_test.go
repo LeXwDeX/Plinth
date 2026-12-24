@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -47,13 +48,13 @@ func seedTask1400(t *testing.T, fixture *fixtureExecutionState, owner, session, 
 	}
 }
 
-// saveSelfCheck1400 stores one inspect, one render and one correction, with a
-// passed conclusion when summary is set.
-func saveSelfCheck1400(t *testing.T, repository *sqlite.Repository, owner, session, task, summary string) {
+// saveSelfCheck1400 stores one inspect, one render and the given number of
+// corrections, with a passed conclusion when summary is set.
+func saveSelfCheck1400(t *testing.T, repository *sqlite.Repository, owner, session, task, summary string, corrections int) {
 	t.Helper()
 	now := time.Now().UTC()
 	record := chat.SelfCheckRecord{TaskID: task, CreatedAt: now, UpdatedAt: now,
-		CorrectionsUsed: 1, CorrectionTimes: []time.Time{now},
+		CorrectionsUsed: corrections, CorrectionTimes: slices.Repeat([]time.Time{now}, corrections),
 		Checks: []chat.SelfCheckCheck{
 			{Round: 1, Kind: chat.SelfCheckKindInspect, Tool: "inspect_model", OK: true, At: now},
 			{Round: 1, Kind: chat.SelfCheckKindRender, Tool: "render_model_views", Views: []string{"front"}, OK: true, At: now},
@@ -116,29 +117,32 @@ func TestBranchSelfChecksShowInheritedConclusions(t *testing.T) {
 		Role: "user", Content: "make it", CreatedAt: past}, past); err != nil {
 		t.Fatal(err)
 	}
-	for _, task := range []string{"checked", "rechecked", "unconcluded"} {
+	for _, task := range []string{"checked", "rechecked", "corrected", "unconcluded"} {
 		seedTask1400(t, fixture, "owner-a", parent, task)
 	}
-	saveSelfCheck1400(t, repository, "owner-a", parent, "checked", "from the parent")
-	saveSelfCheck1400(t, repository, "owner-a", parent, "rechecked", "from the parent")
-	saveSelfCheck1400(t, repository, "owner-a", parent, "unconcluded", "")
+	saveSelfCheck1400(t, repository, "owner-a", parent, "checked", "from the parent", 1)
+	saveSelfCheck1400(t, repository, "owner-a", parent, "rechecked", "from the parent", 1)
+	saveSelfCheck1400(t, repository, "owner-a", parent, "corrected", "from the parent", 1)
+	saveSelfCheck1400(t, repository, "owner-a", parent, "unconcluded", "", 1)
 
 	branch := branch1400(t, handler, cookie, parent, "message-1400")
 	// Made in the parent after the branch, and in an unrelated session: neither is the branch's.
 	seedTask1400(t, fixture, "owner-a", parent, "later")
-	saveSelfCheck1400(t, repository, "owner-a", parent, "later", "later")
+	saveSelfCheck1400(t, repository, "owner-a", parent, "later", "later", 1)
 	if _, err := repository.CreateSession(ctx, chat.Session{ID: "unrelated", OwnerID: "owner-a", OwnerName: "a", Title: "x",
 		CreatedAt: past, UpdatedAt: past}); err != nil {
 		t.Fatal(err)
 	}
 	seedTask1400(t, fixture, "owner-a", "unrelated", "unrelated-task")
-	saveSelfCheck1400(t, repository, "owner-a", "unrelated", "unrelated-task", "unrelated")
+	saveSelfCheck1400(t, repository, "owner-a", "unrelated", "unrelated-task", "unrelated", 1)
 	// The branch looked at one inherited model again without a conclusion.
-	saveSelfCheck1400(t, repository, "owner-a", branch, "rechecked", "")
+	saveSelfCheck1400(t, repository, "owner-a", branch, "rechecked", "", 0)
+	// It also paid for a correction of another one, which voids the older conclusion.
+	saveSelfCheck1400(t, repository, "owner-a", branch, "corrected", "", 1)
 
 	got := selfChecks1400(t, handler, cookie, branch)
-	if len(got) != 2 {
-		t.Fatalf("branch records = %+v; want checked and rechecked", got)
+	if len(got) != 3 {
+		t.Fatalf("branch records = %+v; want checked, rechecked and corrected", got)
 	}
 	inherited := got["checked"]
 	if inherited.Status != "passed" || inherited.Conclusion["summary"] != "from the parent" || len(inherited.Checks) != 2 {
@@ -149,14 +153,18 @@ func TestBranchSelfChecksShowInheritedConclusions(t *testing.T) {
 	}
 	rechecked := got["rechecked"]
 	if rechecked.Status != "passed" || rechecked.RoundsUsed != 1 || rechecked.RendersInRound != 1 ||
-		rechecked.CorrectionsUsed != 1 || len(rechecked.Checks) != 4 {
+		rechecked.CorrectionsUsed != 0 || len(rechecked.Checks) != 4 {
 		t.Fatalf("rechecked = %+v; want the parent's conclusion, both evidences and the branch's own counters", rechecked)
 	}
+	corrected := got["corrected"]
+	if corrected.Status != "unchecked" || corrected.Conclusion != nil || corrected.CorrectionsUsed != 1 || len(corrected.Checks) != 2 {
+		t.Fatalf("corrected = %+v; want unchecked with the branch's own evidence", corrected)
+	}
 	if nested := selfChecks1400(t, handler, cookie, branch1400(t, handler, cookie, branch, copiedMessage1400(t, repository, branch))); nested["checked"].Status != "passed" ||
-		nested["rechecked"].RoundsUsed != 0 || len(nested) != 2 {
+		nested["rechecked"].RoundsUsed != 0 || len(nested) != 3 {
 		t.Fatalf("nested branch = %+v", nested)
 	}
-	if own := selfChecks1400(t, handler, cookie, parent); len(own) != 4 || own["checked"].RoundsUsed != 1 ||
+	if own := selfChecks1400(t, handler, cookie, parent); len(own) != 5 || own["checked"].RoundsUsed != 1 ||
 		own["unconcluded"].Status != "unchecked" {
 		t.Fatalf("parent = %+v", own)
 	}
@@ -198,9 +206,9 @@ func TestBranchSelfChecksKeepTheOwnerBoundary(t *testing.T) {
 	}
 	seedTask1400(t, fixture, "owner-a", parent, "task-a")
 	seedTask1400(t, fixture, "owner-b", "foreign", "task-b")
-	saveSelfCheck1400(t, repository, "owner-b", "foreign", "task-b", "secret")
+	saveSelfCheck1400(t, repository, "owner-b", "foreign", "task-b", "secret", 1)
 	// A record another person holds about owner-a's task must not become its state.
-	saveSelfCheck1400(t, repository, "owner-b", "foreign", "task-a", "secret")
+	saveSelfCheck1400(t, repository, "owner-b", "foreign", "task-a", "secret", 1)
 	branch := branch1400(t, handler, cookie, parent, "message-a")
 	if got := selfChecks1400(t, handler, cookie, branch); len(got) != 0 {
 		t.Fatalf("branch reads another person's records: %+v", got)

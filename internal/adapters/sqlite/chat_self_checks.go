@@ -87,16 +87,20 @@ func (r *Repository) SelfChecksByTask(ctx context.Context, owner, taskID string,
 
 var _ chat.InheritedSelfCheckStore = (*Repository)(nil)
 
-// InheritedSelfCheckTasks lists the Tasks the branch session inherited from its
-// ancestors that have a self-check record. The refs are the same scope
-// TaskInSession reads; the ref, the Task and the record must all be the owner's.
-func (r *Repository) InheritedSelfCheckTasks(ctx context.Context, owner, session string) ([]string, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT ref.task_id FROM chat_branch_task_refs AS ref
+// The unary plus keeps the sort off the (owner_id, task_id) index: without it
+// the planner walks every branch ref of the owner to get the order for free.
+const inheritedSelfCheckTasksSQL = `SELECT ref.task_id FROM chat_branch_task_refs AS ref
 		JOIN generation_tasks AS task ON task.id = ref.task_id AND task.owner_id = ref.owner_id
 		WHERE ref.owner_id = ? AND ref.branch_session_id = ? AND EXISTS (
 			SELECT 1 FROM chat_self_checks AS record
 			WHERE record.owner_id = ref.owner_id AND record.task_id = ref.task_id)
-		ORDER BY ref.task_id`, owner, session)
+		ORDER BY +ref.task_id`
+
+// InheritedSelfCheckTasks lists the Tasks the branch session inherited from its
+// ancestors that have a self-check record. The refs are the same scope
+// TaskInSession reads; the ref, the Task and the record must all be the owner's.
+func (r *Repository) InheritedSelfCheckTasks(ctx context.Context, owner, session string) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, inheritedSelfCheckTasksSQL, owner, session)
 	if err != nil {
 		return nil, fmt.Errorf("list inherited self-check tasks: %w", err)
 	}
