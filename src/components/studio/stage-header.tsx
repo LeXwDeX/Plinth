@@ -122,6 +122,9 @@ export function StageHeader({ object }: { object: CurrentObject | null }) {
     const model = pickMultiviewModel(modelOfferings, pickedModel ?? undefined);
     return model && model.modelId === pickedModel ? model : null;
   })();
+  // #1392: Rodin also takes one picture, so while its group has too few views 转 3D still converts the front alone.
+  const multiviewGroup = multiviewPick !== null && group !== null
+    && !(multiviewPick.mode === 'marked' && !groupMultiview(group, multiviewPick).ready);
   // Otherwise a three-view group makes a 3D model from its front view only, whichever view is on the stage.
   // A front view the person replaced with an upload has no Task (#65): its input asset is converted instead.
   const replacedFront = group && group.modelSource.available && !group.modelSource.taskId
@@ -187,7 +190,7 @@ export function StageHeader({ object }: { object: CurrentObject | null }) {
         target: text('ui.studio.stage.action.remove_background_board_target'),
       },
     to_3d: object
-      ? multiviewPick && group
+      ? multiviewPick && group && multiviewGroup
         ? {
           // #65: the 3D model picked takes several views (its Schema declaration), so a group on the stage is
           // made into one model from its finished views, as the card's 用三视图生成 3D does.

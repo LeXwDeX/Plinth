@@ -66,12 +66,12 @@ func TestAcceptanceStandaloneBindsInputAndKeepsOneStartAcrossRestart(t *testing.
 		capability generation.Capability
 		offering   generation.OfferingID
 	}{
-		{generation.TextTo3D, "meshy/meshy-7.1/text-to-3d"},
+		{generation.TextTo3D, "meshy/meshy-7.5/text-to-3d"},
 		{generation.TextToImage, "meshy/nano-banana-pro/text-to-image"},
 	} {
 		t.Run(string(entry.capability), func(t *testing.T) {
 			r := newAcceptanceTestRig(t)
-			// #626: the person's grant consents to the Meshy 7.1 extras.
+			// #626: the person's grant consents to the Meshy 7.5 extras.
 			offering, _ := r.module.Offering(entry.offering)
 			input, err := offering.WithExtraConsent(json.RawMessage(`{"prompt":"standalone qualification"}`))
 			if err != nil {
@@ -121,7 +121,7 @@ func TestAcceptanceStandaloneBindsInputAndKeepsOneStartAcrossRestart(t *testing.
 			for field, invalid := range map[string]any{
 				"prepared_input_id": string(duplicate.ID), "prepared_input_hash": strings.Repeat("c", 64),
 				"offering_revision": "changed", "session_id": "another-session", "idempotency_key": "another-qualification-key",
-				"offering_id": "meshy/meshy-7.1/image-to-3d", "capability": "image-to-3d",
+				"offering_id": "meshy/meshy-7.5/image-to-3d", "capability": "image-to-3d",
 			} {
 				t.Run(field, func(t *testing.T) {
 					raw, _ := json.Marshal(s)

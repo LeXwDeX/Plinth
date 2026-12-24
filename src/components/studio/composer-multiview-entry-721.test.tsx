@@ -87,10 +87,10 @@ describe('the chat column offers multiview without interrupting (#721)', () => {
   const chat = source('./chat-column.tsx');
 
   it('shows the views panel only after the entry was pressed for these pictures', () => {
-    expect(chat).toContain('multiviewEntryOffered(multiviewTarget, attachedImages.length, Boolean(editing))');
-    expect(chat).toMatch(/\{multiviewTarget && multiviewOpen \? \(\s+<MultiviewUploadPanel/);
+    expect(chat).toContain('useMultiviewUpload(model3dOfferings, picked3dModel, attachedImages, Boolean(editing))');
+    expect(chat).toMatch(/\{multiviewTarget && multiviewUpload\.open \? \(\s+<MultiviewUploadPanel/);
     expect(chat).not.toMatch(/\{multiviewTarget && attachedImages\.length >= 2 && attachedImages\.length <= 4 && !editing \? \(\s+<MultiviewUploadPanel/);
-    expect(chat).toContain('multiview={multiviewOffered && multiviewTarget ? {');
+    expect(chat).toContain('multiview={multiviewUpload.offered && multiviewTarget ? {');
   });
 
   it('confirms the views as the old 是 did: one multiview send with the marked views', () => {

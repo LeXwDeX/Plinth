@@ -223,7 +223,7 @@ func fixtureOfferingID(provider string, capability generation.Capability) genera
 	}
 	switch capability {
 	case generation.TextTo3D, generation.ImageTo3D:
-		return generation.OfferingID("meshy/meshy-7.1/" + string(capability))
+		return generation.OfferingID("meshy/meshy-7.5/" + string(capability))
 	case generation.Remesh, generation.Retexture, generation.Rigging, generation.Animation:
 		return generation.OfferingID("meshy/processing/" + string(capability))
 	}

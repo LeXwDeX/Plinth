@@ -30,7 +30,7 @@ func TestMeshyPrintOfferingsUseTheV2TaskRoutes(t *testing.T) {
 	} {
 		t.Run(tc.endpoint, func(t *testing.T) {
 			offering := meshy329Offering(t, product, generation.OfferingID(tc.id))
-			if offering.Revision != "2026-12-09.946.1" {
+			if offering.Revision != "2026-12-24.1391.1" {
 				t.Fatalf("revision = %s", offering.Revision)
 			}
 			var options struct {

@@ -66,7 +66,9 @@ GRANDFATHERED = {
     # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
     # +15 bytes: Meshy reports a charge as well (#1357), the same product rule as #1329.
     # +727 bytes: what the format page says and offers after a run that may have been charged (#1398), a product rule.
-    "docs/product.md": (355811, 3238, 74),
+    # +205 bytes: which picks and sessions move to Meshy 7.5, and its top and bottom views (#1391), a product rule.
+    # +1307 bytes: which views each model takes, and changing the model on the panel (#1392), a product rule.
+    "docs/product.md": (357318, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -93,7 +95,9 @@ GRANDFATHERED = {
     # +241 bytes: a new placeholder in one of the texts of #1361, and one more optional text (#1376).
     # +116 bytes: the same text says that parameters count (#1378).
     # +871 bytes: the upgrade note of #1405 (four optional texts, and which old template has to stay listed).
-    "docs/deployment.md": (181467, 1752, 39),
+    # +472 bytes: the upgrade note of #1391 (what a custom Catalog copies to get Meshy 7.5).
+    # +522 bytes: the upgrade note of #1392 (what a custom Catalog copies to get Rodin's views).
+    "docs/deployment.md": (182508, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -110,7 +114,8 @@ GRANDFATHERED = {
     # +83 bytes: the one resend of a failed Tripo task in the retry contract (#1215), same rule.
     # +20 bytes: a failure that reports a charge pauses an asset list run (#1329), an execution contract change.
     # +815 bytes: a failure the Agent reports itself pauses the list by the same rule (#1343), same contract.
-    "docs/architecture/03-backend-modules.md": (376949, 3488, 138),
+    # +36 bytes: the Meshy 7.5 names beside the 7.1 ones (#1391).
+    "docs/architecture/03-backend-modules.md": (376985, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
@@ -132,7 +137,9 @@ GRANDFATHERED = {
     # +1812 bytes: the price with its parameters, where it is read and compared (#1378), same rule.
     # +60 bytes: a completion plan of unknown outcome gives its formats back (#1398), same rule.
     # +2705 bytes: where past tool calls reach the model, and the one correction of a copied note (#1405), same rule.
-    "docs/architecture/07-generation-processing.md": (1014608, 7256, 388),
+    # +454 bytes: the Meshy 7.5 successors, and how a plan pin to a retired model is read (#1391), a data contract change.
+    # +2799 bytes: the marked multiview mode of Rodin (#1392), a data and execution contract change.
+    "docs/architecture/07-generation-processing.md": (1017952, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
@@ -148,7 +155,8 @@ GRANDFATHERED = {
     # +817 bytes: the check of an automatic plan before each submission, and what else it does not pay for (#1345), same rule.
     # +1258 bytes: the last run of each format, runs that saved no file, and when an automatic plan ends (#1398), same rule.
     "docs/architecture/12-three-party-3d.md": (150262, 3323, 58),
-    "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
+    # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
+    "docs/architecture/13-provider-task-flow.md": (59087, 5024, 22),
 }
 
 THIS_FILE = "scripts/tests/test_doc_budget.py"

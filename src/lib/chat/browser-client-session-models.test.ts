@@ -41,12 +41,12 @@ describe('ChatBrowserClient session models (#318)', () => {
       fetcher: async () => Response.json({
         [fields.id]: 's1',
         [fields.title]: 'S',
-        [fields.generation_models!]: { 'model-3d': 'meshy-7.1' },
+        [fields.generation_models!]: { 'model-3d': 'meshy-7.5' },
         [fields.generation_models_retired!]: { 'model-3d': 'meshy-7' },
       }),
     });
     const session = await client.getSession('s1');
-    expect(session.generationModels).toEqual({ 'model-3d': 'meshy-7.1' });
+    expect(session.generationModels).toEqual({ 'model-3d': 'meshy-7.5' });
     expect(session.generationModelsRetired).toEqual({ 'model-3d': 'meshy-7' });
   });
 });

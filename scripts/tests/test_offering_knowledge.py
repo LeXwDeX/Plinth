@@ -27,7 +27,7 @@ class PrivateCatalogOfferingKnowledgeTest(unittest.TestCase):
             path = fakestack.private_catalog(
                 work,
                 disabled=("tripo/tripo-p2/text-to-3d",),
-                prompt_limits={"meshy/meshy-7.1/text-to-3d": 20},
+                prompt_limits={"meshy/meshy-7.5/text-to-3d": 20},
                 name="catalog-offering-knowledge.json",
             )
             self.assertEqual(os.path.basename(path), "catalog-offering-knowledge.json")
@@ -35,11 +35,11 @@ class PrivateCatalogOfferingKnowledgeTest(unittest.TestCase):
                 variant = json.load(handle)
         by_id = {offering["id"]: offering for offering in variant["offerings"]}
         self.assertFalse(by_id["tripo/tripo-p2/text-to-3d"]["enabled"])
-        prompt = next(parameter for parameter in by_id["meshy/meshy-7.1/text-to-3d"]["parameters"]
+        prompt = next(parameter for parameter in by_id["meshy/meshy-7.5/text-to-3d"]["parameters"]
                       if parameter.get("semantic") == "prompt")
         self.assertEqual(prompt["max_length"], 20)
         self.assertTrue(source_by_id["tripo/tripo-p2/text-to-3d"]["enabled"])
-        source_prompt = next(parameter for parameter in source_by_id["meshy/meshy-7.1/text-to-3d"]["parameters"]
+        source_prompt = next(parameter for parameter in source_by_id["meshy/meshy-7.5/text-to-3d"]["parameters"]
                              if parameter.get("semantic") == "prompt")
         self.assertEqual(source_prompt["max_length"], 800)
 

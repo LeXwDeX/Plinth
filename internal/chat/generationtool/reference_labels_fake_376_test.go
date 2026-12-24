@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -106,9 +107,21 @@ func (s *rodinSubmissions) all() [][]rodinPart {
 	return slices.Clone(s.forms)
 }
 
-func TestAgentViewLabelsReachTheHyper3DWireInPictureOrder(t *testing.T) {
+// rodinFakeStack is the real executor, kernel and Hyper3D Adapter in front of
+// the Hyper3D fake, with a session whose last message carries uploaded pictures.
+type rodinFakeStack struct {
+	submissions *rodinSubmissions
+	// ids and originals are the uploaded pictures, @img1 first.
+	ids       []string
+	originals [][]byte
+	// call runs one call of a shipped tool and returns the input the kernel
+	// froze for it.
+	call func(tool, id, arguments string, request *chat.MultiviewRequest) generation.PreparedInput
+}
+
+func newRodinFakeStack(t *testing.T, pictures int) *rodinFakeStack {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -129,13 +142,13 @@ func TestAgentViewLabelsReachTheHyper3DWireInPictureOrder(t *testing.T) {
 		}
 		fake.ServeHTTP(w, r)
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 
 	repo, err := sqlitetest.Open(filepath.Join(t.TempDir(), "labels.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer repo.Close()
+	t.Cleanup(func() { repo.Close() })
 	blobs, err := local.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -170,6 +183,14 @@ func TestAgentViewLabelsReachTheHyper3DWireInPictureOrder(t *testing.T) {
 	go func() {
 		coordinator <- module.Run(ctx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: time.Second, BatchSize: 10})
 	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-coordinator:
+		case <-time.After(30 * time.Second):
+			t.Error("the coordinator did not stop")
+		}
+	})
 
 	now := time.Now().UTC()
 	if _, err := repo.CreateSession(ctx, chat.Session{ID: "session", OwnerID: "owner", OwnerName: "Owner", Title: "Views", CreatedAt: now, UpdatedAt: now}); err != nil {
@@ -181,12 +202,12 @@ func TestAgentViewLabelsReachTheHyper3DWireInPictureOrder(t *testing.T) {
 		chat.Turn{OwnerID: "owner", SessionID: "session", AssistantMessageID: "turn", State: "running", CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	// Three pictures of different sizes, so their bytes tell them apart on the wire.
+	// Pictures of different sizes, so their bytes tell them apart on the wire.
 	var ids []string
 	var originals [][]byte
 	var attachments []chat.Attachment
 	var urls []string
-	for index := 0; index < 3; index++ {
+	for index := 0; index < pictures; index++ {
 		picture := image.NewNRGBA(image.Rect(0, 0, 4+index, 4+index))
 		picture.SetNRGBA(0, 0, color.NRGBA{R: uint8(40 + index), G: 50, B: 90, A: 255})
 		var encoded bytes.Buffer
@@ -220,21 +241,20 @@ func TestAgentViewLabelsReachTheHyper3DWireInPictureOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var tool catalog.ChatToolSchema
+	tools := map[string]catalog.ChatToolSchema{}
 	for _, candidate := range app.Chat.Tools {
-		if candidate.Name == "create_model_3d_from_image" {
-			tool = candidate
-		}
+		tools[candidate.Name] = candidate
 	}
-	command := chat.ToolCommand{OwnerID: "owner", SessionID: "session", AssistantMessageID: "turn", Tool: tool,
+	command := chat.ToolCommand{OwnerID: "owner", SessionID: "session", AssistantMessageID: "turn",
 		Options: chat.TurnOptions{AIModel: "rodin-gen-2.5", CreativeDomain: "model-3d"},
 		History: []chat.Message{{Role: app.Chat.Roles.User, Content: "make it 3D", ImageURLs: urls, Attachments: attachments}}}
-	// call runs one tool call and returns the input the kernel froze for it. The
-	// step is submitted, then the coordinator starts it: the call returns with
+	stack := &rodinFakeStack{submissions: submissions, ids: ids, originals: originals}
+	// The step is submitted, then the coordinator starts it: the call returns with
 	// the Task to await, and the Adapter posts to the fake after that.
-	call := func(id, arguments string) generation.PreparedInput {
+	stack.call = func(tool, id, arguments string, request *chat.MultiviewRequest) generation.PreparedInput {
 		t.Helper()
-		command.Call = agents.ToolCall{ID: id, Name: tool.Name, Arguments: json.RawMessage(arguments)}
+		command.Tool, command.Options.Multiview = tools[tool], request
+		command.Call = agents.ToolCall{ID: id, Name: tool, Arguments: json.RawMessage(arguments)}
 		result, err := executor.Execute(ctx, command, nil)
 		if err != nil || result.NoSubmission || result.TaskID == "" {
 			t.Fatalf("%s was not submitted: %+v / %v", id, result, err)
@@ -248,6 +268,16 @@ func TestAgentViewLabelsReachTheHyper3DWireInPictureOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 		return prepared
+	}
+	return stack
+}
+
+func TestAgentViewLabelsReachTheHyper3DWireInPictureOrder(t *testing.T) {
+	stack := newRodinFakeStack(t, 3)
+	submissions, originals := stack.submissions, stack.originals
+	call := func(id, arguments string) generation.PreparedInput {
+		t.Helper()
+		return stack.call("create_model_3d_from_image", id, arguments, nil)
 	}
 	const inOrder = `"prompt":"a small robot","reference_handles":["@img1","@img2","@img3"]`
 	plain := call("call-plain", `{`+inOrder+`}`)
@@ -329,12 +359,68 @@ func TestAgentViewLabelsReachTheHyper3DWireInPictureOrder(t *testing.T) {
 	if len(withoutMarks) != 3 || !slices.Equal(withoutMarks[0], withoutMarks[1]) || !slices.Equal(withoutMarks[0], withoutMarks[2]) {
 		t.Errorf("requests without marks differ or are not three: %v", withoutMarks)
 	}
+}
 
-	cancel()
-	select {
-	case <-coordinator:
-	case <-time.After(30 * time.Second):
-		t.Fatal("the coordinator did not stop")
+// #1392 end to end on the same stack: the multiview panel's structured request
+// of five pictures, with a view twice and one unknown, reaches the fake as five
+// image_label parts ahead of five images, the front first and every mark on its
+// own picture. The same pictures without marks send no mark, and what the
+// single-picture tool sends for them except its prompt: the multiview tool has
+// none, and no empty prompt is sent.
+func TestMarkedMultiviewRequestReachesTheHyper3DWire1392(t *testing.T) {
+	stack := newRodinFakeStack(t, 5)
+	request := &chat.MultiviewRequest{Model: "rodin-gen-2.5"}
+	for index, view := range []string{"left", "unknown", "front", "left", "top"} {
+		request.Views = append(request.Views, chat.MultiviewView{View: view, AssetID: stack.ids[index]})
+	}
+	prepared := stack.call("create_model_3d_from_views", "call-views", `{"model":"rodin-gen-2.5"}`, request)
+	if !bytes.Contains(prepared.NormalizedInput, []byte(`"reference_image_labels":["F","L","?","L","U"]`)) {
+		t.Errorf("frozen input = %s", prepared.NormalizedInput)
+	}
+	const handles = `{"model":"rodin-gen-2.5","reference_handles":["@img1","@img2","@img3","@img4","@img5"]}`
+	unmarked := stack.call("create_model_3d_from_views", "call-unmarked", handles, nil)
+	single := stack.call("create_model_3d_from_image", "call-single", handles, nil)
+	withoutPrompt := func(prepared generation.PreparedInput) map[string]any {
+		values := map[string]any{}
+		if err := json.Unmarshal(prepared.NormalizedInput, &values); err != nil {
+			t.Fatal(err)
+		}
+		delete(values, "prompt")
+		return values
+	}
+	if bytes.Contains(unmarked.NormalizedInput, []byte(`"prompt"`)) || !reflect.DeepEqual(withoutPrompt(unmarked), withoutPrompt(single)) {
+		t.Errorf("unmarked pictures froze\n%s\nthe single-picture tool\n%s", unmarked.NormalizedInput, single.NormalizedInput)
+	}
+
+	deadline := time.Now().Add(240 * time.Second)
+	forms := stack.submissions.all()
+	for len(forms) < 3 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+		forms = stack.submissions.all()
+	}
+	if len(forms) != 3 {
+		t.Fatalf("the fake received %d submissions, want 3", len(forms))
+	}
+	var wires []string
+	for _, parts := range forms {
+		var wire []string
+		for _, part := range parts {
+			switch part.name {
+			case "prompt":
+				if part.value == "" {
+					t.Error("an empty prompt was sent")
+				}
+			case "image_label":
+				wire = append(wire, part.value)
+			case "images":
+				wire = append(wire, pictureNumber(t, part.file, stack.originals))
+			}
+		}
+		wires = append(wires, strings.Join(wire, " "))
+	}
+	slices.Sort(wires)
+	if want := []string{"1 2 3 4 5", "1 2 3 4 5", "F L ? L U 3 1 2 4 5"}; !slices.Equal(wires, want) {
+		t.Errorf("the fake received %q, want %q", wires, want)
 	}
 }
 

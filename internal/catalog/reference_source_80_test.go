@@ -48,7 +48,7 @@ func TestReferenceSourceAndCapacityTextsFor80(t *testing.T) {
 		strings.Contains(single, "only the first is sent") || strings.Contains(single, "only the first is used") {
 		t.Fatalf("single reference capacity note still predicts a picture: %q", single)
 	}
-	offering, ok := product.Get("meshy/meshy-7.1/image-to-3d")
+	offering, ok := product.Get("meshy/meshy-7.5/image-to-3d")
 	if !ok || offering.ExecutionMessages.ReferenceCapacity != messages.ReferenceCapacity ||
 		offering.ExecutionMessages.ReferenceSelectionNote != messages.ReferenceSelectionNote {
 		t.Fatalf("offering execution messages do not carry the texts: %+v", offering.ExecutionMessages)

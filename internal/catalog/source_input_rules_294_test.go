@@ -69,7 +69,7 @@ func TestMeshyRiggingDeclaresTheQuadFingersSourceRule(t *testing.T) {
 	}
 
 	// The rule can only see a parameter the source Task's own Offering declares:
-	// the sources that name a topology are the Meshy 7.1 and 7 generations and the
+	// the sources that name a topology are the Meshy 7.5, 7.1 and 7 generations and the
 	// remesh. A Smart Topology model (T2.5) delivers triangles and has no topology
 	// parameter; a retexture does not carry its source's topology, so a retexture of
 	// a quad model is not recognised and the upstream decides.
@@ -86,7 +86,7 @@ func TestMeshyRiggingDeclaresTheQuadFingersSourceRule(t *testing.T) {
 		}
 	}
 	slices.Sort(seeing)
-	want := []string{"meshy/meshy-7.1/image-to-3d", "meshy/meshy-7.1/text-to-3d", "meshy/meshy-7/image-to-3d", "meshy/meshy-7/text-to-3d", "meshy/processing/remesh"}
+	want := []string{"meshy/meshy-7.1/image-to-3d", "meshy/meshy-7.1/text-to-3d", "meshy/meshy-7.5/image-to-3d", "meshy/meshy-7.5/text-to-3d", "meshy/meshy-7/image-to-3d", "meshy/meshy-7/text-to-3d", "meshy/processing/remesh"}
 	if !slices.Equal(seeing, want) {
 		t.Fatalf("sources that name a topology = %v, want %v", seeing, want)
 	}

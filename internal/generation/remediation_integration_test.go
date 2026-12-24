@@ -39,7 +39,7 @@ func TestNonIdempotent502IsNeverResubmitted(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := newHarness(t, adapter, nil)
-	accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{OwnerID: "audit", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"audit"}`)})
+	accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{OwnerID: "audit", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"audit"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func remediationModuleWithClock(t *testing.T, h *harness, repo generation.Reposi
 func submitRemediation(t *testing.T, m *generation.Module, repository *sqlite.Repository, clock *fakeClock, prompt string) generation.TaskID {
 	t.Helper()
 	fixture := &harness{module: m, repository: repository, clock: clock}
-	accepted, err := fixture.submitApprovedWithModule(t, context.Background(), m, generation.SubmitCommand{OwnerID: "audit", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(fmt.Sprintf(`{"prompt":%q}`, prompt))})
+	accepted, err := fixture.submitApprovedWithModule(t, context.Background(), m, generation.SubmitCommand{OwnerID: "audit", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(fmt.Sprintf(`{"prompt":%q}`, prompt))})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,7 +25,7 @@ func TestMeshy71RequiresEveryRequestedModelFormat(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if offering.ModelID != "meshy-7.1" || !offering.Default {
+			if offering.ModelID != "meshy-7.5" || !offering.Default {
 				t.Fatalf("default offering = %s default=%v", offering.ModelID, offering.Default)
 			}
 			var values struct {

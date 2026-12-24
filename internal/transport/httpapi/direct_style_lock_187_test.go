@@ -152,7 +152,7 @@ func TestDirectPrepareAppliesTheStyleLockOnlyToDeclaredImageCapabilities(t *test
 			offering: "matting/default/background-removal",
 			input:    map[string]any{"source_assets": []string{turnPicture}}},
 		{name: "image to 3d", capability: "image-to-3d",
-			offering: "meshy/meshy-7.1/image-to-3d",
+			offering: "meshy/meshy-7.5/image-to-3d",
 			input:    map[string]any{"reference_assets": []string{turnPicture}, "authorize_extra_credits": true}},
 	} {
 		body := func(session string) map[string]any {
