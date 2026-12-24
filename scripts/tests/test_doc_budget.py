@@ -65,7 +65,8 @@ GRANDFATHERED = {
     # +137 bytes: a character is modeled in an A-pose without a rigging question (#971), a product rule.
     # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
     # +15 bytes: Meshy reports a charge as well (#1357), the same product rule as #1329.
-    "docs/product.md": (355084, 3238, 74),
+    # +727 bytes: what the format page says and offers after a run that may have been charged (#1398), a product rule.
+    "docs/product.md": (355811, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -128,7 +129,8 @@ GRANDFATHERED = {
     # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
     # +2512 bytes: the service and price of a processing step on that card, and who decides it (#1376), same rule.
     # +1812 bytes: the price with its parameters, where it is read and compared (#1378), same rule.
-    "docs/architecture/07-generation-processing.md": (1011608, 7256, 388),
+    # +60 bytes: a completion plan of unknown outcome gives its formats back (#1398), same rule.
+    "docs/architecture/07-generation-processing.md": (1011668, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
@@ -142,7 +144,8 @@ GRANDFATHERED = {
     # +390 bytes: what a charged, undelivered direct conversion shows and blocks (#1345), same rule.
     # +386 bytes: which canceled direct conversions the automatic completion does not pay for again (#1345), same rule.
     # +817 bytes: the check of an automatic plan before each submission, and what else it does not pay for (#1345), same rule.
-    "docs/architecture/12-three-party-3d.md": (149004, 3323, 58),
+    # +1258 bytes: the last run of each format, runs that saved no file, and when an automatic plan ends (#1398), same rule.
+    "docs/architecture/12-three-party-3d.md": (150262, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

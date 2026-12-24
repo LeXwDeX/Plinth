@@ -128,10 +128,11 @@ func TestCanceledDirectConversionInTheFormatList1345(t *testing.T) {
 	for charge, want := range map[generation.CanceledCharge]struct {
 		named  bool
 		reason string
+		charge Charge
 	}{
-		generation.CanceledUncharged:    {false, reasonNotConverted},
-		generation.CanceledMayBeCharged: {false, reasonNotConverted},
-		generation.CanceledCharged:      {true, reasonConversionFailed},
+		generation.CanceledUncharged:    {false, reasonNotConverted, ""},
+		generation.CanceledMayBeCharged: {false, reasonConversionCanceled, ChargePossible},
+		generation.CanceledCharged:      {true, reasonConversionCanceled, ChargeConfirmed},
 	} {
 		t.Run("charge "+string(charge), func(t *testing.T) {
 			f := canceledDirect1345(t, charge)
@@ -139,8 +140,12 @@ func TestCanceledDirectConversionInTheFormatList1345(t *testing.T) {
 			if step := convertStep330(t, coverage); (step.ChargedAmount != nil) != want.named || step.State != "" || step.Refetch != nil || !coverage.CanComplete {
 				t.Fatalf("step = %#v can_complete = %v", step, coverage.CanComplete)
 			}
-			if fbx := formatByID(t, coverage, "fbx"); fbx.Status != StatusObtainable || fbx.Reason != want.reason {
-				t.Fatalf("fbx = %#v", fbx)
+			if fbx := formatByID(t, coverage, "fbx"); fbx.Status != StatusObtainable || fbx.Reason != want.reason ||
+				(fbx.LastRun != nil) != (want.charge != "") || fbx.LastRun != nil && (!fbx.LastRun.Canceled || fbx.LastRun.Charge != want.charge || (fbx.LastRun.Amount != nil) != want.named) {
+				t.Fatalf("fbx = %#v, last run = %#v", fbx, fbx.LastRun)
+			}
+			if obj := formatByID(t, coverage, "obj"); obj.LastRun != nil || obj.Reason != reasonNotConverted || coverage.CompletionCharge != want.charge {
+				t.Fatalf("obj = %#v, completion charge = %q", obj, coverage.CompletionCharge)
 			}
 			// The HTTP layer hides the charge from another reader (#1363); the
 			// canceled Task itself is in nobody's list.

@@ -79,7 +79,7 @@ func TestDeliveryStepIsJudgedBeforeEverySubmission1345(t *testing.T) {
 				}
 				return
 			}
-			if step := got.Steps[0]; step.Failure != ReasonSubmitRejected || step.Retryable || step.Resumable || step.AuthorizationRef != "" {
+			if step := got.Steps[0]; step.Failure != ReasonDeliverySkipped || step.Retryable || step.Resumable || step.AuthorizationRef != "" {
 				t.Fatalf("dropped step = %+v", step)
 			}
 			if active, err := service.CountActiveByOrigin(context.Background(), OriginDelivery); err != nil || active != 0 {
