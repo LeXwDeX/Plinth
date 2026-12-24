@@ -3762,7 +3762,7 @@ func (s *Server) publicFailureOf(locale, provider string, failure *generation.Fa
 		func(key string) string { return s.messageIn(locale, key) }, localize)
 	withUpstream := generationtool.PublicFailureDetail(s.application.Chat, provider, failure, detail, localize)
 	upstream := withUpstream != detail
-	if failure.Charged {
+	if failure.Charged || failure.ChargeUnconfirmed {
 		// The same words the conversation uses for it (PublicTaskFailureText).
 		withUpstream = generationtool.ChargedFrame(s.application.Chat, withUpstream, localize)
 	}

@@ -26,7 +26,8 @@ func rowRun1398(t *testing.T, coverage Coverage, id string) *LastRun {
 // The row says so without a price, the person converts again in one step, and
 // only the format it was asked for is marked (items 17 and 33).
 func TestUnknownOutcomeIsNamedAndConvertible1398(t *testing.T) {
-	for name, failure := range map[string]*generation.Failure{"ambiguous": {Class: generation.FailureTimedOut, Ambiguous: true}, "no reason": nil} {
+	for name, failure := range map[string]*generation.Failure{"ambiguous": {Class: generation.FailureTimedOut, Ambiguous: true}, "no reason": nil,
+		"timeout, not said": {Class: generation.FailureTimedOut, ChargeUnconfirmed: true}} {
 		t.Run(name, func(t *testing.T) {
 			f := failedDirect1345(t, failure, generation.RefetchEligibility{Reason: generation.RefetchNotApplicable})
 			coverage := f.coverage1337(t)
