@@ -102,6 +102,10 @@ func (executor *Executor) ReviseProcessingPlan(ctx context.Context, command chat
 		return executor.revisionRefusal(command, config, config.Messages.RevisionNotStarted)
 	case errors.Is(err, processing.ErrRevisionRetryPerson):
 		return executor.revisionDecisionRefusal(command, config, config.Messages.RevisionRetryPerson)
+	case errors.Is(err, processing.ErrRetryRefetching):
+		return executor.revisionRefusal(command, config, executor.refetchHoldText(config, processing.ReasonRetryRefetching))
+	case errors.Is(err, processing.ErrRetryDelivered):
+		return executor.revisionRefusal(command, config, executor.refetchHoldText(config, processing.ReasonRetryDelivered))
 	case errors.Is(err, processing.ErrRevisionCheckpointBlocked):
 		return executor.revisionRefusal(command, config, config.Messages.RevisionCheckpointBlocked)
 	case errors.Is(err, processing.ErrConflict):
@@ -112,6 +116,24 @@ func (executor *Executor) ReviseProcessingPlan(ctx context.Context, command chat
 		return chat.ToolResult{NoSubmission: true}, err
 	}
 	return executor.revisedPlanResult(ctx, command, config, revised)
+}
+
+// refetchHoldText says why a step held by a free refetch is not paid for (#1356).
+// A Catalog without the optional texts still declares one for every next action,
+// except a historical one that has no failure texts at all.
+func (executor *Executor) refetchHoldText(config *catalog.ChatToolProcessingSchema, reason string) string {
+	text := config.Messages.StepRefetching
+	if reason == processing.ReasonRetryDelivered {
+		text = config.Messages.StepDelivered
+	}
+	if text == "" {
+		action := processing.ClassifyStepFailure(reason, nil, nil).Action
+		text = executor.chat.Processing.Failures.Actions[string(action)]
+	}
+	if text == "" {
+		text = "The step's result is being, or was, fetched again for free; do not pay for the step again."
+	}
+	return text
 }
 
 // planToolConfig finds the processing plan tool's Schema block: the result
