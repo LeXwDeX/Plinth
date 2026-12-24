@@ -13,7 +13,7 @@ import (
 
 // #417: a plan step names no parameters, so its quote is the quote it freezes:
 // the native base amount plus the components its defaults already pay for.
-// Meshy 7.1 multiview quotes 20 + 10 (texture) + 5 (8K) + 5 (2K Ultra geometry)
+// Meshy 7.5 multiview quotes 20 + 10 (texture) + 5 (8K) + 5 (2K Ultra geometry)
 // = 40, not the bare base amount of 20 the plan card used to show.
 func TestProposeProductionPlanQuotesMeshyMultiviewAtItsDefaultQuote(t *testing.T) {
 	product, err := catalog.LoadDefault()
@@ -21,7 +21,7 @@ func TestProposeProductionPlanQuotesMeshyMultiviewAtItsDefaultQuote(t *testing.T
 		t.Fatal(err)
 	}
 	application := product.Application()
-	offering, ok := product.Get("meshy/meshy-7.1-multiview/image-to-3d")
+	offering, ok := product.Get("meshy/meshy-7.5-multiview/image-to-3d")
 	if !ok {
 		t.Fatal("missing Meshy multiview Offering")
 	}
@@ -38,7 +38,7 @@ func TestProposeProductionPlanQuotesMeshyMultiviewAtItsDefaultQuote(t *testing.T
 		})
 		return created
 	}
-	steps := `"steps":[{"capability":"image-to-3d","model":"meshy/meshy-7.1-multiview/image-to-3d","purpose":"主体"}]`
+	steps := `"steps":[{"capability":"image-to-3d","model":"meshy/meshy-7.5-multiview/image-to-3d","purpose":"主体"}]`
 
 	store := &recordingProductionPlans{}
 	result, err := service(store).ProposeProductionPlan(context.Background(),
@@ -48,7 +48,7 @@ func TestProposeProductionPlanQuotesMeshyMultiviewAtItsDefaultQuote(t *testing.T
 	}
 	want := budget.Amount{Unit: "meshy.credit", UnitLabel: "Meshy credits", Micros: 40000000}
 	planned := store.plans[0].Steps
-	if len(planned) != 1 || planned[0].OfferingID != "meshy/meshy-7.1-multiview/image-to-3d" || planned[0].Estimate != want {
+	if len(planned) != 1 || planned[0].OfferingID != "meshy/meshy-7.5-multiview/image-to-3d" || planned[0].Estimate != want {
 		t.Fatalf("planned step = %+v, want the Meshy multiview quote %+v", planned, want)
 	}
 	if totals := store.plans[0].EstimatedTotals(); len(totals) != 1 || totals[0] != want {

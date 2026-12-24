@@ -257,6 +257,7 @@ func TestMultiImageTo3DRequestRules(t *testing.T) {
 		"meshy-7 is not a geometry model":              {catalogMulti(t, map[string]any{"ai_model": "meshy-7"}), "parameter_invalid_value"},
 		"Smart Topology is refused":                    {catalogMulti(t, map[string]any{"ai_model": "meshy-t2.5", "geometry_resolution": "standard"}), "parameter_invalid_value"},
 		"2k with meshy-7.1":                            {catalogMulti(t, nil), ""},
+		"4k with meshy-7.5":                            {catalogMulti(t, map[string]any{"ai_model": "meshy-7.5", "geometry_resolution": "4k"}), ""},
 		"4k needs meshy-7.5 or latest":                 {catalogMulti(t, map[string]any{"geometry_resolution": "4k"}), "parameters_conflict"},
 		"4k with latest":                               {catalogMulti(t, map[string]any{"geometry_resolution": "4k", "ai_model": "latest"}), ""},
 		"meshy-6-lite is no texture model here":        {catalogMulti(t, map[string]any{"texture_model": "meshy-6-lite", "texture_resolution": "2k"}), "parameter_invalid_value"},

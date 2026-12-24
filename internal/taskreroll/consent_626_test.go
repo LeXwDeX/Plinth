@@ -57,7 +57,7 @@ func pricedTask(offering generation.OfferingID) generation.Task {
 		Offering: generation.Offering{ID: offering}, State: generation.TaskSucceeded}
 }
 
-// #626: a Meshy 7.1 task frozen before its Offering quoted extras has no
+// #626: a Meshy task frozen before its Offering quoted extras has no
 // consent in its input. Its reroll prepares the input with the consent (the
 // real Catalog check accepts it), and the grant still follows the session's
 // approval mode: in manual mode the reroll waits on the card, nothing is submitted.
@@ -66,10 +66,10 @@ func TestRerollOfAHistoricalMeshyTaskConsentsAndStillWaitsForTheCard(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	const id = generation.OfferingID("meshy/meshy-7.1/text-to-3d")
+	const id = generation.OfferingID("meshy/meshy-7.5/text-to-3d")
 	offering, ok := product.Get(id)
 	if !ok || offering.ExtraConsentParameter() != "authorize_extra_credits" {
-		t.Fatalf("Meshy 7.1 text-to-3d consent = %q", offering.ExtraConsentParameter())
+		t.Fatalf("Meshy 7.5 text-to-3d consent = %q", offering.ExtraConsentParameter())
 	}
 	const historical = `{"prompt":"a fox"}`
 	if _, _, err := product.Normalize(generation.TextTo3D, id, json.RawMessage(historical)); err == nil {

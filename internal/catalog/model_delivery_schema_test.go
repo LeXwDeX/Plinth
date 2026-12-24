@@ -123,7 +123,7 @@ func TestModelDeliveryConversionsMustMatchTheirOfferings(t *testing.T) {
 		want   string
 	}{
 		"unknown offering":           {func(d *ModelDeliverySchema) { d.Conversions[0].OfferingID = "nobody/processing/convert" }, "未知 Offering"},
-		"not a processing offering":  {func(d *ModelDeliverySchema) { d.Conversions[0].OfferingID = "meshy/meshy-7.1/text-to-3d" }, "处理类"},
+		"not a processing offering":  {func(d *ModelDeliverySchema) { d.Conversions[0].OfferingID = "meshy/meshy-7.5/text-to-3d" }, "处理类"},
 		"undeclared fixed parameter": {func(d *ModelDeliverySchema) { d.Conversions[1].Input = json.RawMessage(`{"no_such_parameter":true}`) }, "未在 Offering"},
 		"format parameter missing":   {func(d *ModelDeliverySchema) { d.Conversions[0].FormatParameter = "no_such" }, "format_parameter"},
 		"format value not an option": {func(d *ModelDeliverySchema) { d.Conversions[0].FormatValues["gltf"] = "COLLADA" }, "不是 Offering"},

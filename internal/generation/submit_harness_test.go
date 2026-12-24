@@ -227,8 +227,8 @@ func (state *submitFixtureState) nextTestKey(t *testing.T) string {
 // meshy626Offerings are the Meshy Offerings whose default native quote carries
 // consented extras since #626 (Ultra geometry, 8K, texture).
 var meshy626Offerings = map[generation.OfferingID]bool{
-	"meshy/meshy-7.1/text-to-3d":   true,
-	"meshy/meshy-7.1/image-to-3d":  true,
+	"meshy/meshy-7.5/text-to-3d":   true,
+	"meshy/meshy-7.5/image-to-3d":  true,
 	"meshy/meshy-t2.5/image-to-3d": true,
 }
 

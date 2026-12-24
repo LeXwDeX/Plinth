@@ -9,7 +9,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
-// #626: Meshy 7.1 text/image-to-3D and t2.5 image-to-3D freeze a Meshy-native
+// #626: Meshy 7.5 text/image-to-3D and t2.5 image-to-3D freeze a Meshy-native
 // quote that follows the official Pricing page (https://docs.meshy.ai/en/api/pricing,
 // checked 2026-11-30): text-to-3D preview 20 + refine 10, refine 8K +5, Ultra
 // geometry (2k/4k) +5; image-to-3D mesh 20 (t2.5: 5), texture +10, 8K texture
@@ -27,12 +27,12 @@ func TestMeshy626NativeQuotesFollowOfficialTable(t *testing.T) {
 		extra      string
 		components []string
 	}{
-		{"meshy/meshy-7.1/text-to-3d", `{"prompt":"crate"}`, "30", "10", []string{"texture_8k", "ultra_geometry"}},
-		{"meshy/meshy-7.1/text-to-3d", `{"prompt":"crate","geometry_resolution":"2k","texture_resolution":"4k"}`, "30", "5", []string{"ultra_geometry"}},
-		{"meshy/meshy-7.1/text-to-3d", `{"prompt":"crate","geometry_resolution":"standard","texture_resolution":"2k"}`, "30", "0", nil},
-		{"meshy/meshy-7.1/image-to-3d", `{"reference_assets":["asset-1"]}`, "20", "20", []string{"texture", "texture_8k", "ultra_geometry"}},
-		{"meshy/meshy-7.1/image-to-3d", `{"reference_assets":["asset-1"],"geometry_resolution":"standard","texture_resolution":"2k"}`, "20", "10", []string{"texture"}},
-		{"meshy/meshy-7.1/image-to-3d", `{"reference_assets":["asset-1"],"geometry_resolution":"standard","should_texture":false}`, "20", "0", nil},
+		{"meshy/meshy-7.5/text-to-3d", `{"prompt":"crate"}`, "30", "10", []string{"texture_8k", "ultra_geometry"}},
+		{"meshy/meshy-7.5/text-to-3d", `{"prompt":"crate","geometry_resolution":"2k","texture_resolution":"4k"}`, "30", "5", []string{"ultra_geometry"}},
+		{"meshy/meshy-7.5/text-to-3d", `{"prompt":"crate","geometry_resolution":"standard","texture_resolution":"2k"}`, "30", "0", nil},
+		{"meshy/meshy-7.5/image-to-3d", `{"reference_assets":["asset-1"]}`, "20", "20", []string{"texture", "texture_8k", "ultra_geometry"}},
+		{"meshy/meshy-7.5/image-to-3d", `{"reference_assets":["asset-1"],"geometry_resolution":"standard","texture_resolution":"2k"}`, "20", "10", []string{"texture"}},
+		{"meshy/meshy-7.5/image-to-3d", `{"reference_assets":["asset-1"],"geometry_resolution":"standard","should_texture":false}`, "20", "0", nil},
 		{"meshy/meshy-t2.5/image-to-3d", `{"reference_assets":["asset-1"]}`, "5", "15", []string{"texture", "texture_8k"}},
 		{"meshy/meshy-t2.5/image-to-3d", `{"reference_assets":["asset-1"],"texture_resolution":"2k"}`, "5", "10", []string{"texture"}},
 		{"meshy/meshy-t2.5/image-to-3d", `{"reference_assets":["asset-1"],"should_texture":false}`, "5", "0", nil},

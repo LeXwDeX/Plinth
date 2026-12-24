@@ -42,7 +42,7 @@ func publishedConfigurationFixture(t *testing.T) (*Orchestrator, context.Context
 	offerings := map[string][]generation.Offering{
 		string(schema.TextTo3D): {
 			offering("tripo", "tripo-p2-text", true, []string{"low poly"}, []string{"thin detail"}),
-			offering("meshy", "meshy-7.1", false, []string{"never shown"}, nil),
+			offering("meshy", "meshy-7.5", false, []string{"never shown"}, nil),
 			offering("hyper3d", "rodin-gen-2.5", true, []string{"clean topology"}, []string{"slow"}),
 		},
 	}

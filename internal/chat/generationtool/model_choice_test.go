@@ -456,7 +456,7 @@ func TestTheMultiviewFallbackOnlyRunsADeclaredModelThatTakesTheViews(t *testing.
 	declared := choiceTestOffering("tripo/tripo-v3.1-multiview/image-to-3d", "tripo-v3.1-multiview", generation.ImageTo3D,
 		generation.Parameter{Name: "reference_views", Type: "select", Semantic: generation.SemanticReferenceViews,
 			Options: []generation.ParameterOption{{Value: "front"}, {Value: "back"}, {Value: "left"}}})
-	unfit := choiceTestOffering("meshy/meshy-7.1/image-to-3d", "meshy-7.1", generation.ImageTo3D,
+	unfit := choiceTestOffering("meshy/meshy-7.5/image-to-3d", "meshy-7.5", generation.ImageTo3D,
 		generation.Parameter{Name: "reference_image", Type: "asset", Semantic: generation.SemanticReferenceImage})
 	tool := choiceTestTool("create_model_3d_from_views", generation.ImageTo3D)
 	tool.IgnoreUserModel = true
@@ -986,14 +986,14 @@ func TestModelChoiceOfNamesTheImageSource(t *testing.T) {
 // #417 / #380: a step that ran the lock's model family in another shape is the
 // person's choice, not the default.
 func TestModelChoiceOfNamesTheLockForItsFamilysShape(t *testing.T) {
-	single := choiceTestOffering("meshy/meshy-7.1/image-to-3d", "meshy-7.1", generation.ImageTo3D)
-	single.ModelFamily = "meshy-7.1"
-	multiview := choiceTestOffering("meshy/meshy-7.1-multiview/image-to-3d", "meshy-7.1-multiview", generation.ImageTo3D)
-	multiview.ModelFamily = "meshy-7.1"
+	single := choiceTestOffering("meshy/meshy-7.5/image-to-3d", "meshy-7.5", generation.ImageTo3D)
+	single.ModelFamily = "meshy-7.5"
+	multiview := choiceTestOffering("meshy/meshy-7.5-multiview/image-to-3d", "meshy-7.5-multiview", generation.ImageTo3D)
+	multiview.ModelFamily = "meshy-7.5"
 	executor := choiceTestExecutor(&choiceTestGateway{offerings: []generation.Offering{single, multiview}})
 	command := choiceTestCommand(choiceTestTool("create_model_3d_from_views", generation.ImageTo3D))
 	command.Tool.IgnoreUserModel = true
-	command.Options.ExplicitModel3D = "meshy-7.1"
+	command.Options.ExplicitModel3D = "meshy-7.5"
 	if choice := executor.modelChoiceOf(command, multiview, json.RawMessage(`{}`)); choice == nil || choice.Source != "user" {
 		t.Fatalf("family choice = %+v, want the person's lock", choice)
 	}

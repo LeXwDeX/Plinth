@@ -18,7 +18,7 @@ import (
 // meshy-7 carries the same declaration but is retired and starts nothing.
 func TestMeshy581UntexturedImageTo3DLeavesEnablePBROut(t *testing.T) {
 	for _, id := range []generation.OfferingID{
-		"meshy/meshy-7.1/image-to-3d", "meshy/meshy-t2.5/image-to-3d",
+		"meshy/meshy-7.5/image-to-3d", "meshy/meshy-t2.5/image-to-3d",
 	} {
 		for _, tc := range []struct{ name, input string }{
 			{"default", `{"reference_assets":["asset-input"],"should_texture":false}`},
@@ -59,7 +59,7 @@ func TestMeshy581UntexturedImageTo3DLeavesEnablePBROut(t *testing.T) {
 // Texturing on keeps PBR as the Offering declares it.
 func TestMeshy581TexturedImageTo3DKeepsEnablePBR(t *testing.T) {
 	for _, id := range []generation.OfferingID{
-		"meshy/meshy-7.1/image-to-3d", "meshy/meshy-t2.5/image-to-3d",
+		"meshy/meshy-7.5/image-to-3d", "meshy/meshy-t2.5/image-to-3d",
 	} {
 		t.Run(string(id), func(t *testing.T) {
 			upstream := newPostRecorder(t)

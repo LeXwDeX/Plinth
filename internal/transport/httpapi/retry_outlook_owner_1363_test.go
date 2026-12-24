@@ -37,7 +37,7 @@ func TestRetryOutlookKeepsChargeAndIDsToTheOwner1363(t *testing.T) {
 					 VALUES ('failed-vendor','owner-a','retry-session','failed-final','failed-final-attempt-1',1,'owner','2026-01-01T00:00:00Z')`,
 					`INSERT INTO execution_grants(request_id,owner_id,session_id,offering_id,offering_revision,prepared_input_id,prepared_input_hash,
 					 idempotency_key,operation_id,plan_step_id,status,task_id,source,request_version,created_at,updated_at)
-					 VALUES ('source-grant','owner-a','retry-session','meshy/meshy-7.1/text-to-3d','1','','hash','processing:plan-1:0:0','plan-1','` + tc.planStep + `',
+					 VALUES ('source-grant','owner-a','retry-session','meshy/meshy-7.5/text-to-3d','1','','hash','processing:plan-1:0:0','plan-1','` + tc.planStep + `',
 					 'bound','failed-final','human_browser',1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`,
 					`UPDATE generation_tasks SET state='` + tc.source + `' WHERE id='failed-final'`,
 				}

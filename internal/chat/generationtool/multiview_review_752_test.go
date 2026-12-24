@@ -52,7 +52,7 @@ func wantRefusedWith(t *testing.T, run multiviewRun, text, why string) {
 func TestOrderedMultiviewHandlesOfGroupPicturesMustPutTheGroupsFrontFirst(t *testing.T) {
 	pictures := []string{groupBackURL, groupFrontURL, groupLeftURL}
 	positional := runMultiviewIn(t, meshyScenario(pictures), groupThreeViews(),
-		`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2","@img3"]}`, nil)
+		`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2","@img3"]}`, nil)
 	wantRefusedWith(t, positional, positional.chat.ThreeView.Messages.FrontNotFirst,
 		"the group's back view read as the front by position")
 	if len(positional.resolver.urls) != 0 {
@@ -60,21 +60,21 @@ func TestOrderedMultiviewHandlesOfGroupPicturesMustPutTheGroupsFrontFirst(t *tes
 	}
 
 	mislabelled := runMultiviewIn(t, meshyScenario(pictures), groupThreeViews(),
-		`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2","@img3"],"reference_views":["front","back","left"]}`, nil)
+		`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2","@img3"],"reference_views":["front","back","left"]}`, nil)
 	wantRefusedWith(t, mislabelled, mislabelled.chat.ThreeView.Messages.FrontNotFirst,
 		"the group's back view labelled front")
 
 	// The Agent's reference_views name the group's front: it is moved first and
 	// the step runs.
 	labelled := runMultiviewIn(t, meshyScenario(pictures), groupThreeViews(),
-		`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2","@img3"],"reference_views":["back","front","left"]}`, nil)
+		`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2","@img3"],"reference_views":["back","front","left"]}`, nil)
 	wantMeshyRun(t, labelled)
 	wantReferenceOrder(t, labelled, []string{groupFrontURL, groupBackURL, groupLeftURL})
 
 	// Pictures that are no group's view cannot be checked: they keep being
 	// read by position (the first is the front).
 	own := runMultiviewIn(t, meshyScenario([]string{"left-url", "front-url"}), groupThreeViews(),
-		`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2"]}`, nil)
+		`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2"]}`, nil)
 	wantMeshyRun(t, own)
 	wantReferenceOrder(t, own, []string{"left-url", "front-url"})
 
@@ -83,7 +83,7 @@ func TestOrderedMultiviewHandlesOfGroupPicturesMustPutTheGroupsFrontFirst(t *tes
 	// group's front further back runs, and the first picture is read as the
 	// front by position.
 	upload := runMultiviewIn(t, meshyScenario([]string{"upload-url", groupFrontURL, groupLeftURL}), groupThreeViews(),
-		`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2","@img3"]}`, nil)
+		`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2","@img3"]}`, nil)
 	wantMeshyRun(t, upload)
 	wantReferenceOrder(t, upload, []string{"upload-url", groupFrontURL, groupLeftURL})
 }
@@ -93,7 +93,7 @@ func TestOrderedMultiviewHandlesOfGroupPicturesMustPutTheGroupsFrontFirst(t *tes
 // nothing else about the pictures.
 func TestOrderedMultiviewNoteSaysTheFirstPictureIsReadAsTheFront(t *testing.T) {
 	run := runMultiviewIn(t, meshyScenario([]string{"front-url", "back-url"}), nil,
-		`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2"]}`, nil)
+		`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2"]}`, nil)
 	wantMeshyRun(t, run)
 	ordered := run.chat.ThreeView.Multiview.OrderedViewsNote
 	if ordered == "" || !strings.Contains(ordered, "{views}") {
@@ -128,12 +128,12 @@ func TestOrderedMultiviewGroupWithOnlyTheFrontRunsOnlyFromThePersonsPress(t *tes
 	onlyFront := &fakeThreeViews{groups: map[string][]generationtool.GroupView{
 		"owner-a/session-a/run-1": {{View: "front", TaskID: "task-front", AssetID: "asset-front"}},
 	}}
-	agent := runMultiviewIn(t, meshyScenario(nil), onlyFront, `{"model":"meshy-7.1-multiview","three_view_group":"run-1"}`, nil)
+	agent := runMultiviewIn(t, meshyScenario(nil), onlyFront, `{"model":"meshy-7.5-multiview","three_view_group":"run-1"}`, nil)
 	wantRefusedWith(t, agent, agent.chat.ThreeView.Messages.GroupNotReady, "the Agent's group call with only the front")
 
-	request := chat.MultiviewRequest{Group: "run-1", Model: "meshy-7.1-multiview", Views: []chat.MultiviewView{
+	request := chat.MultiviewRequest{Group: "run-1", Model: "meshy-7.5-multiview", Views: []chat.MultiviewView{
 		{View: "front", TaskID: "task-front", AssetID: "asset-front"}}}
-	person := runMultiviewIn(t, meshyScenario(nil), onlyFront, `{"model":"meshy-7.1-multiview"}`, &request)
+	person := runMultiviewIn(t, meshyScenario(nil), onlyFront, `{"model":"meshy-7.5-multiview"}`, &request)
 	wantMeshyRun(t, person)
 	if !reflect.DeepEqual(person.resolver.urls, []string{groupFrontURL}) {
 		t.Fatalf("the person's press froze %v, want the front only", person.resolver.urls)
@@ -146,7 +146,7 @@ func TestOrderedMultiviewGroupWithOnlyTheFrontRunsOnlyFromThePersonsPress(t *tes
 			{View: "back", TaskID: "task-back", AssetID: "asset-back"},
 		},
 	}}
-	wantMeshyRun(t, runMultiviewIn(t, meshyScenario(nil), two, `{"model":"meshy-7.1-multiview","three_view_group":"run-1"}`, nil))
+	wantMeshyRun(t, runMultiviewIn(t, meshyScenario(nil), two, `{"model":"meshy-7.5-multiview","three_view_group":"run-1"}`, nil))
 }
 
 // Item 5: an Offering on the multi-image endpoint without the multiview
@@ -165,10 +165,10 @@ func TestUndeclaredMultiImageOfferingKeepsThePrefixRule(t *testing.T) {
 		arguments string
 	}{
 		{"front and back", []string{"front-url", "back-url"},
-			`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2"],"reference_views":["front","back"]}`},
-		{"one front", []string{"front-url"}, `{"model":"meshy-7.1-multiview","reference_handles":["@img1"]}`},
+			`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2"],"reference_views":["front","back"]}`},
+		{"one front", []string{"front-url"}, `{"model":"meshy-7.5-multiview","reference_handles":["@img1"]}`},
 		{"front not first", []string{"left-url", "front-url"},
-			`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2"],"reference_views":["left","front"]}`},
+			`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2"],"reference_views":["left","front"]}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			run := runMultiviewIn(t, scenario(test.pictures), nil, test.arguments, nil)
@@ -178,7 +178,7 @@ func TestUndeclaredMultiImageOfferingKeepsThePrefixRule(t *testing.T) {
 		})
 	}
 	run := runMultiviewIn(t, scenario([]string{"front-url", "left-url", "back-url"}), nil,
-		`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2","@img3"]}`, nil)
+		`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2","@img3"]}`, nil)
 	wantMeshyRun(t, run)
 	wantReferenceOrder(t, run, []string{"front-url", "left-url", "back-url"})
 	note, _ := run.content["reference_note"].(string)

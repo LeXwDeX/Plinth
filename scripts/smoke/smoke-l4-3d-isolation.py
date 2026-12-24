@@ -27,7 +27,7 @@ TIMEOUT = int(os.environ.get("ART_AI_3D_TIMEOUT", "1200"))
 PROVIDER_TIMEOUT = {"hyper3d": 3600}
 FORMAT_SETS = {
     "meshy": (
-        "meshy/meshy-7.1/text-to-3d",
+        "meshy/meshy-7.5/text-to-3d",
         {"glb", "obj", "fbx", "stl", "usdz", "3mf"},
         {"prompt": "A simple low-poly wooden stool, plain background"},
     ),

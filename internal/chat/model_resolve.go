@@ -38,7 +38,7 @@ import (
 //
 // One model may exist in several step shapes (text, single picture, several
 // views). The Catalog declares those shapes as one model family, so a lock on
-// Meshy 7.1 and a plan step that names Meshy 7.1 multiview are the same
+// Meshy 7.5 and a plan step that names Meshy 7.5 multiview are the same
 // person's model in another shape, not a conflict (#417).
 
 // ModelSource names the layer that chose a step's model.
@@ -202,8 +202,8 @@ func ResolveModel(request ModelRequest) ModelResolution {
 		chosen := locked
 		if named := strings.TrimSpace(request.Named); named != "" && !ModelNameMatches(locked, named) {
 			// The same model family in another step shape is still the person's
-			// model: a step naming Meshy 7.1 multiview runs under a lock on
-			// Meshy 7.1 (#417). A model of another family is a conflict.
+			// model: a step naming Meshy 7.5 multiview runs under a lock on
+			// Meshy 7.5 (#417). A model of another family is a conflict.
 			sibling, found := MatchModel(candidates, named)
 			if !found || !SameModelFamily(locked, sibling) {
 				return ModelResolution{Conflict: &ModelConflict{

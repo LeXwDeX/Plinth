@@ -56,11 +56,11 @@ func TestDirectPreparationTellsWhichPicturesAndRefusesRetiredModels(t *testing.T
 		return response.StatusCode, body
 	}
 
-	// A: two pictures for Meshy 7.1 Image to 3D, which takes one: the first is
+	// A: two pictures for Meshy 7.5 Image to 3D, which takes one: the first is
 	// kept and the answer says so before any grant or charge.
-	code, body := prepare("image-to-3d", "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["`+first+`","`+second+`"],"authorize_extra_credits":true}`)
+	code, body := prepare("image-to-3d", "meshy/meshy-7.5/image-to-3d", `{"reference_assets":["`+first+`","`+second+`"],"authorize_extra_credits":true}`)
 	note, _ := body["reference_note"].(string)
-	if code != http.StatusCreated || !strings.Contains(note, "Meshy 7.1") || !strings.Contains(note, "2") {
+	if code != http.StatusCreated || !strings.Contains(note, "Meshy 7.5") || !strings.Contains(note, "2") {
 		t.Fatalf("prepare two pictures = %d %v", code, body)
 	}
 	// #329 note 99647 (observations 8, 9): the one-picture wording of the one
@@ -68,11 +68,11 @@ func TestDirectPreparationTellsWhichPicturesAndRefusesRetiredModels(t *testing.T
 	if !strings.Contains(note, "第 1 张") || strings.Contains(note, "前 1 张") {
 		t.Fatalf("Chinese note = %q", note)
 	}
-	_, english := prepareIn("en", "image-to-3d", "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["`+first+`","`+second+`"],"authorize_extra_credits":true}`)
+	_, english := prepareIn("en", "image-to-3d", "meshy/meshy-7.5/image-to-3d", `{"reference_assets":["`+first+`","`+second+`"],"authorize_extra_credits":true}`)
 	if note, _ := english["reference_note"].(string); !strings.Contains(note, "only the first is used") || strings.Contains(note, "(s)") || strings.Contains(note, "first 1 ") {
 		t.Fatalf("English prepare = %v", english)
 	}
-	code, body = prepare("image-to-3d", "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["`+first+`"],"authorize_extra_credits":true}`)
+	code, body = prepare("image-to-3d", "meshy/meshy-7.5/image-to-3d", `{"reference_assets":["`+first+`"],"authorize_extra_credits":true}`)
 	if _, noted := body["reference_note"]; code != http.StatusCreated || noted {
 		t.Fatalf("prepare one picture = %d %v", code, body)
 	}
@@ -81,21 +81,21 @@ func TestDirectPreparationTellsWhichPicturesAndRefusesRetiredModels(t *testing.T
 	// naming the successor; nothing is prepared.
 	code, body = prepare("text-to-3d", "meshy/meshy-7/text-to-3d", `{"prompt":"castle"}`)
 	detail, _ := body["detail"].(string)
-	if code != http.StatusBadRequest || body["code"] != "invalid_input" || body["user_facing"] != true || !strings.Contains(detail, "Meshy 7.1") {
+	if code != http.StatusBadRequest || body["code"] != "invalid_input" || body["user_facing"] != true || !strings.Contains(detail, "Meshy 7.5") {
 		t.Fatalf("retired offering = %d %v", code, body)
 	}
 	// The reason reads in the requester's language, not the Schema's Chinese
 	// with the names filled in (#329 note 99647, found by the English browser run).
 	code, body = prepareIn("en", "text-to-3d", "meshy/meshy-7/text-to-3d", `{"prompt":"castle"}`)
 	detail, _ = body["detail"].(string)
-	if code != http.StatusBadRequest || body["user_facing"] != true || !strings.Contains(detail, "Meshy 7.1") ||
+	if code != http.StatusBadRequest || body["user_facing"] != true || !strings.Contains(detail, "Meshy 7.5") ||
 		!strings.Contains(detail, "is no longer offered") || strings.ContainsAny(detail, "已停用积分") {
 		t.Fatalf("English retired offering = %d %v", code, body)
 	}
 }
 
 // #329 follow-up C: a session whose last 3D turn used the retired Meshy 7
-// reads as Meshy 7.1, and names the retired model so the workspace says it
+// reads as Meshy 7.5, and names the retired model so the workspace says it
 // switched. The frozen turn itself is not rewritten.
 func TestChatSessionReadReportsRetiredModelsAsTheirSuccessor(t *testing.T) {
 	t.Parallel()
@@ -113,7 +113,7 @@ func TestChatSessionReadReportsRetiredModelsAsTheirSuccessor(t *testing.T) {
 	_ = json.Unmarshal(response.Body.Bytes(), &body)
 	models, _ := body["generationModels"].(map[string]any)
 	retired, _ := body["generationModelsRetired"].(map[string]any)
-	if response.Code != http.StatusOK || models["model-3d"] != "meshy-7.1" || retired["model-3d"] != "meshy-7" {
+	if response.Code != http.StatusOK || models["model-3d"] != "meshy-7.5" || retired["model-3d"] != "meshy-7" {
 		t.Fatalf("session read = %d %v", response.Code, body)
 	}
 }
@@ -174,16 +174,16 @@ func TestPreparationRefusalsNameWhatToChange(t *testing.T) {
 		return detail
 	}
 
-	// Meshy 7.1 Multiview preserves the selected views, so five pictures are
+	// Meshy 7.5 Multiview preserves the selected views, so five pictures are
 	// refused rather than silently reduced to four.
 	five := `{"reference_assets":["` + strings.Join(pictures, `","`) + `"]}`
-	chinese := refuse("zh-CN", "image-to-3d", "meshy/meshy-7.1-multiview/image-to-3d", five)
+	chinese := refuse("zh-CN", "image-to-3d", "meshy/meshy-7.5-multiview/image-to-3d", five)
 	for _, fact := range []string{"参考图", "5", "4"} {
 		if !strings.Contains(chinese, fact) {
 			t.Fatalf("Chinese reason %q must state %q", chinese, fact)
 		}
 	}
-	english := refuse("en", "image-to-3d", "meshy/meshy-7.1-multiview/image-to-3d", five)
+	english := refuse("en", "image-to-3d", "meshy/meshy-7.5-multiview/image-to-3d", five)
 	for _, fact := range []string{"Reference images", "at most 4 pictures", "5 were provided"} {
 		if !strings.Contains(english, fact) {
 			t.Fatalf("English reason %q must state %q", english, fact)
@@ -227,7 +227,7 @@ func TestPreparationRefusalsNameWhatToChange(t *testing.T) {
 	// The declared boundaries prepare as before: four preserved views, and
 	// Rodin once the person gives the consent it asks for.
 	four := `{"reference_assets":["` + strings.Join(pictures[:4], `","`) + `"],"authorize_extra_credits":true}`
-	code, body := prepareIn("zh-CN", "image-to-3d", "meshy/meshy-7.1-multiview/image-to-3d", four)
+	code, body := prepareIn("zh-CN", "image-to-3d", "meshy/meshy-7.5-multiview/image-to-3d", four)
 	if code != http.StatusCreated || body["prepared_input_id"] == nil {
 		t.Fatalf("four pictures = %d %v", code, body)
 	}
