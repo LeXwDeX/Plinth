@@ -86,7 +86,7 @@
 
 ### 现行脚本流程
 
-前提：要发布的提交已推送到 `origin/main`；本机门禁按 `dev_test.md` §2 通过。
+前提：要发布的提交已推送到 `origin/main`；测试按 `dev_test.md` §2。
 
 **部署到开发测试环境（`dev-test`）**
 

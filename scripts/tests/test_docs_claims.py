@@ -135,7 +135,8 @@ class CITimingTests(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, p0)
         # No scanned document asks for the full local run per task, per PR or per merge again.
-        full_run = (r"全套只对最终 diff 跑|待合并 head 上运行本机|提交前运行\s*`python3 scripts/verify-local|提交 PR 前在本机运行："
+        full_run = (r"全套只对最终 diff 跑|没有时(才在该 revision 上)?跑一次|再跑一次本机 `--race` 全量"
+                    r"|待合并 head 上运行本机|提交前运行\s*`python3 scripts/verify-local|提交 PR 前在本机运行："
                     r"|Run `python3 scripts/verify-local\.py` before|Before opening a PR, run:")
         for path in SCANNED_DOCS + ("README.md", "README.en.md"):
             with self.subTest(path=path):

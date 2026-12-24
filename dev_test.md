@@ -34,7 +34,7 @@
 | ③合并 | 合并到 `main`，不要求 CI 或任何状态检查；CodeQL 是 GitHub 默认设置下的自动安全扫描（每个 PR head 与 `main` 上每个提交各一次），自动运行、不由本流程触发，不改变这里的 CI 次数；它的结果对发布有什么影响由 reviewer 判断并留痕，不改扫描配置 | 维护者；Codex 审核见 `docs/deployment.md` | CI 零次 | PR | `docs/deployment.md`「Codex 审核」 |
 | ④发布候选冻结 | 本版改动全部合并后才在 `main` 上选定版本候选；reviewer 发布轮对它做 code-review（high）加修复，**通过（或已修复且复审通过）之后**触发一次 CI，按下面的 fallback 链取得结果；同一棵树只过一次，候选因运行产物变化成为新 tree 才是正常的再一次；候选之后只改非运行产物的提交默认沿用候选的结果（是否适用由 reviewer 判断并留痕；发布轮结束后的回填以发布门禁 Agent 写明的依据为留痕） | 只有 reviewer | 最佳情况下一次 | `host-ci/gates` 提交状态或 `ci.yml` 的运行记录；回填到发布跟踪 Issue 与回归表 | 「主机 CI」的「reviewer 发布轮」「同一棵树只过一次」 |
 | ⑤发布门禁 | `release-gate` 核对：认 fallback 链上任一路径的成功证据（同 SHA、同树，或祖先且此后无运行产物变化），回执写明路径与依据 | 主会话派发 | 每次发布一次 | 回执贴到 #2 | `docs/release-gate.md` ①、⑥ |
-| ⑥dev-test 发布与验收 | fake 形态、全新数据发布，L0/L1/L1 Agent 与相关验收；本机 `--race` 全量视同已跑的条件不变（该 revision 上已有输入未变的 `--race` 全量凭据，或已有完整门禁成功证据） | Agent | 每个候选一次 | 冒烟机器报告、#2 评论 | `docs/deployment.md` 阶段 3、本文 §3 |
+| ⑥dev-test 发布与验收 | fake 形态、全新数据发布，L0/L1/L1 Agent 与相关验收；单个任务发布只要求小测试，不跑本机 `--race` 全量；版本候选须先有 ④ 的 CI 成功结果 | Agent | 每个任务或候选一次 | 冒烟机器报告、#2 评论 | `docs/deployment.md` 阶段 3、本文 §3 |
 | ⑦prod 预准备与激活 | `release-env.py prepare prod`，经用户确认后 `activate prod`，验收与门禁通过才打 tag | 主会话与用户确认 | 一次 | 预准备记录、确认卡、#2 | `docs/deployment.md` 阶段 4、5 |
 
 **触发规则**：CI（自建 runner 上的 Actions 与主机 CI 一样）只在 code-review 之后触发，且只能由 reviewer 触发；主对话、coder、开发过程、push、PR、合并都不触发，也没有开发期手动运行 `run.py` 做诊断的做法（诊断用本机窄测试）；整个版本发布前最佳情况下只触发一次，P0 改动例外（见下）。`ci.yml` 的状态是已启用（API 读回 `active`），只是 `on:` 里没有自动事件，不是停用；PR 与 push 不触发它（#876）。
@@ -137,8 +137,8 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
   - **不做什么**：不跑 `verify-local.py` 的任何门禁、不做外链检查、不核对工具链与镜像，相关测试在本机工具链上运行（不是干净容器，也不加 `-race`），资源阈值与超时也不因此放宽（完整门禁路径不变）。扫描只认测试源码里的字面量：测试通过拼接目录名、变量或非测试代码间接读取的文档识别不到，怀疑某份文档会影响测试时，用 `--no-docs-fast-path` 强制完整门禁。
   - **`--no-docs-fast-path`**：对任何提交都跳过判定，直接跑完整门禁。
   - **与 GitHub Actions 的关系**：`ci.yml` 已没有 `pull_request` 触发条目和 `paths-ignore`（#876），Actions 只手动触发（`workflow_dispatch`，不按路径过滤，只能由 reviewer 在 code-review 之后触发），不在分支保护里；纯文档判定只由主机 CI 的本通道负责。
-- **与本机门禁的关系**：门禁集合和顺序仍只由本节「自动化门禁项」和 `scripts/verify-local.py` 决定，容器里运行的就是它，不另立清单、不改命令。本机 `verify-local.py`（及已安装的 Git hooks）照常可用，主机 CI 不替代它；同一 revision 已有完整门禁的 `host-ci/gates` success 时才视同本机 `--race` 全量已跑（「交付硬门禁」）。结果只称“主机 CI 结果”。
-- **安全前提（#79 裁定并入本节）**：主机与其他业务共机，所以只运行已审查的精确提交，且来源身份、隔离和下方独立的合并、发布和部署后门禁都不因主机 CI 通过而跳过；本机 `--race` 全量仍按「交付硬门禁」处理。
+- **与本机门禁的关系**：门禁集合和顺序仍只由本节「自动化门禁项」和 `scripts/verify-local.py` 决定，容器里运行的就是它，不另立清单、不改命令。本机 `verify-local.py`（及已安装的 Git hooks）仍可手动使用，不是必跑项（「交付硬门禁」）。结果只称“主机 CI 结果”。
+- **安全前提（#79 裁定并入本节）**：主机与其他业务共机，所以只运行已审查的精确提交，且来源身份、隔离和下方独立的合并、发布和部署后门禁都不因主机 CI 通过而跳过。
   - **来源**：先核对本机提交 SHA 和实际字节，并执行包含本地环境禁用值的公开树扫描；源代码只经该提交的有界 Git bundle 传输，不含其他 refs、本地环境、密钥或数据。主机独立检出后，以及检查开始和结束时，核对完整 SHA、Git 树及跟踪字节；仅工作区差异的预演不能替代最终提交的证据。
   - **隔离**：每次使用新建的私有临时目录和独立容器，不挂业务目录、数据库、资产存储、宿主 HOME、SSH 凭据或 Docker socket，不修改其他栈；执行前核查可用内存、磁盘和运行负载；容器限制 CPU、内存与 swap，运行阶段不接外网。依赖预取只发生在镜像构建阶段，只执行已审查的下载命令，使用公共源，不运行项目安装脚本；不可信代码不能以此在共享主机运行。
   - **门禁与放行**：工具链与 `Dockerfile.go-runtime` 的 Node、Go 和 `package.json` 的 pnpm 版本对应；复用 `python3 scripts/verify-local.py --race --force` 的完整门禁并单独执行 `node scripts/check-build-external-links.mjs`，不能用空的 `--pre-push` 输入冒充完成。依赖缺失、源码变化、失败、超时、OOM、失联、缺项或跳过均不得放行；因代码原因失败按失败处理，不得记为通过。
@@ -244,7 +244,7 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 - CI 在 reviewer 发布轮里对版本的发布候选（精确 `main` SHA，规则见「CI/CD 流程总览」）触发，不是合并条件，也不按任务运行（P0 例外见该节）；主机 CI 这一级在 `dev-test` 主机 `<发布根>/ci` 的一次性 Docker 容器里跑完整门禁（`host-ci/gates` success），结果记录在发布跟踪 Issue。交付到 `dev-test` 以整个任务为单位，任务内的中间步骤不交付，交付本身不要求主机 CI；同一精确 SHA 已有成功证据的不重跑，同一棵树（如合并提交与 PR head）也只算一次（`run.py` 预检，`--force` 才重跑）；门禁失败时先读完全部失败项并在本地修完，再重跑，不修一项跑一次。
 - 进入 `prod` 预准备（阶段 4）前，本轮所有问题已在 `dev-test` 解决后，待晋级的精确 `main` SHA 须有 fallback 链上任一路径的完整门禁成功结果（全部测试与门禁，不按 diff 缩减）；这是发布门禁核对的完整 CI 证据，由 reviewer 发布轮取得，这个 SHA 即本版最终候选。之后按 `docs/deployment.md`「五阶段发布流程」阶段 4、5 预准备并经用户确认更新 `prod`，验收与门禁通过才打 tag 并发布 GitHub Release。
 - 门禁因代码原因失败时不得放行；各路径的结果只称各自的结果（主机 CI 不冒称 Actions success，反之亦然）。旧 SHA、其他提交的结果、缺项或 skip 都不算；沿用默认成立、不重跑，是否适用由 reviewer 判断并在发布跟踪 Issue 的回填里写明依据（发布轮结束后的回填提交由发布门禁 Agent 在回执里写明依据），依据是下面两种之一：候选之后的提交只改非运行产物（口径同 `docs/release-gate.md` 的运行产物，脚本 `runtime_files`）时，沿用候选的 CI 结果，改了运行产物就对新候选重跑；或提交与已有成功证据的提交 tree 相同（#957，发布门禁回执写明依据）。
-- 发布到 `dev-test` 前，待发布的 `main` revision 已有 fallback 链上任一路径的完整门禁成功结果时，不再跑本机 `--race` 全量；没有时才在该 revision 上跑一次（`python3 scripts/verify-local.py --check --race` 判定已有凭据可复用则不跑）；发布后照常做 L0、L1、L1 Agent 和相关验收。L5 真实能力回归（`scripts/smoke/smoke-l5-*.py`，入口 `smoke-l5-all.sh`，用法与费用见 `scripts/smoke/README.md`）会产生真实费用，不再每次发布必跑，只在用户当次同意后运行，验收报告逐项列出每个脚本的 PASS/FAIL/SKIP 结果，真实结果回灌 fake（`AGENTS.md`「上游接口与 Fake」）。CI 只作门禁，不承担部署。
+- 发布到 `dev-test` 前，单个任务只要求受影响的小测试已通过，不跑本机 `--race` 全量，也不为此触发 CI（#1386）；版本候选须已有 fallback 链上任一路径的完整门禁成功结果；发布后照常做 L0、L1、L1 Agent 和相关验收。L5 真实能力回归（`scripts/smoke/smoke-l5-*.py`，入口 `smoke-l5-all.sh`，用法与费用见 `scripts/smoke/README.md`）会产生真实费用，不再每次发布必跑，只在用户当次同意后运行，验收报告逐项列出每个脚本的 PASS/FAIL/SKIP 结果，真实结果回灌 fake（`AGENTS.md`「上游接口与 Fake」）。CI 只作门禁，不承担部署。
 
 ### 本地统一入口与 pre-push 复用
 
@@ -292,7 +292,7 @@ Hook 安装默认只预览：`python3 scripts/install-local-verification-hook.py
 1. 本地代码修改完成；
 2. 在待合并 head 上跑完受影响的小测试（§2「开发期窄测试」），完成独立审核；
 3. 将已验收提交合并并推送到 `main`，以 `main` 的精确提交 SHA 生成不可变
-   镜像标签；生产不得部署只存在于功能分支或未提交工作区的源码。交付 `dev-test` 前，最终待发布 `main` 的同一精确 SHA 须有完整门禁成功结果（fallback 链上任一路径），没有时跑一次本机 `--race` 全量，不为此触发 CI（见 §2「交付硬门禁」）；旧 SHA、缺项或有 skip 的结果不算；
+   镜像标签；生产不得部署只存在于功能分支或未提交工作区的源码。单个任务交付 `dev-test` 前只要求小测试；版本候选的同一精确 SHA 须有完整门禁成功结果（fallback 链上任一路径，见 §2「交付硬门禁」），旧 SHA、缺项或有 skip 的结果不算；
 4. `dev-test` 测试栈的普通 Go 发布不得重跑 ETL、不得改写
    `production/migration-ready.txt`。
    构建新镜像后，先执行
