@@ -1,6 +1,6 @@
 import { resultKey } from '@/lib/workspace/canvas-auto-join';
 import type { VersionTile } from '@/lib/workspace/versions';
-import type { CurrentObject } from '@/store/workspace-store';
+import type { CurrentObject, TrackedTask } from '@/store/workspace-store';
 
 /**
  * #239：把当前对象（Agent 结果、版本条选择等）放到画布上是一次性的事件，不是持续同步。
@@ -41,16 +41,15 @@ export function imagesToPlace(
   return selection.imageUrls ?? [selection.url];
 }
 
-/** Steps the person starts from a picture on the board; the result is their work even though it joins by itself. */
-const PERSON_STEPS: ReadonlySet<string> = new Set(['background-removal']);
-
 /**
  * #1427: whether placing this object is the automatic join of a finished result (#239/#262) and not something the
- * person put on the board: their insert carries a `placement`, their 3D screenshot a capture record, and
- * `capability` names a step they started on the board.
+ * person put on the board: their insert carries a `placement`, their 3D screenshot a capture record, and a
+ * task they started (a board tool, another try, a retry) says so.
  */
-export function joinsByItself(selection: Pick<CurrentObject, 'placement' | 'captureId'>, capability = ''): boolean {
-  return !selection.placement && !selection.captureId && !PERSON_STEPS.has(capability);
+export function joinsByItself(
+  selection: Pick<CurrentObject, 'placement' | 'captureId'>, task?: Pick<TrackedTask, 'startedByPerson'>,
+): boolean {
+  return !selection.placement && !selection.captureId && !task?.startedByPerson;
 }
 
 /**

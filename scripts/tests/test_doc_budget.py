@@ -133,7 +133,7 @@ GRANDFATHERED = {
     "docs/architecture/03-backend-modules.md": (377849, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
-    "docs/architecture/04-frontend.md": (208002, 9008, 56),
+    "docs/architecture/04-frontend.md": (208068, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an

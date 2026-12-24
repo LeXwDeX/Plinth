@@ -17,8 +17,6 @@ export interface AutoJoinCandidate {
   url: string;
   /** The server's frozen operation for the task; an inpaint result is placed only by its patch job. */
   operation?: string;
-  /** The capability that made it; a step the person started on the board is their own work (#1427). */
-  capability?: string;
 }
 
 export interface AutoJoinOptions {
@@ -59,7 +57,7 @@ export function imageResults(tiles: readonly VersionTile[]): Array<AutoJoinCandi
     ? tile.assets.filter((asset) => asset.kind === 'image' && asset.url).map((asset) => ({
       // The receipt key stays the version's, so results placed before keep their receipt.
       key: resultKey(tile.taskId, asset.id), taskId: taskOfAsset(tile, asset.id), url: asset.url,
-      operation: tile.operation, capability: tile.capability, createdAt: tile.createdAt,
+      operation: tile.operation, createdAt: tile.createdAt,
     }))
     : []);
 }
