@@ -81,8 +81,8 @@ func expandedSizeReason(reason string, limit int64) string {
 	return reason
 }
 
-// declaredSizeReason is expandedSizeReason for sizes that headers declare, of
-// one member or of the members so far: a large file may lie about them as well.
+// declaredSizeReason is expandedSizeReason for what the headers of all members
+// together declare: a large file may lie about them as well.
 func declaredSizeReason(reason string, delivered int64, declared uint64) string {
 	if declared > uint64(max(delivered, 0))*uint64(inspectionWorkPerByte) {
 		return expandedSizeReason(reason, 0)

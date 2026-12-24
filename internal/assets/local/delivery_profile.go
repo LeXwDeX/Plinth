@@ -171,7 +171,7 @@ func inspect3MFPackage(ctx context.Context, file io.ReaderAt, size int64) error 
 	}
 	xmlLimit := archiveXMLLimit(size)
 	if model.UncompressedSize64 > uint64(xmlLimit) {
-		return rejectInspection(declaredSizeReason("xml_size_limit", size, model.UncompressedSize64), errors.New("模型 XML 超出检查上限"))
+		return rejectInspection(declaredSizeReason("xml_size_limit", size, declaredArchiveBytes(archive.File)), errors.New("模型 XML 超出检查上限"))
 	}
 	// Only packages with bounded identity metadata reach the full existing
 	// isolation pass, which still checks every delivered archive member.

@@ -84,6 +84,10 @@ func TestOnlyARealLargeArchiveIsASizeVerdict1395(t *testing.T) {
 		{"large file, members that add up", 150 << 20, 600 << 20, []uint64{500 << 20}, "zip_size_limit", "zip_size_limit"},
 		// No member alone is out of proportion; together they are.
 		{"large file, impossible total", 150 << 20, 1000 << 20, []uint64{1000 << 20}, "archive_expansion_limit", "archive_expansion_limit"},
+		// The 1 GiB bound is passed before the members add up to an impossible total.
+		{"large file, impossible total after the bound", 150 << 20, 600 << 20, []uint64{500 << 20, 500 << 20}, "archive_expansion_limit", "archive_expansion_limit"},
+		// The model alone is over the bound and plausible; the package is not.
+		{"large file, impossible total around a large model", 150 << 20, 1<<30 + 1<<20, []uint64{500 << 20}, "archive_expansion_limit", "archive_expansion_limit"},
 		{"large file, total past 64 bits", 150 << 20, 1000 << 20, []uint64{1<<64 - 2}, "archive_expansion_limit", "archive_expansion_limit"},
 	} {
 		file := declaredMemberZIP(t, test.packed, test.expanded, test.further...)
@@ -183,5 +187,15 @@ func TestWaitForTheLargeUSDCSlotEndsWithItsContext1395(t *testing.T) {
 	}
 	if err := put(context.Background()); err != nil {
 		t.Fatalf("the same file after the wait: %v", err)
+	}
+}
+
+// Exactly inspectionWorkPerByte times the delivered file is still a real size.
+func TestDeclaredSizeReasonBoundary1395(t *testing.T) {
+	const delivered = 150 << 20
+	for declared, want := range map[uint64]string{8 * delivered: "zip_size_limit", 8*delivered + 1: "archive_expansion_limit"} {
+		if got := declaredSizeReason("zip_size_limit", delivered, declared); got != want {
+			t.Errorf("declared %d: reason = %q, want %q", declared, got, want)
+		}
 	}
 }

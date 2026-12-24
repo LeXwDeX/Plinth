@@ -570,9 +570,7 @@ func inspectArchiveWithXMLPart(ctx context.Context, file io.ReaderAt, size int64
 			return rejectArchiveRule("zip_unsafe_path", "模型压缩包包含不安全路径")
 		}
 		if entry.UncompressedSize64 > maxArchiveBytes || total > maxArchiveBytes-entry.UncompressedSize64 {
-			// total is at most maxArchiveBytes, so capping the member keeps the sum in range.
-			expanded := total + min(entry.UncompressedSize64, math.MaxInt64)
-			return rejectArchiveRule(declaredSizeReason("zip_size_limit", size, expanded), "模型压缩包展开大小超出限制")
+			return rejectArchiveRule(declaredSizeReason("zip_size_limit", size, declaredArchiveBytes(archive.File)), "模型压缩包展开大小超出限制")
 		}
 		total += entry.UncompressedSize64
 		if _, duplicate := names[name]; duplicate {
@@ -639,6 +637,17 @@ func inspectArchiveWithXMLPart(ctx context.Context, file io.ReaderAt, size int64
 		}
 	}
 	return nil
+}
+
+// declaredArchiveBytes is what all members together declare to expand to, held
+// at the largest uint64. It covers every member, so the reason for a refusal
+// does not depend on where in the directory the size bound was passed.
+func declaredArchiveBytes(files []*zip.File) uint64 {
+	var total uint64
+	for _, entry := range files {
+		total += min(entry.UncompressedSize64, math.MaxUint64-total)
+	}
+	return total
 }
 
 // .psmdcp is the OPC core-properties part as System.IO.Packaging names it
