@@ -54,7 +54,8 @@ GRANDFATHERED = {
     # +241 bytes: a masked result is composed before it is stored (#1107), a data contract change.
     # +480 bytes: the price a direction card and its answer compare, a pointer to 07 (#1378).
     # +69 bytes: the project panel reads each part on its own, a pointer to 04 (#1385), a frontend data flow change.
-    "docs/architecture.md": (161012, 1518, 27),
+    # +366 bytes: when an image-to-3D call goes back for a new board picture, a pointer to 07 (#753), an execution contract.
+    "docs/architecture.md": (161390, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -99,7 +100,8 @@ GRANDFATHERED = {
     # +472 bytes: the upgrade note of #1391 (what a custom Catalog copies to get Meshy 7.5).
     # +522 bytes: the upgrade note of #1392 (what a custom Catalog copies to get Rodin's views).
     # +525 bytes: the upgrade note of #1356 (four optional texts).
-    "docs/deployment.md": (183033, 1752, 39),
+    # +529 bytes: the upgrade note of #753 (one optional text and how to turn it off).
+    "docs/deployment.md": (183631, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -143,7 +145,9 @@ GRANDFATHERED = {
     # +454 bytes: the Meshy 7.5 successors, and how a plan pin to a retired model is read (#1391), a data contract change.
     # +2799 bytes: the marked multiview mode of Rodin (#1392), a data and execution contract change.
     # +90 bytes: a pointer to the rule of a plan retry during a free refetch (#1356), same rule.
-    "docs/architecture/07-generation-processing.md": (1019118, 7256, 388),
+    # +2074 bytes: when an image-to-3D call is handed back for a new board picture (#753), and where the proportion
+    # rule stands (#871), same rule.
+    "docs/architecture/07-generation-processing.md": (1020326, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
