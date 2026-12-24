@@ -1,0 +1,127 @@
+package generationtool
+
+import (
+	"context"
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
+)
+
+// newPictureCorrection hands an image-to-3D call back to the Agent (#753): the
+// person put a picture on the board after the last turn and named no picture,
+// and the call uses one of the conversation although the reply never looked at
+// the board. It protects the person from paying for a model of the wrong
+// picture; they see nothing of it, and the same call in the reply's next round
+// runs. Everything it reads is stored with the turn, so a replay after a
+// restart decides the same.
+func (executor *Executor) newPictureCorrection(ctx context.Context, command chat.ToolCommand) (chat.ToolResult, bool) {
+	board := executor.chat.CanvasLayers
+	if !board.Enabled() || strings.TrimSpace(board.NewPictureCorrection) == "" ||
+		!newBoardPicture(command.Options.CanvasContext) || executor.personNamedPicture(command) ||
+		!executor.usesConversationPicture(command) {
+		return chat.ToolResult{}, false
+	}
+	round := chat.ToolCallRound(command.Call.ID)
+	for _, call := range command.EarlierCalls {
+		if call.Name == board.ToolName ||
+			chat.ToolCallRound(call.ID) < round && executor.handedBack(command, call) {
+			return chat.ToolResult{}, false
+		}
+	}
+	if executor.answersCard(ctx, command) {
+		return chat.ToolResult{}, false
+	}
+	if executor.logger != nil {
+		executor.logger.Info("agent tool call handed back: new board picture not looked at",
+			"session_id", command.SessionID, "assistant_message_id", command.AssistantMessageID,
+			"call_id", command.Call.ID, "tool", command.Tool.Name)
+	}
+	text := strings.ReplaceAll(executor.localized(command, board.NewPictureCorrection), "{tool}", board.ToolName)
+	return chat.ToolResult{Error: text, NoSubmission: true, NotFailure: true}, true
+}
+
+// newBoardPicture reports a readable picture added to the board after the last turn.
+func newBoardPicture(board *chat.CanvasContext) bool {
+	return board != nil && slices.ContainsFunc(board.Layers, func(layer chat.CanvasLayerContext) bool {
+		return layer.AddedAfterLastTurn && layer.Picture != nil && layer.Handle != ""
+	})
+}
+
+// personNamedPicture reports a turn whose pictures the person settled: the
+// canvas turn, an attached, selected or structurally picked picture, or a
+// picture handle in the message. A turn the server started to run an approved
+// plan has no new message to read either.
+func (executor *Executor) personNamedPicture(command chat.ToolCommand) bool {
+	options := command.Options
+	if options.InputSource != "" || options.Multiview != nil || len(options.ReferenceImageIndices) > 0 ||
+		options.PlanContinuation != "" || chat.CanvasTurnHasMaterial(command, executor.chat.Roles.User) {
+		return true
+	}
+	latest := executor.latestUserIndex(command.History, len(command.History))
+	if latest < 0 {
+		return true
+	}
+	handles := executor.handlePolicy()
+	handles.Prefixes = maps.Clone(handles.Prefixes)
+	delete(handles.Prefixes, chat.AttachmentKindModel)
+	handles.Prefixes["board"], handles.Prefixes["project"] = executor.chat.CanvasLayers.HandlePrefix, executor.projectHandlePrefix()
+	return handles.NamesHandle(command.History[latest].Content)
+}
+
+// answersCard reports whether the person's message answered a choice card. Cards
+// that cannot be read count as answered: the check never blocks on a guess.
+func (executor *Executor) answersCard(ctx context.Context, command chat.ToolCommand) bool {
+	if command.ChoiceScope != nil {
+		return true
+	}
+	latest := executor.latestUserIndex(command.History, len(command.History))
+	if executor.choices == nil || latest < 0 || command.History[latest].ID == "" {
+		return false
+	}
+	cards, err := executor.choices.ListChoices(ctx, command.OwnerID, command.SessionID, executor.chat.Choice.ListLimit)
+	return err != nil || slices.ContainsFunc(cards, func(card chat.Choice) bool {
+		return card.State == chat.ChoiceAnswered && card.AnswerMessageID == command.History[latest].ID
+	})
+}
+
+// usesConversationPicture reports an image-to-3D call whose pictures resolve
+// without a board handle. A call whose pictures do not resolve is refused by
+// the ordinary path instead.
+func (executor *Executor) usesConversationPicture(command chat.ToolCommand) bool {
+	tool := command.Tool
+	if tool.Capability != generation.ImageTo3D || tool.Processing != nil ||
+		tool.AcceptReferenceImages != nil && !*tool.AcceptReferenceImages {
+		return false
+	}
+	var arguments map[string]json.RawMessage
+	if json.Unmarshal(command.Call.Arguments, &arguments) != nil {
+		return false
+	}
+	board := chat.HandlePolicy{Prefixes: map[string]string{"board": executor.chat.CanvasLayers.HandlePrefix}}
+	if board.NamesHandle(string(command.Call.Arguments)) {
+		return false
+	}
+	if executor.isMultiviewTool(command) && strings.TrimSpace(rawString(arguments[executor.chat.ThreeView.Multiview.GroupArgument])) != "" {
+		return true
+	}
+	urls, err := executor.callReferences(command, arguments)
+	return err == nil && len(urls) > 0
+}
+
+// handedBack reports whether an earlier round's call was handed back. The turn's
+// own conditions are the same for every call of the reply, so it was when that
+// call used a picture of the conversation.
+func (executor *Executor) handedBack(command chat.ToolCommand, call chat.ToolCall) bool {
+	index := slices.IndexFunc(executor.chat.Tools, func(tool catalog.ChatToolSchema) bool { return tool.Name == call.Name })
+	if index < 0 {
+		return false
+	}
+	command.Tool = executor.chat.Tools[index]
+	command.Call.ID, command.Call.Name, command.Call.Arguments = call.ID, call.Name, call.Arguments
+	return executor.usesConversationPicture(command)
+}

@@ -93,7 +93,8 @@ GRANDFATHERED = {
     # +241 bytes: a new placeholder in one of the texts of #1361, and one more optional text (#1376).
     # +116 bytes: the same text says that parameters count (#1378).
     # +871 bytes: the upgrade note of #1405 (four optional texts, and which old template has to stay listed).
-    "docs/deployment.md": (181467, 1752, 39),
+    # +529 bytes: the upgrade note of #753 (one optional text and how to turn it off).
+    "docs/deployment.md": (181996, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -132,7 +133,9 @@ GRANDFATHERED = {
     # +1812 bytes: the price with its parameters, where it is read and compared (#1378), same rule.
     # +60 bytes: a completion plan of unknown outcome gives its formats back (#1398), same rule.
     # +2705 bytes: where past tool calls reach the model, and the one correction of a copied note (#1405), same rule.
-    "docs/architecture/07-generation-processing.md": (1014608, 7256, 388),
+    # +1730 bytes: when an image-to-3D call is handed back for a new board picture (#753), and where the proportion
+    # rule stands (#871), same rule.
+    "docs/architecture/07-generation-processing.md": (1016338, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

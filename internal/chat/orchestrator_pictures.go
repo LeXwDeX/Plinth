@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"encoding/base64"
+	"strconv"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/agents"
@@ -19,6 +20,25 @@ func earlierCalls(calls []ToolCall, id string) []ToolCall {
 		}
 	}
 	return append([]ToolCall(nil), calls...)
+}
+
+// ToolCallRound is the tool round of the reply a call belongs to, read from its
+// stored ID ({msg}_tool_{n} is round 0, {msg}_r{round}_tool_{n} a later one).
+// Calls the model made side by side share a round; an ID without one is round 0.
+func ToolCallRound(id string) int {
+	index := strings.LastIndex(id, "_r")
+	if index < 0 {
+		return 0
+	}
+	round, _, found := strings.Cut(id[index+2:], "_tool_")
+	if !found {
+		return 0
+	}
+	number, err := strconv.Atoi(round)
+	if err != nil || number < 0 {
+		return 0
+	}
+	return number
 }
 
 // picturesWithHandles names each tool picture by the handle its attachment

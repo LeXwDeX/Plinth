@@ -511,6 +511,9 @@ func (executor *Executor) execute(
 		// it. Nothing is submitted and the Agent is told which tools fit.
 		return executor.refusal(command, refusalCanvasSource, executor.canvasRefusal(command)), nil
 	}
+	if result, back := executor.newPictureCorrection(ctx, command); back {
+		return result, nil
+	}
 	var turnReferenceURLs []string
 	// A multiview step (#65) takes its pictures and views from the person's
 	// structured request or the named three-view group; a call naming neither
