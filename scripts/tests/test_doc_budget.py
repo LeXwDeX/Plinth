@@ -124,8 +124,8 @@ GRANDFATHERED = {
     # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
     # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
-    # +2183 bytes: where past tool calls reach the model, and the one correction of a copied note (#1405), same rule.
-    "docs/architecture/07-generation-processing.md": (1009467, 7256, 388),
+    # +2705 bytes: where past tool calls reach the model, and the one correction of a copied note (#1405), same rule.
+    "docs/architecture/07-generation-processing.md": (1009989, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

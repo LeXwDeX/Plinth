@@ -48,8 +48,8 @@ OVERSIZE = {
     "internal/catalog/schema_types.go": 8622,
     # +3: the call of the echo spellings' check, which has its own file (#1405).
     "internal/catalog/chat_validation.go": 4887,
-    # +34: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
-    "internal/chat/orchestrator.go": 4629,
+    # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
+    "internal/chat/orchestrator.go": 4634,
     "internal/transport/httpapi/server.go": 4370,
     # +7: the registration of migration 0122 (#1081).
     "internal/adapters/sqlite/repository.go": 3317,

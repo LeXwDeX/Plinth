@@ -862,11 +862,11 @@ fake OpenAI（`internal/testutil/fakeupstream/openai/v1`）补齐 DeepSeek 官�
 
 - **记录的位置。** `agentRequest` 把 `chat.context.tool_call_note_template` 的渲染结果接在这条回复之后的下一条用户消息里，紧跟用户原文。不新增消息，角色顺序不变；同一段历史每轮渲染相同，不影响提示词前缀缓存。没有文字的回复（例如只开了卡）以 `chat.context.wordless_reply` 占位：有的上游拒绝空的 assistant 消息，有的拒绝连续两条 user 消息。
 - **旧标注。** 已存进历史回复的照抄标注，发给模型和写进压缩摘要输入前都去掉（`contextText`），存储不改。压缩摘要的输入是平台整理的记录，仍在回复行里带工具记录。
-- **识别。** `internal/chat/tool_note_echo.go` 只认确切形状：当前模板与 `chat.context.tool_call_note_echoes` 各条在 `{tools}` 前后的文字，中间只有工具名列表（可带 `×N`）。其他提到工具的文字原样保留。
+- **识别。** `internal/chat/tool_note_echo.go` 只认确切形状：当前模板与 `chat.context.tool_call_note_echoes` 各条在 `{tools}` 前后的文字，中间只有工具名列表（可带 `×N`）。其他提到工具的文字、写在代码块或行内代码里的标注原样保留。
 - **不显示、不落库。** 流式增量在 DSML 过滤之后再过一层过滤：可能成为标注的部分先扣住，下一段增量决定去留；落库文本用同一规则去掉。
-- **同一回复里退回一次。** 模型不再调用工具、而标注里有本次回复从未调用过的工具时，编排器在同一个工具循环里带着 `chat.context.tool_call_claim_note` 再请求一次。标注里的工具都调用过时只去标注，不退回，已执行的付费步骤不会因此重跑。
-- **上限。** 每条回复最多退回一次，记在 `TurnCheckpoint.Claim`，等待批准或重启后续跑也不再退回。回复被截断、到达轮次上限或有选择卡在等用户时不退回。
-- **仍不执行。** 回复末尾追加 `chat.presentation.messages.tool_call_not_started`（中英文）。标注之后已有调用创建了任务时不加。
+- **同一回复里退回一次。** 模型不再调用工具、而标注里有本次回复从未执行过的工具时（逐个工具名判断；参数写坏等没有运行的调用不算执行，一个工具创建的任务不抵消标注里的另一个工具），编排器在同一个工具循环里带着 `chat.context.tool_call_claim_note` 再请求一次。标注里的工具都调用过时只去标注，不退回，已执行的付费步骤不会因此重跑。
+- **上限。** 每条回复最多退回一次，记在 `TurnCheckpoint.Claim`，等待批准或重启后续跑也不再退回。回复被截断、到达轮次上限、有选择卡或本回复提出的制作计划在等用户时不退回。本回复在标注之前已创建任务、而标注里的工具上一条回复确实调用过时，当作复述平台记录，只去标注，以免重复付费。
+- **仍不执行。** 回复末尾追加 `chat.presentation.messages.tool_call_not_started`（中英文）。标注之后由标注没提到的工具创建了任务，视为换了做法，不退回也不加。只剩标注、工具都执行过的回复按空回复说明，不提示「请重试」。
 
 **畸形工具参数、不可用工具与回合落库失败（#378）。** 工具参数是模型写出的原始 JSON，进入回复、检查点和下一次请求之前由编排器逐个校验。不是合法 JSON 的调用不执行：存储里的参数换成空对象（原文不进检查点、消息和日志，日志只记调用 ID、工具名与字节数），调用 ID 记入 `TurnCheckpoint.MalformedCalls`，本轮以 `presentation.messages.tool_arguments_invalid` 作为该调用的工具结果交还模型改正；重启后续跑同一轮也照此回复，不会拿空对象去执行工具。调用本回合不可用的工具同理，结果取 `tool_unavailable`（`{tool}` 为工具名）。两者都是普通工具结果：不置 `HadToolError`，不把回合标成失败，计入单次回复的工具预算，模型持续写坏时由预算收口，不另设重试。保存本轮检查点、落库本轮计划，以及回合开始时读取或保存 Agent 配置快照失败（包括检查点无法编码）时，回合以 failed 结束：写入失败文案并附错误 ID，发 `error` 与 `done` 事件使 SSE 关闭，记录带 session 与 assistant message ID 的 error 日志；这些失败都发生在对应工具执行之前，没有计费风险。用户已请求停止的走停止收尾，进程停机的保留可恢复；仅当写入输给另一个写入方（`ErrTurnCheckpointConflict`）时保持挂起，交给那个写入方或重启恢复。生成工具的拒绝（模型选择冲突、输入校验、步数上限等）统一写 warn 日志 `agent tool call refused`，带 session、turn（assistant message ID）、工具名、调用 ID 与拒绝码，不含提示词与参数。
 

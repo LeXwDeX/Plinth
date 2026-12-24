@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"regexp"
 	"slices"
 	"strings"
@@ -88,9 +89,17 @@ func toolNoteUnfinished(body, closing string) bool {
 	})
 }
 
-// scan passes text on without the notes in it. It returns the tool names of
-// the notes and the rest it held back because a note may have started there.
-func (shapes toolNoteShapes) scan(text string, emit func(string) error) (names []string, held string, err error) {
+// inCode reports whether text ends inside a Markdown code block or code span. A
+// note there is quoted, so it stays.
+func inCode(text string) bool {
+	return strings.Count(text, "```")%2 == 1 ||
+		strings.Count(text[strings.LastIndexByte(text, '\n')+1:], "`")%2 == 1
+}
+
+// scan passes text on without the notes in it. before is the reply's text ahead
+// of it. It returns the tool names of the notes and the rest it held back
+// because a note may have started there.
+func (shapes toolNoteShapes) scan(before, text string, emit func(string) error) (names []string, held string, err error) {
 	start := 0
 	pass := func(end int) error {
 		if end <= start {
@@ -100,7 +109,7 @@ func (shapes toolNoteShapes) scan(text string, emit func(string) error) (names [
 	}
 	for position := 0; position < len(text); {
 		length, found, partial := shapes.match(text[position:])
-		if length > 0 {
+		if length > 0 && !inCode(before+text[:position]) {
 			if err := pass(position); err != nil {
 				return names, "", err
 			}
@@ -121,7 +130,7 @@ func (shapes toolNoteShapes) scan(text string, emit func(string) error) (names [
 // without a note is returned as it is.
 func (shapes toolNoteShapes) strip(text string) (string, []string) {
 	var kept strings.Builder
-	names, held, _ := shapes.scan(text, func(part string) error {
+	names, held, _ := shapes.scan("", text, func(part string) error {
 		kept.WriteString(part)
 		return nil
 	})
@@ -138,11 +147,15 @@ func (shapes toolNoteShapes) strip(text string) (string, []string) {
 type toolNoteFilter struct {
 	shapes toolNoteShapes
 	held   string
+	// seen is the text already decided on, notes included.
+	seen string
 }
 
 func (filter *toolNoteFilter) Push(chunk string, emit func(string) error) error {
-	_, held, err := filter.shapes.scan(filter.held+chunk, emit)
+	text := filter.held + chunk
+	_, held, err := filter.shapes.scan(filter.seen, text, emit)
 	filter.held = held
+	filter.seen += text[:len(text)-len(held)]
 	return err
 }
 
@@ -173,12 +186,21 @@ func (round *thinkingRound) flush(filter *dsml.Filter) error {
 // (#1405). It is kept with the checkpoint, so a turn resumed after a wait or a
 // restart does not get a second correction.
 type ToolClaim struct {
-	// Tools are the tool names of the copied notes.
-	Tools []string `json:"tools"`
-	// CallsBefore is how many calls the reply had when the first note came.
-	CallsBefore int `json:"calls_before,omitempty"`
+	// Tools are the tools of the copied notes, each name once.
+	Tools []ClaimedTool `json:"tools"`
 	// Corrected is set once the Agent was sent back to call them.
 	Corrected bool `json:"corrected,omitempty"`
+}
+
+// ClaimedTool is one tool a copied note names.
+type ClaimedTool struct {
+	Name string `json:"name"`
+	// CallsBefore is how many calls the reply had when a note first named it.
+	CallsBefore int `json:"calls_before,omitempty"`
+}
+
+func (claim *ToolClaim) names(name string) bool {
+	return slices.ContainsFunc(claim.Tools, func(tool ClaimedTool) bool { return tool.Name == name })
 }
 
 // with adds the names of one round's notes; nil stays nil without any.
@@ -186,37 +208,77 @@ func (claim *ToolClaim) with(names []string, callsBefore int) *ToolClaim {
 	if len(names) == 0 {
 		return claim
 	}
-	next := ToolClaim{CallsBefore: callsBefore}
+	next := ToolClaim{}
 	if claim != nil {
 		next = *claim
 		next.Tools = slices.Clone(claim.Tools)
 	}
 	for _, name := range names {
-		if !slices.Contains(next.Tools, name) {
-			next.Tools = append(next.Tools, name)
+		if !next.names(name) {
+			next.Tools = append(next.Tools, ClaimedTool{Name: name, CallsBefore: callsBefore})
 		}
 	}
 	return &next
 }
 
-// missing are the claimed tools the reply never called. A Task submitted after
-// the claim, by whatever tool, is the step done another way.
-func (claim *ToolClaim) missing(calls []ToolCall) []string {
+// missing are the claimed tools the reply never ran. unexecuted are the IDs of
+// its calls answered without running a tool; previous are the calls of the
+// reply before this one.
+//
+// A claimed tool is not missing when
+//   - the reply ran it;
+//   - a tool no note names submitted a Task after the claim: the step was done
+//     another way. A claimed tool's own Task answers only for that tool;
+//   - the reply had submitted a Task before the claim and the previous reply did
+//     call the tool: the note then repeats the platform's record of that reply,
+//     and sending the Agent back could pay for the step again.
+func (claim *ToolClaim) missing(calls []ToolCall, unexecuted []string, previous []ToolCall) []string {
 	if claim == nil {
 		return nil
 	}
-	called := map[string]bool{}
-	for index, call := range calls {
-		if index >= claim.CallsBefore && call.TaskID != "" {
-			return nil
-		}
-		called[call.Name] = true
-	}
 	var missing []string
-	for _, name := range claim.Tools {
-		if !called[name] {
-			missing = append(missing, name)
+	for _, tool := range claim.Tools {
+		named := func(call ToolCall) bool { return call.Name == tool.Name }
+		submittedBefore, done := false, false
+		for index, call := range calls {
+			submittedBefore = submittedBefore || index < tool.CallsBefore && call.TaskID != ""
+			done = done || named(call) && !slices.Contains(unexecuted, call.ID) ||
+				index >= tool.CallsBefore && call.TaskID != "" && !claim.names(call.Name)
 		}
+		if !done && !(submittedBefore && slices.ContainsFunc(previous, named)) {
+			missing = append(missing, tool.Name)
+		}
+	}
+	return missing
+}
+
+// missingClaims are the claimed tools the turn's reply never ran, none while a
+// production plan it proposed waits for the person: the plan card says what
+// comes next, not another round or a request to send a message.
+func (orchestrator *Orchestrator) missingClaims(
+	ctx context.Context, command ProcessTurn, claim *ToolClaim, calls []ToolCall, unexecuted []string, history []Message,
+) []string {
+	var previous []ToolCall
+	for _, message := range slices.Backward(history) {
+		if message.Role == orchestrator.schema.Roles.Assistant {
+			previous = message.ToolCalls
+			break
+		}
+	}
+	missing := claim.missing(calls, unexecuted, previous)
+	if len(missing) == 0 {
+		return nil
+	}
+	proposed, err := orchestrator.service.proposedPendingPlan(ctx, command.OwnerID, command.SessionID, command.AssistantMessageID)
+	if err != nil {
+		orchestrator.logger.Warn("读取回复提出的制作计划失败，按没有待批准计划处理",
+			"session_id", command.SessionID,
+			"assistant_message_id", command.AssistantMessageID,
+			"error", err,
+		)
+	}
+	if proposed {
+		return nil
 	}
 	return missing
 }

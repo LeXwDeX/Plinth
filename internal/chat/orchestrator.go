@@ -2125,6 +2125,7 @@ func (orchestrator *Orchestrator) Process(
 				completion.ToolCalls,
 				effectiveRound,
 			)
+			quietFollowUp = quietFollowUp || len(claimed) > 0 && completion.Empty()
 		}
 		if !checkpointResuming || round != startRound {
 			// #378: the arguments are the model's raw JSON. They are checked
@@ -2195,7 +2196,7 @@ func (orchestrator *Orchestrator) Process(
 		if len(completion.ToolCalls) == 0 {
 			// #1405: the reply would end here claiming calls it never made.
 			// The Agent goes back once to make them, in the same tool loop.
-			missing := claim.missing(assistant.ToolCalls)
+			missing := orchestrator.missingClaims(ctx, command, claim, assistant.ToolCalls, turn.Checkpoint.UnexecutedCalls, history)
 			if len(missing) == 0 || claim.Corrected || cutReply != "" || roundsCapped || cardStands() {
 				break
 			}
@@ -2429,11 +2430,15 @@ func (orchestrator *Orchestrator) Process(
 	}
 	// #1405: the claimed calls never came, so the reply says nothing started.
 	notStarted := ""
-	if len(claim.missing(assistant.ToolCalls)) > 0 && !cardStands() {
+	if !cardStands() && len(orchestrator.missingClaims(ctx, command, claim, assistant.ToolCalls, turn.Checkpoint.UnexecutedCalls, history)) > 0 {
 		notStarted = orchestrator.text(ctx, orchestrator.schema.Presentation.Messages.ToolCallNotStarted)
 	}
 	if assistant.Content == "" && followUpErr == nil && !emptyReply {
 		assistant.Content, notStarted = notStarted, ""
+		// A reply whose only words were the note of calls it did make is an
+		// empty one, not a missing result to be tried again.
+		emptyReply = assistant.Content == "" && claim != nil && len(assistant.ToolCalls) > 0 &&
+			len(assistant.ImageURLs) == 0 && !cardStands()
 	}
 	emptyText := orchestrator.text(ctx, orchestrator.schema.Presentation.Messages.AgentEmptyResponse)
 	inlineText, _ := orchestrator.agentInlineImageMessage(ctx, agents.ErrInlineImageOutput)

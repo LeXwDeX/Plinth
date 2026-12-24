@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/agents"
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
 // The copied notes of the failed sampling run (#1405).
@@ -303,5 +305,135 @@ func TestHistoryCarriesToolRecordsOutsideTheAgentsWords_1405(t *testing.T) {
 	}
 	if text := requestText1405(sent[5]); strings.Contains(text, tool) {
 		t.Fatalf("a reply without calls left a tool record: %q", text)
+	}
+}
+
+// runNoteTurn1405 runs one scripted turn and returns its stored reply and how
+// often the Agent was asked.
+func runNoteTurn1405(t *testing.T, service *chat.Service, session *chat.Session, tools chat.ToolExecutor, responses ...agents.Completion) (chat.Message, int) {
+	t.Helper()
+	agent := &runeAgent{responses: responses}
+	reply := runBudgetTurn(t, service, configuredChatSchema(t), agent, tools, session)
+	return reply, len(agent.requests)
+}
+
+// taskExecutor1405 submits a Task for every call, or hands the call to onCall.
+type taskExecutor1405 struct{ onCall func(chat.ToolCommand) }
+
+func (executor taskExecutor1405) Execute(_ context.Context, command chat.ToolCommand, _ func(chat.ToolObservation) error) (chat.ToolResult, error) {
+	if executor.onCall != nil {
+		executor.onCall(command)
+		return chat.ToolResult{AgentContent: `{}`}, nil
+	}
+	return chat.ToolResult{TaskID: "task-" + command.Call.ID, AgentContent: `{}`}, nil
+}
+
+// A reply whose only words are the note of a call it did make never asks the
+// person to try again: that would submit the paid step twice.
+func TestCopiedToolNoteAloneAfterACallIsNotAMissingResult_1405(t *testing.T) {
+	schema := configuredChatSchema(t)
+	tool := schema.Tools[0].Name
+	reply, requests := runNoteTurn1405(t, newChatService(t, newMemoryChatRepository()), nil, taskExecutor1405{},
+		agents.Completion{ToolCalls: []agents.ToolCall{budgetCall("c1", tool, "paint")}},
+		agents.Completion{Content: note1405(thisTurnNote, tool)})
+	messages := schema.Presentation.Messages
+	if requests != 2 || !strings.Contains(reply.Content, messages.AgentEmptyResponse) || strings.Contains(reply.Content, messages.NoResult) {
+		t.Fatalf("reply = %q in %d requests", reply.Content, requests)
+	}
+}
+
+// The Task of one claimed tool does not stand for another claimed tool, in the
+// round of the claim and in a later one.
+func TestClaimedToolIsNotCoveredByAnotherClaimedToolsTask_1405(t *testing.T) {
+	schema := configuredChatSchema(t)
+	ran, claimed := schema.Tools[0].Name, schema.Tools[1].Name
+	call := []agents.ToolCall{budgetCall("c1", ran, "paint")}
+	both := "（本轮已调用工具: " + ran + ", " + claimed + "）"
+	for name, responses := range map[string][]agents.Completion{
+		"same round":  {{Content: "都开始了。" + both, ToolCalls: call}, {Content: "好了。"}},
+		"later round": {{Content: "开始。" + note1405(thisTurnNote, ran), ToolCalls: call}, {Content: "也开始了。" + note1405(thisTurnNote, claimed)}, {Content: "好了。"}},
+	} {
+		reply, requests := runNoteTurn1405(t, newChatService(t, newMemoryChatRepository()), nil, taskExecutor1405{}, responses...)
+		if requests != 3 || !strings.Contains(reply.Content, notStarted1405) || len(reply.ToolCalls) != 1 {
+			t.Errorf("%s: reply = %q in %d requests", name, reply.Content, requests)
+		}
+	}
+}
+
+// A call answered without running, here for broken arguments, is not a call
+// the reply made.
+func TestCallThatNeverRanDoesNotCoverTheClaim_1405(t *testing.T) {
+	schema := configuredChatSchema(t)
+	tool := schema.Tools[0].Name
+	reply, requests := runNoteTurn1405(t, newChatService(t, newMemoryChatRepository()), nil, taskExecutor1405{},
+		agents.Completion{ToolCalls: []agents.ToolCall{{ID: "c1", Name: tool, Arguments: []byte(`{"prompt":`)}}},
+		agents.Completion{Content: "已经开始画了。" + note1405(thisTurnNote, tool)})
+	if requests != 3 || !strings.Contains(reply.Content, notStarted1405) {
+		t.Fatalf("reply = %q in %d requests", reply.Content, requests)
+	}
+}
+
+// After a Task of its own, a reply that repeats the platform's record of the
+// previous reply is not sent back to pay for that step again.
+func TestRepeatedRecordOfThePreviousReplyIsOnlyRemoved_1405(t *testing.T) {
+	schema := configuredChatSchema(t)
+	before, now := schema.Tools[0].Name, schema.Tools[1].Name
+	service := newChatService(t, newMemoryChatRepository())
+	session, err := service.CreateSession(context.Background(), "owner-a", "Owner", "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runNoteTurn1405(t, service, &session, taskExecutor1405{},
+		agents.Completion{Content: "画图。", ToolCalls: []agents.ToolCall{budgetCall("c1", before, "paint")}},
+		agents.Completion{Content: "画好了。"})
+	reply, requests := runNoteTurn1405(t, service, &session, taskExecutor1405{},
+		agents.Completion{Content: "处理。", ToolCalls: []agents.ToolCall{budgetCall("c1", now, "work")}},
+		agents.Completion{Content: "已提交处理。" + note1405(copiedNote1405, before)})
+	if requests != 2 || reply.Content != "处理。\n\n已提交处理。" {
+		t.Fatalf("reply = %q in %d requests", reply.Content, requests)
+	}
+}
+
+// While a production plan of the reply waits for the person, the reply neither
+// goes back nor asks for a message instead of the approval.
+func TestCopiedToolNoteWhileAPlanWaitsIsOnlyRemoved_1405(t *testing.T) {
+	schema := configuredChatSchema(t)
+	service := newChatService(t, newMemoryChatRepository())
+	store := &pendingPlanStore{}
+	service.SetProductionPlans(chat.ProductionPlanPolicy{
+		Budget: schema.ApprovalPolicy.Budget, Offerings: func() []generation.Offering { return nil }, Store: store,
+	})
+	propose := taskExecutor1405{onCall: func(command chat.ToolCommand) {
+		store.set([]budget.ProductionBudget{{MessageID: command.AssistantMessageID}}, nil)
+	}}
+	reply, requests := runNoteTurn1405(t, service, nil, propose,
+		agents.Completion{ToolCalls: []agents.ToolCall{budgetCall("c1", schema.Tools[1].Name, "plan")}},
+		agents.Completion{Content: "计划在上面，请批准。" + note1405(thisTurnNote, schema.Tools[0].Name)})
+	if requests != 2 || reply.Content != "计划在上面，请批准。" {
+		t.Fatalf("reply = %q in %d requests", reply.Content, requests)
+	}
+}
+
+// A note quoted in a code span or block is the reply's own text, also when the
+// fence is split across deltas; a note after the block is still a copy.
+func TestQuotedToolNoteStaysInCode_1405(t *testing.T) {
+	schema := configuredChatSchema(t)
+	note := note1405(copiedNote1405, schema.Tools[0].Name)
+	for _, words := range []string{"标注写作 `" + note + "`，不是调用。", "例子：\n```text\n甲\n" + note + "\n```\n完。"} {
+		service := newChatService(t, newMemoryChatRepository())
+		agent := &runeAgent{responses: []agents.Completion{{Content: words}}}
+		command, err := processOnce(t, service, schema, agent, noToolExecutor{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reply, streamed := storedReply(t, service, command).Content, streamedText1405(t, service, schema, command)
+		if reply != words || streamed != words || len(agent.requests) != 1 {
+			t.Fatalf("stored %q, streamed %q, want %q in %d requests", reply, streamed, words, len(agent.requests))
+		}
+	}
+	reply, requests := runNoteTurn1405(t, newChatService(t, newMemoryChatRepository()), nil, noToolExecutor{},
+		agents.Completion{Content: "```\n甲\n```\n开始。" + note})
+	if requests != 2 || strings.Contains(reply.Content, "已调用工具") {
+		t.Fatalf("reply = %q in %d requests", reply.Content, requests)
 	}
 }
