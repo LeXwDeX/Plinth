@@ -77,7 +77,7 @@ func TestTurnChoiceScopeCarriesTheCardsModelAndPrice_1361(t *testing.T) {
 		Step: &catalog.ChatChoiceStepSchema{OneStepRefusal: "x", UnchosenRefusal: "y", MismatchCorrection: "z {step}"}}}
 	service := newChatServiceForInternal(t)
 	service.repository = choicePromptRepository{}
-	option := ChoiceOption{ID: "a", Label: "换 Meshy 7.1", Step: &ChoiceStep{Tool: "create", Capability: "text-to-3d", Model: "meshy-7.1"},
+	option := ChoiceOption{ID: "a", Label: "换 Meshy 7.5", Step: &ChoiceStep{Tool: "create", Capability: "text-to-3d", Model: "meshy-7.5"},
 		CreditsMetered: true, NativeQuote: &schema.NativeQuote{Unit: "meshy.credit", UnitLabel: "Meshy credits", TotalAmount: "30"}}
 	scopeOf := func(option ChoiceOption) *ChoiceScope {
 		service.SetChoices(fixedChoices{choices: []Choice{{ID: "choice-1", Kind: "next_step", State: ChoiceAnswered,
@@ -86,11 +86,11 @@ func TestTurnChoiceScopeCarriesTheCardsModelAndPrice_1361(t *testing.T) {
 			[]Message{{ID: "user-1", Role: application.Roles.User}})
 	}
 	scope := scopeOf(option)
-	if scope == nil || scope.Step.Model != "meshy-7.1" || scope.Quote == nil || scope.Quote.Unit != "meshy.credit" ||
+	if scope == nil || scope.Step.Model != "meshy-7.5" || scope.Quote == nil || scope.Quote.Unit != "meshy.credit" ||
 		scope.Quote.Micros != 30_000_000 || scope.SwitchesFunction {
 		t.Fatalf("scope = %+v", scope)
 	}
-	if got := scope.MismatchFor("create", nil); got != `z {"tool":"create","capability":"text-to-3d","model":"meshy-7.1"}` {
+	if got := scope.MismatchFor("create", nil); got != `z {"tool":"create","capability":"text-to-3d","model":"meshy-7.5"}` {
 		t.Fatalf("correction = %q", got)
 	}
 	option.Action = &ChoiceAction{Type: catalog.ChoiceActionSwitchOperation, OperationID: "create"}
@@ -127,19 +127,19 @@ func TestAnOptionTextThatNamesAnotherModel_1361(t *testing.T) {
 		quoted     generation.OfferingID
 		want       bool
 	}{
-		{"换 Meshy 7.1 出高细节版\n消耗 30 Meshy credits", "create", "tripo/tripo-p2/image-to-3d", true},
+		{"换 Meshy 7.5 出高细节版\n消耗 30 Meshy credits", "create", "tripo/tripo-p2/image-to-3d", true},
 		{"换 Meshy T2.5 智能拓扑再试一次", "create", "tripo/tripo-p2/image-to-3d", true},
 		{"用 Rodin Gen-2.5 文生 3D 另出一版", "create", "tripo/tripo-v3.1-full/text-to-3d", true},
 		{"Switch to rodin gen 2.5", "create", "tripo/tripo-v3.1-full/text-to-3d", true},
 		{"豆包 Seedream 5.5 重画正面图", "refine_image", "meshy/nano-banana-pro/image-to-image", true},
-		{"改用 meshy-7.1 重做", "create", "tripo/tripo-p2/image-to-3d", true}, // a hyphen reads as a space
+		{"改用 meshy-7.5 重做", "create", "tripo/tripo-p2/image-to-3d", true}, // a hyphen reads as a space
 		// The model that is quoted, in any of its shapes, is not another one.
 		{"继续用 Tripo P2 出一版", "create", "tripo/tripo-p2/image-to-3d", false},
-		{"用 Meshy 7.1 多视图重做", "create", "meshy/meshy-7.1/image-to-3d", false},
+		{"用 Meshy 7.5 多视图重做", "create", "meshy/meshy-7.5/image-to-3d", false},
 		// No model, a bare brand, or a longer name.
 		{"重画概念图，不参考前两张", "refine_image", "meshy/nano-banana-pro/image-to-image", false},
 		{"换 Meshy 再出一版", "create", "tripo/tripo-p2/image-to-3d", false},
-		{"Meshy 7.12 beta", "create", "tripo/tripo-p2/image-to-3d", false},
+		{"Meshy 7.52 beta", "create", "tripo/tripo-p2/image-to-3d", false},
 		// A processing step follows the model it works on.
 		{"用 Tripo Retopology Triangle 减面", "process_model", "meshy/processing/remesh", false},
 	} {

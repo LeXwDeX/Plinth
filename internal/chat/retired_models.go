@@ -2,6 +2,7 @@ package chat
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 )
@@ -52,13 +53,24 @@ func (service *Service) currentModel(model string) string {
 // capability only (ApplicableModelLock), and the bare model_id would extend
 // it to every capability of the successor. Other names move as currentModel.
 func (service *Service) currentLock(lock string) string {
-	if entry, retired := service.retiredModels[lock]; retired {
-		if successor, ok := entry.SuccessorOfferingIDs[lock]; ok {
+	return successorName(service.retiredModels, lock)
+}
+
+func successorName(index map[string]catalog.RetiredModelSuccessor, name string) string {
+	if entry, retired := index[name]; retired {
+		if successor, ok := entry.SuccessorOfferingIDs[name]; ok {
 			return successor
 		}
 		return entry.SuccessorModelID
 	}
-	return lock
+	return name
+}
+
+// RetiredModelSuccessors returns the rule currentLock applies, for a stored
+// name read outside the chat service (a production plan's pins, #1391).
+func RetiredModelSuccessors(entries []catalog.RetiredModelSuccessor) func(string) string {
+	index := retiredModelIndex(entries)
+	return func(name string) string { return successorName(index, strings.TrimSpace(name)) }
 }
 
 // moveRetiredModels moves the turn's picks of retired models to their

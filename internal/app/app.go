@@ -885,7 +885,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		Grants: repository, Prepared: repository,
 		// A plan stored before #426 pinned the Agent's model name; the read
 		// view resolves it to the Offering ID of the current Catalog (#434).
-		Budgets: budgetPlanStore(repository, module.Offerings),
+		Budgets: budgetPlanStore(repository, module.Offerings, taskCatalog.RetiredModelSuccessors()),
 		Policy:  approvalPolicy, Modes: chatService,
 		// An Agent approval stays approvable for the Schema's duration; after
 		// that it can only be requested again in a new turn.

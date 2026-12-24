@@ -33,7 +33,7 @@ func TestMultiviewModelAvailableNamesAnAvailableMultiviewOfferingOnly(t *testing
 	for _, model := range []string{
 		"tripo-v3.1-multiview",                 // labelled, by model ID
 		"tripo-p2-multiview",                   // labelled, by model ID
-		"meshy-7.1-multiview",                  // read in order, by model ID
+		"meshy-7.5-multiview",                  // read in order, by model ID
 		"tripo/tripo-p2-multiview/image-to-3d", // the Offering ID
 		"tripo/tripo-p2-multiview",             // the provider/model pair
 		" tripo-p2-multiview ",                 // the pick as typed
@@ -46,7 +46,7 @@ func TestMultiviewModelAvailableNamesAnAvailableMultiviewOfferingOnly(t *testing
 		"", "   ", "missing-model",
 		"rodin-gen-2.5",            // several pictures with no views
 		"tripo-p2",                 // one picture
-		"meshy-7.1",                // one picture
+		"meshy-7.5",                // one picture
 		"tripo-smartsegment-image", // an image-to-3D input that is no multiview model
 	} {
 		if generationtool.MultiviewModelAvailable(offerings, capabilities, everything, model) {
@@ -113,9 +113,9 @@ func TestMultiviewViewsFitReadsTheChosenOfferingsMinimum(t *testing.T) {
 	}{
 		{"tripo-v3.1-multiview", 1, false},
 		{"tripo-v3.1-multiview", 2, true},
-		{"meshy-7.1-multiview", 1, true},
-		{"meshy-7.1-multiview", 4, true},
-		{"meshy-7.1-multiview", 5, false},
+		{"meshy-7.5-multiview", 1, true},
+		{"meshy-7.5-multiview", 4, true},
+		{"meshy-7.5-multiview", 5, false},
 		{"rodin-gen-2.5", 2, false},
 	} {
 		if got := fits(offerings, test.model, test.views); got != test.want {
@@ -124,12 +124,12 @@ func TestMultiviewViewsFitReadsTheChosenOfferingsMinimum(t *testing.T) {
 	}
 	undeclared := make([]generation.Offering, 0, len(offerings))
 	for _, offering := range offerings {
-		if offering.ID == "meshy/meshy-7.1-multiview/image-to-3d" {
+		if offering.ID == "meshy/meshy-7.5-multiview/image-to-3d" {
 			offering.Multiview = nil
 		}
 		undeclared = append(undeclared, offering)
 	}
-	if fits(undeclared, "meshy-7.1-multiview", 1) || !fits(undeclared, "meshy-7.1-multiview", 2) {
+	if fits(undeclared, "meshy-7.5-multiview", 1) || !fits(undeclared, "meshy-7.5-multiview", 2) {
 		t.Error("an undeclared multi-image Offering does not keep minimum_views")
 	}
 }

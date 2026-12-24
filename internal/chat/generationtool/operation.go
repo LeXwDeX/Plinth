@@ -44,7 +44,7 @@ type Operation struct {
 	CorrectionTaskID string
 	// ReferenceCount of ReferenceTotal are the reference pictures the step
 	// uses of the ones the turn gave, when the Offering takes fewer (#329 E:
-	// Meshy 7.1 Image to 3D takes one). Decided once, when the operation is
+	// Meshy 7.5 Image to 3D takes one). Decided once, when the operation is
 	// created, from the same cut that froze the input; both are 0 when no
 	// picture was left out (and on operations created before this was kept).
 	// The approval card and the message that reports the finished step say

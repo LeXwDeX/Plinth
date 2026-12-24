@@ -64,7 +64,7 @@ func TestMeshy330ConvertOfferingFollowsTheDocumentedContract(t *testing.T) {
 	// list (without Multi-Image) is used, as for Rigging (#329).
 	if !ok || sourceTask.Type != "task" || sourceTask.WireName != "input_task_id" || !sourceTask.SameProvider ||
 		sourceTask.UpstreamJobMaxAgeSeconds != 172800 || !slices.Equal(sourceTask.TaskOfferings, remeshTask.TaskOfferings) ||
-		slices.Contains(sourceTask.TaskOfferings, "meshy/meshy-7.1-multiview/image-to-3d") {
+		slices.Contains(sourceTask.TaskOfferings, "meshy/meshy-7.5-multiview/image-to-3d") {
 		t.Fatalf("source_task = %#v", sourceTask)
 	}
 	sourceAsset, ok := meshy330Parameter(convert, "source_asset")

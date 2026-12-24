@@ -9,7 +9,7 @@ import (
 
 // consented adds the Offering's extra-credit consent to a test input, the way
 // an approval card (Agent, MCP) does before the step is frozen (#626: the
-// default Meshy 7.1 and t2.5 image quotes carry Ultra/8K/texture extras). An
+// default Meshy 7.5 and t2.5 image quotes carry Ultra/8K/texture extras). An
 // input that names the flag itself is kept as written.
 func consented(t *testing.T, offering generation.Offering, raw []byte) []byte {
 	t.Helper()

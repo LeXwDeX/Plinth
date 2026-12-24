@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.1361.1",
+    "revision": "2026-12-24.1391.1",
     "terminology": {
       "user_facing": [
         {
@@ -2838,7 +2838,19 @@
             "provider_id": "meshy",
             "model_id": "meshy-7",
             "model_name": "Meshy 7",
-            "successor_model_id": "meshy-7.1"
+            "successor_model_id": "meshy-7.5"
+          },
+          {
+            "provider_id": "meshy",
+            "model_id": "meshy-7.1",
+            "model_name": "Meshy 7.1",
+            "successor_model_id": "meshy-7.5"
+          },
+          {
+            "provider_id": "meshy",
+            "model_id": "meshy-7.1-multiview",
+            "model_name": "Meshy 7.1 多视图",
+            "successor_model_id": "meshy-7.5-multiview"
           },
           {
             "provider_id": "openai",
@@ -7551,7 +7563,7 @@
               "retexture_model",
               "revise_processing_plan"
             ],
-            "text": "【3D 制作要领】\n用途决定一切：展示渲染与 3D 打印要高细节（数十万到两百万面，打印还要水密）；游戏和实时资产要低模与干净拓扑（道具与场景件约几百到两万三角面，角色约五千到六万，必须有 UV），Web/AR 一般十万面以内、贴图 2K。工具会按制作简报的用途给默认模型与参数，inspect_model 的 usage_check 给出按用途的预算判定。\n模型取舍（按当前启用且可用的 Offering 实时生成）：\n{offering_tradeoffs}\n高细节模型拿去做游戏资产时要先降到用途面数再交付。各处理服务保留什么、改变什么以 list_offerings 里的 description 为准：带烘焙的减面（如 Tripo 减面）把贴图烘焙到低模；只重建几何的重拓扑（如 Meshy 重拓扑）不保留贴图，尺寸也可能改变，之后要接换贴图，要原尺寸就按源模型高度接精确尺寸。能用带烘焙的减面就先用它；面数已达标的模型不要再叠加重拓扑。\n输入图：图生 3D 的质量大半取决于输入图——单一主体、完整不裁切、纯色或透明背景、均匀柔光、没有强阴影、弱透视或正交；角色按简报姿态，默认 A/T-pose，四肢和手指分开、不互相遮挡。输入不满足时先出概念图或修图，必要时去背景，再用三视图或多视图；多视图至少给全正面、侧面、背面。为了让图适合建模而补的约束（背景、姿势、视角、光照）可以直接写进 prompt 并在回复里说明补了什么，不要加入用户没有要求的风格或内容。\n推荐管线：\n- 游戏角色，简报里写了“需要绑骨”（needs_rig）时的默认路线：A 姿态概念图 → 三视图（create_three_view 可用时用它出，subject_type 传 humanoid；不可用时用会话里已有的三视图组）→ 多视图转 3D（create_model_3d_from_views）→ 自检 → 需要时降面 → 绑骨 → 动画。只有用户锁定了别的路线，或已有合格的 A 姿态正面图时才改走图生 3D；其他角色按简报姿态图生低模。绑骨前确认面数在绑骨服务的上限以内。\n- 游戏道具/场景件：概念图 → 图生低模 → 自检 → 需要时拆件或减面。\n- 要“高模细节加游戏面数”的角色或道具：用 Tripo v3.1（文生、图生、多视图都可）生成高细节模型，face_limit 用 set_params 设成较高的值并写明理由，面数超出用途预算是预期的（它只是降面前的中间模型）；多视图的游戏用途默认开着 smart_low_poly，要设为关闭，否则面数上限只有 2 万以内；再用 Tripo 带烘焙的减面，把 face_limit 设为用途面数上限，贴图烘焙到低模并自动展开 UV；需绑骨的再绑骨、动画。Tripo P2、Meshy、Rodin 的结果和上传文件不接带烘焙的减面：要降面只能用 Meshy 重拓扑（不保留贴图，之后接换贴图），或回到 Tripo v3.1 重新生成。直接出低模的路线（P2、Meshy T2.5）不需要这一步；Meshy 7.1 在游戏用途下开自动重拓扑也能一步出带贴图的低模，但 Meshy 官方更推荐低模游戏资产用智能拓扑（T2.5）。\n- 展示渲染：概念图 → 多视图生成（至少正、侧、背）→ 自检 → 需要时换贴图。\n- 3D 打印：高细节生成 → 可打印性检查 → 修复 → 自检水密。\n提示词：文生 3D 只描述一个物体，约 30-60 个英文词，按「物体 → 形状与比例 → 材质与表面 → 风格（如 realistic、stylized、low-poly、hand-painted）→ 主要配色」写；不写背景、场景、光线、镜头或多个物体，多部件资产分开生成。\n自检要点：轮廓与比例是否与参考一致；背面是否被糊成一团；手指、耳朵、武器等细小结构是否粘连或断裂；有没有漂浮碎片；贴图接缝、错位和拉伸；左右对称的物体是否对称；面数、UV、水密是否满足用途预算。有参考图时用 compare_model_reference 按视角并排看，指标只作参考，最终看图和自己的判断。\n修改优先级：先用不付费或便宜的手段（只处理拆出的问题部件、减面），再换贴图或补全部件，最后才改进输入整体重做或换模型另出一版，要再付 3D 费：不出批准卡时先报告自检发现并用 ask_choice 问一次，只有用户本轮明确要求重做或另出一版才直接做，只说转成 3D 只算一版；修补照旧直接做。减面、拆件、换贴图修不了的问题（四肢粘连、背面糊成一团、比例轮廓不符、缺部件）要回到输入图或补正侧背视角，不在同一模型上反复加工。每次修改后重新 inspect 和 render 确认。",
+            "text": "【3D 制作要领】\n用途决定一切：展示渲染与 3D 打印要高细节（数十万到两百万面，打印还要水密）；游戏和实时资产要低模与干净拓扑（道具与场景件约几百到两万三角面，角色约五千到六万，必须有 UV），Web/AR 一般十万面以内、贴图 2K。工具会按制作简报的用途给默认模型与参数，inspect_model 的 usage_check 给出按用途的预算判定。\n模型取舍（按当前启用且可用的 Offering 实时生成）：\n{offering_tradeoffs}\n高细节模型拿去做游戏资产时要先降到用途面数再交付。各处理服务保留什么、改变什么以 list_offerings 里的 description 为准：带烘焙的减面（如 Tripo 减面）把贴图烘焙到低模；只重建几何的重拓扑（如 Meshy 重拓扑）不保留贴图，尺寸也可能改变，之后要接换贴图，要原尺寸就按源模型高度接精确尺寸。能用带烘焙的减面就先用它；面数已达标的模型不要再叠加重拓扑。\n输入图：图生 3D 的质量大半取决于输入图——单一主体、完整不裁切、纯色或透明背景、均匀柔光、没有强阴影、弱透视或正交；角色按简报姿态，默认 A/T-pose，四肢和手指分开、不互相遮挡。输入不满足时先出概念图或修图，必要时去背景，再用三视图或多视图；多视图至少给全正面、侧面、背面。为了让图适合建模而补的约束（背景、姿势、视角、光照）可以直接写进 prompt 并在回复里说明补了什么，不要加入用户没有要求的风格或内容。\n推荐管线：\n- 游戏角色，简报里写了“需要绑骨”（needs_rig）时的默认路线：A 姿态概念图 → 三视图（create_three_view 可用时用它出，subject_type 传 humanoid；不可用时用会话里已有的三视图组）→ 多视图转 3D（create_model_3d_from_views）→ 自检 → 需要时降面 → 绑骨 → 动画。只有用户锁定了别的路线，或已有合格的 A 姿态正面图时才改走图生 3D；其他角色按简报姿态图生低模。绑骨前确认面数在绑骨服务的上限以内。\n- 游戏道具/场景件：概念图 → 图生低模 → 自检 → 需要时拆件或减面。\n- 要“高模细节加游戏面数”的角色或道具：用 Tripo v3.1（文生、图生、多视图都可）生成高细节模型，face_limit 用 set_params 设成较高的值并写明理由，面数超出用途预算是预期的（它只是降面前的中间模型）；多视图的游戏用途默认开着 smart_low_poly，要设为关闭，否则面数上限只有 2 万以内；再用 Tripo 带烘焙的减面，把 face_limit 设为用途面数上限，贴图烘焙到低模并自动展开 UV；需绑骨的再绑骨、动画。Tripo P2、Meshy、Rodin 的结果和上传文件不接带烘焙的减面：要降面只能用 Meshy 重拓扑（不保留贴图，之后接换贴图），或回到 Tripo v3.1 重新生成。直接出低模的路线（P2、Meshy T2.5）不需要这一步；Meshy 7.5 在游戏用途下开自动重拓扑也能一步出带贴图的低模，但 Meshy 官方更推荐低模游戏资产用智能拓扑（T2.5）。\n- 展示渲染：概念图 → 多视图生成（至少正、侧、背）→ 自检 → 需要时换贴图。\n- 3D 打印：高细节生成 → 可打印性检查 → 修复 → 自检水密。\n提示词：文生 3D 只描述一个物体，约 30-60 个英文词，按「物体 → 形状与比例 → 材质与表面 → 风格（如 realistic、stylized、low-poly、hand-painted）→ 主要配色」写；不写背景、场景、光线、镜头或多个物体，多部件资产分开生成。\n自检要点：轮廓与比例是否与参考一致；背面是否被糊成一团；手指、耳朵、武器等细小结构是否粘连或断裂；有没有漂浮碎片；贴图接缝、错位和拉伸；左右对称的物体是否对称；面数、UV、水密是否满足用途预算。有参考图时用 compare_model_reference 按视角并排看，指标只作参考，最终看图和自己的判断。\n修改优先级：先用不付费或便宜的手段（只处理拆出的问题部件、减面），再换贴图或补全部件，最后才改进输入整体重做或换模型另出一版，要再付 3D 费：不出批准卡时先报告自检发现并用 ask_choice 问一次，只有用户本轮明确要求重做或另出一版才直接做，只说转成 3D 只算一版；修补照旧直接做。减面、拆件、换贴图修不了的问题（四肢粘连、背面糊成一团、比例轮廓不符、缺部件）要回到输入图或补正侧背视角，不在同一模型上反复加工。每次修改后重新 inspect 和 render 确认。",
             "offering_capabilities": ["text-to-3d", "image-to-3d"],
             "tradeoff_template": "- {model}：擅长 {strengths}；避免 {weaknesses}",
             "tradeoff_separator": "\n"
@@ -9562,7 +9574,7 @@
           "description": "Generate a 3D model from reference image(s). Check first: if this turn carries no attached or selected picture, the person has not said which picture to use (only \"this one\" or \"it\", a description of a picture on the board, or a card choice other than a picture, such as 2D or 3D, does not say; a handle, a clear description of a picture of the conversation, or the picture just picked on a choice card does) and the context says the board holds layers the conversation does not have, call view_canvas once before this tool, even when the conversation already has a picture (board layers added since the last turn come before earlier pictures), and use its @canvasN handle. Without references the images selected on the workspace are used. How many pictures a model uses depends on the model picked for 3D (stated below when known): never say that pictures beyond that number are used, or that they are used as views of one object. When a result has reference_note, including while the step waits on its approval card, it states the facts about the pictures: which pictures are used, how many were given, and that using several pictures needs a model that takes several pictures. Your reply must state each of these facts; put them in your own words if you like. Several views of the same object (a front view plus left, back or right views) belong to create_model_3d_from_views instead. For a model that takes angle marks for its pictures, say in view_labels which side of the object each picture shows when you can see it; the server ignores view_labels for any other model.",
           "default_to_selection": true,
           "model_argument": "model",
-          "model_choices": {"from": "available_offerings", "require_parameters": ["reference-image"], "exclude_parameters": ["reference-views"], "exclude_offerings": ["tripo/geometry/smartsegment-image", "meshy/meshy-7.1-multiview/image-to-3d"]},
+          "model_choices": {"from": "available_offerings", "require_parameters": ["reference-image"], "exclude_parameters": ["reference-views"], "exclude_offerings": ["tripo/geometry/smartsegment-image", "meshy/meshy-7.5-multiview/image-to-3d"]},
           "capability": "image-to-3d",
           "fallback_capability": "text-to-3d",
           "pending_capability": "image-to-3d",
@@ -9686,7 +9698,7 @@
           "canvas_source": "bind",
           "selection_mask": "ignore",
           "execution": {"implementation_key":"generation.execute","effects":["PAID_TASK"],"scope":"session","domains":["model-3d"],"capabilities":["image-to-3d"],"idempotency":"required","cancellation":"task","agent_scope":"3d"},
-          "description": "Generate one 3D model from several views of the SAME object with a multiview image-to-3D model. The available models are derived from the Catalog's enabled multiview Offerings: labelled models, which take each picture's view (reference_views) and need at least 2 views, and order-only models such as Meshy 7.1 multiview, which read the first picture as the front and the others in any order. For a three-view group of this chat, pass three_view_group (the group's run ID) and nothing else about the pictures: the server reads the finished views and their view keys from the group. Otherwise use it when the user gives views of one object (a front view plus left, back or right views, for example the four pictures of a four-view image group) and wants a 3D model: pass the handles with the front first, then the others; for a labelled model also say which view each handle is in reference_views (front, left, back, right), or keep the front, left, back, right order. A front view is required. An order-only model takes 1 to 4 pictures, most often 3 or 4 views; its count is not checked strictly, the server moves the front picture first and keeps the others as given, and it takes no view labels: send reference_handles only. Left and right are the object's own left and right sides. For pictures of different objects, or one picture on a model that takes a single picture, use create_model_3d_from_image instead; when the person chose an order-only multiview model, one front picture runs here. Use list_offerings for actual quotes; do not assume one multiview model costs the same as another.",
+          "description": "Generate one 3D model from several views of the SAME object with a multiview image-to-3D model. The available models are derived from the Catalog's enabled multiview Offerings: labelled models, which take each picture's view (reference_views) and need at least 2 views, and order-only models such as Meshy 7.5 multiview, which read the first picture as the front and the others in any order. For a three-view group of this chat, pass three_view_group (the group's run ID) and nothing else about the pictures: the server reads the finished views and their view keys from the group. Otherwise use it when the user gives views of one object (a front view plus left, back, right, top or bottom views, for example the four pictures of a four-view image group) and wants a 3D model: pass the handles with the front first, then the others; for a labelled model also say which view each handle is in reference_views (front, left, back, right), or keep the front, left, back, right order. A front view is required. An order-only model takes 1 to 4 pictures, most often 3 or 4 views; its count is not checked strictly, the server moves the front picture first and keeps the others as given, and it takes no view labels: send reference_handles only. The exception is a top or bottom view, which only some models take (Meshy 7.5 multiview does, Tripo does not): then name every picture's view in reference_views, so the server runs a model that takes them. Left and right are the object's own left and right sides. For pictures of different objects, or one picture on a model that takes a single picture, use create_model_3d_from_image instead; when the person chose an order-only multiview model, one front picture runs here. Use list_offerings for actual quotes; do not assume one multiview model costs the same as another.",
           "ignore_user_model": true,
           "model_argument": "model",
           "model_choices": {"from": "available_offerings", "require_multiview": true},
@@ -9720,10 +9732,10 @@
               },
               "reference_views": {
                 "type": "array",
-                "items": { "type": "string", "enum": ["front", "left", "back", "right"] },
+                "items": { "type": "string", "enum": ["front", "left", "back", "right", "top", "bottom"] },
                 "minItems": 1,
                 "maxItems": 4,
-                "description": "Optional view name of each picture, in the same order as the handles. Only for a labelled model; leave it out for an order-only model such as Meshy 7.1 multiview."
+                "description": "Optional view name of each picture, in the same order as the handles. For a labelled model (front, left, back and right only), or whenever one picture is a top or bottom view; otherwise leave it out for an order-only model such as Meshy 7.5 multiview."
               },
               "input_override_reason": {
                 "type": "string",
@@ -9972,7 +9984,7 @@
               },
               "include_fingers": {
                 "type": "boolean",
-                "description": "rigging only, for Meshy Rigging: add finger bones. Only when the person wants fingers; it cannot go with a texture image, and a source model made with quad topology is not supported (the step is refused before it is submitted; the game character purposes generate Meshy 7.1 models with quad topology, so offer a triangle-topology regeneration if the person wants fingers)."
+                "description": "rigging only, for Meshy Rigging: add finger bones. Only when the person wants fingers; it cannot go with a texture image, and a source model made with quad topology is not supported (the step is refused before it is submitted; the game character purposes generate Meshy 7.5 models with quad topology, so offer a triangle-topology regeneration if the person wants fingers)."
               },
               "action_id": {
                 "type": "integer",
@@ -11667,12 +11679,12 @@
             "recommended_offerings": {
               "text-to-3d": [
                 "tripo/tripo-v3.1-full/text-to-3d",
-                "meshy/meshy-7.1/text-to-3d",
+                "meshy/meshy-7.5/text-to-3d",
                 "hyper3d/rodin-gen-2.5/text-to-3d"
               ],
               "image-to-3d": [
                 "tripo/tripo-v3.1-full/image-to-3d",
-                "meshy/meshy-7.1/image-to-3d",
+                "meshy/meshy-7.5/image-to-3d",
                 "hyper3d/rodin-gen-2.5/image-to-3d"
               ],
               "multiview-to-3d": [
@@ -11681,10 +11693,10 @@
             },
             "overrides_not_needed": [
               "tripo/tripo-v3.1-full/text-to-3d",
-              "meshy/meshy-7.1/text-to-3d",
+              "meshy/meshy-7.5/text-to-3d",
               "hyper3d/rodin-gen-2.5/text-to-3d",
               "tripo/tripo-v3.1-full/image-to-3d",
-              "meshy/meshy-7.1/image-to-3d",
+              "meshy/meshy-7.5/image-to-3d",
               "hyper3d/rodin-gen-2.5/image-to-3d",
               "tripo/tripo-v3.1-multiview/image-to-3d"
             ],
@@ -11706,13 +11718,13 @@
                 "tripo/tripo-p2/text-to-3d",
                 "meshy/meshy-t2.5/text-to-3d",
                 "hyper3d/rodin-gen-2.5/text-to-3d",
-                "meshy/meshy-7.1/text-to-3d"
+                "meshy/meshy-7.5/text-to-3d"
               ],
               "image-to-3d": [
                 "tripo/tripo-p2/image-to-3d",
                 "meshy/meshy-t2.5/image-to-3d",
                 "hyper3d/rodin-gen-2.5/image-to-3d",
-                "meshy/meshy-7.1/image-to-3d"
+                "meshy/meshy-7.5/image-to-3d"
               ],
               "multiview-to-3d": [
                 "tripo/tripo-v3.1-multiview/image-to-3d",
@@ -11762,14 +11774,14 @@
                 "TAPose": true,
                 "quad_normal": true
               },
-              "meshy/meshy-7.1/text-to-3d": {
+              "meshy/meshy-7.5/text-to-3d": {
                 "should_remesh": true,
                 "topology": "quad",
                 "target_polycount": 8000,
                 "texture_resolution": "2k",
                 "pose_mode": "a-pose"
               },
-              "meshy/meshy-7.1/image-to-3d": {
+              "meshy/meshy-7.5/image-to-3d": {
                 "should_remesh": true,
                 "topology": "quad",
                 "target_polycount": 8000,
@@ -11777,7 +11789,7 @@
                 "pose_mode": "a-pose"
               }
             },
-            "reason": "角色用于实时渲染，需要受控面数与 UV，布线最好利于表情和关节变形。文生、图生先用细节更好的 Tripo P2；2026-11-12 实测 P2 开启四边面输出（quad=true）只交付 FBX、没有可预览的 GLB，所以角色默认不开 Tripo 的四边面，保持三角面输出，面数上限按平台预算取值。Meshy T2.5 智能拓扑只出三角面，排在其后；Rodin Gen-2.5 用 mesh_mode 出四边面并开 T/A 姿态与法线烘焙、2K 贴图，作为第三选择。多视图先用细节与纹理更高的 Tripo v3.1 多视图，其次 P2 多视图。顺序按产出质量定，成本只在质量相同时排先后；Rodin 四边面等其余模型的真实拓扑质量尚未用真实上游样本核对。Meshy 7.1 排在最后：它生成时直接重拓扑（自动重拓扑、四边面）并烘出 2K 贴图，一步得到带贴图的低模；2026-11-12 实测目标面数 10000 的四边面交付了 22540 个三角面（约 2.25 倍），所以目标面数取三角面预算的 0.4 倍（手机、网页、XR 取 8000，约 1.8 万个三角面；PC、主机取 40000，约 9 万个）。Meshy 官方建议低模游戏资产改用智能拓扑（T2.5），重拓扑后的贴图与四边面拓扑质量尚无更多真实样本核对。Tripo 多视图默认导出全部六种格式，贴图用无损 PNG 并缩小到 2K，原点移到底部中心（六种转换都按进阶价计）。",
+            "reason": "角色用于实时渲染，需要受控面数与 UV，布线最好利于表情和关节变形。文生、图生先用细节更好的 Tripo P2；2026-11-12 实测 P2 开启四边面输出（quad=true）只交付 FBX、没有可预览的 GLB，所以角色默认不开 Tripo 的四边面，保持三角面输出，面数上限按平台预算取值。Meshy T2.5 智能拓扑只出三角面，排在其后；Rodin Gen-2.5 用 mesh_mode 出四边面并开 T/A 姿态与法线烘焙、2K 贴图，作为第三选择。多视图先用细节与纹理更高的 Tripo v3.1 多视图，其次 P2 多视图。顺序按产出质量定，成本只在质量相同时排先后；Rodin 四边面等其余模型的真实拓扑质量尚未用真实上游样本核对。Meshy 7.5 排在最后：它生成时直接重拓扑（自动重拓扑、四边面）并烘出 2K 贴图，一步得到带贴图的低模；2026-11-12 对 Meshy 7.1 实测目标面数 10000 的四边面交付了 22540 个三角面（约 2.25 倍，7.5 未实测，按同一比例取值），所以目标面数取三角面预算的 0.4 倍（手机、网页、XR 取 8000，约 1.8 万个三角面；PC、主机取 40000，约 9 万个）。Meshy 官方建议低模游戏资产改用智能拓扑（T2.5），重拓扑后的贴图与四边面拓扑质量尚无更多真实样本核对。Tripo 多视图默认导出全部六种格式，贴图用无损 PNG 并缩小到 2K，原点移到底部中心（六种转换都按进阶价计）。",
             "platforms": [
               {
                 "ids": ["mobile", "web", "xr"],
@@ -11818,10 +11830,10 @@
                   "hyper3d/rodin-gen-2.5/image-to-3d": {
                     "quality_override": 10000
                   },
-                  "meshy/meshy-7.1/text-to-3d": {
+                  "meshy/meshy-7.5/text-to-3d": {
                     "target_polycount": 40000
                   },
-                  "meshy/meshy-7.1/image-to-3d": {
+                  "meshy/meshy-7.5/image-to-3d": {
                     "target_polycount": 40000
                   }
                 }
@@ -11859,13 +11871,13 @@
                 "meshy/meshy-t2.5/text-to-3d",
                 "tripo/tripo-p2/text-to-3d",
                 "hyper3d/rodin-gen-2.5/text-to-3d",
-                "meshy/meshy-7.1/text-to-3d"
+                "meshy/meshy-7.5/text-to-3d"
               ],
               "image-to-3d": [
                 "meshy/meshy-t2.5/image-to-3d",
                 "tripo/tripo-p2/image-to-3d",
                 "hyper3d/rodin-gen-2.5/image-to-3d",
-                "meshy/meshy-7.1/image-to-3d"
+                "meshy/meshy-7.5/image-to-3d"
               ],
               "multiview-to-3d": [
                 "tripo/tripo-v3.1-multiview/image-to-3d",
@@ -11909,20 +11921,20 @@
                 "texture_mode": "high",
                 "quad_normal": true
               },
-              "meshy/meshy-7.1/text-to-3d": {
+              "meshy/meshy-7.5/text-to-3d": {
                 "should_remesh": true,
                 "topology": "triangle",
                 "target_polycount": 8000,
                 "texture_resolution": "2k"
               },
-              "meshy/meshy-7.1/image-to-3d": {
+              "meshy/meshy-7.5/image-to-3d": {
                 "should_remesh": true,
                 "topology": "triangle",
                 "target_polycount": 8000,
                 "texture_resolution": "2k"
               }
             },
-            "reason": "道具与场景件不需要变形，目录里的 Offering 自述把 Meshy T2.5 与 Tripo P2 都写成适合游戏与实时资产的低模、干净拓扑，没有可依据的质量差异；质量相同时才按成本排先后，所以报价较低的 T2.5 在前、P2 在后；Rodin Gen-2.5 可出四边面并烘焙法线贴图（2K 贴图），排第三。面数预算更低，P2 不设面数覆盖，按其自适应低模。两者的真实输出质量尚未用真实上游样本核对。Meshy 7.1 排在最后：它生成时直接重拓扑（三角面、约 8000 面）并烘出 2K 贴图，一步得到带贴图的低模；但 Meshy 官方建议低模游戏资产改用智能拓扑（T2.5），重拓扑后的贴图质量尚无真实样本核对。Tripo 多视图默认导出全部六种格式，贴图用无损 PNG 并缩小到 2K，原点移到底部中心（六种转换都按进阶价计）。",
+            "reason": "道具与场景件不需要变形，目录里的 Offering 自述把 Meshy T2.5 与 Tripo P2 都写成适合游戏与实时资产的低模、干净拓扑，没有可依据的质量差异；质量相同时才按成本排先后，所以报价较低的 T2.5 在前、P2 在后；Rodin Gen-2.5 可出四边面并烘焙法线贴图（2K 贴图），排第三。面数预算更低，P2 不设面数覆盖，按其自适应低模。两者的真实输出质量尚未用真实上游样本核对。Meshy 7.5 排在最后：它生成时直接重拓扑（三角面、约 8000 面）并烘出 2K 贴图，一步得到带贴图的低模；但 Meshy 官方建议低模游戏资产改用智能拓扑（T2.5），重拓扑后的贴图质量尚无真实样本核对。Tripo 多视图默认导出全部六种格式，贴图用无损 PNG 并缩小到 2K，原点移到底部中心（六种转换都按进阶价计）。",
             "platforms": [
               {
                 "ids": ["mobile", "web", "xr"],
@@ -11981,11 +11993,11 @@
             "description": "网页或 AR 中实时展示的模型；控制面数并保留 UV。",
             "recommended_offerings": {
               "text-to-3d": [
-                "meshy/meshy-7.1/text-to-3d",
+                "meshy/meshy-7.5/text-to-3d",
                 "tripo/tripo-p2/text-to-3d"
               ],
               "image-to-3d": [
-                "meshy/meshy-7.1/image-to-3d",
+                "meshy/meshy-7.5/image-to-3d",
                 "tripo/tripo-p2/image-to-3d"
               ],
               "multiview-to-3d": [
@@ -12011,18 +12023,18 @@
                 "smart_low_poly": true,
                 "texture_quality": "standard"
               },
-              "meshy/meshy-7.1/text-to-3d": {
+              "meshy/meshy-7.5/text-to-3d": {
                 "target_polycount": 50000,
                 "should_remesh": true,
                 "texture_resolution": "2k"
               },
-              "meshy/meshy-7.1/image-to-3d": {
+              "meshy/meshy-7.5/image-to-3d": {
                 "target_polycount": 50000,
                 "should_remesh": true,
                 "texture_resolution": "2k"
               }
             },
-            "reason": "Web 与 AR 需要更小的面数和纹理；先用 Meshy 7.1 的低面数与 2K 纹理，P2 作为备选。",
+            "reason": "Web 与 AR 需要更小的面数和纹理；先用 Meshy 7.5 的低面数与 2K 纹理，P2 作为备选。",
             "budget": {
               "max_triangles": 100000,
               "max_texture_size": 2048,
@@ -12038,21 +12050,21 @@
             "description": "用于 3D 打印的实体模型；保持高细节并要求水密，便于切片。",
             "recommended_offerings": {
               "text-to-3d": [
-                "meshy/meshy-7.1/text-to-3d",
+                "meshy/meshy-7.5/text-to-3d",
                 "tripo/tripo-v3.1-full/text-to-3d"
               ],
               "image-to-3d": [
-                "meshy/meshy-7.1/image-to-3d",
+                "meshy/meshy-7.5/image-to-3d",
                 "tripo/tripo-v3.1-full/image-to-3d"
               ]
             },
             "overrides_not_needed": [
-              "meshy/meshy-7.1/text-to-3d",
-              "meshy/meshy-7.1/image-to-3d",
+              "meshy/meshy-7.5/text-to-3d",
+              "meshy/meshy-7.5/image-to-3d",
               "tripo/tripo-v3.1-full/text-to-3d",
               "tripo/tripo-v3.1-full/image-to-3d"
             ],
-            "reason": "打印需要完整细节与水密网格；优先 Meshy 7.1 的高细节输出，其次 Tripo v3.1。Tripo 默认导出全部六种格式（GLB、USDZ、FBX、OBJ、STL、3MF），转换保持基础价；打印实际用到的切片格式是 STL 与 3MF，其余格式一并交付。",
+            "reason": "打印需要完整细节与水密网格；优先 Meshy 7.5 的高细节输出，其次 Tripo v3.1。Tripo 默认导出全部六种格式（GLB、USDZ、FBX、OBJ、STL、3MF），转换保持基础价；打印实际用到的切片格式是 STL 与 3MF，其余格式一并交付。",
             "pipeline": [
               {
                 "capability": "analyze-printability"
@@ -14485,7 +14497,7 @@
           "recommended": true
         },
         {
-          "model_id": "meshy-7.1",
+          "model_id": "meshy-7.5",
           "native_pricing": true,
           "provider_key": "meshy-3d",
           "recommended": true,
@@ -22818,16 +22830,16 @@
             "chat.model3d_usage.profiles[id=render].reason": "Display does not limit the triangle count; prefer full detail and looks, and use the available high-fidelity models.",
             "chat.model3d_usage.profiles[id=game_character].label": "Game / real-time · character",
             "chat.model3d_usage.profiles[id=game_character].description": "A character for a game or real-time app; the triangle count is controlled and UVs are kept for rigging, animation and engine import.",
-            "chat.model3d_usage.profiles[id=game_character].reason": "A character is rendered in real time, so it needs a controlled triangle count and UVs, and ideally topology that suits expressions and joint deformation. For text and single-image input Tripo P2 comes first for its detail. Observed on 2026-11-12, P2 with quad output on (quad=true) delivers an FBX only and no previewable GLB, so characters do not turn Tripo's quad output on by default: the output stays triangles and the face limit follows the platform budget. Meshy T2.5 Smart Topology outputs triangles only, so it comes after; Rodin Gen-2.5 is the third choice, with quads through mesh_mode, a T or A pose, a baked normal map and 2K textures. For multiview, the higher-fidelity Tripo v3.1 multiview comes first, then P2 multiview. The order follows output quality; cost only orders models of equal quality, and the real topology quality of Rodin's quads and the other models has not been checked against real upstream samples. Meshy 7.1 comes last: it remeshes while generating (automatic remesh, quads) and bakes 2K textures, so one step gives a textured low-poly model. Observed on 2026-11-12, a quad target of 10000 delivered 22540 triangles (about 2.25 triangles per target face), so the target is 0.4 times the triangle budget (8000 for mobile, web and XR, about 18,000 triangles; 40000 for PC and console, about 90,000). Meshy's own guidance for low-poly game assets is Smart Topology (T2.5), and the textures and the quad topology after remesh have no further real upstream samples to check against. Tripo multiview exports all six formats by default, with lossless PNG textures reduced to 2K and the origin at the bottom center (all six conversions are priced as advanced ones).",
+            "chat.model3d_usage.profiles[id=game_character].reason": "A character is rendered in real time, so it needs a controlled triangle count and UVs, and ideally topology that suits expressions and joint deformation. For text and single-image input Tripo P2 comes first for its detail. Observed on 2026-11-12, P2 with quad output on (quad=true) delivers an FBX only and no previewable GLB, so characters do not turn Tripo's quad output on by default: the output stays triangles and the face limit follows the platform budget. Meshy T2.5 Smart Topology outputs triangles only, so it comes after; Rodin Gen-2.5 is the third choice, with quads through mesh_mode, a T or A pose, a baked normal map and 2K textures. For multiview, the higher-fidelity Tripo v3.1 multiview comes first, then P2 multiview. The order follows output quality; cost only orders models of equal quality, and the real topology quality of Rodin's quads and the other models has not been checked against real upstream samples. Meshy 7.5 comes last: it remeshes while generating (automatic remesh, quads) and bakes 2K textures, so one step gives a textured low-poly model. Observed with Meshy 7.1 on 2026-11-12, a quad target of 10000 delivered 22540 triangles (about 2.25 triangles per target face; 7.5 has not been measured and keeps the same ratio), so the target is 0.4 times the triangle budget (8000 for mobile, web and XR, about 18,000 triangles; 40000 for PC and console, about 90,000). Meshy's own guidance for low-poly game assets is Smart Topology (T2.5), and the textures and the quad topology after remesh have no further real upstream samples to check against. Tripo multiview exports all six formats by default, with lossless PNG textures reduced to 2K and the origin at the bottom center (all six conversions are priced as advanced ones).",
             "chat.model3d_usage.profiles[id=game_prop].label": "Game / real-time · prop and scene piece",
             "chat.model3d_usage.profiles[id=game_prop].description": "A prop or scene piece for a game or real-time app; a lower triangle count, with UVs kept.",
-            "chat.model3d_usage.profiles[id=game_prop].reason": "Props and scene pieces do not deform. The catalog's own notes describe both Meshy T2.5 and Tripo P2 as low-poly, clean-topology models for games and real-time assets, so there is no documented quality difference to rank by; cost only orders models of equal quality, so the lower-quoted T2.5 comes first and P2 follows; Rodin Gen-2.5 comes third for quad faces with a baked normal map and 2K textures. The triangle budget is lower; P2 sets no face limit so it can choose its own adaptive low-poly count. The real output quality of both has not been checked against real upstream samples. Meshy 7.1 comes last: it remeshes while generating (triangles, about 8,000 faces) and bakes 2K textures, so one step gives a textured low-poly model; but Meshy's own guidance for low-poly game assets is Smart Topology (T2.5), and the textures after remesh have not been checked against real upstream samples. Tripo multiview exports all six formats by default, with lossless PNG textures reduced to 2K and the origin at the bottom center (all six conversions are priced as advanced ones).",
+            "chat.model3d_usage.profiles[id=game_prop].reason": "Props and scene pieces do not deform. The catalog's own notes describe both Meshy T2.5 and Tripo P2 as low-poly, clean-topology models for games and real-time assets, so there is no documented quality difference to rank by; cost only orders models of equal quality, so the lower-quoted T2.5 comes first and P2 follows; Rodin Gen-2.5 comes third for quad faces with a baked normal map and 2K textures. The triangle budget is lower; P2 sets no face limit so it can choose its own adaptive low-poly count. The real output quality of both has not been checked against real upstream samples. Meshy 7.5 comes last: it remeshes while generating (triangles, about 8,000 faces) and bakes 2K textures, so one step gives a textured low-poly model; but Meshy's own guidance for low-poly game assets is Smart Topology (T2.5), and the textures after remesh have not been checked against real upstream samples. Tripo multiview exports all six formats by default, with lossless PNG textures reduced to 2K and the origin at the bottom center (all six conversions are priced as advanced ones).",
             "chat.model3d_usage.profiles[id=web_ar].label": "Web / AR display",
             "chat.model3d_usage.profiles[id=web_ar].description": "A model shown live on the web or in AR; the triangle count is controlled and UVs are kept.",
-            "chat.model3d_usage.profiles[id=web_ar].reason": "Web and AR need fewer triangles and smaller textures; Meshy 7.1's low triangle count and 2K textures come first, with P2 as an alternative.",
+            "chat.model3d_usage.profiles[id=web_ar].reason": "Web and AR need fewer triangles and smaller textures; Meshy 7.5's low triangle count and 2K textures come first, with P2 as an alternative.",
             "chat.model3d_usage.profiles[id=print].label": "3D printing",
             "chat.model3d_usage.profiles[id=print].description": "A solid model for 3D printing; full detail is kept and a watertight mesh is required so it can be sliced.",
-            "chat.model3d_usage.profiles[id=print].reason": "Printing needs full detail and a watertight mesh; prefer Meshy 7.1's high-detail output, then Tripo v3.1. Tripo exports all six formats by default (GLB, USDZ, FBX, OBJ, STL, 3MF) and the conversions stay at the basic price; printing slices from STL and 3MF, and the other formats come with them.",
+            "chat.model3d_usage.profiles[id=print].reason": "Printing needs full detail and a watertight mesh; prefer Meshy 7.5's high-detail output, then Tripo v3.1. Tripo exports all six formats by default (GLB, USDZ, FBX, OBJ, STL, 3MF) and the conversions stay at the basic price; printing slices from STL and 3MF, and the other formats come with them.",
             "chat.model3d_usage.brief.fields[name=purpose].label": "Purpose",
             "chat.model3d_usage.brief.fields[name=image_use].label": "2D purpose",
             "chat.model3d_usage.brief.fields[name=image_transparent].label": "Transparent background",
@@ -23168,6 +23180,7 @@
             "runtime.generation_messages.result_expired": "The provider no longer keeps this task's result (past its retention period, the files expired), so it cannot be fetched; nothing was resubmitted and no further billing occurred",
             "runtime.generation_messages.upstream_job_conflict": "The upstream returned a task ID already used by another task, so this submission cannot be tracked; the upstream may have accepted and billed it, and automatic resubmission was stopped to avoid duplicate billing",
             "runtime.generation_messages.retired_model": "{from} is no longer offered and can no longer start a generation; this step was not submitted and no credits were spent. Please use {to} instead.",
+            "runtime.frontend.retired_generation_models[model_id=meshy-7.1-multiview].model_name": "Meshy 7.1 multi-view",
             "runtime.frontend.retired_generation_models[model_id=doubao-seedream-4-5-251128].model_name": "Seedream 4.5 (High quality)",
             "runtime.frontend.retired_generation_models[model_id=gemini-3-pro-image].model_name": "Gemini 3 Pro (High quality)",
             "runtime.generation_messages.reference_limit": "{model} uses at most {count} reference pictures at a time: of the {total} pictures given, only the first {count} are used. To use more pictures, pick a model that takes more.",
@@ -23319,6 +23332,7 @@
             "官方规定：贴图提示词与贴图参考图同时提交返回 400（https://docs.meshy.ai/api/v2/text-to-3d，2026-12-04 读取），请只保留一项。": "Official rule: sending a texture prompt together with a texture reference image returns 400 (https://docs.meshy.ai/api/v2/text-to-3d, read 2026-12-04). Keep only one of them.",
             "几何模型；一次调用同时生成网格与贴图，贴图模型固定为 Meshy 7。": "The geometry model. One call makes the mesh and its textures; the texture model is fixed to Meshy 7.",
             "默认建议为最高几何分辨率 4K（官方：仅 meshy-7.1 与 latest 支持，+5 积分）。": "The default is the highest geometry resolution, 4K (official: only meshy-7.1 and latest support it, +5 credits).",
+            "默认建议为最高几何分辨率 4K（官方：meshy-7.5、meshy-7.1 与 latest 支持，+5 积分）。": "The default is the highest geometry resolution, 4K (official: meshy-7.5, meshy-7.1 and latest support it, +5 credits).",
             "智能拓扑模型，固定 meshy-t2.5；一次调用同时生成网格与贴图。": "The Smart Topology model, fixed to meshy-t2.5. One call makes the mesh and its textures.",
             "平台固定 2K（15 积分档）；官方 v2 的 meshy-7 贴图可到 8K，本服务不放开。": "Fixed to 2K on this platform (the 15-credit tier); the official v2 meshy-7 texture can reach 8K, which this service does not open.",
             "不能保证输出透明通道：提示词里写透明背景只会画出灰白棋盘格；自带的去背景选项产出是否带透明通道没有核实，交付前要实测。": "Cannot guarantee an alpha channel: asking for a transparent background in the prompt only draws a grey-and-white checkerboard. Whether the built-in background removal option yields an alpha channel is unverified, so measure the result before delivering.",
@@ -23419,6 +23433,7 @@
             "Matting 返回未知批次状态 {status}": "Matting returned an unknown batch status: {status}",
             "Matting 适配器仅支持背景去除": "The Matting adapter only supports background removal.",
             "Meshy 7.1 多视图": "Meshy 7.1 multi-view",
+            "Meshy 7.5 多视图": "Meshy 7.5 multi-view",
             "Meshy Repair Printability（候选，待实测）": "Meshy Repair Printability (candidate, pending validation)",
             "平台保守约束：8K 纹理配四边面在本平台未验证，请改用三角面或降低纹理分辨率": "Platform constraint: 8K textures with quad faces are unverified here; use triangles or lower the texture resolution",
         "OBJ 网格（只能下载）": "OBJ mesh (download only)",
@@ -23945,6 +23960,7 @@
             "持矛行走·原地 (Spear_Walk_inplace)": "Spear walk (in place)",
             "按连通部件拆分": "Split by connected parts",
             "按选择顺序发送 1–4 张同一对象的不同视角原图；请将正面图放在第一张。不替换为三视图组正面、不丢弃视角；其余视角仍保留选择顺序。": "Sends 1–4 original images of the same object from different angles, in the order selected. Put the front view first. The front is not replaced with a three-view group's front image and no views are dropped; the other views keep their selection order.",
+            "按选择顺序发送 1–4 张同一对象的不同视角原图；请将正面图放在第一张，其余最多三张可以取左侧、背面、右侧、顶部或底部。不替换为三视图组正面、不丢弃视角；其余视角仍保留选择顺序。": "Sends 1–4 original images of the same object from different angles, in the order selected. Put the front view first; up to three others can be left, back, right, top or bottom views. The front is not replaced with a three-view group's front image and no views are dropped; the other views keep their selection order.",
             "挥手求救 (Wave_for_Help)": "Wave for help",
             "挥手求救 1 (Wave_for_Help_1)": "Wave for help 1",
             "挥手求救 2 (Wave_for_Help_2)": "Wave for help 2",
@@ -24107,6 +24123,7 @@
             "正式鞠躬 (Formal_Bow)": "Formal bow",
             "正面编辑说明": "Front edit instructions",
             "此独立多图端点最高为 2K Ultra；不支持 4K。": "This standalone multi-image endpoint supports up to 2K Ultra; 4K is not supported.",
+            "默认 2K Ultra；可选 4K，加价与 2K 相同（官方：多图端点的 4K 仅 meshy-7.5 与 latest 支持）。4K 的文件更大，后续加工的面数上限不变。": "Defaults to 2K Ultra; 4K is available for the same surcharge as 2K (official: on the multi-image endpoint only meshy-7.5 and latest support 4K). 4K files are larger, and the face limits of later steps do not change.",
             "武器连击 (Weapon_Combo)": "Weapon combo",
             "武器连击 1 (Weapon_Combo_1)": "Weapon combo 1",
             "武器连击 2 (Weapon_Combo_2)": "Weapon combo 2",
@@ -24538,6 +24555,7 @@
             "默认使用最高 8K 纹理；可因草稿、文件体积或拓扑兼容需要说明理由降低。": "Defaults to the maximum 8K texture. You can lower it, with a stated reason, for drafts, file size, or topology compatibility.",
             "默认使用最高的 extreme 纹理档；官方标称 8K，2026-10-19 实测原生 GLB 与导出格式的贴图均为 4096×4096。与 detailed 分属不同积分档位。": "Defaults to the highest extreme texture tier; officially rated 8K, but on 2026-10-19 the textures of the native GLB and exported formats were measured at 4096×4096. It falls in a different credit tier from detailed.",
             "默认使用此多图端点最高的 2K Ultra 几何；可为草稿降低到 standard，但本端点不支持 4K。": "Defaults to 2K Ultra geometry, the highest on this multi-image endpoint. You can lower it to standard for drafts, but this endpoint does not support 4K.",
+            "默认使用 2K Ultra 几何；需要更多表面细节时可选 4K（加价相同、文件更大），草稿可降低到 standard。": "Defaults to 2K Ultra geometry. Choose 4K for more surface detail (same surcharge, larger files), or lower it to standard for drafts.",
             "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。": "The default prioritizes generation quality and complete delivery, so changing it is not recommended. The Agent may adjust it to any valid value when needed and explain why; required formats, parameter combinations and delivery requirements must still be met.",
             "默认六种格式保证完整交付且价格不变；只需要其中几种时可以减少选择，减少后该任务只承担所选格式的失败风险。无法选择未声明的格式。": "All six formats by default keep the delivery complete at the same price; you can select only the few you need, and then the task only carries the failure risk of the formats you picked. Formats the service does not declare cannot be selected.",
             "默认关闭低模优化，保留完整几何细节；开启分部件模式时会自动关闭智能低模。": "Low-poly optimization is off by default, preserving full geometric detail; turning on Parts mode switches Smart Low-Poly off automatically.",
@@ -24549,6 +24567,7 @@
             "默认建议为上限 2000000；选四边面时最多 200000。未指定面数时，默认值按当前拓扑收敛到范围内；会话用途规定了面数预算时，Agent 发起的生成按预算取值。": "The recommended default is the 2,000,000 ceiling; quad faces allow at most 200,000. When no count is given, the default is brought into the range of the current topology; when the session purpose sets a face budget, steps started by the Agent take a value within it.",
             "默认建议为上限 300000；需要控制面数时用独立的重拓扑。": "The default is the 300000 upper limit; use a separate remesh when you need to control the face count.",
             "只在开启自动重拓扑时生效。默认不重拓扑以保最高质量，面数由几何分辨率和模型本身决定（4K 实测约 25 万到 790 万面，单个格式可达数百 MB）；需要控制面数或交付体积时开启自动重拓扑，或用独立的重拓扑。": "Applies only when auto remesh is on. By default no remesh runs, for the highest quality, so the face count follows the geometry resolution and the model itself (at 4K, measured at about 250 thousand to 7.9 million faces, with single formats up to several hundred MB). To control the face count or delivery size, turn on auto remesh or use a separate remesh.",
+            "只在开启自动重拓扑时生效。默认不重拓扑以保最高质量，面数由几何分辨率和模型本身决定（Meshy 7.1 的 4K 实测约 25 万到 790 万面，单个格式可达数百 MB；7.5 未实测，官方称文件往往更大）；需要控制面数或交付体积时开启自动重拓扑，或用独立的重拓扑。": "Applies only when auto remesh is on. By default no remesh runs, for the highest quality, so the face count follows the geometry resolution and the model itself (Meshy 7.1 at 4K measured about 250 thousand to 7.9 million faces, with single formats up to several hundred MB; 7.5 has not been measured, and Meshy says its files are often larger). To control the face count or delivery size, turn on auto remesh or use a separate remesh.",
             "默认建议为最高几何分辨率 4K。": "The default is the highest geometry resolution, 4K.",
             "默认建议为最高纹理分辨率 8K。": "The default is the highest texture resolution, 8K.",
             "默认建议最高 8K 纹理；关闭纹理时此参数不参与生成，并规范化为 2K 以免产生纹理加价。": "8K texture is recommended by default. When texture is turned off, this parameter is not used for generation and is normalized to 2K to avoid a texture surcharge.",
@@ -24634,6 +24653,9 @@
             "提示词遵循能力强，复杂构图和多主体关系较稳定。": "Strong prompt following with stable complex compositions and multi-subject relations.",
             "擅长文字排版、图解和信息图。": "Good at typography, diagrams and infographics.",
             "支持 2K 几何与 PBR。": "Supports 2K geometry and PBR.",
+            "支持 2K、4K 几何与 PBR。": "Supports 2K and 4K geometry and PBR.",
+            "可以带顶部或底部视角，补上侧面看不到的部分，例如皮卡的货斗、鞋底。": "Takes a top or bottom view to show what the side views miss, such as the bed of a pickup truck or the sole of a shoe.",
+            "官方说明 7.5 的 GLB 往往是 Meshy 7.1 的 2 到 3 倍大，绑骨等后续加工的面数上限不变；要继续加工时先重拓扑。": "Meshy says 7.5's GLB files are often 2 to 3 times larger than Meshy 7.1's, while the face limits of later steps such as rigging do not change; remesh first when you plan further processing.",
             "支持 A/T 姿势等角色设定。": "Supports A/T poses and other character settings.",
             "支持 PBR 材质。": "Supports PBR materials.",
             "支持 PBR 材质与多种导出格式。": "Supports PBR materials and several export formats.",
@@ -24649,6 +24671,7 @@
             "智能拓扑输出较干净。": "Smart topology output is relatively clean.",
             "智能拓扑输出较干净，适合游戏和实时用途。": "Smart topology output is relatively clean, suited to games and real time.",
             "最多四张参考图，且不支持 4K 几何。": "At most four reference pictures, and no 4K geometry.",
+            "最多四张参考图：第一张正面，其余最多三张取自左侧、背面、右侧、顶部、底部。": "At most four reference pictures: the front view first, then up to three of the left, back, right, top and bottom views.",
             "不接受视角标注，只能靠第一张认正面，其余视角由模型自己判断。": "Takes no view labels: only the first picture marks the front, and the model works out the other views itself.",
             "极复杂的空间关系仍可能遗漏约束。": "Very complex spatial relations may still miss constraints.",
             "构图稳定，风格范围较宽。": "Stable composition with a wide style range.",
@@ -28833,6 +28856,520 @@
       ]
     },
     {
+      "id": "meshy/meshy-7.5/text-to-3d",
+      "revision": "2026-12-24.1391.1",
+      "provider_id": "meshy",
+      "provider_name": "Meshy AI",
+      "provider_short_label": "MESHY",
+      "model_id": "meshy-7.5",
+      "model_family": "meshy-7.5",
+      "model_name": "Meshy 7.5",
+      "knowledge": {
+        "strengths": [
+          "高细节几何与纹理，适合展示、预览和打印。",
+          "支持 PBR 材质与多种导出格式。",
+          "对复杂造型的还原度较高。"
+        ],
+        "weaknesses": [
+          "面数高，不适合直接用于游戏实时资产。",
+          "生成和物化耗时较长。",
+          "官方说明 7.5 的 GLB 往往是 Meshy 7.1 的 2 到 3 倍大，绑骨等后续加工的面数上限不变；要继续加工时先重拓扑。"
+        ],
+        "limitations": [
+          "提示词应只描述一个物体，不擅长复杂场景。",
+          "文本提示词长度有上限。"
+        ],
+        "prompt": {
+          "language": "en",
+          "form": "descriptive",
+          "unit": "words",
+          "words_min": 30,
+          "words_max": 60,
+          "reads_text": true,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "none"
+        ],
+        "sources": [
+          {
+            "title": "Meshy API docs",
+            "url": "https://docs.meshy.ai/api/v2/text-to-3d",
+            "checked_at": "2026-12-24"
+          },
+          {
+            "title": "Meshy API changelog",
+            "url": "https://docs.meshy.ai/en/api/changelog",
+            "checked_at": "2026-12-24"
+          }
+        ]
+      },
+      "capability": "text-to-3d",
+      "adapter_key": "meshy.v2",
+      "enabled": true,
+      "default": true,
+      "recommended": true,
+      "priority": 100,
+      "native_pricing": {
+        "version": 1,
+        "unit": "meshy.credit",
+        "unit_label": "Meshy credits",
+        "base_amount": "30",
+        "components": [
+          {
+            "id": "texture_8k",
+            "label": "8K 纹理",
+            "amount": "5",
+            "when": {
+              "parameter": "texture_resolution",
+              "operator": "equals",
+              "value": "8k"
+            }
+          },
+          {
+            "id": "ultra_geometry",
+            "label": "2K/4K Ultra 几何",
+            "amount": "5",
+            "when": {
+              "parameter": "geometry_resolution",
+              "operator": "not-equals",
+              "value": "standard"
+            }
+          }
+        ],
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "10"
+      },
+      "credits_metered": true,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 3600,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 30,
+        "max_backoff_seconds": 300,
+        "retryable": [
+          "rate_limited",
+          "upstream_unavailable",
+          "timed_out",
+          "transport"
+        ]
+      },
+      "materialize_attempts": 8,
+      "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "topology",
+              "operator": "equals",
+              "value": "quad"
+            },
+            {
+              "parameter": "texture_resolution",
+              "operator": "equals",
+              "value": "8k"
+            }
+          ],
+          "message": "平台保守约束：8K 纹理配四边面在本平台未验证，请改用三角面或降低纹理分辨率",
+          "parameters": []
+        },
+        {
+          "forbidden_when": [
+            {
+              "parameter": "texture_prompt",
+              "operator": "present"
+            },
+            {
+              "parameter": "texture_image_url",
+              "operator": "present"
+            }
+          ],
+          "message": "官方规定：贴图提示词与贴图参考图同时提交返回 400（https://docs.meshy.ai/api/v2/text-to-3d，2026-12-04 读取），请只保留一项。",
+          "parameters": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "prompt",
+          "label": "提示词",
+          "type": "text",
+          "max_length": 800,
+          "semantic": "prompt"
+        },
+        {
+          "name": "ai_model",
+          "label": "生成模型",
+          "type": "select",
+          "description": "几何模型；一次调用同时生成网格与贴图，贴图模型固定为 Meshy 7。",
+          "options": [
+            {
+              "value": "meshy-7.5",
+              "label": "Meshy meshy-7.5"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          }
+        },
+        {
+          "name": "texture_model",
+          "label": "纹理模型",
+          "type": "select",
+          "default": "meshy-7",
+          "description": "v2 一次调用里负责贴图的模型，官方没有默认值，贴图任务必须显式指定。Plinth 固定 meshy-7（官方：PBR 贴图、最高 8K），不向用户开放其他纹理模型。",
+          "options": [
+            {
+              "value": "meshy-7",
+              "label": "Meshy 7"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "fixed": true
+        },
+        {
+          "name": "geometry_resolution",
+          "label": "几何分辨率",
+          "type": "select",
+          "default": "4k",
+          "description": "默认建议为最高几何分辨率 4K（官方：meshy-7.5、meshy-7.1 与 latest 支持，+5 积分）。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准"
+            },
+            {
+              "value": "2k",
+              "label": "2K Ultra"
+            },
+            {
+              "value": "4k",
+              "label": "4K Ultra"
+            }
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "pose_mode",
+          "label": "姿势模式",
+          "type": "select",
+          "default": "",
+          "options": [
+            {
+              "value": "",
+              "label": "无"
+            },
+            {
+              "value": "a-pose",
+              "label": "A-Pose"
+            },
+            {
+              "value": "t-pose",
+              "label": "T-Pose"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select"
+          },
+          "omit_when": [
+            {
+              "parameter": "pose_mode",
+              "operator": "equals",
+              "value": ""
+            }
+          ]
+        },
+        {
+          "name": "topology",
+          "label": "拓扑类型",
+          "type": "select",
+          "default": "triangle",
+          "description": "默认建议为三角面：8K 纹理配四边面在本平台未验证（平台保守约束，官方未说明）。",
+          "options": [
+            {
+              "value": "quad",
+              "label": "四边面 (Quad)"
+            },
+            {
+              "value": "triangle",
+              "label": "三角面 (Triangle)"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "target_polycount",
+          "label": "目标面数",
+          "type": "number",
+          "default": 300000,
+          "minimum": 100,
+          "maximum": 300000,
+          "semantic": "polycount",
+          "description": "默认建议为上限 300000；需要控制面数时用独立的重拓扑。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "number"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "should_remesh",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "target_polycount",
+                "operator": "not-equals",
+                "value": 300000
+              },
+              "value": true
+            }
+          ],
+          "label": "自动重拓扑",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "enable_pbr",
+          "label": "PBR 材质",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "texture_resolution",
+          "label": "纹理分辨率",
+          "type": "select",
+          "semantic": "texture-size",
+          "default": "8k",
+          "options": [
+            {
+              "value": "2k",
+              "label": "2K"
+            },
+            {
+              "value": "4k",
+              "label": "4K"
+            },
+            {
+              "value": "8k",
+              "label": "8K"
+            }
+          ],
+          "description": "默认建议为最高纹理分辨率 8K。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "texture_prompt",
+          "label": "贴图提示词",
+          "type": "text",
+          "max_length": 800,
+          "presentation": {
+            "surface": "provider",
+            "control": "text"
+          }
+        },
+        {
+          "name": "auto_size",
+          "share_across_model_family": true,
+          "label": "自动尺寸",
+          "type": "boolean"
+        },
+        {
+          "name": "texture_image_url",
+          "label": "纹理参考图",
+          "type": "text"
+        },
+        {
+          "name": "target_formats",
+          "label": "导出格式",
+          "type": "string-array",
+          "default": [
+            "glb",
+            "obj",
+            "fbx",
+            "stl",
+            "usdz",
+            "3mf"
+          ],
+          "options": [
+            {
+              "value": "glb",
+              "label": "GLB"
+            },
+            {
+              "value": "fbx",
+              "label": "FBX"
+            },
+            {
+              "value": "obj",
+              "label": "OBJ"
+            },
+            {
+              "value": "stl",
+              "label": "STL"
+            },
+            {
+              "value": "usdz",
+              "label": "USDZ"
+            },
+            {
+              "value": "3mf",
+              "label": "3MF"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "required": true,
+          "min_items": 6,
+          "max_items": 6,
+          "description": "本服务请求并保存全部六种官方格式。",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意本次额外积分",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "role": "model",
+          "variant": "glb",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "obj",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "fbx",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "stl",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "usdz",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "3mf",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "mtl",
+          "delivery": "required",
+          "minimum": 0,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "texture",
+          "variant_prefix": "texture.",
+          "delivery": "required",
+          "minimum": 0,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "thumbnail",
+          "variant": "primary",
+          "delivery": "background",
+          "minimum": 0
+        }
+      ],
+      "asset_hosts": [
+        "assets.meshy.ai",
+        "cdn.meshy.ai"
+      ],
+      "provider_options": {
+        "endpoint": "text-to-3d",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "text-to-3d",
+        "model_parameter": "ai_model",
+        "result_assets": [
+          {
+            "path": "output.model_urls",
+            "role": "model",
+            "mode": "map"
+          },
+          {
+            "path": "output.thumbnail_url",
+            "role": "thumbnail",
+            "mode": "scalar",
+            "variant": "primary"
+          },
+          {
+            "path": "output.alpha_thumbnail_url",
+            "role": "thumbnail",
+            "mode": "scalar",
+            "variant": "alpha"
+          },
+          {
+            "path": "output.texture_urls",
+            "role": "texture",
+            "mode": "array-map",
+            "variant": "texture."
+          }
+        ]
+      },
+      "domain": "model-3d",
+      "display_order": 0,
+      "capability_order": 0
+    },
+    {
       "id": "meshy/meshy-7.1/text-to-3d",
       "revision": "2026-12-04.835.1",
       "provider_id": "meshy",
@@ -28877,9 +29414,9 @@
       },
       "capability": "text-to-3d",
       "adapter_key": "meshy.v2",
-      "enabled": true,
-      "default": true,
-      "recommended": true,
+      "enabled": false,
+      "default": false,
+      "recommended": false,
       "priority": 100,
       "native_pricing": {
         "version": 1,
@@ -29337,7 +29874,7 @@
         ]
       },
       "domain": "model-3d",
-      "display_order": 0,
+      "display_order": 997,
       "capability_order": 0
     },
     {
@@ -30029,6 +30566,548 @@
       "capability_order": 1
     },
     {
+      "id": "meshy/meshy-7.5/image-to-3d",
+      "revision": "2026-12-24.1391.1",
+      "provider_id": "meshy",
+      "provider_name": "Meshy AI",
+      "provider_short_label": "MESHY",
+      "model_id": "meshy-7.5",
+      "model_family": "meshy-7.5",
+      "model_name": "Meshy 7.5",
+      "knowledge": {
+        "strengths": [
+          "高保真还原单张参考图的造型与材质。",
+          "几何与纹理细节好，适合展示和打印。",
+          "单图输入，使用简单。"
+        ],
+        "weaknesses": [
+          "只使用一张参考图，无法利用多视角信息。",
+          "面数偏高，游戏用途需要后续减面。",
+          "官方说明 7.5 的 GLB 往往是 Meshy 7.1 的 2 到 3 倍大，绑骨等后续加工的面数上限不变；要继续加工时先重拓扑。"
+        ],
+        "limitations": [
+          "不读取文本提示词，文字不会影响结果。",
+          "不支持多视图输入。"
+        ],
+        "prompt": {
+          "language": "unknown",
+          "form": "unknown",
+          "unit": "",
+          "words_min": 0,
+          "words_max": 0,
+          "reads_text": false,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "geometry",
+          "texture"
+        ],
+        "sources": [
+          {
+            "title": "Meshy Image to 3D API",
+            "url": "https://docs.meshy.ai/api/v2/image-to-3d",
+            "checked_at": "2026-12-24"
+          },
+          {
+            "title": "Meshy API changelog",
+            "url": "https://docs.meshy.ai/en/api/changelog",
+            "checked_at": "2026-12-24"
+          }
+        ]
+      },
+      "capability": "image-to-3d",
+      "adapter_key": "meshy.v2",
+      "enabled": true,
+      "default": true,
+      "recommended": true,
+      "priority": 100,
+      "native_pricing": {
+        "version": 1,
+        "unit": "meshy.credit",
+        "unit_label": "Meshy credits",
+        "base_amount": "20",
+        "components": [
+          {
+            "id": "texture",
+            "label": "纹理生成",
+            "amount": "10",
+            "when": {
+              "parameter": "should_texture",
+              "operator": "equals",
+              "value": true
+            }
+          },
+          {
+            "id": "texture_8k",
+            "label": "8K 纹理",
+            "amount": "5",
+            "when_all": [
+              {
+                "parameter": "should_texture",
+                "operator": "equals",
+                "value": true
+              },
+              {
+                "parameter": "texture_resolution",
+                "operator": "equals",
+                "value": "8k"
+              }
+            ]
+          },
+          {
+            "id": "ultra_geometry",
+            "label": "2K/4K Ultra 几何",
+            "amount": "5",
+            "when": {
+              "parameter": "geometry_resolution",
+              "operator": "not-equals",
+              "value": "standard"
+            }
+          }
+        ],
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "20"
+      },
+      "credits_metered": true,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 3600,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 30,
+        "max_backoff_seconds": 300,
+        "retryable": [
+          "rate_limited",
+          "upstream_unavailable",
+          "timed_out",
+          "transport"
+        ]
+      },
+      "materialize_attempts": 8,
+      "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "topology",
+              "operator": "equals",
+              "value": "quad"
+            },
+            {
+              "parameter": "texture_resolution",
+              "operator": "equals",
+              "value": "8k"
+            }
+          ],
+          "message": "平台保守约束：8K 纹理配四边面在本平台未验证，请改用三角面或降低纹理分辨率",
+          "parameters": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "reference_assets",
+          "label": "参考图",
+          "type": "asset-array",
+          "wire_name": "image_url",
+          "required": true,
+          "min_items": 1,
+          "max_items": 1,
+          "media_types": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "max_bytes": 20000000,
+          "semantic": "reference-image",
+          "extensions": [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp"
+          ],
+          "image_input": {
+            "min_width": 32,
+            "min_height": 32,
+            "max_pixels": 178956970
+          }
+        },
+        {
+          "name": "texture_model",
+          "label": "纹理模型",
+          "type": "select",
+          "default": "meshy-7",
+          "description": "v2 一次调用里负责贴图的模型，官方没有默认值，贴图任务必须显式指定。Plinth 固定 meshy-7（官方：PBR 贴图、最高 8K），不向用户开放其他纹理模型。",
+          "options": [
+            {
+              "value": "meshy-7",
+              "label": "Meshy 7"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "fixed": true
+        },
+        {
+          "name": "geometry_resolution",
+          "label": "几何分辨率",
+          "type": "select",
+          "default": "4k",
+          "description": "默认建议为最高几何分辨率 4K。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准"
+            },
+            {
+              "value": "2k",
+              "label": "2K Ultra"
+            },
+            {
+              "value": "4k",
+              "label": "4K Ultra"
+            }
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "topology",
+          "label": "拓扑类型",
+          "type": "select",
+          "default": "triangle",
+          "description": "默认建议为三角面：8K 纹理配四边面在本平台未验证（平台保守约束，官方未说明）。",
+          "options": [
+            {
+              "value": "quad",
+              "label": "四边面 (Quad)"
+            },
+            {
+              "value": "triangle",
+              "label": "三角面 (Triangle)"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "target_polycount",
+          "label": "目标面数",
+          "type": "number",
+          "default": 300000,
+          "minimum": 100,
+          "maximum": 300000,
+          "description": "只在开启自动重拓扑时生效。默认不重拓扑以保最高质量，面数由几何分辨率和模型本身决定（Meshy 7.1 的 4K 实测约 25 万到 790 万面，单个格式可达数百 MB；7.5 未实测，官方称文件往往更大）；需要控制面数或交付体积时开启自动重拓扑，或用独立的重拓扑。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "number",
+            "step": 10000
+          },
+          "semantic": "polycount",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "pose_mode",
+          "label": "姿势模式",
+          "type": "select",
+          "default": "",
+          "options": [
+            {
+              "value": "",
+              "label": "无"
+            },
+            {
+              "value": "a-pose",
+              "label": "A-Pose"
+            },
+            {
+              "value": "t-pose",
+              "label": "T-Pose"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select"
+          },
+          "omit_when": [
+            {
+              "parameter": "pose_mode",
+              "operator": "equals",
+              "value": ""
+            }
+          ]
+        },
+        {
+          "name": "target_formats",
+          "label": "导出格式",
+          "type": "string-array",
+          "default": [
+            "glb",
+            "obj",
+            "fbx",
+            "stl",
+            "usdz",
+            "3mf"
+          ],
+          "options": [
+            {
+              "value": "glb",
+              "label": "GLB"
+            },
+            {
+              "value": "fbx",
+              "label": "FBX"
+            },
+            {
+              "value": "obj",
+              "label": "OBJ"
+            },
+            {
+              "value": "stl",
+              "label": "STL"
+            },
+            {
+              "value": "usdz",
+              "label": "USDZ"
+            },
+            {
+              "value": "3mf",
+              "label": "3MF"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "required": true,
+          "min_items": 6,
+          "max_items": 6,
+          "description": "本服务请求并保存全部六种官方格式。",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "should_remesh",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "target_polycount",
+                "operator": "not-equals",
+                "value": 300000
+              },
+              "value": true
+            }
+          ],
+          "label": "自动重拓扑",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "should_texture",
+          "share_across_model_family": true,
+          "label": "生成纹理",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean"
+          }
+        },
+        {
+          "name": "enable_pbr",
+          "label": "PBR 材质",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "should_texture",
+                "operator": "equals",
+                "value": false
+              },
+              "value": false
+            }
+          ],
+          "omit_when": [
+            {
+              "parameter": "should_texture",
+              "operator": "equals",
+              "value": false
+            }
+          ]
+        },
+        {
+          "name": "texture_resolution",
+          "label": "纹理分辨率",
+          "type": "select",
+          "semantic": "texture-size",
+          "default": "8k",
+          "options": [
+            {
+              "value": "2k",
+              "label": "2K"
+            },
+            {
+              "value": "4k",
+              "label": "4K"
+            },
+            {
+              "value": "8k",
+              "label": "8K"
+            }
+          ],
+          "description": "默认建议为最高纹理分辨率 8K。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "auto_size",
+          "share_across_model_family": true,
+          "label": "自动尺寸",
+          "type": "boolean"
+        },
+        {
+          "name": "image_enhancement",
+          "label": "图片增强",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意本次额外积分",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "role": "model",
+          "variant": "glb",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "obj",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "fbx",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "stl",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "usdz",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "3mf",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "model",
+          "variant": "mtl",
+          "delivery": "required",
+          "minimum": 0,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "texture",
+          "variant_prefix": "texture.",
+          "delivery": "required",
+          "minimum": 0,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "thumbnail",
+          "variant": "primary",
+          "delivery": "background",
+          "minimum": 0
+        }
+      ],
+      "asset_hosts": [
+        "assets.meshy.ai",
+        "cdn.meshy.ai"
+      ],
+      "provider_options": {
+        "endpoint": "image-to-3d",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "image-to-3d",
+        "model_parameter": "ai_model",
+        "result_assets": [
+          {
+            "path": "output.model_urls",
+            "role": "model",
+            "mode": "map"
+          },
+          {
+            "path": "output.thumbnail_url",
+            "role": "thumbnail",
+            "mode": "scalar",
+            "variant": "primary"
+          },
+          {
+            "path": "output.texture_urls",
+            "role": "texture",
+            "mode": "array-map",
+            "variant": "texture."
+          }
+        ]
+      },
+      "domain": "model-3d",
+      "display_order": 0,
+      "capability_order": 1
+    },
+    {
       "id": "meshy/meshy-7.1/image-to-3d",
       "revision": "2026-12-09.943.1",
       "provider_id": "meshy",
@@ -30074,9 +31153,9 @@
       },
       "capability": "image-to-3d",
       "adapter_key": "meshy.v2",
-      "enabled": true,
-      "default": true,
-      "recommended": true,
+      "enabled": false,
+      "default": false,
+      "recommended": false,
       "priority": 100,
       "native_pricing": {
         "version": 1,
@@ -30561,7 +31640,7 @@
         ]
       },
       "domain": "model-3d",
-      "display_order": 0,
+      "display_order": 997,
       "capability_order": 1
     },
     {
@@ -36692,7 +37771,7 @@
     },
     {
       "id": "meshy/processing/remesh",
-      "revision": "2026-12-09.1017.1",
+      "revision": "2026-12-24.1391.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -36737,6 +37816,8 @@
           "same_provider": true,
           "semantic": "source-task",
           "task_offerings": [
+            "meshy/meshy-7.5/text-to-3d",
+            "meshy/meshy-7.5/image-to-3d",
             "meshy/meshy-7.1/text-to-3d",
             "meshy/meshy-7.1/image-to-3d",
             "meshy/meshy-t2.5/text-to-3d",
@@ -37027,7 +38108,7 @@
     },
     {
       "id": "meshy/processing/convert",
-      "revision": "2026-12-23.1081.1",
+      "revision": "2026-12-24.1391.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -37078,6 +38159,8 @@
           "same_provider": true,
           "semantic": "source-task",
           "task_offerings": [
+            "meshy/meshy-7.5/text-to-3d",
+            "meshy/meshy-7.5/image-to-3d",
             "meshy/meshy-7.1/text-to-3d",
             "meshy/meshy-7.1/image-to-3d",
             "meshy/meshy-t2.5/text-to-3d",
@@ -37286,7 +38369,7 @@
     },
     {
       "id": "meshy/processing/retexture",
-      "revision": "2026-12-09.1017.1",
+      "revision": "2026-12-24.1391.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -37349,6 +38432,8 @@
           "same_provider": true,
           "semantic": "source-task",
           "task_offerings": [
+            "meshy/meshy-7.5/text-to-3d",
+            "meshy/meshy-7.5/image-to-3d",
             "meshy/meshy-7.1/text-to-3d",
             "meshy/meshy-7.1/image-to-3d",
             "meshy/meshy-t2.5/text-to-3d",
@@ -37647,7 +38732,7 @@
     },
     {
       "id": "meshy/processing/rigging",
-      "revision": "2026-12-09.945.1",
+      "revision": "2026-12-24.1391.1",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -37692,6 +38777,8 @@
           "same_provider": true,
           "semantic": "source-task",
           "task_offerings": [
+            "meshy/meshy-7.5/text-to-3d",
+            "meshy/meshy-7.5/image-to-3d",
             "meshy/meshy-7.1/text-to-3d",
             "meshy/meshy-7.1/image-to-3d",
             "meshy/meshy-t2.5/text-to-3d",
@@ -43213,7 +44300,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/processing/uv-unwrap",
-      "revision": "2026-12-09.944.1",
+      "revision": "2026-12-24.1391.1",
       "model_id": "meshy-uv-unwrap",
       "model_name": "Meshy UV Unwrap",
       "capability": "uv-unwrap",
@@ -43255,6 +44342,8 @@
           "same_provider": true,
           "semantic": "source-task",
           "task_offerings": [
+            "meshy/meshy-7.5/text-to-3d",
+            "meshy/meshy-7.5/image-to-3d",
             "meshy/meshy-7.1/text-to-3d",
             "meshy/meshy-7.1/image-to-3d",
             "meshy/meshy-t2.5/text-to-3d",
@@ -43382,7 +44471,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/processing/resize",
-      "revision": "2026-12-09.944.1",
+      "revision": "2026-12-24.1391.1",
       "model_id": "meshy-resize",
       "model_name": "Meshy Resize",
       "capability": "resize",
@@ -43424,6 +44513,8 @@
           "same_provider": true,
           "semantic": "source-task",
           "task_offerings": [
+            "meshy/meshy-7.5/text-to-3d",
+            "meshy/meshy-7.5/image-to-3d",
             "meshy/meshy-7.1/text-to-3d",
             "meshy/meshy-7.1/image-to-3d",
             "meshy/meshy-t2.5/text-to-3d",
@@ -43592,7 +44683,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/processing/analyze-printability",
-      "revision": "2026-12-09.946.1",
+      "revision": "2026-12-24.1391.1",
       "model_id": "meshy-analyze-printability",
       "model_name": "Meshy Analyze Printability",
       "capability": "analyze-printability",
@@ -43634,12 +44725,15 @@
           "same_provider": true,
           "semantic": "source-task",
           "task_offerings": [
+            "meshy/meshy-7.5/text-to-3d",
+            "meshy/meshy-7.5/image-to-3d",
             "meshy/meshy-7.1/text-to-3d",
             "meshy/meshy-7.1/image-to-3d",
             "meshy/meshy-t2.5/text-to-3d",
             "meshy/meshy-t2.5/image-to-3d",
             "meshy/meshy-7/text-to-3d",
             "meshy/meshy-7/image-to-3d",
+            "meshy/meshy-7.5-multiview/image-to-3d",
             "meshy/meshy-7.1-multiview/image-to-3d",
             "meshy/processing/remesh",
             "meshy/processing/retexture"
@@ -43795,7 +44889,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/processing/repair-printability",
-      "revision": "2026-12-09.946.1",
+      "revision": "2026-12-24.1391.1",
       "model_id": "meshy-repair-printability",
       "model_name": "Meshy Repair Printability（候选，待实测）",
       "capability": "repair-printability",
@@ -43837,12 +44931,15 @@
           "same_provider": true,
           "semantic": "source-task",
           "task_offerings": [
+            "meshy/meshy-7.5/text-to-3d",
+            "meshy/meshy-7.5/image-to-3d",
             "meshy/meshy-7.1/text-to-3d",
             "meshy/meshy-7.1/image-to-3d",
             "meshy/meshy-t2.5/text-to-3d",
             "meshy/meshy-t2.5/image-to-3d",
             "meshy/meshy-7/text-to-3d",
             "meshy/meshy-7/image-to-3d",
+            "meshy/meshy-7.5-multiview/image-to-3d",
             "meshy/meshy-7.1-multiview/image-to-3d",
             "meshy/processing/remesh",
             "meshy/processing/retexture"
@@ -44015,7 +45112,7 @@
         "cdn.meshy.ai"
       ],
       "id": "meshy/processing/multi-color-print",
-      "revision": "2026-12-09.946.1",
+      "revision": "2026-12-24.1391.1",
       "model_id": "meshy-multi-color-print",
       "model_name": "Meshy Multi-Color Print",
       "capability": "multi-color-print",
@@ -44057,12 +45154,15 @@
           "same_provider": true,
           "semantic": "source-task",
           "task_offerings": [
+            "meshy/meshy-7.5/text-to-3d",
+            "meshy/meshy-7.5/image-to-3d",
             "meshy/meshy-7.1/text-to-3d",
             "meshy/meshy-7.1/image-to-3d",
             "meshy/meshy-t2.5/text-to-3d",
             "meshy/meshy-t2.5/image-to-3d",
             "meshy/meshy-7/text-to-3d",
             "meshy/meshy-7/image-to-3d",
+            "meshy/meshy-7.5-multiview/image-to-3d",
             "meshy/meshy-7.1-multiview/image-to-3d",
             "meshy/processing/remesh",
             "meshy/processing/retexture"
@@ -49578,6 +50678,639 @@
       "capability_order": 18
     },
     {
+      "id": "meshy/meshy-7.5-multiview/image-to-3d",
+      "revision": "2026-12-24.1391.1",
+      "provider_id": "meshy",
+      "provider_name": "Meshy AI",
+      "provider_short_label": "MESHY",
+      "model_id": "meshy-7.5-multiview",
+      "model_family": "meshy-7.5",
+      "model_name": "Meshy 7.5 多视图",
+      "knowledge": {
+        "strengths": [
+          "多图输入提升多角度一致性。",
+          "高细节几何与纹理，适合展示。",
+          "可以带顶部或底部视角，补上侧面看不到的部分，例如皮卡的货斗、鞋底。",
+          "支持 2K、4K 几何与 PBR。"
+        ],
+        "weaknesses": [
+          "第一张参考图会被当作正面，第一张不是正面时结果会转错方向；其余几张的顺序无所谓。",
+          "不接受视角标注，只能靠第一张认正面，其余视角由模型自己判断。",
+          "官方说明 7.5 的 GLB 往往是 Meshy 7.1 的 2 到 3 倍大，绑骨等后续加工的面数上限不变；要继续加工时先重拓扑。"
+        ],
+        "limitations": [
+          "不读取文本提示词，文字不会影响结果。",
+          "最多四张参考图：第一张正面，其余最多三张取自左侧、背面、右侧、顶部、底部。"
+        ],
+        "prompt": {
+          "language": "unknown",
+          "form": "unknown",
+          "unit": "",
+          "words_min": 0,
+          "words_max": 0,
+          "reads_text": false,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "geometry",
+          "texture"
+        ],
+        "sources": [
+          {
+            "title": "Meshy Multi-Image to 3D API",
+            "url": "https://docs.meshy.ai/api/v2/multi-image-to-3d",
+            "checked_at": "2026-12-24"
+          },
+          {
+            "title": "Meshy API changelog",
+            "url": "https://docs.meshy.ai/en/api/changelog",
+            "checked_at": "2026-12-24"
+          }
+        ]
+      },
+      "capability": "image-to-3d",
+      "adapter_key": "meshy.v2",
+      "enabled": true,
+      "default": false,
+      "recommended": false,
+      "priority": 100,
+      "credits_metered": true,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 3600,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 30,
+        "max_backoff_seconds": 300,
+        "retryable": [
+          "rate_limited",
+          "upstream_unavailable",
+          "timed_out",
+          "transport"
+        ]
+      },
+      "materialize_attempts": 8,
+      "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "topology",
+              "operator": "equals",
+              "value": "quad"
+            },
+            {
+              "parameter": "texture_resolution",
+              "operator": "equals",
+              "value": "8k"
+            }
+          ],
+          "message": "平台保守约束：8K 纹理配四边面在本平台未验证，请改用三角面或降低纹理分辨率",
+          "parameters": []
+        },
+        {
+          "forbidden_when": [
+            {
+              "parameter": "should_texture",
+              "operator": "equals",
+              "value": false
+            },
+            {
+              "parameter": "texture_assets",
+              "operator": "present"
+            }
+          ],
+          "message": "关闭「生成纹理」时纹理参考图不会被使用，请先移除纹理参考图或打开「生成纹理」。",
+          "parameters": []
+        }
+      ],
+      "parameters": [
+        {
+          "name": "reference_assets",
+          "label": "参考图（1–4 张，首张正面）",
+          "type": "asset-array",
+          "required": true,
+          "min_items": 1,
+          "max_items": 4,
+          "media_types": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "max_bytes": 20000000,
+          "semantic": "reference-image",
+          "extensions": [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp"
+          ],
+          "wire_name": "image_urls",
+          "description": "按选择顺序发送 1–4 张同一对象的不同视角原图；请将正面图放在第一张，其余最多三张可以取左侧、背面、右侧、顶部或底部。不替换为三视图组正面、不丢弃视角；其余视角仍保留选择顺序。",
+          "image_input": {
+            "min_width": 32,
+            "min_height": 32,
+            "max_pixels": 178956970
+          }
+        },
+        {
+          "name": "texture_assets",
+          "label": "纹理参考图（可选，1–4 张，首张正面）",
+          "type": "asset-array",
+          "min_items": 1,
+          "max_items": 4,
+          "media_types": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "max_bytes": 20000000,
+          "extensions": [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp"
+          ],
+          "wire_name": "texture_image_urls",
+          "description": "可选。1–4 张同一对象的视角图，只引导纹理，可以与建模参考图不同；首张作为正面。不发送时由建模参考图引导纹理。每张与单张纹理参考图同规则：≤20 MB、每边 ≥32 px、≤178,956,970 px；关闭「生成纹理」时不会被使用，需先移除。",
+          "image_input": {
+            "min_width": 32,
+            "min_height": 32,
+            "max_pixels": 178956970
+          }
+        },
+        {
+          "name": "texture_model",
+          "label": "纹理模型",
+          "type": "select",
+          "default": "meshy-7",
+          "description": "v2 一次调用里负责贴图的模型，官方没有默认值，贴图任务必须显式指定。Plinth 固定 meshy-7（官方：PBR 贴图、最高 8K），不向用户开放其他纹理模型。",
+          "options": [
+            {
+              "value": "meshy-7",
+              "label": "Meshy 7"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "fixed": true
+        },
+        {
+          "name": "geometry_resolution",
+          "label": "几何分辨率",
+          "type": "select",
+          "default": "2k",
+          "description": "默认 2K Ultra；可选 4K，加价与 2K 相同（官方：多图端点的 4K 仅 meshy-7.5 与 latest 支持）。4K 的文件更大，后续加工的面数上限不变。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准"
+            },
+            {
+              "value": "2k",
+              "label": "2K Ultra"
+            },
+            {
+              "value": "4k",
+              "label": "4K Ultra"
+            }
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认使用 2K Ultra 几何；需要更多表面细节时可选 4K（加价相同、文件更大），草稿可降低到 standard。"
+        },
+        {
+          "name": "topology",
+          "label": "拓扑类型",
+          "type": "select",
+          "default": "triangle",
+          "description": "默认建议三角面：Meshy 的 8K 纹理不支持四边面。",
+          "options": [
+            {
+              "value": "quad",
+              "label": "四边面 (Quad)"
+            },
+            {
+              "value": "triangle",
+              "label": "三角面 (Triangle)"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认三角面兼容最高 8K 纹理；需要四边面时须同时选择兼容的纹理分辨率。"
+        },
+        {
+          "name": "pose_mode",
+          "label": "姿势模式",
+          "type": "select",
+          "default": "",
+          "options": [
+            {
+              "value": "",
+              "label": "无"
+            },
+            {
+              "value": "a-pose",
+              "label": "A-Pose"
+            },
+            {
+              "value": "t-pose",
+              "label": "T-Pose"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select"
+          },
+          "omit_when": [
+            {
+              "parameter": "pose_mode",
+              "operator": "equals",
+              "value": ""
+            }
+          ]
+        },
+        {
+          "name": "target_formats",
+          "label": "导出格式",
+          "type": "string-array",
+          "default": [
+            "glb",
+            "obj",
+            "fbx",
+            "stl",
+            "usdz",
+            "3mf"
+          ],
+          "options": [
+            {
+              "value": "glb",
+              "label": "GLB"
+            },
+            {
+              "value": "fbx",
+              "label": "FBX"
+            },
+            {
+              "value": "obj",
+              "label": "OBJ"
+            },
+            {
+              "value": "stl",
+              "label": "STL"
+            },
+            {
+              "value": "usdz",
+              "label": "USDZ"
+            },
+            {
+              "value": "3mf",
+              "label": "3MF"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "required": true,
+          "min_items": 6,
+          "max_items": 6,
+          "description": "本服务请求并保存全部六种官方格式。",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "全部六种模型格式是必需交付合同，不能减少格式；只允许在保留全部格式时调整顺序。"
+        },
+        {
+          "name": "should_remesh",
+          "label": "自动重拓扑",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认关闭重拓扑以保留最高质量的原始几何；需要更规整网格时可说明理由启用。"
+        },
+        {
+          "name": "should_texture",
+          "share_across_model_family": true,
+          "label": "生成纹理",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean"
+          }
+        },
+        {
+          "name": "enable_pbr",
+          "label": "PBR 材质",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认生成 PBR 贴图以保留材质细节；仅在不需要物理材质时说明理由关闭。"
+        },
+        {
+          "name": "texture_resolution",
+          "label": "纹理分辨率",
+          "type": "select",
+          "semantic": "texture-size",
+          "default": "8k",
+          "options": [
+            {
+              "value": "2k",
+              "label": "2K"
+            },
+            {
+              "value": "4k",
+              "label": "4K"
+            },
+            {
+              "value": "8k",
+              "label": "8K"
+            }
+          ],
+          "description": "默认建议最高 8K 纹理；关闭纹理时此参数不参与生成，并规范化为 2K 以免产生纹理加价。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认使用最高 8K 纹理；可因草稿、文件体积或拓扑兼容需要说明理由降低。",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "should_texture",
+                "operator": "equals",
+                "value": false
+              },
+              "value": "2k"
+            }
+          ]
+        },
+        {
+          "name": "auto_size",
+          "share_across_model_family": true,
+          "label": "自动尺寸",
+          "type": "boolean"
+        },
+        {
+          "name": "image_enhancement",
+          "label": "图片增强",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认优化参考图以改善生成质量；需要严格保留原图外观时可说明理由关闭。"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意本次额外积分",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "role": "model",
+          "variant": "glb",
+          "minimum": 1,
+          "max_bytes": 1073741824,
+          "delivery": "required",
+          "media_types": [
+            "model/gltf-binary"
+          ]
+        },
+        {
+          "role": "model",
+          "variant": "obj",
+          "minimum": 1,
+          "max_bytes": 1073741824,
+          "delivery": "required",
+          "media_types": [
+            "model/obj"
+          ]
+        },
+        {
+          "role": "model",
+          "variant": "fbx",
+          "minimum": 1,
+          "max_bytes": 1073741824,
+          "delivery": "required",
+          "media_types": [
+            "model/fbx"
+          ],
+          "delivery_profile": "binary-fbx-v1"
+        },
+        {
+          "role": "model",
+          "variant": "stl",
+          "minimum": 1,
+          "max_bytes": 1073741824,
+          "delivery": "required",
+          "media_types": [
+            "model/stl"
+          ]
+        },
+        {
+          "role": "model",
+          "variant": "usdz",
+          "minimum": 1,
+          "max_bytes": 1073741824,
+          "delivery": "required",
+          "media_types": [
+            "model/vnd.usdz+zip"
+          ]
+        },
+        {
+          "role": "model",
+          "variant": "3mf",
+          "minimum": 1,
+          "max_bytes": 1073741824,
+          "delivery": "required",
+          "media_types": [
+            "model/3mf"
+          ],
+          "delivery_profile": "3mf-package-v1"
+        },
+        {
+          "role": "model",
+          "variant": "mtl",
+          "delivery": "required",
+          "minimum": 0,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "texture",
+          "variant_prefix": "texture.",
+          "delivery": "required",
+          "minimum": 0,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "thumbnail",
+          "variant": "primary",
+          "delivery": "background",
+          "minimum": 0
+        }
+      ],
+      "asset_hosts": [
+        "assets.meshy.ai",
+        "cdn.meshy.ai"
+      ],
+      "provider_options": {
+        "endpoint": "multi-image-to-3d",
+        "api_version": "v2",
+        "task_endpoint": "tasks",
+        "task_type": "multi-image-to-3d",
+        "model_parameter": "ai_model",
+        "result_assets": [
+          {
+            "path": "output.model_urls.glb",
+            "role": "model",
+            "mode": "scalar",
+            "variant": "glb",
+            "media_type": "model/gltf-binary"
+          },
+          {
+            "path": "output.model_urls.obj",
+            "role": "model",
+            "mode": "scalar",
+            "variant": "obj",
+            "media_type": "model/obj"
+          },
+          {
+            "path": "output.model_urls.fbx",
+            "role": "model",
+            "mode": "scalar",
+            "variant": "fbx",
+            "media_type": "model/fbx"
+          },
+          {
+            "path": "output.model_urls.stl",
+            "role": "model",
+            "mode": "scalar",
+            "variant": "stl",
+            "media_type": "model/stl"
+          },
+          {
+            "path": "output.model_urls.usdz",
+            "role": "model",
+            "mode": "scalar",
+            "variant": "usdz",
+            "media_type": "model/vnd.usdz+zip"
+          },
+          {
+            "path": "output.model_urls.3mf",
+            "role": "model",
+            "mode": "scalar",
+            "variant": "3mf",
+            "media_type": "model/3mf"
+          },
+          {
+            "path": "output.model_urls.mtl",
+            "role": "model",
+            "mode": "scalar",
+            "variant": "mtl"
+          },
+          {
+            "path": "output.thumbnail_url",
+            "role": "thumbnail",
+            "mode": "scalar",
+            "variant": "primary"
+          },
+          {
+            "path": "output.texture_urls",
+            "role": "texture",
+            "mode": "array-map",
+            "variant": "texture."
+          }
+        ],
+        "model_parameter_value": "meshy-7.5"
+      },
+      "domain": "model-3d",
+      "display_order": 14,
+      "capability_order": 1,
+      "reference_selection_policy": "preserve",
+      "multiview": {
+        "mode": "ordered",
+        "views": [
+          {"value": "front", "label": "正面"},
+          {"value": "left", "label": "左侧"},
+          {"value": "back", "label": "背面"},
+          {"value": "right", "label": "右侧"},
+          {"value": "top", "label": "顶部"},
+          {"value": "bottom", "label": "底部"}
+        ]
+      },
+      "native_pricing": {
+        "version": 1,
+        "unit": "meshy.credit",
+        "unit_label": "Meshy credits",
+        "base_amount": "20",
+        "components": [
+          {
+            "id": "texture",
+            "label": "纹理生成",
+            "amount": "10",
+            "when": {
+              "parameter": "should_texture",
+              "operator": "equals",
+              "value": true
+            }
+          },
+          {
+            "id": "texture_8k",
+            "label": "8K 纹理",
+            "amount": "5",
+            "when_all": [
+              {
+                "parameter": "should_texture",
+                "operator": "equals",
+                "value": true
+              },
+              {
+                "parameter": "texture_resolution",
+                "operator": "equals",
+                "value": "8k"
+              }
+            ]
+          },
+          {
+            "id": "ultra_geometry",
+            "label": "2K/4K Ultra 几何",
+            "amount": "5",
+            "when": {
+              "parameter": "geometry_resolution",
+              "operator": "not-equals",
+              "value": "standard"
+            }
+          }
+        ],
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "20"
+      }
+    },
+    {
       "id": "meshy/meshy-7.1-multiview/image-to-3d",
       "revision": "2026-12-09.1006.1",
       "provider_id": "meshy",
@@ -49623,7 +51356,7 @@
       },
       "capability": "image-to-3d",
       "adapter_key": "meshy.v2",
-      "enabled": true,
+      "enabled": false,
       "default": false,
       "recommended": false,
       "priority": 100,
@@ -50137,7 +51870,7 @@
         "model_parameter_value": "meshy-7.1"
       },
       "domain": "model-3d",
-      "display_order": 14,
+      "display_order": 996,
       "capability_order": 1,
       "reference_selection_policy": "preserve",
       "multiview": {

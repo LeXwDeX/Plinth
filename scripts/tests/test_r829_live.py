@@ -68,7 +68,7 @@ class SentenceTests(unittest.TestCase):
         self.assertEqual(len(self.m.sentences("It failed. The mesh is too big! Retry?")), 3)
 
     def test_a_version_or_a_decimal_is_not_a_sentence_end(self):
-        self.assertEqual(len(self.m.sentences("Meshy 7.1 的 UV 展开失败，来源有 4.5 万面。")), 1)
+        self.assertEqual(len(self.m.sentences("Meshy 7.5 的 UV 展开失败，来源有 4.5 万面。")), 1)
 
     def test_newlines_split_and_markdown_and_empty_pieces_do_not_count(self):
         text = "**失败**：面数超限。\n- 先减面\n- 再展开\n\n。"
@@ -100,7 +100,7 @@ class FigureTests(unittest.TestCase):
 
     def test_a_bare_number_is_listed_apart_and_other_numbers_are_ignored(self):
         amounts, labels = self.m.card_figures(approval())
-        with_unit, bare = self.m.figures_in("画 12 张图，用 Meshy 7.1，第 2 版。", amounts, labels)
+        with_unit, bare = self.m.figures_in("画 12 张图，用 Meshy 7.5，第 2 版。", amounts, labels)
         self.assertEqual(with_unit, [])
         self.assertEqual(bare, ["12", "2"])
 
@@ -271,7 +271,7 @@ class SeedAndTargetTests(unittest.TestCase):
         self.assertEqual(self.m.seed_payload({"parameters": [{"name": "prompt"}]}), {"prompt": self.m.SEED_PROMPT})
 
     def test_the_seed_payload_carries_the_extra_credit_consent_the_offering_names(self):
-        # Meshy 7.1 text-to-3d defaults to 8K texture and 4K geometry (billed add-ons); prepare answers consent_required
+        # Meshy 7.5 text-to-3d defaults to 8K texture and 4K geometry (billed add-ons); prepare answers consent_required
         # without the consent flag, so the failure scenario could never seed its source.
         declared = [{"name": n} for n in ("prompt", "authorize_extra_credits")]
         payload = self.m.seed_payload({"parameters": declared, "extra_credit_consent_parameter": "authorize_extra_credits"})
@@ -367,7 +367,7 @@ class FakeLive:
 
     def offerings(self, capability):
         if capability == "text-to-3d":
-            return [{"id": "meshy/meshy-7.1/text-to-3d", "model_id": "meshy-7.1", "available": True,
+            return [{"id": "meshy/meshy-7.5/text-to-3d", "model_id": "meshy-7.5", "available": True,
                      "parameters": [{"name": "prompt"}, {"name": "should_remesh"}, {"name": "target_polycount"}]}]
         return [{"id": f"x/{capability}", "model_id": f"{capability}-model", "available": True}]
 
@@ -413,7 +413,7 @@ class SeedTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.m = load()
-        cls.offering = {"id": "meshy/meshy-7.1/text-to-3d", "parameters": [{"name": "prompt"}, {"name": "target_polycount"}]}
+        cls.offering = {"id": "meshy/meshy-7.5/text-to-3d", "parameters": [{"name": "prompt"}, {"name": "target_polycount"}]}
 
     def test_the_seed_goes_prepare_grant_submit(self):
         live = FakeLive([])
@@ -424,7 +424,7 @@ class SeedTests(unittest.TestCase):
 
     def test_the_seed_explains_each_advised_parameter_it_changes(self):
         # prepare refuses an advised change without a reason, and a reason for a parameter that is not advised.
-        offering = {"id": "meshy/meshy-7.1/text-to-3d",
+        offering = {"id": "meshy/meshy-7.5/text-to-3d",
                     "parameters": [{"name": "prompt"}, {"name": "target_polycount", "adjustment_policy": "advised"},
                                    {"name": "should_remesh"}]}
         live = FakeLive([])

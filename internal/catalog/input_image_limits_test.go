@@ -31,8 +31,8 @@ func TestReferenceImageLimitsFollowOfficialLimits(t *testing.T) {
 		{"meshy/nano-banana-pro/image-to-image", 20_000_000, 0, nil},
 		{"meshy/nano-banana-2/image-to-image", 20_000_000, 0, nil},
 		{"meshy/meshy-7/image-to-3d", 20_000_000, 0, nil},
-		{"meshy/meshy-7.1/image-to-3d", 20_000_000, 0, &schema.ImageInputConstraint{MinWidth: 32, MinHeight: 32, MaxPixels: 178956970}},
-		{"meshy/meshy-7.1-multiview/image-to-3d", 20_000_000, 0, &schema.ImageInputConstraint{MinWidth: 32, MinHeight: 32, MaxPixels: 178956970}},
+		{"meshy/meshy-7.5/image-to-3d", 20_000_000, 0, &schema.ImageInputConstraint{MinWidth: 32, MinHeight: 32, MaxPixels: 178956970}},
+		{"meshy/meshy-7.5-multiview/image-to-3d", 20_000_000, 0, &schema.ImageInputConstraint{MinWidth: 32, MinHeight: 32, MaxPixels: 178956970}},
 		{"tripo/tripo-v3.1-full/image-to-3d", 20_000_000, 0, nil},
 		{"tripo/tripo-v3.1-multiview/image-to-3d", 20_000_000, 0, nil},
 		{"tripo/tripo-v3.1/image-to-3d", 20_000_000, 0, nil},
@@ -87,7 +87,7 @@ func TestTransparencyRefusalNamesTheNextStep1089(t *testing.T) {
 		return specialParameter(t, offering, "reference_assets").MaxBytes
 	}
 	rodin := limit("hyper3d/rodin-gen-2.5/image-to-3d")
-	for _, id := range []string{"tripo/tripo-v3.1/image-to-3d", "meshy/meshy-7.1/image-to-3d"} {
+	for _, id := range []string{"tripo/tripo-v3.1/image-to-3d", "meshy/meshy-7.5/image-to-3d"} {
 		if limit(id) <= rodin {
 			t.Fatalf("%s takes %d bytes, not more than Rodin's %d: the refusal sends people to it", id, limit(id), rodin)
 		}

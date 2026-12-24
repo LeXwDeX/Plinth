@@ -22,7 +22,7 @@ import (
 	meshyopenapiv2 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/meshy/openapi-v2"
 )
 
-// #276: what Meshy 7.1 sends when a game purpose generates with it. The values
+// #276: what Meshy 7.5 sends when a game purpose generates with it. The values
 // come from the shipped purposes (their parameter_overrides per target platform),
 // the request goes through the Catalog's normalization and the real adapter to
 // the fake Meshy upstream, which checks the remesh options the way the Text to 3D
@@ -72,7 +72,7 @@ func (r *postRecorder) bodies(path string) []map[string]any {
 	return append([]map[string]any(nil), r.posts[path]...)
 }
 
-// gamePurposeInput is the frozen input of a Meshy 7.1 step under a game purpose
+// gamePurposeInput is the frozen input of a Meshy 7.5 step under a game purpose
 // on a target platform: the purpose's overrides for that Offering, the way the
 // Agent's model-choice layer applies them, normalized by the Catalog.
 func gamePurposeInput(t *testing.T, taskCatalog *catalog.Catalog, purpose, platform string, offering generation.Offering, base map[string]any) json.RawMessage {
@@ -142,7 +142,7 @@ func TestMeshy71TextTo3DGeneratesTheGameLowPolyInOneCall(t *testing.T) {
 	for _, tc := range gameRemeshCases {
 		t.Run(tc.purpose+"/"+tc.platform, func(t *testing.T) {
 			upstream := newPostRecorder(t)
-			taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/text-to-3d", upstream.server)
+			taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.5/text-to-3d", upstream.server)
 			input := gamePurposeInput(t, taskCatalog, tc.purpose, tc.platform, offering, map[string]any{"prompt": "a game-ready robot"})
 			adapter := newMeshyAdapter(t, meshy.Config{BaseURL: upstream.server.URL + "/meshy", APIKey: "test", HTTPClient: upstream.server.Client(), AllowHTTPAssets: true})
 			started, err := adapter.Start(context.Background(), generation.StartRequest{TaskID: "task", AttemptID: "attempt", SubmissionKey: "submission", Offering: offering, Input: input})
@@ -150,7 +150,7 @@ func TestMeshy71TextTo3DGeneratesTheGameLowPolyInOneCall(t *testing.T) {
 				t.Fatalf("the fake refused the create: %+v, %v", started, err)
 			}
 			body := upstream.bodies("/meshy/openapi/v2/text-to-3d")[0]
-			if body["ai_model"] != "meshy-7.1" || body["texture_model"] != "meshy-7" || body["should_remesh"] != true ||
+			if body["ai_model"] != "meshy-7.5" || body["texture_model"] != "meshy-7" || body["should_remesh"] != true ||
 				body["topology"] != tc.topology || body["target_polycount"] != tc.target || !poseIs(body, tc.pose) ||
 				body["texture_resolution"] != "2k" || body["enable_pbr"] != true {
 				t.Fatalf("one-call body = %#v", body)
@@ -196,7 +196,7 @@ func TestMeshy71ImageTo3DGeneratesTheGameLowPolyInOneRequest(t *testing.T) {
 	for _, tc := range gameRemeshCases {
 		t.Run(tc.purpose+"/"+tc.platform, func(t *testing.T) {
 			upstream := newPostRecorder(t)
-			taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/image-to-3d", upstream.server)
+			taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.5/image-to-3d", upstream.server)
 			parsed, _ := url.Parse(upstream.server.URL)
 			offering.AssetHosts = []string{parsed.Hostname()}
 			input := gamePurposeInput(t, taskCatalog, tc.purpose, tc.platform, offering, map[string]any{"reference_assets": []string{"asset-input"}})
@@ -213,7 +213,7 @@ func TestMeshy71ImageTo3DGeneratesTheGameLowPolyInOneRequest(t *testing.T) {
 			// One request: the remesh, the topology, the face count and the texture
 			// size of the purpose, and the texture the page documents in the same task.
 			// v2 (#943) names the texture model, which has no default.
-			if body["ai_model"] != "meshy-7.1" || body["texture_model"] != "meshy-7" || body["should_remesh"] != true || body["topology"] != tc.topology ||
+			if body["ai_model"] != "meshy-7.5" || body["texture_model"] != "meshy-7" || body["should_remesh"] != true || body["topology"] != tc.topology ||
 				body["target_polycount"] != tc.target || !poseIs(body, tc.pose) ||
 				body["texture_resolution"] != "2k" || body["should_texture"] != true ||
 				body["image_url"] != "data:image/png;base64,"+base64.StdEncoding.EncodeToString(image) {

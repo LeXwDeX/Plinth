@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -38,9 +39,12 @@ func TestOfferingsProjectTheNormalizedMultiviewShape(t *testing.T) {
 		map[string]any{"value": "front", "label": "正面"}, map[string]any{"value": "left", "label": "左侧"},
 		map[string]any{"value": "back", "label": "背面"}, map[string]any{"value": "right", "label": "右侧"},
 	}
+	// #1391: only Meshy 7.5 also takes a top and a bottom view.
+	meshyViews := append(slices.Clone(views),
+		map[string]any{"value": "top", "label": "顶部"}, map[string]any{"value": "bottom", "label": "底部"})
 	want := map[string]map[string]any{
-		"meshy/meshy-7.1-multiview/image-to-3d": {
-			"mode": "ordered", "views": views, "required_view": "front", "min_items": float64(1), "max_items": float64(4),
+		"meshy/meshy-7.5-multiview/image-to-3d": {
+			"mode": "ordered", "views": meshyViews, "required_view": "front", "min_items": float64(1), "max_items": float64(4),
 			// #752 review: the upstream reads only the first picture as the
 			// front; the others carry no view of their own.
 			"first_view_only": true,
@@ -63,7 +67,7 @@ func TestOfferingMultiviewLabelsFollowTheRequestLocale(t *testing.T) {
 	t.Parallel()
 	_, handler, _ := newHTTPHarness(t)
 	projections := multiviewProjections(t, getWithLocale(t, handler, "/api/v1/offerings?capability=image-to-3d", "en"))
-	meshy := projections["meshy/meshy-7.1-multiview/image-to-3d"]
+	meshy := projections["meshy/meshy-7.5-multiview/image-to-3d"]
 	if meshy == nil {
 		t.Fatal("Meshy multiview projection missing")
 	}

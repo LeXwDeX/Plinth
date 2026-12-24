@@ -45,7 +45,8 @@ OVERSIZE = {
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
     "internal/catalog/schema_types.go": 8606,
-    "internal/catalog/chat_validation.go": 4884,
+    # +5: the check that views outside the view order come after it, in the existing function (#1391).
+    "internal/catalog/chat_validation.go": 4889,
     "internal/chat/orchestrator.go": 4595,
     "internal/transport/httpapi/server.go": 4370,
     # +7: the registration of migration 0122 (#1081).

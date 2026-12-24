@@ -170,7 +170,7 @@ func TestOfferingsProjectionExposesSameProviderTaskDependencies(t *testing.T) {
 			if parameter.Type == "task" {
 				declared[offering.ID] = parameter.SameProvider
 			}
-			if offering.ID == "meshy/meshy-7.1/text-to-3d" && parameter.Name == "target_formats" {
+			if offering.ID == "meshy/meshy-7.5/text-to-3d" && parameter.Name == "target_formats" {
 				want := []string{"glb", "fbx", "obj", "stl", "usdz", "3mf"}
 				got := make([]string, 0, len(parameter.Options))
 				for _, option := range parameter.Options {
@@ -178,7 +178,7 @@ func TestOfferingsProjectionExposesSameProviderTaskDependencies(t *testing.T) {
 				}
 				var defaults []string
 				if err := json.Unmarshal(parameter.Default, &defaults); err != nil {
-					t.Fatalf("decode Meshy 7.1 target_formats default: %v", err)
+					t.Fatalf("decode Meshy 7.5 target_formats default: %v", err)
 				}
 				formats := []string{"glb", "obj", "fbx", "stl", "usdz", "3mf"}
 				formatContractFound = parameter.Required && parameter.MinItems == 6 &&
@@ -187,7 +187,7 @@ func TestOfferingsProjectionExposesSameProviderTaskDependencies(t *testing.T) {
 		}
 	}
 	if !formatContractFound {
-		t.Fatal("Meshy 7.1 text-to-3d must publicly require and default to all six official export formats")
+		t.Fatal("Meshy 7.5 text-to-3d must publicly require and default to all six official export formats")
 	}
 	// #835: the one-call Text to 3D has no source task to bind.
 	for _, id := range []string{

@@ -128,8 +128,8 @@ func TestRetiredModelSuccessorOfARemovedModelHasNoOfferingIDs(t *testing.T) {
 				t.Fatalf("Meshy 7 Offering ids = %v, want %v", retired.OfferingIDs, want)
 			}
 			successors := map[string]string{
-				"meshy/meshy-7/image-to-3d": "meshy/meshy-7.1/image-to-3d",
-				"meshy/meshy-7/text-to-3d":  "meshy/meshy-7.1/text-to-3d",
+				"meshy/meshy-7/image-to-3d": "meshy/meshy-7.5/image-to-3d",
+				"meshy/meshy-7/text-to-3d":  "meshy/meshy-7.5/text-to-3d",
 			}
 			if !maps.Equal(retired.SuccessorOfferingIDs, successors) {
 				t.Fatalf("Meshy 7 successor Offering ids = %v, want %v", retired.SuccessorOfferingIDs, successors)

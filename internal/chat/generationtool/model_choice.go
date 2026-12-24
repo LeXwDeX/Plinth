@@ -698,7 +698,7 @@ func (executor *Executor) modelChoiceFor(ctx context.Context, command chat.ToolC
 
 // lockChoseOffering reports whether the person's lock names the Offering that
 // ran, either itself or the same model family's shape (#417): a lock on Meshy
-// 7.1 chose the multiview shape a multiview step ran.
+// 7.5 chose the multiview shape a multiview step ran.
 func (executor *Executor) lockChoseOffering(command chat.ToolCommand, offering generation.Offering) bool {
 	locked := executor.planModelLock(command, offering.Capability)
 	if locked == "" {

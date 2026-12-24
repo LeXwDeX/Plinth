@@ -3242,9 +3242,11 @@ func validateReferenceImageLabels(tool ChatToolSchema, acceptReferences bool, co
 }
 
 // validateOfferingMultiviewViews checks the views of each declared ordered
-// Offering against the chat multiview settings (#752): every view is a key of
-// the view order (the platform order when the Schema declares none) and the
-// required view is among them. Labelled Offerings read their views from their
+// Offering against the chat multiview settings (#752): the required view comes
+// first. A view outside the view order (the platform order when the Schema
+// declares none), such as Meshy 7.5's top and bottom (#1391), comes after every
+// view of the order: the three-view recipe does not make it and an unlabelled
+// picture is never read as it. Labelled Offerings read their views from their
 // reference-views parameter and keep the checks they had.
 func validateOfferingMultiviewViews(multiview ChatThreeViewMultiviewSchema, offerings generationMap) error {
 	order := multiview.MultiviewDefaults().Order()
@@ -3266,9 +3268,12 @@ func validateOfferingMultiviewViews(multiview ChatThreeViewMultiviewSchema, offe
 			return fmt.Errorf("Offering %q multiview.views 必须以 required_view %q 开头", offering.ID, multiview.RequiredView)
 		}
 		required := multiview.RequiredView == ""
+		extra := ""
 		for _, view := range offering.Multiview.Views {
 			if !slices.Contains(order, view.Value) {
-				return fmt.Errorf("Offering %q multiview.views 的 %q 不在 three_view.multiview.view_order 中", offering.ID, view.Value)
+				extra = view.Value
+			} else if extra != "" {
+				return fmt.Errorf("Offering %q multiview.views 的 %q 不在 three_view.multiview.view_order 中，须排在 view_order 的视角之后", offering.ID, extra)
 			}
 			required = required || view.Value == multiview.RequiredView
 		}

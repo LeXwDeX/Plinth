@@ -64,7 +64,8 @@ GRANDFATHERED = {
     # +137 bytes: a character is modeled in an A-pose without a rigging question (#971), a product rule.
     # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
     # +15 bytes: Meshy reports a charge as well (#1357), the same product rule as #1329.
-    "docs/product.md": (355084, 3238, 74),
+    # +205 bytes: which picks and sessions move to Meshy 7.5, and its top and bottom views (#1391), a product rule.
+    "docs/product.md": (355289, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -88,7 +89,8 @@ GRANDFATHERED = {
     # the data, with the read-only checks before the stop and the export of the upstream job IDs (#1357, #1358).
     # +732 bytes: the upgrade note of #1361 and #1362 (two optional texts and an optional tool parameter).
     # +1223 bytes: the upgrade note of four optional Catalog keys that v1.10.0 left out (#1363).
-    "docs/deployment.md": (180239, 1752, 39),
+    # +472 bytes: the upgrade note of #1391 (what a custom Catalog copies to get Meshy 7.5).
+    "docs/deployment.md": (180711, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -105,7 +107,8 @@ GRANDFATHERED = {
     # +83 bytes: the one resend of a failed Tripo task in the retry contract (#1215), same rule.
     # +20 bytes: a failure that reports a charge pauses an asset list run (#1329), an execution contract change.
     # +815 bytes: a failure the Agent reports itself pauses the list by the same rule (#1343), same contract.
-    "docs/architecture/03-backend-modules.md": (376949, 3488, 138),
+    # +36 bytes: the Meshy 7.5 names beside the 7.1 ones (#1391).
+    "docs/architecture/03-backend-modules.md": (376985, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
@@ -123,7 +126,8 @@ GRANDFATHERED = {
     # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
     # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
-    "docs/architecture/07-generation-processing.md": (1007284, 7256, 388),
+    # +454 bytes: the Meshy 7.5 successors, and how a plan pin to a retired model is read (#1391), a data contract change.
+    "docs/architecture/07-generation-processing.md": (1007738, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

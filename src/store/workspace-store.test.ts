@@ -222,10 +222,10 @@ describe('retired generation model notice (#329)', () => {
   it('records the switch per domain, is not persisted, and clears when the person picks again', async () => {
     const { partializeWorkspacePrefs } = await import('./workspace-store');
     const store = useWorkspaceStore.getState();
-    store.switchRetiredModel('model-3d', 'meshy-7.1', { from: 'Meshy 7', to: 'Meshy 7.1' });
+    store.switchRetiredModel('model-3d', 'meshy-7.5', { from: 'Meshy 7', to: 'Meshy 7.5' });
     let state = useWorkspaceStore.getState();
-    expect(state.modelByDomain['model-3d']).toBe('meshy-7.1');
-    expect(state.retiredModelNotice['model-3d']).toEqual({ from: 'Meshy 7', to: 'Meshy 7.1' });
+    expect(state.modelByDomain['model-3d']).toBe('meshy-7.5');
+    expect(state.retiredModelNotice['model-3d']).toEqual({ from: 'Meshy 7', to: 'Meshy 7.5' });
     expect('retiredModelNotice' in partializeWorkspacePrefs(state)).toBe(false);
     state.setModel('model-3d', 'meshy-t2.5');
     state = useWorkspaceStore.getState();

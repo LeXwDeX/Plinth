@@ -106,7 +106,7 @@ func TestChatToolModelChoicesRejections(t *testing.T) {
 }
 
 // #243: the multiview tool selects every enabled multiview Offering, including
-// an order-only one whose pictures carry the views by position (Meshy 7.1
+// an order-only one whose pictures carry the views by position (Meshy 7.5
 // multiview). A plain multi-reference Offering is not a multiview step and
 // stays out; a single-picture 3D tool keeps the order-only model out too.
 func TestMultiviewModelChoicesIncludeOrderOnlyOfferings(t *testing.T) {
@@ -116,7 +116,7 @@ func TestMultiviewModelChoicesIncludeOrderOnlyOfferings(t *testing.T) {
 	}
 	var multiview schemacontract.Offering
 	for _, offering := range product.List("") {
-		if offering.ID == "meshy/meshy-7.1-multiview/image-to-3d" {
+		if offering.ID == "meshy/meshy-7.5-multiview/image-to-3d" {
 			multiview = offering
 		}
 	}
@@ -141,7 +141,7 @@ func TestMultiviewModelChoicesIncludeOrderOnlyOfferings(t *testing.T) {
 		t.Fatal("3D tools are not declared")
 	}
 	choices := DerivedModelChoices(fromViews, product.List(""), nil)
-	for _, want := range []string{"tripo-v3.1-multiview", "tripo-p2-multiview", "meshy-7.1-multiview"} {
+	for _, want := range []string{"tripo-v3.1-multiview", "tripo-p2-multiview", "meshy-7.5-multiview"} {
 		if !slices.Contains(choices, want) {
 			t.Fatalf("create_model_3d_from_views choices %v lack %q", choices, want)
 		}
@@ -149,7 +149,7 @@ func TestMultiviewModelChoicesIncludeOrderOnlyOfferings(t *testing.T) {
 	if slices.Contains(choices, "rodin-gen-2.5") {
 		t.Fatalf("a plain multi-reference Offering was selected as multiview: %v", choices)
 	}
-	if slices.Contains(DerivedModelChoices(fromImage, product.List(""), nil), "meshy-7.1-multiview") {
+	if slices.Contains(DerivedModelChoices(fromImage, product.List(""), nil), "meshy-7.5-multiview") {
 		t.Fatal("the single-picture 3D tool selects an order-only multiview Offering")
 	}
 }

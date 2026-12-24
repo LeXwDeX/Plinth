@@ -36,20 +36,20 @@ func newRetiredNoteHarness(t *testing.T, offerings ...generation.Offering) *cros
 // and its result says so in the Schema's words, so the Agent tells the person.
 func TestStepOnTheSuccessorOfALockedRetiredModelSaysSo(t *testing.T) {
 	h := newRetiredNoteHarness(t,
-		generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", ModelName: "Meshy 7.1", Default: true},
+		generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ModelID: "meshy-7.5", ModelName: "Meshy 7.5", Default: true},
 	)
-	h.expectOffering("meshy/meshy-7.1/text-to-3d")
+	h.expectOffering("meshy/meshy-7.5/text-to-3d")
 	if h.tool.ResultFields.ModelNote == "" || !strings.Contains(h.chat.Presentation.Messages.RetiredModelFallback, "{from}") {
 		t.Fatalf("the 3D tool declares no model note: %+v / %q", h.tool.ResultFields, h.chat.Presentation.Messages.RetiredModelFallback)
 	}
-	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.1", ToName: "Meshy 7.1"}}
+	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.5", ToName: "Meshy 7.5"}}
 	result, payload := h.run(t, chat.TurnOptions{
-		CreativeDomain: "model-3d", AIModel: "meshy-7.1", ExplicitModel3D: "meshy-7.1", RetiredModels: switched,
+		CreativeDomain: "model-3d", AIModel: "meshy-7.5", ExplicitModel3D: "meshy-7.5", RetiredModels: switched,
 	})
-	if h.gateway.submitted.OfferingID != "meshy/meshy-7.1/text-to-3d" {
+	if h.gateway.submitted.OfferingID != "meshy/meshy-7.5/text-to-3d" {
 		t.Fatalf("submitted = %#v", h.gateway.submitted)
 	}
-	want := strings.NewReplacer("{from}", "Meshy 7", "{to}", "Meshy 7.1").Replace(h.chat.Presentation.Messages.RetiredModelFallback)
+	want := strings.NewReplacer("{from}", "Meshy 7", "{to}", "Meshy 7.5").Replace(h.chat.Presentation.Messages.RetiredModelFallback)
 	if payload[h.tool.ResultFields.ModelNote] != want {
 		t.Fatalf("model note = %v, want %q (payload %v)", payload[h.tool.ResultFields.ModelNote], want, payload)
 	}
@@ -59,14 +59,14 @@ func TestStepOnTheSuccessorOfALockedRetiredModelSaysSo(t *testing.T) {
 
 	// A turn without a switch (or a switch for the other domain) has no note.
 	for name, options := range map[string]chat.TurnOptions{
-		"no switch": {CreativeDomain: "model-3d", AIModel: "meshy-7.1", ExplicitModel3D: "meshy-7.1"},
-		"other domain": {CreativeDomain: "model-3d", AIModel: "meshy-7.1", ExplicitModel3D: "meshy-7.1",
+		"no switch": {CreativeDomain: "model-3d", AIModel: "meshy-7.5", ExplicitModel3D: "meshy-7.5"},
+		"other domain": {CreativeDomain: "model-3d", AIModel: "meshy-7.5", ExplicitModel3D: "meshy-7.5",
 			RetiredModels: []chat.RetiredModelSwitch{{Domain: "image", From: "old", FromName: "Old", To: "new", ToName: "New"}}},
 	} {
 		h := newRetiredNoteHarness(t,
-			generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", ModelName: "Meshy 7.1", Default: true},
+			generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ModelID: "meshy-7.5", ModelName: "Meshy 7.5", Default: true},
 		)
-		h.expectOffering("meshy/meshy-7.1/text-to-3d")
+		h.expectOffering("meshy/meshy-7.5/text-to-3d")
 		_, payload := h.run(t, options)
 		if _, noted := payload[h.tool.ResultFields.ModelNote]; noted {
 			t.Fatalf("%s: got a note %v", name, payload)
@@ -80,22 +80,22 @@ func TestStepOnTheSuccessorOfALockedRetiredModelSaysSo(t *testing.T) {
 // default): the reply's closing model line says which, and "the model you
 // picked is retired, this step used the successor" would contradict it.
 func TestRetiredPickNoteIsNotWrittenForAStepThePurposeOrTheAgentChose(t *testing.T) {
-	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.1", ToName: "Meshy 7.1"}}
-	offering := generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", ModelName: "Meshy 7.1", Default: true}
+	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.5", ToName: "Meshy 7.5"}}
+	offering := generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ModelID: "meshy-7.5", ModelName: "Meshy 7.5", Default: true}
 	for name, testCase := range map[string]struct {
 		arguments  string
 		wantSource string
 	}{
 		"the purpose recommended the successor": {arguments: `{"prompt":"a stone fox"}`, wantSource: "profile"},
-		"the Agent named the successor":         {arguments: `{"prompt":"a stone fox","model":"meshy-7.1"}`, wantSource: "agent"},
+		"the Agent named the successor":         {arguments: `{"prompt":"a stone fox","model":"meshy-7.5"}`, wantSource: "agent"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newRetiredNoteHarness(t, offering)
-			h.expectOffering("meshy/meshy-7.1/text-to-3d")
+			h.expectOffering("meshy/meshy-7.5/text-to-3d")
 			h.arguments = testCase.arguments
 			// The picker still shows the successor, the session has no lock.
-			result, payload := h.run(t, chat.TurnOptions{CreativeDomain: "model-3d", AIModel: "meshy-7.1", RetiredModels: switched})
-			if h.gateway.submitted.OfferingID != "meshy/meshy-7.1/text-to-3d" {
+			result, payload := h.run(t, chat.TurnOptions{CreativeDomain: "model-3d", AIModel: "meshy-7.5", RetiredModels: switched})
+			if h.gateway.submitted.OfferingID != "meshy/meshy-7.5/text-to-3d" {
 				t.Fatalf("submitted = %#v", h.gateway.submitted)
 			}
 			if result.ModelUse == nil || result.ModelUse.Source != testCase.wantSource {
@@ -113,20 +113,20 @@ func TestRetiredPickNoteIsNotWrittenForAStepThePurposeOrTheAgentChose(t *testing
 // for the note even though the result does not report it. A step no lock
 // decided still has no note.
 func TestRetiredLockNoteWithoutAModelChoiceKey1087(t *testing.T) {
-	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.1", ToName: "Meshy 7.1"}}
-	offering := generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", ModelName: "Meshy 7.1", Default: true}
+	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.5", ToName: "Meshy 7.5"}}
+	offering := generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ModelID: "meshy-7.5", ModelName: "Meshy 7.5", Default: true}
 	for name, testCase := range map[string]struct {
 		lock     string
 		wantNote bool
 	}{
-		"the lock decided": {lock: "meshy-7.1", wantNote: true},
+		"the lock decided": {lock: "meshy-7.5", wantNote: true},
 		"no lock":          {lock: "", wantNote: false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newRetiredNoteHarness(t, offering)
 			h.tool.ResultFields.ModelChoice = ""
-			h.expectOffering("meshy/meshy-7.1/text-to-3d")
-			result, payload := h.run(t, chat.TurnOptions{CreativeDomain: "model-3d", AIModel: "meshy-7.1",
+			h.expectOffering("meshy/meshy-7.5/text-to-3d")
+			result, payload := h.run(t, chat.TurnOptions{CreativeDomain: "model-3d", AIModel: "meshy-7.5",
 				ExplicitModel3D: testCase.lock, RetiredModels: switched})
 			if result.ModelUse != nil {
 				t.Fatalf("a tool without model_choice reported a model use: %+v", result.ModelUse)
@@ -161,13 +161,13 @@ func TestRetiredModelNoteTranslatesOnlySchemaNames(t *testing.T) {
 	}
 
 	h := newRetiredNoteHarness(t,
-		generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", Default: true},
+		generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ModelID: "meshy-7.5", Default: true},
 	)
-	h.expectOffering("meshy/meshy-7.1/text-to-3d")
+	h.expectOffering("meshy/meshy-7.5/text-to-3d")
 	_, payload := h.run(t, chat.TurnOptions{
-		CreativeDomain: "model-3d", AIModel: "meshy-7.1", ExplicitModel3D: "meshy-7.1", Locale: "en",
+		CreativeDomain: "model-3d", AIModel: "meshy-7.5", ExplicitModel3D: "meshy-7.5", Locale: "en",
 		RetiredModels: []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: fromZH,
-			To: "meshy-7.1", ToName: toZH}},
+			To: "meshy-7.5", ToName: toZH}},
 	})
 	want := strings.NewReplacer("{from}", fromEN, "{to}", toEN).Replace(
 		texts.Text("en", h.chat.Presentation.Messages.RetiredModelFallback))
@@ -177,13 +177,13 @@ func TestRetiredModelNoteTranslatesOnlySchemaNames(t *testing.T) {
 
 	// A name that is not Schema copy is not translated.
 	h = newRetiredNoteHarness(t,
-		generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ModelID: "meshy-7.1", Default: true},
+		generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ModelID: "meshy-7.5", Default: true},
 	)
-	h.expectOffering("meshy/meshy-7.1/text-to-3d")
+	h.expectOffering("meshy/meshy-7.5/text-to-3d")
 	_, payload = h.run(t, chat.TurnOptions{
-		CreativeDomain: "model-3d", AIModel: "meshy-7.1", ExplicitModel3D: "meshy-7.1", Locale: "en",
+		CreativeDomain: "model-3d", AIModel: "meshy-7.5", ExplicitModel3D: "meshy-7.5", Locale: "en",
 		RetiredModels: []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "user named model",
-			To: "meshy-7.1", ToName: "user successor"}},
+			To: "meshy-7.5", ToName: "user successor"}},
 	})
 	want = strings.NewReplacer("{from}", "user named model", "{to}", "user successor").Replace(
 		texts.Text("en", h.chat.Presentation.Messages.RetiredModelFallback))
