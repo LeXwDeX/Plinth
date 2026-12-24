@@ -40,6 +40,50 @@ func (m *Module) canceledCharge(ctx context.Context, aggregate Aggregate) Cancel
 	return CanceledMayBeCharged
 }
 
+// DeletedTaskReader is the optional repository read of a session's deleted
+// Tasks of the given Offerings. Deleting hides a Task from every other read;
+// its record and Attempts stay.
+type DeletedTaskReader interface {
+	DeletedTasks(context.Context, OwnerID, string, []OfferingID) ([]Aggregate, error)
+}
+
+// DeletedChargedTasks lists the session's deleted Tasks of the given Offerings
+// that were, or may have been, charged (#1345): deleting a Task does not give
+// its money back. It is internal: nothing that shows Tasks may read it.
+func (m *Module) DeletedChargedTasks(ctx context.Context, owner OwnerID, session string, offerings []OfferingID) ([]Task, error) {
+	reader, ok := m.repository.(DeletedTaskReader)
+	if !ok || owner == "" || session == "" || len(offerings) == 0 {
+		return nil, nil
+	}
+	deleted, err := reader.DeletedTasks(ctx, owner, session, offerings)
+	if err != nil {
+		return nil, mapRepositoryError("deleted_charged_tasks", err)
+	}
+	var tasks []Task
+	for _, aggregate := range deleted {
+		if m.mayHaveCharged(ctx, aggregate) {
+			tasks = append(tasks, aggregate.Task)
+		}
+	}
+	return tasks, nil
+}
+
+// mayHaveCharged judges a Task that is no longer followed, whatever state it
+// was left in: only a definite failure without a charge, or no submission at
+// all, proves that nothing was paid.
+func (m *Module) mayHaveCharged(ctx context.Context, aggregate Aggregate) bool {
+	task, attempt := aggregate.Task, aggregate.CurrentAttempt
+	switch {
+	case !task.Offering.CreditsMetered || attempt == nil:
+		return false
+	case task.State == TaskCanceled:
+		return m.canceledCharge(ctx, aggregate) != CanceledUncharged
+	case task.State == TaskFailed:
+		return task.Failure == nil || task.Failure.Ambiguous || task.Failure.Charged || upstreamResultAccepted(attempt)
+	}
+	return true
+}
+
 func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, error) {
 	aggregate, err := m.repository.Load(ctx, id)
 	if err != nil {

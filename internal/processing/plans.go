@@ -298,6 +298,9 @@ type Service struct {
 	// sizedTextureEdge names the deliverables a purpose sized, which a
 	// checkpoint's texture_size judges instead of the native file (#292).
 	sizedTextureEdge SizedTextureEdge
+	// deliveryCheck judges an automatic delivery step before it is submitted
+	// (#1345); see WithDeliveryCheck.
+	deliveryCheck DeliveryCheck
 	// agentStepRetries is the Schema's
 	// processing.plan.revision.max_agent_retries_per_step; see
 	// WithAgentStepRetries.
@@ -907,6 +910,7 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 				return Plan{}, ErrInvalid
 			}
 			step.AuthorizationRef = command.AuthorizationRef
+			personContinues(plan, step)
 			step.State, step.Failure, step.Resumable = Pending, "", false
 			plan.State, plan.Failure, plan.UpdatedAt = Pending, "", time.Now().UTC()
 			if err := s.savePlan(ctx, &plan); err != nil {
@@ -998,6 +1002,7 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 		if !step.SubmissionUncertain {
 			step.Revision, step.EstimatedCredits, step.NativeQuote = offering.Revision, stepCredits, quote
 		}
+		personContinues(plan, step)
 		step.State, step.Failure, step.Retryable, step.Resumable = Pending, "", false, false
 		plan.State, plan.Failure, plan.UpdatedAt = Pending, "", time.Now().UTC()
 		if err := s.savePlan(ctx, &plan); err != nil {
@@ -1225,6 +1230,11 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 			source, err = s.gateway.Get(ctx, plan.OwnerID, plan.SourceTaskID)
 			assetID = plan.SourceAssetID
 		}
+		if plan.Origin == OriginDelivery && generation.IsCode(err, generation.ErrNotFound) {
+			// The person deleted the model: nothing is left to deliver, and an
+			// active plan would keep one of the platform's slots for good (#1345).
+			return s.stop(ctx, plan, step, Failed, ReasonSubmitRejected)
+		}
 		if err != nil {
 			return err
 		}
@@ -1280,6 +1290,9 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 			if err := s.savePlan(ctx, plan); err != nil {
 				return err
 			}
+		}
+		if settled, err := s.checkDelivery(ctx, plan, step); settled || err != nil {
+			return err
 		}
 		accepted, err := s.gateway.SubmitPrepared(ctx, generation.SubmitPreparedCommand{Harness: plan.Harness, OwnerID: plan.OwnerID, SessionID: plan.SessionID, PreparedInputID: step.PreparedInputID, IdempotencyKey: stepKey, OperationID: step.OperationID, PlanStepID: step.PlanStepID, AuthorizationRef: step.AuthorizationRef})
 		if err != nil {
