@@ -32,6 +32,9 @@ var (
 	// to retry (generation.UserRetryable: neither retryable nor the vendor's),
 	// or the failure is ambiguous (the upstream may already have taken the job).
 	ErrNotRetryable = errors.New("taskretry: task is not retryable")
+	// ErrRefetching: the result is being fetched again for free (#1356). A paid
+	// retry may start only once that ended without delivering it.
+	ErrRefetching = errors.New("taskretry: the result is being fetched again")
 	// ErrInProgress: this failure's retry is already being started or waits for
 	// a decision that was prepared earlier.
 	ErrInProgress = errors.New("taskretry: retry already in progress")
@@ -118,11 +121,13 @@ type Waiting struct {
 	IdempotencyKey  string
 }
 
+const keyPrefix = "retry-"
+
 // IdempotencyKey derives the key of the retry of one task. It depends only on
 // the failed task, so every request for the same failure shares it.
 func IdempotencyKey(task generation.TaskID) string {
 	sum := sha256.Sum256([]byte(task))
-	return "retry-" + hex.EncodeToString(sum[:16])
+	return keyPrefix + hex.EncodeToString(sum[:16])
 }
 
 // Retry starts the retry of one failed task of the principal's owner.
@@ -150,9 +155,10 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 	}
 	// source is the task whose step runs again: a refetch stands for the failed
 	// task it read, so the two cards of one failure share one paid retry.
-	source := original.ID
+	source, refetching := original.ID, false
 	if outlook := original.RetryOutlook; outlook != nil {
-		if outlook.Retry != generation.RetryAllowed {
+		refetching = outlook.Retry == generation.RetryRefetching
+		if !refetching && outlook.Retry != generation.RetryAllowed {
 			return Result{}, ErrNotRetryable
 		}
 		source = outlook.SourceTaskID
@@ -183,6 +189,9 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 	} else if !isCode(err, generation.ErrNotFound) {
 		return Result{}, err
 	}
+	if refetching {
+		return Result{}, ErrRefetching
+	}
 
 	prepared, grant, err := s.admission(ctx, principal, original, origin, key)
 	if err != nil {
@@ -206,6 +215,55 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 		return Result{}, err
 	}
 	return Result{TaskID: string(accepted.TaskID), Replayed: accepted.Replayed}, nil
+}
+
+// CheckSubmit refuses to submit a retry that waited for a person while its
+// result came for free (#1356): the key is that of a retry whose source, or a
+// refetch of it, is being fetched again or was delivered since. Any other key,
+// and a retry that already created its Task, passes.
+func (s *Service) CheckSubmit(ctx context.Context, owner generation.OwnerID, session, key string) error {
+	if !strings.HasPrefix(key, keyPrefix) {
+		return nil
+	}
+	sources, err := s.config.Kernel.SessionRefetchSources(ctx, owner, session)
+	if err != nil {
+		return err
+	}
+	var source generation.TaskID
+	for refetch, of := range sources {
+		if key == IdempotencyKey(of) || key == IdempotencyKey(refetch) {
+			source = of
+			break
+		}
+	}
+	if source == "" {
+		return nil
+	}
+	if _, err := s.config.Kernel.LookupByIdempotency(ctx, owner, key); err == nil {
+		return nil
+	} else if !isCode(err, generation.ErrNotFound) {
+		return err
+	}
+	for refetch, of := range sources {
+		if of != source {
+			continue
+		}
+		task, err := s.config.Kernel.GetScoped(ctx, generation.OwnTasks(owner), refetch)
+		if isCode(err, generation.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		switch task.State {
+		case generation.TaskFailed, generation.TaskCanceled:
+		case generation.TaskSucceeded:
+			return ErrNotRetryable
+		default:
+			return ErrRefetching
+		}
+	}
+	return nil
 }
 
 // retryKey is the key of the source's retry. A refetch retried before #1348 did

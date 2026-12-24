@@ -39,6 +39,11 @@ type ChatCanvasLayersSchema struct {
 	CanvasTurnMessage   string `json:"canvas_turn_message,omitempty"`
 	TurnMaterialMessage string `json:"turn_material_message,omitempty"`
 	RepeatedCallMessage string `json:"repeated_call_message,omitempty"`
+	// NewPictureCorrection ({tool}) hands an image-to-3D call back to the Agent
+	// once per reply when a picture was put on the board after the last turn and
+	// the reply names a picture of the conversation without having looked (#753).
+	// Optional: empty turns the check off.
+	NewPictureCorrection string `json:"new_picture_correction"`
 	// TruncatedTemplate ({shown} {total}) is the statistics line of a board
 	// with more layers than LayerLimit.
 	TruncatedTemplate string `json:"truncated_template,omitempty"`
@@ -108,6 +113,9 @@ func validateCanvasLayers(schema ChatSchema) error {
 	}
 	if board.LayerLimit > 200 || board.TextCharacters < 0 || board.TextCharacters > 2000 {
 		return fmt.Errorf("chat.canvas_layers.layer_limit 须在 1..200、text_characters 须在 0..2000")
+	}
+	if text := board.NewPictureCorrection; strings.TrimSpace(text) != "" && !strings.Contains(text, "{tool}") {
+		return fmt.Errorf("chat.canvas_layers.new_picture_correction 必须包含 {tool}")
 	}
 	required := map[string][]string{
 		"context_template":         {"{count}", "{tool}"},

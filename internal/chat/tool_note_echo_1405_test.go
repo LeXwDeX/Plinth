@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -112,6 +113,38 @@ func TestCopiedToolNoteIsHiddenAndTheCallIsMadeInTheSameReply_1405(t *testing.T)
 			before.Role != schema.Roles.Assistant || before.Content != claimedWords || len(before.ToolCalls) != 0 {
 			t.Fatalf("correction = %#v after %#v", last, before)
 		}
+	}
+}
+
+// The copied note may name another tool than the one the reply called: the claimed
+// one, here the brief tool, never ran, so the reply is still sent back once.
+func TestCopiedNoteOfAnotherToolIsSentBackOnce_1405(t *testing.T) {
+	schema := configuredChatSchema(t)
+	const claimed = "update_production_brief"
+	if !slices.ContainsFunc(schema.AgentTools, func(tool catalog.ChatAgentToolSchema) bool { return tool.Name == claimed }) {
+		t.Fatalf("no tool %q", claimed)
+	}
+	service := newChatService(t, newMemoryChatRepository())
+	agent := &runeAgent{responses: []agents.Completion{
+		{Content: "先画图。", ToolCalls: []agents.ToolCall{budgetCall("c1", schema.Tools[0].Name, "paint")}},
+		{Content: "简报写好了。" + note1405(copiedNote1405, claimed)},
+		{Content: "已记录。" + note1405(copiedNote1405, claimed)},
+	}}
+	tools := &recordingToolExecutor{commands: make(chan chat.ToolCommand, 8)}
+	command, err := processOnce(t, service, schema, agent, tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if executed := drainPrompts(tools); executed != "paint" || len(agent.requests) != 3 {
+		t.Fatalf("executed %q in %d requests, want one call and one correction", executed, len(agent.requests))
+	}
+	sent := agent.requests[2].Messages
+	if last := sent[len(sent)-1]; last.Role != schema.Roles.User || !strings.Contains(last.Content, correctedMarker) ||
+		!strings.Contains(last.Content, claimed) || strings.Contains(last.Content, schema.Tools[0].Name) {
+		t.Fatalf("correction = %#v", last)
+	}
+	if reply := storedReply(t, service, command); strings.Contains(reply.Content, "已调用工具") || strings.Count(reply.Content, notStarted1405) != 1 {
+		t.Fatalf("reply = %q", reply.Content)
 	}
 }
 
