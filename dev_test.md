@@ -60,14 +60,14 @@
 1. 自建 runner 上的 Actions `ci.yml`（首选）> dev-test 主机 CI（`scripts/host-ci/run.py`，提交状态 `host-ci/gates`，自建 runner 不可用时用）> GitHub 托管 runner 上的 Actions `ci.yml`（`runner=github-hosted`，前两级都不可用时的最后兜底）。
 2. 先探测，再降级：reviewer 触发前先只读探测自建 runner 是否在线，如 `gh api repos/{owner}/{repo}/actions/runners --jq '.runners[] | select(any(.labels[]; .name=="azure-f16")) | {status, busy}'`（需要仓库管理权限；读不到按不可用处理）。`status` 为 `online` 才走第一级，否则降级到下一级。每一级降级都要在发布跟踪 Issue 的回填里写明原因（探测结果、报错或排队超时）。因排队超时从自建 runner 降级时，先 `gh run cancel <run-id>` 取消仍在排队的那次 `ci.yml` 运行：同一 ref 的手动运行共用一个并发分组且不取消进行中的运行，不取消的话后一次（托管 runner 上的）运行会一直等它结束。
 3. 触发前先查另两条路径是否已有成功：`gh api "repos/{owner}/{repo}/commits/<SHA>/statuses" --jq '[.[]|select(.context=="host-ci/gates")][0]'` 与 `gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=<SHA>&event=workflow_dispatch" --jq '.workflow_runs[]|{status,conclusion,html_url}'`；`run.py` 开跑前只预检 `host-ci/gates`（见「同一棵树只过一次」），不读 `ci.yml` 的运行，所以这一步由 reviewer 在触发前做。
-4. 触发方式：Actions 用 `gh workflow run ci.yml --ref <分支或标签> -f runner=self-hosted`（默认）或 `-f runner=github-hosted`；版本候选用 `--ref release/vX.Y.Z`，运行其他精确 revision 的做法见「自建 runner」第 2 条；主机 CI 用 `python3 scripts/host-ci/run.py <完整 SHA>`。三条路径跑的是同一批门禁（见「自动化门禁项」），Actions 的结果只称 Actions 的结果，主机 CI 的结果只称主机 CI 的结果，发布门禁认链上任一路径。
+4. 触发方式：Actions 用 `gh workflow run ci.yml --ref <分支或标签> -f runner=self-hosted`（默认）或 `-f runner=github-hosted`；版本候选用 `--ref release/vX.Y.Z`，运行其他精确 revision 的做法见「自建 runner」第 2 条；主机 CI 用 `python3 scripts/host-ci/run.py <完整 SHA>`。三条路径覆盖的测试相同（见「自动化门禁项」），Actions 的结果只称 Actions 的结果，主机 CI 的结果只称主机 CI 的结果，发布门禁认链上任一路径。
 
 **除 P0 外没有固定例外**：本流程不设写死的例外清单。「默认沿用、不重跑」是常态：纯文档的提交走纯文档轻量通道、不跑完整门禁（见「主机 CI」）；同 SHA 或同一棵树已有成功结果就沿用（目标自身已有失败状态时不被同树的成功覆盖，纯文档轻量通道的成功只对纯文档目标沿用，见「同一棵树只过一次」）；候选之后只改非运行产物的提交沿用候选的结果。这些情形是否适用，以及自建 runner 不可用（上面 fallback 链第 2 条的探测是判断的输入）、自动安全扫描等其他例外情形，都不写成固定条款，例外由 reviewer 判断并留痕：reviewer 在每次触发前后判断，把依据（路径、SHA 或 tree、改动文件范围）写进发布跟踪 Issue 的回填；发布轮结束后的回填提交（reviewer 不再参与）是否沿用，以发布门禁 Agent 在结论里写明的依据（祖先或同树，`docs/release-gate.md` ⑥ 第 6 条）为留痕。判断偏置是减少重复 CI、整个版本尽量只过一次，拿不准按沿用、不重跑处理；唯一的反向情形是怀疑某份文档会影响测试时，用 `--no-docs-fast-path` 改走完整门禁（见「主机 CI」的纯文档轻量通道），须在触发前决定，这样只换通道、不增加次数（同一 SHA 已有轻量通道 success 后再改走完整门禁，`run.py` 不沿用那次 success，会多跑一次）；除 P0 例外外，判断只能让 CI 次数不变或更少，不构成多触发一次的理由（CI 失败或用户决定修后再跑的情形见「每版本一次」）。结果沿用的口径（运行产物范围）以 `scripts/release-gate.py` 的 `runtime_files` 为准，本节不改它。
 
 **Issue 与 PR 不干涉 CI**：Issue 与 PR 不写触发 CI 的步骤，也不把「CI 通过」「跑过 CI」当作 Issue 验收项或 PR 合并条件；CI 的触发、次数、路径与证据只归口在本节和发布流程（reviewer 发布轮），Issue 与 PR 只在发布候选回填证据时（发布跟踪 Issue、回归表）引用结果。历史 Issue 里与此不一致的旧措辞以本节为准。
 
 ### 自动化门禁项
-每项后面的「」是门禁名（本地入口、CI 作业与主机 CI 日志里的名字），（）是执行位置：**本地** 指 `scripts/verify-local.py` 的默认运行（装上本地门禁钩子后 pre-push 即此，见「交付硬门禁」），**CI** 指 GitHub Actions `.github/workflows/ci.yml`（只手动触发，见「CI：GitHub Actions」）。主机 CI（见「主机 CI」）在干净容器里跑 `--race --force`，即本地各项加上仅 CI 的 race 项，所以链上各路径跑的是同一批门禁；谁触发、几次、走哪一级见「CI/CD 流程总览」。
+每项后面的「」是门禁名（本地入口、CI 作业与主机 CI 日志里的名字），（）是执行位置：**本地** 指 `scripts/verify-local.py` 的默认运行（装上本地门禁钩子后 pre-push 即此，见「交付硬门禁」），**CI** 指 GitHub Actions `.github/workflows/ci.yml`（只手动触发，见「CI：GitHub Actions」）。主机 CI（见「主机 CI」）在干净容器里跑 `--race --force`，即本地各项加上仅 CI 的 race 项；**仅 Actions** 的项已含在第 6 项里，本地与主机 CI 不另跑。链上各路径覆盖的测试相同；谁触发、几次、走哪一级见「CI/CD 流程总览」。
 
 1. **前端 Hook 规则 lint**「frontend lint」（本地 + CI）：`pnpm lint` 必须零 error（ESLint flat config `eslint.config.mjs` 只把 `react-hooks/rules-of-hooks` 设为 error，拦住 #387 那类条件 hook；`react-hooks/exhaustive-deps` 只是 warning，不参与退出码）；
 2. **TypeScript 类型检查**「frontend typecheck」（本地 + CI）：`pnpm exec tsc --noEmit` 必须零错误；
@@ -80,6 +80,7 @@
 9. **公开快照扫描**「public tree」（本地 + CI）：`bash scripts/check-public-tree.sh` 必须通过（#261：已跟踪文件不得含内网地址、内部域名、服务器路径、本机临时路径、内部 Compose 项目名或组织名称；#334 起还拒绝本机用户目录、私钥头与常见凭据前缀；本地另把未纳入 Git 的 `deploy/local/environments.json` 中的全部环境值作为禁用字面量；约 2 秒，需要 git 与 python3）；
 10. **脚本单测**「scripts tests」（本地 + CI）：`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p 'test_*.py'` 必须通过（#86：发布、门禁与公开快照脚本——`verify-local.py`、`release-env.py`、`make-public-snapshot.py`、hook 安装器、割接验收等——自己的单测，项目不用 pytest；约 2 分钟，需要 git、python3 与 sqlite3 命令行；`PYTHONDONTWRITEBYTECODE` 防止在被检出的源码树里留下 `__pycache__`，让主机 CI 的“源码未变”核对不被干扰）；
 11. **Fake 栈冒烟**「fake stack」（本地 + CI）：`python3 scripts/smoke/smoke-fake-stack.py --only balance,meshy,images,model-convert,model-parts,p2,project,agent,agent-background,three-view,four-view,multiview-text,plan-checkpoint,concept-candidates,reroll,image-purpose,next-step,image-parts,mask-selection,vision-budget,visual-anchors,preferences,mcp,asset-list,asset-list-crops,asset-list-run,asset-list-review,auto-completion,auto-approval,plan-state,work-ledger,image-self-check,faults --faults task-failed,artifact-expired-stuck` 必须通过（#218：在 fake 上游上跑整栈冒烟的稳定子集，任一检查失败即门禁失败；栈的每个连接都经回环守卫，非回环目标一律拒绝并记入栈日志，脚本发现任一拒绝即判失败，以此证明门禁零真实上游请求；离线、只用回环地址，不读取真实 Key；其中 `mcp` 场景走对外 MCP 监听（#332），该监听只绑回环端口 19413，可用 `FAKE_STACK_MCP_PORT` 改，同样零真实上游；其中 `four-view` 场景（#416）在预算计划下把美术的四视图链路跑到 Meshy 7.5 多视图 3D，断言计划卡上的多视图预估等于执行时冻结的报价、回合自行结束、且全程不出现计划外的逐步批准卡，工具调用不带 `model` 时按同族解析（不撞锁定、不选计划外的 Tripo）；`multiview-text` 场景（#550）用纯文字说「4视图」：核对 Agent 的系统上下文含「每个视角一张独立图」规则，一次 `refine_image` 只出正面源图，`create_three_view` 以它为源，正面、左侧、背面、右侧各一张独立图片；`image-parts` 场景（#1154）把 2D 元素拆件整链跑在 fake 上且不出 3D 任务：带图说拆件开 2D 或 3D 选择卡，选 2D 后 Nano Banana 3 并行出部件图，一次批量去背景，取资产字节断言 PNG 签名、颜色类型 6、既有透明又有实心像素、尺寸等于部件图，混入一张去背景失败的图时任务带 notices、该图没有透明产物，并顺带把采样脚本 `scripts/regression/parts-compliance-live.py` 在 fake 对话模型上跑一遍证明它的取数与判定可用；`auto-approval`、`plan-state`、`work-ledger`、`image-self-check` 四个场景随 #518 并入，本机单跑约 4 分钟；整个子集约 10 分钟，需要 go 与 python3，不需要前端构建产物）；
+12. **race 下跳过的用例**「go test race-skipped」（仅 Actions）：`go test -count=1 -run '^TestHighPoly3MFModelXMLScalesWithArchive$' ./internal/assets/local` 必须通过（#1388：补跑第 7 项因 `raceDetectorEnabled` 跳过的用例，约半分钟）；
 
 **前端 lint 只守 hook 调用顺序（#436）。** `eslint.config.mjs` 用 typescript-eslint 的 parser 扫 `src/**` 与 `web/**` 的 ts/tsx（忽略构建产物、`deploy/local`、Vite 缓存与 node_modules），只把 `react-hooks/rules-of-hooks` 设为 error；`react-hooks/exhaustive-deps` 保持 warning：存量还有一批依赖数组提示（引入本项时 38 条），涉及“挂载只跑一次”、稳定回调与 ref 转发等既有写法，改动会改变运行时行为，不在本项范围；warning 不参与退出码，门禁只在 error 时失败。自检 `src/__tests__/eslint-rules-of-hooks.test.ts` 用同一份配置 lint 条件 hook 样例（提前 return 后调用 hook）与正常组件，随第 3 项运行，证明门禁能拦住 #387 的失败模式。
 
@@ -89,10 +90,10 @@
 **为什么这样分**：第 6、7 项跑的是同一批 Go 测试，第 7 项多开 race detector，因而更严格也更慢（CI 约 21 分钟，本机 8–20 分钟，几个 worktree 同时 push 时还会因负载误报）。因此（决策背景见 `docs/history.md`）：
 
 - **race 只在 CI 跑**：它是最慢的一项，且在 CI 上与本地不争资源；本地需要时用 `python3 scripts/verify-local.py --race` 加跑（排在 `go test` 之后，与本节顺序一致）；
-- **普通 `go test` 只在本地跑**：Actions 只跑 race 作业，它执行同一批测试，但跳过标了 `raceDetectorEnabled` 的用例，所以改 `internal/assets/local` 须在本地不带 `-race` 跑一次；
+- **普通 `go test` 只在本地跑**：Actions 的 race 作业执行同一批测试，它跳过的用例由第 12 项补跑；
 - **其余各项两处都跑**：都很快；CI 端是不依赖开发机环境的独立复核。
 
-CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check`（第 5、8、9、10、11 项；第 9、10 项只需 git、python3 与 sqlite3，第 11 项只需 go 与 python3，放在已有作业里不多占 runner 槽位）、`go test race`（第 7 项）。三个作业放在同一 stage，同时排队、互不等待；前端几项合为一个作业，因为每个作业都要单独等一个 runner 槽位，排队时间远长于这几项本身的运行时间。CI 只有这三个作业，不构建镜像（#257）。
+CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check`（第 5、8–12 项；第 9、10 项只需 git、python3 与 sqlite3，第 11 项只需 go 与 python3，放在已有作业里不多占 runner 槽位）、`go test race`（第 7 项）。三个作业放在同一 stage，同时排队、互不等待；前端几项合为一个作业，因为每个作业都要单独等一个 runner 槽位，排队时间远长于这几项本身的运行时间。CI 只有这三个作业，不构建镜像（#257）。
 
 **`scripts/tests` 是第 10 项门禁（#135、#86）**：这是发布与门禁脚本自己的 Python 单测，约 2 分钟。纳入门禁后，本机、pre-push、CI 与主机 CI（门禁模式与 `--workflows` 模式）都会跑。它在 Linux 上也要通过，所以：依赖 macOS FSEvents 的原生输入监视与指纹绑定测试类（`FingerprintTests` 及其子类、`NativeMonitorTests`、`RootEventTests`、`RealHookReuseTests`、`MissingConfigurationMonitorTests` 及其子类；最后一组在 Linux 容器里偶发失败，已证实，所以一并跳过）在非 macOS 上跳过——这一部分覆盖只在 macOS 本机体现，CI 与主机 CI 不覆盖，不能据主机 CI 通过推断它们通过；其余测试不跳过。割接验收测试需要 `sqlite3` 命令行，已装进 `Dockerfile.ci`；`make-public-snapshot.py` 在 Python 3.11.4 之前（Debian bookworm 的 3.11.2 没有 `tarfile` 的 `data` 过滤器）改用等价的成员检查再解包。改动 `scripts/*.py`、`scripts/tests/` 或 hook 安装器时它随门禁运行。FSEvents 会丢弃监视流刚启动时的事件：`InputMonitor` 停止时每 250 ms 重建 marker 直至事件到达（最长 3 秒），监视类测试在启动监视后先等 0.3 秒再改文件，不再随机出现 `marker-missing`。
 
@@ -118,7 +119,7 @@ CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check
 | 用途 | fallback 链的第一级与最后一级（见「CI/CD 流程总览」）；不是合并条件，不承担发布。发布门禁认链上任一路径的成功证据（`docs/release-gate.md` ①），Actions 的结果只称 Actions 的结果 |
 
 - **对齐守门**：`src/__tests__/ci-gate-parity.test.ts`（随 `pnpm test` 在本地、CI 和主机 CI 运行）解析本节「自动化门禁项」、`scripts/verify-local.py`（经 `--list-gates` 输出 JSON）、`scripts/host-ci` 与 `.github/workflows/ci.yml`，要求：
-  - 标为 CI 的每项命令逐字出现在恰好一个 CI 作业里（同一项的多条命令在同一作业、按本节顺序），CI 作业里没有本节以外的命令；本地入口默认集合的门禁名与顺序等于标为本地的各项，`--race` 加跑的门禁名等于唯一标为仅 CI 的一项；
+  - 标为 CI 的每项命令逐字出现在恰好一个 CI 作业里（同一项的多条命令在同一作业、按本节顺序），CI 作业里没有本节以外的命令；本地入口默认集合的门禁名与顺序等于标为本地的各项，`--race` 加跑的门禁名等于唯一标为仅 CI 的一项；第 12 项的命令恰好点名源码里因 race 跳过的全部用例；
   - **参数一致（#86）**：本地每个门禁的命令去掉已登记的“只放宽、不跳过”的本地专用参数（`--incremental false`、`-timeout=30m`、`-o /dev/null`）后须等于本节所列命令，环境变量（`CGO_ENABLED`）相同；主机 CI 跑完整的 `verify-local.py --race --force`（门禁集合与本地入口同源），单独跑的外链检查就是本节第 4 项的命令，其 `GOFLAGS` 只能是并行度 `-p=N`；Node/Go 版本以 `ci.yml` 的 `env` 为准，入口脚本读取它们的 `sed` 写法、`Dockerfile.ci` 的基础镜像版本都与之核对；
   - **工作流按结构解析（#86）**：用 `yaml` 库解析 `ci.yml`，带引号的键、流式 `{}`、块标量等写法归一成同一结构，所以额外步骤无论怎么写都会被“不是本节门禁命令”拒绝；锚点、别名和重复键直接拒绝。步骤只允许 `run`（或固定到完整提交 SHA 的 `uses` 与 `with` 白名单）加 `name`，门禁步骤上出现 `if`、`continue-on-error`、`shell`、`env`、`working-directory`、`timeout-minutes` 等字段，或作业级 `if`、`needs`、`strategy`、`continue-on-error`、`container`、`defaults` 等字段，一律拒绝；`GOFLAGS` 只允许作业级的 `-timeout=Nm`（N 不小于 10），工作流级 `env` 只允许 Node/Go 版本；
   - 工作流不含已知内网主机字面量且每个 Action 固定到完整提交 SHA；静态断言三个作业的 `runs-on` 逐字等于同一条按输入 `runner` 选 runner 的表达式（默认自建 runner 标签 `[self-hosted, Linux, X64, azure-f16]`，只有 `github-hosted` 才落到 `ubuntu-latest`），并按输入值求值核对；换成单一标签、固定标签列表、改默认值或换标签集都会失败；`ubuntu-`、`self-hosted` 等 runner 标签只允许出现在这条表达式与输入定义里；检出步骤不得带 `clean`、`path` 等白名单外的输入，工作流不得引用 `secrets`；并对并发分组建模。
@@ -561,7 +562,7 @@ Hook 安装默认只预览：`python3 scripts/install-local-verification-hook.py
 - `dev-test` 主机上的候选验收结束后必须确认旧测试端口健康且旧测试容器没有被重启。
 
 ## 12. 通过口径
-- §2 的 11 项自动化门禁全部通过；
+- §2 的自动化门禁全部通过；
 - 涉及 Go 候选时，Go 门禁与 11.5 的候选验收全部通过；
 - 发布含同意挂起改造的版本时，11.4 的挂起验收全部通过；
 - 发布含会话批准方式、Agent 3D 工具、格式补齐/ZIP、设定摘要、选定、版本链或重试的版本时，`scripts/smoke/smoke-l1-agent-mode.sh` 全部通过（零费用，设 `EXPECT_SHA`）；该脚本在已获取的有界候选集内检查最新 applicable 3D 任务的 `formats` 契约（自有会话；能力列表取自 Schema `model_delivery.capabilities`，每能力每页 100，最多检查 500 个去重候选，不保证全局最新或穷尽）：`formats` 必须是 Schema 7 种格式 ID 的精确集合、无重复、每项 `id`/`status` 为字符串；缺失、类型错误、格式清单读取失败都立即 FAIL，不静默换任务。`applicable`/`archive_available` 缺失或非布尔也 FAIL。`archive_available=false` 时 archive 必须返回 413/`too_large`（409/empty 或其他拒绝仍 FAIL，不视为可用归档），并在同一有界候选内另找 `archive_available=true` 的既有任务完成真实 ZIP 200/206、README 与字节检查（超过 `ARCHIVE_MAX_BYTES` 时按 `read-archive.sh` 契约做首项部分检查）；找不到可用归档、错误 413 code、或 `archive_available=true` 却返回 413 都 FAIL。只有完全没有自有 SUCCEEDED 3D 任务才 SKIP。离线契约：`python3 scripts/smoke/test-agent-mode-archive.py`（其中 `read-archive.sh` 为控制流 stub；真实 ZIP 解析由 `test-archive-check.py` 覆盖）；

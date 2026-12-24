@@ -8,11 +8,13 @@ import { isAlias, parseDocument, visit } from 'yaml';
 
 /**
  * 门禁对齐守门（#257）。dev_test.md §2「自动化门禁项」是门禁的唯一真源：每项写明
- * 门禁名「…」与执行位置（本地 + CI / 仅本地 / 仅 CI）。这里要求：
+ * 门禁名「…」与执行位置（本地 + CI / 仅本地 / 仅 CI / 仅 Actions）。这里要求：
  * - 标为 CI 的每项命令逐字出现在恰好一个 CI 作业里，同一项的命令在同一作业、按 §2 顺序；
  *   CI 作业里没有 §2 以外的命令；CI 只有 GitHub Actions（.github/workflows/ci.yml），不构建镜像（#257）；
  * - 本地入口（scripts/verify-local.py）默认集合 GATES 的门禁名与顺序等于标为本地的各项，
  *   --race 加跑的 RACE_GATE 等于唯一标为仅 CI 的一项；
+ * - 标为仅 Actions 的一项补跑 race 作业跳过的用例（#1388）：命令恰好点名源码里所有因 race 跳过的用例；本地入口与主机 CI
+ *   的普通 go test 已包含它们，所以不另跑；
  * - 本地入口、主机 CI（scripts/host-ci）与 ci.yml 的命令参数一致（#86）：本地命令只能比 §2 多出
  *   已登记的放宽项（单包超时、关闭增量、丢弃构建产物），环境变量一致；主机 CI 跑完整的
  *   `verify-local.py --race`，其 GOFLAGS 不得带入跳过或削弱测试的开关；
@@ -29,12 +31,19 @@ import { isAlias, parseDocument, visit } from 'yaml';
 const read = (path: string) => readFileSync(path, 'utf8');
 
 const GATE_COMMAND = /^(?:pnpm |node |go |python3 |[A-Z_]+=|bash scripts\/)/;
-const PLACEMENTS = { '本地 + CI': { local: true, ci: true }, 仅本地: { local: true, ci: false }, '仅 CI': { local: false, ci: true } };
+const PLACEMENTS = {
+  '本地 + CI': { local: true, ci: true, actionsOnly: false },
+  仅本地: { local: true, ci: false, actionsOnly: false },
+  '仅 CI': { local: false, ci: true, actionsOnly: false },
+  '仅 Actions': { local: false, ci: true, actionsOnly: true },
+};
 
 interface Gate {
   name: string;
   local: boolean;
   ci: boolean;
+  /** Runs in GitHub Actions only: the plain go test gate of the local entry point and the host CI already covers it. */
+  actionsOnly: boolean;
   commands: string[];
 }
 
@@ -265,6 +274,48 @@ function parseWorkflow(text: string): Json {
   return value;
 }
 
+/** A Go source file: repository path and content. */
+type GoFile = [path: string, text: string];
+
+/** Go files that mention the race switch or carry a race build constraint, untracked ones included. */
+function raceAwareGoFiles(): GoFile[] {
+  const listed = execFileSync('git', ['grep', '--untracked', '-lE', 'raceDetectorEnabled|^//go:build .*race', '--', '*.go'], { encoding: 'utf8' });
+  return listed.trim().split('\n').map((path) => [path, read(path)]);
+}
+
+/**
+ * The commands that run, without -race, exactly the tests that skip themselves under it: one per package, each naming
+ * its tests. Only one form of skip is understood, `raceDetectorEnabled` inside a top-level Test function; any other
+ * use (a helper, TestMain, a test behind a race build constraint) is a problem, because no command could name it. A
+ * file behind a race build constraint may only declare that switch: under another name its uses would go unseen.
+ */
+function raceSkippedCommands(files: GoFile[]): { commands: string[]; problems: string[] } {
+  const problems: string[] = [];
+  const packages = new Map<string, Set<string>>();
+  for (const [path, text] of files) {
+    if (/^\/\/go:build .*\brace\b/m.test(text)) {
+      const rest = text.replace(/\/\/.*$/gm, '').replace(/^package \w+$/m, '').replace(/^const raceDetectorEnabled = (?:true|false)$/m, '');
+      if (rest.trim()) problems.push(`${path}: a race build constraint may only guard const raceDetectorEnabled; skip with it instead`);
+      continue;
+    }
+    let owner = '';
+    for (const line of text.split('\n')) {
+      if (/^\S/.test(line) && !/^[})]/.test(line)) owner = /^func (Test(?!Main\()\w*)\(/.exec(line)?.[1] ?? '';
+      if (!/\braceDetectorEnabled\b/.test(line.replace(/\/\/.*$/, ''))) continue;
+      if (!owner) problems.push(`${path}: raceDetectorEnabled used outside a top-level Test function`);
+      else {
+        const directory = `./${path.slice(0, path.lastIndexOf('/'))}`;
+        packages.set(directory, (packages.get(directory) ?? new Set()).add(owner));
+      }
+    }
+  }
+  const commands = [...packages].sort(([a], [b]) => (a < b ? -1 : 1)).map(([directory, names]) => {
+    const tests = [...names].sort();
+    return `go test -count=1 -run '^${tests.length === 1 ? tests[0] : `(${tests.join('|')})`}$' ${directory}`;
+  });
+  return { commands, problems };
+}
+
 /** Everything that makes the CI workflow differ from "run exactly the §2 CI gates, unconditionally". */
 function workflowProblems(text: string, gates: Gate[]): string[] {
   let workflow: Json;
@@ -355,7 +406,7 @@ describe('CI and local gate parity with dev_test.md §2', () => {
   it('the default local run is exactly the gates marked local; --race adds the CI-only gate', () => {
     const local = verifyLocal();
     expect(local.gates.map((gate) => gate.name)).toEqual(gates.filter((gate) => gate.local).map((gate) => gate.name));
-    expect([local.race.name]).toEqual(gates.filter((gate) => !gate.local).map((gate) => gate.name));
+    expect([local.race.name]).toEqual(gates.filter((gate) => !gate.local && !gate.actionsOnly).map((gate) => gate.name));
   });
 
   it('every local gate runs the §2 command, with only the registered local-only flags added', () => {
@@ -369,6 +420,24 @@ describe('CI and local gate parity with dev_test.md §2', () => {
     const race = local.race;
     expect(localArgvProblems({ ...race, env: {} }, byName.get(race.name)!)).toHaveLength(1);
     expect(localArgvProblems({ ...race, argv: race.argv.filter((arg) => arg !== '-race') }, byName.get(race.name)!)).toHaveLength(1);
+  });
+
+  it('the Actions-only gate names every test that skips itself under -race, and only those (#1388)', () => {
+    // `go test -run` exits 0 when nothing matches, so a renamed or added test must be caught here.
+    const files = raceAwareGoFiles();
+    const { commands, problems } = raceSkippedCommands(files);
+    expect(problems).toEqual([]);
+    expect(gates.filter((gate) => gate.actionsOnly).map((gate) => gate.commands)).toEqual([commands]);
+    // The check must be able to fail: a new skipped test changes the expected commands, an unnameable skip is reported.
+    const skip = 'if raceDetectorEnabled {\n\t\tt.Skip("slow")\n\t}\n}\n';
+    const withFile = (path: string, text: string) => raceSkippedCommands([...files, [path, text]]);
+    expect(withFile('internal/assets/local/new_test.go', `func TestAnother(t *testing.T) {\n\t${skip}`).commands)
+      .toEqual(["go test -count=1 -run '^(TestAnother|TestHighPoly3MFModelXMLScalesWithArchive)$' ./internal/assets/local"]);
+    expect(withFile('internal/other/new_test.go', `func TestOther(t *testing.T) {\n\t${skip}`).commands).toHaveLength(2);
+    expect(withFile('internal/other/new_test.go', `func skipSlow(t *testing.T) {\n\t${skip}`).problems).toHaveLength(1);
+    expect(withFile('internal/other/new_test.go', '//go:build !race\n\npackage other\n\nfunc TestPlainOnly(t *testing.T) {}\n').problems).toHaveLength(1);
+    expect(withFile('internal/other/race_test.go', '//go:build race\n\npackage other\n\nconst raceEnabled = true\n').problems).toHaveLength(1);
+    expect(withFile('internal/other/main_test.go', `func TestMain(m *testing.M) {\n\t${skip}`).problems).toHaveLength(1);
   });
 
   it('the GitHub workflow runs every CI gate in exactly one job and nothing else', () => {
@@ -611,10 +680,11 @@ describe('host CI parity with the gates (#86)', () => {
   it('runs the whole local gate set including the race gate, not a private list', () => {
     expect(entry).toContain("python3 scripts/verify-local.py --race --force 2>&1 | tee /out/verify.log");
     expect(entry).toContain('module.selected_gates(race=True)');
-    // The race gate is placed right after go test, so --race yields every local gate plus the CI-only one.
+    // The race gate is placed right after go test, so --race yields every local gate plus the CI-only one;
+    // the Actions-only gate repeats tests that go test already ran here.
     const local = verifyLocal();
     const names = [...local.gates.map((gate) => gate.name), local.race.name];
-    expect(names.sort()).toEqual(gates.map((gate) => gate.name).sort());
+    expect(names.sort()).toEqual(gates.filter((gate) => !gate.actionsOnly).map((gate) => gate.name).sort());
     expect(hostRun).toContain("'command': 'GOFLAGS=-p=4 python3 scripts/verify-local.py --race --force'");
   });
 
