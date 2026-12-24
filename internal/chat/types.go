@@ -293,6 +293,9 @@ type TurnCheckpoint struct {
 	// of the whole turn, every round kept, so a restart or a wake still has
 	// them when the reply ends.
 	ModelUses []ModelUse `json:"model_uses,omitempty"`
+	// Claim is what the reply said it called by copying the platform's tool
+	// note, and whether the Agent was already sent back for it (#1405).
+	Claim *ToolClaim `json:"claim,omitempty"`
 	// Background records that the person chose to stop waiting while the
 	// Tasks of Waiting keep running (#137). The next Process of the turn ends
 	// it without cancelling them, also after a restart, and a stop that comes

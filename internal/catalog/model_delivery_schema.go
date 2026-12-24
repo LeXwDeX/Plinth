@@ -230,6 +230,10 @@ type ModelDeliveryReasons struct {
 	// (#330): it can be fetched, retried or converted again from the
 	// platform's formats tab, unlike a format that was never converted.
 	ConversionFailed string `json:"conversion_failed"`
+	// ConversionCanceled is the same for one that was canceled and was, or may
+	// have been, charged (#1398): its delivery did not fail. Optional, so a
+	// custom Catalog written before it still starts; ConversionFailed stands in.
+	ConversionCanceled string `json:"conversion_canceled,omitempty"`
 	// SourceExpired is shown when the only route that could convert the
 	// format names the source's original provider task and that task has
 	// passed its retention (#325), while no route takes the saved file.

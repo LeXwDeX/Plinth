@@ -931,6 +931,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		SourceProviderFirst: chat.SourceProviderCapabilities(applicationSchema.Chat.Tools),
 		StepModels: choiceStepModels(applicationSchema.Chat.Tools,
 			func() []generation.Offering { return module.Offerings("") }, module.OfferingAvailable),
+		Multiview: applicationSchema.Chat.ThreeView.Multiview,
 	})
 	// #331: the read-only crop_image_regions tool cuts normalized regions out
 	// of one owned picture at original resolution and stores every crop as a
@@ -1280,6 +1281,8 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	// A planned step is checked against the session purpose's budget by the
 	// generation tools that own it (#129).
 	chatService.SetProductionPlanPurposeBudget(toolExecutor.PlanStepPurposeBudgetNote)
+	chatService.SetChoiceStepServices(toolExecutor.ChoiceStepServices)
+	chatService.SetChoiceStepInput(toolExecutor.ChoiceStepInput)
 	// #329b: the acceptance snapshot reuses the tool executor's model reading,
 	// the image review service, the persisted self-check records and the chat
 	// service's purpose thresholds. The write ports are optional: without them
@@ -2125,6 +2128,9 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// own, and the durable record survives a restart. The kernel derives no
 		// completion task; the reconciler only builds Processing Plans.
 		modelDeliveryService.WithAutoCompletions(repository).WithClock(time.Now)
+		// Its plans are judged again before they pay: a run a person or the
+		// Agent started meanwhile may have delivered or been charged (#1345).
+		processingService.WithDeliveryCheck(modelDeliveryService.CheckAutomaticStep)
 		// The administration download leaves out a repeated file as the one-click ZIP
 		// does and names it in the same words (#300).
 		administrationGenerationDownloadService.WithRepeatText(modelDeliveryService.RepeatText)

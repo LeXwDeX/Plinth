@@ -35,6 +35,10 @@ func ClassifyStepFailure(reason string, task *generation.Task, attribute TaskFai
 		return generation.FailureReport{Category: generation.CategoryParameterInvalid, Action: generation.ActionFixParameters}
 	case ReasonCheckpointUnavailable:
 		return generation.FailureReport{Category: generation.CategoryInternal, Action: generation.ActionAskUser}
+	case ReasonDeliverySkipped:
+		// The platform left its own format conversion to the person.
+		return generation.FailureReport{Category: generation.CategoryUpstreamCapacity, Action: generation.ActionAskUser,
+			UserDecisionRequired: true}
 	case ReasonConsentRequired:
 		// A manual-mode step waiting in the processing panel is a normal user
 		// decision, not an internal error.

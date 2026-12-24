@@ -244,7 +244,7 @@ func TestACardThatOnlyWritesTheModelIsHandedBackOnce_1361(t *testing.T) {
 	command.Options = gameBrief1361()
 	command.Call.Arguments = []byte(`{"kind":"next_step","options":[{"id":"again"}]}`)
 	result, err := service.AskChoice(ctx, command, modelKind1361(), arguments)
-	if err != nil || result.Error != strings.ReplaceAll(missingModel1361, "{options}", "again") || !result.NoSubmission ||
+	if err != nil || result.Error != strings.ReplaceAll(missingModel1361, "{options}", "again (step.model: meshy-7.5)") || !result.NoSubmission ||
 		!result.NotFailure || len(storedCards1202(t, service)) != 0 {
 		t.Fatalf("first call = %+v %v; want the correction and no card", result, err)
 	}

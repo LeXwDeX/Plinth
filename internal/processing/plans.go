@@ -42,6 +42,12 @@ const (
 	ReasonOfferingUnavailable = "plan_offering_unavailable"
 	ReasonSourceIncompatible  = "plan_source_incompatible"
 	ReasonSubmitRejected      = "plan_submit_rejected"
+	// ReasonDeliverySkipped: the platform ended its own format conversion
+	// before submitting it (#1398): the formats arrived, may already have been
+	// paid for, or could not be judged in time, the Offering or its price
+	// changed while it was queued, or the model was deleted.
+	// Nothing was submitted or charged, and the person may convert them.
+	ReasonDeliverySkipped = "plan_delivery_skipped"
 	// ReasonSourceExpired: the source's original Provider task is gone
 	// (#325), at submission or as the Task's failure. Never retryable: the
 	// frozen input names that task. A new plan binds the saved file instead.
@@ -298,6 +304,9 @@ type Service struct {
 	// sizedTextureEdge names the deliverables a purpose sized, which a
 	// checkpoint's texture_size judges instead of the native file (#292).
 	sizedTextureEdge SizedTextureEdge
+	// deliveryCheck judges an automatic delivery step before it is submitted
+	// (#1345); see WithDeliveryCheck.
+	deliveryCheck DeliveryCheck
 	// agentStepRetries is the Schema's
 	// processing.plan.revision.max_agent_retries_per_step; see
 	// WithAgentStepRetries.
@@ -907,6 +916,7 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 				return Plan{}, ErrInvalid
 			}
 			step.AuthorizationRef = command.AuthorizationRef
+			personContinues(plan, step)
 			step.State, step.Failure, step.Resumable = Pending, "", false
 			plan.State, plan.Failure, plan.UpdatedAt = Pending, "", time.Now().UTC()
 			if err := s.savePlan(ctx, &plan); err != nil {
@@ -998,6 +1008,7 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 		if !step.SubmissionUncertain {
 			step.Revision, step.EstimatedCredits, step.NativeQuote = offering.Revision, stepCredits, quote
 		}
+		personContinues(plan, step)
 		step.State, step.Failure, step.Retryable, step.Resumable = Pending, "", false, false
 		plan.State, plan.Failure, plan.UpdatedAt = Pending, "", time.Now().UTC()
 		if err := s.savePlan(ctx, &plan); err != nil {
@@ -1225,6 +1236,11 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 			source, err = s.gateway.Get(ctx, plan.OwnerID, plan.SourceTaskID)
 			assetID = plan.SourceAssetID
 		}
+		if plan.Origin == OriginDelivery && generation.IsCode(err, generation.ErrNotFound) {
+			// The person deleted the model: nothing is left to deliver, and an
+			// active plan would keep one of the platform's slots for good (#1345).
+			return s.stop(ctx, plan, step, Failed, ReasonDeliverySkipped)
+		}
 		if err != nil {
 			return err
 		}
@@ -1237,7 +1253,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 			if step.SubmissionUncertain {
 				return s.stop(ctx, plan, step, Paused, ReasonSubmitUnreconciled)
 			}
-			return s.stop(ctx, plan, step, Paused, ReasonOfferingChanged)
+			return s.offeringChanged(ctx, plan, step)
 		}
 		input, err := buildInput(offering, source, assetID, s.sourcePreference, step.Input)
 		if err != nil {
@@ -1261,7 +1277,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 				return s.stop(ctx, plan, step, Paused, ReasonPrepareUnavailable)
 			}
 			if !schema.SameNativeQuote(prepared.NativeQuote, step.NativeQuote) {
-				return s.stop(ctx, plan, step, Paused, ReasonOfferingChanged)
+				return s.offeringChanged(ctx, plan, step)
 			}
 			step.PreparedInputID, step.PreparedInputHash = prepared.ID, prepared.InputHash
 			step.OperationID, step.PlanStepID, step.IdempotencyKey = plan.ID, fmt.Sprintf("%d:%d", index, step.Retry), stepKey
@@ -1280,6 +1296,9 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 			if err := s.savePlan(ctx, plan); err != nil {
 				return err
 			}
+		}
+		if settled, err := s.checkDelivery(ctx, plan, step); settled || err != nil {
+			return err
 		}
 		accepted, err := s.gateway.SubmitPrepared(ctx, generation.SubmitPreparedCommand{Harness: plan.Harness, OwnerID: plan.OwnerID, SessionID: plan.SessionID, PreparedInputID: step.PreparedInputID, IdempotencyKey: stepKey, OperationID: step.OperationID, PlanStepID: step.PlanStepID, AuthorizationRef: step.AuthorizationRef})
 		if err != nil {
