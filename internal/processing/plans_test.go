@@ -108,6 +108,12 @@ type gatewayFake struct {
 	prepareError error
 	replayError  error
 	lookupError  error
+	refetches    map[generation.TaskID]generation.RefetchEligibility
+	refetchError error
+}
+
+func (gateway *gatewayFake) AttemptRefetch(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
+	return gateway.refetches[id], gateway.refetchError
 }
 
 func (gateway *gatewayFake) VerifyPreparedTaskReplay(ctx context.Context, command generation.SubmitPreparedCommand) (generation.Task, error) {

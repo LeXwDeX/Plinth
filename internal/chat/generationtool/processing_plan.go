@@ -458,6 +458,11 @@ func (executor *Executor) processingPlanResult(ctx context.Context, command chat
 	if plan.Failure == processing.ReasonConsentRequired {
 		note = config.Plan.WaitingContent
 	}
+	// The plan goes on only after, or from, the free refetch (#1356).
+	switch plan.Failure {
+	case processing.ReasonRetryRefetching, processing.ReasonRetryDelivered:
+		note = executor.refetchHoldText(config, plan.Failure)
+	}
 	// version is the optimistic-concurrency token revise_processing_plan needs
 	// (expected_plan_version). The Agent can only learn it from this result;
 	// the plan's step list and state alone cannot reconstruct it.
@@ -595,10 +600,11 @@ func (executor *Executor) processingFailureAdvice(report generation.FailureRepor
 	return advice
 }
 
-// planFailureStep names the first step that carries the plan's failure.
+// planFailureStep names the first step that carries the plan's failure. A step
+// an inserted repair took the place of keeps its failure only as a record.
 func planFailureStep(plan processing.Plan) (int, processing.Step) {
 	for index, step := range plan.Steps {
-		if step.Failure != "" {
+		if step.Failure != "" && step.State != processing.Skipped {
 			return index, step
 		}
 	}
