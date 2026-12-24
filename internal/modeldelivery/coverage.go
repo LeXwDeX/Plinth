@@ -115,6 +115,10 @@ type StepRefetch struct {
 	State    string            `json:"state,omitempty"`
 	// Failed counts refetches that failed or were canceled.
 	Failed int `json:"failed,omitempty"`
+	// Formats are the step's formats the refetch can deliver, set when the run
+	// was a direct conversion that may not cover the whole step (#1345); absent
+	// means all of them.
+	Formats []string `json:"formats,omitempty"`
 }
 
 // Coverage is the format coverage projection of one 3D task.
@@ -268,9 +272,17 @@ type view struct {
 	unknown map[string]generation.Task
 	// charged marks the formats a run of another Offering revision, or a direct
 	// conversion that succeeded without saving them, was charged for and did not
-	// deliver (#1337): the automatic completion pays for none of them again, by
-	// whatever route.
+	// deliver (#1337), or a canceled one may have been charged for (#1345): the
+	// automatic completion pays for none of them again, by whatever route. For
+	// it alone, holdAutoPayments adds what else it must not pay for.
 	charged map[string]bool
+	// lastCharge maps a format to what the newest directly started conversion
+	// that was charged for it and did not deliver it cost (#1345): the step
+	// that offers the format again names it.
+	lastCharge map[string]directCharge
+	// planTasks are the Tasks the completion plans of this source run now: their
+	// charges are read with the plan, not as direct conversions.
+	planTasks map[generation.TaskID]bool
 	// pending maps a format to the post-success resource slot the task still
 	// owes (#459): the platform is converting it, so it is neither missing nor
 	// obtainable. failed marks a format whose slot ended without a file
@@ -282,6 +294,10 @@ type view struct {
 	// could not see an active conversion must fail before offering or starting
 	// a paid run, never present the formats as unconverted.
 	err error
+	// chargeErr is a charge of a direct conversion that could not be read
+	// (#1345). It stops the format list and every new run like err, but not the
+	// ZIP: the saved files are known and carry no price.
+	chargeErr error
 }
 
 // key is the plan key the candidate's run lives under now.
@@ -304,7 +320,7 @@ func renewedKey(base, failedPlanID string) string {
 func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 	v := view{task: task, assets: sortedAssets(task), obtained: map[string]obtained{}, plans: map[string]processing.Plan{}, active: map[string]processing.Plan{}, refetch: map[string]generation.RefetchEligibility{},
 		keys: map[string]string{}, previous: map[string]processing.Plan{}, inFlight: map[string]generation.Task{},
-		unknown: map[string]generation.Task{}, charged: map[string]bool{},
+		unknown: map[string]generation.Task{}, charged: map[string]bool{}, lastCharge: map[string]directCharge{}, planTasks: map[generation.TaskID]bool{},
 		pending: map[string]generation.ResourceState{}, failed: map[string]bool{}}
 	v.own, v.rest = s.classify(v.assets)
 	s.recordResourceFormats(&v, task)
@@ -349,6 +365,11 @@ func (s *Service) resolve(ctx context.Context, task generation.Task) view {
 			return v
 		}
 		for _, plan := range listed {
+			// Only a completion plan names its own charge below. The conversion
+			// step of a longer plan is read like a direct one (#1345).
+			if _, completion := s.completionFormat(plan); completion {
+				v.planTasks[plan.Steps[0].TaskID] = true
+			}
 			if known[plan.ID] || plan.OwnerID != task.OwnerID || plan.SourceTaskID != task.ID {
 				continue
 			}
@@ -532,8 +553,16 @@ func (s *Service) requestedFormats(plan processing.Plan, candidateFormat string)
 	}
 	step := plan.Steps[len(plan.Steps)-1]
 	offering, exists := s.gateway.Offering(step.OfferingID)
+	if !exists {
+		return formats
+	}
+	return s.withoutLeftOut(formats, offering, step.Input)
+}
+
+// withoutLeftOut drops the formats a conversion's input chose not to produce.
+func (s *Service) withoutLeftOut(formats []string, offering generation.Offering, frozen json.RawMessage) []string {
 	var input map[string]any
-	if !exists || json.Unmarshal(step.Input, &input) != nil {
+	if json.Unmarshal(frozen, &input) != nil {
 		return formats
 	}
 	left := map[string]bool{}
@@ -1213,6 +1242,7 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 			result.err = result.view.err
 			return result
 		}
+		result.err = result.view.chargeErr
 		result.coverage.ArchiveAvailable = s.archiveFits(result.view)
 		result.coverage.PostSuccessProgress = postSuccessProgress(task)
 	}
@@ -1272,6 +1302,9 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				out.EstimatedCredits, out.NativeQuote = step.credits, step.quote
 			}
 			stepRefetch(&out, v, plan)
+			if plan.State == processing.Failed {
+				nameDirectCharge(&out, v, step.candidate.offering.CreditsMetered)
+			}
 		} else if plan, locked := lockingPlan(v, step); locked {
 			// The Offering revision changed while a plan for these formats is
 			// still going: that plan, not a new one, is what the user waits for.
@@ -1291,16 +1324,19 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				out.PreviousFailure = previous.Failure
 				out.ChargedCredits, out.ChargedAmount = v.refetch[previous.ID].ChargedCredits, v.refetch[previous.ID].ChargedAmount
 			}
-			// A conversion that charges nothing owes no line: next to a natively
-			// priced one it would list the legacy bucket at 0 (#1081).
-			if step.quote != nil || step.credits != 0 || step.candidate.offering.CreditsMetered {
-				if e := price.Add(step.credits, step.quote); e != nil {
-					result.err = e
-					return result
+			nameDirectCharge(&out, v, step.candidate.offering.CreditsMetered)
+			if !out.fetchesAll() {
+				// A conversion that charges nothing owes no line: next to a natively
+				// priced one it would list the legacy bucket at 0 (#1081).
+				if step.quote != nil || step.credits != 0 || step.candidate.offering.CreditsMetered {
+					if e := price.Add(step.credits, step.quote); e != nil {
+						result.err = e
+						return result
+					}
 				}
+				result.coverage.CompletionCredits = price.Legacy
+				result.coverage.CanComplete = true
 			}
-			result.coverage.CompletionCredits = price.Legacy
-			result.coverage.CanComplete = true
 		}
 		result.coverage.Steps = append(result.coverage.Steps, out)
 	}
@@ -1370,7 +1406,8 @@ func (s *Service) analyze(ctx context.Context, task generation.Task) analysis {
 				// slot that ended without a file (#459) is not a format that was
 				// never converted (#330).
 				_, renewed := v.previous[step.candidate.key]
-				if exists || renewed || v.failed[format.ID] {
+				_, charged := v.lastCharge[format.ID]
+				if exists || renewed || charged || v.failed[format.ID] {
 					row.Reason = reasonConversionFailed
 				} else {
 					row.Reason = reasonNotConverted
@@ -1475,8 +1512,11 @@ func (s *Service) Complete(ctx context.Context, owner generation.OwnerID, taskID
 		return Coverage{}, ErrNotApplicable
 	}
 	started := 0
-	for _, step := range state.steps {
+	for index, step := range state.steps {
 		if len(formats) > 0 && !deliversAny(step, formats) {
+			continue
+		}
+		if len(formats) == 0 && state.coverage.Steps[index].fetchesAll() {
 			continue
 		}
 		if _, exists := state.view.plans[step.candidate.key]; exists {

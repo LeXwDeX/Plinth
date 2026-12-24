@@ -4,8 +4,8 @@
     python3 scripts/host-ci/run.py HEAD          # or any commit-ish; it is resolved to a full SHA
 
 Who and when (#957, dev_test.md section 2): CI is triggered only after a code-review and only by the reviewer, in the release
-round, on the release candidate, at best once before a release; development, pushes, PRs and merges do not run it, and there is
-no manual diagnosis run (use the narrow local tests or scripts/verify-local.py). --force and --workflows follow the same rule.
+round, on the release candidate, at best once before a release (P0 changes are the one exception, #1386); development, pushes,
+PRs and merges do not run it, and there is no manual diagnosis run (use the narrow local tests). --force and --workflows follow the same rule.
 
 It bundles that commit, uploads the bundle to the host named by the `dev-test` entry of
 the untracked environments file, runs `GOFLAGS=-p=4 python3 scripts/verify-local.py --race

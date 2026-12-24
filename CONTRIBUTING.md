@@ -7,7 +7,7 @@
 - 主仓库在 GitHub：<https://github.com/LeXwDeX/Plinth>。Issue 与 Pull Request 都在这里提交。
 - 这是唯一的仓库，不存在第二个可推送的仓库；代码、Issue、PR 与 CI 都在这里。
 - 开发过程（草稿 PR、标为就绪、push、合并到 `main`）不触发 CI，贡献者与 Issue、PR 都不需要触发或等待 CI；
-  CI 由维护者在发布前对精确的 `main` 发布候选触发，触发人、路径与次数见 `dev_test.md` §2「CI/CD 流程总览」。
+  CI 由维护者在发布前对精确的 `main` 发布候选触发（P0 改动例外），触发人、路径与次数见 `dev_test.md` §2「CI/CD 流程总览」。
   GitHub Actions（`.github/workflows/ci.yml`）只手动触发。公共门禁共三个作业：`frontend`
   （lint、类型检查、单元测试、构建、外链检查）、`go check`（`go vet`、`go build`、公开快照扫描、
   `scripts/tests` 脚本单测、fake 上游整栈冒烟）与 `go test race`；其他 CI 路径跑的是同一批门禁。CI 不构建镜像（#257），只用公共依赖源，不需要任何密钥。
@@ -45,7 +45,8 @@ WEB_ASSETS_ROOT=build/go-web go run ./cmd/art-ai
 
 ## 测试与门禁
 
-提交 PR 前在本机运行：
+提交 PR 前只需跑受影响的测试与类型检查（如 `go test ./internal/<包>/...`、`pnpm exec tsc --noEmit`、
+`pnpm exec vitest run <文件>`），完整门禁在版本发布前统一跑一次。想在本机跑完整门禁时用：
 
 ```bash
 python3 scripts/verify-local.py           # 十项本地门禁
@@ -83,7 +84,7 @@ fake 上游整栈冒烟的稳定子集 `python3 scripts/smoke/smoke-fake-stack.p
 - 提交信息用 `类型(范围): 摘要`，类型取 `feat`、`fix`、`docs`、`test`、`refactor`、`ci`、`chore`
   等，例如 `fix(i18n): ...`、`ci: ...`。中文或英文均可，摘要说明改了什么。
 - 一个 PR 只做一件可以独立验证的事；在描述里写清动机、改动、验证方法和结果
-  （例如 `verify-local.py` 的输出）以及未验证的部分，并关联对应 Issue。
+  （跑了哪些测试、输出是什么）以及未验证的部分，并关联对应 Issue。
 - 外部贡献者的 PR 经维护者审查后合并；开发过程中不触发 CI，CI 在发布前统一运行（维护者对发布候选运行一次）；维护者自己的交付按
   `docs/git-delivery.md`「Git 交付授权与协作约定」执行。
 - Issue 与 PR 的语言：外部贡献者可以用英文；维护者的记录用中文。
@@ -104,7 +105,7 @@ Apache-2.0，见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。提交贡献即表示
   requests and CI all live here.
 - CI does not run during development (draft PRs, ready PRs, pushes, merges to `main`); contributors,
   issues and pull requests neither trigger nor wait for it. A maintainer triggers it on the exact
-  release candidate of `main` before a release; who triggers it, which path it takes and how often are
+  release candidate of `main` before a release (P0 fixes are the exception); who triggers it, which path it takes and how often are
   written only in `dev_test.md` §2, "CI/CD 流程总览" (in Chinese). GitHub Actions
   (`.github/workflows/ci.yml`) is manual-only. The public checks are three jobs:
   `frontend` (lint, type check, unit tests, build, external-link check), `go check` (`go vet`,
@@ -147,7 +148,9 @@ the service refuses to start with it when `APP_ENV=production`.
 
 ## Tests and checks
 
-Before opening a PR, run:
+Before opening a PR, run only the tests and type checks your change affects (such as
+`go test ./internal/<package>/...`, `pnpm exec tsc --noEmit` or `pnpm exec vitest run <file>`); the full
+set runs once before a release. To run the full set locally:
 
 ```bash
 python3 scripts/verify-local.py           # the ten local checks
@@ -196,7 +199,7 @@ check.
   `test`, `refactor`, `ci` and `chore`, for example `fix(i18n): ...` or `ci: ...`. Chinese or
   English is fine; the summary says what changed.
 - Keep one independently verifiable change per PR. In the description, give the motivation,
-  the change, how you verified it and the result (for example the `verify-local.py`
+  the change, how you verified it and the result (which tests you ran and their
   output), what is not verified, and the related issue.
 - A PR from an external contributor is merged after a maintainer has reviewed it; CI does not
   run automatically during development and is run once before a release; the maintainers' own delivery follows the Git delivery authorization in

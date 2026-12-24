@@ -263,7 +263,7 @@ WEB_ASSETS_ROOT=build/go-web go run ./cmd/art-ai
 ```
 
 开发模式默认使用 Mock Provider 和开发身份，监听 `127.0.0.1:13333`。提交前运行
-`python3 scripts/verify-local.py`。开发环境、门禁和提交规范见
+受影响的测试。开发环境、门禁和提交规范见
 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 文档

@@ -373,6 +373,36 @@ func TestAMentionOfTheQuotedServiceIsNoChoiceOfIt_1376(t *testing.T) {
 	}
 }
 
+// The option's text declines the very service the model's provider would give:
+// writing it in the step would charge for what the option says it does not use.
+// The Agent chooses among all services instead, as the same words can speak of
+// the model. Left without one, the card charges nothing.
+func TestAnOptionThatDeclinesTheInferredServiceDoesNotRunIt_1376(t *testing.T) {
+	for _, tc := range []struct{ source, tool, capability, label, own, other string }{
+		{"model-1", "retexture_model", "retexture", "不用 Meshy，重做贴图", meshyTexture1376, hyper3DTexture1376},
+		{"model-1", "retexture_model", "retexture", "重做贴图\n不用 Meshy", meshyTexture1376, hyper3DTexture1376},
+		{"model-1", "retexture_model", "retexture", "换掉 Meshy 模型的贴图", meshyTexture1376, hyper3DTexture1376},
+		{"tripo-full", "process_model", "rigging", "不要 Tripo，绑骨", rigTripo, rigMeshy},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			options := func(model string) [][3]string {
+				return [][3]string{{"a", tc.label, model}, {"b", tc.label, model}}
+			}
+			flow := selected1376(t, tc.source)
+			flow.wantHandedBack(flow.ask(tc.tool, tc.capability, options("")...), "a (step.model: ", tc.own)
+			flow.wantOpen(flow.ask(tc.tool, tc.capability, options(tc.other)...))
+			flow.wantPrice("a", generation.OfferingID(tc.other))
+
+			flow = selected1376(t, tc.source)
+			flow.wantHandedBack(flow.ask(tc.tool, tc.capability, options("")...))
+			flow.wantOpen(flow.ask(tc.tool, tc.capability, options("")...))
+			if model := flow.option("a").Step.Model; model != "" {
+				t.Fatalf("step.model = %q; want none written", model)
+			}
+		})
+	}
+}
+
 // The reply made a Tripo model while a Meshy one is still selected: the next
 // step may mean either, so the card must not open at the selected one's service.
 func TestAModelThisReplyMadeIsNotTheSelectedOne_1376(t *testing.T) {

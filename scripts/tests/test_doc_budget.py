@@ -108,7 +108,7 @@ GRANDFATHERED = {
     # +83 bytes: the one resend of a failed Tripo task in the retry contract (#1215), same rule.
     # +20 bytes: a failure that reports a charge pauses an asset list run (#1329), an execution contract change.
     # +815 bytes: a failure the Agent reports itself pauses the list by the same rule (#1343), same contract.
-    "docs/architecture/03-backend-modules.md": (376846, 3488, 138),
+    "docs/architecture/03-backend-modules.md": (376949, 3488, 138),
     "docs/architecture/04-frontend.md": (206755, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
@@ -126,9 +126,9 @@ GRANDFATHERED = {
     # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
     # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
-    # +2422 bytes: the service and price of a processing step on that card, and who decides it (#1376), same rule.
+    # +2512 bytes: the service and price of a processing step on that card, and who decides it (#1376), same rule.
     # +1812 bytes: the price with its parameters, where it is read and compared (#1378), same rule.
-    "docs/architecture/07-generation-processing.md": (1011518, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1011608, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
@@ -139,7 +139,10 @@ GRANDFATHERED = {
     # +2367 bytes: where a failed refetch, flow step or charged task leads to (#1348), same rule.
     # +14 bytes: Meshy reports a charge as well (#1357), an execution contract.
     # +392 bytes: a self-reported charge in the format list, and what an administrator reads of a retry (#1363).
-    "docs/architecture/12-three-party-3d.md": (147411, 3323, 58),
+    # +390 bytes: what a charged, undelivered direct conversion shows and blocks (#1345), same rule.
+    # +386 bytes: which canceled direct conversions the automatic completion does not pay for again (#1345), same rule.
+    # +817 bytes: the check of an automatic plan before each submission, and what else it does not pay for (#1345), same rule.
+    "docs/architecture/12-three-party-3d.md": (149004, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

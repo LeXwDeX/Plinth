@@ -61,7 +61,7 @@
   - 主会话把两份输出的结论写进同一 Issue 的正文或任意评论（不要求固定首行格式，行文里出现「调研」或「需求分析」字样即可被门禁识别），审阅后进入开发。小修（文案、小 UX、纯文档订正）豁免。新增任何限制仍按 `AGENTS.md`「少限制用户」在 Issue 写明保护对象与更轻的替代。
 - **阶段 2 自测开发**：每个 Issue 单独分支、单独 PR，按依赖顺序提；PR 正文写完整，每个 PR 关闭其 Issue。
   - 改行为前写清预期、边界与验证路径。Schema/共享接口变更检查 Catalog 校验、公开投影、扩展 discovery、兼容 API、前端消费者、fixture/快照与运行时可用性；跨 Provider 链测成功、失败、跨用户、同/异 Provider、格式不兼容及重试/同意路径。
-  - TDD；本机门禁按 `dev_test.md` §2。开发过程（草稿 PR、标为就绪、push、合并到 `main`）不触发 CI，合并不要求 CI；CI 的触发、次数、路径与证据只以 `dev_test.md` §2「CI/CD 流程总览」为准（#957）。
+  - TDD；本机只跑受影响的小测试。开发过程（草稿 PR、标为就绪、push、合并到 `main`）不触发 CI，合并不要求 CI；CI 的触发、次数、路径与证据只以 `dev_test.md` §2「CI/CD 流程总览」为准（#957）。
   - 合并条件：Codex 对当前 head 的审核已完成、无未解决发现（见下文「Codex 审核」）。有发现则修复并推送，必要时评论 `@codex review` 重审。
 - **阶段 3 `dev-test` 全量回归**：本轮全部 Issue 合并后，候选选定，先做 reviewer 发布轮：reviewer 对该候选做 code-review（high）加修复，code-review 通过（或已修复且复审通过）之后，由 reviewer 在最终的精确 `main` revision 上触发一次 CI（路径、次数与证据见 `dev_test.md` §2「CI/CD 流程总览」），该 revision 即本版最终候选，再按下文「部署到开发测试环境」发布 `dev-test`（全新数据）。
   - 第一轮 fake：发布脚本自动跑 L0、L1、L1 Agent 并写机器报告（§4），再跑 `docs/regression-matrix.md` 中本次相关的行。fake 没有遗漏就不进第二轮。发布轮里 fake 回归行（`scripts/regression/run-fake-rows.py`）与全栈冒烟（`scripts/smoke/smoke-fake-stack.py`）串行：同一时刻只跑一个，前一个结束（含清理一次性栈与数据）再起下一个，不并行抢同一套栈、端口与数据目录；先后顺序不限，不依赖对方的状态（#1151）。
@@ -86,7 +86,7 @@
 
 ### 现行脚本流程
 
-前提：要发布的提交已推送到 `origin/main`；本机门禁按 `dev_test.md` §2 通过。
+前提：要发布的提交已推送到 `origin/main`；测试按 `dev_test.md` §2。
 
 **部署到开发测试环境（`dev-test`）**
 
@@ -657,7 +657,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - Meshy 任务失败且自报已扣费时，系统不再自动重提，规则与 #1329 相同；自定义 `CATALOG_FILE` 不用改。
 - 4 个 nano-banana 图像服务与 Meshy 的重拓扑、换贴图、绑骨、动画，默认 Catalog 的 `retry.retryable` 没有 `timed_out`，与 v1.9.17 相同。自定义文档从中间版本抄过这一项的，一并删掉。
 
-**升级说明：选择卡选项的模型与费用（#1361、#1362、#1376、#1378）。** 没有数据库迁移，Catalog revision `2026-12-24.1378.1`。自定义 `CATALOG_FILE` 不改照常启动，升级前的卡照常可点。
+**升级说明：选择卡选项的模型与费用（#1361、#1362、#1376、#1378）。** 没有数据库迁移，Catalog revision `2026-12-24.1378.2`。自定义 `CATALOG_FILE` 不改照常启动，升级前的卡照常可点。
 
 - 要让卡片按选项换的模型报价，照抄默认 Catalog 里 `ask_choice` 的说明与 `options[].step.model` 参数，以及 `next_step` 的两个模板。
 - `application.chat.choice.kinds[].step` 的 `missing_model_correction`、`missing_service_correction` 与 `mismatch_correction` 可选（中文与各 bundle）：前两条缺了，文字换了模型却没写 `model`、或定不下由哪家服务加工的卡直接打开；最后一条缺了，与卡上不符的调用沿用 `unchosen_refusal`，用户可能要再点一次。

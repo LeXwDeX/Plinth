@@ -264,6 +264,10 @@ func (s *Service) reconcileAutoCompletion(ctx context.Context, record AutoComple
 	if len(missing) == 0 {
 		return true, s.saveAutoCompletion(record, AutoStateDone, autoReasonNothingMissing)
 	}
+	if err := s.holdAutoPayments(ctx, &state.view); err != nil {
+		// What was paid for is unknown now: start nothing and look again.
+		return false, err
+	}
 	if s.autoDeadlinePassed(record) {
 		// The plan's own timeout decides what the formats show; we only stop
 		// looking, so one stuck record cannot pin a slot in every scan.
@@ -435,7 +439,8 @@ func (s *Service) autoPlans(
 			// A direct conversion the Agent started already runs for one of
 			// these formats, or ran and left its result unknown: no automatic
 			// route may start a second paid run for it (#478). Nor may a paid
-			// route run for a missing format an earlier run was charged for (#1337).
+			// route run for a missing format an earlier run was charged for (#1337)
+			// or an unfinished plan of several steps converts (#1345).
 			held := false
 			for _, format := range candidate.providedFormats() {
 				_, running := state.view.inFlight[format]
