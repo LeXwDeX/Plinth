@@ -16,11 +16,12 @@ type DeletedChargeReader interface {
 	DeletedChargedTasks(context.Context, generation.OwnerID, string, []generation.OfferingID) ([]generation.Task, error)
 }
 
-// holdAutoPayments marks as charged the formats that the platform must not pay
-// for by itself though the format list still offers them (#1345): those an
-// unfinished plan of several steps converts, and those a conversion the person
-// deleted was, or may have been, charged for. Only the automatic completion
-// reads it; what a person sees and starts does not change.
+// holdAutoPayments adds what the platform must not pay for by itself though the
+// format list still offers it (#1345): the formats an unfinished plan of several
+// steps converts read as in flight until that plan ends, and those a conversion
+// the person deleted was, or may have been, charged for read as charged. Only
+// the automatic completion reads it; what a person sees and starts does not
+// change.
 func (s *Service) holdAutoPayments(ctx context.Context, v *view) error {
 	if v.task.SessionID == "" {
 		return nil
@@ -35,11 +36,17 @@ func (s *Service) holdAutoPayments(ctx context.Context, v *view) error {
 		if len(plan.Steps) < 2 || !activePlan(plan) || plan.Failure == processing.ReasonTaskCanceled {
 			continue
 		}
-		for _, step := range plan.Steps {
-			if step.State == processing.Succeeded || step.State == processing.Skipped {
-				continue
+		step, converts := sourceStep(plan)
+		if !converts {
+			continue
+		}
+		for _, format := range s.requestedConversion(step.OfferingID, step.Input) {
+			if _, taken := v.inFlight[format]; !taken && v.lacksAny([]string{format}) {
+				v.inFlight[format] = generation.Task{}
 			}
-			v.markCharged(s.requestedConversion(step.OfferingID, step.Input))
+			if plan.State == processing.Paused {
+				v.paused[format] = true
+			}
 		}
 	}
 	reader, ok := s.gateway.(DeletedChargeReader)
@@ -58,6 +65,19 @@ func (s *Service) holdAutoPayments(ctx context.Context, v *view) error {
 	return nil
 }
 
+// sourceStep returns the unfinished step that works on the plan's own source
+// model: the first one that was not skipped. Every later step takes the model
+// the step before it made, so what it converts is no format of the source
+// (#1398).
+func sourceStep(plan processing.Plan) (processing.Step, bool) {
+	for _, step := range plan.Steps {
+		if step.State != processing.Skipped {
+			return step, step.State != processing.Succeeded
+		}
+	}
+	return processing.Step{}, false
+}
+
 // requestedConversion lists the formats a step's declared conversion was asked
 // for; none when the step is no declared conversion.
 func (s *Service) requestedConversion(id generation.OfferingID, input []byte) []string {
@@ -71,8 +91,20 @@ func (s *Service) requestedConversion(id generation.OfferingID, input []byte) []
 // CheckAutomaticStep is the processing.DeliveryCheck of the plans the automatic
 // completion made (#1345). Between the plan and its submission a run started by
 // a person or the Agent may have delivered the formats, or have been charged
-// for them, so the rules the plan was made under are read again without it.
+// for them, so the rules the plan was made under are read again without it. At
+// the automatic completion's deadline a plan that may charge ends, whether it
+// has to wait or could be submitted now, and gives its platform slot back
+// (#1398).
 func (s *Service) CheckAutomaticStep(ctx context.Context, plan processing.Plan) (processing.DeliveryVerdict, error) {
+	verdict, err := s.judgeAutomaticStep(ctx, plan)
+	if verdict != processing.DeliveryDrop && s.paidRoute(plan.Steps[0].OfferingID) && s.deadlinePassed(plan.CreatedAt) {
+		s.logger.Warn("自动补齐计划到时限仍未提交，不再等待也不再付费", "plan_id", plan.ID, "source_task_id", plan.SourceTaskID, "error", err)
+		return processing.DeliveryDrop, nil
+	}
+	return verdict, err
+}
+
+func (s *Service) judgeAutomaticStep(ctx context.Context, plan processing.Plan) (processing.DeliveryVerdict, error) {
 	format, conversion := s.completionFormat(plan)
 	if !conversion || !s.paidRoute(plan.Steps[0].OfferingID) {
 		return processing.DeliverySubmit, nil
@@ -99,13 +131,17 @@ func (s *Service) CheckAutomaticStep(ctx context.Context, plan processing.Plan) 
 	}
 	owed, running := false, false
 	for _, id := range s.requestedFormats(plan, format) {
-		_, active := v.active[id]
-		_, unknown := v.unknown[id]
-		if active || unknown || missing[id] && v.charged[id] {
+		if missing[id] && v.charged[id] {
+			return processing.DeliveryDrop, nil
+		}
+		holder, active := v.active[id]
+		if missing[id] && v.paused[id] || active && holder.State == processing.Paused {
+			// That plan waits for a person, who may leave it for good: what is
+			// converted, and paid for, is theirs to decide (#1398).
 			return processing.DeliveryDrop, nil
 		}
 		_, converting := v.inFlight[id]
-		owed, running = owed || missing[id], running || converting
+		owed, running = owed || missing[id], running || active || converting
 	}
 	switch {
 	case running:

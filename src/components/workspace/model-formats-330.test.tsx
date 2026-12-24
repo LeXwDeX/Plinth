@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { ModelFormatsView } from '@/components/workspace/model-formats';
+import { withLastRuns } from '@/components/workspace/model-formats.test-support';
 import { schemaCountMessage, schemaMessage, type ProductSchema } from '@/lib/product-schema';
 import { failedSteps, formatRowAction, parseModelFormatCoverage, refetchUnderway } from '@/lib/workspace/model-formats';
 import { parseRefetchEligibility } from '@/lib/workspace/task-refetch';
@@ -38,7 +39,7 @@ const failedStep = (refetch: Record<string, unknown> | undefined, charged = 1) =
   estimated_credits: 1, state: 'FAILED', plan_id: 'p1', plan_version: 2, offering_revision: 'r', failure: 'plan_task_failed',
   result_task_id: 'convert-failed', ...(charged ? { charged_credits: charged } : {}), ...(refetch ? { refetch } : {}),
 });
-const coverageOf = (step: Record<string, unknown>) => parseModelFormatCoverage({ task_id: 't1', applicable: true, formats, steps: [step] })!;
+const coverageOf = (step: Record<string, unknown>) => parseModelFormatCoverage({ task_id: 't1', applicable: true, formats: withLastRuns(formats, [step]), steps: [step] })!;
 const render = (step: Record<string, unknown>, onRefetch?: () => void, s: ProductSchema = schema) => renderToStaticMarkup(
   <ModelFormatsView schema={s} coverage={coverageOf(step)} busy={false} error="" onComplete={() => {}} onRetry={() => {}} onConvert={() => {}} onRefetch={onRefetch} />,
 );

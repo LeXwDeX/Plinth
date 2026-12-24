@@ -664,6 +664,12 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - 从中间版本抄过这几处的，换成默认文案：`mismatch_correction` 新增 `{offering}`（#1376），告诉 Agent 新卡写哪家服务；并说明参数的加价也算（#1378），缺了仍会拦下，但 Agent 可能去掉用户要的参数。
 - 回滚见本节末「从 v1.10.0 回滚」。
 
+**升级说明：Agent 照抄工具调用标注（#1405）。** 没有数据库迁移，Catalog revision `2026-12-24.1405.2`。自定义 `CATALOG_FILE` 不改照常启动，工具记录移出 Agent 的回复、照抄的标注不再显示，都自动生效。
+
+- 新增四项可选：`chat.context` 的 `tool_call_note_echoes`、`tool_call_claim_note`、`wordless_reply`，以及 `chat.presentation.messages.tool_call_not_started`（译文放各 bundle 的 `fields`）。不补 `tool_call_claim_note` 就不会退回 Agent 重做，不补 `tool_call_not_started` 就不会告诉用户没有开始。
+- 建议连同新的 `tool_call_note_template` 一起照抄默认 Catalog；换了模板时，旧模板必须留在 `tool_call_note_echoes` 里，否则历史里的旧标注认不出来。
+- 回滚到不认识这些字段的旧镜像时，同时换回升级前的自定义 Catalog。
+
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交：不会扣费，但用户点继续、批准或重试都会一直失败。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql
