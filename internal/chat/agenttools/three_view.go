@@ -451,6 +451,12 @@ func (e *Executor) activeThreeViewForSource(ctx context.Context, command chat.To
 			if err != nil {
 				return skillrun.Run{}, threeViewNoGroup, nil, err
 			}
+			if active && step.Phase == skillrun.GrantPending && step.Attempt > 0 {
+				active, idle, err = e.threeViewRetryActive(ctx, owner, run, step)
+				if err != nil {
+					return skillrun.Run{}, threeViewNoGroup, nil, err
+				}
+			}
 			if active {
 				return run, threeViewGroupActive, nil, nil
 			}
@@ -467,6 +473,27 @@ func (e *Executor) activeThreeViewForSource(ctx context.Context, command chat.To
 		}
 	}
 	return skillrun.Run{}, threeViewNoGroup, superseded, nil
+}
+
+// threeViewRetryActive is threeViewStepActive for a later attempt that holds a
+// grant. An approval that will never be submitted, because the view's picture was
+// fetched again for free (#1421), keeps no group active: it is idle, whoever
+// approved it.
+func (e *Executor) threeViewRetryActive(ctx context.Context, owner generation.OwnerID, run skillrun.Run,
+	step skillrun.Step) (bool, executiongrant.Grant, error) {
+	none := executiongrant.Grant{}
+	grant, err := e.skillRuntime.Grants.Grants.GetExecutionGrant(ctx, string(owner), step.GrantRequestID)
+	if err != nil || grant.Status != executiongrant.Approved {
+		return true, none, err
+	}
+	_, err = e.skillRuntime.RefetchHold(ctx, owner, run.SessionID, run.ID, step)
+	switch {
+	case errors.Is(err, skillrun.ErrRefetched):
+		return false, grant, nil
+	case err != nil && !skillrun.RefetchHeld(err):
+		return false, none, err
+	}
+	return true, none, nil
 }
 
 // threeViewGuard is what the duplicate guard found for a new group's source.

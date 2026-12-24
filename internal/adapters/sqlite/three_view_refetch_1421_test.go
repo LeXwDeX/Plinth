@@ -34,6 +34,18 @@ func TestContinuationPaysNothingWhileARefetchHoldsTheView1421(t *testing.T) {
 				back.Attempt != 0 || back.Review != skillrun.Rejected || f.gateway.submits != submits {
 				t.Fatalf("held = %+v err=%v back=%+v submits %d->%d", result, err, back, submits, f.gateway.submits)
 			}
+			// The card says so too, instead of a retry the server refuses.
+			for where, group := range map[string]threeview.Group{"result": result.Group, "listing": f.group(t)} {
+				if slot := slotOf(group, "back"); slot.Status != threeview.Rejected || slot.Retryable || slot.Refetch != name {
+					t.Errorf("%s slot = %+v", where, slot)
+				}
+			}
+			// Nor does a stop that comes first (no automatic redraw) name the retry.
+			held = true
+			if result, err = next(); err != nil || result.Reason != threeview.ReasonViewRefetchHeld {
+				t.Errorf("held for the person too = %+v err=%v", result, err)
+			}
+			held = false
 			f.gateway.refetches = nil
 			if result, err = next(); err != nil || !result.Retried || result.TaskID == "" {
 				t.Fatalf("after the refetch = %+v err=%v", result, err)

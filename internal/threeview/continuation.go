@@ -242,6 +242,7 @@ func (s *Service) ContinueWithin(ctx context.Context, owner, session, runID, tas
 		}
 	}
 	result, err := s.advanceRequired(ctx, settled, turnID, steps, remaining)
+	sayRefetchHold(&result)
 	if err != nil || !rightDropped || result.Paused || result.TaskID != "" {
 		return result, err
 	}

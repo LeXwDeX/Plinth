@@ -22,7 +22,10 @@ const (
 func (s *Service) showRefetchHold(ctx context.Context, run skillrun.Run, step skillrun.Step, slot *Slot) error {
 	bound := step.TaskID == "" && slot.TaskID != "" // submitted, the step only lacks its Task
 	unpaid := slot.Startable || slot.Retryable || slot.Status == AwaitingApproval
-	if bound || slot.Status != Failed && (step.Attempt == 0 || !unpaid) {
+	// A first attempt is held once its own Task failed; one a local completion
+	// finished afterwards (#330) may since be Rejected.
+	own := slot.Status == Failed || slot.Status == Rejected
+	if bound || !own && (step.Attempt == 0 || !unpaid) {
 		return nil
 	}
 	refetch, err := s.runtime.RefetchHold(ctx, run.OwnerID, run.SessionID, run.ID, step)
@@ -44,6 +47,19 @@ func (s *Service) showRefetchHold(ctx context.Context, run skillrun.Run, step sk
 	}
 	slot.RefetchedAssetID = outputAsset(task, step.Spec.OutputRole)
 	return nil
+}
+
+// sayRefetchHold gives a stop at a held view that reason: any other would send
+// the person to a retry or an approval the card does not offer (#1421).
+func sayRefetchHold(result *ContinuationResult) {
+	if !result.Paused {
+		return
+	}
+	for _, slot := range result.Group.Slots {
+		if slot.Key == result.View && slot.Refetch != "" {
+			result.Reason = ReasonViewRefetchHeld
+		}
+	}
 }
 
 // outputAsset is the stored picture of a finished Task.
