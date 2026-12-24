@@ -549,7 +549,7 @@ func (executor *Executor) execute(
 		// historical indices, this turn's or the selected ones) carries their
 		// views as well, or is refused before anything is prepared.
 		multiview, refusal = executor.callMultiviewViews(command, arguments, len(turnReferenceURLs))
-		if multiview != nil && multiview.loose && !executor.namesMarkedModel(ctx, command, arguments) {
+		if multiview != nil && executor.needsNamedMarkedModel(ctx, command, arguments, multiview) {
 			refusal = executor.localized(command, executor.chat.ThreeView.Messages.ViewsInvalid)
 		}
 		if refusal != "" {

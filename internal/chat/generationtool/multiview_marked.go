@@ -36,26 +36,51 @@ func repeatsView(views []string) bool {
 	return false
 }
 
-// namesMarkedModel reports whether someone chose a marked Offering for this
-// call: the person's lock, the Agent's model argument, or the plan or card
-// option they agreed to. A call whose views only a marked Offering takes
-// (multiviewPictures.loose) is a mistake without that choice, and is refused as
-// before #1392 rather than moved to another paid model.
-func (executor *Executor) namesMarkedModel(ctx context.Context, command chat.ToolCommand,
-	arguments map[string]json.RawMessage) bool {
+// needsNamedMarkedModel reports whether only a marked Offering takes the call's
+// views and nobody chose one: neither the person's lock, the Agent's model
+// argument, nor the plan or card option they agreed to. Such a call is a
+// mistake, refused as before #1392 rather than moved to another paid model. A
+// call that names another model is left to that model's own view check, unless
+// its views are loose.
+func (executor *Executor) needsNamedMarkedModel(ctx context.Context, command chat.ToolCommand,
+	arguments map[string]json.RawMessage, pictures *multiviewPictures) bool {
 	names := []string{executor.planModelLock(command, command.Tool.Capability),
 		executor.pinnedModel(ctx, command, command.Tool.Capability)}
 	if command.Tool.ModelArgument != "" {
 		names = append(names, rawString(arguments[command.Tool.ModelArgument]))
 	}
+	names = slices.DeleteFunc(names, func(name string) bool { return strings.TrimSpace(name) == "" })
 	for _, offering := range executor.gateway.Offerings(command.Tool.Capability) {
-		if takesMarkedViews(offering) && slices.ContainsFunc(names, func(name string) bool {
-			return strings.TrimSpace(name) != "" && modelMatches(offering, name)
-		}) {
-			return true
+		if takesMarkedViews(offering) && slices.ContainsFunc(names, func(name string) bool { return modelMatches(offering, name) }) {
+			return false
 		}
 	}
-	return false
+	return pictures.loose || (len(names) == 0 && executor.onlyMarkedModelsTake(command.Tool.Capability, pictures))
+}
+
+// onlyMarkedModelsTake reports whether an available marked Offering takes the
+// call's views and none of the other available multiview Offerings does: a
+// corner or unknown view, or more pictures than they take. It is false when no
+// other one is available: the model choice then refuses the call and names the
+// models that are left (modelDefault).
+func (executor *Executor) onlyMarkedModelsTake(capability generation.Capability, pictures *multiviewPictures) bool {
+	input := modelInput{Views: pictures.Views, Guessed: pictures.guessed}
+	marked, others := false, false
+	for _, offering := range executor.availableOfferings(capability) {
+		if !TakesSeveralViews(offering) {
+			continue
+		}
+		accepts := multiviewAccepts(offering, input, executor.chat.ThreeView.Multiview)
+		if takesMarkedViews(offering) {
+			marked = marked || accepts
+			continue
+		}
+		if accepts {
+			return false
+		}
+		others = true
+	}
+	return marked && others
 }
 
 // markedViews are the pictures a marked Offering takes of a step, as indices

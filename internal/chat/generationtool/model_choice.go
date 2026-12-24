@@ -415,8 +415,9 @@ func (executor *Executor) maskBinding(command chat.ToolCommand) func(generation.
 // ignores the workspace picker (the multiview tool) runs the first of its
 // declared model choices that fits, in Catalog order: its declared models are
 // the names it can run, and there is no first-available fallback that could
-// pick an Offering the input does not fit. A marked multiview Offering comes
-// after every other (#1392). Every other tool takes the
+// pick an Offering the input does not fit. A marked multiview Offering is never
+// the default, not even when the others are unavailable: this paid model runs
+// only when someone names it (#1392). Every other tool takes the
 // Offering's default flag, then its recommended flag, then the first.
 func (executor *Executor) modelDefault(tool catalog.ChatToolSchema) func([]generation.Offering) (generation.Offering, bool) {
 	if !tool.IgnoreUserModel {
@@ -424,22 +425,12 @@ func (executor *Executor) modelDefault(tool catalog.ChatToolSchema) func([]gener
 	}
 	declared := executor.declaredModelChoices(tool)
 	return func(candidates []generation.Offering) (generation.Offering, bool) {
-		var marked *generation.Offering
 		for _, name := range declared {
 			for _, candidate := range candidates {
-				if !modelMatches(candidate, name) {
-					continue
-				}
-				if !takesMarkedViews(candidate) {
+				if modelMatches(candidate, name) && !takesMarkedViews(candidate) {
 					return candidate, true
 				}
-				if marked == nil {
-					marked = &candidate
-				}
 			}
-		}
-		if marked != nil {
-			return *marked, true
 		}
 		return generation.Offering{}, false
 	}

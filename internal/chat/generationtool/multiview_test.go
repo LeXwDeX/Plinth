@@ -71,6 +71,8 @@ type multiviewScenario struct {
 	// styles are the asset IDs of the session's style pictures, in a Catalog
 	// that lets image-to-3D carry them (the shipped one does not) (#1392).
 	styles []string
+	// scope is the step of the card option the person picked (#1361).
+	scope *chat.ChoiceScope
 	// retired are the switches the service recorded with the turn; the finished
 	// Task then ran on the last of also (#1391).
 	retired []chat.RetiredModelSwitch
@@ -189,7 +191,7 @@ func runMultiviewIn(t *testing.T, scenario multiviewScenario, views *fakeThreeVi
 	result, err := executor.Execute(context.Background(), chat.ToolCommand{
 		OwnerID: "owner-a", SessionID: "session-a", Tool: tool, History: history,
 		Call:    agents.ToolCall{ID: "call-views", Name: tool.Name, Arguments: []byte(arguments)},
-		Options: options,
+		Options: options, ChoiceScope: scenario.scope,
 	}, func(chat.ToolObservation) error { return nil })
 	run := multiviewRun{result: result, err: err, resolver: resolver, gateway: gateway, chat: application.Chat}
 	if result.AgentContent != "" {

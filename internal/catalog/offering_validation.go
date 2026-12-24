@@ -1926,7 +1926,7 @@ func validateReferenceSelectionPolicy(offering schemacontract.Offering) error {
 // reads its views from the reference-views parameter and lists none itself;
 // a marked step is checked by validateMarkedMultiview (#1392).
 // Whether the views belong to the chat view order is checked with the chat
-// Schema (validateOfferingMultiviewViews).
+// Schema (validateOfferingMultiviewViews, validateMarkedMultiviewViews).
 func validateOfferingMultiview(offering schemacontract.Offering) error {
 	declaration := offering.Multiview
 	if declaration == nil {
@@ -2030,6 +2030,25 @@ func validateMarkedMultiview(offering schemacontract.Offering, viewParameters in
 	}
 	if marked[offering.Multiview.UnknownView] == "" {
 		return fmt.Errorf("Offering %q multiview.unknown_view %q 必须是 views 之一", offering.ID, offering.Multiview.UnknownView)
+	}
+	return nil
+}
+
+// validateMarkedMultiviewViews checks the views of each marked Offering against
+// the chat multiview settings (#1392): a three-view group's views and the
+// panel's default views are found by the keys of the view order, so a marked
+// Offering names them all, first.
+func validateMarkedMultiviewViews(multiview ChatThreeViewMultiviewSchema, offerings generationMap) error {
+	order := multiview.MultiviewDefaults().Order()
+	for _, offering := range offeringsList(offerings) {
+		if offering.Multiview == nil || offering.Multiview.Mode != schemacontract.MultiviewMarked {
+			continue
+		}
+		for index, view := range order {
+			if index >= len(offering.Multiview.Views) || offering.Multiview.Views[index].Value != view {
+				return fmt.Errorf("Offering %q multiview.views 必须以 three_view.multiview.view_order 开头，第 %d 项应为 %q", offering.ID, index+1, view)
+			}
+		}
 	}
 	return nil
 }

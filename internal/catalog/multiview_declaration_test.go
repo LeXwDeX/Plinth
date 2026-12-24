@@ -159,6 +159,16 @@ func TestOfferingMultiviewViewsFollowTheChatViewOrder(t *testing.T) {
 	if err := validateOfferingMultiviewViews(multiview, offerings(multiviewDeclarationOffering(schema.MultiviewLabelled))); err != nil {
 		t.Fatalf("labelled Offering refused: %v", err)
 	}
+	// #1392: a marked Offering's views start with the whole view order.
+	marked := multiviewDeclarationOffering(schema.MultiviewMarked)
+	if err := validateMarkedMultiviewViews(multiview, offerings(marked)); err == nil || !strings.Contains(err.Error(), "view_order") {
+		t.Fatalf("a marked Offering without the left view = %v", err)
+	}
+	marked.Multiview.Views = []schema.MultiviewView{{Value: "front", Mark: "F"}, {Value: "left", Mark: "L"},
+		{Value: "back", Mark: "B"}, {Value: "right", Mark: "R"}, {Value: "unknown", Mark: "?"}}
+	if err := validateMarkedMultiviewViews(multiview, offerings(marked)); err != nil {
+		t.Fatalf("a marked Offering with the view order first refused: %v", err)
+	}
 }
 
 // #752: a Catalog that loads a broken declaration fails to load, through both

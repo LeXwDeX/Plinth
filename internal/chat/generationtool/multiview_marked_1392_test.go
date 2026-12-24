@@ -128,22 +128,97 @@ func TestMarkedHandlesUnderARodinLock1392(t *testing.T) {
 	wantMarkedRun(t, runMultiviewIn(t, scenario, nil, `{"model":"rodin-gen-2.5",`+loose+`}`, nil), []string{"a-url", "b-url"}, []string{"L", "L"})
 	wantViewsInvalid(t, runMultiviewIn(t, scenario, nil, `{`+loose+`}`, nil))
 	wantViewsInvalid(t, runMultiviewIn(t, scenario, nil, `{`+handles+`}`, nil))
+	// Two views with a lock on another model keep that model's own refusal.
+	other := scenario
+	other.locked, other.unavailable = "tripo-v3.1-multiview", []string{meshyMultiviewImageTo3D}
+	run := runMultiviewIn(t, other, nil, `{"reference_handles":["@img1","@img2"],"reference_views":["front","top"]}`, nil)
+	wantNothingSubmitted(t, run)
+}
+
+// wantNothingSubmitted checks a refused call: no picture was read, and no step
+// was prepared or submitted.
+func wantNothingSubmitted(t *testing.T, run multiviewRun) {
+	t.Helper()
+	if run.err != nil || !run.result.NoSubmission || run.result.AgentContent == "" ||
+		run.gateway.submitted.OfferingID != "" || len(run.resolver.urls) != 0 {
+		t.Fatalf("want a refusal with nothing submitted: %+v (submitted %q, pictures %v) %v",
+			run.result, run.gateway.submitted.OfferingID, run.resolver.urls, run.err)
+	}
+}
+
+// Views with a front and no repeat that Tripo and Meshy still do not take (a
+// corner, an unknown side, more pictures than they take) are refused unless
+// Rodin is named, and views they do take do not move to Rodin while they are
+// unavailable.
+func TestMarkedModelRunsOnlyWhenNamed1392(t *testing.T) {
+	const five = `"reference_handles":["@img1","@img2","@img3","@img4","@img5"]`
+	const two = `"reference_handles":["@img1","@img2"]`
+	for name, test := range map[string]struct {
+		arguments string
+		only      bool // only Rodin takes the views
+	}{
+		"a corner":           {two + `,"reference_views":["front","front_left"]`, true},
+		"an unknown side":    {two + `,"reference_views":["front","unknown"]`, true},
+		"five labelled":      {five + `,"reference_views":["front","left","back","right","top"]`, true},
+		"views others take":  {two + `,"reference_views":["front","left"]`, false},
+		"no views named":     {two, false},
+		"a view Meshy takes": {two + `,"reference_views":["front","top"]`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scenario := markedScenario
+			scenario.pictures = []string{"a-url", "b-url", "c-url", "d-url", "e-url"}
+			run := runMultiviewIn(t, scenario, nil, `{`+test.arguments+`}`, nil)
+			if test.only {
+				wantViewsInvalid(t, run)
+			} else if submitted := string(run.gateway.submitted.OfferingID); submitted == "" || submitted == rodinImageTo3D {
+				t.Fatalf("submitted %q, want Tripo or Meshy: %+v", submitted, run.result)
+			}
+
+			scenario.unavailable = []string{multiviewOffering, "tripo/tripo-p2-multiview/image-to-3d", meshyMultiviewImageTo3D}
+			run = runMultiviewIn(t, scenario, nil, `{`+test.arguments+`}`, nil)
+			wantNothingSubmitted(t, run)
+			if !strings.Contains(run.result.AgentContent, "Rodin") {
+				t.Fatalf("the refusal does not name the model that is left: %s", run.result.AgentContent)
+			}
+
+			// Naming it runs it, whether or not the others are available.
+			for _, unavailable := range [][]string{nil, scenario.unavailable} {
+				named := scenario
+				named.unavailable = unavailable
+				run = runMultiviewIn(t, named, nil, `{"model":"rodin-gen-2.5",`+test.arguments+`}`, nil)
+				if run.gateway.submitted.OfferingID != rodinImageTo3D {
+					t.Fatalf("Rodin named by the Agent: submitted %q, %+v", run.gateway.submitted.OfferingID, run.result)
+				}
+				named.locked = "rodin-gen-2.5"
+				run = runMultiviewIn(t, named, nil, `{`+test.arguments+`}`, nil)
+				if run.gateway.submitted.OfferingID != rodinImageTo3D {
+					t.Fatalf("Rodin locked: submitted %q, %+v", run.gateway.submitted.OfferingID, run.result)
+				}
+				named.locked = ""
+				named.scope = &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "rodin", OptionLabel: "Rodin",
+					Step: &chat.ChoiceStep{Tool: "create_model_3d_from_views", Capability: "image-to-3d", Model: "rodin-gen-2.5"}}
+				run = runMultiviewIn(t, named, nil, `{`+test.arguments+`}`, nil)
+				if run.gateway.submitted.OfferingID != rodinImageTo3D {
+					t.Fatalf("Rodin on the picked card: submitted %q, %+v", run.gateway.submitted.OfferingID, run.result)
+				}
+			}
+		})
+	}
 }
 
 // A call that names neither a model nor a side runs a multiview model that was
-// there before, whatever the Catalog order; Rodin only runs when it is the only
-// one left.
-func TestMarkedModelIsTheLastDefault1392(t *testing.T) {
+// there before, whatever the Catalog order.
+func TestMarkedModelIsNeverTheDefault1392(t *testing.T) {
 	scenario := markedScenario
 	scenario.pictures = fourViewPictures()
-	const arguments = `{"reference_handles":["@img1","@img2"]}`
 	scenario.unavailable = []string{multiviewOffering}
-	run := runMultiviewIn(t, scenario, nil, arguments, nil)
+	run := runMultiviewIn(t, scenario, nil, `{"reference_handles":["@img1","@img2"]}`, nil)
 	if run.err != nil || run.gateway.submitted.OfferingID != meshyMultiviewImageTo3D {
 		t.Fatalf("default = %q, want Meshy before Rodin: %+v", run.gateway.submitted.OfferingID, run.result)
 	}
 	scenario.unavailable = []string{multiviewOffering, meshyMultiviewImageTo3D}
-	wantMarkedRun(t, runMultiviewIn(t, scenario, nil, arguments, nil), []string{"front-url", "left-url"}, nil)
+	run = runMultiviewIn(t, scenario, listedGroupOfFour(), `{"three_view_group":"run-1"}`, nil)
+	wantNothingSubmitted(t, run)
 }
 
 // listedGroupOfFour is groupOfFour as the session lists it too.
