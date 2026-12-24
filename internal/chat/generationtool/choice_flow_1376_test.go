@@ -43,6 +43,8 @@ type cardFlow1376 struct {
 	asked int
 	// pictures are those of the message that answers the card (#1378).
 	pictures []string
+	// bothShapes adds the edit of a picture as another option (#1378).
+	bothShapes bool
 	// cardCalls numbers the ask_choice calls.
 	cardCalls int
 }
@@ -69,7 +71,7 @@ func newCardFlow1376(t *testing.T) *cardFlow1376 {
 	}
 	service.SetChoices(repo, 20)
 	flow := &cardFlow1376{processingHarness: h, repo: repo, card: service}
-	service.SetProductionPlans(chat.ProductionPlanPolicy{Budget: h.app.Chat.ApprovalPolicy.Budget, Usage: h.app.Chat.Model3DUsage,
+	service.SetProductionPlans(chat.ProductionPlanPolicy{Budget: h.app.Chat.ApprovalPolicy.Budget, Usage: h.app.Chat.Model3DUsage, Image2D: h.app.Chat.Image2DUsage,
 		Store:               struct{ chat.ProductionPlanStore }{}, // no card reads a plan
 		Offerings:           func() []generation.Offering { return h.gateway.Offerings("") },
 		OfferingAvailable:   func(id generation.OfferingID) bool { return h.gateway.OfferingAvailable(id) },
@@ -108,6 +110,10 @@ func (flow *cardFlow1376) ask(tool, capability string, options ...[3]string) cha
 		label, description, _ := strings.Cut(option[1], "\n")
 		arguments.Options = append(arguments.Options, chat.ChoiceOptionInput{ID: option[0], Label: label, Description: description,
 			Steps: []chat.ChoiceStep{{Tool: tool, Capability: capability, Model: option[2]}}})
+	}
+	if flow.bothShapes {
+		arguments.Options = append(arguments.Options, chat.ChoiceOptionInput{ID: "edit", Label: "在原图上改",
+			Steps: []chat.ChoiceStep{{Tool: tool, Capability: "image-to-image"}}})
 	}
 	raw, err := json.Marshal(options)
 	if err != nil {

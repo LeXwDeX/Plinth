@@ -56,6 +56,10 @@ func (flow *cardFlow1376) rebuild() {
 	flow.executor = executor
 }
 
+func imagePurpose1378(id string) chat.TurnOptions {
+	return chat.TurnOptions{ProductionBrief: chat.ProductionBrief{"image_use": json.RawMessage(`"` + id + `"`)}}
+}
+
 func newCardFlow1378(t *testing.T, options chat.TurnOptions) *cardFlow1376 {
 	flow := newCardFlow1376(t)
 	flow.options, flow.picked = options, options
@@ -234,6 +238,132 @@ func TestAnotherModelsHeldPriceNeedsItsName_1378(t *testing.T) {
 	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "meshy-7.1")...))
 	if quote := flow.option("a").NativeQuote; quote == nil || quote.Unit != "meshy.credit" {
 		t.Fatalf("quote = %+v; want the named model's own price", quote)
+	}
+	// The same card again does not stay closed: the call the correction asks
+	// for, without a model, runs at the price shown.
+	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
+	flow.wantRan(flow.pick("a", "call-2", textOnly1361), "90")
+}
+
+// That call does not hide the price of an earlier one the option does run.
+func TestAnotherModelsHeldPriceKeepsTheEarlierOne_1378(t *testing.T) {
+	flow := newCardFlow1378(t, purpose1378("render"))
+	flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
+	flow.saveQuads()
+	flow.wantHeld(flow.pick("a", "call-1", textOnly1361))
+	flow.config.OfferingParameters, flow.config.OfferingParameterStates = nil, nil
+	flow.rebuild()
+	flow.wantHeld(flow.pick("a", "call-2", `{"prompt":"a chair","model":"meshy-7.1"}`))
+	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
+	flow.wantShown("a", "tripo.credit", "95")
+}
+
+// The purpose draws on a service with native prices; a transparent background
+// moves an edit to one without (#1315). A call with a picture on an option
+// without one is held once: the new card shows the edit and its price, and the
+// same call then runs. A card that offers both shapes keeps each as written.
+func TestAHeldEditIsNotHeldAgain_1378(t *testing.T) {
+	const edit = `{"prompt":"a chair","reference_image_indices":[1],"background":"transparent"}`
+	held := func() *cardFlow1376 {
+		flow := newCardFlow1378(t, imagePurpose1378("model3d_input"))
+		flow.pictures = []string{"/api/v1/input-assets/front"}
+		flow.config.References = &fakeReferences{perURL: true}
+		flow.rebuild()
+		flow.wantOpen(flow.ask("refine_image", "text-to-image", twoOptions1378("重画", "")...))
+		flow.wantShown("a", "meshy.credit", "9")
+		flow.wantHeld(flow.pick("a", "call-1", edit))
+		return flow
+	}
+	flow := held()
+	flow.wantOpen(flow.askAgain("refine_image", "text-to-image", twoOptions1378("重画", "")...))
+	if option := flow.option("a"); option.Step.Capability != "image-to-image" || option.NativeQuote != nil || option.EstimatedCredits != 6 {
+		t.Fatalf("option = %+v, step = %+v; want the edit at its price", option, option.Step)
+	}
+	if result := flow.pick("a", "call-2", edit); flow.gateway.submitCount != 1 {
+		t.Fatalf("result = %+v; want one run", result)
+	}
+
+	flow = held()
+	flow.bothShapes = true
+	flow.wantOpen(flow.askAgain("refine_image", "text-to-image", twoOptions1378("重画", "")...))
+	if step := flow.option("a").Step; step.Capability != "text-to-image" {
+		t.Fatalf("step = %+v; want the new picture, the other option is the edit", step)
+	}
+	flow.wantShown("a", "meshy.credit", "9")
+	flow.pictures = nil
+	flow.wantRan(flow.pick("a", "call-2", textOnly1361), "9")
+}
+
+// Four pictures of one prompt cost four times one: saved before the card opened
+// they are on it, saved after the click they are held once.
+func TestTheNumberOfPicturesCounts_1378(t *testing.T) {
+	four := func(flow *cardFlow1376) {
+		flow.config.OfferingParameters = func(_, _, offering string) map[string]json.RawMessage {
+			if offering != "openai/gpt-image-2/text-to-image" {
+				return nil
+			}
+			return map[string]json.RawMessage{"n": json.RawMessage(`4`)}
+		}
+		flow.config.OfferingParameterStates = func(_, _, offering string) map[string]generationtool.RememberedParameter {
+			return map[string]generationtool.RememberedParameter{"n": {Value: json.RawMessage(`4`), Source: "agent"}}
+		}
+		flow.rebuild()
+	}
+	for _, before := range []bool{true, false} {
+		flow := newCardFlow1378(t, imagePurpose1378("icon_prop"))
+		if before {
+			four(flow)
+		}
+		flow.wantOpen(flow.ask("refine_image", "text-to-image", twoOptions1378("画图标", "")...))
+		if !before {
+			if shown := flow.option("a").EstimatedCredits; shown != 6 {
+				t.Fatalf("shows %d; want one picture", shown)
+			}
+			four(flow)
+			flow.wantHeld(flow.pick("a", "call-1", textOnly1361))
+			flow.wantOpen(flow.askAgain("refine_image", "text-to-image", twoOptions1378("画四张图标", "")...))
+		}
+		if shown := flow.option("a").EstimatedCredits; shown != 24 {
+			t.Fatalf("shows %d; want four pictures", shown)
+		}
+		if result := flow.pick("a", "call-2", textOnly1361); flow.gateway.submitCount != 1 {
+			t.Fatalf("before=%v: result = %+v; want one run", before, result)
+		}
+	}
+}
+
+// The person locks a dearer model after the card opened: held once, and the new
+// card shows that model's price.
+func TestALockAfterTheCardIsHeldOnce_1378(t *testing.T) {
+	flow := newCardFlow1378(t, purpose1378("web_ar"))
+	flow.pictures = []string{"/api/v1/input-assets/front", "/api/v1/input-assets/left"}
+	flow.config.References = &fakeReferences{perURL: true}
+	flow.rebuild()
+	flow.wantOpen(flow.ask("create_model_3d_from_views", "image-to-3d", twoOptions1378("多视图生成", "")...))
+	flow.wantShown("a", "tripo.credit", "90")
+	flow.options.ExplicitModel3D, flow.picked.ExplicitModel3D = "tripo-p2", "tripo-p2"
+	flow.wantHeld(flow.pick("a", "call-1", textOnly1361))
+	flow.wantOpen(flow.askAgain("create_model_3d_from_views", "image-to-3d", twoOptions1378("多视图生成", "")...))
+	flow.wantShown("a", "tripo.credit", "110")
+	flow.wantRan(flow.pick("a", "call-2", textOnly1361), "110")
+}
+
+// The approved plan is the consent: a step it lists runs though the card showed
+// less. Without a plan the same call is held.
+func TestAnApprovedPlanCoversTheDearerStep_1378(t *testing.T) {
+	low := budget.Legacy(5)
+	scope := &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "a", OptionLabel: "重画",
+		Step: &chat.ChoiceStep{Tool: "refine_image", Capability: "text-to-image"}, Quote: &low, Refusal: "refused", MismatchCorrection: "mismatch"}
+	planned, command, gateway, repo := budgetHarness(t, "refine_image", "text-to-image")
+	createActiveBudgetPlan(t, repo, "pb-run", 15, "text-to-image")
+	command.ChoiceScope = scope
+	if result := executeBudgetCall(t, planned, command, "call-a"); result.NoSubmission || gateway.submitCount != 1 {
+		t.Fatalf("result = %+v submits=%d; want the planned step to run", result, gateway.submitCount)
+	}
+	unplanned, command, gateway, _ := policyHarness(t, sessionMode{mode: "auto"}, "refine_image", "text-to-image")
+	command.ChoiceScope = scope
+	if result := executeBudgetCall(t, unplanned, command, "call-a"); !result.NoSubmission || gateway.submitCount != 0 || result.AgentContent != "mismatch" {
+		t.Fatalf("result = %+v submits=%d; want the correction", result, gateway.submitCount)
 	}
 }
 

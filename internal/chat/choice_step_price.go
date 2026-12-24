@@ -19,6 +19,8 @@ type HeldStep struct {
 	OfferingID       generation.OfferingID `json:"offering_id"`
 	EstimatedCredits int                   `json:"estimated_credits,omitempty"`
 	NativeQuote      *schema.NativeQuote   `json:"native_quote,omitempty"`
+	// NamesModel is a call that named its model itself.
+	NamesModel bool `json:"names_model,omitempty"`
 }
 
 // heldStepSummaryKey is the member of a tool call summary with its HeldStep.
@@ -82,8 +84,8 @@ func (policy *ProductionPlanPolicy) multiviewStepOffering(command ToolCommand, s
 // service with the parameters the session already sets (the purpose, the
 // person's panel, the values the Agent saved, a fixed function's own), or, when
 // this reply was just held for that step, the price that call had. A price that
-// cannot be read leaves the quote of the defaults.
-func (service *Service) priceChoiceStep(ctx context.Context, command ToolCommand, quote choiceStepQuote, action *ChoiceAction) choiceStepQuote {
+// cannot be read leaves the quote of the defaults. options are the card's.
+func (service *Service) priceChoiceStep(ctx context.Context, command ToolCommand, quote choiceStepQuote, action *ChoiceAction, options []ChoiceOptionInput) choiceStepQuote {
 	if quote.step == nil {
 		return quote
 	}
@@ -117,9 +119,22 @@ func (service *Service) priceChoiceStep(ctx context.Context, command ToolCommand
 		shown, actual := StepAmount(quote.native, quote.credits), StepAmount(held.NativeQuote, held.EstimatedCredits)
 		if actual != nil && shown != nil && shown.Unit != actual.Unit && quote.step.Model == "" &&
 			quote.offering.Domain != generation.DomainProcessing {
-			// The call named another provider's model. A generation option that
-			// names none runs the session's own, so it keeps that one's price.
-			break
+			shape := ChoiceStep{Tool: quote.step.Tool, Capability: string(held.Capability)}
+			if held.NamesModel || slices.ContainsFunc(options, func(option ChoiceOptionInput) bool {
+				return slices.ContainsFunc(option.Steps, func(step ChoiceStep) bool {
+					return step.Tool == shape.Tool && step.Capability == shape.Capability
+				})
+			}) {
+				// The call named another provider's model, or it is the step of
+				// another option of this card. A generation option that names no
+				// model runs the session's own, so this price is not its own.
+				continue
+			}
+			// The Agent called the other shape of a picture without naming a
+			// model, and no option of the card is that shape: this one takes it,
+			// so the price is the one its click pays and repeating the call is
+			// not held again.
+			quote.step, quote.offering = &shape, offerings[ran]
 		}
 		if actual != nil && (shown == nil || shown.Unit != actual.Unit || shown.Micros < actual.Micros) {
 			quote.native, quote.credits, quote.metered = held.NativeQuote, held.EstimatedCredits, offerings[ran].CreditsMetered

@@ -127,8 +127,8 @@ GRANDFATHERED = {
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
     # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
     # +2422 bytes: the service and price of a processing step on that card, and who decides it (#1376), same rule.
-    # +1459 bytes: the price with its parameters, where it is read and compared (#1378), same rule.
-    "docs/architecture/07-generation-processing.md": (1011165, 7256, 388),
+    # +1812 bytes: the price with its parameters, where it is read and compared (#1378), same rule.
+    "docs/architecture/07-generation-processing.md": (1011518, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

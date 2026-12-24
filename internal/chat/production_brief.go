@@ -499,7 +499,7 @@ func (service *Service) AskChoice(
 				return *refusal, nil
 			}
 			step, services := service.settleProcessingStep(ctx, command, step, action, label, description)
-			step = service.priceChoiceStep(ctx, command, step, action)
+			step = service.priceChoiceStep(ctx, command, step, action, arguments.Options)
 			// The Agent reads which value to write, not only which option.
 			values := func(models []string) string {
 				return fmt.Sprintf("%s (step.model: %s)", id, strings.Join(models, " | "))
