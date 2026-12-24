@@ -252,9 +252,13 @@ func (s *Service) reconcileAutoCompletion(ctx context.Context, record AutoComple
 		}
 	}
 	state := s.analyze(ctx, task)
-	if state.err != nil {
-		// A read that failed may hide a running conversion: decide nothing and
-		// look again rather than offer or start a second paid run.
+	if state.err != nil || state.view.chargeErr != nil {
+		// A read that failed may hide a running conversion, or a charge: decide
+		// nothing and look again rather than start a second paid run, until the
+		// Task's deadline (#1398).
+		if s.autoDeadlinePassed(record) {
+			return true, s.saveAutoCompletion(record, AutoStateDone, autoReasonDeadline)
+		}
 		return false, s.scheduleAutoCompletion(record, AutoStatePending, autoReasonWaiting)
 	}
 	if !state.coverage.Applicable {
@@ -264,14 +268,14 @@ func (s *Service) reconcileAutoCompletion(ctx context.Context, record AutoComple
 	if len(missing) == 0 {
 		return true, s.saveAutoCompletion(record, AutoStateDone, autoReasonNothingMissing)
 	}
-	if err := s.holdAutoPayments(ctx, &state.view); err != nil {
-		// What was paid for is unknown now: start nothing and look again.
-		return false, err
-	}
 	if s.autoDeadlinePassed(record) {
 		// The plan's own timeout decides what the formats show; we only stop
 		// looking, so one stuck record cannot pin a slot in every scan.
 		return true, s.saveAutoCompletion(record, AutoStateDone, autoReasonDeadline)
+	}
+	if err := s.holdAutoPayments(ctx, &state.view); err != nil {
+		// What was paid for is unknown now: start nothing and look again.
+		return false, err
 	}
 	paidBlocked := ""
 	if record.PaidRuns >= auto.MaxPaidRunsPerTask || record.PaidCredits >= auto.MaxCreditsPerTask {
@@ -425,6 +429,9 @@ func (s *Service) autoPlans(
 		remaining[format] = true
 	}
 	blocked := map[string]string{}
+	// left are the formats a paid route was kept from because of their charge:
+	// no later paid route may convert them either (#1398).
+	left := map[string]bool{}
 	var plans []autoPlan
 	for _, route := range s.autoRoutes() {
 		if !route.offering.Enabled || !s.gateway.OfferingAvailable(route.offering.ID) {
@@ -436,19 +443,25 @@ func (s *Service) autoPlans(
 				// rest waits for a later round instead of queueing (#478).
 				return plans, blocked
 			}
-			// A direct conversion the Agent started already runs for one of
-			// these formats, or ran and left its result unknown: no automatic
-			// route may start a second paid run for it (#478). Nor may a paid
-			// route run for a missing format an earlier run was charged for (#1337)
-			// or an unfinished plan of several steps converts (#1345).
+			// A direct conversion the Agent started already converts one of
+			// these formats: no automatic route may start a second run for it
+			// (#478). Nor may a paid route run for one that an unfinished plan
+			// of several steps converts (#1345), or for a missing format an
+			// earlier run was, or may have been, charged for (#1337). One paid run is one charge
+			// whatever it converts, so such a format also keeps the others of
+			// that run waiting for a person (#1345 item 18).
 			held := false
 			for _, format := range candidate.providedFormats() {
-				_, running := state.view.inFlight[format]
-				_, unknown := state.view.unknown[format]
-				if !running && !unknown && !(route.paid && remaining[format] && state.view.charged[format]) {
+				task, running := state.view.inFlight[format]
+				// A plan of several steps has no Task here: it only keeps the
+				// platform from paying (#1398).
+				running = running && (route.paid || task.ID != "")
+				charged := route.paid && state.view.charged[format] && (remaining[format] || left[format])
+				if !running && !charged {
 					continue
 				}
 				held = true
+				left[format] = left[format] || charged
 				delete(remaining, format)
 				delete(blocked, format)
 			}
@@ -691,11 +704,12 @@ func (s *Service) autoInflightPlans(ctx context.Context) (int, error) {
 // interval refreshes the latter every round, which kept the deadline from ever
 // arriving (#478).
 func (s *Service) autoDeadlinePassed(record AutoCompletionRecord) bool {
+	return s.deadlinePassed(record.FirstRunAt)
+}
+
+func (s *Service) deadlinePassed(since time.Time) bool {
 	hours := s.schema.AutoCompletion.DeadlineHours
-	if hours <= 0 || record.FirstRunAt.IsZero() {
-		return false
-	}
-	return s.now().After(record.FirstRunAt.Add(time.Duration(hours) * time.Hour))
+	return hours > 0 && !since.IsZero() && s.now().After(since.Add(time.Duration(hours)*time.Hour))
 }
 
 // scheduleAutoCompletion records a round that decides nothing yet.

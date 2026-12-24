@@ -5891,9 +5891,22 @@ type ChatContextSchema struct {
 	// ({handles}, space-separated). It is left out when none of them has a
 	// handle (an older message without structured attachments). Optional.
 	CurrentUploadHandlesTemplate string `json:"current_upload_handles_template,omitempty"`
-	// ToolCallNote 把历史 assistant.tool_calls 折叠为文本摘要的模板
-	// （{tools}=工具名列表），避免悬挂 tool_calls 被严格上游整体 400。
-	ToolCallNote         string `json:"tool_call_note_template"`
+	// ToolCallNote 把历史 assistant.tool_calls 折叠为文本记录的模板
+	// （{tools}=工具名列表），避免悬挂 tool_calls 被严格上游整体 400。它附在
+	// 下一条用户消息里，不放进 Agent 自己的回复（#1405）。
+	ToolCallNote string `json:"tool_call_note_template"`
+	// ToolCallNoteEchoes are further spellings of that note a model may copy
+	// into its reply (#1405). A copy, of the note or of these, is taken out of
+	// the reply and of the history the model reads. Optional.
+	ToolCallNoteEchoes []string `json:"tool_call_note_echoes,omitempty"`
+	// WordlessReply is what the model reads in place of a stored reply without
+	// text, such as one that only opened a card (#1405). It names no tool.
+	// Optional: without it the tool note stands there.
+	WordlessReply string `json:"wordless_reply,omitempty"`
+	// ToolCallClaimNote sends the Agent back, once per reply, when it copied
+	// the note but made none of the calls ({tools}). Optional: without it the
+	// reply is not sent back.
+	ToolCallClaimNote    string `json:"tool_call_claim_note,omitempty"`
 	VisionInlineMaxBytes int64  `json:"vision_inline_max_bytes"`
 	// VisionDerivative is how a picture over VisionInlineMaxBytes still
 	// reaches the model's vision context (#292): a downscaled re-encoding
@@ -7032,6 +7045,9 @@ type ChatMessageTexts struct {
 	// chat.agent.max_tool_rounds_per_turn (#665); {limit} is that bound.
 	// Optional: without it the reply ends without a note.
 	ToolRoundsCapped string `json:"tool_rounds_capped,omitempty"`
+	// ToolCallNotStarted ends a reply that copied the platform's tool note and
+	// still made none of the calls after it was sent back (#1405). Optional.
+	ToolCallNotStarted string `json:"tool_call_not_started,omitempty"`
 	// ToolResultTruncated is the note on a tool result shortened to
 	// chat.agent.max_tool_result_characters (#665): {tool} is the tool name,
 	// {size} the original length and {limit} the bound, both in characters,

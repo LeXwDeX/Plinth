@@ -18,6 +18,13 @@ func timedOutStep(capability generation.Capability) generation.Task {
 	return task
 }
 
+// canceledStep is a conversion the person canceled after its submission.
+func canceledStep() generation.Task {
+	task := timedOutStep(generation.FormatConversion)
+	task.State, task.Failure = generation.TaskCanceled, nil
+	return task
+}
+
 func laterStep(capability generation.Capability, metered bool) generation.Task {
 	return generation.Task{ID: "task_later", OwnerID: "owner-a", SessionID: "session-a", Capability: capability,
 		State: generation.TaskSucceeded, CreatedAt: time.Now().Add(-time.Minute),
@@ -63,11 +70,13 @@ func TestRechargeGuardCountsAProcessingStepByItsOwnCapability(t *testing.T) {
 		{"free conversion", "convert_model_format", gltfCall, []generation.Task{timedOutStep(conversion)}, false},
 		{"paid conversion again after a free one", "convert_model_format", fbxCall,
 			[]generation.Task{timedOutStep(conversion), laterStep(conversion, false)}, true},
+		{"paid conversion again after a canceled one", "convert_model_format", fbxCall, []generation.Task{canceledStep()}, true},
+		{"free conversion after a canceled one", "convert_model_format", gltfCall, []generation.Task{canceledStep()}, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			h, gateway := convertHarness(t, product)
 			h.config.Gateway = gateway
-			tasks := &sessionTasks{tasks: test.tasks}
+			tasks := &sessionTasks{tasks: test.tasks, canceled: map[generation.TaskID]generation.CanceledCharge{"task_old": generation.CanceledMayBeCharged}}
 			h.config.Tasks = tasks
 			// The grant service decides again with its own guard, as the app wires it.
 			h.config.Grants.Recharge =
