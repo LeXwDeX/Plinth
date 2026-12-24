@@ -41,7 +41,7 @@
 
 **P0 例外（#1386）**：P0 改动可以不等版本发布，单独触发一次 CI；只放开时机，其余规则不变。
 
-- **判定**，满足任一：`prod` 不可用，或登录、对话、生成、产物交付等核心流程大面积失败且没有绕过办法；数据丢失或损坏、跨用户越权、凭据泄露；重复扣费或错误扣费。用户可直接认定；Agent 判定时在该 Issue 写明命中哪一条，拿不准按非 P0。
+- **判定**，满足任一：`prod` 不可用，或登录、对话、生成、产物交付等核心流程大面积失败且没有绕过办法；数据丢失或损坏、跨用户越权、凭据泄露；重复扣费或错误扣费。用户可直接认定；Agent 判定时在该 Issue 写明命中哪一条，拿不准按非 P0；未公开的安全漏洞（如越权、凭据泄露）不写进公开 Issue 或 PR，依据记在私密安全公告草稿（`SECURITY.md`）。
 - **做法**：先跑小测试并过 code-review，再由 reviewer 对修复的最终提交按 fallback 链触发一次；同一棵树不重跑，之后的发布候选与它同树时直接沿用。CI 仍不是 PR 合并条件。
 
 **fallback 链**：取得 CI 结果按顺序降级，每一级只在上一级不可用时才用，同一候选（同一棵树）只走链上一条并得到一次 success，不并行跑两条：
@@ -78,7 +78,7 @@
 **为什么这样分**：第 6、7 项跑的是同一批 Go 测试，第 7 项多开 race detector，因而更严格也更慢（CI 约 21 分钟，本机 8–20 分钟，几个 worktree 同时 push 时还会因负载误报）。因此（决策背景见 `docs/history.md`）：
 
 - **race 只在 CI 跑**：它是最慢的一项，且在 CI 上与本地不争资源；本地需要时用 `python3 scripts/verify-local.py --race` 加跑（排在 `go test` 之后，与本节顺序一致）；
-- **普通 `go test` 只在本地跑**：本地入口（装上钩子后的 pre-push）用它在几分钟内拦住测试失败；CI 不再单独跑，因为 race 作业已执行同一批测试；
+- **普通 `go test` 只在本地跑**：Actions 只跑 race 作业，它执行同一批测试，但跳过标了 `raceDetectorEnabled` 的用例，所以改 `internal/assets/local` 须在本地不带 `-race` 跑一次；
 - **其余各项两处都跑**：都很快；CI 端是不依赖开发机环境的独立复核。
 
 CI 作业分组：`frontend`（第 1–4 项，只装一次依赖）、`go check`（第 5、8、9、10、11 项；第 9、10 项只需 git、python3 与 sqlite3，第 11 项只需 go 与 python3，放在已有作业里不多占 runner 槽位）、`go test race`（第 7 项）。三个作业放在同一 stage，同时排队、互不等待；前端几项合为一个作业，因为每个作业都要单独等一个 runner 槽位，排队时间远长于这几项本身的运行时间。CI 只有这三个作业，不构建镜像（#257）。
@@ -240,7 +240,7 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 
 ### 交付硬门禁
 
-- 开发过程不触发 CI，合并不需要 CI（规则见「CI/CD 流程总览」），合并前只要求受影响的小测试与 code-review。本项目的事实：钩子不纳入仓库，维护者本机的 `.git/hooks/pre-push` 默认不跑 `scripts/verify-local.py`，推送不会自动跑本地十项（下节的钩子安装脚本默认只预览）；证据（被测 SHA、命令与原始输出）写进 PR。推送与合并以整个任务为单位：任务内的中间步骤只跑受影响的测试、不 push，整个任务写完并完成 review 修复后再推送。
+- 开发过程不触发 CI，合并不需要 CI（规则见「CI/CD 流程总览」），合并前要求受影响的小测试、code-review 与 Codex 审核（见 §3「合并条件」）。本项目的事实：钩子不纳入仓库，维护者本机的 `.git/hooks/pre-push` 默认不跑 `scripts/verify-local.py`，推送不会自动跑本地十项（下节的钩子安装脚本默认只预览）；证据（被测 SHA、命令与原始输出）写进 PR。推送与合并以整个任务为单位：任务内的中间步骤只跑受影响的测试、不 push，整个任务写完并完成 review 修复后再推送。
 - CI 在 reviewer 发布轮里对版本的发布候选（精确 `main` SHA，规则见「CI/CD 流程总览」）触发，不是合并条件，也不按任务运行（P0 例外见该节）；主机 CI 这一级在 `dev-test` 主机 `<发布根>/ci` 的一次性 Docker 容器里跑完整门禁（`host-ci/gates` success），结果记录在发布跟踪 Issue。交付到 `dev-test` 以整个任务为单位，任务内的中间步骤不交付，交付本身不要求主机 CI；同一精确 SHA 已有成功证据的不重跑，同一棵树（如合并提交与 PR head）也只算一次（`run.py` 预检，`--force` 才重跑）；门禁失败时先读完全部失败项并在本地修完，再重跑，不修一项跑一次。
 - 进入 `prod` 预准备（阶段 4）前，本轮所有问题已在 `dev-test` 解决后，待晋级的精确 `main` SHA 须有 fallback 链上任一路径的完整门禁成功结果（全部测试与门禁，不按 diff 缩减）；这是发布门禁核对的完整 CI 证据，由 reviewer 发布轮取得，这个 SHA 即本版最终候选。之后按 `docs/deployment.md`「五阶段发布流程」阶段 4、5 预准备并经用户确认更新 `prod`，验收与门禁通过才打 tag 并发布 GitHub Release。
 - 门禁因代码原因失败时不得放行；各路径的结果只称各自的结果（主机 CI 不冒称 Actions success，反之亦然）。旧 SHA、其他提交的结果、缺项或 skip 都不算；沿用默认成立、不重跑，是否适用由 reviewer 判断并在发布跟踪 Issue 的回填里写明依据（发布轮结束后的回填提交由发布门禁 Agent 在回执里写明依据），依据是下面两种之一：候选之后的提交只改非运行产物（口径同 `docs/release-gate.md` 的运行产物，脚本 `runtime_files`）时，沿用候选的 CI 结果，改了运行产物就对新候选重跑；或提交与已有成功证据的提交 tree 相同（#957，发布门禁回执写明依据）。
@@ -250,7 +250,7 @@ python3 scripts/host-ci/run.py HEAD          # 或任一提交 / 完整 SHA
 
 `python3 scripts/verify-local.py` 执行上述标为本地的各项（十项，不含 race），运行前先安装本工作树依赖。它是手动入口，不是每个任务的必跑项（#1386）；可选的 pre-push 使用同一入口。`--force` 强制完整重跑，`--check` 只检查是否有可复用结果，不执行门禁，`--race` 额外执行仅 CI 的 race 项（可与前两者组合）。CI 仍独立执行标为 CI 的各项（`.github/workflows/ci.yml`），不读取本机凭据。
 
-开发期窄测试（#876）：开发过程不运行 CI，race、全量 `go test ./...`、`pnpm build` 等问题会推迟到发布前才暴露，所以改动时按类型先跑对应的窄检查：改 Go 并发代码跑受影响包的 `go test -race`；改前端跑 `pnpm lint`、`pnpm exec tsc --noEmit` 与相关 vitest；改依赖或构建配置跑一次 `pnpm build`；改共享接口、Schema 或公共组件，加跑直接调用方的测试；改文档或脚本跑 `scripts/tests` 相关项。这些是开发期自查，不是新增门禁，也不替代发布前的主机 CI。
+开发期窄测试（#876）：开发过程不运行 CI，race、全量 `go test ./...`、`pnpm build` 等问题会推迟到发布前才暴露，所以改动时按类型先跑对应的窄检查：改 Go 代码跑受影响包的 `go vet` 与 `go test`，涉及并发再加 `-race`；改前端跑 `pnpm lint`、`pnpm exec tsc --noEmit` 与相关 vitest；改依赖或构建配置跑一次 `pnpm build`；改共享接口、Schema 或公共组件，加跑直接调用方的测试；改文档或脚本跑 `scripts/tests` 相关项。这些是开发期自查，不是新增门禁，也不替代发布前的主机 CI。
 
 凭据记录实际通过的门禁名。默认运行的凭据不含 race，`--race`（含 `--check --race`）不会把它当作已覆盖 race，而是完整重跑；`--race` 运行的凭据覆盖默认十项，之后的 pre-push 可直接复用。输出中的复用与完整通过行列出实际覆盖的门禁，未跑 race 时注明 race 项不在本次运行内（脚本输出写作 “runs in the host CI only”）。
 
