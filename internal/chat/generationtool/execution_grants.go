@@ -184,8 +184,12 @@ func (executor *Executor) prepareAgentOperation(
 	if len(recharge) > 0 {
 		rechargeTaskID = string(recharge[0])
 	}
-	if rechargeTaskID != "" || executor.approvalNeedsHuman(ctx, command.OwnerID, command.SessionID,
-		capability, prepared.EstimatedCredits, extraSpend) {
+	awaitsApproval := rechargeTaskID != "" || executor.approvalNeedsHuman(ctx, command.OwnerID, command.SessionID,
+		capability, prepared.EstimatedCredits, extraSpend)
+	if result, refused := executor.cardPriceRefusal(ctx, command, capability, offering, prepared, awaitsApproval); refused {
+		return result, nil
+	}
+	if awaitsApproval {
 		// A step that gets an approval card: when the same thing is already
 		// waiting on a card, point the agent at that card instead of creating a
 		// second one. The lock is held until this call's own card is detached
@@ -236,7 +240,8 @@ func (executor *Executor) prepareAgentOperation(
 // choiceScopeRefusal is the generation tools' half of the answer-turn scope
 // (#549): in a turn that answers a direction card on the card, a step must be
 // the chosen option's as the card showed it (ChoiceScope.Covers: the tool, the
-// capability, the model and the price, #1361, #1362), unless the session's
+// capability and the model, #1361, #1362; cardPriceRefusal compares the price
+// once it is frozen, #1378), unless the session's
 // approved budget plan allows that capability and Offering (the person approved
 // those steps as a whole). The refusal is the Schema's words; nothing is
 // prepared, submitted or charged. The orchestrator already refused other tools
@@ -254,7 +259,7 @@ func (executor *Executor) choiceScopeRefusal(ctx context.Context, command chat.T
 		// has no Task yet, so a later call of the same reply with other
 		// arguments would raise a second card: that call is the second run.
 		if !executor.cardRaisedByAnotherCall(ctx, command) {
-			if scope.Covers(command.Call.Name, capability, offering, executor.heldToCardPrice(ctx, command, capability, offering)) ||
+			if scope.Covers(command.Call.Name, capability, offering) ||
 				freeRoute(command, offering) && scope.Permits(command.Call.Name, string(capability)) {
 				return chat.ToolResult{}, false
 			}
@@ -271,21 +276,6 @@ func (executor *Executor) choiceScopeRefusal(ctx context.Context, command chat.T
 	return chat.ToolResult{AgentContent: refusal(command.Call.Name, func(text string) string {
 		return executor.localized(command, text)
 	}), NoSubmission: true}, true
-}
-
-// heldToCardPrice reports whether a call on an option that names no model must
-// cost no more than the card showed: one that names its model or service, and a
-// processing step. The service of a processing step that names none follows the
-// model it works on, which the card did not know (#1376), so it is compared
-// too, unless it is free or the person reads its price on an approval card
-// before it runs.
-func (executor *Executor) heldToCardPrice(ctx context.Context, command chat.ToolCommand,
-	capability generation.Capability, offering generation.Offering) bool {
-	if callNamesModel(command) {
-		return true
-	}
-	return command.Tool.Processing != nil && !activeHarness(command) && charges(offering) &&
-		!executor.approvalNeedsHuman(ctx, command.OwnerID, command.SessionID, capability, budget.EstimateOfferingCredits(offering), false)
 }
 
 // freeRoute reports a step whose tool takes no service argument (format

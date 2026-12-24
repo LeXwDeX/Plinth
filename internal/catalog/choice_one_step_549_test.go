@@ -185,8 +185,8 @@ func TestShippedNextStepNamesTheModelOfAStep_1361(t *testing.T) {
 		english[field+"missing_model_correction"]:   {"not open yet", "{options}", "step.model", "list_offerings", "offering_id", "same arguments", "Do not generate directly"},
 		step.MissingServiceCorrection:               {"还没有打开", "{options}", "step.model", "next_steps", "offering_id", "原样再调用一次", "不要改成直接加工"},
 		english[field+"missing_service_correction"]: {"not open yet", "{options}", "step.model", "next_steps", "offering_id", "same arguments", "Do not run the step directly"},
-		step.MismatchCorrection:                     {"没有提交 {tool}", "没有扣费", "{option}", "{step}", "不用再问用户", "本回复", "step.model", "{offering}"},
-		english[field+"mismatch_correction"]:        {"{tool} was not submitted", "nothing was charged", "{option}", "{step}", "Do not ask the person again", "in this reply", "step.model", "{offering}"},
+		step.MismatchCorrection:                     {"没有提交 {tool}", "没有扣费", "{option}", "{step}", "不用再问用户", "本回复", "step.model", "{offering}", "参数的加价也算在内", "四种情况"},
+		english[field+"mismatch_correction"]:        {"{tool} was not submitted", "nothing was charged", "{option}", "{step}", "Do not ask the person again", "in this reply", "step.model", "{offering}", "what its parameters add counts", "four cases"},
 		nextStepKind(&app).AnswerTemplate:           {"step's model"},
 		// A typed pick has no server scope: only this text keeps its model.
 		nextStepKind(&app).PendingTemplate: {"step's model", "offering_id"},

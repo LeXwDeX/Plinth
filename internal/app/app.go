@@ -1281,6 +1281,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	// generation tools that own it (#129).
 	chatService.SetProductionPlanPurposeBudget(toolExecutor.PlanStepPurposeBudgetNote)
 	chatService.SetChoiceStepServices(toolExecutor.ChoiceStepServices)
+	chatService.SetChoiceStepInput(toolExecutor.ChoiceStepInput)
 	// #329b: the acceptance snapshot reuses the tool executor's model reading,
 	// the image review service, the persisted self-check records and the chat
 	// service's purpose thresholds. The write ports are optional: without them

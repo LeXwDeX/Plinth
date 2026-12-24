@@ -1,0 +1,92 @@
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+
+	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
+)
+
+// HeldStep is the price of a call the answer turn did not submit because it
+// cost more than the card showed (#1378). It is stored in the call's summary,
+// so the card the reply opens next shows exactly that price, after a restart
+// too, and one click runs the step.
+type HeldStep struct {
+	Capability       generation.Capability `json:"capability"`
+	OfferingID       generation.OfferingID `json:"offering_id"`
+	EstimatedCredits int                   `json:"estimated_credits,omitempty"`
+	NativeQuote      *schema.NativeQuote   `json:"native_quote,omitempty"`
+}
+
+// heldStepSummaryKey is the member of a tool call summary with its HeldStep.
+const heldStepSummaryKey = "held_step"
+
+// HeldStepSummary is the call summary that records a held step.
+func HeldStepSummary(held HeldStep) json.RawMessage {
+	encoded, _ := json.Marshal(map[string]any{heldStepSummaryKey: held})
+	return encoded
+}
+
+// QuoteStepInput is the price of a step that runs offering with this partial
+// input, by the evaluation that freezes it at submission; nil input is the
+// price of the defaults.
+func QuoteStepInput(offering generation.Offering, input json.RawMessage) (*schema.NativeQuote, int, error) {
+	if offering.NativePricing != nil {
+		quote, err := offering.DefaultNativeQuote(input)
+		return quote, 0, err
+	}
+	credits, err := offering.DefaultTotalCredits(input)
+	return nil, credits, err
+}
+
+// priceChoiceStep sets the option's price to what its click costs (#1378): the
+// service with the parameters the session already sets (the purpose, the
+// person's panel, the values the Agent saved, a fixed function's own), or, when
+// this reply was just held for that step, the price that call had. A price that
+// cannot be read leaves the quote of the defaults.
+func (service *Service) priceChoiceStep(ctx context.Context, command ToolCommand, quote choiceStepQuote, action *ChoiceAction) choiceStepQuote {
+	if quote.step == nil {
+		return quote
+	}
+	policy := service.productionPlans
+	// An option that switches to a function runs it with the defaults: its panel
+	// is still empty.
+	if policy.StepInput != nil && (action == nil || action.Type != catalog.ChoiceActionSwitchOperation) {
+		if fixedFunctionService(command, action) == "" {
+			command.Options.Harness = nil
+		}
+		if input := policy.StepInput(ctx, command, *quote.step, quote.offering); input != nil {
+			if native, credits, err := QuoteStepInput(quote.offering, input); err == nil {
+				quote.native, quote.credits = native, credits
+			}
+		}
+	}
+	offerings := policy.Offerings()
+	for index := len(command.EarlierCalls) - 1; index >= 0; index-- {
+		call := command.EarlierCalls[index]
+		held, found := heldStepOf(call)
+		ran := slices.IndexFunc(offerings, func(offering generation.Offering) bool { return offering.ID == held.OfferingID })
+		if !found || ran < 0 || !(&ChoiceScope{Step: quote.step}).Covers(call.Name, held.Capability, offerings[ran]) {
+			continue
+		}
+		shown, actual := StepAmount(quote.native, quote.credits), StepAmount(held.NativeQuote, held.EstimatedCredits)
+		if actual != nil && (shown == nil || shown.Unit != actual.Unit || shown.Micros < actual.Micros) {
+			quote.native, quote.credits, quote.metered = held.NativeQuote, held.EstimatedCredits, offerings[ran].CreditsMetered
+		}
+		break
+	}
+	return quote
+}
+
+func heldStepOf(call ToolCall) (HeldStep, bool) {
+	var summary map[string]json.RawMessage
+	var held HeldStep
+	if len(call.Summary) == 0 || json.Unmarshal(call.Summary, &summary) != nil || len(summary[heldStepSummaryKey]) == 0 ||
+		json.Unmarshal(summary[heldStepSummaryKey], &held) != nil {
+		return HeldStep{}, false
+	}
+	return held, held.OfferingID != ""
+}

@@ -53,18 +53,22 @@ func TestChoiceScopeCoversWhatTheCardShowed_1361(t *testing.T) {
 		{"the option's model became dearer", image("image-to-image", "pro"), &nine, "refine_image", at(edit, "meshy.credit", "10"), false, false},
 		{"another model at a lower price", image("image-to-image", "lite"), &nine, "refine_image", at(edit, "meshy.credit", "1"), true, false},
 		{"no model anywhere, as before", image("image-to-image", ""), &nine, "refine_image", at(edit, "tripo.credit", "50"), false, true},
+		{"no model anywhere and dearer (#1378)", image("image-to-image", ""), &nine, "refine_image", at(edit, "meshy.credit", "10"), false, false},
+		{"no model anywhere and no known price", image("image-to-image", ""), nil, "refine_image", at(edit, "meshy.credit", "10"), false, true},
 		{"the call names a dearer model", image("image-to-image", ""), &nine, "refine_image", at(edit, "meshy.credit", "10"), true, false},
 		{"the call names a model in another unit", image("image-to-image", ""), &nine, "refine_image", at(edit, "tripo.credit", "1"), true, false},
 		{"the call names the quoted price", image("image-to-image", ""), &nine, "refine_image", at(edit, "meshy.credit", "9"), true, true},
 		{"an option without a step", nil, nil, "refine_image", at(edit, "meshy.credit", "1"), false, false},
 	} {
 		scope := &ChoiceScope{Step: tc.step, Quote: tc.quote}
-		if got := scope.Covers(tc.tool, tc.offering.Capability, tc.offering, tc.named); got != tc.want {
+		if got := scope.Covers(tc.tool, tc.offering.Capability, tc.offering) &&
+			scope.CoversPrice(tc.offering.Capability, tc.named, budget.EstimateOffering(tc.offering)); got != tc.want {
 			t.Errorf("%s: covers = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 	var unscoped *ChoiceScope
-	if !unscoped.Covers("any", draw, at(draw, "meshy.credit", "99"), true) || unscoped.ModelFor("any", draw) != "" {
+	if !unscoped.Covers("any", draw, at(draw, "meshy.credit", "99")) ||
+		!unscoped.CoversPrice(draw, true, budget.Amount{Unit: "meshy.credit", Micros: 99_000_000}) || unscoped.ModelFor("any", draw) != "" {
 		t.Error("a turn without a scope is limited")
 	}
 }

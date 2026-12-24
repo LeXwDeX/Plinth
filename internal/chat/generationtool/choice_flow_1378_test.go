@@ -1,0 +1,228 @@
+package generationtool_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/LeXwDeX/Plinth/internal/budget"
+	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
+	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/harness"
+	"github.com/LeXwDeX/Plinth/internal/harness/resolve"
+)
+
+// #1378: the card shows, and the click is held to, the price of the parameters
+// the step runs with, not the price of the service's defaults.
+
+const (
+	meshyOn1378 = `{"source_task_id":"model-1","prompt":"stone"}`
+	meshy8K1378 = `{"source_task_id":"model-1","prompt":"stone","resolution":"8k"}`
+	tripoH1378  = "tripo-v3.1-full"
+)
+
+func purpose1378(id string) chat.TurnOptions {
+	return chat.TurnOptions{ProductionBrief: chat.ProductionBrief{"purpose": json.RawMessage(`"` + id + `"`)}}
+}
+
+// save makes the Agent save quads for the session with set_params, 5 credits
+// more on Tripo 3.1.
+func (flow *cardFlow1376) saveQuads() {
+	flow.t.Helper()
+	flow.config.OfferingParameters = func(_, _, offering string) map[string]json.RawMessage {
+		if offering != tripoH3x1361 {
+			return nil
+		}
+		return map[string]json.RawMessage{"quad": json.RawMessage(`true`)}
+	}
+	flow.config.OfferingParameterStates = func(_, _, offering string) map[string]generationtool.RememberedParameter {
+		return map[string]generationtool.RememberedParameter{"quad": {Value: json.RawMessage(`true`), Source: "agent"}}
+	}
+	executor, err := generationtool.New(flow.config)
+	if err != nil {
+		flow.t.Fatal(err)
+	}
+	executor.SetChoices(flow.repo)
+	flow.executor = executor
+}
+
+func newCardFlow1378(t *testing.T, options chat.TurnOptions) *cardFlow1376 {
+	flow := newCardFlow1376(t)
+	flow.options, flow.picked = options, options
+	return flow
+}
+
+func (flow *cardFlow1376) wantShown(id, unit, total string) {
+	flow.t.Helper()
+	if quote := flow.option(id).NativeQuote; quote == nil || quote.Unit != unit || quote.TotalAmount != total {
+		flow.t.Fatalf("option %s shows %+v, want %s %s", id, quote, total, unit)
+	}
+}
+
+// wantRan requires one submission in all, frozen at this price.
+func (flow *cardFlow1376) wantRan(result chat.ToolResult, total string) {
+	flow.t.Helper()
+	quote := flow.gateway.submittedQuote
+	if result.NoSubmission || flow.gateway.submitCount != 1 || quote == nil || quote.TotalAmount != total {
+		flow.t.Fatalf("result = %+v submits=%d quote=%+v; want one run at %s", result, flow.gateway.submitCount, quote, total)
+	}
+}
+
+func (flow *cardFlow1376) wantHeld(result chat.ToolResult) {
+	flow.t.Helper()
+	if !result.NoSubmission || flow.gateway.submitCount != 0 || !strings.Contains(result.AgentContent, "没有扣费") {
+		flow.t.Fatalf("result = %+v submits=%d; want no charge and the reason", result, flow.gateway.submitCount)
+	}
+}
+
+func twoOptions1378(label, model string) [][3]string {
+	return [][3]string{{"a", label, model}, {"b", label + "，换一种", model}}
+}
+
+// The reported case, whole: the game purpose keeps the texture at 2K (10
+// credits), the Agent asks for 8K (15). Nothing is charged; the new card of the
+// same reply shows 15, and one click runs it once.
+func TestADearerParameterReopensTheCardAtItsPrice_1378(t *testing.T) {
+	for _, model := range []string{"", meshyTexture1376} {
+		flow := newCardFlow1378(t, purpose1378("game_prop"))
+		flow.options.Selection = []chat.Attachment{{Kind: chat.AttachmentKindModel, TaskID: "model-1"}}
+		flow.wantOpen(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", model)...))
+		flow.wantShown("a", "meshy.credit", "10")
+		flow.wantHeld(flow.pick("a", "call-1", meshy8K1378))
+
+		flow.wantOpen(flow.askAgain("retexture_model", "retexture", twoOptions1378("重做 8K 贴图", model)...))
+		flow.wantShown("a", "meshy.credit", "15")
+		flow.wantRan(flow.pick("a", "call-2", meshy8K1378), "15")
+	}
+}
+
+// The purpose, the panel and the values the Agent saved for the session are on
+// the first card, so the click they already cover is not held.
+func TestTheFirstCardCountsTheSessionsParameters_1378(t *testing.T) {
+	flow := newCardFlow1378(t, purpose1378("game_prop"))
+	flow.options.Selection = []chat.Attachment{{Kind: chat.AttachmentKindModel, TaskID: "model-1"}}
+	flow.wantOpen(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", "")...))
+	flow.wantShown("a", "meshy.credit", "10")
+	flow.wantRan(flow.pick("a", "call-1", meshyOn1378), "10")
+
+	// What the Agent saved with set_params, and where: before the card opened,
+	// or after the click, a price the person has not read.
+	for _, model := range []string{"", tripoH1378} {
+		quads := newCardFlow1378(t, purpose1378("render"))
+		quads.saveQuads()
+		quads.wantOpen(quads.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", model)...))
+		quads.wantShown("a", "tripo.credit", "95")
+		quads.wantRan(quads.pick("a", "call-1", textOnly1361), "95")
+
+		late := newCardFlow1378(t, purpose1378("render"))
+		late.wantOpen(late.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", model)...))
+		late.wantShown("a", "tripo.credit", "90")
+		late.saveQuads()
+		late.wantHeld(late.pick("a", "call-1", textOnly1361))
+		late.wantOpen(late.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", model)...))
+		late.wantShown("a", "tripo.credit", "95")
+		late.wantRan(late.pick("a", "call-2", textOnly1361), "95")
+	}
+}
+
+// No service and no purpose makes a plain click dearer than its own card.
+func TestAPlainClickIsNeverHeld_1378(t *testing.T) {
+	for tool, capability := range map[string]generation.Capability{"create_model_3d": generation.TextTo3D, "refine_image": generation.TextToImage} {
+		for _, purpose := range []string{"", "render", "game_character", "game_prop", "web_ar", "print"} {
+			models := []string{""}
+			for _, offering := range newCardFlow1378(t, chat.TurnOptions{}).gateway.Offerings(capability) {
+				if offering.Enabled {
+					models = append(models, offering.ModelID)
+				}
+			}
+			for _, model := range models {
+				options := chat.TurnOptions{}
+				if purpose != "" {
+					options = purpose1378(purpose)
+				}
+				flow := newCardFlow1378(t, options)
+				flow.wantOpen(flow.ask(tool, string(capability), twoOptions1378("重新生成", model)...))
+				if result := flow.pick("a", "call-1", textOnly1361); flow.gateway.submitCount != 1 {
+					t.Errorf("%s %q %q: result = %+v, card %+v", tool, purpose, model, result, flow.option("a"))
+				}
+			}
+		}
+	}
+}
+
+// Cheaper parameters are no reason to ask.
+func TestACheaperParameterRuns_1378(t *testing.T) {
+	flow := newCardFlow1378(t, chat.TurnOptions{})
+	flow.wantOpen(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", meshyTexture1376)...))
+	flow.wantShown("a", "meshy.credit", "15")
+	flow.wantRan(flow.pick("a", "call-1", `{"source_task_id":"model-1","prompt":"stone","resolution":"2k"}`), "10")
+}
+
+// A held call prices only what it would have run: another service on the new
+// card keeps its own price.
+func TestAHeldCallPricesOnlyItsOwnStep_1378(t *testing.T) {
+	flow := newCardFlow1378(t, purpose1378("game_prop"))
+	flow.wantOpen(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", meshyTexture1376)...))
+	flow.wantHeld(flow.pick("a", "call-1", meshy8K1378))
+	flow.wantOpen(flow.askAgain("retexture_model", "retexture",
+		[3]string{"a", "Meshy 8K 贴图", meshyTexture1376}, [3]string{"b", "Tripo 贴图", tripoTexture1376}))
+	flow.wantShown("a", "meshy.credit", "15")
+	tripo, _ := flow.gateway.product.Get(tripoTexture1376)
+	flow.wantShown("b", "tripo.credit", budget.EstimateOffering(tripo).Decimal())
+	flow.wantOpen(flow.askAgain("process_model", "remesh", twoOptions1378("减面", meshyRemesh1376)...))
+	remesh, _ := flow.gateway.product.Get(meshyRemesh1376)
+	if quote := flow.option("a").NativeQuote; quote == nil || quote.TotalAmount != budget.EstimateOffering(remesh).Decimal() {
+		t.Fatalf("quote = %+v; want the remesh price", quote)
+	}
+}
+
+// Where the step stops on its approval card the person reads the real price
+// there, so the parameters need no second card. A model the Agent switched to
+// itself is still not what was picked.
+func TestAnApprovalCardAlreadyShowsThePrice_1378(t *testing.T) {
+	texture := chat.ChoiceStep{Tool: "retexture_model", Capability: "retexture", Model: meshyTexture1376}
+	low := budget.Amount{Unit: "meshy.credit", Micros: 10_000_000}
+	for mode, frozen := range map[string]int{"auto": 0, "manual": 1} {
+		run := pickedCard1361(t, mode, texture, meshyTexture1376)
+		run.scope.Quote = &low
+		result := run.call("call-1", "retexture_model", meshy8K1378, chat.TurnOptions{})
+		if held := strings.Contains(result.AgentContent, correct1361); held != (frozen == 0) || run.gateway.submitCount != 0 {
+			t.Fatalf("%s: result = %+v submits=%d", mode, result, run.gateway.submitCount)
+		}
+	}
+	run := pickedCard1361(t, "manual", imageStep1361("text-to-image", ""), nano2x1361+"text-to-image")
+	result := run.call("call-1", "refine_image", `{"prompt":"a chair","model":"nano-banana-pro"}`, chat.TurnOptions{})
+	if !result.NoSubmission || !strings.Contains(result.AgentContent, correct1361) {
+		t.Fatalf("result = %+v; want the correction", result)
+	}
+}
+
+// A fixed function runs with what the person set in its panel: the card counts
+// it, and an option that switched to the function is held to the panel's price.
+func TestAFixedFunctionIsPricedWithItsPanel_1378(t *testing.T) {
+	flow := newCardFlow1378(t, chat.TurnOptions{})
+	fixed := func(resolution string) *resolve.Snapshot {
+		return &resolve.Snapshot{Selection: harness.Selection{OperationID: "retexture", OfferingID: meshyTexture1376},
+			Input: map[string]json.RawMessage{"texture_resolution": json.RawMessage(`"` + resolution + `"`)}}
+	}
+	flow.options.Harness = fixed("2k")
+	flow.wantOpen(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", "")...))
+	flow.wantShown("a", "meshy.credit", "10")
+
+	for _, tc := range []struct {
+		name     string
+		switches bool
+		runs     bool
+	}{{"the card's own function", false, false}, {"switched by the option", true, true}} {
+		h, command := activeHarness(t)
+		low := budget.Amount{Unit: "meshy.credit", Micros: 10_000_000}
+		command.ChoiceScope = &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "texture", OptionLabel: "换贴图",
+			Step: &chat.ChoiceStep{Tool: "retexture_model", Capability: "retexture"}, Quote: &low,
+			SwitchesFunction: tc.switches, Refusal: "refused", MismatchCorrection: "mismatch"}
+		result, err := h.executor.Execute(t.Context(), command, nil)
+		if ran := len(h.gateway.submitted) == 1; err != nil || ran != tc.runs || result.NoSubmission == tc.runs {
+			t.Errorf("%s: result = %+v %v submits=%d; want run=%v", tc.name, result, err, len(h.gateway.submitted), tc.runs)
+		}
+	}
+}
