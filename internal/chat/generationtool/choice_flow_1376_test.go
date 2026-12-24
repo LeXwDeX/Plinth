@@ -219,7 +219,7 @@ const (
 	hyper3DRigging1376 = "hyper3d/rigging/rodin-task"
 )
 
-// The Agent writes no step.model (47 of 47 real processing options). With the
+// The Agent may write no step.model. With the
 // model known, the first card shows the service that runs and one click runs it.
 func TestTheFirstCardShowsTheServiceThatRuns_1376(t *testing.T) {
 	for _, tc := range []struct {
