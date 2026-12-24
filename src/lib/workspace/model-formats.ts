@@ -8,6 +8,7 @@
 
 import { schemaText, type ProductSchema, type TaskStateSchema } from '@/lib/product-schema';
 import { findTaskState } from '@/lib/workspace/task-projection';
+import type { EarlierRun } from '@/lib/workspace/charged-text';
 import { parseNativeQuote, parsePriceAmount, parsePriceTotals, type NativeQuote, type PriceTotal } from '@/lib/pricing';
 
 export type ModelFormatStatus = 'available' | 'obtainable' | 'converting' | 'unavailable';
@@ -31,6 +32,18 @@ export interface ModelFormatRow {
   reasonText: string;
   /** A converting row that does not move by itself: its plan is paused, or failed and only holds the format (#1337). */
   held?: boolean;
+  /** The last conversion that was asked for this format and did not deliver it (#1398). */
+  lastRun?: FormatLastRun;
+}
+
+export interface FormatLastRun extends EarlierRun {
+  /** Its Task and the formats a free refetch of it delivers, while that is still possible. */
+  refetch?: FormatRefetch;
+}
+
+export interface FormatRefetch {
+  taskId: string;
+  formats: string[];
 }
 
 export interface ModelFormatStep {
@@ -59,6 +72,8 @@ export interface ModelFormatStep {
   previousFailure: string;
   /** A failed step whose retry is not possible (its outcome is unknown, a new run could charge twice). */
   retryBlocked: boolean;
+  /** The canceled run a paused step repeats when it is continued, when that run was or may have been charged (#1398). */
+  canceledRun?: EarlierRun;
 }
 
 export interface ModelFormatStepRefetch {
@@ -69,11 +84,16 @@ export interface ModelFormatStepRefetch {
   state: string;
   /** Refetches that failed or were canceled. */
   failed: number;
+  /** The step's formats the refetch can deliver (#1345); absent means all of them. */
+  formats?: string[];
 }
 
 function parseStepRefetch(raw: unknown): ModelFormatStepRefetch | null {
   if (!isRecord(raw) || typeof raw.eligible !== 'boolean') return null;
-  return { eligible: raw.eligible, reason: text(raw.reason), taskId: text(raw.task_id), state: text(raw.state), failed: count(raw.failed) };
+  return {
+    eligible: raw.eligible, reason: text(raw.reason), taskId: text(raw.task_id), state: text(raw.state), failed: count(raw.failed),
+    ...(Array.isArray(raw.formats) ? { formats: raw.formats.filter((value): value is string => typeof value === 'string') } : {}),
+  };
 }
 
 export interface ModelFormatCoverage {
@@ -83,6 +103,8 @@ export interface ModelFormatCoverage {
   steps: ModelFormatStep[];
   completionCredits: number;
   canComplete: boolean;
+  /** Whether completing all formats converts one that was, or may have been, charged for already (#1398). */
+  completionCharge?: EarlierRun['charge'];
   archiveAvailable: boolean;
   /** The task's own post-success format progress (#462); absent when it converts none. */
   postSuccessProgress?: ModelFormatProgress;
@@ -109,6 +131,23 @@ function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
+}
+
+function parseCharge(value: unknown): EarlierRun['charge'] {
+  return value === 'charged' || value === 'possible' ? value : '';
+}
+
+function parseLastRun(raw: unknown): FormatLastRun | undefined {
+  if (!isRecord(raw)) return undefined;
+  const taskId = text(raw.refetch_task_id);
+  return {
+    canceled: raw.canceled === true, charge: parseCharge(raw.charge), chargedCredits: count(raw.credits), chargedAmount: parsePriceAmount(raw.amount),
+    ...(taskId ? { refetch: { taskId, formats: strings(raw.refetch_formats) } } : {}),
+  };
+}
+
 export function parseModelFormatCoverage(raw: unknown): ModelFormatCoverage | null {
   if (!isRecord(raw) || typeof raw.task_id !== 'string') return null;
   const formats: ModelFormatRow[] = [];
@@ -116,6 +155,7 @@ export function parseModelFormatCoverage(raw: unknown): ModelFormatCoverage | nu
     if (!isRecord(entry) || !text(entry.id) || !statuses.has(text(entry.status))) continue;
     const conversion = isRecord(entry.conversion) ? entry.conversion : {};
     const nativeQuote = Object.hasOwn(conversion, 'native_quote') ? parseNativeQuote(conversion.native_quote) : undefined;
+    const lastRun = parseLastRun(entry.last_run);
     formats.push({
       id: text(entry.id),
       label: text(entry.label) || text(entry.id),
@@ -129,19 +169,21 @@ export function parseModelFormatCoverage(raw: unknown): ModelFormatCoverage | nu
       creditsMetered: conversion.credits_metered === true,
       reasonText: text(entry.reason_text),
       ...(entry.held === true ? { held: true } : {}),
+      ...(lastRun ? { lastRun } : {}),
     });
   }
   const steps: ModelFormatStep[] = [];
   for (const entry of Array.isArray(raw.steps) ? raw.steps : []) {
     if (!isRecord(entry)) continue;
     const nativeQuote = Object.hasOwn(entry, 'native_quote') ? parseNativeQuote(entry.native_quote) : undefined;
+    const canceledRun = parseLastRun(entry.canceled_run);
     steps.push({
       offeringId: text(entry.offering_id),
       capability: text(entry.capability),
       providerId: text(entry.provider_id),
       providerName: text(entry.provider_name),
       providerShortLabel: text(entry.provider_short_label),
-      formats: Array.isArray(entry.formats) ? entry.formats.filter((value): value is string => typeof value === 'string') : [],
+      formats: strings(entry.formats),
       ...(nativeQuote === undefined ? { estimatedCredits: count(entry.estimated_credits) } : { estimatedCredits: 0, nativeQuote }),
       state: text(entry.state),
       planId: text(entry.plan_id),
@@ -154,11 +196,13 @@ export function parseModelFormatCoverage(raw: unknown): ModelFormatCoverage | nu
       refetch: parseStepRefetch(entry.refetch),
       previousFailure: text(entry.previous_failure),
       retryBlocked: entry.retry_blocked === true,
+      ...(canceledRun ? { canceledRun } : {}),
     });
   }
   const progress = isRecord(raw.post_success_progress) && count(raw.post_success_progress.total) > 0
     ? { done: count(raw.post_success_progress.done), total: count(raw.post_success_progress.total) }
     : undefined;
+  const completionCharge = parseCharge(raw.completion_charge);
   const priceTotals = Object.hasOwn(raw, 'price_totals') ? parsePriceTotals(raw.price_totals) : undefined;
   return {
     taskId: raw.task_id,
@@ -167,6 +211,7 @@ export function parseModelFormatCoverage(raw: unknown): ModelFormatCoverage | nu
     steps,
     completionCredits: priceTotals === undefined ? count(raw.completion_credits) : 0,
     canComplete: raw.can_complete === true,
+    ...(completionCharge ? { completionCharge } : {}),
     archiveAvailable: raw.archive_available === true,
     ...(progress === undefined ? {} : { postSuccessProgress: progress }),
     ...(priceTotals === undefined ? {} : { priceTotals: priceTotals ?? [] }),
@@ -203,15 +248,6 @@ export function refetchUnderway(states: readonly TaskStateSchema[], step: ModelF
   if (!step.refetch?.taskId) return false;
   const state = findTaskState(states, step.refetch.state);
   return !(state?.terminal && state.outcome !== 'success');
-}
-
-/**
- * The free refetch is offered first (#330): the failed step's charged result can still be fetched from the provider
- * and no refetch has failed yet. After a failed refetch, or when it cannot be fetched, the retry (which charges again)
- * is what remains.
- */
-export function refetchOffered(step: ModelFormatStep): boolean {
-  return step.state === 'FAILED' && step.resultTaskId !== '' && step.refetch?.eligible === true && !step.refetch.taskId && step.refetch.failed === 0;
 }
 
 function fill(template: string, values: Record<string, string>): string {
@@ -307,6 +343,8 @@ export function formatsFooter(coverage: ModelFormatCoverage | null, rows: readon
   if (coverage.canComplete) return 'complete';
   if (stepsInProgress(coverage) || rows.some((row) => row.status === 'converting')) return 'converting';
   if (rows.length > 0 && rows.every((row) => row.status === 'available')) return 'all_present';
+  // A format its own row can still obtain (a retry, a free refetch) is not "nothing to fill in" (#1398).
+  if (rows.some((row) => row.status === 'obtainable')) return 'none';
   return rows.some((row) => row.status === 'unavailable') ? 'no_route' : 'none';
 }
 
@@ -349,10 +387,13 @@ export function conversionIsFree(row: Pick<ModelFormatRow, 'creditsMetered' | 'e
 
 /**
  * Whether the completion button (补齐格式) costs nothing (#324): every format it would obtain is a free
- * conversion, the same test each row uses for its 免费. With nothing left to obtain it is not "free" either.
+ * conversion, the same test each row uses for its 免费. A format that waits for its own retry, or whose whole step
+ * can be fetched for free, is not one of them (#1398). With nothing left to obtain it is not "free" either.
  */
-export function completionIsFree(coverage: Pick<ModelFormatCoverage, 'formats'>): boolean {
-  const remaining = coverage.formats.filter((row) => row.status === 'obtainable');
+export function completionIsFree(coverage: Pick<ModelFormatCoverage, 'formats' | 'steps'>): boolean {
+  const fetchable = new Set(coverage.formats.filter((row) => row.lastRun?.refetch).map((row) => row.id));
+  const left = new Set(coverage.steps.filter((step) => step.state !== '' || step.formats.every((id) => fetchable.has(id))).flatMap((step) => step.formats));
+  const remaining = coverage.formats.filter((row) => row.status === 'obtainable' && !left.has(row.id));
   return remaining.length > 0 && remaining.every(conversionIsFree);
 }
 
@@ -365,18 +406,31 @@ export function completionIsFree(coverage: Pick<ModelFormatCoverage, 'formats'>)
 export type FormatRowAction =
   | { kind: 'start'; step: ModelFormatStep; formats: string[] }
   | { kind: 'retry'; step: ModelFormatStep; formats: string[] }
-  | { kind: 'refetch'; step: ModelFormatStep; formats: string[] };
+  | { kind: 'refetch'; step: ModelFormatStep; formats: string[]; refetch: FormatRefetch };
 
-export function formatRowAction(states: readonly TaskStateSchema[], coverage: ModelFormatCoverage | null, row: ModelFormatRow): FormatRowAction | null {
+/**
+ * `canRefetch` is false where no refetch can be started; the row then offers what charges. Otherwise the free refetch
+ * of an earlier charged run comes first (#330), whichever run of the format came last (#1398).
+ */
+export function formatRowAction(states: readonly TaskStateSchema[], coverage: ModelFormatCoverage | null, row: ModelFormatRow, canRefetch = true): FormatRowAction | null {
   if (!coverage || row.status !== 'obtainable') return null;
   const step = coverage.steps.find((candidate) => candidate.formats.includes(row.id));
   if (!step) return null;
-  if (step.state === '') return { kind: 'start', step, formats: step.formats };
-  if (step.state === 'FAILED' && step.planId !== '' && !refetchUnderway(states, step)) {
-    if (refetchOffered(step)) return { kind: 'refetch', step, formats: step.formats };
-    return step.retryBlocked ? null : { kind: 'retry', step, formats: step.formats };
+  const failed = step.state === 'FAILED' && step.planId !== '' && !refetchUnderway(states, step);
+  if (step.state !== '' && !failed) return null;
+  const refetch = canRefetch ? row.lastRun?.refetch : undefined;
+  if (refetch) return { kind: 'refetch', step, formats: refetch.formats, refetch };
+  if (!failed) return { kind: 'start', step, formats: step.formats };
+  return step.retryBlocked ? null : { kind: 'retry', step, formats: step.formats };
+}
+
+/** The free refetches a failed step's formats still have, one per earlier run (#1398). */
+export function stepRefetches(coverage: ModelFormatCoverage, step: ModelFormatStep): FormatRefetch[] {
+  const found = new Map<string, FormatRefetch>();
+  for (const row of coverage.formats) {
+    if (step.formats.includes(row.id) && row.lastRun?.refetch) found.set(row.lastRun.refetch.taskId, row.lastRun.refetch);
   }
-  return null;
+  return [...found.values()];
 }
 
 /** The body of the completion route that starts only the steps delivering these formats. */

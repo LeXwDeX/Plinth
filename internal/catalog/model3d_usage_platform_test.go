@@ -172,9 +172,9 @@ func TestGameCharacterOrdersByDetailAndKeepsTripoOnTriangles(t *testing.T) {
 	profile := purposeProfile(t, usage, "game_character")
 	wantOrder := map[string][]string{
 		"text-to-3d": {"tripo/tripo-p2/text-to-3d", "meshy/meshy-t2.5/text-to-3d",
-			"hyper3d/rodin-gen-2.5/text-to-3d", "meshy/meshy-7.1/text-to-3d"},
+			"hyper3d/rodin-gen-2.5/text-to-3d", "meshy/meshy-7.5/text-to-3d"},
 		"image-to-3d": {"tripo/tripo-p2/image-to-3d", "meshy/meshy-t2.5/image-to-3d",
-			"hyper3d/rodin-gen-2.5/image-to-3d", "meshy/meshy-7.1/image-to-3d"},
+			"hyper3d/rodin-gen-2.5/image-to-3d", "meshy/meshy-7.5/image-to-3d"},
 		// The higher-fidelity multiview model first, P2 multiview after it.
 		"multiview-to-3d": {"tripo/tripo-v3.1-multiview/image-to-3d", "tripo/tripo-p2-multiview/image-to-3d"},
 	}

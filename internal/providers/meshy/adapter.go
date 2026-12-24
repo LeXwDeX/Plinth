@@ -1179,7 +1179,7 @@ func (a *Adapter) observation(
 		// public text; the redacted, bounded task_error evidence goes only to
 		// the internal forensic fields (persisted and logged, never projected).
 		failure.SafeDetail = "Meshy 任务执行失败"
-		failure.Charged = response.reportsCharge()
+		failure.Charged, failure.NotCharged = response.reportsCharge(), response.reportsNoCharge()
 		failure.UpstreamCode, failure.UpstreamExcerpt = taskErrorEvidence(response, generation.InputEchoes(request.Offering, request.Input)...)
 		observation.Failure = failure
 	case "canceled":
@@ -1187,6 +1187,7 @@ func (a *Adapter) observation(
 		observation.Failure = &generation.Failure{
 			Class:      generation.FailureRejected,
 			SafeDetail: "Meshy 任务已取消",
+			NotCharged: response.reportsNoCharge(),
 		}
 	default:
 		return generation.Observation{}, providerFailure(

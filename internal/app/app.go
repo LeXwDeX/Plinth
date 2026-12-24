@@ -837,12 +837,12 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		chatService.SetMultiviewModelValid(func(model string) bool {
 			return generationtool.MultiviewModelAvailable(module.Offerings(""), capabilities, module.OfferingAvailable, model)
 		})
-		// #752 review: and only with at least as many views as that model's
-		// Offering takes (its multiview min_items).
+		// #752 review: and only with views that model's Offering takes (their
+		// number, and whether one may repeat, #1392).
 		defaults := applicationSchema.Chat.ThreeView.Multiview.MultiviewDefaults()
-		chatService.SetMultiviewViewsFit(func(model string, views int) bool {
+		chatService.SetMultiviewViewsFit(func(multiview chat.MultiviewRequest) bool {
 			return generationtool.MultiviewViewsFit(module.Offerings(""), capabilities, module.OfferingAvailable,
-				defaults, model, views)
+				defaults, multiview)
 		})
 	}
 	// The turn plan's Catalog view (#380 step 2): the Offerings a turn resolves
@@ -885,7 +885,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		Grants: repository, Prepared: repository,
 		// A plan stored before #426 pinned the Agent's model name; the read
 		// view resolves it to the Offering ID of the current Catalog (#434).
-		Budgets: budgetPlanStore(repository, module.Offerings),
+		Budgets: budgetPlanStore(repository, module.Offerings, taskCatalog.RetiredModelSuccessors()),
 		Policy:  approvalPolicy, Modes: chatService,
 		// An Agent approval stays approvable for the Schema's duration; after
 		// that it can only be requested again in a new turn.
@@ -931,6 +931,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		SourceProviderFirst: chat.SourceProviderCapabilities(applicationSchema.Chat.Tools),
 		StepModels: choiceStepModels(applicationSchema.Chat.Tools,
 			func() []generation.Offering { return module.Offerings("") }, module.OfferingAvailable),
+		Multiview: applicationSchema.Chat.ThreeView.Multiview,
 	})
 	// #331: the read-only crop_image_regions tool cuts normalized regions out
 	// of one owned picture at original resolution and stores every crop as a
@@ -1280,6 +1281,8 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	// A planned step is checked against the session purpose's budget by the
 	// generation tools that own it (#129).
 	chatService.SetProductionPlanPurposeBudget(toolExecutor.PlanStepPurposeBudgetNote)
+	chatService.SetChoiceStepServices(toolExecutor.ChoiceStepServices)
+	chatService.SetChoiceStepInput(toolExecutor.ChoiceStepInput)
 	// #329b: the acceptance snapshot reuses the tool executor's model reading,
 	// the image review service, the persisted self-check records and the chat
 	// service's purpose thresholds. The write ports are optional: without them
@@ -2125,6 +2128,9 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// own, and the durable record survives a restart. The kernel derives no
 		// completion task; the reconciler only builds Processing Plans.
 		modelDeliveryService.WithAutoCompletions(repository).WithClock(time.Now)
+		// Its plans are judged again before they pay: a run a person or the
+		// Agent started meanwhile may have delivered or been charged (#1345).
+		processingService.WithDeliveryCheck(modelDeliveryService.CheckAutomaticStep)
 		// The administration download leaves out a repeated file as the one-click ZIP
 		// does and names it in the same words (#300).
 		administrationGenerationDownloadService.WithRepeatText(modelDeliveryService.RepeatText)

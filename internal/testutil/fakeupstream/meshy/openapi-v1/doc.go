@@ -73,7 +73,8 @@
 //     credits.go), from the first poll on; the prices real captures showed are
 //     asserted and the cells the page leaves open are named in core.Credits. A
 //     FAILED task reports 0; task-failed-charged keeps the price (#1357,
-//     constructed: no failed task that was charged has been seen).
+//     constructed: no failed task that was charged has been seen) and
+//     task-timeout-unreported reports null (#1360, constructed).
 //
 //   - core/webhook.go is the sender of the account-level webhook of the
 //     Webhooks page: whole task object, progress 50/100/0, the official headers,

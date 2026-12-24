@@ -10,7 +10,7 @@ import (
 )
 
 // #329 notes 99868 and 99888: two refusals that are safe to explain told the
-// person nothing they could act on. Meshy 7.1 Multiview takes at most four
+// person nothing they could act on. Meshy 7.5 Multiview takes at most four
 // reference pictures; a fifth is refused (the sequence is preserved, not cut)
 // and the answer must say which public input, how many were given and how many
 // fit. Rodin Gen-2.5 always needs explicit extra-credit consent; a request
@@ -23,7 +23,7 @@ func TestMultiviewReferenceLimitRefusalNamesThePublicLabelAndCounts(t *testing.T
 	// The canary IDs must never appear in a requester-facing reason.
 	input := `{"reference_assets":["asset-canary-1","asset-canary-2","asset-canary-3","asset-canary-4","asset-canary-5"]}`
 	_, normalized, err := product.Normalize(
-		schema.ImageTo3D, "meshy/meshy-7.1-multiview/image-to-3d", json.RawMessage(input))
+		schema.ImageTo3D, "meshy/meshy-7.5-multiview/image-to-3d", json.RawMessage(input))
 	if err == nil || normalized != nil {
 		t.Fatalf("five pictures normalized = %s, err=%v", normalized, err)
 	}
@@ -61,7 +61,7 @@ func TestMultiviewReferenceLimitRefusalNamesThePublicLabelAndCounts(t *testing.T
 	// extra-credit approval its own native quote requires.
 	boundary := `{"reference_assets":["asset-canary-1","asset-canary-2","asset-canary-3","asset-canary-4"],"authorize_extra_credits":true}`
 	_, normalized, err = product.Normalize(
-		schema.ImageTo3D, "meshy/meshy-7.1-multiview/image-to-3d", json.RawMessage(boundary))
+		schema.ImageTo3D, "meshy/meshy-7.5-multiview/image-to-3d", json.RawMessage(boundary))
 	if err != nil {
 		t.Fatalf("four pictures refused: %v", err)
 	}

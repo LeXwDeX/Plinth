@@ -67,3 +67,22 @@ func TestChooseOfferingReadsTheMultiviewDeclaration(t *testing.T) {
 		t.Fatalf("plain multi-reference service chosen: %q code %q", got.Offering.ID, got.Code)
 	}
 }
+
+// #1392: a marked service (Rodin) needs the side of each picture, which this
+// need cannot say, so it is not picked for one, even when it comes first or is
+// the only one; a call that names it still runs it.
+func TestChooseOfferingLeavesOutAMarkedMultiviewService(t *testing.T) {
+	references := generation.Parameter{Name: "reference_assets", Type: "asset-array", Semantic: generation.SemanticReferenceImage, MinItems: 1, MaxItems: 5}
+	marked := generation.Offering{ID: "marked", Enabled: true, Default: true, Parameters: []generation.Parameter{references,
+		{Name: "marks", Type: "string-array", Semantic: generation.SemanticReferenceImageLabels, Options: []schema.ParameterOption{{Value: "F", Label: "正面"}}}},
+		Multiview: &schema.MultiviewDeclaration{Mode: schema.MultiviewMarked, UnknownView: "front", Views: []schema.MultiviewView{{Value: "front", Mark: "F"}}}}
+	ordered := generation.Offering{ID: "ordered", Enabled: true, Parameters: []generation.Parameter{references},
+		Multiview: &schema.MultiviewDeclaration{Mode: schema.MultiviewOrdered, Views: []schema.MultiviewView{{Value: "front", Label: "正面"}}}}
+	available := func(generation.OfferingID) bool { return true }
+	if got := ChooseOffering([]generation.Offering{marked, ordered}, available, OfferingNeed{SeveralViews: true}); got.Offering.ID != "ordered" {
+		t.Fatalf("chose %q code %q; want the service that needs no marks", got.Offering.ID, got.Code)
+	}
+	if got := ChooseOffering([]generation.Offering{marked}, available, OfferingNeed{SeveralViews: true}); got.Code != SelectionNoService {
+		t.Fatalf("chose %q code %q for a need without marks", got.Offering.ID, got.Code)
+	}
+}

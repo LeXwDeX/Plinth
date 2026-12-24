@@ -8,6 +8,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/skillrun"
 	"github.com/LeXwDeX/Plinth/internal/threeview"
 )
@@ -104,12 +105,24 @@ func TestHeldViewIsContinuedByOneClickOnItsCard(t *testing.T) {
 		`{"class":"submission_unknown","ambiguous":true}`:     true,
 		`{"class":"upstream_queue_timeout","ambiguous":true}`: true,
 		`{"class":"rejected","charged":true}`:                 true, // #1329
+		`{"class":"timed_out","charge_unconfirmed":true}`:     true, // #1360
 	} {
 		if _, err := f.repo.db.Exec(`UPDATE generation_tasks SET failure_json=? WHERE id=?`, failure, frontTask); err != nil {
 			t.Fatal(err)
 		}
-		f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) { return frontTask, nil }
+		// The guard names a failed Task. The front view stands in for it only while
+		// the guard is asked: the left view starts from a finished front view.
+		setState := func(state generation.TaskState) error {
+			_, err := f.repo.db.Exec(`UPDATE generation_tasks SET state=? WHERE id=?`, state, frontTask)
+			return err
+		}
+		f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) {
+			return frontTask, setState(generation.TaskFailed)
+		}
 		groups, err = f.views.List(ctx, "owner-a", "session-a")
+		if err := setState(generation.TaskSucceeded); err != nil {
+			t.Fatal(err)
+		}
 		if err != nil || !groups[0].RechargeHint || groups[0].RechargeUnconfirmed != unconfirmed {
 			t.Fatalf("%s: hint=%v unconfirmed=%v err=%v", failure, groups[0].RechargeHint, groups[0].RechargeUnconfirmed, err)
 		}

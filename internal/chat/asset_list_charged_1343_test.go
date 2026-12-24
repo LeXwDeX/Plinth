@@ -27,10 +27,10 @@ func (runs *submitRuns) TransitionRun(_ context.Context, _, _, from, to, pauseRe
 	return runs.run, nil
 }
 
-// #1343: the Agent's own failed report follows the runner's rule: when the
-// item's newest paid Task has an unknown outcome or reports a charge, the list
-// pauses, before the item leaves working, until the person continues it. Any
-// other failure keeps the run as it is.
+// #1343: the Agent's own failed report follows the runner's rule: when a
+// paid Task of the item has an unknown outcome or reports a charge and nothing
+// answered it since, the list pauses, before the item leaves working, until the
+// person continues it. Any other failure keeps the run as it is.
 func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T) {
 	at := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	task := func(minute int, metered bool, state generation.TaskState, failure *generation.Failure) generation.Task {
@@ -60,6 +60,7 @@ func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T)
 	}{
 		"charged":            {tasks: []generation.Task{task(1, true, generation.TaskFailed, charged)}, paused: true},
 		"ambiguous":          {tasks: []generation.Task{task(1, true, generation.TaskFailed, &generation.Failure{Class: generation.FailureTimedOut, Ambiguous: true})}, paused: true},
+		"timeout, not said":  {tasks: []generation.Task{task(1, true, generation.TaskFailed, &generation.Failure{Class: generation.FailureTimedOut, ChargeUnconfirmed: true})}, paused: true},
 		"unknown submission": {tasks: []generation.Task{task(1, false, generation.TaskFailed, &generation.Failure{Class: generation.FailureSubmissionUnknown})}, paused: true},
 		// The upstream finished a paid job and the platform lost its result.
 		"paid, not stored": {tasks: []generation.Task{task(1, true, generation.TaskFailed, unstored)}, paused: true},
@@ -77,14 +78,26 @@ func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T)
 		// The refetch gave the first of two lost results back, not the second.
 		"refetch of the other one": {tasks: []generation.Task{task(3, false, generation.TaskSucceeded, nil), task(2, true, generation.TaskFailed, unstored), completed}, paused: true},
 		"zero-price check after":   {tasks: []generation.Task{check(2, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, charged)}, paused: true},
-		"zero price, not stored":   {tasks: []generation.Task{check(1, generation.TaskFailed, unstored)}},
+		// #1347: a later unmetered picture answers one that was not metered either,
+		// and hides no charge of a paid step before it.
+		"unmetered, made again": {tasks: []generation.Task{task(2, false, generation.TaskSucceeded, nil), task(1, false, generation.TaskFailed, &generation.Failure{Class: generation.FailureSubmissionUnknown})}},
+		"charged, unmetered made again": {tasks: []generation.Task{task(3, false, generation.TaskSucceeded, nil),
+			task(2, false, generation.TaskFailed, &generation.Failure{Class: generation.FailureSubmissionUnknown}), task(1, true, generation.TaskFailed, charged)}, paused: true},
+		"zero price, not stored": {tasks: []generation.Task{check(1, generation.TaskFailed, unstored)}},
 		// A free step after it does not answer the charge; a paid one does.
 		"free step after":    {tasks: []generation.Task{task(2, false, generation.TaskFailed, &generation.Failure{Class: generation.FailureInvalidInput}), task(1, true, generation.TaskFailed, charged)}, paused: true},
 		"paid success after": {tasks: []generation.Task{task(2, true, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, charged)}},
-		"paid refusal after": {tasks: []generation.Task{task(2, true, generation.TaskFailed, refused), task(1, true, generation.TaskFailed, charged)}},
-		"not charged":        {tasks: []generation.Task{task(1, true, generation.TaskFailed, &generation.Failure{Class: generation.FailureUpstreamUnavailable})}},
-		"refused":            {tasks: []generation.Task{task(1, true, generation.TaskFailed, refused)}},
-		"no task":            {},
+		// #1360: neither does a paid step that failed uncharged, whatever ran since.
+		"paid refusal after": {tasks: []generation.Task{task(2, true, generation.TaskFailed, refused), task(1, true, generation.TaskFailed, charged)}, paused: true},
+		"paid refusal, free success after": {tasks: []generation.Task{task(3, false, generation.TaskSucceeded, nil), task(2, true, generation.TaskFailed, refused),
+			task(1, true, generation.TaskFailed, charged)}, paused: true},
+		"paid refusal, paid success after": {tasks: []generation.Task{task(3, true, generation.TaskSucceeded, nil),
+			task(2, true, generation.TaskFailed, refused), task(1, true, generation.TaskFailed, charged)}},
+		"refetched, paid refusal after": {tasks: []generation.Task{task(3, true, generation.TaskFailed, refused),
+			task(2, false, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, unstored)}},
+		"not charged": {tasks: []generation.Task{task(1, true, generation.TaskFailed, &generation.Failure{Class: generation.FailureUpstreamUnavailable})}},
+		"refused":     {tasks: []generation.Task{task(1, true, generation.TaskFailed, refused)}},
+		"no task":     {},
 		// These pauses end by themselves, so the failure takes them over.
 		"while presence is paused": {tasks: []generation.Task{task(1, true, generation.TaskFailed, charged)},
 			status: assetlist.RunPaused, reason: assetlist.PausePresence, paused: true},

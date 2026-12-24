@@ -39,14 +39,14 @@ v1.9.5、v1.9.6 两轮发布回归里调通的临时脚本，入库时合并整�
 | `topbar-balance.mjs` | dev-test-fake，浏览器（chromium） | 免费 | #1275 工作台顶栏在宽 360、768、1024、1280、1440、1536、1920 下（中英文、平时与最挤）控件不溢出不重叠、批准方式弹层里有完整的会话积分、余额入口可点、弹框可滚到底；#1280 鼠标划过余额入口不抢输入框焦点，点击与键盘打开后 Esc 焦点回到入口 |
 | `import-fake-stack.mjs` | dev-test-fake，浏览器（chromium、webkit） | 免费 | #951 导入模型整栈补缺：各格式的舞台导入、带骨骼动画文件的舞台截图与 Agent 重绘、3D 模式（没有画板）下输入区、消息列表空白处、舞台右侧三个落点的接管与文案（含输入区上传中的 `locked` 提示）、约 100 MiB 的 GLB 导入、舞台打开与截图；夹具由脚本现场生成（`scripts/smoke/import_model_fixtures.py`），随栈运行见 `scripts/smoke/README.md` 的「导入模型整栈回归」 |
 | `texture-switch-fake.py` | dev-test-fake，API | 免费 | #704 所有带「生成纹理」开关的 3D Offering：Schema 层、消息参数与会话参数两条路径、冻结输入、报价、交付 |
-| `three-view-to-multiview-fake.py` | dev-test-fake，API | 免费 | #738 三视图 → 多视图 3D：每个可用多视图 Offering 一个会话，Agent 出源图与三视图组后，分别走卡片「用三视图生成 3D」（结构化多视图请求）与 Agent 的 `three_view_group` 两条入口；每条恰好 1 个该 Offering 的 image-to-3d 任务、无批准卡、冻结 `reference_views` 与血缘来源是三个视角、SUCCEEDED、产物字节与 sha256 一致、Offering 无条件必需槽位齐全且资源 ready、GLB 可解析（贴图数只记 INFO）；#752 R-752-4：设了 `FAKE_CONTROL_ORIGIN` 时另断言 Meshy 7.1 多视图收到的第一张图是正面（见下文） |
+| `three-view-to-multiview-fake.py` | dev-test-fake，API | 免费 | #738 三视图 → 多视图 3D：每个可用多视图 Offering 一个会话，Agent 出源图与三视图组后，分别走卡片「用三视图生成 3D」（结构化多视图请求）与 Agent 的 `three_view_group` 两条入口；每条恰好 1 个该 Offering 的 image-to-3d 任务、无批准卡、冻结 `reference_views` 与血缘来源是三个视角、SUCCEEDED、产物字节与 sha256 一致、Offering 无条件必需槽位齐全且资源 ready、GLB 可解析（贴图数只记 INFO）；#752 R-752-4：设了 `FAKE_CONTROL_ORIGIN` 时另断言 Meshy 7.5 多视图收到的第一张图是正面（见下文） |
 | `texture-live-tripo.py` | prod-paid | 付费：两次 Tripo 文生 3D（v1.9.6 实测 60 与 90 Tripo 积分） | #704 真实：关纹理报价 60、GLB 无贴图；默认 90、GLB 有贴图 |
-| `texture-live-session-param.py` | prod-paid | 付费：Tripo 文生、Tripo 图生、Meshy 7.1 图生各一次与两张 2D 源图 | #704 真实：开关存成会话参数时三种 Offering 的冻结输入、报价与 GLB |
-| `board-agent.py` | dev-test-live-chat | 只耗对话 token（5 轮），生成卡全部拒绝 | #688 图只在画板上时 Agent 是否注意到画板 |
-| `style-transfer-live.py` | dev-test-live-chat（`--real-2d` 时要求 `--live-upstream` 形态） | 每个场景两到三轮对话加一次 2D 生成（mixed 形态下 2D 是 fake，live 形态下是真实 2D）；只批准 2D 批准卡，3D 等其余一律拒绝 | #699/#723 画风迁移：风格图无全身先出比例卡、答完只提交一次 2D 生成；有全身不出卡、直接提交 |
+| `texture-live-session-param.py` | prod-paid | 付费：Tripo 文生、Tripo 图生、Meshy 7.5 图生各一次与两张 2D 源图 | #704 真实：开关存成会话参数时三种 Offering 的冻结输入、报价与 GLB |
+| `board-agent.py` | dev-test-live-chat | 只耗对话 token（9 个场景，每个一到两轮），生成卡全部拒绝 | #688、#709 图只在画板上时 Agent 是否看画板并用画板的图；S6 只看最终用的是哪张图；S5、S8、S9 是画板轮、本轮附图、点名历史图三个对照 |
+| `style-transfer-live.py` | dev-test-live-chat（`--real-2d` 时要求 `--live-upstream` 形态） | 每个场景两到三轮对话加一次 2D 生成（mixed 形态下 2D 是 fake，live 形态下是真实 2D）；只批准 2D 批准卡，3D 等其余一律拒绝 | #699/#723 画风迁移：风格图无全身（S1、S4）先出比例卡、答完只提交一次 2D 生成；有全身（S2、S3）或用户已说清头身比（S5）不出卡、直接提交；汇总先问与多问次数 |
 | `three-d-compliance-live.py` | dev-test-live-chat（只认 mixed 形态，live 形态退出码 2） | 每次采样一个新会话、一到四轮对话（出选择卡时点选项，接续回合又出卡继续点，最多 3 张）；3D 走 fake | #751 R-751-1 遵守率采样：自动批准方式下「把这张图转成 3D」，同回合 3D 生成任务不超过一个、不换 Offering；选择卡至多一张、点选项后继续 |
 | `prompt-behavior-live.py` | dev-test-live-chat（只认 mixed 形态，live 形态退出码 2） | 每次采样一个新会话、一到四轮真实对话（只耗对话 token）；2D 与 3D 生成全走 fake | #873 提示词行为采样（R-873-1、R-873-2、R-873-5）：S1 开放 2D 请求恰好 1 个 2D 任务且无前置数量卡；S2 游戏用途 3D 请求不先问引擎、平台，角色在第一个 3D 任务前不停下来问绑骨，也不擅自把绑骨写进简报或自动发起付费绑骨（#971）；S3 严格方式下两个互不依赖的步骤在同一回复各出一张批准卡。输出每个场景的分布，改提示词前后各跑一遍对比 |
-| `parts-compliance-live.py` | dev-test-live-chat（fake 形态也可跑：fake 对话模型 + 脚本写标记，只验证脚本与栈；真实对话要 mixed 形态加 `--live` 与 `ART_AI_LIVE_ACK=1`，live 形态退出码 2） | 主场景每次采样一个新会话、四到六轮真实对话（只耗对话 token），三个反例各一轮；2D 与 3D 生成全走 fake，反例 C1 的 3D 来源任务由脚本经原生接口做 fake 种子 | #1154 拆件遵守率采样（R-1149-1）：带图说「把这个拆件，拆的细致些」10 次都开一张 2D 或 3D 选择卡（parts2d 无步骤、parts3d 带图生模型步骤）且第一回复 0 个任务、0 次写简报；点 2D 那回合 0 个任务并给部件清单；回「开始」后只判每个部件的最终图（#1316）：清单列出或画过的部件都有、都是透明 PNG、没有擅自换掉 Nano Banana 3（用户在卡片上选的不算），重画次数、换模型次数与最终透明覆盖另报，全程没有 3D 任务；反例（选中 3D 模型说拆件、「把立绘拆成 2D 透明部件图」、「先把这张图转成 3D，再拆件」）不开卡；选项标签语言只作观察项计数。输出每个场景的分布，改提示词前后各跑一遍对比 |
+| `parts-compliance-live.py` | dev-test-live-chat（fake 形态也可跑：fake 对话模型 + 脚本写标记，只验证脚本与栈；真实对话要 mixed 形态加 `--live` 与 `ART_AI_LIVE_ACK=1`，live 形态退出码 2） | 主场景每次采样一个新会话、四到六轮真实对话（只耗对话 token），三个反例各一轮；2D 与 3D 生成全走 fake，反例 C1 的 3D 来源任务由脚本经原生接口做 fake 种子 | #1154 拆件遵守率采样（R-1149-1）：带图说「把这个拆件，拆的细致些」10 次都开一张 2D 或 3D 选择卡（parts2d 无步骤、parts3d 带图生模型步骤）且第一回复 0 个任务、0 次写简报；点 2D 那回合 0 个任务并给部件清单；回「开始」后只判每个部件的最终图（#1316）：清单列出或画过的部件都有、都是透明 PNG、没有擅自换掉 Nano Banana 3（用户在卡片上选的不算），重画次数、换模型次数与最终透明覆盖另报，全程没有 3D 任务；反例（选中 3D 模型说拆件、「把立绘拆成 2D 透明部件图」、「先把这张图转成 3D，再拆件」）不开卡，最后一个只看第一次图生 3D 调用之前；选项标签语言只作观察项计数。输出每个场景的分布，改提示词前后各跑一遍对比 |
 | `r829-live.py` | dev-test-live-chat（只认 mixed 形态，live 形态退出码 2） | 每次采样一个新会话、一到三轮真实对话（只耗对话 token）；2D 与 3D 生成全走 fake，3D 来源任务由脚本经原生接口做 fake 种子 | #870 前置 A，R-829-1 回复采样：failure 自动方式下一步 UV 展开因来源超 40000 面失败（fake 的 Meshy 400 替身）、waiting 严格方式等批准、denied 严格方式批准卡被拒（区分服务端直接发的消息与 Agent 生成的回复）。逐次打印回复摘要、句数、卡上积分数字、选项标题是否在正文重复、是否开方向卡、原因句数，并打印对话模型、思考档位与 revision；判据与阈值见脚本头注释，每场景一行分布，改文案前后各跑一遍对比 |
 | `post-release-readonly.py` | prod-readonly | 免费，不调上游 | 发布后只读冒烟：版本、健康、Schema、CSP、登录、跨站拒绝、会话与批准接口 |
 | `run-fake-rows.py` | dev-test-fake 入口 | 免费（只跑 fake 行） | #718 依次运行回归表主表里 `dev-test-fake` 层、状态 `OK`/`MANUAL`、命令是单条 `python3`/`bash`/`node` 命令的行（命令前可带 `NAME=value` 环境变量），逐行 `PASS`/`FAIL` 加耗时与汇总，有失败时退出码 1；输出带本地 `HEAD` 与 UTC 日期；同一命令只跑一次；不写回回归表 |
@@ -99,14 +99,14 @@ ART_AI_LIVE_ACK=1 python3 scripts/release-env.py smoke prod -- python3 scripts/r
 
 `three-view-to-multiview-fake.py` 的 O 检查（#752）读 fake 上游的测试控制路由 `GET /fake/control/meshy-multi-image-requests`
 （`internal/testutil/fakeupstream/multi_image_requests.go`：每次受理的 Meshy multi-image 创建里 `image_urls` 的顺序、
-每张的 sha256 与 `ai_model`，不留图片字节，不改 wire 应答），断言 Meshy 7.1 多视图收到的第一张是正面视角图。
+每张的 sha256 与 `ai_model`，不留图片字节，不改 wire 应答），断言 Meshy 7.5 多视图收到的第一张是正面视角图。
 
 - 从 dev-test 跑时读不到：dev-test 的 fake 上游只在 Compose 网络内监听、不发布主机端口，`release-env.py` 也不注入
   `FAKE_CONTROL_ORIGIN`。这时 O 只打印「顺序未覆盖」的 INFO，R-738-1 的其余检查照常。
 - 要实际断言顺序，需要一个连本机 fake 上游、能用账号密码登录的 loopback 栈（例如 `scripts/smoke/smoke-fake-stack.py`
   的 `build`、`start_stack` 起的栈与它的 bootstrap 管理员），再带上 `BASE`、`AGENT_TEST_USERNAME`、`AGENT_TEST_PASSWORD`、
   `ART_AI_UPSTREAM_SHAPE=fake` 与 `FAKE_CONTROL_ORIGIN=http://127.0.0.1:<fake 端口>` 运行
-  `python3 scripts/regression/three-view-to-multiview-fake.py --offering meshy/meshy-7.1-multiview/image-to-3d --only agent`。
+  `python3 scripts/regression/three-view-to-multiview-fake.py --offering meshy/meshy-7.5-multiview/image-to-3d --only agent`。
   仓库里还没有一键起这种栈再跑回归脚本的入口。
 - 设了 `FAKE_CONTROL_ORIGIN` 却读不到（地址不对、旧版 fake 没有这条路由答 404、应答不是 `{"requests": [...]}`）记 FAIL，
   不会静默跳过。

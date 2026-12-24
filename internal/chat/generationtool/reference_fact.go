@@ -475,6 +475,25 @@ func (executor *Executor) canvasSourceNote(command chat.ToolCommand) string {
 
 func (executor *Executor) referenceNoteBody(command chat.ToolCommand, offering generation.Offering,
 	fact *ReferenceSourceFact, counts referenceUse, input json.RawMessage) string {
+	trimmed := executor.trimmedReferenceNote(command, offering, counts)
+	if trimmed != "" && !takesMarkedViews(offering) {
+		return trimmed
+	}
+	// A marked multiview step can lose style pictures to the model's limit and
+	// still state its views (#1392): its note says both.
+	views := ReferenceViewsNote(command.Tool, offering, executor.chat.ThreeView.Multiview, input,
+		executor.localizeText(command))
+	if note := strings.TrimSpace(views + " " + trimmed); note != "" {
+		return note
+	}
+	return executor.referenceNoteFor(command, offering, fact, counts)
+}
+
+// trimmedReferenceNote names the ordinary references and style pictures the
+// model's limit cut from a step that also carries anchors or style pictures
+// (#250), or "" when it cut none of them.
+func (executor *Executor) trimmedReferenceNote(command chat.ToolCommand, offering generation.Offering,
+	counts referenceUse) string {
 	if (counts.DroppedTurnCount > 0 || counts.DroppedStyleCount > 0) &&
 		counts.IdentityUsed+counts.StyleUsed > 0 &&
 		command.Tool.ResultFields.ReferenceNote != "" {
@@ -515,9 +534,5 @@ func (executor *Executor) referenceNoteBody(command chat.ToolCommand, offering g
 			return strings.ReplaceAll(template, "{maximum}", strconv.Itoa(referenceImageLimit(offering)))
 		}
 	}
-	if note := ReferenceViewsNote(command.Tool, offering, executor.chat.ThreeView.Multiview, input,
-		executor.localizeText(command)); note != "" {
-		return note
-	}
-	return executor.referenceNoteFor(command, offering, fact, counts)
+	return ""
 }

@@ -819,6 +819,7 @@ func (m *Module) handleAttemptFailureQueueable(
 		)
 	}
 
+	failure = unconfirmedTimeout(lease.Task.Offering, attempt, failure)
 	now := m.clock.Now()
 	attempt.State = AttemptFailed
 	attempt.Failure = failure
@@ -1701,9 +1702,9 @@ func (m *Module) adapterMissingAfterSubmitFailure(taskID TaskID, offering Offeri
 }
 
 // upstreamAccepted reports whether an earlier Attempt of the Task was accepted
-// by the upstream and may have been charged (#1289). Only the wording of a
-// failure depends on it, so a failed read is logged and answers yes: the
-// wording says "may".
+// by the upstream and may have been charged (#1289). The wording of a
+// failure and the charge of a canceled Task (#1345) depend on it, so a failed
+// read is logged and answers yes: both mean "may".
 func (m *Module) upstreamAccepted(ctx context.Context, taskID TaskID) bool {
 	reader, ok := m.repository.(UpstreamAcceptanceReader)
 	if !ok {
@@ -1750,6 +1751,7 @@ func (m *Module) finishFailed(
 		"retryable", failure.Retryable,
 		"ambiguous", failure.Ambiguous,
 		"charged", failure.Charged,
+		"charge_unconfirmed", failure.ChargeUnconfirmed,
 		"upstream_status", failure.UpstreamStatus,
 		"upstream_code", failure.UpstreamCode,
 		"upstream_excerpt", failure.UpstreamExcerpt,

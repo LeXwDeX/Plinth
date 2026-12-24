@@ -45,10 +45,10 @@ func offeringNoteFixture(t *testing.T, modelID string) (catalog.ChatSchema, cata
 }
 
 func TestToolDescriptionUsesOfferingKnowledgeForNoTextAndPromptCraft(t *testing.T) {
-	app, tool, offering, executor := offeringNoteFixture(t, "meshy-7.1")
+	app, tool, offering, executor := offeringNoteFixture(t, "meshy-7.5")
 	knowledge := app.Agent.OfferingKnowledge
 	model := generationtool.OfferingModelName(offering)
-	got := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: "meshy-7.1", CreativeDomain: "model-3d"})
+	got := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: "meshy-7.5", CreativeDomain: "model-3d"})
 	noText := knowledge.RenderNoTextGuidance(model, offering.Knowledge)
 	guidance := knowledge.RenderPromptGuidance(model, offering.Knowledge)
 	if noText == "" || guidance == "" {
@@ -77,7 +77,7 @@ func TestToolDescriptionOmitsNoTextForAnOfferingThatReadsThePrompt(t *testing.T)
 }
 
 func TestToolDescriptionKeepsTheHistoricalNoPromptFallback(t *testing.T) {
-	app, tool, offering, executor := offeringNoteFixture(t, "meshy-7.1")
+	app, tool, offering, executor := offeringNoteFixture(t, "meshy-7.5")
 	offering.Knowledge = nil
 	executor, err := generationtool.New(generationtool.Config{
 		Gateway:    &fakeGateway{offerings: []generation.Offering{offering}},
@@ -90,8 +90,8 @@ func TestToolDescriptionKeepsTheHistoricalNoPromptFallback(t *testing.T) {
 	tool.ReferenceCapacityNote = catalog.ChatToolReferenceCapacityNote{
 		NoPrompt: "legacy no-prompt statement for {model}",
 	}
-	got := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: "meshy-7.1", CreativeDomain: "model-3d"})
-	if got != "legacy no-prompt statement for Meshy 7.1" {
+	got := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: "meshy-7.5", CreativeDomain: "model-3d"})
+	if got != "legacy no-prompt statement for Meshy 7.5" {
 		t.Fatalf("legacy fallback = %q", got)
 	}
 }

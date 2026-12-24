@@ -59,7 +59,7 @@ func TestMeshyHTTPErrorReadsAsUpstreamText(t *testing.T) {
 		return application.Content.Messages["failure."+string(failure.Class)]
 	}
 	start := func(t *testing.T, server *httptest.Server) (*meshy.Adapter, generation.StartRequest) {
-		taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/text-to-3d", server)
+		taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.5/text-to-3d", server)
 		adapter := newMeshyAdapter(t, meshy.Config{
 			BaseURL: server.URL + "/meshy", APIKey: "test", HTTPClient: server.Client(), AllowHTTPAssets: true,
 		})

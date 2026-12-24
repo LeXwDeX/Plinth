@@ -82,4 +82,4 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 - **推送前检查**：须通过 `python3 scripts/make-public-snapshot.py check --worktree`。
 - **忽略仓库可见性**：仓库公开还是私有，不检查、不提醒、不记录，也不影响做法；凭据与内网信息照旧禁写。
 - **计划与状态只写 GitHub**：Issue 是唯一真源，仓库不维护本地台账；Issue、PR 的标题、正文与评论都用中文。
-- **提交与 PR 约定**：每个 Issue 带一个 `kind::*` 标签；提交消息末尾带 `Issue: #N`；推送写 `git push origin <分支名>`；PR 正文用 `Refs #N`，两处都不用 `Closes`/`Fixes` 等关键字。
+- **提交与 PR 约定**：每个 Issue 只带一个 `kind::*` 标签；提交消息末尾带 `Issue: #N`；推送写 `git push origin <分支名>`；PR 正文用 `Refs #N`，两处都不用 `Closes`/`Fixes` 等关键字。

@@ -104,7 +104,7 @@ func importFailedTasks(t *testing.T, repository *sqlite.Repository) {
 	t.Helper()
 	sessionID := retrySessionID
 	now := time.Now().UTC().Add(-time.Hour)
-	offering := generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ProviderID: "meshy", Capability: generation.TextTo3D}
+	offering := generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ProviderID: "meshy", Capability: generation.TextTo3D}
 	build := func(id string, owner generation.OwnerID, session string, failure generation.Failure) sqlite.GenerationTaskImport {
 		return sqlite.GenerationTaskImport{
 			Task: generation.Task{

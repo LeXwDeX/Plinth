@@ -184,8 +184,12 @@ func (executor *Executor) prepareAgentOperation(
 	if len(recharge) > 0 {
 		rechargeTaskID = string(recharge[0])
 	}
-	if rechargeTaskID != "" || executor.approvalNeedsHuman(ctx, command.OwnerID, command.SessionID,
-		capability, prepared.EstimatedCredits, extraSpend) {
+	awaitsApproval := rechargeTaskID != "" || executor.approvalNeedsHuman(ctx, command.OwnerID, command.SessionID,
+		capability, prepared.EstimatedCredits, extraSpend)
+	if result, refused := executor.cardPriceRefusal(ctx, command, capability, offering, prepared, awaitsApproval); refused {
+		return result, nil
+	}
+	if awaitsApproval {
 		// A step that gets an approval card: when the same thing is already
 		// waiting on a card, point the agent at that card instead of creating a
 		// second one. The lock is held until this call's own card is detached
@@ -236,7 +240,8 @@ func (executor *Executor) prepareAgentOperation(
 // choiceScopeRefusal is the generation tools' half of the answer-turn scope
 // (#549): in a turn that answers a direction card on the card, a step must be
 // the chosen option's as the card showed it (ChoiceScope.Covers: the tool, the
-// capability, the model and the price, #1361, #1362), unless the session's
+// capability and the model, #1361, #1362; cardPriceRefusal compares the price
+// once it is frozen, #1378), unless the session's
 // approved budget plan allows that capability and Offering (the person approved
 // those steps as a whole). The refusal is the Schema's words; nothing is
 // prepared, submitted or charged. The orchestrator already refused other tools
@@ -254,12 +259,15 @@ func (executor *Executor) choiceScopeRefusal(ctx context.Context, command chat.T
 		// has no Task yet, so a later call of the same reply with other
 		// arguments would raise a second card: that call is the second run.
 		if !executor.cardRaisedByAnotherCall(ctx, command) {
-			if scope.Covers(command.Call.Name, capability, offering, callNamesModel(command)) {
+			if scope.Covers(command.Call.Name, capability, offering) ||
+				freeRoute(command, offering) && scope.Permits(command.Call.Name, string(capability)) {
 				return chat.ToolResult{}, false
 			}
 			// The chosen step has not run yet: the Agent repeats the call as
 			// the card shows it, in this reply, without asking the person.
-			refusal = scope.MismatchFor
+			refusal = func(tool string, localize func(string) string) string {
+				return scope.MismatchFor(tool, string(offering.ID), localize)
+			}
 		}
 	}
 	if executor.planAllowsStep(ctx, command, capability, offering) {
@@ -270,16 +278,24 @@ func (executor *Executor) choiceScopeRefusal(ctx context.Context, command chat.T
 	}), NoSubmission: true}, true
 }
 
+// freeRoute reports a step whose tool takes no service argument (format
+// conversion) and whose service costs nothing. Such a tool runs the service the
+// option names first and another when that one cannot take the model, which the
+// card did not know; the Agent cannot choose it either. A free one delivers
+// what the person picked at no more than the card showed, so asking them to
+// pick again would protect nothing (#700, #1376).
+func freeRoute(command chat.ToolCommand, offering generation.Offering) bool {
+	return command.Tool.Processing != nil && command.Tool.Processing.Choice == nil && !activeHarness(command) && !charges(offering)
+}
+
+// charges reports a service that costs something, or whose cost is not known.
+func charges(offering generation.Offering) bool {
+	return offering.CreditsMetered || budget.EstimateOffering(offering).Micros > 0
+}
+
 // callNamesModel reports whether the Agent named the model or service of this
-// call itself, so its price is compared with the card's. The service of a fixed
-// function counts as named, written in the call or not: the card quoted that
-// service, unless the person fixed another one after it opened. An option that
-// switched to the function is the exception: the card quoted its only service,
-// or the person picked one after the card, in the panel that shows the price.
+// call itself.
 func callNamesModel(command chat.ToolCommand) bool {
-	if activeHarness(command) {
-		return !command.ChoiceScope.SwitchesFunction
-	}
 	if namedModel(command) != "" {
 		return true
 	}

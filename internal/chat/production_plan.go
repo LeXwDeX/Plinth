@@ -43,7 +43,9 @@ var (
 // it with the Schema's continuation text. The turn is an ordinary one: the
 // service freezes the scope, brief, model lock and chat model as for any turn,
 // and it takes the workspace choices (domain, picked models) and the locale of
-// the turn that proposed the plan. Only the session's active plan continues;
+// the turn that proposed the plan. A plan a production-list item's turn proposed
+// continues as a turn of that item, so the Agent can report the item from it
+// (#1360). Only the session's active plan continues;
 // an active turn of the session refuses it with ErrTurnActive. It returns the
 // assistant message and the options the caller schedules the turn with.
 func (service *Service) StartPlanContinuation(ctx context.Context, ownerID, sessionID, budgetID, locale string) (Message, TurnOptions, error) {
@@ -59,6 +61,7 @@ func (service *Service) StartPlanContinuation(ctx context.Context, ownerID, sess
 		return Message{}, TurnOptions{}, ErrPlanNotActive
 	}
 	options := TurnOptions{Locale: locale}
+	var item *ServerTurnOptions
 	if production, err := policy.Store.GetBudget(ctx, ownerID, budgetID); err == nil && production.MessageID != "" {
 		if proposing, err := service.repository.GetTurn(ctx, ownerID, sessionID, production.MessageID); err == nil {
 			options.CreativeDomain = proposing.Options.CreativeDomain
@@ -67,11 +70,16 @@ func (service *Service) StartPlanContinuation(ctx context.Context, ownerID, sess
 			if proposing.Options.Locale != "" {
 				options.Locale = proposing.Options.Locale
 			}
+			if proposing.Options.AssetListItemID != "" {
+				// The person's approval caused this turn (#962).
+				item = &ServerTurnOptions{AssetListItemID: proposing.Options.AssetListItemID,
+					AssetListReferences: proposing.Options.AssetListReferences, PersonInitiated: true}
+			}
 		}
 	}
 	content := strings.ReplaceAll(policy.Budget.Continuation.Message, "{title}", summary.Plan.Title)
 	assistant, _, err := service.startTurn(ctx, StartTurn{OwnerID: ownerID, SessionID: sessionID,
-		Content: content, Options: options}, budgetID, nil)
+		Content: content, Options: options}, budgetID, item)
 	if err != nil {
 		return Message{}, TurnOptions{}, err
 	}
@@ -133,6 +141,18 @@ type ProductionPlanPolicy struct {
 	// capability, in the tool's own words (#1361): what a direction-card option
 	// may name in step.model. Nil or an empty list accepts none for that tool.
 	StepModels func(tool, capability string) []string
+	// StepServices tells which service runs a processing step of an option that
+	// names none (#1376); the generation tools that run it own the rule. Nil
+	// quotes such a step at the Catalog's default service.
+	StepServices func(ctx context.Context, command ToolCommand, tool, capability, label, description string) ChoiceStepServices
+	// StepInput is what the generation tools would freeze for an option's step
+	// before the Agent passes anything (#1378): the parameters the session sets.
+	// Nil, or a nil input, quotes the step at the service's defaults.
+	StepInput func(ctx context.Context, command ToolCommand, step ChoiceStep, offering generation.Offering) json.RawMessage
+	// Multiview is application.chat.three_view.multiview: the tool that runs
+	// only multiview models, so a direction-card option of it is quoted at the
+	// one it runs (#1378).
+	Multiview catalog.ChatThreeViewMultiviewSchema
 }
 
 // SetProductionPlanPurposeBudget installs the purpose budget check of planned
@@ -141,6 +161,23 @@ type ProductionPlanPolicy struct {
 func (service *Service) SetProductionPlanPurposeBudget(note func(ToolCommand, generation.Offering) string) {
 	if service.productionPlans != nil {
 		service.productionPlans.PurposeBudgetNote = note
+	}
+}
+
+// SetChoiceStepServices installs the service rule of the direction card's
+// processing steps (#1376), like SetProductionPlanPurposeBudget once the
+// generation tools exist.
+func (service *Service) SetChoiceStepServices(services func(ctx context.Context, command ToolCommand, tool, capability, label, description string) ChoiceStepServices) {
+	if service.productionPlans != nil {
+		service.productionPlans.StepServices = services
+	}
+}
+
+// SetChoiceStepInput installs the parameters a direction card's step is quoted
+// with (#1378), like SetChoiceStepServices.
+func (service *Service) SetChoiceStepInput(input func(ctx context.Context, command ToolCommand, step ChoiceStep, offering generation.Offering) json.RawMessage) {
+	if service.productionPlans != nil {
+		service.productionPlans.StepInput = input
 	}
 }
 

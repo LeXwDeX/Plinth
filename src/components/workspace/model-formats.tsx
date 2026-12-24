@@ -27,7 +27,7 @@ import { useModelFormatCoverage } from '@/hooks/use-model-format-coverage';
 import { useProcessingPlanResume } from '@/hooks/use-processing-plan-resume';
 import { safeAssetURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { schemaCountMessage, schemaMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
-import { chargedText, wasCharged } from '@/lib/workspace/charged-text';
+import { chargeAgainLabel, chargedText, earlierRunText, repeatedCharge, type EarlierRun } from '@/lib/workspace/charged-text';
 import { saveArchive } from '@/lib/workspace/batch-export';
 import { fetchProcessingPlan, type ProcessingPlan } from '@/lib/workspace/processing-plan';
 import {
@@ -48,10 +48,11 @@ import {
   pausedSteps,
   planRetryRoute,
   problemText,
-  refetchOffered,
+  stepRefetches,
   stepsInProgress,
   taskAssetRoute,
   type DeliveryFormatPhase,
+  type FormatRefetch,
   type FormatRowAction,
   type ModelFormatCoverage,
   type ModelFormatRow,
@@ -180,10 +181,10 @@ interface ModelFormatsViewProps {
    */
   onConvert?: (format: string) => void;
   /**
-   * Fetches a failed step's already charged result again for free (#330, the task refetch of #295). Without it a
-   * failed charged step offers only its retry, which charges again.
+   * Fetches an earlier run's already charged result again for free (#330, the task refetch of #295). Without it only
+   * what charges again is offered.
    */
-  onRefetch?: (step: ModelFormatStep) => void;
+  onRefetch?: (step: ModelFormatStep, refetch: FormatRefetch) => void;
   /** The format whose row action is in flight; its button spins while `busy`. */
   pendingFormat?: string;
   /**
@@ -215,26 +216,30 @@ function conversionPrice(schema: ProductSchema, row: ModelFormatRow): string {
 }
 
 /**
- * The button, its accessible name and the note of a row action. A failed run that was already charged (#330) says
- * so: the free refetch says it charges nothing, the retry says it charges again.
+ * The button, its accessible name and the note of a row action. What the format's own last run cost (#330), or may
+ * have cost (#1398), is said: the free refetch says it charges nothing, the others that they charge again. The note
+ * is only about this format; `repeated`, the charge of all the formats the action converts, also marks the button.
  */
-function rowActionTexts(schema: ProductSchema, action: FormatRowAction, format: string): { button: string; name: string; note: string } {
-  const named = (key: string) => schemaMessage(schema, key, { format });
-  const charged = (key: string) => chargedText(schema, key, action.step);
-  const chargedAgain = () => ({ button: schemaText(schema, 'ui.workspace.model_formats.retry_charged'), name: named('ui.workspace.model_formats.retry_charged_named'), note: charged('ui.workspace.model_formats.retry_charged_hint') });
-  switch (action.kind) {
-    case 'start':
-      // A run that failed and could not be retried as it was is converted again as a new run (#330); one that was
-      // charged says so, and that this charges again (#1337).
-      return wasCharged(action.step) ? chargedAgain() : { button: schemaText(schema, 'ui.workspace.model_formats.convert'), name: named('ui.workspace.model_formats.convert_named'), note: schemaText(schema, action.step.previousFailure ? 'ui.workspace.model_formats.restart_hint' : 'ui.workspace.model_formats.obtainable_hint') };
-    case 'refetch':
-      return { button: schemaText(schema, 'ui.workspace.model_formats.refetch'), name: named('ui.workspace.model_formats.refetch_named'), note: charged('ui.workspace.model_formats.refetch_hint') };
-    default:
-      return wasCharged(action.step)
-        ? chargedAgain()
-        : { button: schemaText(schema, 'ui.workspace.model_formats.retry'), name: named('ui.workspace.model_formats.retry_named'), note: schemaText(schema, 'ui.workspace.model_formats.retry_hint') };
+function rowActionTexts(schema: ProductSchema, action: FormatRowAction, row: ModelFormatRow, repeated: EarlierRun['charge']): { button: string; name: string; note: string } {
+  const texts = (key: string, note: string, charge: EarlierRun['charge'] = '') => ({
+    button: chargeAgainLabel(schema, schemaText(schema, `ui.workspace.model_formats.${key}`), charge),
+    name: chargeAgainLabel(schema, schemaMessage(schema, `ui.workspace.model_formats.${key}_named`, { format: row.label }), charge),
+    note,
+  });
+  const run = row.lastRun;
+  if (action.kind === 'refetch') return texts('refetch', run ? chargedText(schema, 'ui.workspace.model_formats.refetch_hint', run) : '');
+  // A custom Catalog without the texts of a possible charge still says that it charges again.
+  if (run?.charge) {
+    const known = run.charge === 'charged' || schemaText(schema, 'ui.workspace.model_formats.retry_possible') !== '';
+    return texts(known ? `retry_${run.charge}` : 'retry_charged', earlierRunText(schema, run, 'retry_hint'));
   }
+  if (action.kind === 'retry') return texts('retry', schemaText(schema, 'ui.workspace.model_formats.retry_hint'), repeated);
+  // A run that failed and could not be retried as it was is converted again as a new run (#330).
+  return texts('convert', schemaText(schema, run && !run.canceled ? 'ui.workspace.model_formats.restart_hint' : 'ui.workspace.model_formats.obtainable_hint'), repeated);
 }
+
+/** A button whose words (formats, price, 再次计费) may need a second line in the narrow 格式 tab. */
+const WRAPPING = 'h-auto py-1.5 whitespace-normal';
 
 /** 纯展示：同一份清单在面板、任务详情和对话里呈现一致。 */
 export function ModelFormatsView({
@@ -262,10 +267,11 @@ export function ModelFormatsView({
           : '';
         // A start needs the completion route (onConvert); a retry is the plan's own and always available. A free
         // refetch needs its handler; without one the charged retry is what the row offers.
-        let offered = formatRowAction(schema.task_states, coverage, row);
-        if (offered?.kind === 'refetch' && !onRefetch) offered = { ...offered, kind: 'retry' };
+        const offered = formatRowAction(schema.task_states, coverage, row, Boolean(onRefetch));
         const action = offered && (offered.kind !== 'start' || onConvert) ? offered : null;
-        const texts = action ? rowActionTexts(schema, action, row.label) : null;
+        const texts = action
+          ? rowActionTexts(schema, action, row, repeatedCharge(rows.filter((other) => action.formats.includes(other.id)).map((other) => other.lastRun)))
+          : null;
         const actionName = texts?.name ?? '';
         const price = row.status !== 'obtainable' ? ''
           : action?.kind === 'refetch' ? message('ui.workspace.model_formats.free') : conversionPrice(schema, row);
@@ -276,9 +282,8 @@ export function ModelFormatsView({
           })
           : '';
         if (row.status === 'obtainable') {
-          // Two lines, so the narrow 格式 tab keeps the button inside the row: who converts and the action on the
-          // first, the price and what clicking does on the second.
-          // A long provider name may be cut in the narrow tab; the note's hover repeats it in full.
+          // Who converts and the action come first (the action moves to its own line when the 格式 tab is too narrow
+          // for both), then the price and what clicking does, in full: it may say what was charged (#1398).
           const pill = [message('ui.workspace.model_formats.status.obtainable'), conversionProviderLabel(row)].filter(Boolean).join(' · ');
           const note = texts ? texts.note : row.reasonText;
           return (
@@ -288,9 +293,11 @@ export function ModelFormatsView({
               data-status={row.status}
               className="flex min-h-9 flex-col justify-center gap-0.5 rounded-md bg-muted/40 px-2 py-1.5 text-xs"
             >
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="w-12 shrink-0 font-medium">{row.label}</span>
-                <span className="min-w-0 truncate rounded-full bg-muted px-2 py-0.5 text-foreground">{pill}</span>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="w-12 shrink-0 font-medium">{row.label}</span>
+                  <span className="min-w-0 truncate rounded-full bg-muted px-2 py-0.5 text-foreground">{pill}</span>
+                </span>
                 {action && (
                   <HintTooltip
                     name={actionName}
@@ -304,7 +311,7 @@ export function ModelFormatsView({
                       size="xs"
                       loading={busy && pendingFormat === row.id}
                       disabled={busy}
-                      onClick={() => (action.kind === 'retry' ? onRetry(action.step) : action.kind === 'refetch' ? onRefetch?.(action.step) : onConvert?.(row.id))}
+                      onClick={() => (action.kind === 'retry' ? onRetry(action.step) : action.kind === 'refetch' ? onRefetch?.(action.step, action.refetch) : onConvert?.(row.id))}
                       aria-label={[actionName, together, price].filter(Boolean).join(message('ui.common.clause_separator'))}
                       data-testid={`model-format-action-${row.id}`}
                       data-action={action.kind}
@@ -324,7 +331,7 @@ export function ModelFormatsView({
                   className="ml-14 min-w-0 rounded-sm text-muted-foreground focus-within:ring-2 focus-within:ring-ring"
                   triggerProps={{ role: 'note', tabIndex: 0, 'aria-label': `${message('ui.workspace.model_formats.reason')}: ${row.label}` }}
                 >
-                  <span className="block min-w-0 truncate text-left">
+                  <span className="block min-w-0 text-left leading-5">
                     {price ? <span data-testid={`model-format-price-${row.id}`}>{price}</span> : null}
                     {price && note ? ' · ' : null}
                     {note ? <span data-testid={`model-format-hint-${row.id}`}>{note}</span> : null}
@@ -385,22 +392,26 @@ export function ModelFormatsView({
       })}
     </ul>
   );
+  // Continuing a paused conversion runs it again; a canceled run that was, or may have been, charged is said (#1398).
+  // Several plans may be paused: the button continues the first one, so only that one's run counts.
+  const canceledRun = paused.find((step) => step.planId !== '')?.canceledRun;
+  const resumeLabel = resume ? chargeAgainLabel(schema, resume.label, canceledRun?.charge ?? '') : '';
   const resumeButton = paused.length > 0 && resume ? (
     <Action
       type="button"
       size={pinned ? 'lg' : 'sm'}
-      className={pinned ? 'w-full' : undefined}
+      className={cn(WRAPPING, pinned && 'w-full')}
       loading={resume.busy}
       disabled={resume.disabled || resume.busy || busy}
       onClick={resume.onResume}
       data-testid="model-formats-resume"
     >
-      {resume.label}
+      {resumeLabel}
     </Action>
   ) : null;
   // A service that cannot take the step now is the reason the button is grey (#94); a request under way is not.
   const resumeControl = resumeButton && resume && resume.disabled && !resume.busy && !busy ? (
-    <HintTooltip name={resume.label} reason={message('ui.workspace.processing.unavailable_reason.unavailable')} className={pinned ? 'w-full' : undefined}>
+    <HintTooltip name={resumeLabel} reason={message('ui.workspace.processing.unavailable_reason.unavailable')} className={pinned ? 'w-full' : undefined}>
       {resumeButton}
     </HintTooltip>
   ) : resumeButton;
@@ -408,20 +419,20 @@ export function ModelFormatsView({
     <Action
       type="button"
       size={pinned ? 'lg' : 'sm'}
-      className={pinned ? 'w-full' : undefined}
+      className={cn(WRAPPING, pinned && 'w-full')}
       loading={busy}
       disabled={busy}
       onClick={onComplete}
       data-testid="model-formats-complete"
     >
-      {coverage.priceTotals !== undefined
+      {chargeAgainLabel(schema, coverage.priceTotals !== undefined
         // #670: native units keep the action verb; the amounts go in the brackets.
         ? schemaMessage(schema, 'ui.workspace.model_formats.complete_native', {
           totals: `${schemaMessage(schema, 'ui.pricing.totals_heading', {})}: ${coverage.priceTotals.map(formatPriceTotal).filter((value): value is string => value !== null).join(' · ') || schemaMessage(schema, 'ui.pricing.unknown', {})}`,
         })
         : completionIsFree(coverage)
           ? schemaMessage(schema, 'ui.workspace.model_formats.complete_free', {})
-          : schemaCountMessage(schema, 'ui.workspace.model_formats.complete', coverage.completionCredits, { credits: coverage.completionCredits })}
+          : schemaCountMessage(schema, 'ui.workspace.model_formats.complete', coverage.completionCredits, { credits: coverage.completionCredits }), coverage.completionCharge ?? '')}
     </Action>
   ) : null;
   const errorLine = error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null;
@@ -448,27 +459,33 @@ export function ModelFormatsView({
   ) : null;
   const pausedNote = paused.length > 0 ? (
     <div className="text-xs" data-testid="model-formats-paused">
-      {notice('paused', [message('ui.workspace.model_formats.plan_paused'), pausedReason].filter(Boolean).join(' '), 'model-formats-paused-notice')}
+      {notice('paused', [message('ui.workspace.model_formats.plan_paused'), earlierRunText(schema, canceledRun, 'note'), pausedReason].filter(Boolean).join(' '), 'model-formats-paused-notice')}
     </div>
   ) : null;
-  // One group per failed conversion (#330): which formats at which provider, the charge only in the group of the
-  // run that was charged, and a button that names the formats it is for. A charged run offers its free refetch
-  // first; after that is not possible its retry says it charges again.
+  // One group per failed conversion (#330): which formats at which provider, what an earlier run of them cost or may
+  // have cost, and buttons that name the formats they are for. The free refetches come first; the retry is offered
+  // while a format is left that none of them delivers, and says when it charges again.
   const failedBlock = failed.length > 0 ? (
     <div className="flex flex-col gap-1.5 text-xs" data-testid="model-formats-failed">
       <p role="alert" className="text-destructive">{message('ui.workspace.model_formats.plan_failed')}</p>
       <ul className="flex flex-col gap-1.5">
         {failed.map((step) => {
-          const free = Boolean(onRefetch) && refetchOffered(step);
-          const formatsText = step.formats
+          const named = (ids: readonly string[]) => ids
             .map((id) => rows.find((candidate) => candidate.id === id)?.label || id)
             .join(message('ui.studio.list_separator'));
-          const charged = chargedText(schema, 'ui.workspace.model_formats.charged_note', step);
-          const button = schemaMessage(
-            schema,
-            free ? 'ui.workspace.model_formats.refetch_named' : wasCharged(step) ? 'ui.workspace.model_formats.retry_charged_named' : 'ui.workspace.model_formats.retry_named',
-            { format: formatsText },
-          );
+          const formatsText = named(step.formats);
+          const refetches = coverage && onRefetch ? stepRefetches(coverage, step) : [];
+          const left = step.formats.filter((id) => !refetches.some((refetch) => refetch.formats.includes(id)));
+          // The charge names its formats, unless it stands for all of them.
+          const notes = new Map<string, string[]>();
+          for (const row of rows.filter((candidate) => step.formats.includes(candidate.id))) {
+            const note = earlierRunText(schema, row.lastRun, 'note');
+            if (note) notes.set(note, [...(notes.get(note) ?? []), row.id]);
+          }
+          // A retry runs the whole step, so it also repeats the charge of a format that could be fetched for free.
+          const charge = repeatedCharge(rows.filter((row) => step.formats.includes(row.id)).map((row) => row.lastRun));
+          const retryName = (charge && schemaMessage(schema, `ui.workspace.model_formats.retry_${charge}_named`, { format: formatsText }))
+            || schemaMessage(schema, `ui.workspace.model_formats.retry${charge ? '_charged' : ''}_named`, { format: formatsText });
           return (
             <li
               key={step.planId}
@@ -479,21 +496,30 @@ export function ModelFormatsView({
               <span data-testid="model-formats-failed-title">
                 {schemaMessage(schema, 'ui.workspace.model_formats.failed_step', { formats: formatsText, provider: conversionProviderLabel(step) })}
               </span>
-              {charged ? (
-                <span className="text-muted-foreground" data-testid="model-formats-charged">{charged}</span>
-              ) : null}
-              {!free && step.retryBlocked ? (
-                <span data-testid="model-formats-retry-blocked">{notice('retry_blocked', message('ui.workspace.model_formats.retry_blocked'), 'model-formats-retry-blocked-notice')}</span>
-              ) : (
+              {[...notes].map(([note, ids]) => (
+                <span key={note} className="text-muted-foreground" data-testid="model-formats-charged">
+                  {ids.length === step.formats.length ? note : schemaMessage(schema, 'ui.workspace.model_formats.formats_note', { formats: named(ids), note }) || note}
+                </span>
+              ))}
+              {refetches.map((refetch) => (
                 <Action
+                  key={refetch.taskId}
                   type="button"
                   variant="outline"
                   size="xs"
+                  className={WRAPPING}
                   disabled={busy}
-                  onClick={() => (free ? onRefetch?.(step) : onRetry(step))}
-                  data-action={free ? 'refetch' : 'retry'}
+                  onClick={() => onRefetch?.(step, refetch)}
+                  data-action="refetch"
                 >
-                  {button}
+                  {schemaMessage(schema, 'ui.workspace.model_formats.refetch_named', { format: named(refetch.formats) })}
+                </Action>
+              ))}
+              {refetches.length > 0 && left.length === 0 ? null : step.retryBlocked ? (
+                <span data-testid="model-formats-retry-blocked">{notice('retry_blocked', message('ui.workspace.model_formats.retry_blocked'), 'model-formats-retry-blocked-notice')}</span>
+              ) : (
+                <Action type="button" variant="outline" size="xs" className={WRAPPING} disabled={busy} onClick={() => onRetry(step)} data-action="retry">
+                  {retryName}
                 </Action>
               )}
             </li>
@@ -583,14 +609,20 @@ export function ModelFormatsPanel({ taskId, sessionId, collapsible = false, pinn
   }, [mutate, mutatePlan]);
   const resume = useProcessingPlanResume(pausedPlan, { onResumed: reloadAll, onFailed: reloadAfterFailure });
 
-  // 补齐产生的新任务进入任务列表，用户能看到进度与结果。
+  // 补齐产生的新任务进入任务列表，用户能看到进度与结果。已经结束的转换按历史任务登记：打开格式页
+  // 不把很早以前的失败当成刚失败来提醒（#1398）。这个页面见过它在进行的计划除外：很快的转换在两次读取之间
+  // 就结束了，它的结局仍是新消息。
+  const seenGoing = useRef(new Set<string>());
   useEffect(() => {
     if (!coverage || !sessionId) return;
     for (const step of coverage.steps) {
+      const going = step.state === 'PENDING' || step.state === 'RUNNING';
+      if (going && step.planId) seenGoing.current.add(step.planId);
       if (step.resultTaskId && step.capability) {
         registerTask({
           taskId: step.resultTaskId, sessionId, capability: step.capability,
           progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false, formatOf: taskId,
+          restored: !going && !seenGoing.current.has(step.planId),
         });
       }
     }
@@ -659,15 +691,15 @@ export function ModelFormatsPanel({ taskId, sessionId, collapsible = false, pinn
     }
   }, [busy, mutate, schema]);
 
-  // The free refetch of a failed, already charged run (#330): the task refetch route of #295 on the step's failed
+  // The free refetch of a failed, already charged run (#330): the task refetch route of #295 on that run's
   // Task. Nothing is resubmitted upstream; the refetch Task joins the task list and its files fill the rows.
-  const refetch = useCallback(async (step: ModelFormatStep) => {
-    if (busy || !step.resultTaskId) return;
+  const refetch = useCallback(async (step: ModelFormatStep, target: FormatRefetch) => {
+    if (busy) return;
     setBusy(true);
-    setPendingFormat(step.formats[0] ?? '');
+    setPendingFormat(target.formats[0] ?? '');
     setError('');
     try {
-      const result = await startRefetch(schema, step.resultTaskId);
+      const result = await startRefetch(schema, target.taskId);
       if (result.taskId && !result.replayed && sessionId && step.capability) {
         registerTask({
           taskId: result.taskId, sessionId, capability: step.capability,
@@ -698,7 +730,7 @@ export function ModelFormatsPanel({ taskId, sessionId, collapsible = false, pinn
         onComplete={() => void complete()}
         onRetry={(step) => void retry(step)}
         onConvert={(format) => void convert(format)}
-        onRefetch={schema.runtime.http.routes.task_refetch ? (step) => void refetch(step) : undefined}
+        onRefetch={schema.runtime.http.routes.task_refetch ? (step, target) => void refetch(step, target) : undefined}
         pendingFormat={pendingFormat}
         layout={pinned ? 'pinned' : 'flow'}
         header={header}
