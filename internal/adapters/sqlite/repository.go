@@ -1406,7 +1406,7 @@ func (r *Repository) List(
 		WHERE tombstone.task_id = generation_tasks.id
 	)`}
 	if !scope.AllOwners() {
-		clauses = append(clauses, taskListOwnerClause(query.States))
+		clauses = append(clauses, taskListOwnerClause(query))
 		args = append(args, scope.OwnerID())
 	}
 	if query.SessionID != "" {

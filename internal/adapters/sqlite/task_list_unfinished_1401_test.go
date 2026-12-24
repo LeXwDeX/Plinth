@@ -35,8 +35,31 @@ func TestUnfinishedTaskListSkipsTheHistory1401(t *testing.T) {
 	}
 
 	// The state index of the scheduler narrows the rows to the few at work; by
-	// owner, SQLite would read the state of every Task the owner ever ran.
-	rows, err := r.db.Query("EXPLAIN QUERY PLAN SELECT id FROM generation_tasks WHERE NOT EXISTS (SELECT 1 FROM generation_task_tombstones tombstone WHERE tombstone.task_id = generation_tasks.id) AND "+taskListOwnerClause(unfinished1401)+" AND state IN (?,?,?) ORDER BY "+taskListOrder+" LIMIT 51 OFFSET 0", "owner-0", "QUEUED", "RUNNING", "MATERIALIZING")
+	// owner, SQLite would read the state of every Task the owner ever ran. With a
+	// capability or a session the owner must stay in the index, or every owner's
+	// Tasks are read.
+	for _, tc := range []struct {
+		query     generation.ListQuery
+		condition string
+		args      []any
+		want      string
+	}{
+		{generation.ListQuery{States: unfinished1401}, "", []any{"owner-0"},
+			"SEARCH generation_tasks USING INDEX generation_tasks_ready (state=?)"},
+		{generation.ListQuery{States: unfinished1401, Capability: generation.TextToImage}, " AND capability = ?", []any{"owner-0", "text-to-image"},
+			"SEARCH generation_tasks USING INDEX generation_tasks_owner_capability_active_created (owner_id=? AND capability=?)"},
+		{generation.ListQuery{States: unfinished1401, SessionID: "session"}, " AND session_id = ?", []any{"owner-0", "session"},
+			"SEARCH generation_tasks USING INDEX generation_tasks_owner_session_created (owner_id=? AND session_id=?)"},
+	} {
+		if plan := unfinishedPlan1401(t, r, taskListOwnerClause(tc.query)+tc.condition, tc.args); !strings.Contains(plan, tc.want) {
+			t.Errorf("capability %q, session %q: unexpected plan: %s", tc.query.Capability, tc.query.SessionID, plan)
+		}
+	}
+}
+
+func unfinishedPlan1401(t *testing.T, r *Repository, condition string, args []any) string {
+	t.Helper()
+	rows, err := r.db.Query("EXPLAIN QUERY PLAN SELECT id FROM generation_tasks WHERE NOT EXISTS (SELECT 1 FROM generation_task_tombstones tombstone WHERE tombstone.task_id = generation_tasks.id) AND "+condition+" AND state IN (?,?,?) ORDER BY "+taskListOrder+" LIMIT 51 OFFSET 0", append(args, "QUEUED", "RUNNING", "MATERIALIZING")...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +73,8 @@ func TestUnfinishedTaskListSkipsTheHistory1401(t *testing.T) {
 		}
 		plan = append(plan, detail)
 	}
-	if joined := strings.Join(plan, "; "); !strings.Contains(joined, "SEARCH generation_tasks USING INDEX generation_tasks_ready (state=?)") {
-		t.Fatalf("unexpected plan: %s", joined)
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
+	return strings.Join(plan, "; ")
 }
