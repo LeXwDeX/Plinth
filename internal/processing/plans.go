@@ -288,9 +288,9 @@ type Gateway interface {
 	// GetPreparedInput reads a step's frozen input, so a paused step can be
 	// judged against today's source rules before it is continued (#326).
 	GetPreparedInput(context.Context, generation.OwnerID, generation.PreparedInputID) (generation.PreparedInput, error)
-	// RefetchEligibility says whether a failed attempt's result is being, or was,
-	// fetched again for free (#1356).
-	RefetchEligibility(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error)
+	// AttemptRefetch says whether a failed attempt's result is being, or was,
+	// fetched again for free, also after that attempt was deleted (#1356).
+	AttemptRefetch(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error)
 	PrepareInput(context.Context, generation.PrepareInputCommand) (generation.PreparedInput, error)
 	SubmitPrepared(context.Context, generation.SubmitPreparedCommand) (generation.Accepted, error)
 }

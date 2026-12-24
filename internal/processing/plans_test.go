@@ -112,7 +112,7 @@ type gatewayFake struct {
 	refetchError error
 }
 
-func (gateway *gatewayFake) RefetchEligibility(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
+func (gateway *gatewayFake) AttemptRefetch(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
 	return gateway.refetches[id], gateway.refetchError
 }
 

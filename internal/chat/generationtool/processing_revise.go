@@ -119,7 +119,8 @@ func (executor *Executor) ReviseProcessingPlan(ctx context.Context, command chat
 }
 
 // refetchHoldText says why a step held by a free refetch is not paid for (#1356).
-// A Catalog without the optional texts still declares one for every next action.
+// A Catalog without the optional texts still declares one for every next action,
+// except a historical one that has no failure texts at all.
 func (executor *Executor) refetchHoldText(config *catalog.ChatToolProcessingSchema, reason string) string {
 	text := config.Messages.StepRefetching
 	if reason == processing.ReasonRetryDelivered {
@@ -128,6 +129,9 @@ func (executor *Executor) refetchHoldText(config *catalog.ChatToolProcessingSche
 	if text == "" {
 		action := processing.ClassifyStepFailure(reason, nil, nil).Action
 		text = executor.chat.Processing.Failures.Actions[string(action)]
+	}
+	if text == "" {
+		text = "The step's result is being, or was, fetched again for free; do not pay for the step again."
 	}
 	return text
 }

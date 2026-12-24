@@ -12,7 +12,7 @@ import (
 
 // A failed step's result may be fetched again for free (#295). While that runs,
 // and once it delivered, no new paid attempt of the step may start (#1356). The
-// kernel judges the refetch (Gateway.RefetchEligibility); this file only applies
+// kernel judges the refetch (Gateway.AttemptRefetch); this file only applies
 // it to a plan.
 
 const (
@@ -41,11 +41,11 @@ func attempts(step Step) []generation.TaskID {
 // refetchHold says whether a free refetch of an earlier attempt forbids another
 // paid one: ErrRetryDelivered with the attempt whose result was fetched,
 // ErrRetryRefetching while one runs. Any other error is a failed read, on which
-// nothing may be paid either. A deleted attempt holds nothing.
+// nothing may be paid either. A deleted attempt holds as long as its refetch exists.
 func (s *Service) refetchHold(ctx context.Context, owner generation.OwnerID, tasks []generation.TaskID) (generation.TaskID, error) {
 	running := false
 	for _, id := range tasks {
-		view, err := s.gateway.RefetchEligibility(ctx, owner, id)
+		view, err := s.gateway.AttemptRefetch(ctx, owner, id)
 		switch {
 		case generation.IsCode(err, generation.ErrNotFound):
 		case err != nil:

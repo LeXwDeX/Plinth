@@ -600,10 +600,11 @@ func (executor *Executor) processingFailureAdvice(report generation.FailureRepor
 	return advice
 }
 
-// planFailureStep names the first step that carries the plan's failure.
+// planFailureStep names the first step that carries the plan's failure. A step
+// an inserted repair took the place of keeps its failure only as a record.
 func planFailureStep(plan processing.Plan) (int, processing.Step) {
 	for index, step := range plan.Steps {
-		if step.Failure != "" {
+		if step.Failure != "" && step.State != processing.Skipped {
 			return index, step
 		}
 	}

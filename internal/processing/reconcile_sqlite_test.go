@@ -41,7 +41,7 @@ func (reconcileSQLiteGateway) VerifyPreparedTaskReplay(context.Context, generati
 func (reconcileSQLiteGateway) GetPreparedInput(context.Context, generation.OwnerID, generation.PreparedInputID) (generation.PreparedInput, error) {
 	return generation.PreparedInput{}, errors.New("unexpected read")
 }
-func (reconcileSQLiteGateway) RefetchEligibility(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error) {
+func (reconcileSQLiteGateway) AttemptRefetch(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error) {
 	return generation.RefetchEligibility{}, errors.New("unexpected read")
 }
 func (reconcileSQLiteGateway) PrepareInput(context.Context, generation.PrepareInputCommand) (generation.PreparedInput, error) {

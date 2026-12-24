@@ -259,7 +259,7 @@ func (f *fixture) GetPreparedInput(context.Context, generation.OwnerID, generati
 // refetch reads: the format list treats them as optional (RefetchReader).
 type planGateway struct{ *fixture }
 
-func (planGateway) RefetchEligibility(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
+func (planGateway) AttemptRefetch(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
 	return generation.RefetchEligibility{SourceTaskID: id, Reason: generation.RefetchNotApplicable}, nil
 }
 func (f *fixture) PrepareInput(context.Context, generation.PrepareInputCommand) (generation.PreparedInput, error) {

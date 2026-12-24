@@ -36,7 +36,7 @@ type agentPlanGateway struct {
 	refetches     map[generation.TaskID]generation.RefetchEligibility
 }
 
-func (g *agentPlanGateway) RefetchEligibility(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
+func (g *agentPlanGateway) AttemptRefetch(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
 	return g.refetches[id], nil
 }
 
