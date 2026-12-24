@@ -2151,6 +2151,10 @@ func (orchestrator *Orchestrator) Process(
 			if replayingPlan {
 				planRound--
 			}
+			if claim != nil && claim.Corrected {
+				// #1405: the round sent back for a copied note ran no tool.
+				planRound--
+			}
 			if limit := orchestrator.schema.Agent.MaxToolRoundsPerTurn; limit > 0 &&
 				!(replayingPlan && round == 0) && planRound >= limit && len(completion.ToolCalls) > 0 {
 				// #665: the model kept calling tools past the turn's bound; the
@@ -3092,6 +3096,10 @@ func (orchestrator *Orchestrator) contextText(message Message) string {
 		// #1405: a reply stored with a copied tool note claims calls it may
 		// never have made, and teaches the model to write the note again.
 		content, _ = orchestrator.toolNoteShapes().strip(content)
+		if content == "" && len(message.ToolCalls) == 0 && orchestrator.schema.Context.WordlessReply == "" {
+			// Nothing else could stand for it, and upstreams refuse an empty message.
+			content = message.Content
+		}
 	}
 	for _, call := range message.ToolCalls {
 		if call.Name == "" || len(call.Arguments) == 0 {
