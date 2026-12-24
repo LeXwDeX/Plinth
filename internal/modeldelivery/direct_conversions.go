@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/processing"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
@@ -18,7 +19,8 @@ import (
 // the same way, because the money may be gone and the file may still arrive
 // upstream (#478); so does one that reports a charge (#1329), which the
 // platform must not pay for again by itself. Nor does the platform pay again
-// for a format that a charged, succeeded one could not save (#1337). Only a
+// for a format that a charged, succeeded one could not save (#1337). A person
+// may still convert either format again, told what the last run cost (#1345). Only a
 // conversion whose frozen source is this exact Task counts; the source Task's
 // own files stay ahead of every conversion.
 func (s *Service) directConversions(ctx context.Context, v *view) error {
@@ -77,9 +79,7 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 						v.inFlight[format] = task
 					}
 				}
-				if task.Offering.CreditsMetered {
-					v.markCharged(s.unsavedFormats(task))
-				}
+				s.keepDirectCharge(ctx, v, task, s.unsavedFormats(task))
 			case generation.TaskQueued, generation.TaskRunning, generation.TaskMaterializing:
 				for _, format := range s.convertedFormats(task) {
 					if _, taken := v.inFlight[format]; !taken {
@@ -90,9 +90,11 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 				// A run that failed ambiguously (or without saying why) may
 				// already have been paid for and may still deliver its format
 				// upstream: no second run may be started for it (#478). Nor
-				// for one that reports its charge (#1329). Any other definite
-				// failure proves it never charged, and its formats stay
-				// missing and convertible.
+				// for one that reports its charge (#1329), or whose provider
+				// finished before the delivery failed (#1345). Any other
+				// definite failure proves it never charged, and its formats
+				// stay missing and convertible.
+				s.keepDirectCharge(ctx, v, task, s.withoutLeftOut(s.convertedFormats(task), task.Offering, task.Input))
 				if task.Failure != nil && !task.Failure.Ambiguous && !task.Failure.Charged {
 					break
 				}
@@ -108,6 +110,115 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 		}
 		cursor = page.NextCursor
 	}
+}
+
+// directCharge is what a directly started conversion was charged for a format it
+// did not deliver, at the price frozen with it. failed tells a failed Task from
+// one that succeeded without saving the file. fetch is set while the result can
+// still be fetched for free.
+type directCharge struct {
+	taskID  generation.TaskID
+	credits int
+	amount  *schema.NativeAmount
+	failed  bool
+	fetch   bool
+}
+
+// keepDirectCharge records that the Task was charged for formats it did not
+// deliver, and at what price (#1345): the platform does not pay for them again,
+// and the step that offers them names the charge. A failed Task was charged when
+// it reports so or its provider had finished, the judgment refetchOf makes for a
+// plan's step; a metered one that succeeded always was. Listings are newest
+// first, so the first one kept is the last charge, unless only an older one can
+// still be fetched for free. One that cannot be read is kept as chargeErr: the
+// format would otherwise be offered at an ordinary price.
+func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation.Task, formats []string) {
+	failed := task.State == generation.TaskFailed
+	if v.planTasks[task.ID] {
+		if !failed && task.Offering.CreditsMetered {
+			v.markCharged(formats)
+		}
+		return // Its plan names the charge.
+	}
+	if !task.Offering.CreditsMetered && (task.Failure == nil || !task.Failure.Charged) {
+		return // Free of charge.
+	}
+	if !failed || task.Failure != nil && task.Failure.Charged {
+		v.markCharged(formats)
+	}
+	reader, ok := s.gateway.(RefetchReader)
+	if !ok || !v.lacksAny(formats) {
+		return
+	}
+	var refetch generation.RefetchEligibility
+	var err error
+	charged := true
+	if failed {
+		refetch, charged, err = s.refetchOf(ctx, task.OwnerID, task.ID)
+	} else {
+		refetch, err = reader.RefetchEligibility(ctx, task.OwnerID, task.ID)
+	}
+	if generation.IsCode(err, generation.ErrNotFound) {
+		return
+	}
+	if err != nil {
+		v.chargeErr = fmt.Errorf("读取格式转换任务 %s 的扣费记录: %w", task.ID, err)
+		return
+	}
+	if !charged {
+		return
+	}
+	v.markCharged(formats)
+	charge := directCharge{taskID: task.ID, credits: refetch.ChargedCredits, amount: refetch.ChargedAmount, failed: failed, fetch: refetchOpen(refetch)}
+	for _, format := range formats {
+		if last, kept := v.lastCharge[format]; !kept || charge.fetch && !last.fetch {
+			v.lastCharge[format] = charge
+		}
+	}
+}
+
+// nameDirectCharge puts the last direct charge of the step's formats on a step
+// that offers a paid run and names no charge of its own. A free run keeps only
+// the failure: the client reads a named charge as "this charges again". A result
+// that can still be fetched for free comes before the other charges, also that
+// of an earlier plan, and is offered on a step that has no run of its own, for
+// the formats that run was charged for.
+func nameDirectCharge(out *Step, v view, metered bool) {
+	own := out.ChargedCredits > 0 || out.ChargedAmount != nil
+	var named directCharge
+	for _, format := range out.Formats {
+		charge, ok := v.lastCharge[format]
+		if !ok {
+			continue
+		}
+		if out.State == "" && out.PreviousFailure == "" && charge.failed {
+			out.PreviousFailure = processing.ReasonTaskFailed
+		}
+		if metered && (charge.credits > 0 || charge.amount != nil) && (named.taskID == "" || charge.fetch && !named.fetch) {
+			named = charge
+		}
+	}
+	free := out.State == "" && named.fetch
+	if !own || free {
+		out.ChargedCredits, out.ChargedAmount = named.credits, named.amount
+	}
+	if !free {
+		return
+	}
+	out.ResultTaskID = named.taskID
+	out.Refetch = &StepRefetch{Eligible: true}
+	for _, format := range out.Formats {
+		if v.lastCharge[format].taskID == named.taskID {
+			out.Refetch.Formats = append(out.Refetch.Formats, format)
+		}
+	}
+}
+
+// fetchesAll reports a step without a run of its own whose every format can be
+// fetched for free from a direct conversion (#1345): completing all formats
+// does not pay for it again; its rows offer the refetch.
+func (step Step) fetchesAll() bool {
+	return step.State == "" && step.Refetch != nil && len(step.Refetch.Formats) == len(step.Formats)
 }
 
 // unsavedFormats lists the formats of a succeeded Task whose post-success
