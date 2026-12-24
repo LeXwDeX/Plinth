@@ -18,7 +18,10 @@ import (
 // tool itself runs the step with. Where the tool would ask on a second card,
 // the step takes the service of the model's own provider, but only when its
 // price is certain; otherwise the card names no service and Candidates lists
-// the ones that could run. It only reads: nothing is submitted or stored.
+// the ones that could run. A service the option's own text declines is not
+// certain either: "不用 Meshy" may turn it down, or, as in "换掉 Meshy 模型的贴图",
+// speak of the model, so the Agent chooses among all of them. It only reads:
+// nothing is submitted or stored.
 func (executor *Executor) ChoiceStepServices(ctx context.Context, command chat.ToolCommand,
 	toolName, capability, label, description string) chat.ChoiceStepServices {
 	index := slices.IndexFunc(executor.chat.Tools, func(tool catalog.ChatToolSchema) bool { return tool.Name == toolName })
@@ -33,12 +36,17 @@ func (executor *Executor) ChoiceStepServices(ctx context.Context, command chat.T
 			result.Named = append(result.Named, id)
 		}
 	}
+	declined := executor.mentionsIn(ctx, command, generation.Capability(capability), chat.Message{Content: text}).declined
 	certain := true
 	for _, source := range executor.choiceStepSources(ctx, command, text) {
 		services, runs := executor.choiceStepServicesOf(ctx, command, generation.Capability(capability), source, text)
 		if len(services) == 0 {
 			// The step cannot run on this model, so it is not the one meant.
 			continue
+		}
+		if runs && declined[services[0].ID] {
+			runs = false
+			services = offeringsOf(executor.compatibleOfferings(generation.Capability(capability), source.task, source.asset, command.Tool.Processing))
 		}
 		certain = certain && runs && (result.Runs == nil || result.Runs.ID == services[0].ID)
 		result.Runs = &services[0]

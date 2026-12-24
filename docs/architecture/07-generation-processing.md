@@ -300,12 +300,12 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
   - 加工步骤没写 `model` 时由服务端补（`settleProcessingStep`）：窄端口 `ProductionPlanPolicy.StepServices`（`Executor.ChoiceStepServices`，`internal/app` 接线）用执行时的函数找来源模型和服务，按它报价并写进落库的 `step.model`，点一次就执行。
     - 来源依次取选项文字或用户最新消息里的模型句柄、选中的模型、会话里能做这一步的全部模型；结论一致才算确定。本回复刚做出的模型与用户消息点名或选中的模型一起判断。
     - 服务取来源模型自己服务商的（含执行时会再问用户的换贴图与重拓扑），有几家且默认报价相同时取 Schema 顺序第一家；来源没有自己服务商时只有一家才取。格式转换按选项文字里的目标格式选路线，有免费路线先用免费的。
-    - 文字点名了别家时不补，按上一条处理。标题点名卡上报价那家时照旧打开；只在说明里提到它或标题说不用它时，点选后不会用它，按 `missing_service_correction` 退回。确定不了而可能的几家报价不同，或来源服务商做不了、按 #839 要向用户说明（用户最新消息已点名的不用说明）时，按 `missing_service_correction` 退回 Agent 并列出可写的取值，打开规则同上一条。
+    - 文字点名了别家时不补，按上一条处理。标题点名卡上报价那家时照旧打开；只在说明里提到它或标题说不用它时，点选后不会用它，按 `missing_service_correction` 退回；选项文字说不用来源服务商那家时同样退回，列出全部可用的服务。确定不了而可能的几家报价不同，或来源服务商做不了、按 #839 要向用户说明（用户最新消息已点名的不用说明）时，按 `missing_service_correction` 退回 Agent 并列出可写的取值，打开规则同上一条。
     - 该能力各家报价相同（含只有一家）、固定功能、`switch_operation` 与生成步骤不走这条。
   - 仍没写模型的加工选项（旧卡、原样打开的卡），调用也没点名时，实际服务的默认报价更高或单位不同就按不符处理（`Executor.heldToCardPrice`）；免费的服务、会停在批准卡的步骤和固定功能照常。文案的 `{offering}` 是这次会用的服务，供写进新卡。没有 `offering_id` 参数的工具（格式转换），选项写的服务接不了来源模型而改走免费服务时直接执行（`freeRoute`）；改走付费服务仍算不符，文字点名了服务仍先问用户（#321）。
   - 选项选定的服务不受选项文字里的否定词影响；用户在选项标题之外自己写的拒绝仍然有效（`Executor.withPickedService`）。
   - 不符时返回 `mismatch_correction`，不提交，Agent 在同一回复里按卡上步骤重来。旧 Catalog 没有这几条文案时直接开卡、沿用 `unchosen_refusal`；没有 `model` 的旧卡照常可点。
-  - 比较的是两边的默认报价，不含调用参数的加价。Catalog revision `2026-12-24.1376.2`。
+  - 比较的是两边的默认报价，不含调用参数的加价。Catalog revision `2026-12-24.1376.3`。
 - **答复回合的范围（`ChoiceScope`）。** 编排器每次进入 `executeTools` 都用 `turnChoiceScope` 从存储重算：本回合历史里最后一条用户消息、`answer_source=card` 且 `answer_message_id` 等于它的已答卡、kind 声明了 `step`；选项的 `step` 为空即不授权任何付费步骤。只读存储与消息，不依赖内存，所以重启后恢复的回合范围相同；读卡失败时按无步骤处理（只多拦，不放行）。打字指令、计划续接回合、其他 kind 的卡（目标工具卡本来就只重放一次调用）不受限。
 - **两层确定性拒绝。** ① 编排器（`choiceStepRefusal`，在工具执行前、已绑定 Task 的恢复调用除外）：对 `PAID_TASK` 工具，不是所选步骤的工具、或所选工具在本回合已经提交过（`EarlierCalls`/本批 `taskBindings` 有 Task）时，返回 `unchosen_refusal`（`{tool}`、`{option}`，按回合语言翻译）作为普通工具结果，调用记为未执行，不提交、不扣费，Agent 据此汇报并开新卡。这一层不知道调用最终解析到哪个能力，所以 ② `generationtool.prepareAgentOperation` 在准备输入前用 `choiceScopeRefusal` 再按解析出的能力核对（例如同为 `process_model`，选了 `remesh` 就拒绝 `resize`），结果 `NoSubmission`。两层都对预算方式下已批准、仍有效的制作计划放行：编排器看计划是否列出该工具的任一能力（`budget.Plan.ListsCapability`），`generationtool` 用 `Plan.Allows(能力, Offering)` 精确核对；放行后仍走原有批准与预算。
 - **前端。** `parseChoiceCards` 读出选项 `step`；`ChoiceCard` 对有 kind 的卡只给带 `step` 的选项显示估价（复用 `choiceOptionQuote`），其他通用卡选项仍不显示价格。描述被截断的悬停全文由另一任务处理。

@@ -657,7 +657,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - Meshy 任务失败且自报已扣费时，系统不再自动重提，规则与 #1329 相同；自定义 `CATALOG_FILE` 不用改。
 - 4 个 nano-banana 图像服务与 Meshy 的重拓扑、换贴图、绑骨、动画，默认 Catalog 的 `retry.retryable` 没有 `timed_out`，与 v1.9.17 相同。自定义文档从中间版本抄过这一项的，一并删掉。
 
-**升级说明：选择卡选项的模型与费用（#1361、#1362、#1376）。** 没有数据库迁移，Catalog revision `2026-12-24.1376.2`。自定义 `CATALOG_FILE` 不改照常启动，升级前的卡照常可点。
+**升级说明：选择卡选项的模型与费用（#1361、#1362、#1376）。** 没有数据库迁移，Catalog revision `2026-12-24.1376.3`。自定义 `CATALOG_FILE` 不改照常启动，升级前的卡照常可点。
 
 - 要让卡片按选项换的模型报价，照抄默认 Catalog 里 `ask_choice` 的说明与 `options[].step.model` 参数，以及 `next_step` 的两个模板。
 - `application.chat.choice.kinds[].step` 的 `missing_model_correction`、`missing_service_correction` 与 `mismatch_correction` 可选（中文与各 bundle）：前两条缺了，文字换了模型却没写 `model`、或定不下由哪家服务加工的卡直接打开；最后一条缺了，与卡上不符的调用沿用 `unchosen_refusal`，用户可能要再点一次。
