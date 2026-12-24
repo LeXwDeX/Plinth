@@ -42,6 +42,14 @@ export function imagesToPlace(
 }
 
 /**
+ * #1427: whether placing this object is the automatic join of a finished result (#239/#262) and not something the
+ * person put on the board: their insert carries a `placement`, their 3D screenshot a capture record.
+ */
+export function joinsByItself(selection: Pick<CurrentObject, 'placement' | 'captureId'>): boolean {
+  return !selection.placement && !selection.captureId;
+}
+
+/**
  * #559: the placement-receipt key of a picture put on the board by hand, as the automatic join registers it
  * (`<version task>#<asset>`, a group's representative task). Null for what the automatic join never places
  * (uploads, Agent crops, screenshots, merged pictures): no receipt is needed for those.

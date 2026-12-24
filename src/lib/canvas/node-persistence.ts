@@ -37,6 +37,7 @@ export function nodeToRecord(node: CanvasNode): DBNodeRecord {
   if (node.mergedAt) data.mergedAt = node.mergedAt;
   if (node.name) data.name = node.name;
   if (node.blank === true) data.blank = true;
+  if (node.type === 'image' && node.autoJoined === true) data.autoJoined = true;
   if (node.type === 'image' && isInpaintSource(node.inpaint)) {
     data.inpaint = {
       maskAssetId: node.inpaint.maskAssetId,
@@ -96,6 +97,7 @@ export function recordToNode(record: DBNodeRecord): CanvasNode | null {
     name: typeof data.name === 'string' && data.name !== '' ? data.name : undefined,
     // An unpainted initial layer (#246) only while it still has no picture.
     blank: data.blank === true && record.type === 'image' && !data.imageUrl ? true : undefined,
+    autoJoined: data.autoJoined === true && record.type === 'image' ? true : undefined,
     inpaint: record.type === 'image' && isInpaintSource(data.inpaint)
       ? { maskAssetId: data.inpaint.maskAssetId, width: data.inpaint.width, height: data.inpaint.height }
       : undefined,

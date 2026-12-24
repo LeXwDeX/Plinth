@@ -18,7 +18,7 @@ type canvasBoardReader interface {
 // canvasBoardSource adapts the canvas repository to chat.CanvasSource (#709).
 // chat does not import canvas (canvas depends on chat), so the conversion of a
 // stored project into the chat board facts lives here. The node data is the
-// browser's own JSON and is not trusted: only plain strings are kept and
+// browser's own JSON and is not trusted: only plain values are kept and
 // chat verifies every picture before it gets a handle; the Agent never reads
 // the saved address.
 type canvasBoardSource struct {
@@ -56,6 +56,7 @@ func (source canvasBoardSource) Board(ctx context.Context, ownerID, sessionID st
 			// selection claim; only the verified platform URL is kept.
 			layer.ImageURL = strings.TrimSpace(text("imageUrl"))
 			layer.Transformed = nodeTransformed(data)
+			layer.AutoJoined, _ = data["autoJoined"].(bool)
 		}
 		board.Layers = append(board.Layers, layer)
 	}

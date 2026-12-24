@@ -307,3 +307,68 @@ func TestBoardSnapshotFreezesVerifiesAndResolvesThroughSQLite709(t *testing.T) {
 		}
 	}
 }
+
+// #1427: a view started from its card joins the board by itself after the last
+// message and is in no message. The mark saved with the layer keeps it from
+// counting as a picture the person put there, on the frozen board and in
+// view_canvas; the same layer without the mark, or with anything but a true,
+// still counts.
+func TestAutoJoinedLayerIsNotAddedByThePerson1427(t *testing.T) {
+	fixture := newBoardFixture709(t)
+	ctx := context.Background()
+	session, err := fixture.chat.CreateSession(ctx, "owner-a", "Owner A", "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, _, err := fixture.canvas.GetOrCreateProjectForSession(ctx, "owner-a", session.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := &canvas.Frame{Width: 1024, Height: 1024, CoordinateVersion: fixture.application.Canvas.Defaults.CoordinateVersion}
+	picture := func(id string, z int, mark any) node709 {
+		data := map[string]any{"imageUrl": fixture.upload(t, "owner-a")}
+		if mark != nil {
+			data["autoJoined"] = mark
+		}
+		return node709{id: id, kind: "image", z: z, data: data}
+	}
+	nodes := []node709{picture("joined", 4, true), picture("placed", 3, nil), picture("denied", 2, false), picture("odd", 1, "true")}
+	executor, err := agenttools.New(agenttools.Config{Params: agentparams.NewStore(), Generate: noGenerate709{},
+		Context: fixture.application.Chat.Context, CanvasLayers: fixture.application.Chat.CanvasLayers,
+		HistoryLookup: chat.NewHistoryLookupPolicy(fixture.application.Chat)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(name string) {
+		t.Helper()
+		turn, command := fixture.turn(t, "owner-a", session.ID, "用三视图生成 3D")
+		if layers := turn.Options.CanvasContext.Layers; len(layers) != len(nodes) {
+			t.Fatalf("%s: frozen layers = %+v", name, layers)
+		}
+		for _, layer := range turn.Options.CanvasContext.Layers {
+			if want := layer.ID != "joined"; layer.AddedAfterLastTurn != want || layer.Handle == "" {
+				t.Errorf("%s: layer %s = %+v; want added after the last turn %v", name, layer.ID, layer, want)
+			}
+		}
+		result, err := executor.Execute(ctx, command, nil)
+		if err != nil || result.Error != "" {
+			t.Fatalf("%s: view_canvas = %+v %v", name, result, err)
+		}
+		if strings.Count(result.AgentContent, `"added_after_last_turn":false`) != 1 ||
+			strings.Count(result.AgentContent, `"added_after_last_turn":true`) != len(nodes)-1 {
+			t.Errorf("%s: view_canvas listing = %s", name, result.AgentContent)
+		}
+	}
+
+	// Without an earlier message every layer the person placed is new.
+	fixture.save(t, "owner-a", project.ID, frame, nodes...)
+	fixture.now = fixture.now.Add(time.Minute)
+	check("first turn")
+
+	// The same layers, saved for the first time after the last message.
+	fixture.save(t, "owner-a", project.ID, frame)
+	fixture.now = fixture.now.Add(time.Minute)
+	fixture.save(t, "owner-a", project.ID, frame, nodes...)
+	fixture.now = fixture.now.Add(time.Minute)
+	check("later turn")
+}
