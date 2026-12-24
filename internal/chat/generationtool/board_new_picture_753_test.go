@@ -208,6 +208,16 @@ func TestReturnedItemsFirstTurnIsHandedBack_753(t *testing.T) {
 	fixture.command.Options.AssetListItemID = "item-1"
 	fixture.command.History[2].Content = "清单项被打回。说明：用画板上新放的这张重做"
 	fixture.wantHandedBack("a returned item's first turn")
+
+	// The item's references ride on the turn as its selection (#328); the person
+	// did not pick them for this turn.
+	reference := chat.Attachment{Handle: "@img3", Kind: chat.AttachmentKindImage, Role: chat.AttachmentRoleUpload, URL: "item-url"}
+	fixture.command.Options.Selection = []chat.Attachment{reference}
+	fixture.command.History[2].Attachments = []chat.Attachment{reference}
+	fixture.call(round0Of, "create_model_3d_from_image", `{"prompt":"model","reference_handles":["@img3"]}`)
+	fixture.wantHandedBack("a returned item's first turn with the item's references")
+	fixture.command.History[2].ServerGenerated = true
+	fixture.wantSubmitted("the item's own round with its references")
 }
 
 func TestEachConditionOfTheBoardCheckLetsTheCallRun_753(t *testing.T) {

@@ -143,9 +143,9 @@ GRANDFATHERED = {
     # +2705 bytes: where past tool calls reach the model, and the one correction of a copied note (#1405), same rule.
     # +454 bytes: the Meshy 7.5 successors, and how a plan pin to a retired model is read (#1391), a data contract change.
     # +2799 bytes: the marked multiview mode of Rodin (#1392), a data and execution contract change.
-    # +1994 bytes: when an image-to-3D call is handed back for a new board picture (#753), and where the proportion
+    # +2074 bytes: when an image-to-3D call is handed back for a new board picture (#753), and where the proportion
     # rule stands (#871), same rule.
-    "docs/architecture/07-generation-processing.md": (1019946, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1020026, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
