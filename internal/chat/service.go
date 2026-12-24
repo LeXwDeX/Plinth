@@ -1765,6 +1765,23 @@ func (service *Service) ListSelfChecks(ctx context.Context, ownerID, sessionID s
 	return service.selfChecks.List(ctx, ownerID, sessionID)
 }
 
+// SessionSelfCheckView returns what the owner's session shows about its 3D
+// results' self-checks, including the models a branch inherited (#1400). A
+// missing or foreign session is ErrSessionNotFound.
+func (service *Service) SessionSelfCheckView(ctx context.Context, ownerID, sessionID string) ([]SessionSelfCheck, error) {
+	if service.selfChecks == nil {
+		return nil, nil
+	}
+	owned, err := service.repository.OwnsSession(ctx, ownerID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if !owned {
+		return nil, ErrSessionNotFound
+	}
+	return service.selfChecks.SessionView(ctx, ownerID, sessionID)
+}
+
 // selfCheckTurnPage is how many messages SelfCheckTurnStart reads per page,
 // newest first, while it looks for the person's latest one. A turn is usually
 // one user and one assistant message, but late approval results are posted as

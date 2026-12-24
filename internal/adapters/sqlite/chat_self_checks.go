@@ -85,6 +85,36 @@ func (r *Repository) SelfChecksByTask(ctx context.Context, owner, taskID string,
 	return records, nil
 }
 
+var _ chat.InheritedSelfCheckStore = (*Repository)(nil)
+
+// InheritedSelfCheckTasks lists the Tasks the branch session inherited from its
+// ancestors that have a self-check record. The refs are the same scope
+// TaskInSession reads; the ref, the Task and the record must all be the owner's.
+func (r *Repository) InheritedSelfCheckTasks(ctx context.Context, owner, session string) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT ref.task_id FROM chat_branch_task_refs AS ref
+		JOIN generation_tasks AS task ON task.id = ref.task_id AND task.owner_id = ref.owner_id
+		WHERE ref.owner_id = ? AND ref.branch_session_id = ? AND EXISTS (
+			SELECT 1 FROM chat_self_checks AS record
+			WHERE record.owner_id = ref.owner_id AND record.task_id = ref.task_id)
+		ORDER BY ref.task_id`, owner, session)
+	if err != nil {
+		return nil, fmt.Errorf("list inherited self-check tasks: %w", err)
+	}
+	defer rows.Close()
+	var tasks []string
+	for rows.Next() {
+		var task string
+		if err := rows.Scan(&task); err != nil {
+			return nil, fmt.Errorf("read inherited self-check task: %w", err)
+		}
+		tasks = append(tasks, task)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list inherited self-check tasks: %w", err)
+	}
+	return tasks, nil
+}
+
 // SelfCheck returns one record of the owner's session.
 func (r *Repository) SelfCheck(ctx context.Context, owner, session, taskID string) (chat.SelfCheckRecord, bool, error) {
 	record, err := scanSelfCheck(r.db.QueryRowContext(ctx, `SELECT `+selfCheckColumns+` FROM chat_self_checks

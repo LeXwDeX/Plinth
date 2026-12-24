@@ -34,6 +34,23 @@ type SelfCheckStore interface {
 		expectedRevision int64) (SelfCheckRecord, bool, error)
 }
 
+// InheritedSelfCheckStore is the optional part of a SelfCheckStore that knows
+// branches (#1400).
+type InheritedSelfCheckStore interface {
+	// InheritedSelfCheckTasks lists the Tasks the owner's branch session
+	// inherited that have a self-check record of the owner in any session.
+	InheritedSelfCheckTasks(ctx context.Context, owner, session string) ([]string, error)
+}
+
+// SessionSelfCheck is one result's self-check as a session shows it. Record
+// states the delivery state, the conclusion and the evidence, which a branch
+// may take from its ancestor; Own is the session's own record, the only one its
+// counters are read from.
+type SessionSelfCheck struct {
+	Record SelfCheckRecord
+	Own    SelfCheckRecord
+}
+
 // selfCheckTaskCandidates bounds the records one task lookup compares. A task
 // has one record per session it was inspected in; eight is well above the
 // usual one and keeps the read small.
@@ -146,6 +163,46 @@ func (service *SelfCheckService) SessionRecords(ctx context.Context, owner, sess
 		}
 	}
 	return byTask, nil
+}
+
+// SessionView returns the session's own records and, for a branch, the
+// concluded records of the models it inherited (#1400). The conclusion follows
+// SessionRecords, as in the Agent's prompt. When a branch has looked at an
+// inherited model without concluding, its own evidence follows the ancestor's.
+func (service *SelfCheckService) SessionView(ctx context.Context, owner, session string) ([]SessionSelfCheck, error) {
+	own, err := service.List(ctx, owner, session)
+	if err != nil {
+		return nil, err
+	}
+	var inherited []string
+	if store, ok := service.store.(InheritedSelfCheckStore); ok {
+		if inherited, err = store.InheritedSelfCheckTasks(ctx, owner, session); err != nil {
+			return nil, err
+		}
+	}
+	byTask := map[string]SelfCheckRecord{}
+	if len(inherited) > 0 {
+		if byTask, err = service.SessionRecords(ctx, owner, session, inherited); err != nil {
+			return nil, err
+		}
+	}
+	views := make([]SessionSelfCheck, 0, len(own)+len(inherited))
+	listed := make(map[string]bool, len(own))
+	for _, record := range own {
+		listed[record.TaskID] = true
+		view := SessionSelfCheck{Record: record, Own: record}
+		if state, found := byTask[record.TaskID]; found && record.Conclusion == nil && state.Conclusion != nil {
+			state.Checks = slices.Concat(state.Checks, record.Checks)
+			view.Record = state
+		}
+		views = append(views, view)
+	}
+	for _, taskID := range inherited {
+		if record, found := byTask[taskID]; found && !listed[taskID] {
+			views = append(views, SessionSelfCheck{Record: record, Own: SelfCheckRecord{TaskID: taskID}})
+		}
+	}
+	return views, nil
 }
 
 // Counts derives the persisted counters of a record over its whole life.
