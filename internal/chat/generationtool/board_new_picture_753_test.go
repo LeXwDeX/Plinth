@@ -201,6 +201,15 @@ func TestBoardHandleOutsideTheReferencesIsHandedBack_753(t *testing.T) {
 	}
 }
 
+// The first turn of a production-list item the person returned carries the
+// person's own note (#962), so it is checked like a message they sent.
+func TestReturnedItemsFirstTurnIsHandedBack_753(t *testing.T) {
+	fixture := newBoard753(t)
+	fixture.command.Options.AssetListItemID = "item-1"
+	fixture.command.History[2].Content = "清单项被打回。说明：用画板上新放的这张重做"
+	fixture.wantHandedBack("a returned item's first turn")
+}
+
 func TestEachConditionOfTheBoardCheckLetsTheCallRun_753(t *testing.T) {
 	last := func(fixture *board753) *chat.Message { return &fixture.command.History[2] }
 	layer := func(fixture *board753) *chat.CanvasLayerContext {
@@ -226,9 +235,12 @@ func TestEachConditionOfTheBoardCheckLetsTheCallRun_753(t *testing.T) {
 		"the turn answers another card": func(f *board753) {
 			f.choices.cards = []chat.Choice{{ID: "card", State: chat.ChoiceAnswered, AnswerSource: chat.ChoiceAnsweredOnCard, AnswerMessageID: "user-2"}}
 		},
-		"the cards cannot be read":             func(f *board753) { f.choices.err = errors.New("unreadable") },
-		"the turn continues an approved plan":  func(f *board753) { f.command.Options.PlanContinuation = "plan-1" },
-		"the turn runs a production-list item": func(f *board753) { f.command.Options.AssetListItemID = "item-1" },
+		"the cards cannot be read":            func(f *board753) { f.choices.err = errors.New("unreadable") },
+		"the turn continues an approved plan": func(f *board753) { f.command.Options.PlanContinuation = "plan-1" },
+		"the turn runs a production-list item": func(f *board753) {
+			f.command.Options.AssetListItemID = "item-1"
+			last(f).ServerGenerated = true
+		},
 		"the reply looked at the board": func(f *board753) {
 			f.command.EarlierCalls = []chat.ToolCall{{ID: round0Of, Name: "view_canvas", Arguments: []byte(`{}`)}}
 			f.command.Call.ID = round1Of
@@ -327,6 +339,19 @@ func TestBoardCheckCountsRoundsNotCalls_753(t *testing.T) {
 		fixture.command.EarlierCalls = append(fixture.command.EarlierCalls, chat.ToolCall{ID: round1Of, Name: single, Arguments: []byte(old)})
 		fixture.wantSubmitted(name + ", then the round after the hand-back")
 	}
+}
+
+// Under a round bound, a call is handed back only while the reply still has a
+// round to look at the board and one to call again.
+func TestBoardCheckLeavesRoomUnderTheRoundBound_753(t *testing.T) {
+	fixture := newBoard753(t)
+	fixture.schema.Agent.MaxToolRoundsPerTurn = 4
+	fixture.command.Call.ID = round1Of
+	fixture.wantHandedBack("two rounds left")
+	fixture.command.Call.ID = round2Of
+	fixture.wantSubmitted("one round left")
+	fixture.schema.Agent.MaxToolRoundsPerTurn = 0
+	fixture.wantHandedBack("no bound")
 }
 
 // A call that already has its Task is only observed.

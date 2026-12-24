@@ -12,6 +12,10 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
+// handBackRounds is what a call handed back still needs of the turn's round
+// bound: one round to look at the board and one to call again.
+const handBackRounds = 2
+
 // newPictureCorrection hands an image-to-3D call back to the Agent (#753): the
 // person put a picture on the board after the last turn and named no picture,
 // and the call uses one of the conversation although the Agent had not seen the
@@ -28,6 +32,10 @@ func (executor *Executor) newPictureCorrection(ctx context.Context, command chat
 		return chat.ToolResult{}, false
 	}
 	round := chat.ToolCallRound(command.Call.ID)
+	if limit := executor.chat.Agent.MaxToolRoundsPerTurn; limit > 0 && round+handBackRounds >= limit {
+		// Handed back this late, the step would not run in this reply at all.
+		return chat.ToolResult{}, false
+	}
 	for _, call := range command.EarlierCalls {
 		if chat.ToolCallRound(call.ID) < round && (call.Name == board.ToolName || executor.handedBack(command, call)) {
 			return chat.ToolResult{}, false
@@ -55,15 +63,16 @@ func newBoardPicture(board *chat.CanvasContext) bool {
 // personNamedPicture reports a turn whose pictures the person settled: the
 // canvas turn, an attached, selected or structurally picked picture, or a
 // picture handle in the message. A turn the server started (an approved plan, a
-// production-list item) has no new message to read either.
+// production-list item's own rounds) has no new message to read either; the
+// first turn of an item the person returned carries their note and does.
 func (executor *Executor) personNamedPicture(command chat.ToolCommand) bool {
 	options := command.Options
 	if options.InputSource != "" || options.Multiview != nil || len(options.ReferenceImageIndices) > 0 ||
-		options.PlanContinuation != "" || options.AssetListItemID != "" || chat.CanvasTurnHasMaterial(command, executor.chat.Roles.User) {
+		options.PlanContinuation != "" || chat.CanvasTurnHasMaterial(command, executor.chat.Roles.User) {
 		return true
 	}
 	latest := executor.latestUserIndex(command.History, len(command.History))
-	if latest < 0 {
+	if latest < 0 || command.History[latest].ServerGenerated {
 		return true
 	}
 	handles := executor.handlePolicy()
