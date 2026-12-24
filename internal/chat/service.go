@@ -1549,6 +1549,8 @@ func (service *Service) startTurnOnce(
 	// A card answer carries no attachment of its own: continue on the pictures
 	// and the multiview group the card was opened on (#381).
 	service.carryChoiceTurnAttachments(ctx, &command)
+	// After the carry, so a request from before its model was retired moves too.
+	service.moveRetiredMultiview(&command.Options)
 	if command.Options.Multiview != nil && !command.Options.Multiview.Valid() {
 		return Message{}, ErrInvalidMultiview
 	}
@@ -1859,7 +1861,12 @@ func (service *Service) ListChoices(ctx context.Context, ownerID, sessionID stri
 	if !owned {
 		return nil, ErrSessionNotFound
 	}
-	return service.choices.ListChoices(ctx, ownerID, sessionID, service.choiceLimit)
+	choices, err := service.choices.ListChoices(ctx, ownerID, sessionID, service.choiceLimit)
+	if err != nil {
+		return nil, err
+	}
+	service.moveRetiredChoiceSteps(choices)
+	return choices, nil
 }
 
 // answerChoice answers the card this turn carries, bound to the turn's user

@@ -122,6 +122,10 @@ type RefetchEligibility struct {
 	// FailedRefetches counts earlier refetches of this Task that failed or
 	// were canceled; clients offer a paid retry once a free refetch failed.
 	FailedRefetches int `json:"failed_refetches,omitempty"`
+	// CanceledCharge says whether a canceled Task may have been charged (#1345),
+	// which ChargedCredits and ChargedAmount do not: they are its frozen price.
+	// Internal: the format list reads it.
+	CanceledCharge CanceledCharge `json:"-"`
 }
 
 // RefetchResult is the outcome of a refetch request.
@@ -259,7 +263,9 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 		}
 		existing = append(existing, refetch)
 	}
-	return m.refetchView(aggregate, existing), aggregate, refetches, nil
+	view = m.refetchView(aggregate, existing)
+	view.CanceledCharge = m.canceledCharge(ctx, aggregate)
+	return view, aggregate, refetches, nil
 }
 
 // refetchView is the one judgment of whether a Task's result can be fetched
