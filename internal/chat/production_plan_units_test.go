@@ -152,7 +152,7 @@ func TestProposeProductionPlanCarriesThePurposeBudgetNoteOfEachStep(t *testing.T
 // the Tripo model the person can lock in Tripo credits, as the Catalog does.
 func lockedOfferings() []generation.Offering {
 	return []generation.Offering{
-		{ID: "meshy/meshy-7.1/text-to-3d", Revision: "v1", Capability: "text-to-3d", ProviderID: "meshy", ModelID: "meshy-7.1",
+		{ID: "meshy/meshy-7.5/text-to-3d", Revision: "v1", Capability: "text-to-3d", ProviderID: "meshy", ModelID: "meshy-7.5",
 			Enabled: true, Default: true, EstimatedCredits: 40},
 		{ID: "tripo/tripo-v3.1-full/text-to-3d", Revision: "v1", Capability: "text-to-3d", ProviderID: "tripo", ModelID: "tripo-v3.1-full",
 			Enabled: true, CreditsMetered: true,
@@ -207,9 +207,9 @@ func TestProposeProductionPlanQuotesTheLockedModel3D(t *testing.T) {
 		t.Fatalf("legacy-only budget: refusal = %q stored=%d, want %q", result.Error, len(store.created), want)
 	}
 
-	store, result = proposal(lockedPlanCommand(`{"title":"锁定模型","steps":[{"capability":"text-to-3d","model":"meshy-7.1","purpose":"主体"}],
+	store, result = proposal(lockedPlanCommand(`{"title":"锁定模型","steps":[{"capability":"text-to-3d","model":"meshy-7.5","purpose":"主体"}],
 		"budgets":[{"unit":"legacy.credits","amount":40}]}`))
-	if want := "the person locked the 3D model to tripo-v3.1-full; step text-to-3d must use it, not meshy-7.1"; result.Error != want || len(store.created) != 0 {
+	if want := "the person locked the 3D model to tripo-v3.1-full; step text-to-3d must use it, not meshy-7.5"; result.Error != want || len(store.created) != 0 {
 		t.Fatalf("another model: refusal = %q stored=%d, want %q", result.Error, len(store.created), want)
 	}
 

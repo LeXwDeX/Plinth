@@ -16,7 +16,7 @@ import (
 // textures. Tripo's baked decimation takes the high-detail Tripo v3.1 results
 // (the official page, read 2026-11-12, lists text, image and multiview
 // generation tasks as the task input); the game purposes declare that route and
-// the one-step Meshy 7.1 remesh; a source the decimation does not take is
+// the one-step Meshy 7.5 remesh; a source the decimation does not take is
 // refused with the route to take instead.
 
 const (
@@ -74,7 +74,7 @@ func TestDecimationTakesMultiviewResultsButNotP2OrOtherServices(t *testing.T) {
 			"tripo/tripo-p2/text-to-3d":              false,
 			"tripo/tripo-p2/image-to-3d":             false,
 			"tripo/tripo-p2-multiview/image-to-3d":   false,
-			"meshy/meshy-7.1/text-to-3d":             false,
+			"meshy/meshy-7.5/text-to-3d":             false,
 			"meshy/meshy-t2.5/image-to-3d":           false,
 			"hyper3d/rodin-gen-2.5/image-to-3d":      false,
 		} {
@@ -263,7 +263,7 @@ const (
 	meshyQuadBudgetSharePercent        = 90
 )
 
-// Meshy 7.1 in the game purposes generates the low-poly model in one step: the
+// Meshy 7.5 in the game purposes generates the low-poly model in one step: the
 // automatic remesh, the topology and the target face count are Schema overrides
 // of the purpose, per target platform, and their face counts fit the budget they
 // are resolved against. The Text to 3D and Image to 3D pages (read 2026-11-12)
@@ -287,7 +287,7 @@ func TestGameProfilesGenerateMeshy71InOneRemeshedStep(t *testing.T) {
 		"game_prop":      {"triangle", "", map[string]int{"": 8000, "mobile": 8000, "web": 8000, "xr": 8000, "pc_console": 8000}},
 	} {
 		profile := shippedPurpose(t, product, purpose)
-		for shape, id := range map[string]string{"text-to-3d": "meshy/meshy-7.1/text-to-3d", "image-to-3d": "meshy/meshy-7.1/image-to-3d"} {
+		for shape, id := range map[string]string{"text-to-3d": "meshy/meshy-7.5/text-to-3d", "image-to-3d": "meshy/meshy-7.5/image-to-3d"} {
 			recommended := profile.RecommendedOfferings[shape]
 			// Meshy's own guidance for low-poly game assets is Smart Topology, and
 			// the texture of a remeshed task has not been checked against a real

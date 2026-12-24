@@ -108,6 +108,9 @@ type ChoiceScope struct {
 	Step *ChoiceStep
 	// Quote is what the card showed for the step; nil when it is not known.
 	Quote *budget.Amount
+	// CostHidden reports that the card showed "/" instead of Quote: a service
+	// without a native quote or metered credits shows no cost (#1381).
+	CostHidden bool
 	// SwitchesFunction marks an option whose click switched the session to a
 	// function (switch_operation). When several services can run it, the person
 	// picks one in the function panel, which shows its price.
@@ -552,6 +555,7 @@ func (orchestrator *Orchestrator) turnChoiceScope(ctx context.Context, ownerID, 
 			if option.Step != nil {
 				step := *option.Step
 				scope.Step, scope.Quote = &step, option.stepAmount()
+				scope.CostHidden = option.NativeQuote == nil && !option.CreditsMetered
 			}
 		}
 		return scope

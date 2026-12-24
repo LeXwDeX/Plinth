@@ -1123,8 +1123,8 @@ scenarios.s3 = async (page) => {
     return `舞台：${label}`;
   }, { needs: ['0'], key: true });
 
-  await step(page, S, '2', '3D 选 Meshy 7.1，点“转 3D”（手工模式）', '批准卡片显示输入图标“正面”、约 35 积分、Meshy 当前余额；余额低于 35 时“批准”置灰', async () => {
-    await pickModel(page, 'model', 'Meshy 7.1');
+  await step(page, S, '2', '3D 选 Meshy 7.5，点“转 3D”（手工模式）', '批准卡片显示输入图标“正面”、约 35 积分、Meshy 当前余额；余额低于 35 时“批准”置灰', async () => {
+    await pickModel(page, 'model', 'Meshy 7.5');
     await page.click('[data-testid=stage-to-3d]');
     await page.waitForSelector('[data-testid=studio-approval-card]', { timeout: 30000 });
     const card = page.locator('[data-testid=studio-approval-card]').last();
@@ -1216,7 +1216,7 @@ scenarios.s3 = async (page) => {
     } else {
       problems.push('用 Tripo H3 转 3D 没有出现批准卡片');
       friction('选 Tripo H3 再点“转 3D”，没有批准卡片：服务端要先看到额外积分同意。');
-      await pickModel(page, 'model', 'Meshy 7.1');
+      await pickModel(page, 'model', 'Meshy 7.5');
       await page.click('[data-testid=stage-to-3d]');
       await page.waitForSelector('[data-testid=studio-approval-card]', { timeout: 30000 });
       await page.click('[data-testid=studio-approval-approve]');
@@ -1413,7 +1413,7 @@ scenarios.s4 = async (page) => {
   await step(page, S, '0', '准备：生成一张图，转成 3D（Meshy，手工批准），舞台停在 3D v1', '舞台是 3D v1', async () => {
     await generateOneImage(page, '赛博朋克女刺客，全身立绘');
     imageHandle = await stageHandle(page);
-    await pickModel(page, 'model', 'Meshy 7.1');
+    await pickModel(page, 'model', 'Meshy 7.5');
     await page.click('[data-testid=stage-to-3d]');
     await page.waitForSelector('[data-testid=studio-approval-card]', { timeout: 30000 });
     await page.click('[data-testid=studio-approval-approve]');

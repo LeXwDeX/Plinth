@@ -85,6 +85,7 @@ func (executor *Executor) cardPriceRefusal(ctx context.Context, command chat.Too
 		// Not the option's step: the approved plan or the free route let it by.
 		return chat.ToolResult{}, false
 	}
+	showsCost := prepared.NativeQuote != nil || offering.CreditsMetered
 	actual := chat.StepAmount(prepared.NativeQuote, prepared.EstimatedCredits)
 	if actual == nil {
 		return chat.ToolResult{}, false // the kernel never freezes a quote it cannot read
@@ -96,7 +97,7 @@ func (executor *Executor) cardPriceRefusal(ctx context.Context, command chat.Too
 		native, credits, err := chat.QuoteStepInput(offering, harnessPanelInput(command))
 		if shown := chat.StepAmount(native, credits); err == nil && shown != nil {
 			panel := *scope
-			panel.Quote = shown
+			panel.Quote, panel.CostHidden = shown, !showsCost
 			scope = &panel
 		}
 	}
@@ -107,10 +108,11 @@ func (executor *Executor) cardPriceRefusal(ctx context.Context, command chat.Too
 	if scope.Quote == nil && unwritten && !switched {
 		return chat.ToolResult{}, false // the picked step, on a card whose price cannot be read
 	}
-	// A service that shows no cost would show none on the next card either: the
-	// person would pick again without seeing why (#1381).
-	showsCost := prepared.NativeQuote != nil || offering.CreditsMetered
-	if scope.Quote != nil && !showsCost && !named || scope.CoversPrice(*actual) {
+	// Two services that show no cost look the same on both cards: the person
+	// would pick again without seeing why (#1381). A card that did show a number
+	// does not stand for a service whose cost nobody can read.
+	if scope.Quote != nil && !showsCost && scope.CostHidden && !named ||
+		(showsCost || scope.CostHidden) && scope.CoversPrice(*actual) {
 		return chat.ToolResult{}, false
 	}
 	// The approval card shows the price of the step the person picked. A model

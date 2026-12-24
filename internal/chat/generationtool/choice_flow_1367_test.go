@@ -17,7 +17,7 @@ import (
 const (
 	drawGPT1367  = "openai/gpt-image-2/text-to-image"
 	gptModel1367 = "gpt-image-2.6-sunburst"
-	meshy71x1367 = "meshy-7.1"
+	meshy75x1367 = "meshy-7.5"
 )
 
 // clickRuns checks the call that just answered option a. A submitted one cost
@@ -108,8 +108,8 @@ func TestTheDefaultModelChangesAfterTheCard_1367(t *testing.T) {
 		{"nothing changes", "web_ar", "create_model_3d", "text-to-3d", func(*cardFlow1376) {}, false},
 		{"locked, dearer", "render", "create_model_3d", "text-to-3d", lock("tripo-p2-text"), true},
 		{"locked, the same model", "render", "create_model_3d", "text-to-3d", lock(tripoH1378), false},
-		{"locked, another unit", "render", "create_model_3d", "text-to-3d", lock(meshy71x1367), true},
-		{"locked, another unit, from pictures", "render", "create_model_3d_from_views", "image-to-3d", lock(meshy71x1367), true},
+		{"locked, another unit", "render", "create_model_3d", "text-to-3d", lock(meshy75x1367), true},
+		{"locked, another unit, from pictures", "render", "create_model_3d_from_views", "image-to-3d", lock(meshy75x1367), true},
 		{"another purpose, dearer", "render", "create_model_3d", "text-to-3d", purpose("game_character"), true},
 		{"another purpose, cheaper", "game_character", "create_model_3d", "text-to-3d", purpose("render"), false},
 		{"the service went away", "render", "create_model_3d", "text-to-3d", func(flow *cardFlow1376) {
@@ -148,13 +148,18 @@ func TestAServiceWithoutAShownCostIsNotHeld_1381(t *testing.T) {
 			t.Fatalf("%+v: held; want the first pick to run", tc)
 		}
 	}
-	// The person locks such a service after a card in credits: nothing to show.
+	// The person locks such a service after a card in credits: that number is not
+	// its cost, so the next card says so first, and one more click runs it.
 	flow := newCardFlow1378(t, imagePurpose1378("model3d_input"))
-	flow.wantOpen(flow.ask("refine_image", "text-to-image", twoOptions1378("重画", "")...))
+	redraw := twoOptions1378("重画", "")
+	flow.wantOpen(flow.ask("refine_image", "text-to-image", redraw...))
 	flow.wantShown("a", "meshy.credit", "9")
-	flow.picked.ExplicitModelImage = gptModel1367
-	if result := flow.pick("a", "call-1", textOnly1361); flow.gateway.submitCount != 1 {
-		t.Fatalf("result = %+v; want one run", result)
+	flow.options.ExplicitModelImage, flow.picked.ExplicitModelImage = gptModel1367, gptModel1367
+	if !flow.clickRuns(flow.pick("a", "call-1", textOnly1361), "refine_image", "text-to-image", textOnly1361, redraw...) {
+		t.Fatal("ran a service without a shown cost on a card that showed one")
+	}
+	if option := flow.option("a"); option.CreditsMetered || option.NativeQuote != nil {
+		t.Fatalf("option = %+v; want no cost shown", option)
 	}
 	// A card that showed no cost never leads to one unseen.
 	flow = newCardFlow1378(t, imagePurpose1378("icon_prop"))
@@ -227,7 +232,7 @@ func TestAHeldProcessingStepRunsOnTheNextCard_1381(t *testing.T) {
 
 // The held step goes only to an option that means it.
 func TestTheHeldStepStaysOffOtherOptions_1381(t *testing.T) {
-	const onMeshy = `{"prompt":"a chair","model":"meshy-7.1"}`
+	const onMeshy = `{"prompt":"a chair","model":"meshy-7.5"}`
 	held := func() *cardFlow1376 {
 		flow := newCardFlow1378(t, purpose1378("render"))
 		flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
@@ -253,7 +258,7 @@ func TestTheHeldStepStaysOffOtherOptions_1381(t *testing.T) {
 	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("用 Tripo H3 v3.1 重新生成", "")...))
 	flow.wantShown("a", "tripo.credit", "90")
 	// Its text declines the model that was held, by name or by brand.
-	for _, label := range []string{"不用 Meshy 7.1，重新生成", "不要 Meshy，重新生成"} {
+	for _, label := range []string{"不用 Meshy 7.5，重新生成", "不要 Meshy，重新生成"} {
 		flow = held()
 		if flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378(label, "")...).ChoiceOpened {
 			flow.wantShown("a", "tripo.credit", "90")
@@ -306,7 +311,7 @@ func TestTheApprovalCardShowsTheNewModelsPrice_1367(t *testing.T) {
 	step := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d"}
 	for mode, frozen := range map[string]int{"auto": 0, "manual": 1} {
 		run := pickedCard1361(t, mode, step, tripoP2x1361)
-		result := run.call("call-1", "create_model_3d", textOnly1361, chat.TurnOptions{ExplicitModel3D: meshy71x1367})
+		result := run.call("call-1", "create_model_3d", textOnly1361, chat.TurnOptions{ExplicitModel3D: meshy75x1367})
 		if held := strings.Contains(result.AgentContent, correct1361); held != (frozen == 0) || run.gateway.submitCount != 0 {
 			t.Fatalf("%s: result = %+v submits=%d", mode, result, run.gateway.submitCount)
 		}

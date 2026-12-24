@@ -69,11 +69,11 @@ describe('3D model table', () => {
 });
 
 it('keeps native multiview separate from the single-image model and shows its supplied quote as a bare number', () => {
- const multiview = offering({ id: 'meshy/meshy-7.1-multiview/image-to-3d', provider_id: 'meshy', model_id: 'meshy-7.1-multiview', model_name: 'Meshy 7.1 多视图', capability: 'image-to-3d', price_mode: 'native', credits_metered: true, reference_selection_policy: 'preserve', default_native_quote: { version: 1, unit: 'meshy.credit', unit_label: 'Meshy credits', base_amount: '20', extra_amount: '20', total_amount: '40', components: [{ id: 'texture', label: '纹理', amount: '10' }, { id: 'texture_8k', label: '8K', amount: '5' }, { id: 'ultra_geometry', label: 'Ultra', amount: '5' }] } });
- const single = offering({ id: 'meshy/meshy-7.1/image-to-3d', provider_id: 'meshy', model_id: 'meshy-7.1', capability: 'image-to-3d', estimated_credits: 40, credits_metered: true });
+ const multiview = offering({ id: 'meshy/meshy-7.5-multiview/image-to-3d', provider_id: 'meshy', model_id: 'meshy-7.5-multiview', model_name: 'Meshy 7.5 多视图', capability: 'image-to-3d', price_mode: 'native', credits_metered: true, reference_selection_policy: 'preserve', default_native_quote: { version: 1, unit: 'meshy.credit', unit_label: 'Meshy credits', base_amount: '20', extra_amount: '20', total_amount: '40', components: [{ id: 'texture', label: '纹理', amount: '10' }, { id: 'texture_8k', label: '8K', amount: '5' }, { id: 'ultra_geometry', label: 'Ultra', amount: '5' }] } });
+ const single = offering({ id: 'meshy/meshy-7.5/image-to-3d', provider_id: 'meshy', model_id: 'meshy-7.5', capability: 'image-to-3d', estimated_credits: 40, credits_metered: true });
  const table = buildModelPickerTable('model-3d', { 'image-to-3d': [single, multiview] }, []);
  expect(table.rows).toHaveLength(2);
- expect(table.rows[1].modelId).toBe('meshy-7.1-multiview');
+ expect(table.rows[1].modelId).toBe('meshy-7.5-multiview');
  expect(table.rows[1].enabled).toBe(true);
  // #235: the picker cell shows only the amount; the unit name made cells truncate ("40 M…").
  expect(table.rows[1].cells[1]).toEqual({ kind: 'native-price', price: '40' });

@@ -9,7 +9,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 )
 
-// #752: an ordered multiview Offering (Meshy 7.1 multiview) reads the first
+// #752: an ordered multiview Offering (Meshy 7.5 multiview) reads the first
 // picture as the front and the others in any order. Its own min_items (1) is
 // the lower bound, the views need not be a contiguous front, left, back, right
 // prefix, and the front picture is moved to the first position on every path
@@ -26,7 +26,7 @@ func wantMeshyRun(t *testing.T, run multiviewRun) {
 		t.Fatalf("ordered multiview step refused: %+v %v", run.result, run.err)
 	}
 	if run.gateway.submitted.OfferingID != meshyMultiviewImageTo3D {
-		t.Fatalf("offering = %q, want Meshy 7.1 multiview", run.gateway.submitted.OfferingID)
+		t.Fatalf("offering = %q, want Meshy 7.5 multiview", run.gateway.submitted.OfferingID)
 	}
 	if _, written := run.input["reference_views"]; written {
 		t.Fatalf("an ordered Offering must get no view labels: %v", run.input["reference_views"])
@@ -41,15 +41,15 @@ func TestOrderedMultiviewHandlesTakeOneToFourPicturesFrontFirst(t *testing.T) {
 		want      []string
 	}{
 		{"one front picture", []string{"front-url"},
-			`{"model":"meshy-7.1-multiview","reference_handles":["@img1"]}`, []string{"front-url"}},
+			`{"model":"meshy-7.5-multiview","reference_handles":["@img1"]}`, []string{"front-url"}},
 		{"front and back", []string{"front-url", "back-url"},
-			`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2"],"reference_views":["front","back"]}`,
+			`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2"],"reference_views":["front","back"]}`,
 			[]string{"front-url", "back-url"}},
 		{"front not first", []string{"left-url", "back-url", "front-url"},
-			`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2","@img3"],"reference_views":["left","back","front"]}`,
+			`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2","@img3"],"reference_views":["left","back","front"]}`,
 			[]string{"front-url", "left-url", "back-url"}},
 		{"four pictures", fourViewPictures(),
-			`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2","@img3","@img4"]}`, fourViewPictures()},
+			`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2","@img3","@img4"]}`, fourViewPictures()},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			run := runMultiviewIn(t, meshyScenario(test.pictures), nil, test.arguments, nil)
@@ -67,15 +67,15 @@ func TestOrderedMultiviewKeepsTheFrontFirstOnACanvasTurn(t *testing.T) {
 	scenario.selection = []string{"back-url", "front-url"}
 	scenario.canvas = true
 	run := runMultiviewIn(t, scenario, nil,
-		`{"model":"meshy-7.1-multiview","reference_handles":["@img1","@img2"],"reference_views":["back","front"]}`, nil)
+		`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2"],"reference_views":["back","front"]}`, nil)
 	wantMeshyRun(t, run)
 	wantReferenceOrder(t, run, []string{"front-url", "back-url"})
 }
 
 func TestOrderedMultiviewFromLabelledUploadsPutsTheFrontFirst(t *testing.T) {
-	request := chat.MultiviewRequest{Model: "meshy-7.1-multiview", Views: []chat.MultiviewView{
+	request := chat.MultiviewRequest{Model: "meshy-7.5-multiview", Views: []chat.MultiviewView{
 		{View: "back", AssetID: "upload-1"}, {View: "front", AssetID: "upload-2"}, {View: "right", AssetID: "upload-3"}}}
-	run := runMultiviewIn(t, meshyScenario(nil), nil, `{"model":"meshy-7.1-multiview"}`, &request)
+	run := runMultiviewIn(t, meshyScenario(nil), nil, `{"model":"meshy-7.5-multiview"}`, &request)
 	wantMeshyRun(t, run)
 	want := []string{"/api/v1/assets/upload-2", "/api/v1/assets/upload-1", "/api/v1/assets/upload-3"}
 	if !reflect.DeepEqual(run.resolver.urls, want) {
@@ -87,16 +87,16 @@ func TestOrderedMultiviewFromLabelledUploadsPutsTheFrontFirst(t *testing.T) {
 		t.Fatalf("reference_note = %q, want the front and the other views", note)
 	}
 
-	one := chat.MultiviewRequest{Model: "meshy-7.1-multiview", Views: []chat.MultiviewView{{View: "front", AssetID: "upload-1"}}}
-	single := runMultiviewIn(t, meshyScenario(nil), nil, `{"model":"meshy-7.1-multiview"}`, &one)
+	one := chat.MultiviewRequest{Model: "meshy-7.5-multiview", Views: []chat.MultiviewView{{View: "front", AssetID: "upload-1"}}}
+	single := runMultiviewIn(t, meshyScenario(nil), nil, `{"model":"meshy-7.5-multiview"}`, &one)
 	wantMeshyRun(t, single)
 	if !reflect.DeepEqual(single.resolver.urls, []string{"/api/v1/assets/upload-1"}) {
 		t.Fatalf("one upload = %v", single.resolver.urls)
 	}
 
-	noFront := chat.MultiviewRequest{Model: "meshy-7.1-multiview", Views: []chat.MultiviewView{
+	noFront := chat.MultiviewRequest{Model: "meshy-7.5-multiview", Views: []chat.MultiviewView{
 		{View: "left", AssetID: "upload-1"}, {View: "back", AssetID: "upload-2"}}}
-	refused := runMultiviewIn(t, meshyScenario(nil), nil, `{"model":"meshy-7.1-multiview"}`, &noFront)
+	refused := runMultiviewIn(t, meshyScenario(nil), nil, `{"model":"meshy-7.5-multiview"}`, &noFront)
 	if refused.err != nil || !refused.result.NoSubmission || refused.gateway.submitted.OfferingID != "" ||
 		!strings.Contains(refused.result.AgentContent, refused.chat.ThreeView.Messages.ViewsInvalid) {
 		t.Fatalf("an ordered step without the front must refuse: %+v %v", refused.result, refused.err)
@@ -113,7 +113,7 @@ func TestOrderedMultiviewFromAGroupPutsTheFrontFirst(t *testing.T) {
 	}}
 	want := []string{"/api/v1/tasks/task-front/assets/asset-front", "/api/v1/tasks/task-left/assets/asset-left",
 		"/api/v1/tasks/task-back/assets/asset-back"}
-	run := runMultiviewIn(t, meshyScenario(nil), views, `{"model":"meshy-7.1-multiview","three_view_group":"run-1"}`, nil)
+	run := runMultiviewIn(t, meshyScenario(nil), views, `{"model":"meshy-7.5-multiview","three_view_group":"run-1"}`, nil)
 	wantMeshyRun(t, run)
 	if !reflect.DeepEqual(run.resolver.urls, want) {
 		t.Fatalf("frozen pictures = %v, want %v", run.resolver.urls, want)
@@ -124,7 +124,7 @@ func TestOrderedMultiviewFromAGroupPutsTheFrontFirst(t *testing.T) {
 	canvas := meshyScenario(nil)
 	canvas.canvas = true
 	canvas.selection = []string{"/api/v1/tasks/task-back/assets/asset-back"}
-	selected := runMultiviewIn(t, canvas, views, `{"model":"meshy-7.1-multiview","three_view_group":"run-1"}`, nil)
+	selected := runMultiviewIn(t, canvas, views, `{"model":"meshy-7.5-multiview","three_view_group":"run-1"}`, nil)
 	wantMeshyRun(t, selected)
 	if !reflect.DeepEqual(selected.resolver.urls, want) {
 		t.Fatalf("canvas turn frozen pictures = %v, want %v", selected.resolver.urls, want)

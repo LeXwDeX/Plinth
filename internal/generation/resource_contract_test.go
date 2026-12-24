@@ -271,8 +271,8 @@ func TestDisabledMeshy7OfferingCannotAcceptNewTasks(t *testing.T) {
 		Input:      []byte(`{"prompt":"castle"}`),
 	})
 	// #329 follow-up: Meshy 7 is retired, so the refusal is invalid input with
-	// the Schema reason naming Meshy 7.1 rather than an unknown Offering.
-	if !generation.IsCode(err, generation.ErrInvalidInput) || !strings.Contains(generation.UserFacingDetail(err), "Meshy 7.1") {
+	// the Schema reason naming Meshy 7.5 rather than an unknown Offering.
+	if !generation.IsCode(err, generation.ErrInvalidInput) || !strings.Contains(generation.UserFacingDetail(err), "Meshy 7.5") {
 		t.Fatalf("disabled Meshy 7 offer accepted new task, err=%v", err)
 	}
 }

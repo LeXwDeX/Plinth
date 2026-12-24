@@ -169,7 +169,7 @@ func TestAPlainClickIsNeverHeld_1378(t *testing.T) {
 // single-picture one of the same capability.
 func TestAMultiviewStepShowsTheMultiviewModelsPrice_1378(t *testing.T) {
 	for _, purpose := range []string{"", "render", "game_character", "game_prop", "web_ar", "print"} {
-		for _, lock := range []string{"", tripoH1378, "tripo-p2", "meshy-7.1", "tripo-v3.1-multiview"} {
+		for _, lock := range []string{"", tripoH1378, "tripo-p2", "meshy-7.5", "tripo-v3.1-multiview", "rodin-gen-2.5"} {
 			options := chat.TurnOptions{}
 			if purpose != "" {
 				options = purpose1378(purpose)
@@ -230,7 +230,7 @@ func TestAHeldPriceEndsWhenTheStepRuns_1378(t *testing.T) {
 // Agent named itself is on the new card with its price, and the same call runs.
 // An option that names the session's own model keeps that one.
 func TestAnotherModelsHeldPriceNeedsItsName_1378(t *testing.T) {
-	const onMeshy = `{"prompt":"a chair","model":"meshy-7.1"}`
+	const onMeshy = `{"prompt":"a chair","model":"meshy-7.5"}`
 	flow := newCardFlow1378(t, purpose1378("render"))
 	flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
 	flow.wantShown("a", "tripo.credit", "90")
@@ -238,7 +238,7 @@ func TestAnotherModelsHeldPriceNeedsItsName_1378(t *testing.T) {
 	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", tripoH3x1361)...))
 	flow.wantShown("a", "tripo.credit", "90")
 	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
-	if step := flow.option("a").Step; step.Model != "meshy-7.1" {
+	if step := flow.option("a").Step; step.Model != "meshy-7.5" {
 		t.Fatalf("step = %+v; want the model of the held call", step)
 	}
 	flow.wantShown("a", "meshy.credit", "40")
@@ -253,7 +253,7 @@ func TestAnotherModelsHeldPriceKeepsTheEarlierOne_1378(t *testing.T) {
 	flow.wantHeld(flow.pick("a", "call-1", textOnly1361))
 	flow.config.OfferingParameters, flow.config.OfferingParameterStates = nil, nil
 	flow.rebuild()
-	flow.wantHeld(flow.pick("a", "call-2", `{"prompt":"a chair","model":"meshy-7.1"}`))
+	flow.wantHeld(flow.pick("a", "call-2", `{"prompt":"a chair","model":"meshy-7.5"}`))
 	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", tripoH3x1361)...))
 	flow.wantShown("a", "tripo.credit", "95")
 }

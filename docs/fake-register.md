@@ -1063,11 +1063,11 @@
 #### `meshy-openapi-v1/multi-image-front-first` · other · constructed
 
 - 端点：`POST /multi-image-to-3d`
-- 行为：官方说明 image_urls 收 1 到 4 张，用 meshy-7.1 或 latest 时第一张当正面、其余顺序无所谓；同时给 input_task_id 时以任务为准。fake 不检查顺序，产物也不随顺序变化；它只把每次受理、且没带 input_task_id 的创建里 image_urls 的顺序、每张的 sha256（data URI 按创建校验的口径取 base64 解码后的字节，其他字符串取 URL 文本；非字符串或解不开的 data URI 标 invalid、不带摘要）与请求的 ai_model 记到仅供测试的控制路由 GET/DELETE /fake/control/meshy-multi-image-requests（#752），不改 wire 应答、不留图片字节，供回归断言收到的第一张是正面。
+- 行为：官方说明 image_urls 收 1 到 4 张，用 meshy-7.5、meshy-7.1 或 latest 时第一张当正面、其余顺序无所谓；同时给 input_task_id 时以任务为准。fake 不检查顺序，产物也不随顺序变化；它只把每次受理、且没带 input_task_id 的创建里 image_urls 的顺序、每张的 sha256（data URI 按创建校验的口径取 base64 解码后的字节，其他字符串取 URL 文本；非字符串或解不开的 data URI 标 invalid、不带摘要）与请求的 ai_model 记到仅供测试的控制路由 GET/DELETE /fake/control/meshy-multi-image-requests（#752），不改 wire 应答、不留图片字节，供回归断言收到的第一张是正面。
 - 依据：https://docs.meshy.ai/en/api/multi-image-to-3d（Multi-image to 3D（image_urls））
 - 核对日期：2026-12-02
 - 没有真实样本的原因：没有图片内容可区分的真实调用；「首张当正面」的效果要付费 3D 调用才能看到，3D 只用 fake，未申请真实调用
-- 备注：官方没写 meshy-6、meshy-6-lite 的顺序规则。控制路由是 fake 的测试观察能力，不是上游契约，也不证明真实上游按此生成。
+- 备注：官方没写 meshy-6、meshy-6-lite 的顺序规则。meshy-7.5 的依据是 2026-12-24 读的 v2 多图页与 changelog（#1391），v1 页没有重读。控制路由是 fake 的测试观察能力，不是上游契约，也不证明真实上游按此生成。
 
 #### `meshy-openapi-v1/image-to-3d-rich-success` · response-shape · constructed
 
@@ -1239,7 +1239,7 @@
 #### `meshy-openapi-v1/native-quote-626` · pricing · constructed
 
 - 端点：`POST /image-to-3d`、`GET /image-to-3d/{id}`
-- 行为：Catalog 自 #626 起为 meshy/meshy-7.1/image-to-3d 与 meshy/meshy-t2.5/image-to-3d 声明 native_pricing（meshy.credit）：7.1 基础 20、纹理 +10、开纹理时 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 20；t2.5 基础 5、纹理 +10、开纹理时 8K +5，同意上限 15。附加项都要隐藏参数 authorize_extra_credits 同意；fake 的 consumed_credits 与这份报价同表（core.Credits）。
+- 行为：Catalog 自 #626 起为 meshy/meshy-7.1/image-to-3d（#1391 起由同价的 meshy/meshy-7.5/image-to-3d 接替）与 meshy/meshy-t2.5/image-to-3d 声明 native_pricing（meshy.credit）：7.1 与 7.5 基础 20、纹理 +10、开纹理时 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 20；t2.5 基础 5、纹理 +10、开纹理时 8K +5，同意上限 15。附加项都要隐藏参数 authorize_extra_credits 同意；fake 的 consumed_credits 与这份报价同表（core.Credits）。
 - 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Text to 3D preview 20、refine 2K/4K 10、8K 15，Ultra 几何 +5（只 latest）；Image to 3D latest 无纹理 20、2K/4K 30、8K 35，t2.5 无纹理 5、2K/4K 15、8K 20，2026-11-30 复核（#626））
 - 核对日期：2026-11-30
 - 没有真实样本的原因：真实扣费只覆盖 7.1 的 4K 几何配 2K 贴图（35，pricing-observed）与 t2.5 的 2K 贴图（15，pricing-568）；8K 贴图、无纹理、standard 几何的组合没有真实扣费样本
@@ -1417,7 +1417,7 @@
 #### `meshy-openapi-v2/native-quote-626` · pricing · constructed
 
 - 端点：`POST /text-to-3d`、`GET /text-to-3d/{id}`
-- 行为：Catalog 自 #626 起为 meshy/meshy-7.1/text-to-3d 声明 native_pricing（meshy.credit）：基础 30（网格 20 + 2K 贴图 10），贴图 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 10，附加项要隐藏参数 authorize_extra_credits 同意；#835 改为 v2 一次调用后，fake 一个 text-to-3d 任务的 consumed_credits 为网格价加贴图价，与这份报价同表（两步请求仍按 preview、refine 分别计价）。
+- 行为：Catalog 自 #626 起为 meshy/meshy-7.1/text-to-3d（#1391 起由同价的 meshy/meshy-7.5/text-to-3d 接替）声明 native_pricing（meshy.credit）：基础 30（网格 20 + 2K 贴图 10），贴图 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 10，附加项要隐藏参数 authorize_extra_credits 同意；#835 改为 v2 一次调用后，fake 一个 text-to-3d 任务的 consumed_credits 为网格价加贴图价，与这份报价同表（两步请求仍按 preview、refine 分别计价）。
 - 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Text to 3D preview 20、refine 2K/4K 10、8K 15，Ultra 几何 +5（只 latest）；Image to 3D latest 无纹理 20、2K/4K 30、8K 35，t2.5 无纹理 5、2K/4K 15、8K 20，2026-11-30 复核（#626））
 - 核对日期：2026-11-30
 - 没有真实样本的原因：真实扣费只覆盖 4K 几何 preview 25 与 refine 2K 10、8K 15（pricing-observed）；standard 几何与 2K Ultra 几何没有真实扣费样本
@@ -1433,7 +1433,7 @@
 #### `meshy-openapi-v2/one-call-text-to-3d-request` · request-validation · constructed
 
 - 端点：`POST /text-to-3d`
-- 行为：不带 mode 的请求是一次调用（type text-to-3d，#835）：prompt 必填且不超过 800 字符；should_texture 默认 true，贴图任务必须带 texture_model（meshy-7、meshy-n1、meshy-6-lite，否则 400 parameter_missing）；ai_model 取官方 v2 列表，meshy-7 答 400；页面没有定义的顶层参数（ultra_mode、symmetry_mode 等 v1 参数）答 400 parameter_unknown；texture_prompt 与 texture_image_url 同时给答 400 parameters_conflict；meshy-6-lite 不配 4k、8k，meshy-n1 不配 texture_prompt、enable_pbr true、4k、8k，meshy-n1 配 meshy-6 或 meshy-6-lite 时须带 texture_image_url；2k、4k 几何与模型的组合、remesh 选项、目标面数范围、thumbnail_resolution、格式枚举沿用两步请求的规则。should_texture false 为只出网格。带 mode 的请求忽略这些一次调用字段，仍按两步规则判断。
+- 行为：不带 mode 的请求是一次调用（type text-to-3d，#835）：prompt 必填且不超过 800 字符；should_texture 默认 true，贴图任务必须带 texture_model（meshy-7、meshy-n1、meshy-6-lite，否则 400 parameter_missing）；ai_model 取官方 v2 列表（2026-12-24 复核时含 meshy-7.5，#1391），meshy-7 答 400；页面没有定义的顶层参数（ultra_mode、symmetry_mode 等 v1 参数）答 400 parameter_unknown；texture_prompt 与 texture_image_url 同时给答 400 parameters_conflict；meshy-6-lite 不配 4k、8k，meshy-n1 不配 texture_prompt、enable_pbr true、4k、8k，meshy-n1 配 meshy-6 或 meshy-6-lite 时须带 texture_image_url；2k、4k 几何与模型的组合、remesh 选项、目标面数范围、thumbnail_resolution、格式枚举沿用两步请求的规则。should_texture false 为只出网格。带 mode 的请求忽略这些一次调用字段，仍按两步规则判断。
 - 依据：https://docs.meshy.ai/api/v2/text-to-3d（Text to 3D：请求体 TextTo3DRequest（OpenAPI v2，2026-12-04 读取））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：没有真实的一次调用请求，拒绝文案为构造；8K 纹理配未重拓扑的四边面答 400 的规则没有建模（页面没说明何种网格算“四边面”）
@@ -1469,16 +1469,16 @@
 
 - 端点：`POST /image-to-3d`
 - 行为：v2 图生 3D（#943）：image_url 或 input_task_id 二选一（都没有答 400 parameter_missing，图片尺寸与大小沿用 v1 的内联图判断）；页面没有定义的顶层参数答 400 parameter_unknown，model_type 已移除（改用 ai_model），should_texture false 时 v2 忽略贴图选项，不再像 v1 那样答 400；贴图任务必须带 texture_model（meshy-7、meshy-n1、meshy-6-lite，否则 400 parameter_missing），texture_prompt 与 texture_image_url 至多给一个，meshy-n1 不配 enable_pbr true 与 texture_prompt，4k、8k 贴图须 meshy-7，should_texture false 时一律不判断贴图选项；ai_model 取 latest、meshy-7.5、meshy-7.1、meshy-6、meshy-6-lite、meshy-standard-latest 与 Smart Topology 的 meshy-t2.5、meshy-t2、meshy-t3-preview，meshy-7 不是几何模型答 400；2k 几何须 meshy-7.5、meshy-7.1 或 latest，4k 同；Smart Topology 不配 quad、4 档以外的 decimation_mode，auto_polycount 与 target_polycount 同给答 parameters_conflict，面数范围按模型（t2.5 不超过 30000，t3-preview 四边形 15000、三角形 30000，其余 100 至 300000 且须 should_remesh）。低模（add_low_poly）只判断请求，不产出 low_poly，也不计价。
-- 依据：https://docs.meshy.ai/api/v2/image-to-3d（POST /v2/image-to-3d：请求体 ImageTo3DRequest（OpenAPI v2，2026-12-09 读取；页面由小模型摘要，未直接读 OpenAPI 原件））
-- 核对日期：2026-12-09
+- 依据：https://docs.meshy.ai/api/v2/image-to-3d（POST /v2/image-to-3d：请求体 ImageTo3DRequest（OpenAPI v2，2026-12-09 由小模型摘要读取；2026-12-24 复核页面原文，#1391））
+- 核对日期：2026-12-24
 - 没有真实样本的原因：v2 的 Image to 3D、Multi Image to 3D 没有真实请求过（3D 只走 fake，#943）；拒绝文案与各组合的真实判断均为按页面构造
 
 #### `meshy-openapi-v2/multi-image-to-3d-request` · request-validation · constructed
 
 - 端点：`POST /multi-image-to-3d`
-- 行为：v2 多图 3D（#943）：image_urls 1 至 4 张或 input_task_id 二选一，texture_image_urls 1 至 4 张；texture_prompt、texture_image_url、texture_image_urls 至多给一个，其余与图生 3D 相同：未知参数、model_type、texture_model、贴图选项与 should_texture false 的规则，但纹理模型只收 meshy-7 与 meshy-n1，ai_model 不收 Smart Topology 模型，4k 几何只收 latest 与 meshy-7.5（meshy-7.1 配 4k 答 400 parameters_conflict），2k 几何同单图；texture_image_urls 与 should_texture false 同给不再是 400（v2 忽略，Plinth 的 Schema 仍拒绝这种组合）。不产出多视角缩略图。
-- 依据：https://docs.meshy.ai/api/v2/multi-image-to-3d（POST /v2/multi-image-to-3d：请求体 MultiImageTo3DRequest（OpenAPI v2，2026-12-09 读取；页面由小模型摘要，未直接读 OpenAPI 原件））
-- 核对日期：2026-12-09
+- 行为：v2 多图 3D（#943）：image_urls 1 至 4 张或 input_task_id 二选一，texture_image_urls 1 至 4 张；texture_prompt、texture_image_url、texture_image_urls 至多给一个，其余与图生 3D 相同：未知参数、model_type、texture_model、贴图选项与 should_texture false 的规则，但纹理模型只收 meshy-7 与 meshy-n1，ai_model 不收 Smart Topology 模型，4k 几何只收 latest 与 meshy-7.5（meshy-7.1 配 4k 答 400 parameters_conflict），2k 几何同单图；用 meshy-7.5 或 latest 时图片可以含顶部、底部视角（第一张正面，其余最多三张取自左、背、右、顶、底），没有新参数，超过 4 张仍答 400，fake 看不出每张是哪个视角，不另作判断；texture_image_urls 与 should_texture false 同给不再是 400（v2 忽略，Plinth 的 Schema 仍拒绝这种组合）。不产出多视角缩略图。
+- 依据：https://docs.meshy.ai/api/v2/multi-image-to-3d（POST /v2/multi-image-to-3d：请求体 MultiImageTo3DRequest（OpenAPI v2，2026-12-09 由小模型摘要读取；2026-12-24 复核页面原文，#1391））
+- 核对日期：2026-12-24
 - 没有真实样本的原因：v2 的 Image to 3D、Multi Image to 3D 没有真实请求过（3D 只走 fake，#943）
 
 #### `meshy-openapi-v2/image-to-3d-create-response` · response-shape · constructed
@@ -1493,9 +1493,9 @@
 #### `meshy-openapi-v2/image-to-3d-pricing` · pricing · constructed
 
 - 端点：`POST /image-to-3d`、`POST /multi-image-to-3d`
-- 行为：沿用 v1 的积分表（#943 迁移时没有重读 Pricing 页，#1006 于 2026-12-09 重读）：7.1 无贴图 20、2K/4K 贴图 30、8K 35，t2.5 无贴图 5、2K/4K 15、8K 20，meshy-smart-topology-latest 按 5 计；4k 几何、meshy-7.5、meshy-t3-preview 与低模的价格没有来源，fake 不另加价。关纹理（should_texture false）时 fake 按网格价计，不含任何纹理价，与 Catalog 报价同口径（#1006：多图 Offering 的 8K 纹理加价补上 should_texture 为 true 的条件，2026-12-09 重读 Pricing 页：7.1 无贴图 20、2K/4K 30、8K 35，多图同表，与 fake 一致；catalog 测试 TestMeshyNativeQuoteMatchesFakeConsumedCredits1006 逐组合对账报价与 core.Credits）。
-- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Image to 3D（2026-11-30 复核，#626；2026-12-09 复核，#1006））
-- 核对日期：2026-12-09
+- 行为：沿用 v1 的积分表（#943 迁移时没有重读 Pricing 页，#1006 于 2026-12-09 重读）：7.1 无贴图 20、2K/4K 贴图 30、8K 35，t2.5 无贴图 5、2K/4K 15、8K 20，meshy-smart-topology-latest 按 5 计。2026-12-24 重读 Pricing 页（#1391）：meshy-7.5（latest）与 7.1 同价，文生、图生、多图三个端点同表，2k 与 4k 几何都加 5，fake 与此一致；页面另写低模（add_low_poly）加 10、meshy-t3-preview 无贴图 10，fake 仍不加低模价、t3-preview 按 20 计，Plinth 没有 Offering 发送这两项。关纹理（should_texture false）时 fake 按网格价计，不含任何纹理价，与 Catalog 报价同口径（#1006：多图 Offering 的 8K 纹理加价补上 should_texture 为 true 的条件，2026-12-09 重读 Pricing 页：7.1 无贴图 20、2K/4K 30、8K 35，多图同表，与 fake 一致；catalog 测试 TestMeshyNativeQuoteMatchesFakeConsumedCredits1006 逐组合对账报价与 core.Credits）。
+- 依据：https://docs.meshy.ai/en/api/pricing（Pricing：Image to 3D（2026-11-30 复核，#626；2026-12-09 复核，#1006；2026-12-24 复核，#1391））
+- 核对日期：2026-12-24
 - 没有真实样本的原因：v2 路由没有真实扣费过；v1 同 Offering 的价格有真实样本，v2 的新增组合没有
 
 #### `meshy-openapi-v2/image-to-3d-v1-processing-source` · other · gap

@@ -115,7 +115,7 @@ func failAfterUpstream(t *testing.T, h *harness, store *switchableStore) generat
 	store.setFailing(true)
 	accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"stool"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"stool"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestUpstreamRefetchRecoversWithoutNewUpstreamCreate(t *testing.T) {
 	}
 	// #330: the provider finished and billed the run; the view says how much
 	// (the frozen estimate the session total counts) and no refetch failed yet.
-	// #626: the Meshy 7.1 source is priced natively, so what it billed is its
+	// #626: the Meshy 7.5 source is priced natively, so what it billed is its
 	// frozen Meshy quote and charged_credits (legacy credits only) stays 0; the
 	// charge is named in Meshy's own unit (#1081).
 	if view.ChargedAmount == nil || view.ChargedAmount.Unit != "meshy.credit" || view.ChargedAmount.Amount != "40" {
@@ -327,7 +327,7 @@ func TestUpstreamRefetchEligibilityReasons(t *testing.T) {
 	// A succeeded Task has nothing to fetch again.
 	accepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"chair"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"chair"}`),
 	})
 	if err != nil {
 		t.Fatal(err)

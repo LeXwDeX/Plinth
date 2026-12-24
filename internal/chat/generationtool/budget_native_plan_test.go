@@ -48,7 +48,7 @@ func TestMeshyMultiviewPlanEstimateCoversItsFrozenQuoteAndRunsInBudget(t *testin
 	}
 	c := qualifiedMultiviewCatalog(t)
 	app := c.Application()
-	offering, ok := c.Get("meshy/meshy-7.1-multiview/image-to-3d")
+	offering, ok := c.Get("meshy/meshy-7.5-multiview/image-to-3d")
 	if !ok {
 		t.Fatal("missing Meshy multiview Offering")
 	}
@@ -114,7 +114,7 @@ func TestMeshyMultiviewPlanEstimateCoversItsFrozenQuoteAndRunsInBudget(t *testin
 	proposed, err := plans.ProposeProductionPlan(ctx, chat.ToolCommand{
 		OwnerID: "owner", SessionID: "session", AssistantMessageID: "turn", FrozenIdempotencyKey: "plan-idem",
 		Call: agents.ToolCall{ID: "plan-call", Name: "propose_production_plan", Arguments: []byte(
-			`{"title":"Meshy 多视图","steps":[{"capability":"image-to-3d","model":"meshy/meshy-7.1-multiview/image-to-3d","purpose":"主体"}],` +
+			`{"title":"Meshy 多视图","steps":[{"capability":"image-to-3d","model":"meshy/meshy-7.5-multiview/image-to-3d","purpose":"主体"}],` +
 				`"budgets":[{"unit":"` + estimate.Unit + `","amount":` + estimate.Decimal() + `}]}`)},
 	})
 	if err != nil || proposed.Error != "" {
@@ -146,7 +146,7 @@ func TestMeshyMultiviewPlanEstimateCoversItsFrozenQuoteAndRunsInBudget(t *testin
 	}
 	command := chat.ToolCommand{OwnerID: "owner", SessionID: "session", AssistantMessageID: "turn", Tool: tool,
 		Call:    agents.ToolCall{ID: "call", Name: tool.Name, Arguments: json.RawMessage(`{"prompt":"a stool"}`)},
-		Options: chat.TurnOptions{ExplicitModel3D: "meshy-7.1-multiview", CreativeDomain: "model-3d"},
+		Options: chat.TurnOptions{ExplicitModel3D: "meshy-7.5-multiview", CreativeDomain: "model-3d"},
 		History: []chat.Message{{Role: app.Chat.Roles.User, ImageURLs: urls}}}
 	result, err := executor.Execute(ctx, command, nil)
 	if err != nil {
