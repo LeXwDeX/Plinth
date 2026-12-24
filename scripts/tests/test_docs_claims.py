@@ -113,7 +113,7 @@ class CITimingTests(unittest.TestCase):
     def test_the_overview_says_there_are_no_fixed_exceptions(self):
         """#960: the reuse and skip cases are defaults judged by the reviewer, not a fixed list of exceptions."""
         overview = read("dev_test.md").split("### CI/CD 流程总览", 1)[1].split("\n### ", 1)[0]
-        self.assertIn("**没有固定例外**", overview)
+        self.assertIn("**除 P0 外没有固定例外**", overview)
         for needle in ("例外由 reviewer 判断并留痕", "默认沿用、不重跑", "拿不准按沿用、不重跑处理", "只能让 CI 次数不变或更少"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, overview)
@@ -122,6 +122,25 @@ class CITimingTests(unittest.TestCase):
         self.assertIsNotNone(stage, "the overview has no 「③合并」 row")
         self.assertIn("CodeQL", stage)
         self.assertIn("由 reviewer 判断并留痕", stage)
+
+    def test_development_runs_small_tests_only_and_p0_is_the_one_exception(self):
+        """#1386 (maintainer, 2026-12-24): small tests during development, CI once before a release, P0 changes excepted."""
+        overview = read("dev_test.md").split("### CI/CD 流程总览", 1)[1].split("\n### ", 1)[0]
+        rows = {name: next((line for line in overview.splitlines() if line.startswith(f"| {name} |")), "")
+                for name in ("①开发中", "②任务收尾")}
+        self.assertIn("只做小测试", rows["①开发中"])
+        self.assertIn("不跑 `scripts/verify-local.py` 全套", rows["②任务收尾"])
+        p0 = overview.split("**P0 例外", 1)[1].split("**fallback 链**", 1)[0]
+        for needle in ("只放开时机", "**判定**", "拿不准按非 P0", "过 code-review", "由 reviewer", "同一棵树不重跑"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, p0)
+        # No scanned document asks for the full local run per task, per PR or per merge again.
+        full_run = (r"全套只对最终 diff 跑|没有时(才在该 revision 上)?跑一次|再跑一次本机 `--race` 全量"
+                    r"|待合并 head 上运行本机|提交前运行\s*`python3 scripts/verify-local|提交 PR 前在本机运行："
+                    r"|Run `python3 scripts/verify-local\.py` before|Before opening a PR, run:")
+        for path in SCANNED_DOCS + ("README.md", "README.en.md"):
+            with self.subTest(path=path):
+                self.assertIsNone(re.search(full_run, read(path)))
 
     def test_the_overview_says_issues_and_prs_do_not_deal_with_ci(self):
         overview = read("dev_test.md").split("### CI/CD 流程总览", 1)[1].split("\n### ", 1)[0]
