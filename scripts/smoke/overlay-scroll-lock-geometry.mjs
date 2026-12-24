@@ -117,6 +117,18 @@ const startProbe = (page) => page.evaluate(() => {
   window.__overlayProbe = probe;
 });
 
+// #1426: the rounds reload the page in quick succession and can use up the API's per-minute limit; the page then
+// shows its own 「请求过多」 text and no panel. That is the script's pace, not the geometry, so the round runs again
+// once the server answers.
+const RATE_LIMIT_RETRIES = 3;
+const waitRateLimit = async (context) => {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const response = await context.request.get(base + '/api/auth/session');
+    if (response.status() !== 429) return;
+    await new Promise((resolve) => { setTimeout(resolve, Math.min(65, (Number(response.headers()['retry-after']) || 30) + 1) * 1000); });
+  }
+};
+
 const stopProbe = (page) => page.evaluate(() => window.__overlayProbe.stop());
 
 const check = (tag, samples) => {
@@ -176,14 +188,25 @@ try {
     const tag = `${width}x${height}`;
     const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
     try {
+      await waitRateLimit(context);
       const login = await context.request.post(base + '/api/auth/login', { data: { username, password } });
       if (!login.ok()) throw new Error(`登录失败：HTTP ${login.status()}`);
       const page = await context.newPage();
       const summaries = [];
+      let limited = false;
+      let retries = 0;
+      page.on('response', (response) => { limited ||= response.status() === 429; });
+      const retryLimited = async () => {
+        if (!limited || retries >= RATE_LIMIT_RETRIES) return false;
+        retries += 1;
+        console.log(`INFO: ${tag} 触发每分钟请求上限，等待后重跑这一次（${retries}/${RATE_LIMIT_RETRIES}）`);
+        await waitRateLimit(context);
+        return true;
+      };
       // The race only shows on a select's first open after load, so each
       // round reloads the session that holds the 3D model.
       let sessionUrl = `${base}/?session=${encodeURIComponent(seeded.id)}`;
-      for (let round = 1; round <= rounds; round += 1) {
+      const runRound = async (round) => {
         await page.goto(sessionUrl, { waitUntil: 'domcontentloaded' });
         await page.waitForURL(/[?&]session=/, { timeout: 30000 });
         sessionUrl = page.url();
@@ -199,8 +222,9 @@ try {
         await panel.waitFor({ state: 'visible', timeout: 10000 }).catch(async () => { await tab.click(); });
         const rigging = panel.locator('input[type="radio"][value="rigging"]');
         if (!await rigging.waitFor({ timeout: 20000 }).then(() => true, () => false)) {
+          if (await retryLimited()) return 'again';
           skipped(`${tag} 验收`, '「功能」页没有「绑骨」选项（会话里没有可加工的 3D 模型），无法打开「执行服务」下拉');
-          break;
+          return 'skip';
         }
         await rigging.click({ timeout: 20000 });
         // The 功能 tab is a stack of collapsible groups and 「执行服务」 starts folded: open it, or its select is hidden.
@@ -235,6 +259,16 @@ try {
         if (evidenceDir) {
           await fs.writeFile(path.join(evidenceDir, `overlay-scroll-lock-${tag}-${round}.json`), JSON.stringify(samples, null, 2));
         }
+        return 'done';
+      };
+      for (let round = 1; round <= rounds;) {
+        limited = false;
+        const outcome = await runRound(round).catch(async (error) => {
+          if (await retryLimited()) return 'again';
+          throw error;
+        });
+        if (outcome === 'skip') break;
+        if (outcome === 'done') round += 1;
       }
       console.log(`INFO: ${tag} ${JSON.stringify(summaries.map(({ round, overflow, gutter }) => ({ round, overflow, gutter })))}`);
     } catch (error) {
