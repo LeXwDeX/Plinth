@@ -17,7 +17,7 @@ var meshy1006TextOfferings = []struct {
 	id      schema.OfferingID
 	aiModel string
 }{
-	{"meshy/meshy-7.1/text-to-3d", "meshy-7.1"},
+	{"meshy/meshy-7.5/text-to-3d", "meshy-7.5"},
 	{"meshy/meshy-t2.5/text-to-3d", "meshy-t2.5"},
 }
 
@@ -32,9 +32,9 @@ var meshy1006TextureOfferings = []struct {
 	endpoint string // the fake's task type
 	aiModel  string
 }{
-	{"meshy/meshy-7.1/image-to-3d", "image-to-3d", "meshy-7.1"},
+	{"meshy/meshy-7.5/image-to-3d", "image-to-3d", "meshy-7.5"},
 	{"meshy/meshy-t2.5/image-to-3d", "image-to-3d", "meshy-t2.5"},
-	{"meshy/meshy-7.1-multiview/image-to-3d", "multi-image-to-3d", "meshy-7.1"},
+	{"meshy/meshy-7.5-multiview/image-to-3d", "multi-image-to-3d", "meshy-7.5"},
 }
 
 func meshy1006Offering(t *testing.T, id schema.OfferingID) schema.Offering {

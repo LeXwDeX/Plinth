@@ -112,14 +112,14 @@ func TestTaskAssetResponseExposesResourceContractAdditively(t *testing.T) {
 	}
 }
 
-// Meshy 7.1 tasks expose each required model format in the public task projection.
+// Meshy 7.5 tasks expose each required model format in the public task projection.
 func TestTaskAssetResponseExposesMeshy71FormatVariants(t *testing.T) {
 	t.Parallel()
 	module, handler, _ := newHTTPHarness(t)
 	accepted, err := submitHarnessTask(t, module, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      []byte(`{"prompt":"compat castle","authorize_extra_credits":true}`),
 	})
 	if err != nil {
@@ -151,13 +151,13 @@ func TestTaskAssetResponseExposesMeshy71FormatVariants(t *testing.T) {
 	got := map[string]bool{}
 	for _, asset := range task.Assets {
 		if !asset.Required {
-			t.Fatalf("Meshy 7.1 asset must be required: %#v", asset)
+			t.Fatalf("Meshy 7.5 asset must be required: %#v", asset)
 		}
 		got[asset.Variant] = true
 	}
 	for _, variant := range []string{"glb", "obj", "fbx", "stl", "usdz", "3mf"} {
 		if !got[variant] {
-			t.Fatalf("Meshy 7.1 asset variant %q missing: %#v", variant, task.Assets)
+			t.Fatalf("Meshy 7.5 asset variant %q missing: %#v", variant, task.Assets)
 		}
 	}
 }

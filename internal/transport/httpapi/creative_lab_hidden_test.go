@@ -36,7 +36,7 @@ func TestCreativeLabOfferingsAreAbsentFromPublicListings(t *testing.T) {
 		if response.Code != http.StatusOK && response.Code != http.StatusBadRequest {
 			t.Fatalf("GET %s = %d", path, response.Code)
 		}
-		if path == "/api/v1/offerings" && !strings.Contains(body, "meshy/meshy-7.1/text-to-3d") {
+		if path == "/api/v1/offerings" && !strings.Contains(body, "meshy/meshy-7.5/text-to-3d") {
 			t.Fatal("the listing lost its other Meshy Offerings")
 		}
 		for _, hidden := range []string{"meshy/creative-lab/", "creative-lab-keychain", "creative-lab-figure", "meshy-creative-lab"} {

@@ -379,8 +379,8 @@ func TestShippedBudgetLimitsBoundTrianglesAndTextures(t *testing.T) {
 		}
 	}
 	for _, id := range []schemacontract.OfferingID{
-		"meshy/meshy-7.1/text-to-3d", "meshy/meshy-7.1/image-to-3d", "meshy/meshy-t2.5/image-to-3d",
-		"meshy/meshy-7.1-multiview/image-to-3d", "meshy/processing/retexture",
+		"meshy/meshy-7.5/text-to-3d", "meshy/meshy-7.5/image-to-3d", "meshy/meshy-t2.5/image-to-3d",
+		"meshy/meshy-7.5-multiview/image-to-3d", "meshy/processing/retexture",
 	} {
 		offering, found := product.Get(id)
 		if !found {
@@ -409,7 +409,7 @@ func TestShippedBudgetLimitsBoundTrianglesAndTextures(t *testing.T) {
 	}
 }
 
-// Meshy 7.1 ignores its face target unless it remeshes, so a target below the
+// Meshy 7.5 ignores its face target unless it remeshes, so a target below the
 // default forces the remesh that makes it effective.
 func TestMeshyFaceTargetForcesTheRemesh(t *testing.T) {
 	product, err := LoadDefault()
@@ -421,8 +421,8 @@ func TestMeshyFaceTargetForcesTheRemesh(t *testing.T) {
 		id         schemacontract.OfferingID
 		input      string
 	}{
-		{schemacontract.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"crate","authorize_extra_credits":true}`},
-		{schemacontract.ImageTo3D, "meshy/meshy-7.1/image-to-3d", `{"reference_assets":["asset-1"],"authorize_extra_credits":true}`},
+		{schemacontract.TextTo3D, "meshy/meshy-7.5/text-to-3d", `{"prompt":"crate","authorize_extra_credits":true}`},
+		{schemacontract.ImageTo3D, "meshy/meshy-7.5/image-to-3d", `{"reference_assets":["asset-1"],"authorize_extra_credits":true}`},
 	} {
 		for target, remesh := range map[string]bool{"": false, "300000": false, "20000": true} {
 			input := test.input

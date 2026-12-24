@@ -156,6 +156,8 @@ type world struct {
 	// ones the turn gave (#329 E), 0 of 0 when nothing was left out.
 	tool                            string
 	referencesUsed, referencesGiven int
+	// referenceNote is the note frozen when the step was prepared (#250).
+	referenceNote string
 	// correctionTaskID is the result a next approval changes (#246); empty
 	// for tools that do not correct a finished result.
 	correctionTaskID string
@@ -340,7 +342,7 @@ func (w *world) approval(callID string, detach bool) (generationtool.Operation, 
 		OfferingID: prepared.OfferingID, OfferingRevision: prepared.OfferingRevision, Harness: w.binding,
 		RechargeTaskID: w.recharge, CorrectionTaskID: w.correctionTaskID,
 		ReferenceCount: w.referencesUsed, ReferenceTotal: w.referencesGiven,
-		ReferenceSource: w.referenceSource})
+		ReferenceSource: w.referenceSource, ReferenceNote: w.referenceNote})
 	if err != nil {
 		w.t.Fatal(err)
 	}

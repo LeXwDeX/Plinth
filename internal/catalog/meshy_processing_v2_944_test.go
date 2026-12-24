@@ -30,17 +30,8 @@ func TestMeshyProcessingOfferingsUseTheV2TaskRoutes(t *testing.T) {
 	} {
 		t.Run(tc.endpoint, func(t *testing.T) {
 			offering := meshy329Offering(t, product, generation.OfferingID(tc.id))
-			// Retexture's revision moved with its native price (#1025).
-			// Remesh, Convert and Retexture moved again with their GLB/glTF source (#1017).
-			wantRevision := "2026-12-09.944.1"
-			if tc.endpoint == "retexture" || tc.endpoint == "remesh" || tc.endpoint == "convert" {
-				wantRevision = "2026-12-09.1017.1"
-			}
-			// Convert moved once more with its native price (#1081).
-			if tc.endpoint == "convert" {
-				wantRevision = "2026-12-23.1081.1"
-			}
-			if offering.Revision != wantRevision {
+			// All five take the Meshy 7.5 tasks as sources since #1391.
+			if offering.Revision != "2026-12-24.1391.1" {
 				t.Fatalf("revision = %s", offering.Revision)
 			}
 			var options struct {

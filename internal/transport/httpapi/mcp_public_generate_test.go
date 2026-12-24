@@ -365,12 +365,12 @@ func TestMCPUploadImageStoresThroughTheSameIngestionAndFeedsGeneration(t *testin
 	}
 	assertServedSchema(t, f, "create_model", model)
 	service := model.structured["service"].(map[string]any)
-	if service["capability"] != "image-to-3d" || service["defaulted"] != true || service["id"] != "meshy/meshy-7.1/image-to-3d" ||
+	if service["capability"] != "image-to-3d" || service["defaulted"] != true || service["id"] != "meshy/meshy-7.5/image-to-3d" ||
 		model.structured["step_counted"] != true || model.structured["replayed"] != false {
 		t.Fatalf("model start = %v", model.structured)
 	}
 	task, err := f.module.Get(context.Background(), "owner-a", generation.TaskID(taskID(t, model)))
-	if err != nil || task.Capability != generation.ImageTo3D || string(task.Offering.ID) != "meshy/meshy-7.1/image-to-3d" {
+	if err != nil || task.Capability != generation.ImageTo3D || string(task.Offering.ID) != "meshy/meshy-7.5/image-to-3d" {
 		t.Fatalf("task = %+v err=%v", task, err)
 	}
 }
@@ -551,7 +551,7 @@ func TestMCPServiceChoiceIsExplicitAndNeverSubstituted(t *testing.T) {
 	}{
 		"unknown":          {"generate_image", map[string]any{"prompt": "x", "service": "no/such/service"}, "service_mismatch"},
 		"disabled":         {"generate_image", map[string]any{"prompt": "x", "service": "openai/gpt-image-2.5-sunburst/text-to-image"}, "service_mismatch"},
-		"another capacity": {"generate_image", map[string]any{"prompt": "x", "service": "meshy/meshy-7.1/text-to-3d"}, "service_mismatch"},
+		"another capacity": {"generate_image", map[string]any{"prompt": "x", "service": "meshy/meshy-7.5/text-to-3d"}, "service_mismatch"},
 		"text for picture": {"generate_image", map[string]any{"prompt": "x", "images": []any{"asset_x"}, "service": "openai/gpt-image-2/text-to-image"}, "service_mismatch"},
 	} {
 		before := f.countRows(`SELECT COUNT(*) FROM generation_tasks`)

@@ -269,17 +269,25 @@ func (executor *Executor) modelReferencePairs(ctx context.Context, command chat.
 		}
 		views, _ := ReferenceViews(source.task.Offering, source.task.Input)
 		for index, token := range frozen {
-			if index < len(views) && views[index] == "" {
-				// #752: a picture of an ordered step after the front has no view
-				// of its own, so it is not paired with any rendered view.
-				continue
-			}
 			pairView := view
-			if index < len(views) && modelReferenceViewDeclared(reference.Views, views[index]) {
+			if index < len(views) {
+				// #752: a picture of an ordered step after the front has no view
+				// of its own. #1392: a top, bottom, corner or unknown picture shows
+				// a side no rendered view does. Neither is paired with any.
+				if !modelReferenceViewDeclared(reference.Views, views[index]) {
+					continue
+				}
 				pairView = views[index]
 			}
 			pairs = append(pairs, modelReferencePair{Image: token, View: pairView})
 		}
+		if len(pairs) == 0 {
+			return nil, executor.modelReviewRefusalResult(command,
+				executor.localized(command, executor.selfChecks.Schema().Texts.ReferenceNoReference))
+		}
+		// The caller named no picture, so a step with more of them than one call
+		// compares is compared by its first ones rather than refused (#1392).
+		pairs = pairs[:min(len(pairs), limit)]
 	}
 	if len(pairs) > limit {
 		return nil, executor.modelReferenceArgumentsRefusal(command,

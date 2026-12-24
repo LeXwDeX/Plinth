@@ -95,7 +95,7 @@ func TestAgentParamsProjectionQuotesTheSavedTextureSwitch(t *testing.T) {
 		{"tripo/tripo-p2/image-to-3d", "image-to-3d", `{"texture":false}`, ""},
 		{"tripo/tripo-p2-multiview/image-to-3d", "image-to-3d", `{"texture":false}`, ""},
 		// Meshy multiview: forced_when turns the advised 8K texture_resolution into 2K without texture.
-		{"meshy/meshy-7.1-multiview/image-to-3d", "image-to-3d", `{"should_texture":false}`, ""},
+		{"meshy/meshy-7.5-multiview/image-to-3d", "image-to-3d", `{"should_texture":false}`, ""},
 	} {
 		t.Run(tc.offering, func(t *testing.T) {
 			// Each Offering starts from a fresh session: since #759 a panel
@@ -233,12 +233,12 @@ func TestAgentParamsProjectionQuotesMeshyRetextureNatively1025(t *testing.T) {
 func TestAgentParamsProjectionQuotesMeshy71ImageNatively(t *testing.T) {
 	t.Parallel()
 	server, _ := newAgentParamsQuoteServer(t)
-	saved := agentParamsQuoteCall(t, server, http.MethodGet, "meshy/meshy-7.1/image-to-3d", "")
+	saved := agentParamsQuoteCall(t, server, http.MethodGet, "meshy/meshy-7.5/image-to-3d", "")
 	if saved.NativeQuote == nil || saved.NativeQuote.Unit != "meshy.credit" || saved.NativeQuote.TotalAmount != "40" ||
 		strings.Join(quoteComponentIDs(saved.NativeQuote), ",") != "texture,texture_8k,ultra_geometry" {
 		t.Fatalf("default meshy single image quote = %+v", saved.NativeQuote)
 	}
-	saved = agentParamsQuoteCall(t, server, http.MethodPut, "meshy/meshy-7.1/image-to-3d", `{"params":{"should_texture":false}}`)
+	saved = agentParamsQuoteCall(t, server, http.MethodPut, "meshy/meshy-7.5/image-to-3d", `{"params":{"should_texture":false}}`)
 	if saved.NativeQuote == nil || saved.NativeQuote.TotalAmount != "25" ||
 		strings.Join(quoteComponentIDs(saved.NativeQuote), ",") != "ultra_geometry" || string(saved.Params["should_texture"]) != "false" {
 		t.Fatalf("texture off meshy single image: %+v", saved)

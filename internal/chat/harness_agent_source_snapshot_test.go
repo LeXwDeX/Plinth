@@ -55,7 +55,7 @@ func TestAgentSourceSnapshotUsesVerifiedAppliedSelectionOnly(t *testing.T) {
 			selection, _ = harness.NormalizeSelection(selection)
 			gateway := harnessTaskGateway{}
 			for _, id := range []string{"one", "two"} {
-				gateway.tasks = append(gateway.tasks, generation.Task{ID: generation.TaskID(id), OwnerID: "owner-a", SessionID: session.ID, State: generation.TaskSucceeded, Capability: generation.TextTo3D, Offering: generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ProviderID: "meshy"}, Assets: []generation.Asset{{ID: generation.AssetID(id + "-glb"), TaskID: generation.TaskID(id), Role: "model", Variant: "glb", StorageKey: "private", SHA256: "hash", Size: 100, MediaType: "model/gltf-binary"}}})
+				gateway.tasks = append(gateway.tasks, generation.Task{ID: generation.TaskID(id), OwnerID: "owner-a", SessionID: session.ID, State: generation.TaskSucceeded, Capability: generation.TextTo3D, Offering: generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ProviderID: "meshy"}, Assets: []generation.Asset{{ID: generation.AssetID(id + "-glb"), TaskID: generation.TaskID(id), Role: "model", Variant: "glb", StorageKey: "private", SHA256: "hash", Size: 100, MediaType: "model/gltf-binary"}}})
 			}
 			verifier.held["owner-a/"+session.ID] = map[string]bool{"two": valid, "two-glb": valid}
 			service.SetAttachmentVerifier(verifier)

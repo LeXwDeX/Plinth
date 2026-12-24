@@ -241,6 +241,28 @@ func TestFrozenMaskRefusesAnAgentNamedModelWithoutMask(t *testing.T) {
 	}
 }
 
+// #244: with no model named and no mask-capable model left, the refusal is
+// about the mask; it does not offer the models that would refuse it again.
+func TestFrozenMaskWithoutAnyCapableModelIsRefusedAsAMask(t *testing.T) {
+	plain := maskOffering("vendor/plain", "plain-model", false, true)
+	executor, tool, gateway := maskRig(t, []generation.Offering{plain}, plain)
+	options := chat.TurnOptions{
+		ReferenceImageIndices: []int{1},
+		SelectionMask: &chat.SelectionMask{MaskAssetID: "frozen-mask-asset", Width: 64, Height: 64,
+			BBox: [4]int{0, 0, 1, 1}, Coverage: 0.1},
+	}
+	result, err := executor.Execute(context.Background(), maskCommand(tool, options, `{"prompt":"fill"}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.NoSubmission || result.NotFailure || gateway.submitted.OfferingID != "" {
+		t.Fatalf("want a mask refusal with nothing submitted: %+v %#v", result, gateway.submitted)
+	}
+	if !strings.Contains(result.Error, "没有支持蒙版的可用模型") || strings.Contains(result.Error, "plain-model") {
+		t.Fatalf("refusal = %q, want the one that says no model takes a mask", result.Error)
+	}
+}
+
 // #244: with no user model, the step moves to a mask-capable Offering and the
 // result says which model ran instead.
 func TestFrozenMaskSwitchesToAMaskCapableOfferingWhenNoUserModel(t *testing.T) {

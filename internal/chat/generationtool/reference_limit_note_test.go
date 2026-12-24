@@ -9,7 +9,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
-// #329: a model that takes fewer pictures than the turn gave (Meshy 7.1 and
+// #329: a model that takes fewer pictures than the turn gave (Meshy 7.5 and
 // T2.5 Image to 3D take one) uses the first ones, as before, and the result
 // says so in the Schema's words, so the Agent can tell the person and point
 // at a multi-image model.

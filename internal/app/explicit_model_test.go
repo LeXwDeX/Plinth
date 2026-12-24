@@ -12,8 +12,8 @@ import (
 func TestExplicitModel3DValidNamesAnEnabled3DOfferingOnly(t *testing.T) {
 	offerings := []generation.Offering{
 		{
-			ID: "meshy/meshy-7.1/text-to-3d", ProviderID: "meshy",
-			ModelID: "meshy-7.1", Domain: generation.DomainModel3D, Enabled: true,
+			ID: "meshy/meshy-7.5/text-to-3d", ProviderID: "meshy",
+			ModelID: "meshy-7.5", Domain: generation.DomainModel3D, Enabled: true,
 		},
 		{
 			ID: "tripo/tripo-v3.1/image-to-3d", ProviderID: "tripo",
@@ -25,9 +25,9 @@ func TestExplicitModel3DValidNamesAnEnabled3DOfferingOnly(t *testing.T) {
 		},
 	}
 	for _, model := range []string{
-		"meshy-7.1",
-		"meshy/meshy-7.1/text-to-3d",
-		"meshy/meshy-7.1",
+		"meshy-7.5",
+		"meshy/meshy-7.5/text-to-3d",
+		"meshy/meshy-7.5",
 	} {
 		if !explicitModel3DValid(offerings, model) {
 			t.Fatalf("a valid 3D pick %q was refused", model)
@@ -60,8 +60,8 @@ func TestExplicitModelImageValidNamesAnEnabledImageOfferingOnly(t *testing.T) {
 			ModelID: "gpt-image-2.6-sunburst", Domain: generation.DomainImage, Enabled: false,
 		},
 		{
-			ID: "meshy/meshy-7.1/text-to-3d", ProviderID: "meshy",
-			ModelID: "meshy-7.1", Domain: generation.DomainModel3D, Enabled: true,
+			ID: "meshy/meshy-7.5/text-to-3d", ProviderID: "meshy",
+			ModelID: "meshy-7.5", Domain: generation.DomainModel3D, Enabled: true,
 		},
 	}
 	for _, model := range []string{
@@ -77,8 +77,8 @@ func TestExplicitModelImageValidNamesAnEnabledImageOfferingOnly(t *testing.T) {
 		"",
 		"   ",
 		"unknown-model",
-		"meshy-7.1",
-		"meshy/meshy-7.1/text-to-3d",
+		"meshy-7.5",
+		"meshy/meshy-7.5/text-to-3d",
 		"gpt-image-2.6-sunburst",
 	} {
 		if explicitModelImageValid(offerings, model) {
