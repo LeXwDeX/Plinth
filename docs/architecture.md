@@ -428,6 +428,8 @@ Agent 工具创建的待决 Grant，在本轮结束后仍可批准，冻结的 P
 
 > 细则（约 138.9 KB）已移至 `docs/architecture/07-generation-processing.md`「3D 处理工具（Agent 处理已有模型）」。起首：Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支会话含祖先会话）已有的 3D 模型：`retexture_model`、`process_model`（`step` 选 `reme…
 
+**选择卡的费用与执行（#1378）**：卡上与执行时都按含参数的费用比。卡上的参数经窄端口 `ProductionPlanPolicy.StepInput` 取自生成工具；执行时用 `PrepareInput` 冻结的报价比，更贵就不写操作记录、不提交，报价随该次调用存为 `summary.held_step`，同一回复重开的卡据此报价，重启后也一样。细则见 `docs/architecture/07-generation-processing.md`「方向卡一个选项只做一件事」。
+
 ### 会话对象引用：附件、句柄与当前选中对象
 
 > 细则（约 57.4 KB）已移至 `docs/architecture/07-generation-processing.md`「会话对象引用：附件、句柄与当前选中对象」。起首：对话里的图片和 3D 模型是有稳定身份的对象，不再只靠“第几张图”。

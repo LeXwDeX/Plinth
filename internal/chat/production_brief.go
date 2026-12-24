@@ -885,6 +885,9 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 		offering = only
 	} else {
 		offering, _, refusal = service.productionPlans.stepOffering(command, chosen.Capability, chosen.Model, service.choiceStepMaskTools[chosen.Tool])
+		if refusal == "" {
+			offering = service.productionPlans.multiviewStepOffering(command, *chosen, offering)
+		}
 	}
 	if refusal != "" {
 		return invalid(refusal)

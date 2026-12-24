@@ -41,6 +41,8 @@ type cardFlow1376 struct {
 	made chat.Message
 	// asked counts the questions the card put to the service rule.
 	asked int
+	// pictures are those of the message that answers the card (#1378).
+	pictures []string
 	// cardCalls numbers the ask_choice calls.
 	cardCalls int
 }
@@ -61,7 +63,7 @@ func newCardFlow1376(t *testing.T) *cardFlow1376 {
 		ChoiceKinds:       h.app.Chat.Choice.Kinds,
 		ChoiceMaxOptions:  h.app.Chat.Choice.MaxOptions,
 		ChoiceStepTools: map[string][]string{"retexture_model": {"retexture"}, "process_model": {"remesh", "rigging", "model-split", "model-merge"},
-			"convert_model_format": {"format-conversion"}, "create_model_3d": {"text-to-3d"}, "refine_image": {"text-to-image", "image-to-image"}}})
+			"convert_model_format": {"format-conversion"}, "create_model_3d": {"text-to-3d"}, "create_model_3d_from_views": {"image-to-3d"}, "refine_image": {"text-to-image", "image-to-image"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +74,7 @@ func newCardFlow1376(t *testing.T) *cardFlow1376 {
 		Offerings:           func() []generation.Offering { return h.gateway.Offerings("") },
 		OfferingAvailable:   func(id generation.OfferingID) bool { return h.gateway.OfferingAvailable(id) },
 		SourceProviderFirst: chat.SourceProviderCapabilities(h.app.Chat.Tools),
+		Multiview:           h.app.Chat.ThreeView.Multiview,
 		StepModels: func(_, capability string) []string {
 			var ids []string
 			for _, offering := range h.gateway.Offerings(generation.Capability(capability)) {
@@ -156,7 +159,7 @@ func (flow *cardFlow1376) pick(id, callID, arguments string) chat.ToolResult {
 	}
 	correction := flow.kind().Step
 	// The turn's picture is for the texture services that need one.
-	message := chat.Message{ID: "user-1", Role: flow.app.Chat.Roles.User, Content: "选择：" + option.Label}
+	message := chat.Message{ID: "user-1", Role: flow.app.Chat.Roles.User, Content: "选择：" + option.Label, ImageURLs: flow.pictures}
 	if flow.tool(option.Step.Tool).Processing != nil {
 		message.ImageURLs = []string{"/api/v1/input-assets/style"}
 	}
@@ -167,7 +170,7 @@ func (flow *cardFlow1376) pick(id, callID, arguments string) chat.ToolResult {
 			Quote:   &shown,
 			Refusal: correction.UnchosenRefusal, MismatchCorrection: correction.MismatchCorrection},
 		History: []chat.Message{message}})
-	flow.ran = append(flow.ran, chat.ToolCall{ID: callID, Name: option.Step.Tool, Arguments: json.RawMessage(arguments), Summary: result.Summary})
+	flow.ran = append(flow.ran, chat.ToolCall{ID: callID, Name: option.Step.Tool, Arguments: json.RawMessage(arguments), TaskID: result.TaskID, Summary: result.Summary})
 	return result
 }
 

@@ -306,10 +306,10 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
   - 选项选定的服务不受选项文字里的否定词影响；用户在选项标题之外自己写的拒绝仍然有效（`Executor.withPickedService`）。
   - 不符时返回 `mismatch_correction`，不提交，Agent 在同一回复里按卡上步骤重来。旧 Catalog 没有这几条文案时直接开卡、沿用 `unchosen_refusal`；没有 `model` 的旧卡照常可点。
   - 按参数比价（#1378）：两边都是含参数加价的费用。
-    - 卡上：`priceChoiceStep` 用窄端口 `ProductionPlanPolicy.StepInput`（`Executor.ChoiceStepInput`）取这一步在 Agent 传参之前就有的参数（用途值、面板、`set_params` 保存值、固定功能的面板），与冻结报价用同一个计算（`chat.QuoteStepInput`）。加工步骤只有用途值，与执行一致。`step` 没有参数字段。
+    - 卡上：`priceChoiceStep` 用窄端口 `ProductionPlanPolicy.StepInput`（`Executor.ChoiceStepInput`）取这一步在 Agent 传参之前就有的参数（用途值、面板、`set_params` 保存值、固定功能的面板），与冻结报价用同一个计算（`chat.QuoteStepInput`）。加工步骤只有用途值，与执行一致。多视图工具没写模型时，按会话锁定模型的多视图版本、否则按该用途推荐的多视图模型报价（`multiviewStepOffering`）。`step` 没有参数字段。
     - 执行：`Executor.cardPriceRefusal` 在 `PrepareInput` 之后、写入操作记录之前，用刚冻结的报价与卡上比（`ChoiceScope.CoversPrice`），同单位更贵就不提交，写没写模型都比。卡上没有可读的报价时不新增拦截。
     - 照常执行：等价或更便宜；会停在批准卡的（那里有真实费用；Agent 自己换了更贵的模型除外）；已批准的计划覆盖的；`switch_operation` 换来的功能按用户在面板看到的费用比。
-    - 重开：被拦下的调用把冻结报价存进自己的 `summary.held_step`；同一回复再开卡时，同一步骤（写了模型就要同一个）的选项至少显示这个费用，所以用户点一次就执行。同一步骤的几个选项都显示它，可能偏高，不会偏低。
+    - 重开：被拦下的调用把冻结报价存进自己的 `summary.held_step`；同一回复再开卡时，同一步骤（写了模型就要同一个）的选项至少显示这个费用，所以用户点一次就执行。同一步骤的几个选项都显示它，可能偏高，不会偏低。这一步在本回复里已经执行过、`switch_operation` 选项、没写模型而两边单位不同的生成选项，都不用这个费用。
   - Catalog revision `2026-12-24.1378.1`。
 - **答复回合的范围（`ChoiceScope`）。** 编排器每次进入 `executeTools` 都用 `turnChoiceScope` 从存储重算：本回合历史里最后一条用户消息、`answer_source=card` 且 `answer_message_id` 等于它的已答卡、kind 声明了 `step`；选项的 `step` 为空即不授权任何付费步骤。只读存储与消息，不依赖内存，所以重启后恢复的回合范围相同；读卡失败时按无步骤处理（只多拦，不放行）。打字指令、计划续接回合、其他 kind 的卡（目标工具卡本来就只重放一次调用）不受限。
 - **两层确定性拒绝。** ① 编排器（`choiceStepRefusal`，在工具执行前、已绑定 Task 的恢复调用除外）：对 `PAID_TASK` 工具，不是所选步骤的工具、或所选工具在本回合已经提交过（`EarlierCalls`/本批 `taskBindings` 有 Task）时，返回 `unchosen_refusal`（`{tool}`、`{option}`，按回合语言翻译）作为普通工具结果，调用记为未执行，不提交、不扣费，Agent 据此汇报并开新卡。这一层不知道调用最终解析到哪个能力，所以 ② `generationtool.prepareAgentOperation` 在准备输入前用 `choiceScopeRefusal` 再按解析出的能力核对（例如同为 `process_model`，选了 `remesh` 就拒绝 `resize`），结果 `NoSubmission`。两层都对预算方式下已批准、仍有效的制作计划放行：编排器看计划是否列出该工具的任一能力（`budget.Plan.ListsCapability`），`generationtool` 用 `Plan.Allows(能力, Offering)` 精确核对；放行后仍走原有批准与预算。

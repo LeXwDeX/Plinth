@@ -42,6 +42,42 @@ func QuoteStepInput(offering generation.Offering, input json.RawMessage) (*schem
 	return nil, credits, err
 }
 
+// multiviewStepOffering is the model a step of the multiview tool runs when the
+// option names none (#1378): the multiview shape of the model the person locked
+// (#417), else the purpose's multiview recommendation, else the first multiview
+// model. The capability alone resolves a single-picture model, which has
+// another price. Any other step keeps quoted.
+func (policy *ProductionPlanPolicy) multiviewStepOffering(command ToolCommand, step ChoiceStep, quoted generation.Offering) generation.Offering {
+	domain := string(quoted.Domain)
+	if policy.Multiview.Tool == "" || step.Tool != policy.Multiview.Tool || step.Model != "" {
+		return quoted
+	}
+	multiview := func(offering generation.Offering) bool {
+		_, takes := offering.MultiviewSpec(policy.Multiview.MultiviewDefaults())
+		return takes
+	}
+	candidates := policy.availableOfferings(step.Capability)
+	if policy.planModelLock(command, step.Capability, domain) != "" {
+		if sibling, found := familyShape(candidates, quoted, multiview); found && !multiview(quoted) {
+			return sibling
+		}
+		return quoted
+	}
+	candidates = slices.DeleteFunc(candidates, func(offering generation.Offering) bool { return !multiview(offering) })
+	if len(candidates) == 0 {
+		return quoted
+	}
+	resolver := PurposeParameters{Model3D: policy.Usage, Image2D: policy.Image2D}
+	if profile, found := resolver.Profile(domain, command.Options.ProductionBrief, false); found {
+		for _, name := range RecommendedOfferings(profile, ModelShapeMultiviewTo3D) {
+			if offering, available := MatchModel(candidates, name); available {
+				return offering
+			}
+		}
+	}
+	return candidates[0]
+}
+
 // priceChoiceStep sets the option's price to what its click costs (#1378): the
 // service with the parameters the session already sets (the purpose, the
 // person's panel, the values the Agent saved, a fixed function's own), or, when
@@ -53,8 +89,11 @@ func (service *Service) priceChoiceStep(ctx context.Context, command ToolCommand
 	}
 	policy := service.productionPlans
 	// An option that switches to a function runs it with the defaults: its panel
-	// is still empty.
-	if policy.StepInput != nil && (action == nil || action.Type != catalog.ChoiceActionSwitchOperation) {
+	// is still empty, and what a held call passed is not in it either.
+	if action != nil && action.Type == catalog.ChoiceActionSwitchOperation {
+		return quote
+	}
+	if policy.StepInput != nil {
 		if fixedFunctionService(command, action) == "" {
 			command.Options.Harness = nil
 		}
@@ -67,12 +106,21 @@ func (service *Service) priceChoiceStep(ctx context.Context, command ToolCommand
 	offerings := policy.Offerings()
 	for index := len(command.EarlierCalls) - 1; index >= 0; index-- {
 		call := command.EarlierCalls[index]
+		if call.Name == quote.step.Tool && call.TaskID != "" {
+			break // the step ran since: the option is a new run, at its own price
+		}
 		held, found := heldStepOf(call)
 		ran := slices.IndexFunc(offerings, func(offering generation.Offering) bool { return offering.ID == held.OfferingID })
 		if !found || ran < 0 || !(&ChoiceScope{Step: quote.step}).Covers(call.Name, held.Capability, offerings[ran]) {
 			continue
 		}
 		shown, actual := StepAmount(quote.native, quote.credits), StepAmount(held.NativeQuote, held.EstimatedCredits)
+		if actual != nil && shown != nil && shown.Unit != actual.Unit && quote.step.Model == "" &&
+			quote.offering.Domain != generation.DomainProcessing {
+			// The call named another provider's model. A generation option that
+			// names none runs the session's own, so it keeps that one's price.
+			break
+		}
 		if actual != nil && (shown == nil || shown.Unit != actual.Unit || shown.Micros < actual.Micros) {
 			quote.native, quote.credits, quote.metered = held.NativeQuote, held.EstimatedCredits, offerings[ran].CreditsMetered
 		}

@@ -141,6 +141,10 @@ type ProductionPlanPolicy struct {
 	// before the Agent passes anything (#1378): the parameters the session sets.
 	// Nil, or a nil input, quotes the step at the service's defaults.
 	StepInput func(ctx context.Context, command ToolCommand, step ChoiceStep, offering generation.Offering) json.RawMessage
+	// Multiview is application.chat.three_view.multiview: the tool that runs
+	// only multiview models, so a direction-card option of it is quoted at the
+	// one it runs (#1378).
+	Multiview catalog.ChatThreeViewMultiviewSchema
 }
 
 // SetProductionPlanPurposeBudget installs the purpose budget check of planned

@@ -5,12 +5,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/agents"
 	"github.com/LeXwDeX/Plinth/internal/budget"
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/harness"
 	"github.com/LeXwDeX/Plinth/internal/harness/resolve"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // #1378: the card shows, and the click is held to, the price of the parameters
@@ -39,6 +42,12 @@ func (flow *cardFlow1376) saveQuads() {
 	flow.config.OfferingParameterStates = func(_, _, offering string) map[string]generationtool.RememberedParameter {
 		return map[string]generationtool.RememberedParameter{"quad": {Value: json.RawMessage(`true`), Source: "agent"}}
 	}
+	flow.rebuild()
+}
+
+// rebuild applies a changed config.
+func (flow *cardFlow1376) rebuild() {
+	flow.t.Helper()
 	executor, err := generationtool.New(flow.config)
 	if err != nil {
 		flow.t.Fatal(err)
@@ -151,6 +160,31 @@ func TestAPlainClickIsNeverHeld_1378(t *testing.T) {
 	}
 }
 
+// A card of the multiview tool shows the multiview model the tool runs for the
+// purpose, or the multiview shape of the model the person locked, not the
+// single-picture one of the same capability.
+func TestAMultiviewStepShowsTheMultiviewModelsPrice_1378(t *testing.T) {
+	for _, purpose := range []string{"", "render", "game_character", "game_prop", "web_ar", "print"} {
+		for _, lock := range []string{"", tripoH1378, "tripo-p2", "meshy-7.1", "tripo-v3.1-multiview"} {
+			options := chat.TurnOptions{}
+			if purpose != "" {
+				options = purpose1378(purpose)
+			}
+			options.ExplicitModel3D = lock
+			flow := newCardFlow1378(t, options)
+			flow.pictures = []string{"/api/v1/input-assets/front", "/api/v1/input-assets/left"}
+			flow.config.References = &fakeReferences{perURL: true}
+			flow.rebuild()
+			flow.wantOpen(flow.ask("create_model_3d_from_views", "image-to-3d", twoOptions1378("多视图生成", "")...))
+			result := flow.pick("a", "call-1", `{"prompt":"a chair"}`)
+			shown, ran := flow.option("a").NativeQuote, flow.gateway.submittedQuote
+			if flow.gateway.submitCount != 1 || shown == nil || ran == nil || shown.Unit != ran.Unit || shown.TotalAmount != ran.TotalAmount {
+				t.Errorf("%q, lock %q: shown %+v, ran %+v, submits=%d, result = %+v", purpose, lock, shown, ran, flow.gateway.submitCount, result)
+			}
+		}
+	}
+}
+
 // Cheaper parameters are no reason to ask.
 func TestACheaperParameterRuns_1378(t *testing.T) {
 	flow := newCardFlow1378(t, chat.TurnOptions{})
@@ -175,6 +209,56 @@ func TestAHeldCallPricesOnlyItsOwnStep_1378(t *testing.T) {
 	if quote := flow.option("a").NativeQuote; quote == nil || quote.TotalAmount != budget.EstimateOffering(remesh).Decimal() {
 		t.Fatalf("quote = %+v; want the remesh price", quote)
 	}
+}
+
+// Once the step has run, the card that follows it prices a new run: the price of
+// the call held before it is over.
+func TestAHeldPriceEndsWhenTheStepRuns_1378(t *testing.T) {
+	flow := newCardFlow1378(t, purpose1378("game_prop"))
+	flow.wantOpen(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", meshyTexture1376)...))
+	flow.wantHeld(flow.pick("a", "call-1", meshy8K1378))
+	flow.wantRan(flow.pick("a", "call-2", meshyOn1378), "10")
+	flow.wantOpen(flow.askAgain("retexture_model", "retexture", twoOptions1378("再换一种贴图", meshyTexture1376)...))
+	flow.wantShown("a", "meshy.credit", "10")
+}
+
+// An option that names no model runs the session's own: it does not show the
+// price of another provider's model the Agent called, which it would not run.
+func TestAnotherModelsHeldPriceNeedsItsName_1378(t *testing.T) {
+	flow := newCardFlow1378(t, purpose1378("render"))
+	flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
+	flow.wantShown("a", "tripo.credit", "90")
+	flow.wantHeld(flow.pick("a", "call-1", `{"prompt":"a chair","model":"meshy-7.1"}`))
+	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
+	flow.wantShown("a", "tripo.credit", "90")
+	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "meshy-7.1")...))
+	if quote := flow.option("a").NativeQuote; quote == nil || quote.Unit != "meshy.credit" {
+		t.Fatalf("quote = %+v; want the named model's own price", quote)
+	}
+}
+
+// An option that switches to a function opens its empty panel: the held call's
+// parameters are not in it.
+func TestASwitchOptionIgnoresTheHeldPrice_1378(t *testing.T) {
+	ask := func(held ...chat.ToolCall) *cardFlow1376 {
+		flow := newCardFlow1378(t, purpose1378("game_prop"))
+		arguments := chat.AskChoiceArguments{Kind: "next_step"}
+		for _, id := range []string{"a", "b"} {
+			arguments.Options = append(arguments.Options, chat.ChoiceOptionInput{ID: id, Label: "切换到换贴图 " + id,
+				Action: &chat.ChoiceAction{Type: catalog.ChoiceActionSwitchOperation, OperationID: "retexture"}})
+		}
+		result, err := flow.card.AskChoice(t.Context(), chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a",
+			Call: agents.ToolCall{ID: "ask-1", Name: "ask_choice", Arguments: json.RawMessage(`{}`)}, EarlierCalls: held, Options: flow.options}, flow.kind(), arguments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		flow.wantOpen(result)
+		return flow
+	}
+	want := ask().option("a").NativeQuote
+	dear := chat.HeldStepSummary(chat.HeldStep{Capability: "retexture", OfferingID: tripoTexture1376,
+		NativeQuote: &schema.NativeQuote{Version: 1, Unit: want.Unit, UnitLabel: want.UnitLabel, BaseAmount: "500", ExtraAmount: "0", TotalAmount: "500"}})
+	ask(chat.ToolCall{ID: "call-1", Name: "retexture_model", Summary: dear}).wantShown("a", want.Unit, want.TotalAmount)
 }
 
 // Where the step stops on its approval card the person reads the real price
