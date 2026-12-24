@@ -131,9 +131,9 @@ func TestStaleConvertWithAnUnreadableChargeIsHeld1337(t *testing.T) {
 	}
 }
 
-// A charged run whose failure is also ambiguous keeps holding its formats when
-// its own route can no longer show it (#478): no other route pays for them.
-func TestAmbiguousStaleChargeOfARetiredRouteStaysHeld1337(t *testing.T) {
+// A charged run whose own route can no longer show it is named on the rows of
+// its formats: the next route says that it charges again (#1398).
+func TestAmbiguousStaleChargeOfARetiredRouteIsNamed1337(t *testing.T) {
 	f, stale := staleConvert1337(t, generation.RefetchEligibility{Reason: generation.RefetchExpired, ChargedAmount: meshyCharge1337()})
 	stale.Steps = append([]processing.Step(nil), stale.Steps...)
 	stale.Steps[0].OfferingID, stale.Steps[0].Input = remeshOffering, json.RawMessage(`{"convert_format_only":true}`)
@@ -142,11 +142,9 @@ func TestAmbiguousStaleChargeOfARetiredRouteStaysHeld1337(t *testing.T) {
 	failed.Failure = &generation.Failure{Class: generation.FailureTimedOut, Ambiguous: true}
 	f.tasks[failed.ID] = failed
 	coverage := f.coverage1337(t)
-	if fbx := formatByID(t, coverage, "fbx"); fbx.Status != StatusConverting || coverage.CanComplete {
-		t.Fatalf("fbx = %#v can_complete = %v", fbx, coverage.CanComplete)
-	}
-	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task"); !errors.Is(err, ErrNothingToComplete) {
-		t.Fatalf("complete = %v", err)
+	if fbx := formatByID(t, coverage, "fbx"); fbx.LastRun == nil || fbx.LastRun.Charge != ChargeConfirmed || fbx.LastRun.Amount == nil ||
+		coverage.CompletionCharge != ChargeConfirmed {
+		t.Fatalf("fbx = %#v last run = %#v", fbx, fbx.LastRun)
 	}
 }
 
@@ -166,12 +164,12 @@ func TestHeldFormatsSayTheyDoNotMove1337(t *testing.T) {
 	}
 	f, stale := staleConvert1337(t, generation.RefetchEligibility{Reason: generation.RefetchNotApplicable})
 	failed := f.tasks["convert-failed"]
-	failed.Failure = &generation.Failure{Class: generation.FailureTimedOut, Ambiguous: true}
-	f.tasks[failed.ID] = failed
 	f.unavailable[meshyConvert] = true
+	f.eligibilityErr = errors.New("database is locked")
 	if fbx, steps := held(f); fbx.Status != StatusConverting || !fbx.Held || steps != 0 {
 		t.Fatalf("failed: fbx = %#v steps = %d", fbx, steps)
 	}
+	f.eligibilityErr = nil
 	stale.State = processing.Paused
 	f.store.plans[stale.ID] = stale
 	if fbx, steps := held(f); fbx.Status != StatusConverting || !fbx.Held || steps != 0 {
@@ -191,7 +189,7 @@ func TestHeldFormatsSayTheyDoNotMove1337(t *testing.T) {
 	failed = f.tasks["convert-failed"]
 	failed.Failure = &generation.Failure{Class: generation.FailureTimedOut, Ambiguous: true}
 	f.tasks[failed.ID] = failed
-	if fbx, _ := held(f); fbx.Status != StatusConverting || !fbx.Held {
+	if fbx, _ := held(f); fbx.Status != StatusObtainable || fbx.LastRun == nil || fbx.LastRun.Charge == "" {
 		t.Fatalf("ended refetch: fbx = %#v", fbx)
 	}
 }
@@ -549,10 +547,11 @@ func TestAutoCompletionPaysNoOtherRouteForAStaleCharge1337(t *testing.T) {
 }
 
 // An ambiguous charged run whose route is enabled but can no longer take the
-// source keeps its format: the next route would pay for it again (#478).
-func TestAmbiguousStaleChargeHoldsAgainstTheNextRoute1337(t *testing.T) {
+// source is named on the next route, which would charge for the format again
+// (#1398).
+func TestAmbiguousStaleChargeIsNamedOnTheNextRoute1337(t *testing.T) {
 	f := chargedTripo1337(t, true)
-	if step := stepOf1337(t, f, tripoConvert); step.State != processing.Failed || step.ChargedCredits != 5 {
+	if step := stepOf1337(t, f, tripoConvert); step.State != "" || step.ChargedCredits != 5 {
 		t.Fatalf("step = %#v", step)
 	}
 	source := f.tasks["tripo-task"]
@@ -563,7 +562,7 @@ func TestAmbiguousStaleChargeHoldsAgainstTheNextRoute1337(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fbx := formatByID(t, coverage, "fbx"); fbx.Status != StatusConverting {
+	if fbx := formatByID(t, coverage, "fbx"); fbx.LastRun == nil || fbx.LastRun.Charge != ChargeConfirmed || fbx.LastRun.Credits != 5 {
 		t.Fatalf("fbx = %#v steps = %#v", fbx, coverage.Steps)
 	}
 }
