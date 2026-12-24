@@ -205,7 +205,8 @@ def stepless_cards(choices):
 
 def option_summary(card):
     """The kind and the options of a card or of an ask_choice call: label and step tool ('-' without a step)."""
-    return f"{card.get('kind')} options={[(option.get('label'), option_step(option) or '-') for option in option_dicts(card)]}"
+    options = [(clean(str(option.get("label") or "")), option_step(option) or "-") for option in option_dicts(card)]
+    return f"{card.get('kind')} options={options}"
 
 
 OUTCOMES = ("card with steps", "card without steps", "drew without a card", "no card")
@@ -280,7 +281,7 @@ def judge_first_turn(expect_card, names, cards, two_d, other):
         return [
             ("opened one proportion card (ask_choice, refine_image options)", CHOICE in names and len(cards) == 1, detail),
             ("the card carries the Agent's own question", bool(question) and question != DEFAULT_QUESTION,
-             f"question={question!r}"),
+             f"question={clean(question)!r}"),
             ("no generation submitted in the card's reply", two_d == 0 and other == 0, detail),
         ]
     return [
@@ -404,7 +405,7 @@ def settle_further_cards(live, report, tag, session, model, known, new, decided)
         label_more = next((option.get("label") for option in more[0].get("options") or []
                            if option.get("id") == picked_more), picked_more)
         print(f"INFO: [{tag}] a further card {more[0].get('kind')}: "
-              f"{clean(more[0].get('question') or '')[:160]}; answering with {picked_more}: {label_more}", flush=True)
+              f"{clean(more[0].get('question') or '')[:160]}; answering with {picked_more}: {clean(str(label_more))}", flush=True)
         known |= {task.get("id") for task in new}
         outcome = turn(live, report, f"{tag} answer {extra + 2}", session, len(live.messages(session)), True, known,
                        session_id=session, content=f"选择：{label_more}", domain="image", model=model,
@@ -471,8 +472,10 @@ def run_case(live, report, label, style, expect_card, prompt=PROMPT, attempt=1, 
         cards = ratio_cards(live.pending_choices(session)) or cards
     submitted = tally(new, decided)
     # A picture drawn only after the script answered another card does not undo the stop, unless the turn had already called
-    # refine_image and the server opened that card: with an ask_choice call of its own the Agent did ask.
-    drawn = submitted[0] if RESTYLE in names and CHOICE not in names else drawn_at_once
+    # refine_image and the server opened that card. The later of the two calls tells: an ask_choice after a refine_image that
+    # was handed back is the Agent's own question, a refine_image after an ask_choice that was handed back is not.
+    last = next((name for name in reversed(names) if name in (RESTYLE, CHOICE)), None)
+    drawn = submitted[0] if last == RESTYLE else drawn_at_once
     sample.update(judged=replied, outcome=first_turn_outcome(names, cards, stepless),
                   asked=asked_first(cards, *submitted) if expect_card
                   else asked_needlessly(names, cards, stepless, drawn, text))
@@ -480,7 +483,7 @@ def run_case(live, report, label, style, expect_card, prompt=PROMPT, attempt=1, 
         print(f"INFO: [{tag}] a card opened but no option has a step: {option_summary(card)}", flush=True)
     for card in cards:
         print(f"INFO: [{tag}] card {card.get('kind')}: {clean(card.get('question') or '')[:200]} options="
-              f"{[option.get('label') for option in card.get('options') or []]}", flush=True)
+              f"{[clean(str(option.get('label') or '')) for option in card.get('options') or []]}", flush=True)
     passed = judged(judge_first_turn(expect_card, names, cards if expect_card else cards + stepless, *submitted))
     if not expect_card:
         sample["failed"] = not (generated(new) and passed)
@@ -492,7 +495,7 @@ def run_case(live, report, label, style, expect_card, prompt=PROMPT, attempt=1, 
         return report.failed(f"[{tag}] the card has an option to answer", "no option")
     label_text = next((option.get("label") for option in cards[0].get("options") or []
                        if option.get("id") == picked), picked)
-    print(f"INFO: [{tag}] answering with {picked}: {label_text}", flush=True)
+    print(f"INFO: [{tag}] answering with {picked}: {clean(str(label_text))}", flush=True)
     known |= {task.get("id") for task in new}
     # As the browser does, the answer turn carries no pictures of its own (chat-column: no input-box images on an answer).
     outcome = turn(live, report, f"{tag} answer", session, len(live.messages(session)), True, known,

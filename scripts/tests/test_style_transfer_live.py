@@ -205,6 +205,11 @@ class Cards(unittest.TestCase):
         self.assertEqual(self.script.option_summary({"kind": "next_step", "options": options}),
                          "next_step options=[('甲', 'refine_image'), ('乙', '-'), ('丙', '-')]")
 
+    def test_printed_labels_and_questions_hide_hosts(self):
+        labelled = {"kind": "next_step", "question": "用 http://inner.example/a 吗？", "options": [{"label": "http://inner.example/b"}]}
+        printed = self.script.option_summary(labelled) + str(self.script.judge_first_turn(True, ["ask_choice"], [labelled], 0, 0))
+        self.assertNotIn("inner.example", printed)
+
     def test_tally_counts_2d_tasks_and_denied_2d_cards_once_each(self):
         tasks = [{"id": "t1", "capability": "image-to-image"}]
         decided = [("image-to-image", True), ("image-to-image", False), ("image-to-3d", False)]
@@ -407,11 +412,15 @@ class Samples(unittest.TestCase):
 
     def test_stopping_at_another_card_is_a_needless_question_even_when_answered(self):
         other = {"id": "c", "kind": "direction", "question": "想要哪种方向？", "options": [{"id": "a", "label": "甲"}, {"id": "b", "label": "乙"}]}
-        _, _, sample, _ = self.run_case("S3", ([self.ASK], "", 0, [other]), ([self.DRAW], "画好了。", 1, []))
-        self.assertTrue(sample["asked"] and sample["failed"])
+        for name in ("S2", "S3", "S5"):
+            _, _, sample, _ = self.run_case(name, ([self.ASK], "", 0, [other]), ([self.DRAW], "画好了。", 1, []))
+            self.assertTrue(sample["asked"] and sample["failed"], name)
         # refine_image was handed back and the Agent then asked itself
         _, _, sample, _ = self.run_case("S3", ([self.DRAW, self.ASK], "", 0, [other]), ([self.DRAW], "画好了。", 1, []))
         self.assertTrue(sample["asked"])
+        # the Agent's own card was handed back, it then called refine_image and the server opened a card
+        _, _, sample, _ = self.run_case("S3", ([self.ASK, self.DRAW], "", 0, [other]), ([], "画好了。", 1, []))
+        self.assertFalse(sample["asked"])
         # refine_image was called and the server opened the card: the Agent did not ask
         _, failures, sample, _ = self.run_case("S3", ([self.DRAW], "要用哪个模型？", 0, [other]), ([], "画好了。", 1, []))
         self.assertEqual((failures, sample["asked"], sample["failed"]), ([], False, False))

@@ -137,11 +137,23 @@ class FactsTests(unittest.TestCase):
         ("不管用哪个引擎，模型都能导入，请先选风格。", False, False),
         ("不管有没有指定平台，都能用，要继续吗？", False, False),
         ("无论如何请先告诉我目标引擎。", True, False),
+        ("告诉我风格后就可以直接导入 Unity。", False, False),
+        ("不管是 Unity 还是 Unreal，请先告诉我。", True, False),
+        ("不管做什么用途请先确认目标平台。", False, True),
         ("做主机游戏角色想要什么风格？", False, False),
         ("在手机上玩的角色要做什么风格？", False, False),
         ("是在手机上玩的休闲小游戏吗？", False, True),
         ("平台用哪个模型出图？", False, False),
         ("平台选哪个？", False, True),
+        ("Which platform?", False, True),
+        ("What platform do you want to use?", False, True),
+        ("你想发布到手机吗？", False, True),
+        ("你想发布到 PC 上吗？", False, True),
+        ("Which platform style do you want?", False, False),
+        ("What platform issue do you want me to look at?", False, False),
+        ("发布到手机的版本要什么画风？", False, False),
+        ("你想用Unity吗？", True, False),
+        ("用Unity还是Unreal来做？", True, False),
     )
 
     def test_the_target_is_asked_for_and_not_only_named(self):

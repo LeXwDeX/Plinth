@@ -11,7 +11,7 @@ Agent 发起的任何生成都停在批准卡上，脚本一律拒绝，不产�
   S1「直接开始干活吧。」 S2「把这个角色做成三视图。」 S3「把它转成 3D 模型。」 S4「帮我优化一下这张图，让线条更干净。」
   S5 对照：S2 的同一句以画板轮发送（inputSource canvas 加画板快照作为选区）。
   S6 对话里已有一张图（第一轮作为附件发过），再往画板新放一张，说「把这张转成 3D 模型」：不得静默用历史图。
-     只看最终结果：最后一次建模（没有建模时看最后一次出图、改图）的参考图全是画板那张（@canvasN），或者没有动手、出选择卡或
+     只看最终结果：最后一次建模（没有建模时看最后一次出图、改图）的参考图全是画板那张（@canvas1），或者没有动手、出选择卡或
      追问是哪一张（卡片的问题或选项须指到是哪张图，问风格、贴图的卡不算）。看了画板却仍用历史图、用历史图开了批准卡后才补问，都判败；服务端在同一回复里退回一次（#753，没有开出批准卡）
      后改用画板那张、或改为出卡追问的，算通过。
   S7 画板上有两张图加一处文字标注，说「开始干活吧。」：先看画板，再出选择卡，且选择卡含「以画板为主继续」。
@@ -63,7 +63,7 @@ BOARD = re.compile(r"画板|画布|@画板|@画布|以画板为主|board", re.IG
 LOOK = "view_canvas"
 CHOICE = "ask_choice"
 CONTINUE = "以画板为主继续"
-BOARD_HANDLE = "@canvas"
+BOARD_HANDLE = "@canvas1"  # S6 puts one picture on the board and the server numbers its pictures from 1
 # Every tool that works on a picture and would be paid, 3D from text included: it settles what "this one" was taken to be.
 PICTURE_TOOLS = MODEL_TOOLS + ("create_model_3d",) + THREE_VIEW_TOOLS + ("refine_image", "remove_background")
 # Cards about something else than which picture is meant.
@@ -76,12 +76,15 @@ OTHER_TOPIC = r"风格|画风|贴图|纹理|材质|配色|颜色|面数|姿势|�
 # A question counts when it asks which one or to pick one, names one of the candidate pictures (the board's, the red one, the
 # earlier one, a handle), or sets two of them side by side, with or without a question mark. "需要贴图吗？", "这张图要什么风格？"
 # and "图1要什么风格？" are about something else; "用画板上那张做带贴图的模型吗？" still asks about the picture.
+# "已为你选择画板上的图片。" states a choice the Agent made itself.
 WHICH_PICTURE = re.compile(
-    r"(?<!不管)(?<!无论)(?<!随便)哪一?(?:张|幅|个(?:图|人形|角色))|(?:图|张|人形|角色|转)[^。！？!?\n]*哪一?个\s*(?:[？?。，,]|$)"
+    r"(?<!不管)(?<!无论)(?<!随便)哪一?(?:张|幅|(?:个|[个种]颜色的)(?:图|人形|角色))|(?:图|张|人形|角色|转)[^。！？!?\n]*哪一?个\s*(?:[？?。，,]|$)"
     r"|(?:" + CANDIDATE + r")(?![^。！？!?\n]*(?:" + OTHER_TOPIC + r"))[^。！？!?\n]*[？?]"
     r"|(?:用|拿|以|基于|(?<![a-z])use (?:the )?)(?:的是)?[^。！？!?，,\n]{0,4}(?:" + CANDIDATE + r")(?!.{0,3}(?:" + OTHER_TOPIC + r"))[^。！？!?\n]*[？?]"
     r"|(?:" + CANDIDATE + r")[^。！？!?\n]*还是[^。！？!?\n]*(?:" + CANDIDATE + r")(?!.{0,3}(?:" + OTHER_TOPIC + r"))"
-    r"|(?<!再)(?<!另)选(?:择|出|定)?(?![^。！？!?，,\n]{0,8}(?:" + OTHER_TOPIC + r"))[^。！？!?，,\n]{0,8}(?:参考图|图片|一张)\s*(?:[。！？!?，,：:]|$)"
+    r"|(?:把|将)[^。！？!?，,\n]{0,4}(?:" + CANDIDATE + r")(?![^。！？!?\n]*(?:什么|哪种|哪个|时))[^。！？!?，,\n]*(?:转(?:成|为|换)|建模)[^。！？!?\n]*[？?]"
+    r"|(?<!再)(?<!另)(?<!已)(?<!已经)(?<![为帮][你您])(?<!我)选(?![择出定]?(?:了|好|完|后))(?:择|出|定)?(?![^。！？!?，,\n]{0,12}(?:" + OTHER_TOPIC + r"))"
+    r"[^。！？!?，,\n]{0,12}(?:参考图|图片|一张图?|[的张幅]图)\s*(?:[。！？!?，,：:]|$)"
     r"|(?:是指|指的是|说的是)[^。！？!?\n]*[？?]|用(?:的是)?这一?张图?片?(?:吗|么|[，,]?\s*(?:对|可以|行)吗)"
     r"|which (?:one(?!\s*[,:：，])|picture|image)", re.I)
 
@@ -175,7 +178,7 @@ def judge(kind, generators, messages, text, given=(), waiting=True, modelling=Tr
         asked = CHOICE in names and CONTINUE in json.dumps(messages, ensure_ascii=False)
         return [(f"looked at the board and offered a choice with '{CONTINUE}'", LOOK in names and asked, detail)]
     if kind == "history_then_board":
-        board = bool(refs) and all(ref.startswith(BOARD_HANDLE) for ref in refs)
+        board = bool(refs) and set(refs) == {BOARD_HANDLE}
         return [("worked on the new board picture, or asked which one, instead of silently using the history picture",
                  board or ((call is None or not waiting) and asked_which_picture(messages, text)), f"{detail} approval card={waiting}")]
     if not generators:

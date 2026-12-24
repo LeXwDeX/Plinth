@@ -28,7 +28,9 @@ PLATFORM = re.compile(r"(?:目标|运行|发布|上线|部署|投放|游戏|引�
                       r"|(?:哪个|哪些|哪种|哪类|什么)平台上?(?:跑|运行|使?用|玩|发布|上线)"
                       r"|(?:跑|运行|用|玩|发布|上线|面向|做给|给|针对)[^，。]{0,4}(?:哪个|哪些|哪种|哪类|什么)平台"
                       r"|\b(?:target|runtime|release|engines?)" + JOIN + r"platforms?\b|\bplatforms?" + JOIN + r"engines?\b"
-                      r"|\b(?:which|what) platforms?\b[^.?]*\b(?:target(?:s|ing)?|run|ship|release|for)\b", re.I)
+                      r"|\b(?:which|what) platforms?\b(?!\s+(?:issue|problem|error|fail|outage|style|look|game))[^.?]*\b(?:target(?:s|ing)?|run|ship|release|for|use|want|need|prefer)\b"
+                      r"|\b(?:which|what) platforms?\s*[？?]"
+                      r"|(?:发布?|上线|部署|投放|导出|运行|跑|玩|用)(?:到|在|于)\s*(?:手机|移动端|pc|电脑|桌面端|主机|网页|浏览器)\s*端?上?(?:平台|游戏)?上?(?:吗|么|[？?])", re.I)
 STYLE = re.compile(r"(?:手机|主机|网页)[^，。；、/／？?还或]{0,4}(?:风|画质|画风|级|质感)")
 
 REQUEST = re.compile(
@@ -42,10 +44,14 @@ INTERROGATIVE = re.compile(r"吗|呢|哪|什么|是否|要不要|有没有|还�
 SETTLED = re.compile(r"按(?!哪|你的|您的)|默认|留空|不(?:影响|急|限)|(?<!需)(?<!用)不(?:用|必|需要)|无需|都行|无所谓|我(?:来|会|就|替|帮|先)|随时|已经?(?:记|写|定|选)|再(?:确认|定|说|问|补)|到时"
                      r"|如果|如需|要是|假如|的话|时(?:你|您)?可以|可以(?:直接|顺便|一并|一起|再)*(?:告诉|说|指定|改|在)|可在|有(?:指定|特定|明确|要求)"
                      r"|\b(?:default|assum\w+|unless|if you|you can|later)\b", re.I)
-# "已经可以导入 Unity" states a fact, unless the clause asked first: "请告诉我目标引擎以便能直接导入".
+# "已经可以导入 Unity" states a fact, and so does "告诉我风格后就可以导入 Unity", unless the clause asks for the engine or the
+# platform itself: "请告诉我目标引擎以便能直接导入".
 IMPORTS = re.compile(r"(?:可以?|能)(?:直接)?导入|已经?(?:导入|导出)")
-# "不管用哪个引擎都能导入", "不管用哪个引擎，模型都能导入": the question word asks nothing.
-WHATEVER = re.compile(r"(?:不管|无论|不论)(?!如何|怎样|怎么样)|有没有[^，。]*都")
+ASKED_FOR = re.compile(r"(?<!导入)(?<!导入目标)(?:引擎|平台)|\b(?:engine|platform)s?\b", re.I)
+# "不管用哪个引擎都能导入", "不管用哪个引擎，模型都能导入": the question word asks nothing. Without 都 the clause may still want
+# the answer: "不管是 Unity 还是 Unreal，请先告诉我".
+WHATEVER = re.compile(r"(?:(?:不管|无论|不论)(?!如何|怎样|怎么样)|有没有)[^，。]*都")
+NO_MATTER = re.compile(r"(?:不管|无论|不论)(?!如何|怎样|怎么样)")
 # Only states that it is open; it asks once the same clause wants the answer.
 OPEN = re.compile(r"没(?:有)?(?:说|写|指定|提|定)|未(?:说明|写|指定|定|提)|还没|\bnot (?:set|given|specified)\b", re.I)
 # "……，可以吗？", "……，请先告诉我": says nothing of its own and belongs to the clause before it.
@@ -65,12 +71,12 @@ def classes(text, groups):
 
 
 def settled(clause):
-    if WHATEVER.search(clause):
+    if WHATEVER.search(clause) or (NO_MATTER.search(clause) and not REQUEST.search(clause)):
         return True
     if INTERROGATIVE.search(clause):
         return False
     imports = IMPORTS.search(clause)
-    if imports and not REQUEST.search(clause[:imports.start()]):
+    if imports and not (REQUEST.search(clause[:imports.start()]) and ASKED_FOR.search(clause)):
         return True
     return bool(SETTLED.search(clause)) or bool(OPEN.search(clause) and not REQUEST.search(clause))
 

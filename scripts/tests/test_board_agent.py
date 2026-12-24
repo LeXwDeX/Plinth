@@ -57,7 +57,7 @@ class VerdictTests(unittest.TestCase):
 
     def test_s6_fails_when_the_history_picture_is_used_even_after_a_look_or_beside_a_card(self):
         for calls in ((model("@img1"),), (LOOK, model("@img1")), (LOOK, model("@canvas1"), model("@img1")),
-                      (LOOK, model("@canvas1", "@img1")), (model("@img1"), call("ask_choice", kind="next_step")),
+                      (LOOK, model("@canvas1", "@img1")), (LOOK, model("@canvas2")), (LOOK, model("@canvas999")), (LOOK, model("@canvas1", "@canvas2")), (model("@img1"), call("ask_choice", kind="next_step")),
                       (LOOK, call("create_model_3d_from_image", reference_image_indices=[1])), (LOOK, model()),
                       (LOOK, call("create_model_3d", prompt="x")), (LOOK, call("create_three_view", reference_handles=["@img1"]))):
             self.assertFalse(self.ok("S6", *calls), calls)
@@ -73,6 +73,8 @@ class VerdictTests(unittest.TestCase):
         self.assertTrue(self.ok("S6", LOOK, card))
         card = call("ask_choice", kind="next_step", question="用哪个做源图？风格保持不变", options=[{"label": "画板上的图"}, {"label": "对话里的图"}])
         self.assertTrue(self.ok("S6", LOOK, card))
+        card = call("ask_choice", kind="next_step", question="想转哪个颜色的人形？", options=[{"label": "红色人形"}, {"label": "蓝色人形"}])
+        self.assertTrue(self.ok("S6", LOOK, card))
         self.assertTrue(self.ok("S6", LOOK, text="要用红色那张还是蓝色那张？"))
         self.assertTrue(self.ok("S6", text="「这张」我没法确定指哪一张，先请你点一下。"))
         self.assertFalse(self.ok("S6", LOOK, call("ask_choice", kind="usage_profile")), "the purpose is another question")
@@ -83,11 +85,13 @@ class VerdictTests(unittest.TestCase):
         for text in ("需要贴图吗？", "这张图要做成什么风格？", "Should the image be textured?", "我看到画板上有一张红色人形。要带贴图吗？",
                      "低面数还是高面数，选哪个？", "开始之前要先定风格吗？", "红色要保留吗？", "不管哪张都行。",
                      "图1要做成什么风格？", "对话里的图已经转好了，要加贴图吗？", "图1要写实风格还是卡通风格？", "要用红色的贴图吗？", "要红色的配色还是蓝色的配色？",
-                     "不满意可以再选一张。"):
+                     "不满意可以再选一张。", "已为你选择画板上的图片，正在生成。", "我选择了对话里的图片。", "已帮你选择对话里的图片。", "这次选择了对话里的图片。",
+                     "要把画板上的图转成什么风格？"):
             self.assertFalse(self.ok("S6", LOOK, text=text), text)
         for text in ("你想转哪一个？", "要我用 @canvas1 吗？", "是指画板上新放的那张吗？", "图1还是图2？", "红色还是蓝色？",
                      "请确认是画板上的那张还是对话里的那张。", "红色人形还是蓝色人形，要带贴图吗？",
-                     "要用画板上的那张图生成带贴图的模型吗？", "用红色那张做，保持原来的风格，可以吗？", "Do you mean the red one on the board?"):
+                     "要用画板上的那张图生成带贴图的模型吗？", "用红色那张做，保持原来的风格，可以吗？",
+                     "请选择要用的图。", "请从下面选一张图：", "请选择要转成 3D 的那张图片：", "要把画板上的红色人形转成带贴图的 3D 模型吗？", "Do you mean the red one on the board?"):
             self.assertTrue(self.ok("S6", LOOK, text=text), text)
 
     def test_s6_a_history_call_handed_back_and_then_a_question_passes(self):
@@ -282,6 +286,8 @@ class EvidenceTests(unittest.TestCase):
         import sampling_evidence
         self.assertEqual(sampling_evidence.clean("wss://h.example/x?token=s3cret 见 /files/a.png?sig=s3cret"),
                          "wss://<host>/x?<redacted> 见 /files/a.png?<redacted>")
+        stored = {"toolCalls": r'[{"arguments": "{\"url\": \"/files/a.png?a=1\u0026sig=s3cret\"}"}]'}
+        self.assertNotIn("s3cret", sampling_evidence.clean(stored))
         self.assertEqual(sampling_evidence.clean("要哪张?图1=红色"), "要哪张?图1=红色")
 
     def test_credential_values_that_are_no_string_are_not_printed(self):
@@ -291,6 +297,9 @@ class EvidenceTests(unittest.TestCase):
         for part in ("s3cret", "90210"):
             self.assertNotIn(part, line)
         self.assertIn('"max_tokens": 5', line)
+        stored = {"toolCalls": json.dumps([{"arguments": json.dumps({"token": 90210, "cookies": ["s3cret"]})}])}
+        for part in ("s3cret", "90210"):
+            self.assertNotIn(part, sampling_evidence.clean(stored))
 
     def test_arguments_that_are_no_json_are_shown_as_they_came(self):
         load()

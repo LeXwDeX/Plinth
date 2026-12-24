@@ -926,7 +926,7 @@ def run_main(live, report, tag, samples, domain):
 
     # 3. 开始: every part drawn and its last picture transparent. A card the Agent opens on the way is answered.
     promised = listed_parts(assistant_texts(messages))
-    unread = [common.one_line(line, 80) for line in unknown_lines(assistant_texts(messages))]
+    unread = [clean(line)[:80] for line in unknown_lines(assistant_texts(messages))]
     stage_known = {task.get("id") for task in tasks}
     all_messages, all_tasks, follow_ups, prompts, verdicts, picked, chosen, weighed = [], [], 0, {}, {}, [], set(), set()
     name, content, answer = START, START + (start_markers() if emulate else ""), {}
