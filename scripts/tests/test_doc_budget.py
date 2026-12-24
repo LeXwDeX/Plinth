@@ -143,7 +143,7 @@ GRANDFATHERED = {
     # +454 bytes: the Meshy 7.5 successors, and how a plan pin to a retired model is read (#1391), a data contract change.
     # +2799 bytes: the marked multiview mode of Rodin (#1392), a data and execution contract change.
     # +90 bytes: a pointer to the rule of a plan retry during a free refetch (#1356), same rule.
-    "docs/architecture/07-generation-processing.md": (1018042, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1019118, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
