@@ -229,7 +229,7 @@ Agent LLM 只用 OpenAI chat completions 兼容 API，模型必须能读图。�
 
 | ID | 模式 | 验证方式 | 预期结果 | 关联 |
 |---|---|---|---|---|
-| REL-01 | — | 在 GitHub 公开仓库开一个测试 PR；发布前对精确的 `main` 发布候选取得一次 CI 成功结果（触发人、路径与次数见 `dev_test.md` §2「CI/CD 流程总览」） | 开发过程（草稿 PR、标为就绪、push、合并到 `main`）不触发 CI，分支保护不要求状态检查；候选上有 CI 成功证据（提交状态 `host-ci/gates` 或 `ci.yml` 运行记录），这是发布门禁核对的证据。`.github/workflows/ci.yml` 的三个门禁作业（`frontend`、`go check`、`go test race`）只手动触发（`workflow_dispatch`）。CI 不构建镜像（#257） | #257 |
+| REL-01 | — | 在 GitHub 公开仓库开一个测试 PR；发布前对版本分支上的发布候选取得一次 CI 成功结果（触发人、路径与次数见 `dev_test.md` §2「CI/CD 流程总览」） | 开发过程（草稿 PR、标为就绪、push、合并到 `main`）不触发 CI，分支保护不要求状态检查；候选上有 CI 成功证据（提交状态 `host-ci/gates` 或 `ci.yml` 运行记录），这是发布门禁核对的证据。`.github/workflows/ci.yml` 的三个门禁作业（`frontend`、`go check`、`go test race`）只手动触发（`workflow_dispatch`）。CI 不构建镜像（#257） | #257 |
 | REL-02 | — | （2026-10-27 取消：不再有内部仓库镜像，GitHub 是唯一仓库） | — | 存档 #60 |
 | REL-03 | — | 只读 README（中、英各一次）完成 DEP 组 | 不需要 README 之外的信息；中英文内容一致 | #258 |
 | REL-04 | — | 检查 `LICENSE`、`CONTRIBUTING.md`、`SECURITY.md` 与依赖许可证清单 | MIT（2026-10-21 用户决定，不需要 `NOTICE`）；依赖许可证无冲突；需要决定的随仓素材已处理（见 #258） | #258 |

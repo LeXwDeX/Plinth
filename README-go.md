@@ -213,7 +213,7 @@ llms 正式服务器；后者不限制客户端与模型）。测试链路上游
 
 ### 当前状态（仅测试环境）
 
-Go 已接管 `dev-test` 的入口（端口见本地环境文件）。当前生产同构测试容器（`release-env.py show dev-test` 的 `container`）的镜像标签与源码 SHA 以容器 OCI 标签为准；发布验收必须确认 `org.opencontainers.image.revision` 等于已推送的 `origin/main` 完整 SHA。
+Go 已接管 `dev-test` 的入口（端口见本地环境文件）。当前生产同构测试容器（`release-env.py show dev-test` 的 `container`）的镜像标签与源码 SHA 以容器 OCI 标签为准；发布验收必须确认 `org.opencontainers.image.revision` 等于所发布分支（`origin/main` 或 `--branch` 指定的版本分支、P0 分支）已推送的完整 SHA。
 
 `dev-test` 测试数据的全量迁移已经完成，针对该测试栈的普通发布禁止再次运行 ETL。`prod` 尚未迁移，不能复用本节的账号、数据、对账数字或批准清单；正式流程见 `docs/production-migration-runbook.md`。
 

@@ -53,7 +53,7 @@ manifest（发布历史）：`<root>/releases/manifest.txt`（`<root>` 为本地
 
 经授权的可控故障/版本变化验收可在 `dev-test` 主机另启绑定 `127.0.0.1` 专用端口的测试二进制。它使用独立私有目录、真实静止数据库快照及选定来源资产；不改变 `dev-test` 主实例、候选 Compose 项目、`dev-test` 入口监听、共享 Catalog、数据库或其他业务。运行凭据只从已授权测试栈环境传入进程，不写入清单、报告或仓库。测试数据库和原始环境文件不打入脱敏报告。实际控制参数、出站上限、重启与验证方式见 `scripts/smoke/README.md`。
 
-隔离验收不是额外部署源：测试二进制绑定已交付完整 SHA，`dev-test` 主实例仍按本协议从已推送 `origin/main` 发布并独立回归。停止隔离进程时只操作本轮记录的 PID，保留样本与证据，不删除共享资源。
+隔离验收不是额外部署源：测试二进制绑定已交付完整 SHA，`dev-test` 主实例仍按本协议从已推送的 `origin/main`（或 `--branch` 指定的版本分支、P0 分支）发布并独立回归。停止隔离进程时只操作本轮记录的 PID，保留样本与证据，不删除共享资源。
 
 ### dev-test 主机
 
@@ -136,7 +136,7 @@ manifest（发布历史）：`<root>/releases/manifest.txt`（`<root>` 为本地
 - 当前镜像与源码 SHA：以服务器上的容器 OCI 标签为准，使用
   `docker inspect <container>` 查询
   `org.opencontainers.image.version` 与 `org.opencontainers.image.revision`；
-  发布后验收必须确认 revision 等于已推送的 `origin/main` 完整 SHA
+  发布后验收必须确认 revision 等于所发布分支（`origin/main` 或 `--branch` 指定的分支）已推送的完整 SHA
 - 测试数据根：`<root>/production`（`<root>` 为 dev-test 发布根）
 - 原生数据库：`production/data/art-ai.db`
 - 原生 CAS：`production/storage-go`
