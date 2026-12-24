@@ -24,7 +24,7 @@
 - **合并与关闭**：不启用 GitHub 原生 auto-merge；合并后不依赖平台自动关闭 Issue，关闭由 Agent 在已有授权内显式执行并读回。
 - **单一仓库**：`https://github.com/LeXwDeX/Plinth` 是唯一仓库（代码、Issue、PR）；不得向迁移前的内部仓库推送或记录状态。内部完整历史只作维护者本地存档，不推送到本仓库。
 - **编号指代**：「内部存档 #N」「内部存档 MR !N」指迁移前内部存档的 Issue/MR，「存档 #N」指私有存档仓库 `LeXwDeX/Plinth-archive`，其余 `#N` 指本仓库；旧文本未加前缀的 `#N` 按 `docs/history.md`「编号对照」判断。
-- **公开前检查**：每个提交推送后立即公开，推送前须通过 `python3 scripts/make-public-snapshot.py check --worktree`。
+- **推送前检查**：推送前须通过 `python3 scripts/make-public-snapshot.py check --worktree`。
 - **GitHub 记录用中文**：Issue、PR 的标题、正文与评论都用中文；标题保留 Conventional Commits 前缀（如 `fix:`、`ci:`），代码标识符与命令原样保留。
 - **凭据与环境信息**：凭据与服务器操作的通用规则见用户全局提示词（claude.md）。仓库侧不提交运行环境文件、本地环境文件和数据，不在 Issue 或回复中复制凭据；本项目开源，主机、地址、端口、目录、Compose 名与服务器操作规则不写入仓库文档，只放在不追踪的 `local/`、`deploy/local/`。
 - **安全审计**：安全审计只基于当前代码和业务证据，不使用外部 DayBreak 工具。
