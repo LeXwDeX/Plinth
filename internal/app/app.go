@@ -1280,6 +1280,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	// A planned step is checked against the session purpose's budget by the
 	// generation tools that own it (#129).
 	chatService.SetProductionPlanPurposeBudget(toolExecutor.PlanStepPurposeBudgetNote)
+	chatService.SetChoiceStepServices(toolExecutor.ChoiceStepServices)
 	// #329b: the acceptance snapshot reuses the tool executor's model reading,
 	// the image review service, the persisted self-check records and the chat
 	// service's purpose thresholds. The write ports are optional: without them

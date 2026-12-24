@@ -116,8 +116,8 @@ type ChoiceScope struct {
 	// {option}).
 	Refusal string
 	// MismatchCorrection is the kind's Schema text for a call of the chosen
-	// tool that is not the step the card showed ({tool}, {option}, {step});
-	// empty (historical Catalogs) uses Refusal.
+	// tool that is not the step the card showed ({tool}, {option}, {step},
+	// {offering}); empty (historical Catalogs) uses Refusal.
 	MismatchCorrection string
 }
 
@@ -139,12 +139,13 @@ func (scope *ChoiceScope) Permits(tool, capability string) bool {
 // option names must be the one that runs. A new picture and an edit of one
 // (text-to-image and image-to-image) are the same step in two shapes: whether
 // the Agent passed a reference picture does not stop it. Neither may cost more
-// than the card showed, and neither may a model the call named itself
-// (modelNamed) on an option that names none. Costs are compared as the card
-// quoted them, at the Offering's default parameters; amounts of different
-// units cannot be compared, so they do not pass. An option without a model
-// whose call names none either runs as before.
-func (scope *ChoiceScope) Covers(tool string, capability generation.Capability, offering generation.Offering, modelNamed bool) bool {
+// than the card showed, and on an option that names no model neither may a
+// call held to its price (priced: it names the model itself, or it is a
+// processing step whose service follows its source, #1376). Costs are compared
+// as the card quoted them, at the Offering's default parameters; amounts of
+// different units cannot be compared, so they do not pass. A generation step
+// where neither names a model runs as before.
+func (scope *ChoiceScope) Covers(tool string, capability generation.Capability, offering generation.Offering, priced bool) bool {
 	if scope == nil {
 		return true
 	}
@@ -156,7 +157,7 @@ func (scope *ChoiceScope) Covers(tool string, capability generation.Capability, 
 	if !sameCapability && !(imageGeneration(generation.Capability(step.Capability)) && imageGeneration(capability)) {
 		return false
 	}
-	if step.Model == "" && sameCapability && !modelNamed {
+	if step.Model == "" && sameCapability && !priced {
 		return true
 	}
 	if step.Model != "" && !ModelNameMatches(offering, step.Model) {
@@ -187,8 +188,9 @@ func imageGeneration(capability generation.Capability) bool {
 }
 
 // MismatchFor words the refusal of a call of the chosen tool that is not the
-// step the card showed, so the Agent can repeat it as shown in the same reply.
-func (scope *ChoiceScope) MismatchFor(tool string, localize func(string) string) string {
+// step the card showed, so the Agent can repeat it as shown in the same reply,
+// or name the service the call would have run (offeringID) on a new card.
+func (scope *ChoiceScope) MismatchFor(tool, offeringID string, localize func(string) string) string {
 	if strings.TrimSpace(scope.MismatchCorrection) == "" {
 		return scope.RefusalFor(tool, localize)
 	}
@@ -197,7 +199,8 @@ func (scope *ChoiceScope) MismatchFor(tool string, localize func(string) string)
 		template = localize(template)
 	}
 	step, _ := json.Marshal(scope.Step)
-	return strings.NewReplacer("{tool}", tool, "{option}", scope.OptionLabel, "{step}", string(step)).Replace(template)
+	return strings.NewReplacer("{tool}", tool, "{option}", scope.OptionLabel, "{step}", string(step),
+		"{offering}", offeringID).Replace(template)
 }
 
 // RefusalFor words the refusal of a step outside the scope. localize

@@ -90,7 +90,7 @@ func TestTurnChoiceScopeCarriesTheCardsModelAndPrice_1361(t *testing.T) {
 		scope.Quote.Micros != 30_000_000 || scope.SwitchesFunction {
 		t.Fatalf("scope = %+v", scope)
 	}
-	if got := scope.MismatchFor("create", nil); got != `z {"tool":"create","capability":"text-to-3d","model":"meshy-7.1"}` {
+	if got := scope.MismatchFor("create", "", nil); got != `z {"tool":"create","capability":"text-to-3d","model":"meshy-7.1"}` {
 		t.Fatalf("correction = %q", got)
 	}
 	option.Action = &ChoiceAction{Type: catalog.ChoiceActionSwitchOperation, OperationID: "create"}
@@ -140,7 +140,7 @@ func TestAnOptionTextThatNamesAnotherModel_1361(t *testing.T) {
 		{"重画概念图，不参考前两张", "refine_image", "meshy/nano-banana-pro/image-to-image", false},
 		{"换 Meshy 再出一版", "create", "tripo/tripo-p2/image-to-3d", false},
 		{"Meshy 7.12 beta", "create", "tripo/tripo-p2/image-to-3d", false},
-		// A processing step follows the model it works on.
+		// Not one of the services this tool takes.
 		{"用 Tripo Retopology Triangle 减面", "process_model", "meshy/processing/remesh", false},
 	} {
 		offering, found := product.Get(tc.quoted)
@@ -148,11 +148,11 @@ func TestAnOptionTextThatNamesAnotherModel_1361(t *testing.T) {
 			t.Fatalf("offering %s is missing", tc.quoted)
 		}
 		quote := choiceStepQuote{step: &ChoiceStep{Tool: tc.tool, Capability: string(offering.Capability)}, offering: offering}
-		if got := service.choiceTextNamesOtherModel(quote, nil, tc.text); got != tc.want {
+		if got := len(service.otherModelsInChoiceText(quote, nil, tc.text)) > 0; got != tc.want {
 			t.Errorf("%q at %s = %v, want %v", tc.text, tc.quoted, got, tc.want)
 		}
 		quote.step.Model = "named"
-		if service.choiceTextNamesOtherModel(quote, nil, tc.text) {
+		if len(service.otherModelsInChoiceText(quote, nil, tc.text)) > 0 {
 			t.Errorf("%q with a step model is judged", tc.text)
 		}
 	}
