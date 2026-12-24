@@ -674,12 +674,14 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：Rodin 按图标方位的多视图（#1392）。** 没有数据库迁移，Catalog revision `2026-12-24.1392.3`。自定义 `CATALOG_FILE` 不改照常启动，Rodin 仍不进多视图面板；要启用，照抄 Rodin 图生 3D 的 `multiview` 与 `create_model_3d_from_views` 的参数声明。面板新文案 `ui.studio.multiview_upload` 的 `model_label`、`tip`、`more_views`、`more_views_use`、`hint_marked`、`invalid_marked`（中英）缺了只是不显示。旧镜像不认识 `marked`，回滚时须一并换回旧 Catalog。
 
+**升级说明：画板新放了图时建模先退回一次（#753）。** 没有数据库迁移，Catalog revision `2026-12-24.753.3`。`application.chat.canvas_layers.new_picture_correction` 可选（须含 `{tool}`，译文放各 bundle 的 `fields`）：自定义 `CATALOG_FILE` 不写时照常启动，也不退回；要关闭时把它留空并删掉译文。同一版改了 `refine_image`（#871）与 `update_production_brief`（#971）的说明，自定义文档可照抄。回滚见本节末「从 v1.10.0 回滚」。
+
 **升级说明：免费取回期间不付费重做（#1356）。** 没有数据库迁移，Catalog revision `2026-12-24.1356.2`。自定义 `CATALOG_FILE` 不改也会拦下付费重试，只是面板没有原因文字。
 
 - 新增可选文案：`ui.workspace.processing` 的 `plan_retry_refetching`、`plan_retry_delivered`（中英文），以及 `plan_model_processing` 工具 `messages` 的 `step_refetching`、`step_delivered`。
 - 补了后两项又回滚到旧镜像时，同时换回升级前的自定义 Catalog。
 
-**升级说明：免费取回期间不付费重做三视图视角（#1421）。** 没有数据库迁移，Catalog revision `2026-12-24.1421.1`。自定义 `CATALOG_FILE` 不改也会拦下付费重试；要显示原因和「用取回的图」按钮，照抄 `ui.studio.three_view` 的 `refetch_delivered`、`use_refetched`（中英文），没有时用「替换」上传。
+**升级说明：免费取回期间不付费重做三视图视角（#1421）。** 没有数据库迁移，Catalog revision `2026-12-24.1421.2`。自定义 `CATALOG_FILE` 不改也会拦下付费重试；要显示原因和「用取回的图」按钮，照抄 `ui.studio.three_view` 的 `refetch_delivered`、`use_refetched`（中英文），没有时用「替换」上传。
 
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交：不会扣费，但用户点继续、批准或重试都会一直失败。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
