@@ -53,7 +53,8 @@ GRANDFATHERED = {
     # +505 bytes: per-unit spending of the automatic completion, a pointer to 07 (#1081).
     # +241 bytes: a masked result is composed before it is stored (#1107), a data contract change.
     # +480 bytes: the price a direction card and its answer compare, a pointer to 07 (#1378).
-    "docs/architecture.md": (160943, 1518, 27),
+    # +69 bytes: the project panel reads each part on its own, a pointer to 04 (#1385), a frontend data flow change.
+    "docs/architecture.md": (161012, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -117,8 +118,9 @@ GRANDFATHERED = {
     # +815 bytes: a failure the Agent reports itself pauses the list by the same rule (#1343), same contract.
     # +36 bytes: the Meshy 7.5 names beside the 7.1 ones (#1391).
     "docs/architecture/03-backend-modules.md": (376985, 3488, 138),
+    # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +81 bytes: the size rule of a masked redraw in the dialog (#1336), a frontend data flow change.
-    "docs/architecture/04-frontend.md": (206836, 9008, 56),
+    "docs/architecture/04-frontend.md": (207451, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
