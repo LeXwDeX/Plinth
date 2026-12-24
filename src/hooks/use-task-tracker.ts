@@ -19,6 +19,7 @@ import { useEffect } from 'react';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { hydrateRunningTasks, hydrateSessionTasks } from '@/lib/workspace/task-hydration';
 import { startSerialPoller } from '@/lib/workspace/serial-poller';
+import type { TrackedTaskFailure } from '@/lib/workspace/task-projection';
 import { applyTaskRead, readTask } from '@/lib/workspace/task-read';
 import { useWorkspaceStore } from '@/store/workspace-store';
 import { useChatStore } from '@/store/chat-store';
@@ -27,12 +28,14 @@ export function useTaskTracker(): void {
   const { schema } = useProductSchema();
   const activeSessionId = useChatStore((state) => state.activeSessionId);
   // 稳定依赖：仅当“活跃任务集合”变化时重建轮询循环。
-  // 终态但 resources_pending=true 的任务仍需轮询（成功后附加产物落盘）。
+  // 终态但 resources_pending=true 的任务仍需轮询（成功后附加产物落盘）；结果正在免费取回的失败任务也要，
+  // 取回一结束，它的卡片就按结果恢复操作（#1356）。
   const isActive = (task: {
     terminal: boolean;
     notFound: boolean;
     resourcesPending: boolean;
-  }) => !task.notFound && (!task.terminal || task.resourcesPending);
+    failure: TrackedTaskFailure | null;
+  }) => !task.notFound && (!task.terminal || task.resourcesPending || task.failure?.retryOutlook?.retry === 'refetching');
   const activeKey = useWorkspaceStore((state) =>
     state.trackedTasks
       .filter(isActive)

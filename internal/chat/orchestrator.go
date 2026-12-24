@@ -4125,18 +4125,7 @@ func perTurnToolCallIDs(
 func maxRoundFromCalls(calls []ToolCall) int {
 	maxRound := 0
 	for _, call := range calls {
-		index := strings.LastIndex(call.ID, "_r")
-		if index < 0 {
-			continue
-		}
-		rest := call.ID[index+2:]
-		end := strings.Index(rest, "_tool_")
-		if end <= 0 {
-			continue
-		}
-		if round, err := strconv.Atoi(rest[:end]); err == nil && round > maxRound {
-			maxRound = round
-		}
+		maxRound = max(maxRound, ToolCallRound(call.ID))
 	}
 	return maxRound
 }

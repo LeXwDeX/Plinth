@@ -56,7 +56,10 @@ export interface TrackedRetryOutlook extends FailedDeliveryCharge {
   sourceTaskId: string;
   /** The source's result can still be fetched again for free. */
   refetchable: boolean;
-  /** `allowed`, `plan_step` (its plan owns the retry) or `delivered` (nothing to pay for again); anything else refuses. */
+  /**
+   * `allowed`, `plan_step` (its plan owns the retry), `delivered` (nothing to pay for again) or `refetching` (a free
+   * refetch runs, #1356; the task is read again until it ended); anything else refuses.
+   */
   retry: string;
   chargesAgain: boolean;
   /** plan_step only: the processing plan, and whether the step converts a model's format. */
@@ -64,6 +67,8 @@ export interface TrackedRetryOutlook extends FailedDeliveryCharge {
   conversion?: boolean;
   /** delivered only: the task holding the result. */
   resultTaskId?: string;
+  /** refetching only: the running refetch. */
+  refetchTaskId?: string;
 }
 
 export interface TrackedResource {
@@ -204,6 +209,7 @@ function projectRetryOutlook(raw: unknown): TrackedRetryOutlook | undefined {
     ...(text(raw.plan_id) ? { planId: text(raw.plan_id) } : {}),
     ...(raw.conversion === true ? { conversion: true } : {}),
     ...(text(raw.result_task_id) ? { resultTaskId: text(raw.result_task_id) } : {}),
+    ...(text(raw.refetch_task_id) ? { refetchTaskId: text(raw.refetch_task_id) } : {}),
     ...(numberOrZero(raw.charged_credits) > 0 ? { chargedCredits: numberOrZero(raw.charged_credits) } : {}),
     ...(chargedAmount ? { chargedAmount } : {}),
   };

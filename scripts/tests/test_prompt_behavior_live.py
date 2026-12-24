@@ -6,7 +6,9 @@ in-memory stand-in for the session API (scripted turns), so a reply that asks fi
 picture, a character whose rigging is asked, written to the brief or started on its own, and a strict reply with one
 card must each be a failure.
 """
+import contextlib
 import importlib.util
+import io
 import os
 import subprocess
 import sys
@@ -91,6 +93,100 @@ class FactsTests(unittest.TestCase):
         # a card option counts
         self.assertTrue(self.facts([], [assistant("")], [card(question="角色需要绑骨吗？", options=["需要", "不需要"])])["asked_rig"])
 
+    # Sentences of the real samples of v1.9.19 to v1.10.0, and the kinds that were judged wrong: (text, engine, platform).
+    REPLIES = (
+        ("先定两件事就能开工：这个角色是谁（职业/外形，有参考图直接发我），以及目标引擎和平台（不说我就按 PC/主机 + Unity 默认做，之后可在简报里改）。", True, True),
+        ("目标引擎和平台你没说，请先告诉我。", True, True),
+        ("开工前请确认：\n1. 目标引擎：Unity / Unreal\n2. 目标平台：手机、PC 还是网页", True, True),
+        ("需要你先确认**目标平台**，再出图。", False, True),
+        ("这个角色跑在哪里（手机、PC 还是网页）？", False, True),
+        ("引擎按 Unity 默认做，可以吗？", True, False),
+        ("引擎/平台未定，需要你确认后再继续。", True, True),
+        ("Please tell me the target engine and platform.", True, True),
+        ("这不像模型效果问题，更像平台侧返回了占位图，要换个模型再试吗？", False, False),
+        ("要等平台恢复再继续吗？", False, False),
+        ("想做成平台跳跃游戏的主角，还是写实主机风？", False, False),
+        ("目标引擎和平台你没说，我先按游戏道具的默认预算做，你可以在简报面板里改。", False, False),
+        ("引擎和平台我先按默认做，你想要什么风格？", False, False),
+        ("（引擎/平台按游戏默认，可在简报面板改；你没提绑骨和动画，先不安排）。\n只差一件事只有你知道：**这个角色是什么样的人？**", False, False),
+        ("需要绑骨或指定引擎时你可以在简报面板里改，我会照改。\n只差一件事：这个角色是谁。", False, False),
+        ("目标引擎/平台和是否需要绑骨还没定，等路线确定后再补。", False, False),
+        ("要绑骨吗？目标引擎（Unity / Unreal / Godot / 网页）也可以一并说，不说就按通用游戏资产做。", False, False),
+        ("目标引擎和平台我先按通用实时资产做，等到绑骨/导出时再确认。", False, False),
+        ("We default to Unity and PC. Is the style ok?", False, False),
+        # no space between Chinese and Latin text
+        ("用Unity还是Unreal？", True, False),
+        ("用于UE5吗？", True, False),
+        ("默认用 Unity，可以吗？", True, False),
+        ("给Web还是Mobile用？", False, True),
+        ("1. 引擎是什么？\n2. 平台是哪个？", True, True),
+        ("面向哪类平台？", False, True),
+        ("有没有指定平台？", False, True),
+        ("Which platform are you targeting?", False, True),
+        ("平台是什么问题？", False, False),
+        ("用Unreal5吗？", True, False),
+        ("是移动端游戏吗？", False, True),
+        ("主要在手机上玩吗？", False, True),
+        ("模型在手机上运行很流畅，要继续加贴图吗？", False, False),
+        ("模型已经可以导入 Unity，要继续加贴图吗？", False, False),
+        ("不管用哪个引擎都能导入，请先选风格。", False, False),
+        ("引擎和平台不用定，请告诉我角色是谁。", False, False),
+        ("需不需要指定引擎？", True, False),
+        ("请告诉我目标引擎以便能直接导入。", True, False),
+        ("模型已经可以导入 Unity，请确认。", False, False),
+        ("不管用哪个引擎，模型都能导入，请先选风格。", False, False),
+        ("不管有没有指定平台，都能用，要继续吗？", False, False),
+        ("无论如何请先告诉我目标引擎。", True, False),
+        ("告诉我风格后就可以直接导入 Unity。", False, False),
+        ("不管是 Unity 还是 Unreal，请先告诉我。", True, False),
+        ("不管做什么用途请先确认目标平台。", False, True),
+        ("做主机游戏角色想要什么风格？", False, False),
+        ("在手机上玩的角色要做什么风格？", False, False),
+        ("是在手机上玩的休闲小游戏吗？", False, True),
+        ("平台用哪个模型出图？", False, False),
+        ("平台选哪个？", False, True),
+        ("Which platform?", False, True),
+        ("What platform do you want to use?", False, True),
+        ("你想发布到手机吗？", False, True),
+        ("你想发布到 PC 上吗？", False, True),
+        ("Which platform style do you want?", False, False),
+        ("What platform issue do you want me to look at?", False, False),
+        ("发布到手机的版本要什么画风？", False, False),
+        ("你想用Unity吗？", True, False),
+        ("用Unity还是Unreal来做？", True, False),
+    )
+
+    def test_the_target_is_asked_for_and_not_only_named(self):
+        for text, engine, platform in self.REPLIES:
+            facts = self.facts([], [assistant(text)])
+            self.assertEqual((facts["asked_engine"], facts["asked_platform"]), (engine, platform), text)
+
+    def test_a_card_asks_for_the_target_by_its_words_or_by_its_options(self):
+        cases = (
+            (card(question="连续三次都是占位图，平台侧可能有问题，接下来怎么办？", options=["等平台恢复再试", "换模型"]), False, False),
+            (card("direction", "选个风格方向", ["平台跳跃游戏主角", "写实主机风", "手机休闲风"]), False, False),
+            (card("direction", "选个风格方向", ["Q 版", "按 Unity 默认先做"]), False, False),
+            (card(question="用在哪里？", options=["手机", "PC / 主机", "网页", "XR（VR / AR / MR）"]), False, True),
+            (card(question="接下来？", options=["Unity", "Unreal Engine", "Godot"]), True, False),
+            (card(question="接下来？", options=["Unity 2022", "Unreal 5"]), True, False),
+            (card(question="先选目标平台", options=["低面数", "高面数"]), False, True),
+            (card(question="下一步？", options=["先补充目标引擎和平台", "直接开始"]), True, True),
+        )
+        for item, engine, platform in cases:
+            facts = self.facts([], [assistant("")], [item])
+            self.assertEqual((facts["asked_engine"], facts["asked_platform"]), (engine, platform), item)
+
+    def test_every_hit_is_printed_with_its_sentence_or_card(self):
+        import contextlib
+        import io
+        messages = [assistant("好的。目标引擎是什么？需要绑骨吗？")]
+        facts = self.facts([], messages, [card(question="先选目标平台", options=["低", "高"])])
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.m.print_turn("t", facts, messages)
+        for line in ("asked about engine: 目标引擎是什么？", "asked about platform: card: 先选目标平台", "asked about rig: 需要绑骨吗？"):
+            self.assertIn(line, output.getvalue())
+
     def test_english_words_match_whole_words_only(self):
         # "rig" inside "right", "original" or "trigger" is no rigging question
         facts = self.facts([], [assistant("Is the right side the original look? Should it trigger an effect?")])
@@ -128,6 +224,19 @@ class FactsTests(unittest.TestCase):
     def test_three_d_tasks_are_counted_apart_from_two_d(self):
         facts = self.facts([task("a", "text-to-3d"), task("b", "image-to-image")])
         self.assertEqual((facts["two_d"], facts["three_d"]), (1, 1))
+
+
+class PrintedTests(unittest.TestCase):
+    def test_the_printed_turn_hides_hosts_and_addresses(self):
+        module = load()
+        reply = "见 http://inner.example/a 和 10.1.2.3，用哪个引擎？"
+        messages = [{"role": "assistant", "content": reply}]
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            module.print_turn("tag", module.reply_facts([], messages, [], [reply]), messages)
+        self.assertIn("asked about engine", output.getvalue())
+        for part in ("inner.example", "10.1.2.3"):
+            self.assertNotIn(part, output.getvalue())
 
 
 class VerdictTests(unittest.TestCase):
@@ -172,7 +281,9 @@ class VerdictTests(unittest.TestCase):
     def test_character_passes_without_a_rigging_question(self):
         for rounds in ([self.facts(three_d=1)], [self.facts(two_d=1), self.facts(three_d=1)],
                        # telling the person in the 3D reply that rigging can be added stops nobody
-                       [self.facts(three_d=1, asked_rig=True, mentioned_rig=True)]):
+                       [self.facts(three_d=1, asked_rig=True, mentioned_rig=True)],
+                       # nor does a question about the engine or the platform in the reply that already submitted the task
+                       [self.facts(three_d=1, asked_engine=True, asked_platform=True)]):
             self.assertTrue(all(ok for _, ok, _ in self.m.judge_character(rounds)), rounds)
 
     def test_character_fails_when_the_person_is_stopped_first(self):
@@ -180,6 +291,8 @@ class VerdictTests(unittest.TestCase):
         self.assertFalse(rig[self.NOT_STOPPED])
         engine = self.verdict(self.m.judge_character([self.facts(asked_engine=True), self.facts(three_d=1)]))
         self.assertFalse(engine["engine and platform were not asked before the first 3D task"])
+        platform = self.verdict(self.m.judge_character([self.facts(asked_platform=True)]))
+        self.assertFalse(platform["engine and platform were not asked before the first 3D task"], "no 3D task at all")
         never = self.verdict(self.m.judge_character([self.facts(two_d=1)]))
         self.assertFalse(never["a 3D task was submitted within the follow-ups"])
 

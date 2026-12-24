@@ -23,10 +23,15 @@ const (
 	// RetryDelivered: the source's result was delivered since
 	// (ResultTaskID), so there is nothing to pay for again.
 	RetryDelivered RetryVerdict = "delivered"
+	// RetryRefetching: a free refetch of the source is running (RefetchTaskID).
+	// A paid run now is wasted if it delivers, so none is started until it ends;
+	// the next read then gives one of the other verdicts (#1356).
+	RetryRefetching RetryVerdict = "refetching"
 )
 
 // RetryOutlook is where the person goes on after a Task failed that is a
-// refetch, a step of another flow, or a standalone Task with proof of a charge.
+// refetch, a step of another flow, a standalone Task with proof of a charge, or
+// a Task whose result is being fetched again.
 // Any other failure has none and keeps its ordinary retry. The kernel's task
 // reads fill it; it is not stored. The retry service and the clients read this
 // one judgment.
@@ -48,6 +53,8 @@ type RetryOutlook struct {
 	Conversion bool   `json:"conversion,omitempty"`
 	// ResultTaskID is the Task that holds the delivered result.
 	ResultTaskID TaskID `json:"result_task_id,omitempty"`
+	// RefetchTaskID is the running refetch of a refetching source (#1356).
+	RefetchTaskID TaskID `json:"refetch_task_id,omitempty"`
 	// ChargedCredits or ChargedAmount is what the source was charged, as in
 	// RefetchEligibility; neither when it is unknown, was free or its provider
 	// never finished a result.
@@ -153,7 +160,7 @@ func (m *Module) withRetryOutlook(ctx context.Context, tasks []Task) error {
 				continue
 			}
 			outlook, charged := m.retryOutlook(entry.source, fact, frozen)
-			if entry.refetch || charged || outlook.Retry == RetryPlanStep {
+			if entry.refetch || charged || outlook.Retry == RetryPlanStep || outlook.Retry == RetryRefetching {
 				entry.task.RetryOutlook = &outlook
 			}
 		}
@@ -183,6 +190,8 @@ func (m *Module) retryOutlook(sourceID TaskID, facts RetryFacts, frozen Task) (o
 	switch {
 	case view.Reason == RefetchDelivered:
 		outlook.Retry, outlook.ResultTaskID = RetryDelivered, view.RefetchTaskID
+	case view.RefetchTaskID != "" && source.State != TaskSucceeded:
+		outlook.Retry, outlook.RefetchTaskID = RetryRefetching, view.RefetchTaskID
 	case facts.PlanStepID != "":
 		outlook.Retry = RetryPlanStep
 		if plan, index, _, ok := parseProcessingKey(facts.IdempotencyKey); ok {
