@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { OfferingParameterWire, OfferingWire } from '@/lib/agent-offerings';
-import { assetFromURL, buildMultiviewRequest, chosenViewLabels, defaultViewChoices, multiviewEntryOffered, multiviewLockNote, multiviewOffering, validViewChoices } from '@/lib/workspace/multiview-upload';
+import { assetFromURL, buildMultiviewRequest, chosenViewLabels, defaultViewChoices, multiviewEntryOffered, multiviewLockNote, multiviewOffering, multiviewOfferings, validViewChoices, viewChoicesFor } from '@/lib/workspace/multiview-upload';
 
 const routes = { asset_item: '/api/v1/assets/{assetID}', task_asset: '/api/v1/tasks/{taskID}/assets/{assetID}' };
 const views = [{ value: 'front', label: '正面' }, { value: 'left', label: '左侧' }, { value: 'back', label: '背面' }, { value: 'right', label: '右侧' }];
@@ -12,6 +12,9 @@ const ordered = { mode: 'ordered', views, required_view: 'front', min_items: 1, 
 // An ordered model from an external or old Catalog that declares no multiview: the server reads it from its endpoint
 // (Legacy), projects no first_view_only, raises min_items to two and takes only a contiguous prefix of the views.
 const legacy = { mode: 'ordered', views, required_view: 'front', min_items: 2, max_items: 4 };
+// #1392: Rodin takes the side of each picture: more views, no required one, repeats, up to five pictures.
+const rodinViews = [...views, ...['top', 'bottom', 'front_left', 'front_right', 'back_left', 'back_right', 'unknown'].map((value) => ({ value, label: value }))];
+const marked = { mode: 'marked', views: rodinViews, min_items: 1, max_items: 5, default_views: ['front', 'left', 'back', 'right', 'unknown'] };
 function offering(modelId: string, parameters: OfferingParameterWire[], available = true, multiview?: object): OfferingWire {
   return { id: modelId, model_id: modelId, model_name: modelId, available, parameters, ...(multiview ? { multiview } : {}) } as unknown as OfferingWire;
 }
@@ -32,18 +35,22 @@ const named = (modelId: string, modelName: string, parameters: OfferingParameter
 
 // #721: the 用作多视角 entry shows for 2–4 attached pictures with a multiview model and outside editing; never for one.
 describe('multiviewEntryOffered', () => {
-  const target = { offering: multi('tripo-h3'), mode: 'labelled' as const, views, firstViewOnly: false, requiredView: 'front', minPictures: 2, maxPictures: 4 };
+  const target = multiviewOfferings([multi('tripo-h3')]);
   it('offers the entry for two to four pictures', () => {
     expect([0, 1, 2, 3, 4, 5].map((count) => multiviewEntryOffered(target, count, false))).toEqual([false, false, true, true, true, false]);
   });
   it('still starts at two pictures for an ordered model that takes one (#752: one picture is sent as it is)', () => {
-    const ordered = multiviewOffering([meshy()])!;
-    expect(ordered.minPictures).toBe(1);
+    const ordered = multiviewOfferings([meshy()]);
+    expect(ordered[0].minPictures).toBe(1);
     expect([0, 1, 2, 3, 4, 5].map((count) => multiviewEntryOffered(ordered, count, false))).toEqual([false, false, true, true, true, false]);
   });
   it('does not offer it without a multiview model or while editing a sent message', () => {
-    expect(multiviewEntryOffered(null, 2, false)).toBe(false);
+    expect(multiviewEntryOffered([], 2, false)).toBe(false);
     expect(multiviewEntryOffered(target, 2, true)).toBe(false);
+  });
+  it('goes up to the most any multiview model takes, whichever is the target (#1392)', () => {
+    const targets = multiviewOfferings([multi('tripo-h3'), offering('rodin', [], true, marked)]);
+    expect([4, 5, 6].map((count) => multiviewEntryOffered(targets, count, false))).toEqual([true, true, false]);
   });
 });
 
@@ -70,6 +77,13 @@ describe('multiviewOffering', () => {
     expect(multiviewOffering([meshy(), multi('tripo-p2-multiview')])?.offering.model_id).toBe('tripo-p2-multiview');
     expect(multiviewOffering([meshy(), multi('tripo-p2-multiview')], 'meshy-7.1-multiview')?.offering.model_id).toBe('meshy-7.1-multiview');
     expect(multiviewOffering([meshy()])?.offering.model_id).toBe('meshy-7.1-multiview');
+  });
+  it('takes a marked model only when picked or alone, and lists every available one (#1392)', () => {
+    const rodin = offering('rodin', [], true, marked);
+    expect(multiviewOffering([rodin, meshy()])?.offering.model_id).toBe('meshy-7.1-multiview');
+    expect(multiviewOffering([rodin, meshy()], 'rodin')?.offering.model_id).toBe('rodin');
+    expect(multiviewOffering([rodin])?.offering.model_id).toBe('rodin');
+    expect(multiviewOfferings([single, rodin, meshy(), multi('m1', false), multi('m2')]).map((item) => item.offering.model_id)).toEqual(['rodin', 'meshy-7.1-multiview', 'm2']);
   });
 });
 
@@ -118,8 +132,37 @@ describe('the multiview target against the picked 3D model', () => {
 
 describe('view choices', () => {
   it('defaults to the views in order', () => {
-    expect(defaultViewChoices(3, views)).toEqual(['front', 'left', 'back']);
-    expect(defaultViewChoices(2, views.slice(0, 1))).toEqual(['front', '']);
+    const tripo = multiviewOffering([multi('m1')])!;
+    expect(defaultViewChoices(3, tripo)).toEqual(['front', 'left', 'back']);
+    expect(defaultViewChoices(2, { ...tripo, defaultViews: ['front'] })).toEqual(['front', '']);
+  });
+  it('leaves out the pictures beyond the model\'s limit and starts Rodin\'s fifth as unknown (#1392)', () => {
+    expect(defaultViewChoices(5, multiviewOffering([multi('m1')])!)).toEqual(['front', 'left', 'back', 'right', '']);
+    // Meshy 7.5 also takes a top view: its fifth picture is over the limit, not a top view.
+    const top = multiviewOffering([offering('meshy-7.5-multiview', [], true, { ...ordered, views: rodinViews.slice(0, 6) })])!;
+    expect(defaultViewChoices(5, top)).toEqual(['front', 'left', 'back', 'right', '']);
+    expect(defaultViewChoices(5, multiviewOffering([offering('rodin', [], true, marked)])!)).toEqual(['front', 'left', 'back', 'right', 'unknown']);
+  });
+  it('lets a marked model repeat views and go without a front, within its picture limits (#1392)', () => {
+    const rodin = multiviewOffering([offering('rodin', [], true, marked)])!;
+    expect(rodin).toMatchObject({ mode: 'marked', requiredView: '', minPictures: 1, maxPictures: 5 });
+    expect(validViewChoices(['left', 'left', 'unknown', 'unknown', 'top'], rodin)).toBe(true);
+    expect(validViewChoices(['', 'back'], rodin)).toBe(true);
+    expect(validViewChoices(['', ''], rodin)).toBe(false);
+    expect(validViewChoices(['left', 'left', 'left', 'left', 'left', 'left'], rodin)).toBe(false);
+  });
+  it('keeps the person\'s marks the new model takes when the model changes, and leaves out the rest (#1392)', () => {
+    const tripo = multiviewOffering([multi('m1')])!;
+    const rodin = multiviewOffering([offering('rodin', [], true, marked)])!;
+    // Untouched pictures follow the new model's defaults, both ways.
+    expect(viewChoicesFor(['front', 'left', 'back', 'right', ''], new Set(), rodin)).toEqual(['front', 'left', 'back', 'right', 'unknown']);
+    expect(viewChoicesFor(['front', 'left', 'back', 'right', 'unknown'], new Set(), tripo)).toEqual(['front', 'left', 'back', 'right', '']);
+    // A view the model has not, a repeat, and a picture over the limit are left out; a supported mark stays.
+    expect(viewChoicesFor(['front', 'top', 'back'], new Set([1]), tripo)).toEqual(['front', '', 'back']);
+    expect(viewChoicesFor(['left', 'left', 'front'], new Set([0, 1, 2]), tripo)).toEqual(['left', '', 'front']);
+    // The person's marks go first: an untouched default gives way to them.
+    expect(viewChoicesFor(['front', 'left', 'back', 'right', 'front'], new Set([4]), tripo)).toEqual(['', 'left', 'back', 'right', 'front']);
+    expect(viewChoicesFor(['', 'left'], new Set([0]), rodin)).toEqual(['', 'left']);
   });
   it('validates the required view, uniqueness and count against the target', () => {
     const tripo = { mode: 'labelled' as const, views, firstViewOnly: false, requiredView: 'front', minPictures: 2, maxPictures: 4 };

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
@@ -11,8 +12,9 @@ import (
 // #373: a structured multiview request starts a turn only when its model names
 // an enabled, runtime-available Offering that takes several views of one
 // object, whether it labels each picture (reference-views) or reads them in
-// order (multi-image endpoint). A model that takes one picture or many
-// unlabelled ones (Rodin) is not a multiview model.
+// order (multi-image endpoint) or marks it (Rodin, #1392; before that change
+// this test refused Rodin, whose views could not be named). A model that takes
+// one picture is not a multiview model.
 func TestMultiviewModelAvailableNamesAnAvailableMultiviewOfferingOnly(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
@@ -34,6 +36,7 @@ func TestMultiviewModelAvailableNamesAnAvailableMultiviewOfferingOnly(t *testing
 		"tripo-v3.1-multiview",                 // labelled, by model ID
 		"tripo-p2-multiview",                   // labelled, by model ID
 		"meshy-7.5-multiview",                  // read in order, by model ID
+		"rodin-gen-2.5",                        // marked, by model ID
 		"tripo/tripo-p2-multiview/image-to-3d", // the Offering ID
 		"tripo/tripo-p2-multiview",             // the provider/model pair
 		" tripo-p2-multiview ",                 // the pick as typed
@@ -44,7 +47,6 @@ func TestMultiviewModelAvailableNamesAnAvailableMultiviewOfferingOnly(t *testing
 	}
 	for _, model := range []string{
 		"", "   ", "missing-model",
-		"rodin-gen-2.5",            // several pictures with no views
 		"tripo-p2",                 // one picture
 		"meshy-7.5",                // one picture
 		"tripo-smartsegment-image", // an image-to-3D input that is no multiview model
@@ -104,7 +106,11 @@ func TestMultiviewViewsFitReadsTheChosenOfferingsMinimum(t *testing.T) {
 	offerings := product.List("")
 	everything := func(generation.OfferingID) bool { return true }
 	fits := func(offerings []generation.Offering, model string, views int) bool {
-		return generationtool.MultiviewViewsFit(offerings, capabilities, everything, defaults, model, views)
+		request := chat.MultiviewRequest{Model: model}
+		for _, view := range []string{"front", "left", "back", "right", "top", "bottom"}[:views] {
+			request.Views = append(request.Views, chat.MultiviewView{View: view})
+		}
+		return generationtool.MultiviewViewsFit(offerings, capabilities, everything, defaults, request)
 	}
 	for _, test := range []struct {
 		model string
@@ -116,7 +122,10 @@ func TestMultiviewViewsFitReadsTheChosenOfferingsMinimum(t *testing.T) {
 		{"meshy-7.5-multiview", 1, true},
 		{"meshy-7.5-multiview", 4, true},
 		{"meshy-7.5-multiview", 5, false},
-		{"rodin-gen-2.5", 2, false},
+		{"rodin-gen-2.5", 1, true}, // #1392: marked, one to five pictures
+		{"rodin-gen-2.5", 5, true},
+		{"rodin-gen-2.5", 6, false},
+		{"meshy-t2.5", 2, false},
 	} {
 		if got := fits(offerings, test.model, test.views); got != test.want {
 			t.Errorf("%s with %d views fits = %v, want %v", test.model, test.views, got, test.want)

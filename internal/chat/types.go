@@ -34,21 +34,22 @@ type MultiviewView struct {
 }
 
 // MaximumMultiviewViews bounds a MultiviewRequest; a multiview Offering takes
-// at most four views.
-const MaximumMultiviewViews = 4
+// at most five pictures (Rodin, #1392).
+const MaximumMultiviewViews = 5
 
 // Valid reports whether the request has the shape the tool can resolve: a
-// model, one to four distinct views and a picture for each. How few views a
-// model takes is the model's own bound, which the generation tool checks
-// (#752: an ordered Offering takes one picture, a labelled one at least
-// chat.three_view.multiview.minimum_views).
+// model, one to five views and a picture for each. A three-view group has each
+// view once; whether labelled uploads may name a view twice, and how few and how
+// many pictures a model takes, is the model's own rule, which the turn's start
+// and the generation tool check (#752, #1392).
 func (request MultiviewRequest) Valid() bool {
 	if strings.TrimSpace(request.Model) == "" || len(request.Views) < 1 || len(request.Views) > MaximumMultiviewViews {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, view := range request.Views {
-		if strings.TrimSpace(view.View) == "" || strings.TrimSpace(view.AssetID) == "" || seen[view.View] {
+		if strings.TrimSpace(view.View) == "" || strings.TrimSpace(view.AssetID) == "" ||
+			(request.Group != "" && seen[view.View]) {
 			return false
 		}
 		seen[view.View] = true

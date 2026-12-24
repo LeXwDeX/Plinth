@@ -141,12 +141,21 @@ func TestMultiviewModelChoicesIncludeOrderOnlyOfferings(t *testing.T) {
 		t.Fatal("3D tools are not declared")
 	}
 	choices := DerivedModelChoices(fromViews, product.List(""), nil)
-	for _, want := range []string{"tripo-v3.1-multiview", "tripo-p2-multiview", "meshy-7.5-multiview"} {
+	for _, want := range []string{"tripo-v3.1-multiview", "tripo-p2-multiview", "meshy-7.5-multiview", "rodin-gen-2.5"} {
 		if !slices.Contains(choices, want) {
 			t.Fatalf("create_model_3d_from_views choices %v lack %q", choices, want)
 		}
 	}
-	if slices.Contains(choices, "rodin-gen-2.5") {
+	// #1392: Rodin was this test's plain multi-reference Offering until it
+	// declared marked views; without that declaration it still is one.
+	var plain []schemacontract.Offering
+	for _, offering := range product.List("") {
+		if offering.ModelID == "rodin-gen-2.5" {
+			offering.Multiview = nil
+		}
+		plain = append(plain, offering)
+	}
+	if choices := DerivedModelChoices(fromViews, plain, nil); slices.Contains(choices, "rodin-gen-2.5") {
 		t.Fatalf("a plain multi-reference Offering was selected as multiview: %v", choices)
 	}
 	if slices.Contains(DerivedModelChoices(fromImage, product.List(""), nil), "meshy-7.5-multiview") {

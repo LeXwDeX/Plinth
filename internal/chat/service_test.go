@@ -265,9 +265,9 @@ func TestStartTurnRefusesAMultiviewRequestWithFewerViewsThanItsModelTakes(t *tes
 		views int
 	}
 	var checks []asked
-	service.SetMultiviewViewsFit(func(model string, views int) bool {
-		checks = append(checks, asked{model, views})
-		return model == "meshy-7.5-multiview" || views >= 2
+	service.SetMultiviewViewsFit(func(request chat.MultiviewRequest) bool {
+		checks = append(checks, asked{request.Model, len(request.Views)})
+		return request.Model == "meshy-7.5-multiview" || len(request.Views) >= 2
 	})
 	start := func(request *chat.MultiviewRequest) error {
 		session, err := service.CreateSession(ctx, "owner-a", "Owner", "chat")

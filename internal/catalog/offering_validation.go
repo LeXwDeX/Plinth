@@ -1923,7 +1923,8 @@ func validateReferenceSelectionPolicy(offering schemacontract.Offering) error {
 // from its reference-views parameter. A declared step is an image-to-3d step
 // with one bounded reference-image list; an ordered step lists its views, takes
 // no view argument and keeps the picture order (preserve); a labelled step
-// reads its views from the reference-views parameter and lists none itself.
+// reads its views from the reference-views parameter and lists none itself;
+// a marked step is checked by validateMarkedMultiview (#1392).
 // Whether the views belong to the chat view order is checked with the chat
 // Schema (validateOfferingMultiviewViews).
 func validateOfferingMultiview(offering schemacontract.Offering) error {
@@ -1931,8 +1932,11 @@ func validateOfferingMultiview(offering schemacontract.Offering) error {
 	if declaration == nil {
 		return nil
 	}
+	if declaration.UnknownView != "" && declaration.Mode != schemacontract.MultiviewMarked {
+		return fmt.Errorf("Offering %q multiview.unknown_view 只能用于 marked", offering.ID)
+	}
 	if !declaration.Mode.Valid() {
-		return fmt.Errorf("Offering %q multiview.mode %q 只能是 labelled 或 ordered", offering.ID, declaration.Mode)
+		return fmt.Errorf("Offering %q multiview.mode %q 只能是 labelled、ordered 或 marked", offering.ID, declaration.Mode)
 	}
 	if offering.Capability != schemacontract.ImageTo3D {
 		return fmt.Errorf("Offering %q multiview 要求 image-to-3d", offering.ID)
@@ -1968,6 +1972,9 @@ func validateOfferingMultiview(offering schemacontract.Offering) error {
 			if strings.TrimSpace(view.Value) == "" || strings.TrimSpace(view.Label) == "" {
 				return fmt.Errorf("Offering %q multiview.views[%d] 的 value 与 label 不能为空", offering.ID, index)
 			}
+			if view.Mark != "" {
+				return fmt.Errorf("Offering %q multiview.views[%d].mark 只能用于 marked", offering.ID, index)
+			}
 			if seen[view.Value] {
 				return fmt.Errorf("Offering %q multiview.views 重复视角 %q", offering.ID, view.Value)
 			}
@@ -1980,6 +1987,49 @@ func validateOfferingMultiview(offering schemacontract.Offering) error {
 		if len(declaration.Views) > 0 {
 			return fmt.Errorf("Offering %q multiview labelled 的视角取自 reference-views 参数，不能另写 views", offering.ID)
 		}
+	case schemacontract.MultiviewMarked:
+		return validateMarkedMultiview(offering, labels)
+	}
+	return nil
+}
+
+// validateMarkedMultiview checks a marked declaration (#1392): the Offering
+// takes the upstream's marks through one reference-image-labels parameter that
+// may repeat a value, and its views name those marks one to one, without labels
+// of their own (a view is labelled as its mark is). The unknown view is one of
+// them: it marks the pictures no one marked.
+func validateMarkedMultiview(offering schemacontract.Offering, viewParameters int) error {
+	var marks *schemacontract.Parameter
+	count := 0
+	for index := range offering.Parameters {
+		if offering.Parameters[index].Semantic == schemacontract.SemanticReferenceImageLabels {
+			marks = &offering.Parameters[index]
+			count++
+		}
+	}
+	if count != 1 || viewParameters > 0 || !marks.AllowDuplicateValues {
+		return fmt.Errorf("Offering %q multiview marked 要求恰好一个可重复取值的 reference-image-labels 参数，且没有 reference-views 参数", offering.ID)
+	}
+	marked := make(map[string]string, len(offering.Multiview.Views))
+	for index, view := range offering.Multiview.Views {
+		if strings.TrimSpace(view.Value) == "" || view.Label != "" {
+			return fmt.Errorf("Offering %q multiview.views[%d] 的 value 不能为空，label 取自标记参数，不能另写", offering.ID, index)
+		}
+		for value, mark := range marked {
+			if value == view.Value || mark == view.Mark {
+				return fmt.Errorf("Offering %q multiview.views 重复视角或标记 %q（%q）", offering.ID, view.Value, view.Mark)
+			}
+		}
+		if !slices.ContainsFunc(marks.Options, func(option schemacontract.ParameterOption) bool { return option.Value == view.Mark }) {
+			return fmt.Errorf("Offering %q multiview.views[%d] 的标记 %q 不是参数 %q 的选项", offering.ID, index, view.Mark, marks.Name)
+		}
+		marked[view.Value] = view.Mark
+	}
+	if len(marked) != len(marks.Options) {
+		return fmt.Errorf("Offering %q multiview.views 须与参数 %q 的选项一一对应", offering.ID, marks.Name)
+	}
+	if marked[offering.Multiview.UnknownView] == "" {
+		return fmt.Errorf("Offering %q multiview.unknown_view %q 必须是 views 之一", offering.ID, offering.Multiview.UnknownView)
 	}
 	return nil
 }

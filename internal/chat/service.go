@@ -486,9 +486,9 @@ type Service struct {
 	// multiviewModelValid is the check a structured multiview request's model
 	// passes when a turn starts (#373); nil accepts any model.
 	multiviewModelValid func(string) bool
-	// multiviewViewsFit is the check a structured multiview request's number of
-	// views must pass for its model (#752 review); nil accepts any count.
-	multiviewViewsFit func(model string, views int) bool
+	// multiviewViewsFit is the check a structured multiview request's views
+	// must pass for its model (#752 review, #1392); nil accepts any.
+	multiviewViewsFit func(MultiviewRequest) bool
 	// turnPlanOfferings and turnPlanAvailable are the Catalog inputs of the
 	// turn plan (#380 step 2); nil turnPlanOfferings leaves every turn without
 	// a plan.
@@ -1317,12 +1317,12 @@ func (service *Service) SetMultiviewModelValid(valid func(model string) bool) {
 }
 
 // SetMultiviewViewsFit installs the check a structured multiview request's
-// number of views must pass when a turn starts (#752 review): the request's
-// shape takes one view, and how few views the model takes is its Offering's own
-// bound (an ordered Offering one front, a labelled one at least
-// chat.three_view.multiview.minimum_views). Without it any count of the shape is
-// accepted and the generation tool refuses a step with too few views.
-func (service *Service) SetMultiviewViewsFit(fit func(model string, views int) bool) {
+// views must pass when a turn starts (#752 review): the request's shape takes
+// one view, and how few and how many the model takes, and whether one may repeat
+// (#1392), is its Offering's own rule (an ordered Offering takes one front, a
+// labelled one at least chat.three_view.multiview.minimum_views). Without it any
+// request of the shape is accepted and the generation tool refuses the step.
+func (service *Service) SetMultiviewViewsFit(fit func(MultiviewRequest) bool) {
 	service.multiviewViewsFit = fit
 }
 
@@ -1559,10 +1559,11 @@ func (service *Service) startTurnOnce(
 		!service.multiviewModelValid(request.Model) {
 		return Message{}, ErrMultiviewModelUnavailable
 	}
-	// #752 review: too few views for the model refuse the request now, with or
-	// without a group, rather than a turn that can only end in a refusal.
+	// #752 review: views the model does not take (too few or too many, or one
+	// named twice, #1392) refuse the request now, with or without a group, rather
+	// than a turn that can only end in a refusal.
 	if request := command.Options.Multiview; request != nil && service.multiviewViewsFit != nil &&
-		!service.multiviewViewsFit(request.Model, len(request.Views)) {
+		!service.multiviewViewsFit(*request) {
 		return Message{}, ErrInvalidMultiview
 	}
 	if err := validateAttachmentPurposes(command.AttachmentPurposes, len(command.ImageURLs)); err != nil {

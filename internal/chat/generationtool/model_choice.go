@@ -9,6 +9,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // The purpose profile, the person's explicit pick, the Agent's own model
@@ -86,6 +87,9 @@ type modelInput struct {
 	References int
 	Views      []string
 	Group      bool
+	// Guessed: the views are the pictures' positions, not what the call said
+	// (multiviewPictures.guessed).
+	Guessed bool
 }
 
 // briefPurpose returns the 3D purpose profile the session's production brief
@@ -179,7 +183,7 @@ func (executor *Executor) acceptsModelInput(offering generation.Offering, input 
 		return false
 	}
 	if len(input.Views) > 0 {
-		return multiviewAccepts(offering, input.Views, input.Group, executor.chat.ThreeView.Multiview)
+		return multiviewAccepts(offering, input, executor.chat.ThreeView.Multiview)
 	}
 	return true
 }
@@ -190,24 +194,29 @@ func (executor *Executor) acceptsModelInput(offering generation.Offering, input 
 // one's raised to the Schema's minimum_views). A group leaves out a view the
 // Offering does not name, as fitMultiviewViews does; the views need not follow
 // the view order, except on an undeclared multi-image Offering (Legacy), which
-// keeps the contiguous prefix of before #752.
-func multiviewAccepts(offering generation.Offering, views []string, group bool, multiview catalog.ChatThreeViewMultiviewSchema) bool {
+// keeps the contiguous prefix of before #752. A marked Offering takes what
+// markedViews says (#1392).
+func multiviewAccepts(offering generation.Offering, input modelInput, multiview catalog.ChatThreeViewMultiviewSchema) bool {
 	spec, declared := offering.MultiviewSpec(multiview.MultiviewDefaults())
 	if !declared {
 		return false
 	}
+	if spec.Mode == schema.MultiviewMarked {
+		_, fits := markedViews(spec, multiview.MultiviewDefaults(), input.Views, input.Group, input.Guessed)
+		return fits
+	}
 	accepted := spec.ViewValues()
-	kept := make([]string, 0, len(views))
-	for _, view := range views {
+	kept := make([]string, 0, len(input.Views))
+	for _, view := range input.Views {
 		if !slices.Contains(accepted, view) {
-			if group {
+			if input.Group {
 				continue
 			}
 			return false
 		}
 		kept = append(kept, view)
 	}
-	return len(kept) >= spec.MinItems &&
+	return len(kept) >= spec.MinItems && (spec.MaxItems <= 0 || len(kept) <= spec.MaxItems) && !repeatsView(kept) &&
 		(multiview.RequiredView == "" || slices.Contains(kept, multiview.RequiredView)) &&
 		(!spec.Legacy || viewPrefix(kept, spec.ViewValues()))
 }
@@ -387,7 +396,7 @@ func (executor *Executor) modelViews(command chat.ToolCommand, input modelInput)
 	if len(input.Views) == 0 {
 		return nil
 	}
-	views := modelInput{Views: input.Views, Group: input.Group}
+	views := modelInput{Views: input.Views, Group: input.Group, Guessed: input.Guessed}
 	return func(offering generation.Offering) bool {
 		return executor.acceptsModelInput(offering, views)
 	}
@@ -406,7 +415,8 @@ func (executor *Executor) maskBinding(command chat.ToolCommand) func(generation.
 // ignores the workspace picker (the multiview tool) runs the first of its
 // declared model choices that fits, in Catalog order: its declared models are
 // the names it can run, and there is no first-available fallback that could
-// pick an Offering the input does not fit. Every other tool takes the
+// pick an Offering the input does not fit. A marked multiview Offering comes
+// after every other (#1392). Every other tool takes the
 // Offering's default flag, then its recommended flag, then the first.
 func (executor *Executor) modelDefault(tool catalog.ChatToolSchema) func([]generation.Offering) (generation.Offering, bool) {
 	if !tool.IgnoreUserModel {
@@ -414,12 +424,22 @@ func (executor *Executor) modelDefault(tool catalog.ChatToolSchema) func([]gener
 	}
 	declared := executor.declaredModelChoices(tool)
 	return func(candidates []generation.Offering) (generation.Offering, bool) {
+		var marked *generation.Offering
 		for _, name := range declared {
 			for _, candidate := range candidates {
-				if modelMatches(candidate, name) {
+				if !modelMatches(candidate, name) {
+					continue
+				}
+				if !takesMarkedViews(candidate) {
 					return candidate, true
 				}
+				if marked == nil {
+					marked = &candidate
+				}
 			}
+		}
+		if marked != nil {
+			return *marked, true
 		}
 		return generation.Offering{}, false
 	}
@@ -604,7 +624,7 @@ func modelInputFor(referenceURLs []string, pictures *multiviewPictures) modelInp
 	input := modelInput{References: len(referenceURLs)}
 	if pictures != nil {
 		input.Views = pictures.Views
-		input.Group = pictures.group
+		input.Group, input.Guessed = pictures.group, pictures.guessed
 	}
 	return input
 }

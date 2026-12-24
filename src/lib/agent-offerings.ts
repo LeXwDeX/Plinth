@@ -81,15 +81,18 @@ export interface OfferingParameterWire {
  * #752: an Offering's normalized multiview shape as /api/v1/offerings projects it. `labelled` reads the view of each
  * picture; `ordered` reads the first picture as the required view. `first_view_only` marks a declared ordered model,
  * whose other pictures go in any order; an ordered model without it is one the server read from a Catalog that
- * declares no multiview (Legacy), which takes only a contiguous prefix of `views` (#797 review).
+ * declares no multiview (Legacy), which takes only a contiguous prefix of `views` (#797 review). `marked` (Rodin,
+ * #1392) takes the side each picture shows: a view may repeat, none is required (`required_view` is empty), and
+ * `default_views` are what its pictures start with, by position.
  */
 export interface OfferingMultiviewWire {
-  mode: 'labelled' | 'ordered';
+  mode: 'labelled' | 'ordered' | 'marked';
   views: { value: string; label: string }[];
   required_view: string;
   min_items: number;
   max_items: number;
   first_view_only?: boolean;
+  default_views?: string[];
 }
 
 /** Whether `chosen` is a contiguous prefix of the views, in their order: what a Legacy ordered model takes (#797 review). */
@@ -173,7 +176,8 @@ function warnMultiview(reason: string, projected: unknown): void {
 export function offeringMultiview(offering: Pick<OfferingWire, 'multiview'>): OfferingMultiviewWire | null {
   const projected = offering.multiview;
   if (!projected) return null;
-  if (projected.mode !== 'labelled' && projected.mode !== 'ordered') {
+  const marked = projected.mode === 'marked';
+  if (projected.mode !== 'labelled' && projected.mode !== 'ordered' && !marked) {
     warnMultiview('mode', projected);
     return null;
   }
@@ -185,7 +189,9 @@ export function offeringMultiview(offering: Pick<OfferingWire, 'multiview'>): Of
     return null;
   }
   let required = projected.required_view;
-  if (!required) {
+  if (marked) {
+    required = '';
+  } else if (!required) {
     warnMultiview('required_view missing, first view used', projected);
     required = views[0].value;
   } else if (!views.some((view) => view.value === required)) {
@@ -197,6 +203,7 @@ export function offeringMultiview(offering: Pick<OfferingWire, 'multiview'>): Of
   return {
     mode: projected.mode, views, required_view: required, min_items: minimum, max_items: maximum,
     ...(projected.mode === 'ordered' && projected.first_view_only === true ? { first_view_only: true } : {}),
+    ...(marked && Array.isArray(projected.default_views) ? { default_views: projected.default_views } : {}),
   };
 }
 
@@ -204,10 +211,10 @@ export function offeringMultiview(offering: Pick<OfferingWire, 'multiview'>): Of
  * The multiview model used when the person picked none (or picked one that takes no several views): the first one
  * that reads view labels, else the first one. #752: the server lists Meshy 7.5 multiview (ordered) ahead of the Tripo
  * multiview models, and an ordered model ignores every label but the front, so it is not the default the card and the
- * upload panel offer; the person can still pick it.
+ * upload panel offer; the person can still pick it. #1392: a marked model (Rodin) comes after both, as on the server.
  */
 export function defaultMultiview<T>(items: readonly T[], mode: (item: T) => OfferingMultiviewWire['mode']): T | null {
-  return items.find((item) => mode(item) === 'labelled') ?? items[0] ?? null;
+  return items.find((item) => mode(item) === 'labelled') ?? items.find((item) => mode(item) !== 'marked') ?? items[0] ?? null;
 }
 
 /** What stands where credits would be for an Offering whose provider does not bill in credits. */

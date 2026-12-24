@@ -65,7 +65,8 @@ GRANDFATHERED = {
     # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
     # +15 bytes: Meshy reports a charge as well (#1357), the same product rule as #1329.
     # +205 bytes: which picks and sessions move to Meshy 7.5, and its top and bottom views (#1391), a product rule.
-    "docs/product.md": (355289, 3238, 74),
+    # +1307 bytes: which views each model takes, and changing the model on the panel (#1392), a product rule.
+    "docs/product.md": (356596, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -90,7 +91,8 @@ GRANDFATHERED = {
     # +732 bytes: the upgrade note of #1361 and #1362 (two optional texts and an optional tool parameter).
     # +1223 bytes: the upgrade note of four optional Catalog keys that v1.10.0 left out (#1363).
     # +472 bytes: the upgrade note of #1391 (what a custom Catalog copies to get Meshy 7.5).
-    "docs/deployment.md": (180711, 1752, 39),
+    # +522 bytes: the upgrade note of #1392 (what a custom Catalog copies to get Rodin's views).
+    "docs/deployment.md": (181233, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -127,7 +129,8 @@ GRANDFATHERED = {
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
     # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
     # +454 bytes: the Meshy 7.5 successors, and how a plan pin to a retired model is read (#1391), a data contract change.
-    "docs/architecture/07-generation-processing.md": (1007738, 7256, 388),
+    # +2799 bytes: the marked multiview mode of Rodin (#1392), a data and execution contract change.
+    "docs/architecture/07-generation-processing.md": (1010537, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
@@ -140,7 +143,8 @@ GRANDFATHERED = {
     # +392 bytes: a self-reported charge in the format list, and what an administrator reads of a retry (#1363).
     # +390 bytes: what a charged, undelivered direct conversion shows and blocks (#1345), same rule.
     "docs/architecture/12-three-party-3d.md": (147801, 3323, 58),
-    "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
+    # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
+    "docs/architecture/13-provider-task-flow.md": (59087, 5024, 22),
 }
 
 THIS_FILE = "scripts/tests/test_doc_budget.py"
