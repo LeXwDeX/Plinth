@@ -32,10 +32,12 @@ export function oversizeFormats(notices: unknown): string[] {
  * Which of those formats a plan converts the source to again: its first step is a conversion that asks for them.
  * A conversion after another step works on that step's result. The panel says so; it does not refuse.
  */
-export function oversizeConversions(source: ProcessingSourceTask | undefined, firstStep: { capability: string } | undefined, input: Record<string, unknown> | undefined): string[] {
+export function oversizeConversions(source: ProcessingSourceTask | undefined, firstStep: { capability: string; offering?: Pick<OfferingWire, 'parameters'> } | undefined, input: Record<string, unknown> | undefined): string[] {
   if (firstStep?.capability !== 'format-conversion') return [];
+  // The panel leaves a parameter it does not show out of the input; the server then takes its default (Meshy: every format).
+  const defaults = Object.fromEntries((firstStep.offering?.parameters ?? []).map((parameter) => [parameter.name, parameter.default]));
   // Services spell a format their own way (3MF, 3mf).
-  const asked = Object.values(input ?? {}).flat().map((value) => (typeof value === 'string' ? value.toLowerCase() : ''));
+  const asked = Object.values({ ...defaults, ...input }).flat().map((value) => (typeof value === 'string' ? value.toLowerCase() : ''));
   return (source?.oversize_formats ?? []).filter((format) => asked.includes(format.toLowerCase()));
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // #1395: a Meshy 7.5 result whose 3MF, USDZ, FBX, OBJ or STL was over its limit
@@ -48,6 +49,15 @@ func (c limitedCatalog) limit(offering generation.Offering) generation.Offering 
 		}
 	}
 	return offering
+}
+
+// ResultRefetchPolicy forwards the Catalog capability an embedded interface hides.
+func (c limitedCatalog) ResultRefetchPolicy(adapterKey string) (schema.ResultRefetchPolicy, bool) {
+	source, ok := c.Catalog.(generation.ResultRefetchPolicySource)
+	if !ok {
+		return schema.ResultRefetchPolicy{}, false
+	}
+	return source.ResultRefetchPolicy(adapterKey)
 }
 
 // formatAdapter serves completeWithBrokenOptional's files, counts how often each
@@ -258,13 +268,74 @@ func TestOversizedGLBFailsOnceAndSaysWhy1395(t *testing.T) {
 		t.Fatalf("the person cannot run the step again: %+v", task.Failure)
 	}
 	texts := defaultTexts(t)
-	for _, part := range []string{"文件过大", "已完成生成并扣费", "结果相同", "2K", "再次计费"} {
+	for _, part := range []string{"文件过大", "已完成生成并扣费", "结果相同", "同样设置重试很可能仍然过大", "2K", "再次计费"} {
 		if text := texts.Message("zh-CN", task.Failure.Reason); !strings.Contains(text, part) {
 			t.Errorf("failure text %q lacks %q", text, part)
 		}
 	}
 	if text := texts.Message("en", task.Failure.Reason); !strings.Contains(text, "too large") || !strings.Contains(text, "charged") {
 		t.Errorf("English failure text = %q", text)
+	}
+}
+
+// jobAdapter gives the finished result an upstream job, which a refetch reads.
+type jobAdapter struct{ generation.ProviderPort }
+
+func (a jobAdapter) Start(ctx context.Context, request generation.StartRequest) (generation.Observation, error) {
+	observation, err := a.ProviderPort.Start(ctx, request)
+	observation.Job = &generation.UpstreamJob{ProviderID: request.Offering.ProviderID, RemoteID: "job-1395"}
+	return observation, err
+}
+
+func (a jobAdapter) Observe(ctx context.Context, request generation.ObserveRequest) (generation.Observation, error) {
+	return a.Start(ctx, generation.StartRequest{TaskID: request.TaskID, AttemptID: request.AttemptID, Offering: request.Offering, Input: request.Input})
+}
+
+// A source that failed on the network learns from its refetch that the file is too
+// large: no further fetch of the same file is offered.
+func TestRefetchThatFindsTheFileTooLargeEndsTheOffer1395(t *testing.T) {
+	adapter := newFormatAdapter(map[string]int{"glb": 1 << 20})
+	source, h := runOversizeTask(t, jobAdapter{adapter}, nil, map[string]int64{"glb": 4}, false)
+	if source.State != generation.TaskFailed || source.Failure.Reason != "" {
+		t.Fatalf("source state=%s failure=%+v", source.State, source.Failure)
+	}
+	adapter.mu.Lock()
+	adapter.fails = nil
+	adapter.mu.Unlock()
+	result, err := h.module.RefetchUpstreamResult(context.Background(), "owner-a", source.ID, generation.RefetchByOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refetch := h.runUntilTerminal(t, "owner-a", result.TaskID)
+	if refetch.State != generation.TaskFailed || refetch.Failure.Reason != generation.FailureReasonModelTooLarge {
+		t.Fatalf("refetch state=%s failure=%+v", refetch.State, refetch.Failure)
+	}
+	view, err := h.module.RefetchEligibility(context.Background(), "owner-a", source.ID)
+	if err != nil || view.Eligible || view.Reason != generation.RefetchTooLarge {
+		t.Fatalf("refetch again = %+v, %v", view, err)
+	}
+}
+
+// The prompt is cut out of the stored evidence; a prompt that is a word of it
+// must not take the person's own retry away.
+func TestOversizedResultStaysRetryableWhateverThePrompt1395(t *testing.T) {
+	for _, prompt := range []string{"stage", "write", "reason"} {
+		for _, legacy := range []bool{false, true} {
+			h := newConfiguredHarness(t, newFormatAdapter(nil), nil, func(deps *generation.Dependencies) {
+				deps.Catalog = limitedCatalog{Catalog: deps.Catalog, limits: map[string]int64{"glb": 4}, legacy: legacy}
+			})
+			accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{
+				OwnerID: "owner-a", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d",
+				IdempotencyKey: "prompt-" + prompt, Input: json.RawMessage(`{"prompt":"` + prompt + `"}`),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			task := h.runUntilTerminal(t, "owner-a", accepted.TaskID)
+			if task.State != generation.TaskFailed || !generation.UserRetryable(task.Failure) {
+				t.Fatalf("prompt %q legacy=%v: state=%s failure=%+v", prompt, legacy, task.State, task.Failure)
+			}
+		}
 	}
 }
 

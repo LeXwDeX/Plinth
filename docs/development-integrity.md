@@ -44,7 +44,7 @@ python3 scripts/check-development-integrity.py \
 - SQLite `integrity_check`、外键检查及独立表 COUNT 对照实际加载行数；Task/Attempt/会话 owner、输入资产 owner、PreparedInput 引用 owner 和字节、恢复回执 owner/来源关系。
 - 会话删除路径不删除 immutable PreparedInput，且其 session 列无外键；已不存在的 PreparedInput 会话只以 `prepared_session_absent` 观察计数保留，不将其误判为跨 owner。存在会话但 owner 不符仍拒绝。观察计数不证明历史删除原因。
 - 原生 `art-ai-storage --check` 全量检查输出、输入、物化 claim 和恢复回执；原生 Go 校验器保留回执摘要的唯一实现。Python 独立枚举同样引用并比较计数，检查全 CAS 树实际大小、SHA-256、key 分片/摘要、缺失或损坏文件。孤立 CAS 对象只计数，不删除，也不等同损坏。
-- 每个 `SUCCEEDED` Task 使用自己的冻结 `offering_json`，不拿当前 Catalog 替代历史合同。必需输出按 role、精确 variant/前缀、minimum 和声明顺序检查，一个资产不能重复满足两个槽位；只对分配的最低数量核对 required 标记；另对全部已持久化产物（包括条件必需、额外及非必需产物）按精确 variant 优先、最长前缀次之、role 通配最后的冻结声明检查非空、媒体类型、大小上限及精确 delivery profile。条件必需 `minimum=0` 和非阻断 background/on-demand 保留原语义。所有资产的字节仍须核对。
+- 每个 `SUCCEEDED` Task 使用自己的冻结 `offering_json`，不拿当前 Catalog 替代历史合同。必需输出按 role、精确 variant/前缀、minimum 和声明顺序检查，一个资产不能重复满足两个槽位；只对分配的最低数量核对 required 标记；另对全部已持久化产物（包括条件必需、额外及非必需产物）按精确 variant 优先、最长前缀次之、role 通配最后的冻结声明检查非空、媒体类型、大小上限及精确 delivery profile。条件必需 `minimum=0` 和非阻断 background/on-demand 保留原语义；声明 `on_oversize: "skip"` 且当前 Attempt 的 `formats_oversize` 提示点名的格式可以缺失，资源槽可为 `failed`。所有资产的字节仍须核对。
 - `ready` 资源必须有匹配的本地资产；成功任务已经持久化的必需资源槽若非 `ready` 则拒绝，旧任务缺少整个资源 map 不凭空补造槽位；非成功历史不承诺完整成功产物，非必需 `incomplete` / `failed` / `denied` / `abandoned` 单独计数，不伪造成功，也不自动修复。
 - 报告只输出固定状态、计数、身份摘要、已提供的部署 revision / 镜像 / 容器身份与 DB、CAS 清单、冻结 Offering、生成器和原生 checker 摘要；不打印 owner、Task ID、URL、文件名、提示词或业务内容。返回码 `0` 为所述检查通过，`2` 为已生成 STOP 报告，`1` 为输入/执行无效，不能接受报告。
 

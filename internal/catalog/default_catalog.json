@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-24.1395.5",
+    "revision": "2026-12-24.1395.6",
     "terminology": {
       "user_facing": [
         {
@@ -4838,7 +4838,7 @@
         "failure.reason.adapter_unavailable": "这个模型的服务当前不可用，任务没有完成。请联系管理员，或换用其他模型。",
         "failure.reason.adapter_unavailable_after_submit": "这项任务已经提交，但这个模型的服务现在不可用，结果没有取回。可能已产生费用，请联系管理员核对。",
         "failure.reason.canceled_by_user": "这项任务已按你的操作停止。",
-        "failure.reason.model_too_large": "模型文件过大，没有保存。供应商已完成生成并扣费；重新取回会得到同样大小的文件，结果相同。可以改用 2K 几何（模型提供该选项时），或重新生成；两者都会再次计费。",
+        "failure.reason.model_too_large": "模型文件过大，没有保存。供应商已完成生成并扣费；重新取回会得到同样大小的文件，结果相同。用同样设置重试很可能仍然过大，可以改用 2K 几何（模型提供该选项时）；两者都会再次计费。",
         "task.notice.import_ignored_motion": "已忽略骨骼与动画，模型按文件里保存的姿态导入为静态模型。",
         "task.notice.import_ignored_features": "文件里的相机、灯光、变形目标等不属于静态模型的内容已忽略。",
         "task.notice.import_simplified_appearance": "部分材质或贴图用到了无法保留的特性，已简化为基础颜色与贴图。",
@@ -20222,7 +20222,7 @@
             "failure.reason.adapter_unavailable": "The service for this model is currently unavailable, so the task did not finish. Please contact an administrator or choose another model.",
             "failure.reason.adapter_unavailable_after_submit": "This task was already submitted, but the service for this model is now unavailable, so the result was not retrieved. You may already have been charged; please contact an administrator to check.",
             "failure.reason.canceled_by_user": "This task was stopped at your request.",
-            "failure.reason.model_too_large": "The model file is too large and was not saved. The provider finished and charged for it; fetching it again returns the same size, so the result would be the same. You can use 2K geometry (where the model offers it) or generate again; both are charged again.",
+            "failure.reason.model_too_large": "The model file is too large and was not saved. The provider finished and charged for it; fetching it again returns the same size, so the result would be the same. Retrying with the same settings will most likely be too large again; you can use 2K geometry (where the model offers it). Both are charged again.",
             "task.notice.import_ignored_motion": "Skeletons and animations were ignored; the model was imported as a static model in the pose stored in the file.",
             "task.notice.import_ignored_features": "Cameras, lights, morph targets and other content that is not part of a static model were ignored.",
             "task.notice.import_simplified_appearance": "Some materials or textures used features that cannot be kept and were simplified to base color and texture.",
@@ -28939,7 +28939,7 @@
     },
     {
       "id": "meshy/meshy-7.5/text-to-3d",
-      "revision": "2026-12-24.1395.5",
+      "revision": "2026-12-24.1395.6",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -30654,7 +30654,7 @@
     },
     {
       "id": "meshy/meshy-7.5/image-to-3d",
-      "revision": "2026-12-24.1395.5",
+      "revision": "2026-12-24.1395.6",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -38461,7 +38461,7 @@
     },
     {
       "id": "meshy/processing/retexture",
-      "revision": "2026-12-24.1395.5",
+      "revision": "2026-12-24.1395.6",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -50791,7 +50791,7 @@
     },
     {
       "id": "meshy/meshy-7.5-multiview/image-to-3d",
-      "revision": "2026-12-24.1395.5",
+      "revision": "2026-12-24.1395.6",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",

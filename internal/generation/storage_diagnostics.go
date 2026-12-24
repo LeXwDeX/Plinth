@@ -91,10 +91,13 @@ func deterministicStoreRejection(diagnostic AssetStorageDiagnostic) bool {
 }
 
 // sizeLimitFailure reports the failure assetStoreFailure records for a file over
-// the slot's max_bytes. The excerpt is the kernel's own (assetStoreForensics).
+// the slot's max_bytes. The excerpt is the kernel's own (assetStoreForensics),
+// but a prompt that is one of its words ("stage") is cut out of it as an echo,
+// so the named reason decides first and the excerpt is matched on the reason alone.
 func sizeLimitFailure(failure *Failure) bool {
-	return failure.Class == FailureIntegrity && failure.UpstreamCode == "asset_store_rejected" &&
-		strings.Contains(failure.UpstreamExcerpt, " stage=write reason=size_limit ")
+	return failure.Reason == FailureReasonModelTooLarge ||
+		failure.Class == FailureIntegrity && failure.UpstreamCode == "asset_store_rejected" &&
+			strings.Contains(failure.UpstreamExcerpt, "=size_limit ")
 }
 
 func storageDiagnosticOf(err error) AssetStorageDiagnostic {

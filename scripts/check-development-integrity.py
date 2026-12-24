@@ -112,6 +112,15 @@ def requirement_for_asset(outputs, asset):
     return best
 
 
+def skipped_for_size(attempt):
+    """Formats the attempt's notice names as too large to save (#1395)."""
+    formats = set()
+    for notice in json.loads((attempt or {}).get('notices_json') or '[]'):
+        if notice.get('code') == 'formats_oversize':
+            formats.update(notice.get('formats') or [])
+    return formats
+
+
 def analyze(db, files, native):
     """Return only fixed labels, counts and hashed identities; never raw payloads."""
     issues = []
@@ -259,12 +268,17 @@ def analyze(db, files, native):
             issue('empty_success_output_contract', task['id'])
         available = sorted((a for a in by_task[task['id']] if a['id'] in valid_assets), key=lambda a: (a['ordinal'], a['id']))
         assigned = set()
+        # A slot that declares on_oversize "skip" may stay empty, but only for a
+        # format the attempt's own notice names; any other gap is still an issue.
+        oversize = skipped_for_size(attempts.get(task['current_attempt_id']))
+        def skipped(requirement):
+            return requirement.get('on_oversize') == 'skip' and requirement.get('variant') in oversize
         for index, requirement in enumerate(outputs):
             delivery = requirement.get('delivery', '')
             if delivery not in {'', 'required', 'background', 'on-demand'}:
                 issue('unknown_delivery_contract', task['id'])
                 continue
-            if delivery in {'background', 'on-demand'}:
+            if delivery in {'background', 'on-demand'} or skipped(requirement):
                 continue
             required_slots += 1
             minimum = requirement.get('minimum')
@@ -295,7 +309,7 @@ def analyze(db, files, native):
             declarations = [r for r in outputs if r['role'] == role and r.get('group', '') == group and (r.get('variant') == scope or (r.get('variant_prefix') and scope.startswith(r['variant_prefix'])) or (not r.get('variant') and not r.get('variant_prefix')))]
             if not declarations:
                 issue('undeclared_resource', task['id'])
-            elif value != 'ready' and any(r.get('delivery', '') not in {'background', 'on-demand'} for r in declarations):
+            elif value != 'ready' and any(r.get('delivery', '') not in {'background', 'on-demand'} and not skipped(r) for r in declarations):
                 issue('success_required_resource_not_ready', task['id'])
             elif value == 'ready' and not any(a['role'] == role and (not scope or a['variant'] == scope or any(r.get('variant_prefix') == scope and a['variant'].startswith(scope) for r in declarations)) for a in available):
                 # Explicit required minimum=0 is permitted to have no returned claim.

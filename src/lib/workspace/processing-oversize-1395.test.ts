@@ -17,6 +17,9 @@ describe('formats too large to save in the processing panel (#1395)', () => {
     expect(oversizeConversions(source(['usdz']), conversion, { format: 'USDZ' })).toEqual(['usdz']);
     expect(oversizeConversions(source(['usdz']), conversion, { target_formats: ['fbx'] })).toEqual([]);
     expect(oversizeConversions(source(['usdz']), { capability: 'remesh' }, { target_formats: ['usdz'] })).toEqual([]);
+    const meshy = { ...conversion, offering: { parameters: [{ name: 'target_formats', label: '', type: 'string-array', default: ['glb', 'usdz'] }] } };
+    expect(oversizeConversions(source(['usdz', '3mf']), meshy, {})).toEqual(['usdz']);
+    expect(oversizeConversions(source(['usdz']), meshy, { target_formats: ['fbx'] })).toEqual([]);
     expect(oversizeConversions(undefined, undefined, undefined)).toEqual([]);
   });
 

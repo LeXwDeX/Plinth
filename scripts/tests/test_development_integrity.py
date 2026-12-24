@@ -72,6 +72,19 @@ class IntegrityTest(unittest.TestCase):
         self.set_outputs([{'role': 'model', 'variant_prefix': 'g', 'minimum': 1}])
         self.assertEqual(self.codes(), [])
 
+    def test_format_skipped_for_its_size_is_not_a_missing_output(self):
+        self.set_outputs(self.outputs + [{'role': 'model', 'variant': 'obj', 'minimum': 1, 'on_oversize': 'skip'}])
+        self.db.execute('UPDATE generation_tasks SET resource_state_json=?', (json.dumps({'model|obj|': {'state': 'failed'}}),))
+        self.db.execute('ALTER TABLE generation_attempts ADD COLUMN notices_json TEXT')
+        gap = ['success_missing_required_output', 'success_required_resource_not_ready']
+        self.assertEqual(self.codes(), gap)
+        self.db.execute('UPDATE generation_attempts SET notices_json=?', (json.dumps([{'code': 'formats_oversize', 'formats': ['fbx']}]),))
+        self.assertEqual(self.codes(), gap)
+        self.db.execute('UPDATE generation_attempts SET notices_json=?', (json.dumps([{'code': 'formats_oversize', 'formats': ['obj']}]),))
+        self.assertEqual(self.codes(), [])
+        self.set_outputs(self.outputs + [{'role': 'model', 'variant': 'obj', 'minimum': 1}])
+        self.assertEqual(self.codes(), gap)
+
     def test_background_and_conditional_absence_and_failed_history(self):
         self.db.execute('DELETE FROM generation_assets')
         self.native.update(reference_count=0, blob_count=0)
