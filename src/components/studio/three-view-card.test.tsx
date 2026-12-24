@@ -300,10 +300,10 @@ describe('three-view card with a multiview model', () => {
     expect(isDisabled(buttonTag(noFront, 'three-view-multiview'))).toBe(true);
   });
 
-  // #752: an ordered model (Meshy 7.1 multiview, min 1) runs once the front view is done, while the others still run;
+  // #752: an ordered model (Meshy 7.5 multiview, min 1) runs once the front view is done, while the others still run;
   // it uses only the finished views, and without the front it says only the front is missing (its own Schema text).
   it('enables 用三视图生成 3D for an ordered model as soon as the front view is done', () => {
-    const meshy = { ...model, modelId: 'meshy-7.1-multiview', modelName: 'Meshy 7.1 多视图', mode: 'ordered' as const, firstViewOnly: true, minimumViews: 1 };
+    const meshy = { ...model, modelId: 'meshy-7.5-multiview', modelName: 'Meshy 7.5 多视图', mode: 'ordered' as const, firstViewOnly: true, minimumViews: 1 };
     const renderMeshy = (value: ThreeViewGroup) => renderToStaticMarkup(
       <ThreeViewCardView schema={schema} group={value} busy={null} queued={new Set()} thumbnail={() => ''} onAdvance={() => {}} onView={() => {}}
         onToThreeD={() => {}} model={meshy} onMultiview={() => {}} onStartRemaining={() => {}} onReplace={() => {}} />,
@@ -315,7 +315,7 @@ describe('three-view card with a multiview model', () => {
       { status: 'not_started', startable: true },
     ]));
     expect(isDisabled(buttonTag(frontOnly, 'three-view-multiview'))).toBe(false);
-    expect(frontOnly).toContain('用三视图生成 3D（Meshy 7.1 多视图）');
+    expect(frontOnly).toContain('用三视图生成 3D（Meshy 7.5 多视图）');
     expect(frontOnly).toContain('将使用：正面<');
 
     const noFront = renderMeshy(four([

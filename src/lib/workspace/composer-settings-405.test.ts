@@ -46,7 +46,7 @@ describe('what counts as a changed setting (#405)', () => {
   it('counts a generation model as soon as either domain has one picked', () => {
     expect(modelsLocked({ image: null, 'model-3d': null })).toBe(false);
     expect(modelsLocked({ image: 'gpt-image', 'model-3d': null })).toBe(true);
-    expect(modelsLocked({ image: null, 'model-3d': 'meshy-7.1' })).toBe(true);
+    expect(modelsLocked({ image: null, 'model-3d': 'meshy-7.5' })).toBe(true);
   });
 
   it('counts a parameter the person pinned, not one that is default or came from the Agent', () => {

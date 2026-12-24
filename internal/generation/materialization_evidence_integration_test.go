@@ -173,7 +173,7 @@ func TestMaterializationEvidenceCommitConflictIsAtomic(t *testing.T) {
 func submitMaterializationEvidenceTask(t *testing.T, h *harness) generation.Accepted {
 	t.Helper()
 	accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{
-		OwnerID: "owner-a", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OwnerID: "owner-a", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d",
 		IdempotencyKey: "materialization-evidence", Input: json.RawMessage(`{"prompt":"materialization evidence"}`),
 	})
 	if err != nil {

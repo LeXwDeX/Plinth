@@ -228,7 +228,7 @@ func TestAgentProjectionCompactsLargeOptionLists(t *testing.T) {
 	// #586 lets the Agent set the 2D image count (GPT Image n, Seedream's
 	// image set switch and maximum on six Offerings, 123,902 bytes on
 	// 2026-11-25), so the budget moves to 124 KiB.
-	// #626 prices Meshy 7.1 and t2.5 image-to-3d and Tripo texture and rigging natively
+	// #626 prices Meshy 7.5 and t2.5 image-to-3d and Tripo texture and rigging natively
 	// (native quotes and the extra-credit consent parameter on the projected Offerings), and #775
 	// declares per Offering whether the output can carry an alpha channel (127,946 bytes on
 	// 2026-11-30, 970 over the old budget), so the budget moves to 128 KiB.
@@ -326,8 +326,8 @@ func TestAgentOfferingProjectionStatesReferenceImageCapacity(t *testing.T) {
 	offerings := projectionWireOfferings(t, raw)
 	for id, want := range map[string]string{
 		"hyper3d/rodin-gen-2.5/image-to-3d":     "5",
-		"meshy/meshy-7.1-multiview/image-to-3d": "4",
-		"meshy/meshy-7.1/image-to-3d":           "1",
+		"meshy/meshy-7.5-multiview/image-to-3d": "4",
+		"meshy/meshy-7.5/image-to-3d":           "1",
 		"meshy/meshy-t2.5/image-to-3d":          "1",
 		"tripo/tripo-v3.1-full/image-to-3d":     "1",
 	} {
@@ -355,7 +355,7 @@ func TestAgentOfferingProjectionStatesReferenceImageCapacity(t *testing.T) {
 	}
 	// A model without a reference-image list states no capacity; the field is
 	// absent, never a made-up one.
-	for _, id := range []string{"meshy/meshy-7.1/text-to-3d", "openai/gpt-image-2/text-to-image"} {
+	for _, id := range []string{"meshy/meshy-7.5/text-to-3d", "openai/gpt-image-2/text-to-image"} {
 		offering, ok := offerings[id]
 		if !ok {
 			t.Fatalf("%s missing from the projection", id)
@@ -382,14 +382,14 @@ func TestAgentOfferingProjectionKeepsAvailabilityFilterWithReferenceCapacity(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	available := func(id generation.OfferingID) bool { return id == "meshy/meshy-7.1/image-to-3d" }
+	available := func(id generation.OfferingID) bool { return id == "meshy/meshy-7.5/image-to-3d" }
 	offerings := projectionWireOfferings(t, buildAgentOfferingsProjection(product.Application().Capabilities, product, available, "", "", true, ""))
 	if _, present := offerings["hyper3d/rodin-gen-2.5/image-to-3d"]; present {
 		t.Fatal("unavailable Rodin reappeared in the Agent projection")
 	}
-	offering, ok := offerings["meshy/meshy-7.1/image-to-3d"]
+	offering, ok := offerings["meshy/meshy-7.5/image-to-3d"]
 	if !ok || string(offering["reference_image_max"]) != "1" {
-		t.Fatalf("available Meshy 7.1 = %v", offering)
+		t.Fatalf("available Meshy 7.5 = %v", offering)
 	}
 }
 
@@ -428,7 +428,7 @@ func TestAgentOfferingProjectionDoesNotInferReferenceCapacityFromOtherArrays(t *
 	} {
 		t.Run(name, func(t *testing.T) {
 			source := adjustedOfferings{catalog: product, adjust: func(offering *generation.Offering) {
-				if offering.ID != "meshy/meshy-7.1-multiview/image-to-3d" {
+				if offering.ID != "meshy/meshy-7.5-multiview/image-to-3d" {
 					return
 				}
 				// The texture list goes first so reading the first asset array
@@ -452,7 +452,7 @@ func TestAgentOfferingProjectionDoesNotInferReferenceCapacityFromOtherArrays(t *
 				}
 			}}
 			raw := buildAgentOfferingsProjection(product.Application().Capabilities, source, nil, "", "", true, "")
-			offering := projectionWireOfferings(t, raw)["meshy/meshy-7.1-multiview/image-to-3d"]
+			offering := projectionWireOfferings(t, raw)["meshy/meshy-7.5-multiview/image-to-3d"]
 			value, present := offering["reference_image_max"]
 			if present != test.present || (present && string(value) != test.want) {
 				t.Fatalf("reference_image_max = %s (present %t), want %q (present %t)", value, present, test.want, test.present)

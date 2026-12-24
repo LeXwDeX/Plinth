@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""L5: reproduce the art report of #417, four views -> Meshy 7.1 multiview 3D (#417).
+"""L5: reproduce the art report of #417, four views -> Meshy 7.5 multiview 3D (#417).
 
 The person reported that, with the workspace 3D picker on one model, four
 views finished but the plan's fifth step ("image to 3D, Meshy 7.1 multiview")
-stayed waiting and the turn did not end. This script runs the same shape with a
+stayed waiting and the turn did not end (Meshy 7.5 took its place in #1391). This script runs the same shape with a
 real Agent and real models:
 
   1. A fresh session in the budget approval mode (a new session defaults to
-     auto since #406), the 3D picker locked to meshy-7.1 (the single-image
+     auto since #406), the 3D picker locked to meshy-7.5 (the single-image
      model the person had picked) and the 2D picker locked to a 6-credit image
      model. One character picture (--image, or --generate-image for one extra
      paid image) is uploaded and sent with a natural-language four-view
@@ -26,7 +26,7 @@ real Agent and real models:
      chooses -- create_model_3d_from_views with or without a model argument --
      is the evidence.
   4. --control (default on) runs the same picture in a fresh auto-mode session
-     locked to the single-image meshy-7.1 and requires one image-to-3D Task to
+     locked to the single-image meshy-7.5 and requires one image-to-3D Task to
      SUCCEED.
 
 The script reports a verdict instead of treating the reproduction as a crash:
@@ -82,9 +82,9 @@ def extra_arguments(parser):
                         help=f"paid Task ceiling of the whole run (default {DEFAULT_MAX_PAID}; see the docstring)")
     parser.add_argument("--control", action=argparse.BooleanOptionalAction, default=True,
                         help="run the single-view image-to-3D control group (default on)")
-    parser.add_argument("--model3d", default=os.environ.get("L5_FOUR_VIEW_MODEL", "meshy-7.1"),
-                        help="model_id the workspace 3D picker is locked to (default meshy-7.1)")
-    parser.add_argument("--multiview-model", default=os.environ.get("L5_MULTIVIEW_MODEL", "meshy-7.1-multiview"),
+    parser.add_argument("--model3d", default=os.environ.get("L5_FOUR_VIEW_MODEL", "meshy-7.5"),
+                        help="model_id the workspace 3D picker is locked to (default meshy-7.5)")
+    parser.add_argument("--multiview-model", default=os.environ.get("L5_MULTIVIEW_MODEL", "meshy-7.5-multiview"),
                         help="model_id of the expected multi-view Offering (recorded, not forced)")
 
 

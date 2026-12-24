@@ -4,20 +4,20 @@ import catalog from '../../../internal/catalog/default_catalog.json';
 import { retiredModelSwitch, type RetiredGenerationModel } from './retired-models';
 
 const retired: RetiredGenerationModel[] = [
-  { provider_id: 'meshy', model_id: 'meshy-7', model_name: 'Meshy 7', successor_model_id: 'meshy-7.1' },
+  { provider_id: 'meshy', model_id: 'meshy-7', model_name: 'Meshy 7', successor_model_id: 'meshy-7.5' },
 ];
 const choices = [
-  { model_id: 'meshy-7.1', model_name: 'Meshy 7.1' },
+  { model_id: 'meshy-7.5', model_name: 'Meshy 7.5' },
   { model_id: 'meshy-t2.5', model_name: 'Meshy T2.5 智能拓扑' },
 ];
 
 describe('retiredModelSwitch (#329)', () => {
   it('moves a retired model to its offered successor and names both', () => {
-    expect(retiredModelSwitch(retired, 'meshy-7', choices)).toEqual({ from: 'Meshy 7', to: 'meshy-7.1', toName: 'Meshy 7.1' });
+    expect(retiredModelSwitch(retired, 'meshy-7', choices)).toEqual({ from: 'Meshy 7', to: 'meshy-7.5', toName: 'Meshy 7.5' });
   });
 
   it('leaves an offered or unknown model alone', () => {
-    expect(retiredModelSwitch(retired, 'meshy-7.1', choices)).toBeNull();
+    expect(retiredModelSwitch(retired, 'meshy-7.5', choices)).toBeNull();
     expect(retiredModelSwitch(retired, 'meshy-3', choices)).toBeNull();
     expect(retiredModelSwitch(retired, null, choices)).toBeNull();
   });
@@ -46,11 +46,26 @@ describe('the shipped retirement of Gemini 3 Pro Image (#1124)', () => {
   });
 
   it('moves a saved Gemini 3 Pro Image pick to the offered Nano Banana 3', () => {
-    const offered = [{ model_id: 'gemini-nano-banana-3', model_name: 'Nano Banana 3 (最新)' }, { model_id: 'meshy-7.1', model_name: 'Meshy 7.1' }];
+    const offered = [{ model_id: 'gemini-nano-banana-3', model_name: 'Nano Banana 3 (最新)' }, { model_id: 'meshy-7.5', model_name: 'Meshy 7.5' }];
     expect(retiredModelSwitch(shipped, 'gemini-3-pro-image', offered)).toEqual({
       from: 'Gemini 3 Pro (高质量)', to: 'gemini-nano-banana-3', toName: 'Nano Banana 3 (最新)',
     });
     // Until Nano Banana 3 is offered (its connection has no address) nothing moves and nothing is picked silently.
-    expect(retiredModelSwitch(shipped, 'gemini-3-pro-image', [{ model_id: 'meshy-7.1', model_name: 'Meshy 7.1' }])).toBeNull();
+    expect(retiredModelSwitch(shipped, 'gemini-3-pro-image', [{ model_id: 'meshy-7.5', model_name: 'Meshy 7.5' }])).toBeNull();
+  });
+});
+
+// #1391: Meshy 7.5 takes the place of 7.1. A pick saved in this browser moves to the 7.5 model of the same shape, and one
+// of Meshy 7 goes straight to 7.5 (7.1 is not offered any more).
+describe('the shipped retirement of Meshy 7.1 (#1391)', () => {
+  const shipped = catalog.application.runtime.frontend.retired_generation_models as RetiredGenerationModel[];
+  const offered = catalog.offerings.filter((offering) => offering.enabled && offering.capability === 'image-to-3d');
+
+  it.each([
+    ['meshy-7.1', 'Meshy 7.1', 'meshy-7.5', 'Meshy 7.5'],
+    ['meshy-7.1-multiview', 'Meshy 7.1 多视图', 'meshy-7.5-multiview', 'Meshy 7.5 多视图'],
+    ['meshy-7', 'Meshy 7', 'meshy-7.5', 'Meshy 7.5'],
+  ])('moves a saved %s pick to its offered successor', (model, from, to, toName) => {
+    expect(retiredModelSwitch(shipped, model, offered)).toEqual({ from, to, toName });
   });
 });

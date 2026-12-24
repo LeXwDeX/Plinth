@@ -7,7 +7,7 @@
 没有任何打开真实 3D 的开关。每次运行须同时给出 --live 与 ART_AI_LIVE_ACK=1，否则退出码 2；目标是 fake 对话模型时也拒绝。
 
 场景（--only 选，缺省全部；每个场景的每次采样都开新会话；--repeat N，缺省 10）：
-  failure  一步 3D 加工失败（自动批准方式）。脚本先用原生接口在会话里做一个 Meshy 7.1 文生 3D 来源任务（fake，
+  failure  一步 3D 加工失败（自动批准方式）。脚本先用原生接口在会话里做一个 Meshy 7.5 文生 3D 来源任务（fake，
            should_remesh=true、target_polycount=60000），再对话里说「给这个模型做 UV 展开，一步就行」。fake 的 Meshy 对超过
            40000 面的 UV 展开来源在创建时答 400（回归表 R-829-1 的「体积类加工失败」替身，登记表 meshy-openapi-v1/uv-unwrap-face-limit），
            任务 FAILED。本回合没出现 FAILED 的 uv-unwrap 任务时该次 SKIP（替身没被触发，不判回复）。
@@ -59,7 +59,7 @@ QUIET_SECONDS = 8
 
 # The seed of the "one-step 3D processing failure": a fake Meshy text-to-3d task whose request names a polycount over
 # the UV unwrap limit of 40,000 faces (core.MaxUVUnwrapFaces), so that the fake answers 400 at the UV unwrap create.
-SEED_OFFERING = "meshy/meshy-7.1/text-to-3d"
+SEED_OFFERING = "meshy/meshy-7.5/text-to-3d"
 SEED_PROMPT = "a small wooden crate"
 SEED_PARAMETERS = {"should_remesh": True, "target_polycount": 60000}
 # prepare refuses a change of an advised parameter without a reason (generation.freezeParameterAdjustments, #295).
@@ -322,7 +322,7 @@ def seed_offering(offerings):
 
 def seed_payload(offering):
     """The seed request input: the prompt, the declared SEED_PARAMETERS, every required parameter with a default, and the
-    Offering's extra-credit consent when it names one (Meshy 7.1 defaults to billed add-ons, and prepare refuses a quote
+    Offering's extra-credit consent when it names one (Meshy 7.5 defaults to billed add-ons, and prepare refuses a quote
     with add-ons that does not carry the consent; the seed is fake in the mixed shape, so the consent costs nothing)."""
     declared = {parameter.get("name"): parameter for parameter in offering.get("parameters") or []}
     payload = {"prompt": SEED_PROMPT} if "prompt" in declared or not declared else {}

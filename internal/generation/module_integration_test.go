@@ -114,7 +114,7 @@ func TestRepeatedProviderObservationIsDeduplicatedWithoutStoppingPolling(t *test
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:        "owner-a",
 		Capability:     generation.TextTo3D,
-		OfferingID:     "meshy/meshy-7.1/text-to-3d",
+		OfferingID:     "meshy/meshy-7.5/text-to-3d",
 		Input:          []byte(`{"prompt":"a small observatory"}`),
 		IdempotencyKey: "observation-dedupe-1",
 	})
@@ -218,7 +218,7 @@ func TestDefiniteRetryCreatesNewAttempt(t *testing.T) {
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      []byte(`{"prompt":"castle"}`),
 	})
 	if err != nil {
@@ -253,7 +253,7 @@ func TestAmbiguousSubmissionNeverAutomaticallyResubmits(t *testing.T) {
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      []byte(`{"prompt":"castle"}`),
 	})
 	if err != nil {
@@ -288,7 +288,7 @@ func TestSubmissionUnknownPreservesUpstreamEvidence(t *testing.T) {
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      []byte(`{"prompt":"castle"}`),
 	})
 	if err != nil {
@@ -319,7 +319,7 @@ func TestFailureExcerptIsSanitizedBeforeItIsStored(t *testing.T) {
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      []byte(`{"prompt":"a velvet castle on a cliff"}`),
 	})
 	if err != nil {
@@ -394,7 +394,7 @@ func TestMaterializationRetryDoesNotCreateAnotherBillableAttempt(t *testing.T) {
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      []byte(`{"prompt":"castle"}`),
 	})
 	if err != nil {
@@ -503,7 +503,7 @@ func TestMaterializationRefreshesClaimsWithoutNewBillableAttempt(t *testing.T) {
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      []byte(`{"prompt":"castle"}`),
 	})
 	if err != nil {
@@ -534,7 +534,7 @@ func TestOptionalArtifactFailureDoesNotBlockRequiredTaskSuccess(t *testing.T) {
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      []byte(`{"prompt":"castle"}`),
 	})
 	if err != nil {
@@ -565,7 +565,7 @@ func TestCancelWinsOverStaleProviderResponseWithoutStoppingCoordinator(t *testin
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      []byte(`{"prompt":"castle"}`),
 	})
 	if err != nil {
@@ -607,7 +607,7 @@ func TestDeleteUsesSchemaPolicyAndStableUpstreamJobIdentity(t *testing.T) {
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      json.RawMessage(`{"prompt":"temporary model"}`),
 	})
 	if err != nil {
@@ -651,7 +651,7 @@ func TestOutputMinimumDoesNotMakeEveryVariantMandatory(t *testing.T) {
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      []byte(`{"prompt":"castle"}`),
 	})
 	if err != nil {
@@ -903,7 +903,7 @@ func TestSameProviderTaskDependencyResolvesAndWiresRemoteID(t *testing.T) {
 	source, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
 		Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d",
+		OfferingID: "meshy/meshy-7.5/text-to-3d",
 		Input:      []byte(`{"prompt":"same provider source"}`),
 	})
 	if err != nil {
@@ -954,7 +954,7 @@ func TestProviderWebhookFindsStableTaskAndAppliesNormalizedObservation(
 		generation.SubmitCommand{
 			OwnerID:        "owner-a",
 			Capability:     "text-to-3d",
-			OfferingID:     "meshy/meshy-7.1/text-to-3d",
+			OfferingID:     "meshy/meshy-7.5/text-to-3d",
 			Input:          []byte(`{"prompt":"webhook observatory"}`),
 			IdempotencyKey: "provider-webhook-1",
 		},
@@ -1021,7 +1021,7 @@ func TestProviderWebhookNotApplicableIsAcknowledgedWithoutChange(t *testing.T) {
 		generation.SubmitCommand{
 			OwnerID:        "owner-a",
 			Capability:     "text-to-3d",
-			OfferingID:     "meshy/meshy-7.1/text-to-3d",
+			OfferingID:     "meshy/meshy-7.5/text-to-3d",
 			Input:          []byte(`{"prompt":"two stage"}`),
 			IdempotencyKey: "provider-webhook-not-applicable",
 		},
@@ -1169,7 +1169,7 @@ func newConfiguredHarness(
 }
 
 // sixFormatFixtureAdapter makes single-asset test adapters satisfy the current
-// Meshy 7.1 fixture contract. The integration tests here exercise task engine
+// Meshy 7.5 fixture contract. The integration tests here exercise task engine
 // behavior, while the provider contract itself is asserted through the catalog
 // and schema projection tests.
 type sixFormatFixtureAdapter struct {
@@ -1290,7 +1290,7 @@ func completeFixtureOutputs(offering generation.Offering, observation generation
 }
 
 func completeMeshyFormats(offeringID generation.OfferingID, observation generation.Observation) (generation.Observation, error) {
-	if offeringID != "meshy/meshy-7.1/text-to-3d" || len(observation.Artifacts) == 0 {
+	if offeringID != "meshy/meshy-7.5/text-to-3d" || len(observation.Artifacts) == 0 {
 		return observation, nil
 	}
 	formats := []string{"glb", "obj", "fbx", "stl", "usdz", "3mf"}

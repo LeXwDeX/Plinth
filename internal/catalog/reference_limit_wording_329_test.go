@@ -106,8 +106,8 @@ func TestReferenceLimitIsOneSchemaPairWithOnePictureWording(t *testing.T) {
 		t.Fatal("the one-picture text must differ from the general one (Chinese words one picture differently too)")
 	}
 
-	one := fillReferenceLimit(messages.ReferenceLimitOne, "Meshy 7.1", 1, 2)
-	for _, fact := range []string{"Meshy 7.1", "第 1 张", "2 张", "支持多图的模型"} {
+	one := fillReferenceLimit(messages.ReferenceLimitOne, "Meshy 7.5", 1, 2)
+	for _, fact := range []string{"Meshy 7.5", "第 1 张", "2 张", "支持多图的模型"} {
 		if !strings.Contains(one, fact) {
 			t.Fatalf("one-picture note %q must state %q", one, fact)
 		}
@@ -117,7 +117,7 @@ func TestReferenceLimitIsOneSchemaPairWithOnePictureWording(t *testing.T) {
 			t.Fatalf("one-picture note %q says %q", one, awkward)
 		}
 	}
-	oneEnglish := fillReferenceLimit(english["runtime.generation_messages.reference_limit_one"], "Meshy 7.1", 1, 2)
+	oneEnglish := fillReferenceLimit(english["runtime.generation_messages.reference_limit_one"], "Meshy 7.5", 1, 2)
 	several := fillReferenceLimit(english["runtime.generation_messages.reference_limit"], "Model X", 2, 5)
 	for text, wants := range map[string][]string{
 		oneEnglish: {"1 reference picture ", "the 2 pictures", "only the first is used"},

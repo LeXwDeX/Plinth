@@ -69,10 +69,10 @@ describe('composer reference limit', () => {
   it('states the capacity without predicting a picture and keeps them all attached', () => {
     vi.stubGlobal('React', React);
     const images = ['data:image/png;base64,AAAA', 'data:image/png;base64,BBBB'];
-    const html = renderToStaticMarkup(<Composer {...props} images={images} referenceLimit={{ model: 'Meshy 7.1', count: 1, total: 2 }} />);
+    const html = renderToStaticMarkup(<Composer {...props} images={images} referenceLimit={{ model: 'Meshy 7.5', count: 1, total: 2 }} />);
     // A pre-send capacity statement; the actual used pictures are stated only after sending.
     const text = catalog.application.runtime.generation_messages.reference_capacity
-      .replace('{model}', 'Meshy 7.1').replace('{count}', '1').replace('{total}', '2');
+      .replace('{model}', 'Meshy 7.5').replace('{count}', '1').replace('{total}', '2');
     expect(html).toContain('data-testid="composer-reference-limit"');
     expect(html).toContain(`data-testid="unavailable-detail">${text}<`);
     expect(html).toContain('data-testid="unavailable-icon"');

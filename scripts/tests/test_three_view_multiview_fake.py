@@ -154,7 +154,7 @@ class OrderTests(unittest.TestCase):
     DIGESTS = {"front": "f", "left": "l", "back": "b"}
     VIEWS = [{"view": v} for v in ("front", "left", "back")]
 
-    def run_order(self, images, model="meshy-7.1", before=4, records=None):
+    def run_order(self, images, model="meshy-7.5", before=4, records=None):
         r = Recorder()
         records = records if records is not None else [
             {"sequence": 4, "images": []},
@@ -186,7 +186,7 @@ class OrderTests(unittest.TestCase):
         self.assertFalse(r.failed())
 
     def test_ordered_is_the_meshy_multiview_offering_only(self):
-        meshy = {"id": "meshy/meshy-7.1-multiview/image-to-3d", "provider_id": "meshy", "parameters": []}
+        meshy = {"id": "meshy/meshy-7.5-multiview/image-to-3d", "provider_id": "meshy", "parameters": []}
         tripo = {"id": "tripo/tripo-v3.1-multiview/image-to-3d", "provider_id": "tripo", "parameters": []}
         self.assertTrue(self.m.ordered(meshy))
         self.assertFalse(self.m.ordered(tripo))

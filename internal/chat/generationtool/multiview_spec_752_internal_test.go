@@ -11,7 +11,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
-const meshyMultiviewOffering = "meshy/meshy-7.1-multiview/image-to-3d"
+const meshyMultiviewOffering = "meshy/meshy-7.5-multiview/image-to-3d"
 
 func loadMultiviewOfferings(t *testing.T) (*catalog.Catalog, generation.Offering, generation.Offering) {
 	t.Helper()
@@ -76,16 +76,16 @@ func TestMultiviewReadersFollowTheNormalizedSpec(t *testing.T) {
 	if spec.Mode != schema.MultiviewOrdered || !spec.Legacy || !reflect.DeepEqual(spec.ViewValues(), multiview.ViewOrder) {
 		t.Fatalf("historical spec = %+v, want the chat view order", spec)
 	}
-	single, _ := product.Get("meshy/meshy-7.1/image-to-3d")
+	single, _ := product.Get("meshy/meshy-7.5/image-to-3d")
 	if TakesSeveralViews(single) {
 		t.Fatal("single-picture Meshy takes several views")
 	}
 	offerings := []generation.Offering{meshy, single}
 	capabilities := []generation.Capability{generation.ImageTo3D}
-	if !MultiviewModelAvailable(offerings, capabilities, nil, "meshy-7.1-multiview") {
+	if !MultiviewModelAvailable(offerings, capabilities, nil, "meshy-7.5-multiview") {
 		t.Fatal("declared Meshy multiview is not an available multiview model")
 	}
-	if MultiviewModelAvailable(offerings, capabilities, nil, "meshy-7.1") {
+	if MultiviewModelAvailable(offerings, capabilities, nil, "meshy-7.5") {
 		t.Fatal("single-picture Meshy is an available multiview model")
 	}
 }

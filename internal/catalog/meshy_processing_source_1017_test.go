@@ -157,7 +157,7 @@ func TestSourceThroughIsValidated(t *testing.T) {
 			rule["through"] = map[string]any{"offerings": []any{"meshy/processing/retexture"}, "parameter": ""}
 		}), "through"},
 		"a through step that is not a listed source": {edit(func(source, _ map[string]any) {
-			source["task_offerings"] = []any{"meshy/processing/remesh", "meshy/meshy-7.1/image-to-3d"}
+			source["task_offerings"] = []any{"meshy/processing/remesh", "meshy/meshy-7.5/image-to-3d"}
 		}), "through.offerings"},
 		"a repeated through step": {edit(func(_, rule map[string]any) {
 			rule["through"] = map[string]any{"offerings": []any{"meshy/processing/retexture", "meshy/processing/retexture"}, "parameter": "source_task"}

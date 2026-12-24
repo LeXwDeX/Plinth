@@ -53,7 +53,7 @@ func meshy329Options(t *testing.T, offering generation.Offering) map[string]any 
 }
 
 // Only the newest models are offered for generation: Meshy 7 stays a disabled
-// history record, Meshy 7.1 is the default, and Meshy T2.5 (Smart Topology)
+// history record, Meshy 7.5 is the default, and Meshy T2.5 (Smart Topology)
 // is its own non-default Offering for text and single-image generation only.
 func TestMeshy329OffersOnlyCurrentGenerationModels(t *testing.T) {
 	taskCatalog := meshy329Catalog(t)
@@ -65,14 +65,14 @@ func TestMeshy329OffersOnlyCurrentGenerationModels(t *testing.T) {
 			}
 		}
 		slices.Sort(meshyModels)
-		want := []string{"meshy-7.1", "meshy-t2.5"}
+		want := []string{"meshy-7.5", "meshy-t2.5"}
 		if capability == generation.ImageTo3D {
-			want = []string{"meshy-7.1", "meshy-7.1-multiview", "meshy-t2.5"}
+			want = []string{"meshy-7.5", "meshy-7.5-multiview", "meshy-t2.5"}
 		}
 		if !slices.Equal(meshyModels, want) {
 			t.Fatalf("%s Meshy models = %v, want %v", capability, meshyModels, want)
 		}
-		// Since #626 the default Meshy 7.1 quote carries Ultra/8K/texture extras,
+		// Since #626 the default Meshy 7.5 quote carries Ultra/8K/texture extras,
 		// so the default submission states consent like an approval card does.
 		input := `{"prompt":"castle","authorize_extra_credits":true}`
 		if capability == generation.ImageTo3D {
@@ -82,7 +82,7 @@ func TestMeshy329OffersOnlyCurrentGenerationModels(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if offering.ModelID != "meshy-7.1" {
+		if offering.ModelID != "meshy-7.5" {
 			t.Fatalf("%s default model = %s", capability, offering.ModelID)
 		}
 		history := meshy329Offering(t, taskCatalog, generation.OfferingID("meshy/meshy-7/"+string(capability)))
@@ -159,8 +159,8 @@ func TestMeshy329SmartTopologyOfferings(t *testing.T) {
 func TestMeshy329PricesFollowOfficialTable(t *testing.T) {
 	taskCatalog := meshy329Catalog(t)
 	for id, credits := range map[generation.OfferingID]int{
-		"meshy/meshy-7.1/text-to-3d":           40, // preview 20 + Ultra 5 + refine 8K 15
-		"meshy/meshy-7.1/image-to-3d":          40, // 8K textures 35 + Ultra 5
+		"meshy/meshy-7.5/text-to-3d":           40, // preview 20 + Ultra 5 + refine 8K 15
+		"meshy/meshy-7.5/image-to-3d":          40, // 8K textures 35 + Ultra 5
 		"meshy/nano-banana-pro/text-to-image":  9,
 		"meshy/nano-banana-pro/image-to-image": 9,
 		"meshy/nano-banana-2/text-to-image":    6,
@@ -172,7 +172,7 @@ func TestMeshy329PricesFollowOfficialTable(t *testing.T) {
 	} {
 		offering := meshy329Offering(t, taskCatalog, id)
 		got := offering.EstimatedCredits
-		// #626: the Meshy 7.1 3D Offerings quote natively; their default quote
+		// #626: the Meshy 7.5 3D Offerings quote natively; their default quote
 		// must still total the official price.
 		if offering.NativePricing != nil {
 			quote, err := offering.DefaultNativeQuote(nil)
@@ -196,8 +196,8 @@ func TestMeshy329PromptLimitsFollowDocumentation(t *testing.T) {
 		parameter string
 		max       int
 	}{
-		{"meshy/meshy-7.1/text-to-3d", "prompt", 800},
-		{"meshy/meshy-7.1/text-to-3d", "texture_prompt", 800},
+		{"meshy/meshy-7.5/text-to-3d", "prompt", 800},
+		{"meshy/meshy-7.5/text-to-3d", "texture_prompt", 800},
 		{"meshy/meshy-t2.5/text-to-3d", "prompt", 800},
 		{"meshy/processing/retexture", "prompt", 800},
 		{"meshy/prime/text-to-motion", "prompt", 400},
@@ -238,7 +238,7 @@ func TestMeshy329ProcessingWireFields(t *testing.T) {
 	if !ok || style.MaxBytes != 20000000 || !slices.Contains(style.MediaTypes, "image/webp") {
 		t.Fatalf("style_asset = %#v", style)
 	}
-	multiview := meshy329Offering(t, taskCatalog, "meshy/meshy-7.1-multiview/image-to-3d")
+	multiview := meshy329Offering(t, taskCatalog, "meshy/meshy-7.5-multiview/image-to-3d")
 	texture, ok := meshy329Parameter(multiview, "texture_assets")
 	if !ok || texture.Type != "asset-array" || texture.WireName != "texture_image_urls" || texture.MinItems != 1 || texture.MaxItems != 4 ||
 		texture.MaxBytes != 20000000 || texture.Required || !slices.Contains(texture.MediaTypes, "image/webp") {
@@ -252,7 +252,7 @@ func TestMeshy329ProcessingWireFields(t *testing.T) {
 // them does not load.
 func TestMeshy329SendsOnlyDocumentedImageAndRetextureFields(t *testing.T) {
 	taskCatalog := meshy329Catalog(t)
-	for _, id := range []generation.OfferingID{"meshy/meshy-7.1/image-to-3d", "meshy/meshy-t2.5/image-to-3d"} {
+	for _, id := range []generation.OfferingID{"meshy/meshy-7.5/image-to-3d", "meshy/meshy-t2.5/image-to-3d"} {
 		offering := meshy329Offering(t, taskCatalog, id)
 		references, ok := meshy329Parameter(offering, "reference_assets")
 		if !ok || references.MinItems != 1 || references.MaxItems != 1 || references.WireName == "image_urls" {
@@ -262,7 +262,7 @@ func TestMeshy329SendsOnlyDocumentedImageAndRetextureFields(t *testing.T) {
 			t.Errorf("%s accepted two reference images", id)
 		}
 	}
-	multiview := meshy329Offering(t, taskCatalog, "meshy/meshy-7.1-multiview/image-to-3d")
+	multiview := meshy329Offering(t, taskCatalog, "meshy/meshy-7.5-multiview/image-to-3d")
 	if references, _ := meshy329Parameter(multiview, "reference_assets"); references.WireName != "image_urls" || references.MaxItems != 4 {
 		t.Fatalf("multi-image reference_assets = %#v", references)
 	}
@@ -340,9 +340,9 @@ func TestMeshy329ProcessingAcceptsOnlyDocumentedSourceTasks(t *testing.T) {
 	taskCatalog := meshy329Catalog(t)
 	sources := map[string]generation.Offering{}
 	for _, id := range []generation.OfferingID{
-		"meshy/meshy-7.1/text-to-3d", "meshy/meshy-7.1/image-to-3d", "meshy/meshy-t2.5/text-to-3d",
+		"meshy/meshy-7.5/text-to-3d", "meshy/meshy-7.5/image-to-3d", "meshy/meshy-t2.5/text-to-3d",
 		"meshy/meshy-t2.5/image-to-3d", "meshy/meshy-7/text-to-3d", "meshy/meshy-7/image-to-3d",
-		"meshy/meshy-7.1-multiview/image-to-3d", "meshy/processing/remesh", "meshy/processing/retexture",
+		"meshy/meshy-7.5-multiview/image-to-3d", "meshy/processing/remesh", "meshy/processing/retexture",
 	} {
 		sources[string(id)] = meshy329Offering(t, taskCatalog, id)
 	}
@@ -354,7 +354,7 @@ func TestMeshy329ProcessingAcceptsOnlyDocumentedSourceTasks(t *testing.T) {
 				t.Fatalf("%s from %s: %v", target, id, err)
 			}
 			want := "source_task"
-			if id == "meshy/meshy-7.1-multiview/image-to-3d" {
+			if id == "meshy/meshy-7.5-multiview/image-to-3d" {
 				want = "source_asset"
 			}
 			if binding.Parameter != want {
@@ -362,7 +362,7 @@ func TestMeshy329ProcessingAcceptsOnlyDocumentedSourceTasks(t *testing.T) {
 			}
 		}
 		// A Multi-Image result larger than the file bound cannot go at all.
-		large := meshy329SourceTask("task-2", sources["meshy/meshy-7.1-multiview/image-to-3d"], 71<<20)
+		large := meshy329SourceTask("task-2", sources["meshy/meshy-7.5-multiview/image-to-3d"], 71<<20)
 		if _, err := generation.BindModelSource(offering, large, "", nil); !isInvalidInput(err) {
 			t.Errorf("%s accepted an oversized Multi-Image file: %v", target, err)
 		}

@@ -61,7 +61,7 @@ const text = (key) => {
 const routes = application.runtime.http.routes;
 const legacy = application.runtime.http.legacy_routes;
 const label = (id) => application.capabilities.find((capability) => capability.id === id).label_cn;
-const SOURCE_OFFERING = 'meshy/meshy-7.1/text-to-3d';
+const SOURCE_OFFERING = 'meshy/meshy-7.5/text-to-3d';
 const RIGGING = 'meshy/processing/rigging';
 const RETEXTURE = 'meshy/processing/retexture';
 const maxAge = offerings.find((offering) => offering.id === RETEXTURE).parameters.find((parameter) => parameter.name === 'source_task').upstream_job_max_age_seconds;
@@ -100,7 +100,7 @@ async function waitTask(context, taskID, timeout = 120000) {
 }
 
 async function submitTask(context, sessionID, capability, offeringID, input) {
-  // #626: an Offering with a native extra part (Meshy 7.1 at the default 8K) declares a consent parameter the person
+  // #626: an Offering with a native extra part (Meshy 7.5 at the default 8K) declares a consent parameter the person
   // ticks; a direct task API caller sends it in the input.
   const consent = offerings.find((offering) => offering.id === offeringID).native_pricing?.consent_parameter;
   if (consent) input = { [consent]: true, ...input };

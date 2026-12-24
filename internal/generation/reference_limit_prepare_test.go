@@ -44,10 +44,10 @@ func TestDirectPreparationKeepsTheFirstPicturesAndSaysSo(t *testing.T) {
 		ids = append(ids, string(asset.ID))
 	}
 	module := preparedModuleWith(t, h.repository, base, h.inputs)
-	// #626: the default Meshy 7.1 image quote carries consented extras.
+	// #626: the default Meshy 7.5 image quote carries consented extras.
 	input, _ := json.Marshal(map[string]any{"reference_assets": ids, "authorize_extra_credits": true})
 	command := generation.PrepareInputCommand{OwnerID: "owner-a", SessionID: "session-a", Capability: generation.ImageTo3D,
-		OfferingID: "meshy/meshy-7.1/image-to-3d", Input: input}
+		OfferingID: "meshy/meshy-7.5/image-to-3d", Input: input}
 
 	if _, err := module.PrepareInput(ctx, command); !generation.IsCode(err, generation.ErrInvalidInput) {
 		t.Fatalf("strict preparation of two pictures = %v, want invalid_input", err)
@@ -68,13 +68,13 @@ func TestDirectPreparationKeepsTheFirstPicturesAndSaysSo(t *testing.T) {
 	if got, _ := frozen["reference_assets"].([]any); len(got) != 1 || got[0] != ids[0] {
 		t.Fatalf("frozen input = %v", frozen)
 	}
-	offering, _ := base.Get("meshy/meshy-7.1/image-to-3d")
-	// Meshy 7.1 takes one picture: the one-picture text (#329 note 99647).
+	offering, _ := base.Get("meshy/meshy-7.5/image-to-3d")
+	// Meshy 7.5 takes one picture: the one-picture text (#329 note 99647).
 	template := offering.ExecutionMessages.ReferenceLimitOne
 	if !strings.Contains(template, "{model}") || template == offering.ExecutionMessages.ReferenceLimit {
 		t.Fatalf("no reference limit text declared: %q", template)
 	}
-	want := strings.NewReplacer("{model}", "Meshy 7.1", "{count}", "1", "{total}", "2").Replace(template)
+	want := strings.NewReplacer("{model}", "Meshy 7.5", "{count}", "1", "{total}", "2").Replace(template)
 	if prepared.ReferenceNote != want {
 		t.Fatalf("note = %q, want %q", prepared.ReferenceNote, want)
 	}

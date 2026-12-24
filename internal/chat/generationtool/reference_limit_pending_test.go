@@ -179,12 +179,12 @@ func oneReferenceLimitText(t *testing.T) string {
 // of how many were given, so the card and the later result message can say it
 // too.
 func TestAStepWaitingOnItsCardSaysOnlyTheFirstPictureIsUsed(t *testing.T) {
-	run := runImageTo3DWithPictures(t, "manual", "meshy-7.1", 2)
+	run := runImageTo3DWithPictures(t, "manual", "meshy-7.5", 2)
 	if !run.result.NoSubmission || run.content["status"] != "awaiting_approval" {
-		t.Fatalf("Meshy 7.1 image to 3D must wait on its card in manual mode: %+v", run.result)
+		t.Fatalf("Meshy 7.5 image to 3D must wait on its card in manual mode: %+v", run.result)
 	}
 	template := oneReferenceLimitText(t)
-	want := strings.NewReplacer("{model}", "Meshy 7.1", "{count}", "1", "{total}", "2").Replace(template)
+	want := strings.NewReplacer("{model}", "Meshy 7.5", "{count}", "1", "{total}", "2").Replace(template)
 	if got := run.content[run.tool.ResultFields.ReferenceNote]; got != want {
 		t.Fatalf("waiting reference_note = %v, want %q (result %v)", got, want, run.content)
 	}
@@ -193,7 +193,7 @@ func TestAStepWaitingOnItsCardSaysOnlyTheFirstPictureIsUsed(t *testing.T) {
 	}
 
 	// One picture is used as given: no note, nothing recorded as left out.
-	single := runImageTo3DWithPictures(t, "manual", "meshy-7.1", 1)
+	single := runImageTo3DWithPictures(t, "manual", "meshy-7.5", 1)
 	if _, noted := single.content[single.tool.ResultFields.ReferenceNote]; noted || single.op.ReferenceTotal != 0 {
 		t.Fatalf("one picture: result %v, operation %d of %d", single.content, single.op.ReferenceCount, single.op.ReferenceTotal)
 	}
@@ -201,7 +201,7 @@ func TestAStepWaitingOnItsCardSaysOnlyTheFirstPictureIsUsed(t *testing.T) {
 	// A multi-image model takes both pictures: no truncation note. The result
 	// may still name the views the ordered pictures stand for (#243), with
 	// the Offering's declared labels (#752).
-	views := runImageTo3DWithPictures(t, "manual", "meshy-7.1-multiview", 2)
+	views := runImageTo3DWithPictures(t, "manual", "meshy-7.5-multiview", 2)
 	if note, _ := views.content[views.tool.ResultFields.ReferenceNote].(string); note != "" &&
 		!strings.Contains(note, "正面") {
 		t.Fatalf("multi-view note = %q", note)
@@ -213,7 +213,7 @@ func TestAStepWaitingOnItsCardSaysOnlyTheFirstPictureIsUsed(t *testing.T) {
 
 // The same note reaches a step the session's automatic approval ran at once.
 func TestAnAutomaticallyApprovedStepSaysOnlyTheFirstPictureIsUsed(t *testing.T) {
-	run := runImageTo3DWithPictures(t, "auto", "meshy-7.1", 3)
+	run := runImageTo3DWithPictures(t, "auto", "meshy-7.5", 3)
 	if run.result.NoSubmission || run.result.TaskID == "" {
 		t.Fatalf("auto mode must submit: %+v", run.result)
 	}
@@ -224,7 +224,7 @@ func TestAnAutomaticallyApprovedStepSaysOnlyTheFirstPictureIsUsed(t *testing.T) 
 		t.Fatalf("auto mode waited: %v", run.content)
 	}
 	if note, _ := run.content[run.tool.ResultFields.ReferenceNote].(string); note != "" &&
-		note != strings.NewReplacer("{model}", "Meshy 7.1", "{count}", "1", "{total}", strconv.Itoa(3)).Replace(oneReferenceLimitText(t)) {
+		note != strings.NewReplacer("{model}", "Meshy 7.5", "{count}", "1", "{total}", strconv.Itoa(3)).Replace(oneReferenceLimitText(t)) {
 		t.Fatalf("auto reference_note = %q", note)
 	}
 }
@@ -277,7 +277,7 @@ func toolDescriptionNoteFixture(t *testing.T) (catalog.ChatToolSchema, *generati
 }
 
 // #329 E': before any call, an Agent said image to 3D treats the pictures as
-// views of one object, which Meshy 7.1 does not do. The tool's description for
+// views of one object, which Meshy 7.5 does not do. The tool's description for
 // a turn now states, in the Schema's words, how many pictures the model picked
 // for 3D uses: one for a single-picture model, up to its limit for a
 // multi-picture model.
@@ -337,26 +337,26 @@ func TestTheToolDescriptionFollowsThePickedModelsPictureLimit(t *testing.T) {
 		options chat.TurnOptions
 		want    string
 	}{
-		"Meshy 7.1 in 3D": {chat.TurnOptions{ExplicitModel3D: "meshy-7.1", CreativeDomain: "model-3d"}, fill(notes.Single, "Meshy 7.1", 1)},
+		"Meshy 7.5 in 3D": {chat.TurnOptions{ExplicitModel3D: "meshy-7.5", CreativeDomain: "model-3d"}, fill(notes.Single, "Meshy 7.5", 1)},
 		// #103: the workspace's per-domain pick is not the session's explicit
 		// pick, so only the latter may be named as the model chosen for 3D.
-		"Meshy 7.1 explicitly picked":     {chat.TurnOptions{ExplicitModel3D: "meshy-7.1", AIModel: "gpt-image-2", CreativeDomain: "image"}, fill(notes.Single, "Meshy 7.1", 1)},
-		"Meshy 7.1 multi-view":            {chat.TurnOptions{ExplicitModel3D: "meshy-7.1-multiview", CreativeDomain: "model-3d", Locale: "zh-CN"}, fill(notes.Multiple, "Meshy 7.1 多视图", 4)},
-		"Meshy 7.1 multi-view in English": {chat.TurnOptions{ExplicitModel3D: "meshy-7.1-multiview", CreativeDomain: "model-3d", Locale: "en"}, fill(notes.Multiple, "Meshy 7.1 multi-view", 4)},
+		"Meshy 7.5 explicitly picked":     {chat.TurnOptions{ExplicitModel3D: "meshy-7.5", AIModel: "gpt-image-2", CreativeDomain: "image"}, fill(notes.Single, "Meshy 7.5", 1)},
+		"Meshy 7.5 multi-view":            {chat.TurnOptions{ExplicitModel3D: "meshy-7.5-multiview", CreativeDomain: "model-3d", Locale: "zh-CN"}, fill(notes.Multiple, "Meshy 7.5 多视图", 4)},
+		"Meshy 7.5 multi-view in English": {chat.TurnOptions{ExplicitModel3D: "meshy-7.5-multiview", CreativeDomain: "model-3d", Locale: "en"}, fill(notes.Multiple, "Meshy 7.5 multi-view", 4)},
 		"Rodin Gen-2.5":                   {chat.TurnOptions{ExplicitModel3D: "rodin-gen-2.5", CreativeDomain: "model-3d"}, fill(notes.Multiple, "Rodin Gen-2.5", 5)},
 		"Rodin Gen-2.5 in English":        {chat.TurnOptions{ExplicitModel3D: "rodin-gen-2.5", CreativeDomain: "model-3d", Locale: "en"}, fill(notes.Multiple, "Rodin Gen-2.5", 5)},
 		"no 3D model picked in 3D":        {chat.TurnOptions{CreativeDomain: "model-3d"}, ""},
-		"workspace pick only":             {chat.TurnOptions{AIModel: "meshy-7.1", CreativeDomain: "model-3d"}, ""},
+		"workspace pick only":             {chat.TurnOptions{AIModel: "meshy-7.5", CreativeDomain: "model-3d"}, ""},
 		"a model of another domain":       {chat.TurnOptions{ExplicitModel3D: "gpt-image-2", CreativeDomain: "model-3d"}, ""},
 	} {
 		if strings.HasPrefix(name, "Meshy") || strings.HasPrefix(name, "Rodin") {
-			model := "Meshy 7.1"
-			modelID := "meshy-7.1"
+			model := "Meshy 7.5"
+			modelID := "meshy-7.5"
 			if strings.Contains(name, "multi-view") {
-				model = "Meshy 7.1 多视图"
-				modelID = "meshy-7.1-multiview"
+				model = "Meshy 7.5 多视图"
+				modelID = "meshy-7.5-multiview"
 				if test.options.Locale == "en" {
-					model = "Meshy 7.1 multi-view"
+					model = "Meshy 7.5 multi-view"
 				}
 			}
 			if strings.HasPrefix(name, "Rodin") {
@@ -373,15 +373,15 @@ func TestTheToolDescriptionFollowsThePickedModelsPictureLimit(t *testing.T) {
 	// prompt knowledge (#249).
 	plain := tool
 	plain.ReferenceCapacityNote = catalog.ChatToolReferenceCapacityNote{}
-	if got, want := executor.ToolDescriptionNote(plain, chat.TurnOptions{ExplicitModel3D: "meshy-7.1", CreativeDomain: "model-3d"}),
-		knowledgeDescriptionNote(t, "meshy-7.1", "Meshy 7.1"); got != want {
+	if got, want := executor.ToolDescriptionNote(plain, chat.TurnOptions{ExplicitModel3D: "meshy-7.5", CreativeDomain: "model-3d"}),
+		knowledgeDescriptionNote(t, "meshy-7.5", "Meshy 7.5"); got != want {
 		t.Fatalf("undeclared note = %q, want %q", got, want)
 	}
 	old := tool
 	old.ReferenceCapacityNote.NoPrompt = ""
-	wantOld := fill(old.ReferenceCapacityNote.Single, "Meshy 7.1", 1) + " " +
-		knowledgeDescriptionNote(t, "meshy-7.1", "Meshy 7.1")
-	if got := executor.ToolDescriptionNote(old, chat.TurnOptions{ExplicitModel3D: "meshy-7.1", CreativeDomain: "model-3d"}); got != wantOld {
+	wantOld := fill(old.ReferenceCapacityNote.Single, "Meshy 7.5", 1) + " " +
+		knowledgeDescriptionNote(t, "meshy-7.5", "Meshy 7.5")
+	if got := executor.ToolDescriptionNote(old, chat.TurnOptions{ExplicitModel3D: "meshy-7.5", CreativeDomain: "model-3d"}); got != wantOld {
 		t.Fatalf("old note = %q, want %q", got, wantOld)
 	}
 }
@@ -389,8 +389,8 @@ func TestTheToolDescriptionFollowsThePickedModelsPictureLimit(t *testing.T) {
 func TestReferenceToolNoteDoesNotChangePreparedInputOrApproval(t *testing.T) {
 	for _, mode := range []string{"manual", "auto"} {
 		t.Run(mode, func(t *testing.T) {
-			run := runImageTo3DWithPicturesAndNote(t, mode, "meshy-7.1-multiview", 2, true)
-			baseline := runImageTo3DWithPicturesAndNote(t, mode, "meshy-7.1-multiview", 2, false)
+			run := runImageTo3DWithPicturesAndNote(t, mode, "meshy-7.5-multiview", 2, true)
+			baseline := runImageTo3DWithPicturesAndNote(t, mode, "meshy-7.5-multiview", 2, false)
 			var input map[string]any
 			if err := json.Unmarshal(run.prepared.NormalizedInput, &input); err != nil {
 				t.Fatal(err)
@@ -423,7 +423,7 @@ func TestReferenceToolNoteDoesNotChangePreparedInputOrApproval(t *testing.T) {
 			if !reflect.DeepEqual(input, baselineInput) || run.grant.Status != baseline.grant.Status || run.result.NoSubmission != baseline.result.NoSubmission || (run.result.TaskID == "") != (baseline.result.TaskID == "") {
 				t.Fatalf("note changed execution: input=%v baseline=%v, grant=%s baseline=%s", input, baselineInput, run.grant.Status, baseline.grant.Status)
 			}
-			if run.prepared.OfferingID != "meshy/meshy-7.1-multiview/image-to-3d" || run.grant.PreparedInputID != string(run.prepared.ID) {
+			if run.prepared.OfferingID != "meshy/meshy-7.5-multiview/image-to-3d" || run.grant.PreparedInputID != string(run.prepared.ID) {
 				t.Fatalf("prepared=%+v grant=%+v", run.prepared, run.grant)
 			}
 			if mode == "manual" && (!run.result.NoSubmission || run.result.TaskID != "" || run.grant.Status != executiongrant.Pending) ||
@@ -445,8 +445,8 @@ func TestTheMultiPictureToolNoteScopesItsLimitToTheSelectedModel(t *testing.T) {
 		model   string
 		count   int
 	}{
-		"Meshy 7.1 multi-view":            {chat.TurnOptions{ExplicitModel3D: "meshy-7.1-multiview", CreativeDomain: "model-3d"}, "Meshy 7.1 多视图", 4},
-		"Meshy 7.1 multi-view in English": {chat.TurnOptions{ExplicitModel3D: "meshy-7.1-multiview", CreativeDomain: "model-3d", Locale: "en"}, "Meshy 7.1 multi-view", 4},
+		"Meshy 7.5 multi-view":            {chat.TurnOptions{ExplicitModel3D: "meshy-7.5-multiview", CreativeDomain: "model-3d"}, "Meshy 7.5 多视图", 4},
+		"Meshy 7.5 multi-view in English": {chat.TurnOptions{ExplicitModel3D: "meshy-7.5-multiview", CreativeDomain: "model-3d", Locale: "en"}, "Meshy 7.5 multi-view", 4},
 		"Rodin Gen-2.5":                   {chat.TurnOptions{ExplicitModel3D: "rodin-gen-2.5", CreativeDomain: "model-3d"}, "Rodin Gen-2.5", 5},
 	} {
 		note := executor.ToolDescriptionNote(tool, test.options)
@@ -481,8 +481,8 @@ func TestReferenceToolDescriptionDoesNotPromiseUnsentText(t *testing.T) {
 		model, locale string
 		warn          bool
 	}{
-		{"meshy-7.1", "en", true}, {"meshy-7.1", "zh-CN", true},
-		{"meshy-7.1-multiview", "en", true}, {"meshy-7.1-multiview", "zh-CN", true},
+		{"meshy-7.5", "en", true}, {"meshy-7.5", "zh-CN", true},
+		{"meshy-7.5-multiview", "en", true}, {"meshy-7.5-multiview", "zh-CN", true},
 		{"rodin-gen-2.5", "en", false}, {"rodin-gen-2.5", "zh-CN", false},
 		{"unknown", "en", false}, {"", "zh-CN", false},
 	} {
@@ -505,7 +505,7 @@ func TestReferenceToolDescriptionDoesNotPromiseUnsentText(t *testing.T) {
 			}
 		})
 	}
-	for _, model := range []string{"meshy-7.1-multiview", "rodin-gen-2.5"} {
+	for _, model := range []string{"meshy-7.5-multiview", "rodin-gen-2.5"} {
 		note := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: model, CreativeDomain: "model-3d"})
 		if !strings.Contains(note, "Do not claim that a collage sent as one picture is equivalent to sending each original picture separately unless the selected Offering's input contract explicitly supports it") {
 			t.Errorf("%s: missing collage guidance: %s", model, note)
@@ -515,7 +515,7 @@ func TestReferenceToolDescriptionDoesNotPromiseUnsentText(t *testing.T) {
 
 func TestReferenceToolNoteKeepsActionAndEvidenceBoundaries(t *testing.T) {
 	tool, executor := toolDescriptionNoteFixture(t)
-	for _, model := range []string{"meshy-7.1", "meshy-7.1-multiview", "rodin-gen-2.5"} {
+	for _, model := range []string{"meshy-7.5", "meshy-7.5-multiview", "rodin-gen-2.5"} {
 		t.Run(model, func(t *testing.T) {
 			note := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: model, CreativeDomain: "model-3d"})
 			for _, guidance := range []string{
@@ -529,7 +529,7 @@ func TestReferenceToolNoteKeepsActionAndEvidenceBoundaries(t *testing.T) {
 					t.Errorf("missing guidance %q: %s", guidance, note)
 				}
 			}
-			if model != "meshy-7.1" {
+			if model != "meshy-7.5" {
 				for _, guidance := range []string{
 					"A collage is one input picture",
 					"do not predict a definite loss or output from it",
@@ -547,7 +547,7 @@ func TestReferenceToolDescriptionFollowsFrozenHarnessOffering(t *testing.T) {
 	c := qualifiedMultiviewCatalog(t)
 	app := c.Application()
 	tool, _ := toolDescriptionNoteFixture(t)
-	meshy, ok := c.Get("meshy/meshy-7.1-multiview/image-to-3d")
+	meshy, ok := c.Get("meshy/meshy-7.5-multiview/image-to-3d")
 	if !ok {
 		t.Fatal("missing Meshy offering")
 	}
@@ -573,7 +573,7 @@ func TestReferenceToolDescriptionFollowsFrozenHarnessOffering(t *testing.T) {
 	}{
 		{"Meshy not workspace Rodin", "rodin-gen-2.5", snapshot(meshy), "Do not promise that the person's text", "Rodin Gen-2.5"},
 		{"stale offering pointer", "rodin-gen-2.5", stalePointer, "Do not promise that the person's text", "Rodin Gen-2.5"},
-		{"Rodin not workspace Meshy", "meshy-7.1-multiview", snapshot(rodin), "Rodin Gen-2.5", "Do not promise that the person's text"},
+		{"Rodin not workspace Meshy", "meshy-7.5-multiview", snapshot(rodin), "Rodin Gen-2.5", "Do not promise that the person's text"},
 		{"unknown", "rodin-gen-2.5", snapshot(generation.Offering{ID: "missing", Revision: "r1"}), "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -609,17 +609,17 @@ func TestReferenceToolDescriptionFollowsFrozenHarnessOffering(t *testing.T) {
 	gateway.offerings[0].Enabled = true
 	argumentTool := tool
 	argumentTool.OfferingArgument = "offering_id"
-	if got := executor.ToolDescriptionNote(argumentTool, chat.TurnOptions{AIModel: "meshy-7.1-multiview", CreativeDomain: "model-3d"}); got != "" {
+	if got := executor.ToolDescriptionNote(argumentTool, chat.TurnOptions{AIModel: "meshy-7.5-multiview", CreativeDomain: "model-3d"}); got != "" {
 		t.Fatalf("argument choice note = %q", got)
 	}
 	argumentTool.OfferingArgument = ""
 	argumentTool.OfferingFromSource = "source"
-	if got := executor.ToolDescriptionNote(argumentTool, chat.TurnOptions{AIModel: "meshy-7.1-multiview", CreativeDomain: "model-3d"}); got != "" {
+	if got := executor.ToolDescriptionNote(argumentTool, chat.TurnOptions{AIModel: "meshy-7.5-multiview", CreativeDomain: "model-3d"}); got != "" {
 		t.Fatalf("source choice note = %q", got)
 	}
 	free := snapshot(rodin)
 	free.Selection.OperationID = ""
-	if got := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: "meshy-7.1-multiview", CreativeDomain: "model-3d", Harness: free}); !strings.Contains(got, "Do not promise that the person's text") {
+	if got := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: "meshy-7.5-multiview", CreativeDomain: "model-3d", Harness: free}); !strings.Contains(got, "Do not promise that the person's text") {
 		t.Fatalf("inactive harness did not use workspace model: %q", got)
 	}
 }
@@ -629,7 +629,7 @@ func TestReferenceToolDescriptionFollowsFrozenHarnessOffering(t *testing.T) {
 // picture, so only the prefix case may use the limit text; the fact records
 // that and survives a reload from the operation store.
 func TestImageTo3DReferenceSourceFactIsFrozenWithThePreparedInput(t *testing.T) {
-	run := runImageTo3DWithPictures(t, "manual", "meshy-7.1", 2)
+	run := runImageTo3DWithPictures(t, "manual", "meshy-7.5", 2)
 	fact := run.op.ReferenceSource
 	if fact.Identity == "" || fact.Selected != 2 || fact.Resolved != 2 || fact.Frozen != 1 ||
 		!fact.Prefix || fact.AllFront || fact.Replaced || fact.Deduped {
@@ -660,7 +660,7 @@ func sameReferenceSourceForTest(a, b generationtool.ReferenceSourceFact) bool {
 // fact as a manual one; the sentence that reports it reads that fact on the
 // stored operation, not today's groups.
 func TestAutoApprovedImageTo3DFreezesTheSourceFact(t *testing.T) {
-	run := runImageTo3DWithPictures(t, "auto", "meshy-7.1", 2)
+	run := runImageTo3DWithPictures(t, "auto", "meshy-7.5", 2)
 	if run.result.TaskID == "" || run.op.ReferenceSource.Identity == "" {
 		t.Fatalf("auto step = %+v fact=%+v", run.result, run.op.ReferenceSource)
 	}
@@ -681,7 +681,7 @@ func TestAutoApprovedImageTo3DFreezesTheSourceFact(t *testing.T) {
 // declares for the person (not hidden, fixed, read-only-without-advice, asset
 // or prompt parameters), so the Agent recommends from them instead of the
 // provider's other knobs. Expected lists were checked against each Offering's
-// declared parameters (meshy-7.1-multiview declares no target face count; Rodin
+// declared parameters (meshy-7.5-multiview declares no target face count; Rodin
 // Gen-2.5 declares topology, face count, texture quality, T/A pose, normal bake
 // and seed since #279, so it too gets a sentence). An Offering without any such
 // setting gets none: TestDeclaredSettingNamesAreEmptyWithoutUserSettings covers
@@ -697,8 +697,8 @@ func TestToolDescriptionListsOnlyDeclaredSettings(t *testing.T) {
 		label    string
 		settings string
 	}{
-		"meshy-7.1":           {"Meshy 7.1", "Geometry resolution, Topology type, Target face count, " + common},
-		"meshy-7.1-multiview": {"Meshy 7.1 multi-view", "Geometry resolution, Topology type, " + common},
+		"meshy-7.5":           {"Meshy 7.5", "Geometry resolution, Topology type, Target face count, " + common},
+		"meshy-7.5-multiview": {"Meshy 7.5 multi-view", "Geometry resolution, Topology type, " + common},
 		"rodin-gen-2.5":       {"Rodin Gen-2.5", "Topology type, Target face count, Texture quality, T/A pose, Normal map baking, Random seed"},
 	} {
 		t.Run(model, func(t *testing.T) {
@@ -713,18 +713,18 @@ func TestToolDescriptionListsOnlyDeclaredSettings(t *testing.T) {
 		})
 	}
 	// An Offering that declares no target face count never lists one.
-	multiview := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: "meshy-7.1-multiview", CreativeDomain: "model-3d", Locale: "en"})
+	multiview := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: "meshy-7.5-multiview", CreativeDomain: "model-3d", Locale: "en"})
 	if strings.Contains(multiview, "Target face count") {
 		t.Fatalf("multi-view note lists an undeclared setting: %s", multiview)
 	}
 	// The default locale lists the Schema's own names.
-	if zh := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: "meshy-7.1-multiview", CreativeDomain: "model-3d"}); !strings.Contains(zh, "几何分辨率, 拓扑类型, 姿势模式") {
+	if zh := executor.ToolDescriptionNote(tool, chat.TurnOptions{ExplicitModel3D: "meshy-7.5-multiview", CreativeDomain: "model-3d"}); !strings.Contains(zh, "几何分辨率, 拓扑类型, 姿势模式") {
 		t.Fatalf("default-locale note lacks the Schema names: %s", zh)
 	}
 	// A tool without the declaration keeps the earlier note.
 	old := tool
 	old.ReferenceCapacityNote.Settings = ""
-	if got := executor.ToolDescriptionNote(old, chat.TurnOptions{ExplicitModel3D: "meshy-7.1", CreativeDomain: "model-3d"}); strings.Contains(got, "offers only these settings") {
+	if got := executor.ToolDescriptionNote(old, chat.TurnOptions{ExplicitModel3D: "meshy-7.5", CreativeDomain: "model-3d"}); strings.Contains(got, "offers only these settings") {
 		t.Fatalf("settings sentence without declaration: %s", got)
 	}
 }
