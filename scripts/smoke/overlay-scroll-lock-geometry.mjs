@@ -189,7 +189,10 @@ try {
     const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
     try {
       await waitRateLimit(context);
-      const login = await context.request.post(base + '/api/auth/login', { data: { username, password } });
+      const signIn = () => context.request.post(base + '/api/auth/login', { data: { username, password } });
+      let login = await signIn();
+      // The check above may have taken the last request of the window: wait once more, then sign in again.
+      if (login.status() === 429) { await waitRateLimit(context); login = await signIn(); }
       if (!login.ok()) throw new Error(`登录失败：HTTP ${login.status()}`);
       const page = await context.newPage();
       const summaries = [];
@@ -222,7 +225,8 @@ try {
         await panel.waitFor({ state: 'visible', timeout: 10000 }).catch(async () => { await tab.click(); });
         const rigging = panel.locator('input[type="radio"][value="rigging"]');
         if (!await rigging.waitFor({ timeout: 20000 }).then(() => true, () => false)) {
-          if (await retryLimited()) return 'again';
+          // Without the retry budget left this is a FAIL, not a SKIP that blames the session's content.
+          if (limited) throw new Error('「绑骨」选项没有出现，期间有请求被每分钟上限拒绝（HTTP 429）');
           skipped(`${tag} 验收`, '「功能」页没有「绑骨」选项（会话里没有可加工的 3D 模型），无法打开「执行服务」下拉');
           return 'skip';
         }

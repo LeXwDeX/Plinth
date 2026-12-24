@@ -142,17 +142,7 @@ page.on('pageerror', (error) => pageErrors.push(error.message));
 page.on('dialog', (dialog) => dialog.dismiss().catch(() => {}));
 
 // ---------------------------------------------------------------- API helpers (share the browser's cookies)
-async function api(method, route, data) {
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const response = await ctx.request.fetch(base + route, { method, data, headers: ORIGIN });
-    // The API limit counts per minute: wait what Retry-After says, or a later read finds the window still closed (#1426).
-    if (response.status() === 429) { await sleep(Math.min(65, (Number(response.headers()['retry-after']) || 30) + 1) * 1000); continue; }
-    let body = {};
-    try { body = await response.json(); } catch {}
-    return [response.status(), body];
-  }
-  return [429, {}];
-}
+const api = (method, route, data) => callAs(ctx, method, route, data);
 const messagesOf = async (sid) => {
   const [, body] = await api('GET', `/api/chat/sessions/${sid}/messages`);
   return Array.isArray(body) ? body : (body.messages || body.data || []);
@@ -1488,6 +1478,7 @@ const ACCOUNT_USAGE = '/api/v1/account/usage';
 async function callAs(context, method, route, data) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const response = await context.request.fetch(base + route, { method, data, headers: ORIGIN });
+    // The API limit counts per minute: wait what Retry-After says, or a later read finds the window still closed (#1426).
     if (response.status() === 429) { await sleep(Math.min(65, (Number(response.headers()['retry-after']) || 30) + 1) * 1000); continue; }
     let body = {};
     try { body = await response.json(); } catch {}
