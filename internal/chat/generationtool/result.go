@@ -195,7 +195,8 @@ func PublicTaskFailureText(chat catalog.ChatSchema, provider string, task genera
 
 // ChargedFrame puts the Schema's "may already have been charged" frame around a
 // failure's public detail; without a declared frame the detail stands alone.
-// The task card uses it for a job that reports a charge (#1329).
+// The task card uses it for a job that reports a charge (#1329) or leaves it
+// open (#1360).
 func ChargedFrame(chat catalog.ChatSchema, detail string, localize func(string) string) string {
 	frame := chat.PendingApprovals.Messages.FailedMayHaveCharged
 	if frame == "" {

@@ -793,8 +793,11 @@ func (runner *Runner) recordTurn(
 // recovered, so the turn continues. A Task that may have been charged is only
 // answered as chat.AssetListPossibleCharge says, so a free success after it is
 // no recovery (#1347), except when the Agent already reported the item done:
-// that result only waits for its delivery. A turn that ended in error without
-// a failed Task is an internal failure.
+// that result only waits for its delivery. Nor does it fail a turn that ended on
+// an approval card, decided by now: a repeat of the charged step waits on such a
+// card (#1360), and an approved one may still run, so the item continues and the
+// round limit or the Agent's own report judges the charge. A turn that ended in
+// error without a failed Task is an internal failure.
 func (runner *Runner) failureReport(
 	ctx context.Context,
 	ownerID, sessionID string,
@@ -807,6 +810,9 @@ func (runner *Runner) failureReport(
 	}
 	charged, possible := chat.AssetListPossibleCharge(tasks)
 	if possible && !reportedDone && !charged.CreatedAt.Before(turn.CreatedAt) {
+		if runner.chat.TurnEndedAwaitingApproval(turn) {
+			return generation.FailureReport{}, false, nil
+		}
 		return chat.AssetListFailureReport(charged), true, nil
 	}
 	if failed, found := failedTaskInTurn(tasks, turn); found {

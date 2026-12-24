@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/assetlist"
+	"github.com/LeXwDeX/Plinth/internal/assetlistrunner"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
@@ -101,6 +102,41 @@ func TestAdvanceRoundLimitAfterAPossibleChargePausesTheList1347(t *testing.T) {
 				if first := fixture.item(t, "aitem_1"); first.StateReason != "round_limit" {
 					t.Fatalf("first item = %s/%s", first.State, first.StateReason)
 				}
+			}
+		})
+	}
+}
+
+// #1360: the repeat of a step that may have been charged waits on a card. Once
+// the person decided it, an approved repeat may still run (no terminal Task yet):
+// the item continues in a new round instead of failing and pausing the list.
+func TestAdvanceContinuesAfterTheCardOfAChargedRepeatIsDecided1360(t *testing.T) {
+	for name, freeSuccess := range map[string]bool{"repeat only": false, "free success before the card": true} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newFixture(t, 1, 3)
+			approvals := &fakeApprovals{pending: map[string]bool{}}
+			config := fixture.config
+			config.Approvals = approvals
+			fixture.runner = assetlistrunner.New(config)
+			fixture.seedRun(assetlist.RunRunning, newItem("aitem_1", "角色"))
+			fixture.advance(t)
+			first := fixture.item(t, "aitem_1")
+			fixture.chat.finishTurn(first.SessionID, turnDone)
+			turns := fixture.chat.turns[first.SessionID]
+			turns[len(turns)-1].EndReason = turnAwaitingApproval
+			fixture.chat.addTask(first.SessionID, 1, true, generation.TaskFailed,
+				&generation.Failure{Class: generation.FailureTimedOut, ChargeUnconfirmed: true})
+			if freeSuccess {
+				fixture.chat.addTask(first.SessionID, 2, false, generation.TaskSucceeded, nil)
+			}
+			approvals.pending[first.SessionID] = true
+			fixture.advance(t)
+			approvals.pending[first.SessionID] = false
+			fixture.advance(t)
+			if item, run := fixture.item(t, "aitem_1"), fixture.runState(t); item.State != assetlist.StateWorking ||
+				item.WorkRound != 2 || run.Status != assetlist.RunRunning {
+				t.Fatalf("item = %s/%s round %d run = %s; want round 2 of a running list",
+					item.State, item.StateReason, item.WorkRound, run.Status)
 			}
 		})
 	}

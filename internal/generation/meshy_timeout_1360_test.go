@@ -32,9 +32,9 @@ func TestMeshyTimeoutThatDoesNotSayItWasFreeWaitsForAPerson1360(t *testing.T) {
 		creates       int32
 		held          bool
 	}{
-		"generation, not said": {generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", "/text-to-3d", "", `{"prompt":"a fox"}`,
+		"generation, not said": {generation.TextTo3D, "meshy/meshy-7.5/text-to-3d", "/text-to-3d", "", `{"prompt":"a fox"}`,
 			fakeupstream.ScenarioHeader, core.ScenarioTaskTimeoutUnreported, 1, true},
-		"generation, reports 0": {generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", "/text-to-3d", "", `{"prompt":"a fox"}`,
+		"generation, reports 0": {generation.TextTo3D, "meshy/meshy-7.5/text-to-3d", "/text-to-3d", "", `{"prompt":"a fox"}`,
 			core.TaskErrorHeader, "timeout", 2, false},
 		"processing, not said": {generation.Remesh, "meshy/processing/remesh", "/remesh", "model", `{"source_task":"SOURCE"}`,
 			fakeupstream.ScenarioHeader, core.ScenarioTaskTimeoutUnreported, 1, true},
