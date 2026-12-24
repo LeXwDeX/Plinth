@@ -3147,6 +3147,43 @@
       "note": "字段名与价格沿用成功任务的样本；没有标价的任务类型保留样本值。"
     },
     {
+      "id": "meshy-openapi-v1/task-timeout-unreported",
+      "provider": "meshy",
+      "api": "openapi-v1",
+      "endpoints": [
+        "GET /text-to-image/{id}",
+        "GET /image-to-image/{id}",
+        "GET /image-to-3d/{id}",
+        "GET /multi-image-to-3d/{id}",
+        "GET /remesh/{id}",
+        "GET /convert/{id}",
+        "GET /retexture/{id}",
+        "GET /rigging/{id}",
+        "GET /animations/{id}",
+        "GET /uv-unwrap/{id}",
+        "GET /resize/{id}",
+        "GET /print/analyze/{id}",
+        "GET /print/multi-color/{id}",
+        "GET /text-to-motion/{id}"
+      ],
+      "category": "state-machine",
+      "status": "constructed",
+      "behavior": "task-timeout-unreported 场景（全部任务创建端点，用 X-Fake-Scenario 或 fake- 开头的密钥选择）：任务以 FAILED 结束，失败轮询的 consumed_credits 是 null；task_error 默认是 timeout，可用 X-Fake-Task-Error 换成其他类型。排队与运行中的轮询带价格，那是报价。用来验证没有说明是否扣费的超时失败（#1360）：系统不自动重提，同类步骤等人批准，用户一步可重试。",
+      "basis": [
+        {
+          "source": "https://docs.meshy.ai/en/api/errors",
+          "section": "Errors：FAILED 任务退回积分"
+        },
+        {
+          "source": "https://docs.meshy.ai/api/v2/tasks",
+          "section": "Tasks：consumed_credits 是退款后的实扣积分，失败任务为 0，读不到时为 null；运行中的示例已带价格；没有说明取消任务的取值"
+        }
+      ],
+      "checked_at": "2026-12-23",
+      "why_not_real": "没有观测到 consumed_credits 为 null 的失败任务；只用来验证防护",
+      "note": "null 的含义取自 Tasks 页；其余字段沿用同一状态的失败任务。"
+    },
+    {
       "id": "meshy-openapi-v1/image-models-request",
       "provider": "meshy",
       "api": "openapi-v1",
@@ -3209,7 +3246,7 @@
       ],
       "category": "other",
       "status": "constructed",
-      "behavior": "官方说明 image_urls 收 1 到 4 张，用 meshy-7.1 或 latest 时第一张当正面、其余顺序无所谓；同时给 input_task_id 时以任务为准。fake 不检查顺序，产物也不随顺序变化；它只把每次受理、且没带 input_task_id 的创建里 image_urls 的顺序、每张的 sha256（data URI 按创建校验的口径取 base64 解码后的字节，其他字符串取 URL 文本；非字符串或解不开的 data URI 标 invalid、不带摘要）与请求的 ai_model 记到仅供测试的控制路由 GET/DELETE /fake/control/meshy-multi-image-requests（#752），不改 wire 应答、不留图片字节，供回归断言收到的第一张是正面。",
+      "behavior": "官方说明 image_urls 收 1 到 4 张，用 meshy-7.5、meshy-7.1 或 latest 时第一张当正面、其余顺序无所谓；同时给 input_task_id 时以任务为准。fake 不检查顺序，产物也不随顺序变化；它只把每次受理、且没带 input_task_id 的创建里 image_urls 的顺序、每张的 sha256（data URI 按创建校验的口径取 base64 解码后的字节，其他字符串取 URL 文本；非字符串或解不开的 data URI 标 invalid、不带摘要）与请求的 ai_model 记到仅供测试的控制路由 GET/DELETE /fake/control/meshy-multi-image-requests（#752），不改 wire 应答、不留图片字节，供回归断言收到的第一张是正面。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/en/api/multi-image-to-3d",
@@ -3218,7 +3255,7 @@
       ],
       "checked_at": "2026-12-02",
       "why_not_real": "没有图片内容可区分的真实调用；「首张当正面」的效果要付费 3D 调用才能看到，3D 只用 fake，未申请真实调用",
-      "note": "官方没写 meshy-6、meshy-6-lite 的顺序规则。控制路由是 fake 的测试观察能力，不是上游契约，也不证明真实上游按此生成。"
+      "note": "官方没写 meshy-6、meshy-6-lite 的顺序规则。meshy-7.5 的依据是 2026-12-24 读的 v2 多图页与 changelog（#1391），v1 页没有重读。控制路由是 fake 的测试观察能力，不是上游契约，也不证明真实上游按此生成。"
     },
     {
       "id": "meshy-openapi-v1/image-to-3d-rich-success",
@@ -3741,7 +3778,7 @@
       ],
       "category": "pricing",
       "status": "constructed",
-      "behavior": "Catalog 自 #626 起为 meshy/meshy-7.1/image-to-3d 与 meshy/meshy-t2.5/image-to-3d 声明 native_pricing（meshy.credit）：7.1 基础 20、纹理 +10、开纹理时 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 20；t2.5 基础 5、纹理 +10、开纹理时 8K +5，同意上限 15。附加项都要隐藏参数 authorize_extra_credits 同意；fake 的 consumed_credits 与这份报价同表（core.Credits）。",
+      "behavior": "Catalog 自 #626 起为 meshy/meshy-7.1/image-to-3d（#1391 起由同价的 meshy/meshy-7.5/image-to-3d 接替）与 meshy/meshy-t2.5/image-to-3d 声明 native_pricing（meshy.credit）：7.1 与 7.5 基础 20、纹理 +10、开纹理时 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 20；t2.5 基础 5、纹理 +10、开纹理时 8K +5，同意上限 15。附加项都要隐藏参数 authorize_extra_credits 同意；fake 的 consumed_credits 与这份报价同表（core.Credits）。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/en/api/pricing",
@@ -4119,6 +4156,31 @@
       "note": "字段名与价格沿用成功任务的样本；没有标价的任务类型保留样本值。"
     },
     {
+      "id": "meshy-openapi-v2/task-timeout-unreported",
+      "provider": "meshy",
+      "api": "openapi-v2",
+      "endpoints": [
+        "GET /text-to-3d/{id}",
+        "GET /tasks/{id}"
+      ],
+      "category": "state-machine",
+      "status": "constructed",
+      "behavior": "task-timeout-unreported 场景（全部任务创建端点，用 X-Fake-Scenario 或 fake- 开头的密钥选择）：任务以 FAILED 结束，失败轮询的 consumed_credits 是 null；task_error 默认是 timeout，可用 X-Fake-Task-Error 换成其他类型。排队与运行中的轮询带价格，那是报价。用来验证没有说明是否扣费的超时失败（#1360）：系统不自动重提，同类步骤等人批准，用户一步可重试。",
+      "basis": [
+        {
+          "source": "https://docs.meshy.ai/en/api/errors",
+          "section": "Errors：FAILED 任务退回积分"
+        },
+        {
+          "source": "https://docs.meshy.ai/api/v2/tasks",
+          "section": "Tasks：consumed_credits 是退款后的实扣积分，失败任务为 0，读不到时为 null；运行中的示例已带价格；没有说明取消任务的取值"
+        }
+      ],
+      "checked_at": "2026-12-23",
+      "why_not_real": "没有观测到 consumed_credits 为 null 的失败任务；只用来验证防护",
+      "note": "null 的含义取自 Tasks 页；其余字段沿用同一状态的失败任务。"
+    },
+    {
       "id": "meshy-openapi-v2/text-to-3d-request",
       "provider": "meshy",
       "api": "openapi-v2",
@@ -4279,7 +4341,7 @@
       ],
       "category": "pricing",
       "status": "constructed",
-      "behavior": "Catalog 自 #626 起为 meshy/meshy-7.1/text-to-3d 声明 native_pricing（meshy.credit）：基础 30（网格 20 + 2K 贴图 10），贴图 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 10，附加项要隐藏参数 authorize_extra_credits 同意；#835 改为 v2 一次调用后，fake 一个 text-to-3d 任务的 consumed_credits 为网格价加贴图价，与这份报价同表（两步请求仍按 preview、refine 分别计价）。",
+      "behavior": "Catalog 自 #626 起为 meshy/meshy-7.1/text-to-3d（#1391 起由同价的 meshy/meshy-7.5/text-to-3d 接替）声明 native_pricing（meshy.credit）：基础 30（网格 20 + 2K 贴图 10），贴图 8K +5、Ultra 几何（geometry_resolution 不为 standard）+5，同意上限 10，附加项要隐藏参数 authorize_extra_credits 同意；#835 改为 v2 一次调用后，fake 一个 text-to-3d 任务的 consumed_credits 为网格价加贴图价，与这份报价同表（两步请求仍按 preview、refine 分别计价）。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/en/api/pricing",
@@ -6830,7 +6892,7 @@
       ],
       "category": "request-validation",
       "status": "constructed",
-      "behavior": "不带 mode 的请求是一次调用（type text-to-3d，#835）：prompt 必填且不超过 800 字符；should_texture 默认 true，贴图任务必须带 texture_model（meshy-7、meshy-n1、meshy-6-lite，否则 400 parameter_missing）；ai_model 取官方 v2 列表，meshy-7 答 400；页面没有定义的顶层参数（ultra_mode、symmetry_mode 等 v1 参数）答 400 parameter_unknown；texture_prompt 与 texture_image_url 同时给答 400 parameters_conflict；meshy-6-lite 不配 4k、8k，meshy-n1 不配 texture_prompt、enable_pbr true、4k、8k，meshy-n1 配 meshy-6 或 meshy-6-lite 时须带 texture_image_url；2k、4k 几何与模型的组合、remesh 选项、目标面数范围、thumbnail_resolution、格式枚举沿用两步请求的规则。should_texture false 为只出网格。带 mode 的请求忽略这些一次调用字段，仍按两步规则判断。",
+      "behavior": "不带 mode 的请求是一次调用（type text-to-3d，#835）：prompt 必填且不超过 800 字符；should_texture 默认 true，贴图任务必须带 texture_model（meshy-7、meshy-n1、meshy-6-lite，否则 400 parameter_missing）；ai_model 取官方 v2 列表（2026-12-24 复核时含 meshy-7.5，#1391），meshy-7 答 400；页面没有定义的顶层参数（ultra_mode、symmetry_mode 等 v1 参数）答 400 parameter_unknown；texture_prompt 与 texture_image_url 同时给答 400 parameters_conflict；meshy-6-lite 不配 4k、8k，meshy-n1 不配 texture_prompt、enable_pbr true、4k、8k，meshy-n1 配 meshy-6 或 meshy-6-lite 时须带 texture_image_url；2k、4k 几何与模型的组合、remesh 选项、目标面数范围、thumbnail_resolution、格式枚举沿用两步请求的规则。should_texture false 为只出网格。带 mode 的请求忽略这些一次调用字段，仍按两步规则判断。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/api/v2/text-to-3d",
@@ -6944,10 +7006,10 @@
       "basis": [
         {
           "source": "https://docs.meshy.ai/api/v2/image-to-3d",
-          "section": "POST /v2/image-to-3d：请求体 ImageTo3DRequest（OpenAPI v2，2026-12-09 读取；页面由小模型摘要，未直接读 OpenAPI 原件）"
+          "section": "POST /v2/image-to-3d：请求体 ImageTo3DRequest（OpenAPI v2，2026-12-09 由小模型摘要读取；2026-12-24 复核页面原文，#1391）"
         }
       ],
-      "checked_at": "2026-12-09",
+      "checked_at": "2026-12-24",
       "why_not_real": "v2 的 Image to 3D、Multi Image to 3D 没有真实请求过（3D 只走 fake，#943）；拒绝文案与各组合的真实判断均为按页面构造"
     },
     {
@@ -6959,14 +7021,14 @@
       ],
       "category": "request-validation",
       "status": "constructed",
-      "behavior": "v2 多图 3D（#943）：image_urls 1 至 4 张或 input_task_id 二选一，texture_image_urls 1 至 4 张；texture_prompt、texture_image_url、texture_image_urls 至多给一个，其余与图生 3D 相同：未知参数、model_type、texture_model、贴图选项与 should_texture false 的规则，但纹理模型只收 meshy-7 与 meshy-n1，ai_model 不收 Smart Topology 模型，4k 几何只收 latest 与 meshy-7.5（meshy-7.1 配 4k 答 400 parameters_conflict），2k 几何同单图；texture_image_urls 与 should_texture false 同给不再是 400（v2 忽略，Plinth 的 Schema 仍拒绝这种组合）。不产出多视角缩略图。",
+      "behavior": "v2 多图 3D（#943）：image_urls 1 至 4 张或 input_task_id 二选一，texture_image_urls 1 至 4 张；texture_prompt、texture_image_url、texture_image_urls 至多给一个，其余与图生 3D 相同：未知参数、model_type、texture_model、贴图选项与 should_texture false 的规则，但纹理模型只收 meshy-7 与 meshy-n1，ai_model 不收 Smart Topology 模型，4k 几何只收 latest 与 meshy-7.5（meshy-7.1 配 4k 答 400 parameters_conflict），2k 几何同单图；用 meshy-7.5 或 latest 时图片可以含顶部、底部视角（第一张正面，其余最多三张取自左、背、右、顶、底），没有新参数，超过 4 张仍答 400，fake 看不出每张是哪个视角，不另作判断；texture_image_urls 与 should_texture false 同给不再是 400（v2 忽略，Plinth 的 Schema 仍拒绝这种组合）。不产出多视角缩略图。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/api/v2/multi-image-to-3d",
-          "section": "POST /v2/multi-image-to-3d：请求体 MultiImageTo3DRequest（OpenAPI v2，2026-12-09 读取；页面由小模型摘要，未直接读 OpenAPI 原件）"
+          "section": "POST /v2/multi-image-to-3d：请求体 MultiImageTo3DRequest（OpenAPI v2，2026-12-09 由小模型摘要读取；2026-12-24 复核页面原文，#1391）"
         }
       ],
-      "checked_at": "2026-12-09",
+      "checked_at": "2026-12-24",
       "why_not_real": "v2 的 Image to 3D、Multi Image to 3D 没有真实请求过（3D 只走 fake，#943）"
     },
     {
@@ -7003,14 +7065,14 @@
       ],
       "category": "pricing",
       "status": "constructed",
-      "behavior": "沿用 v1 的积分表（#943 迁移时没有重读 Pricing 页，#1006 于 2026-12-09 重读）：7.1 无贴图 20、2K/4K 贴图 30、8K 35，t2.5 无贴图 5、2K/4K 15、8K 20，meshy-smart-topology-latest 按 5 计；4k 几何、meshy-7.5、meshy-t3-preview 与低模的价格没有来源，fake 不另加价。关纹理（should_texture false）时 fake 按网格价计，不含任何纹理价，与 Catalog 报价同口径（#1006：多图 Offering 的 8K 纹理加价补上 should_texture 为 true 的条件，2026-12-09 重读 Pricing 页：7.1 无贴图 20、2K/4K 30、8K 35，多图同表，与 fake 一致；catalog 测试 TestMeshyNativeQuoteMatchesFakeConsumedCredits1006 逐组合对账报价与 core.Credits）。",
+      "behavior": "沿用 v1 的积分表（#943 迁移时没有重读 Pricing 页，#1006 于 2026-12-09 重读）：7.1 无贴图 20、2K/4K 贴图 30、8K 35，t2.5 无贴图 5、2K/4K 15、8K 20，meshy-smart-topology-latest 按 5 计。2026-12-24 重读 Pricing 页（#1391）：meshy-7.5（latest）与 7.1 同价，文生、图生、多图三个端点同表，2k 与 4k 几何都加 5，fake 与此一致；页面另写低模（add_low_poly）加 10、meshy-t3-preview 无贴图 10，fake 仍不加低模价、t3-preview 按 20 计，Plinth 没有 Offering 发送这两项。关纹理（should_texture false）时 fake 按网格价计，不含任何纹理价，与 Catalog 报价同口径（#1006：多图 Offering 的 8K 纹理加价补上 should_texture 为 true 的条件，2026-12-09 重读 Pricing 页：7.1 无贴图 20、2K/4K 30、8K 35，多图同表，与 fake 一致；catalog 测试 TestMeshyNativeQuoteMatchesFakeConsumedCredits1006 逐组合对账报价与 core.Credits）。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/en/api/pricing",
-          "section": "Pricing：Image to 3D（2026-11-30 复核，#626；2026-12-09 复核，#1006）"
+          "section": "Pricing：Image to 3D（2026-11-30 复核，#626；2026-12-09 复核，#1006；2026-12-24 复核，#1391）"
         }
       ],
-      "checked_at": "2026-12-09",
+      "checked_at": "2026-12-24",
       "why_not_real": "v2 路由没有真实扣费过；v1 同 Offering 的价格有真实样本，v2 的新增组合没有"
     },
     {

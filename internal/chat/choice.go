@@ -108,6 +108,9 @@ type ChoiceScope struct {
 	Step *ChoiceStep
 	// Quote is what the card showed for the step; nil when it is not known.
 	Quote *budget.Amount
+	// CostHidden reports that the card showed "/" instead of Quote: a service
+	// without a native quote or metered credits shows no cost (#1381).
+	CostHidden bool
 	// SwitchesFunction marks an option whose click switched the session to a
 	// function (switch_operation). When several services can run it, the person
 	// picks one in the function panel, which shows its price.
@@ -116,8 +119,8 @@ type ChoiceScope struct {
 	// {option}).
 	Refusal string
 	// MismatchCorrection is the kind's Schema text for a call of the chosen
-	// tool that is not the step the card showed ({tool}, {option}, {step});
-	// empty (historical Catalogs) uses Refusal.
+	// tool that is not the step the card showed ({tool}, {option}, {step},
+	// {offering}); empty (historical Catalogs) uses Refusal.
 	MismatchCorrection string
 }
 
@@ -135,35 +138,30 @@ func (scope *ChoiceScope) Permits(tool, capability string) bool {
 }
 
 // Covers reports whether the step a call of the chosen tool resolved to is the
-// one the person picked by its price on the card (#1361, #1362). The model the
-// option names must be the one that runs. A new picture and an edit of one
-// (text-to-image and image-to-image) are the same step in two shapes: whether
-// the Agent passed a reference picture does not stop it. Neither may cost more
-// than the card showed, and neither may a model the call named itself
-// (modelNamed) on an option that names none. Costs are compared as the card
-// quoted them, at the Offering's default parameters; amounts of different
-// units cannot be compared, so they do not pass. An option without a model
-// whose call names none either runs as before.
-func (scope *ChoiceScope) Covers(tool string, capability generation.Capability, offering generation.Offering, modelNamed bool) bool {
+// one the person picked (#1361, #1362); CoversPrice then compares its cost. The
+// model the option names must be the one that runs. A new picture and an edit
+// of one (text-to-image and image-to-image) are the same step in two shapes:
+// whether the Agent passed a reference picture does not stop it.
+func (scope *ChoiceScope) Covers(tool string, capability generation.Capability, offering generation.Offering) bool {
 	if scope == nil {
 		return true
 	}
 	if !scope.Permits(tool, "") {
 		return false
 	}
-	step := *scope.Step
-	sameCapability := scope.Permits(tool, string(capability))
-	if !sameCapability && !(imageGeneration(generation.Capability(step.Capability)) && imageGeneration(capability)) {
+	if !scope.Permits(tool, string(capability)) &&
+		!(imageGeneration(generation.Capability(scope.Step.Capability)) && imageGeneration(capability)) {
 		return false
 	}
-	if step.Model == "" && sameCapability && !modelNamed {
-		return true
-	}
-	if step.Model != "" && !ModelNameMatches(offering, step.Model) {
-		return false
-	}
-	actual := budget.EstimateOffering(offering)
-	return scope.Quote != nil && scope.Quote.Unit == actual.Unit && actual.Micros <= scope.Quote.Micros
+	return scope.Step.Model == "" || ModelNameMatches(offering, scope.Step.Model)
+}
+
+// CoversPrice reports whether a step Covers accepts costs no more than the card
+// showed. actual is the price frozen for this call, its parameters included
+// (#1378). A price in another unit, or a card without a readable one, cannot be
+// compared: the person has not seen what the call costs (#1367).
+func (scope *ChoiceScope) CoversPrice(actual budget.Amount) bool {
+	return scope == nil || scope.Quote != nil && scope.Quote.Unit == actual.Unit && actual.Micros <= scope.Quote.Micros
 }
 
 // ModelFor is the model the chosen option names for a call of tool that
@@ -187,8 +185,9 @@ func imageGeneration(capability generation.Capability) bool {
 }
 
 // MismatchFor words the refusal of a call of the chosen tool that is not the
-// step the card showed, so the Agent can repeat it as shown in the same reply.
-func (scope *ChoiceScope) MismatchFor(tool string, localize func(string) string) string {
+// step the card showed, so the Agent can repeat it as shown in the same reply,
+// or name the service the call would have run (offeringID) on a new card.
+func (scope *ChoiceScope) MismatchFor(tool, offeringID string, localize func(string) string) string {
 	if strings.TrimSpace(scope.MismatchCorrection) == "" {
 		return scope.RefusalFor(tool, localize)
 	}
@@ -197,7 +196,8 @@ func (scope *ChoiceScope) MismatchFor(tool string, localize func(string) string)
 		template = localize(template)
 	}
 	step, _ := json.Marshal(scope.Step)
-	return strings.NewReplacer("{tool}", tool, "{option}", scope.OptionLabel, "{step}", string(step)).Replace(template)
+	return strings.NewReplacer("{tool}", tool, "{option}", scope.OptionLabel, "{step}", string(step),
+		"{offering}", offeringID).Replace(template)
 }
 
 // RefusalFor words the refusal of a step outside the scope. localize
@@ -231,15 +231,21 @@ func (option ChoiceOption) Title() string {
 
 // stepAmount is the price the card shows for the option's step.
 func (option ChoiceOption) stepAmount() *budget.Amount {
-	if quote := option.NativeQuote; quote != nil {
-		micros, err := schema.ParseNativeAmount(quote.TotalAmount)
-		if err != nil {
-			return nil
-		}
-		return &budget.Amount{Unit: quote.Unit, UnitLabel: quote.UnitLabel, Micros: micros}
+	return StepAmount(option.NativeQuote, option.EstimatedCredits)
+}
+
+// StepAmount is a step's price in its own unit: the native quote, or the
+// credits of a service without one. Nil is a quote that cannot be read.
+func StepAmount(native *schema.NativeQuote, credits int) *budget.Amount {
+	if native == nil {
+		amount := budget.Legacy(credits)
+		return &amount
 	}
-	amount := budget.Legacy(option.EstimatedCredits)
-	return &amount
+	micros, err := schema.ParseNativeAmount(native.TotalAmount)
+	if err != nil {
+		return nil
+	}
+	return &budget.Amount{Unit: native.Unit, UnitLabel: native.UnitLabel, Micros: micros}
 }
 
 // Choice is one card. Options are listed in Schema order; DefaultOptionID is
@@ -549,6 +555,7 @@ func (orchestrator *Orchestrator) turnChoiceScope(ctx context.Context, ownerID, 
 			if option.Step != nil {
 				step := *option.Step
 				scope.Step, scope.Quote = &step, option.stepAmount()
+				scope.CostHidden = option.NativeQuote == nil && !option.CreditsMetered
 			}
 		}
 		return scope

@@ -316,6 +316,9 @@ func Load(reader io.Reader) (*Catalog, error) {
 	if err := validateOfferingMultiviewViews(result.application.Chat.ThreeView.Multiview, result.byID); err != nil {
 		return nil, fmt.Errorf("application.chat: %w", err)
 	}
+	if err := validateMarkedMultiviewViews(result.application.Chat.ThreeView.Multiview, result.byID); err != nil {
+		return nil, fmt.Errorf("application.chat: %w", err)
+	}
 	if err := validateOfferingKnowledgeCoverage(result.application.Chat.Agent.OfferingKnowledge, result.byID); err != nil {
 		return nil, fmt.Errorf("application.chat: %w", err)
 	}

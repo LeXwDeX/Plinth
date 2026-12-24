@@ -15,7 +15,9 @@ import (
 // reference-views argument, or the spec's view order when the input leaves it
 // out. An ordered step's first picture is its front and the others are other
 // views, named "" (#752); a historical ordered snapshot names its pictures by
-// position as before. ok is false for an Offering that takes no several views.
+// position as before. A marked step's views are its frozen marks (#1392). ok is
+// false for an Offering that takes no several views, and for a marked one whose
+// input carries no marks.
 func ReferenceViews(offering generation.Offering, input json.RawMessage) (views []string, ok bool) {
 	var values map[string]json.RawMessage
 	if json.Unmarshal(input, &values) != nil {
@@ -24,6 +26,9 @@ func ReferenceViews(offering generation.Offering, input json.RawMessage) (views 
 	spec, declared := offering.MultiviewSpec(schema.MultiviewDefaults{})
 	if !declared {
 		return nil, false
+	}
+	if spec.Mode == schema.MultiviewMarked {
+		return markedReferenceViews(offering, spec, values)
 	}
 	var parameter *generation.Parameter
 	pictures := 0
@@ -77,7 +82,7 @@ func ReferenceViewsNote(tool catalog.ChatToolSchema, offering generation.Offerin
 	if tool.ResultFields.ReferenceNote == "" || multiview.ViewsNote == "" {
 		return ""
 	}
-	views, ok := ReferenceViews(offering, input)
+	views, ok := StepReferenceViews(tool.Name, offering, multiview, input)
 	if !ok || len(views) == 0 {
 		return ""
 	}

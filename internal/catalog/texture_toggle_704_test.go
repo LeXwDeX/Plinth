@@ -19,9 +19,9 @@ func TestTextureSwitchIsAPanelSetting_704(t *testing.T) {
 		t.Fatal(err)
 	}
 	switches := map[schemacontract.OfferingID]string{
-		"meshy/meshy-7.1/image-to-3d":            "should_texture",
+		"meshy/meshy-7.5/image-to-3d":            "should_texture",
 		"meshy/meshy-t2.5/image-to-3d":           "should_texture",
-		"meshy/meshy-7.1-multiview/image-to-3d":  "should_texture",
+		"meshy/meshy-7.5-multiview/image-to-3d":  "should_texture",
 		"tripo/tripo-v3.1-full/text-to-3d":       "texture",
 		"tripo/tripo-v3.1/text-to-3d":            "texture",
 		"tripo/tripo-v3.1-full/image-to-3d":      "texture",
@@ -34,7 +34,7 @@ func TestTextureSwitchIsAPanelSetting_704(t *testing.T) {
 	// PBR follows the switch where the Offering declares it (Meshy's
 	// multiview Offering declares no such rule, #704 leaves it as it was).
 	pbr := map[schemacontract.OfferingID]string{
-		"meshy/meshy-7.1/image-to-3d":  "enable_pbr",
+		"meshy/meshy-7.5/image-to-3d":  "enable_pbr",
 		"meshy/meshy-t2.5/image-to-3d": "enable_pbr",
 	}
 	textureOnly := []string{"texture_quality", "texture_version", "export_texture_format", "export_texture_size"}

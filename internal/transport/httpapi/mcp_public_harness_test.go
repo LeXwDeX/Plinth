@@ -629,7 +629,7 @@ func (f *mcpFixture) keySteps(owner, session, keyID string, n int) {
 	for range n {
 		sequence := f.sequence.Add(1)
 		identity := executiongrant.Identity{
-			OwnerID: owner, SessionID: session, OfferingID: "meshy/meshy-7.1/text-to-3d", OfferingRevision: "rev-1",
+			OwnerID: owner, SessionID: session, OfferingID: "meshy/meshy-7.5/text-to-3d", OfferingRevision: "rev-1",
 			PreparedInputID: fmt.Sprintf("prepared-mcp-%d", sequence), PreparedInputHash: fmt.Sprintf("hash-mcp-%d", sequence),
 			IdempotencyKey: fmt.Sprintf("key-mcp-%d", sequence), OperationID: fmt.Sprintf("op-mcp-%d", sequence),
 		}

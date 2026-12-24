@@ -26,10 +26,10 @@ func TestMultiviewPublicOfferingPolicyIsExplicit(t *testing.T) {
 		}
 		return body.Offerings
 	}
-	id := "meshy/meshy-7.1-multiview/image-to-3d"
+	id := "meshy/meshy-7.5-multiview/image-to-3d"
 	found := false
 	for _, o := range read(handler) {
-		if o["id"] == "meshy/meshy-7.1/image-to-3d" {
+		if o["id"] == "meshy/meshy-7.5/image-to-3d" {
 			if _, exists := o["reference_selection_policy"]; exists {
 				t.Fatal("legacy empty policy changed public shape")
 			}
@@ -72,7 +72,7 @@ func TestMultiviewPublicOfferingPolicyIsExplicit(t *testing.T) {
 	for _, path := range []string{"/api/providers", "/api/providers?projection=extended", "/api/providers?capability=image-to-3d&projection=extended"} {
 		out := httptest.NewRecorder()
 		handler.ServeHTTP(out, httptest.NewRequest(http.MethodGet, path, nil))
-		if out.Code != http.StatusOK || bytes.Contains(out.Body.Bytes(), []byte("meshy-7.1-multiview")) {
+		if out.Code != http.StatusOK || bytes.Contains(out.Body.Bytes(), []byte("meshy-7.5-multiview")) {
 			t.Fatalf("native model leaked into integer compatibility discovery: %s %s", path, out.Body.String())
 		}
 	}

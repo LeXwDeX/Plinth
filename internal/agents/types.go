@@ -146,8 +146,9 @@ type Message struct {
 	// following picture message as fresh results, not a history lookup; it is
 	// never sent to an adapter.
 	FreshPictures bool `json:"-"`
-	// PicturesOnly marks the synthetic user message that carries tool pictures:
-	// it is not a new person message. Text-only test adapters skip it when they
+	// PicturesOnly marks a synthetic user message, one that carries tool pictures
+	// or the platform's correction of a claimed tool call (#1405): it is not a
+	// new person message. Text-only test adapters skip it when they
 	// look for the latest request; real adapters ignore the flag.
 	PicturesOnly bool `json:"-"`
 	// Reasoning is what the model thought, kept only so that the same model's

@@ -6,6 +6,97 @@ import (
 	"time"
 )
 
+// CanceledCharge is what the kernel can prove about the charge of a canceled
+// Task (#1345): a local cancellation does not stop a provider that already has
+// the job.
+type CanceledCharge string
+
+const (
+	// CanceledUncharged: nothing was submitted, or the provider refused it.
+	CanceledUncharged CanceledCharge = ""
+	// CanceledMayBeCharged: the provider has the job, or may have it.
+	CanceledMayBeCharged CanceledCharge = "possible"
+	// CanceledCharged: the provider finished the job or reported its charge.
+	CanceledCharged CanceledCharge = "charged"
+)
+
+// canceledCharge judges a canceled Task by its Attempts. An Attempt is stored
+// before its submission is sent, so a Task without one never reached the
+// provider, and one canceled before an answer was recorded may have. An Attempt
+// that had already failed was waiting for its retry: only a definite failure is
+// retried, so it proves no charge unless a job of the Task was accepted. A job
+// the provider itself ended as canceled proves none only when the provider says
+// so (Failure.NotCharged, #1398) and no earlier Attempt may have been charged.
+func (m *Module) canceledCharge(ctx context.Context, aggregate Aggregate) CanceledCharge {
+	if aggregate.Task.State != TaskCanceled {
+		return CanceledUncharged
+	}
+	return m.stoppedCharge(ctx, aggregate)
+}
+
+// stoppedCharge is that judgment for a Task that stopped before it ended,
+// because it was canceled or deleted.
+func (m *Module) stoppedCharge(ctx context.Context, aggregate Aggregate) CanceledCharge {
+	task, attempt := aggregate.Task, aggregate.CurrentAttempt
+	if attempt == nil {
+		return CanceledUncharged
+	}
+	charged := func(failure *Failure) bool { return failure != nil && failure.Charged }
+	switch {
+	case upstreamResultAccepted(attempt) || charged(attempt.Failure) || charged(task.Failure):
+		return CanceledCharged
+	case attempt.LastObservationPhase == UpstreamCanceled && attempt.Ordinal == 1 && attempt.Failure != nil && attempt.Failure.NotCharged:
+		return CanceledUncharged
+	case attempt.State == AttemptFailed && attempt.Failure != nil && !attempt.Failure.Ambiguous && !m.upstreamAccepted(ctx, task.ID):
+		return CanceledUncharged
+	}
+	return CanceledMayBeCharged
+}
+
+// DeletedTaskReader is the optional repository read of a session's deleted
+// Tasks of the given Offerings. Deleting hides a Task from every other read;
+// its record and Attempts stay.
+type DeletedTaskReader interface {
+	DeletedTasks(context.Context, OwnerID, string, []OfferingID) ([]Aggregate, error)
+}
+
+// DeletedChargedTasks lists the session's deleted Tasks of the given Offerings
+// that were, or may have been, charged (#1345): deleting a Task does not give
+// its money back. It is internal: nothing that shows Tasks may read it.
+func (m *Module) DeletedChargedTasks(ctx context.Context, owner OwnerID, session string, offerings []OfferingID) ([]Task, error) {
+	reader, ok := m.repository.(DeletedTaskReader)
+	if !ok || owner == "" || session == "" || len(offerings) == 0 {
+		return nil, nil
+	}
+	deleted, err := reader.DeletedTasks(ctx, owner, session, offerings)
+	if err != nil {
+		return nil, mapRepositoryError("deleted_charged_tasks", err)
+	}
+	var tasks []Task
+	for _, aggregate := range deleted {
+		if m.mayHaveCharged(ctx, aggregate) {
+			tasks = append(tasks, aggregate.Task)
+		}
+	}
+	return tasks, nil
+}
+
+// mayHaveCharged judges a Task that is no longer followed, whatever state it
+// was left in: only a definite failure without a charge, or no submission at
+// all, proves that nothing was paid.
+func (m *Module) mayHaveCharged(ctx context.Context, aggregate Aggregate) bool {
+	task, attempt := aggregate.Task, aggregate.CurrentAttempt
+	switch {
+	case !task.Offering.CreditsMetered || attempt == nil:
+		return false
+	case task.State == TaskSucceeded:
+		return true
+	case task.State == TaskFailed:
+		return task.Failure == nil || task.Failure.Ambiguous || task.Failure.Charged || task.Failure.ChargeUnconfirmed || upstreamResultAccepted(attempt)
+	}
+	return m.stoppedCharge(ctx, aggregate) != CanceledUncharged
+}
+
 func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, error) {
 	aggregate, err := m.repository.Load(ctx, id)
 	if err != nil {

@@ -238,7 +238,7 @@ describe('approval card', () => {
   });
 
   it('says the step uses only the first of the pictures given, in the server sentence (#329 E)', () => {
-    const note = 'Meshy 7.1 一次只用 1 张参考图：这次共 2 张，只用第 1 张。要用多张不同角度的图，请改选支持多图的模型。';
+    const note = 'Meshy 7.5 一次只用 1 张参考图：这次共 2 张，只用第 1 张。要用多张不同角度的图，请改选支持多图的模型。';
     const html = render({ ...card(null), capability: 'image-to-3d', referenceNote: note });
     expect(html).toContain('data-testid="studio-approval-reference-note"');
     expect(html).toContain(note);
@@ -358,10 +358,10 @@ describe('approval card multiview inputs', () => {
 // neutral placeholder stays.
 describe('approval card input thumbnails', () => {
   it('names and previews unlabelled frozen inputs from both HTTP response shapes while offerings load', () => {
-    const turn = cardFromConsent({ capability: 'image-to-3d', model: 'Meshy 7.1', provider: 'Meshy AI',
+    const turn = cardFromConsent({ capability: 'image-to-3d', model: 'Meshy 7.5', provider: 'Meshy AI',
       reference_assets: [{ parameter: 'reference_assets', asset_id: 'copy-a', role: 'image', media_type: 'image/png' }, { parameter: 'reference_assets', asset_id: 'copy-b', role: 'image', media_type: 'image/png' }],
       reference_note: 'frozen note' }, 'r1')!;
-    const [pending] = parsePendingApprovals({ items: [{ request_id: 'r2', status: 'pending', tool: 'create_model_3d_from_image', capability: 'image-to-3d', model: 'Meshy 7.1', provider: 'Meshy AI', provider_id: 'meshy',
+    const [pending] = parsePendingApprovals({ items: [{ request_id: 'r2', status: 'pending', tool: 'create_model_3d_from_image', capability: 'image-to-3d', model: 'Meshy 7.5', provider: 'Meshy AI', provider_id: 'meshy',
       inputs: [{ parameter: 'reference_assets', kind: 'asset', role: 'image', asset_id: 'copy-a' }, { parameter: 'reference_assets', kind: 'asset', role: 'image', asset_id: 'copy-b' }] }] });
     const detached = cardFromPending(pending);
     for (const application of [defaultCatalog.application, englishApplication()]) {
@@ -378,7 +378,7 @@ describe('approval card input thumbnails', () => {
       }
     }
     expect(render(turn)).toContain('frozen note');
-    swr.offerings = [{ provider_id: 'meshy', provider_name: 'Meshy AI', model_id: 'meshy-7.1', model_name: 'Meshy 7.1', parameters: [{ name: 'reference_assets', label: 'Reference picture' }] }];
+    swr.offerings = [{ provider_id: 'meshy', provider_name: 'Meshy AI', model_id: 'meshy-7.5', model_name: 'Meshy 7.5', parameters: [{ name: 'reference_assets', label: 'Reference picture' }] }];
     for (const model of [turn, detached]) {
       const html = render(model);
       expect(html).toContain('alt="Reference picture 1"');
@@ -396,7 +396,7 @@ describe('approval card input thumbnails', () => {
     expect(html).toMatch(/<img src="\/api\/v1\/assets\/asset-up[^"]*"/);
   });
   it('does not render a known model input asset as an image', () => {
-    const model = cardFromConsent({ capability: 'retexture', model: 'Meshy 7.1',
+    const model = cardFromConsent({ capability: 'retexture', model: 'Meshy 7.5',
       reference_assets: [{ parameter: 'source_asset', asset_id: 'model-copy', role: 'model', media_type: 'model/gltf-binary' }] }, 'r')!;
     const html = render(model);
     expect(html).toContain('data-state="placeholder"');
@@ -405,7 +405,7 @@ describe('approval card input thumbnails', () => {
   });
   it('projects detached frozen model, image, and legacy inputs without changing task thumbnails', () => {
     const project = (input: Record<string, string>) => {
-      const [pending] = parsePendingApprovals({ items: [{ request_id: 'r', status: 'pending', capability: 'remesh', model: 'Meshy 7.1', provider: 'Meshy AI', inputs: [input] }] });
+      const [pending] = parsePendingApprovals({ items: [{ request_id: 'r', status: 'pending', capability: 'remesh', model: 'Meshy 7.5', provider: 'Meshy AI', inputs: [input] }] });
       return cardFromPending(pending);
     };
     const model = project({ parameter: 'source_asset', kind: 'asset', role: 'model', asset_id: 'model-copy', media_type: 'model/gltf-binary' });

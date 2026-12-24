@@ -74,7 +74,7 @@ func newDiagnoseRun(t *testing.T) *diagnoseRun {
 	if task := harness.runUntilTerminal(t, diagnoseOwner, good.TaskID); task.State != generation.TaskSucceeded {
 		t.Fatalf("the healthy task: %s %#v", task.State, task.Failure)
 	}
-	bad := harness.submitApproved(t, generation.TextTo3D, "meshy/meshy-7.1/text-to-3d",
+	bad := harness.submitApproved(t, generation.TextTo3D, "meshy/meshy-7.5/text-to-3d",
 		json.RawMessage(`{"prompt":"`+diagnosePrompt+`","target_formats":["glb","obj","fbx","stl","usdz","3mf"],"authorize_extra_credits":true}`), "diag-bad")
 	failed := harness.runUntilTerminal(t, diagnoseOwner, bad.TaskID)
 	if failed.State != generation.TaskFailed || failed.Failure == nil {
@@ -90,7 +90,7 @@ func newDiagnoseRun(t *testing.T) *diagnoseRun {
 	logger.Info("HTTP request", "request_id", "req_ab12cd34ef567890", "method", "POST", "route", "POST /api/v1/tasks", "status", 402,
 		"session_id", "sess_AbCdEfGhIjKlMnOp", "owner_id", diagnoseOwner, "error_code", "insufficient_credits",
 		"cause", "upstream 402 for "+string(bad.TaskID))
-	logger.Debug("任务结束", "task_id", string(bad.TaskID), "offering_id", "meshy/meshy-7.1/text-to-3d")
+	logger.Debug("任务结束", "task_id", string(bad.TaskID), "offering_id", "meshy/meshy-7.5/text-to-3d")
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestDiagnoseExportsAVerifiedBundleFromTheFakeStack(t *testing.T) {
 	if err := json.Unmarshal(files[root+"/failures.json"], &failures); err != nil {
 		t.Fatal(err)
 	}
-	if len(failures.Tasks) != 1 || failures.Tasks[0].TaskID != string(run.failedID) || failures.Tasks[0].OfferingID != "meshy/meshy-7.1/text-to-3d" ||
+	if len(failures.Tasks) != 1 || failures.Tasks[0].TaskID != string(run.failedID) || failures.Tasks[0].OfferingID != "meshy/meshy-7.5/text-to-3d" ||
 		failures.Tasks[0].Failure.Class == "" || failures.Tasks[0].Failure.UpstreamStatus == 0 || !strings.HasPrefix(failures.Tasks[0].Owner, "id-") {
 		t.Fatalf("failures = %+v", failures)
 	}
@@ -264,7 +264,7 @@ func TestDiagnoseExportsAVerifiedBundleFromTheFakeStack(t *testing.T) {
 	if logReport.Entries != 4 || bytes.Count([]byte(logData), []byte("\n")) != 4 || logReport.Truncated || logReport.Dropped != nil {
 		t.Fatalf("logs = %+v\n%s", logReport, logData)
 	}
-	for _, kept := range []string{"req_ab12cd34ef567890", "insufficient_credits", string(run.failedID), "meshy/meshy-7.1/text-to-3d"} {
+	for _, kept := range []string{"req_ab12cd34ef567890", "insufficient_credits", string(run.failedID), "meshy/meshy-7.5/text-to-3d"} {
 		if !strings.Contains(logData, kept) {
 			t.Errorf("log lost %q", kept)
 		}

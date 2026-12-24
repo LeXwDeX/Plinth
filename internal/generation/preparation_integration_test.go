@@ -113,7 +113,7 @@ func (a *preparationAdapter) counts() (int, int, int, int, int) {
 
 func submitPreparation(t *testing.T, h *checkpointHarness) generation.TaskID {
 	t.Helper()
-	accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{OwnerID: "owner-dispatch", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"private bounded preparation"}`)})
+	accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{OwnerID: "owner-dispatch", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d", Input: json.RawMessage(`{"prompt":"private bounded preparation"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +468,7 @@ func preparationRetryCatalog(t *testing.T, maxAttempts int) *catalog.Catalog {
 		t.Fatal(err)
 	}
 	for _, offering := range offerings {
-		if string(offering["id"]) != `"meshy/meshy-7.1/text-to-3d"` {
+		if string(offering["id"]) != `"meshy/meshy-7.5/text-to-3d"` {
 			continue
 		}
 		var retry map[string]json.RawMessage

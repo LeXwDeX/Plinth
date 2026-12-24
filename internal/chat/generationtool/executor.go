@@ -511,6 +511,9 @@ func (executor *Executor) execute(
 		// it. Nothing is submitted and the Agent is told which tools fit.
 		return executor.refusal(command, refusalCanvasSource, executor.canvasRefusal(command)), nil
 	}
+	if result, back := executor.newPictureCorrection(ctx, command); back {
+		return result, nil
+	}
 	var turnReferenceURLs []string
 	// A multiview step (#65) takes its pictures and views from the person's
 	// structured request or the named three-view group; a call naming neither
@@ -549,6 +552,9 @@ func (executor *Executor) execute(
 		// historical indices, this turn's or the selected ones) carries their
 		// views as well, or is refused before anything is prepared.
 		multiview, refusal = executor.callMultiviewViews(command, arguments, len(turnReferenceURLs))
+		if multiview != nil && executor.needsNamedMarkedModel(ctx, command, arguments, multiview) {
+			refusal = executor.localized(command, executor.chat.ThreeView.Messages.ViewsInvalid)
+		}
 		if refusal != "" {
 			return executor.refusal(command, refusalMultiviewViews, refusal), nil
 		}
@@ -635,6 +641,10 @@ func (executor *Executor) execute(
 			result.NoSubmission = true
 			return result, err
 		}
+		if choice.Code == refusalMultiviewViews {
+			// The views are wrong, not the model: refused as every view check does.
+			return executor.refusal(command, choice.Code, choice.Refusal), nil
+		}
 		if choice.Refusal != "" {
 			return executor.modelChoiceFailure(command, choice.Code, choice.Refusal, choice.nothingToPick), nil
 		}
@@ -660,53 +670,20 @@ func (executor *Executor) execute(
 	// model the person or the Agent named that cannot bind it, and only an
 	// unchosen model moves to a mask-capable Offering, which the result names
 	// as a switch (maskModelSwitchNote).
-	multiviewFront := ""
+	marked := false
 	if multiview != nil {
-		if refusal := executor.fitMultiviewViews(command, offering, multiview, multiview.group); refusal != "" {
+		var refusal string
+		groups, refusal, err = executor.multiviewReferences(ctx, command, arguments, offering, multiview, groups,
+			identityReferenceURLs, styleReferenceURLs, turnReferenceURLs)
+		if err != nil {
+			result := executor.executionFailure(command, "")
+			result.NoSubmission = true
+			return result, err
+		}
+		if refusal != "" {
 			return executor.refusal(command, refusalMultiviewViews, refusal), nil
 		}
-		if declaresReferenceViews(offering) {
-			// An order-only Offering has no view-label parameter: the pictures
-			// already arrive in the declared view order (#243).
-			views, _ := json.Marshal(multiview.Views)
-			arguments[executor.chat.ThreeView.Multiview.ViewsArgument] = views
-		}
-		// #752: a multiview step's pictures never lead with a selected or
-		// input-marked picture: each position is a view, and an ordered
-		// Offering reads the first picture as the front. fitMultiviewViews
-		// moved the front picture first; a call's own pictures are moved here,
-		// in the list the reference path resolved.
-		switch {
-		case !multiview.fromHandles:
-			groups = executor.referenceGroupsOf(command, identityReferenceURLs, styleReferenceURLs, multiview.URLs, false)
-			referenceURLs = groups.URLs
-			if multiview.ordered && len(multiview.URLs) > 0 {
-				multiviewFront = multiview.URLs[0]
-			}
-		case multiview.ordered && multiview.front < len(turnReferenceURLs):
-			// #752 review: a picture of a three-view group is checked by its
-			// group's own view, not by the call's position or label.
-			refusal, err := executor.groupFrontRefusal(ctx, command, turnReferenceURLs, multiview.front)
-			if err != nil {
-				result := executor.executionFailure(command, "")
-				result.NoSubmission = true
-				return result, err
-			}
-			if refusal != "" {
-				return executor.refusal(command, refusalMultiviewViews, refusal), nil
-			}
-			multiviewFront = turnReferenceURLs[multiview.front]
-			groups = executor.referenceGroupsOf(command, identityReferenceURLs, styleReferenceURLs,
-				frontFirst(turnReferenceURLs, multiview.front), false)
-			referenceURLs = groups.URLs
-		}
-		// #752: an ordered Offering reads the first picture as the front, so the
-		// list must start with it; anything else is refused before the input is
-		// reviewed, the prompt is written or anything is frozen or sent.
-		if multiview.ordered && (len(referenceURLs) == 0 || referenceURLs[0] != multiviewFront) {
-			return executor.refusal(command, refusalMultiviewViews,
-				executor.localized(command, executor.chat.ThreeView.Messages.ViewsInvalid)), nil
-		}
+		referenceURLs, marked = groups.URLs, multiview.marked
 	}
 	if groups.Identity+groups.Style > 0 {
 		if _, supported := semanticParameter(offering, generation.SemanticReferenceImage); !supported {
@@ -735,7 +712,9 @@ func (executor *Executor) execute(
 			}
 		}
 	} else {
-		if capability == generation.ImageTo3D {
+		// A marked multiview step keeps the views it was given (#1392): only the
+		// limit below applies, and it cuts the style pictures behind them.
+		if capability == generation.ImageTo3D && !marked {
 			var refusal string
 			selection, refusal, err = executor.modelSourceReferences(ctx, command, referenceURLs)
 			if err != nil {
@@ -771,7 +750,7 @@ func (executor *Executor) execute(
 				references.DroppedStyleCount = len(dropped)
 			}
 		}
-		if capability == generation.ImageTo3D {
+		if capability == generation.ImageTo3D && !marked {
 			if len(selection.Candidates) < len(referenceURLs) {
 				return chat.ToolResult{NoSubmission: true}, errors.New("generation tool: reference selection does not match the frozen URLs")
 			}
@@ -812,6 +791,9 @@ func (executor *Executor) execute(
 		result := executor.failure(command, "", labelRefusal)
 		result.NoSubmission = true
 		return result, nil
+	}
+	if marked {
+		imageLabels = executor.multiviewMarks(offering, multiview, len(referenceURLs))
 	}
 	switch {
 	case purposes != "":
@@ -1285,24 +1267,24 @@ func (executor *Executor) userModel(command chat.ToolCommand) string {
 	return command.Options.ModelFor(toolDomain(command))
 }
 
-// retiredModelNote is the Schema note for a step that ran on the successor
-// of the retired model the person picked for the tool's domain (#329
-// follow-up): the service moved the pick when the turn started. It is the
-// person's decision that was moved, so the note is written only when the
-// person's own choice (the session lock, this turn's structured request) made
-// this step; a step the production purpose or the Offering default chose says
-// so in the reply's closing model line (#810), and "the model you picked was
-// retired" would contradict it (#1087).
+// retiredModelNote is the Schema note for a step that ran on the successor of
+// the retired model the person picked for the tool's domain (#329 follow-up) or
+// named in this turn's structured multiview request (#1391): the service moved
+// it when the turn started. The note is written only when the person's own
+// choice (the session lock, that request) made this step; a step the purpose or
+// the Offering default chose says so in the reply's closing model line (#810),
+// and "the model you picked was retired" would contradict it (#1087).
 func (executor *Executor) retiredModelNote(command chat.ToolCommand, offering generation.Offering, choice *modelChoice) string {
 	template := executor.localized(command, executor.chat.Presentation.Messages.RetiredModelFallback)
-	if template == "" || command.Tool.ResultFields.ModelNote == "" || command.Tool.IgnoreUserModel {
+	if template == "" || command.Tool.ResultFields.ModelNote == "" || choice == nil || choice.Source != "user" || choice.Planned {
 		return ""
 	}
-	if choice == nil || choice.Source != "user" || choice.Planned {
-		return ""
+	switched, ok := command.Options.RetiredModelFor(chat.ModelShapeMultiviewTo3D)
+	if !ok || offering.ModelID != switched.To {
+		switched, ok = command.Options.RetiredModelFor(toolDomain(command))
+		ok = ok && !command.Tool.IgnoreUserModel && offering.ModelID == switched.To && executor.userModel(command) == switched.To
 	}
-	switched, ok := command.Options.RetiredModelFor(toolDomain(command))
-	if !ok || offering.ModelID != switched.To || executor.userModel(command) != switched.To {
+	if !ok {
 		return ""
 	}
 	to := executor.localized(command, offering.ModelName)
@@ -1723,7 +1705,9 @@ func (executor *Executor) buildInput(
 		}
 	}
 	var referenceAssets []generation.AssetID
-	if promptParameter != "" {
+	// The multiview tool has no prompt of its own: a model with an optional one
+	// (Rodin, #1392) gets the field only when there is a text to send.
+	if promptParameter != "" && (strings.TrimSpace(prompt) != "" || !executor.isMultiviewTool(command)) {
 		input[promptParameter] = prompt
 	}
 	if len(referenceURLs) > 0 && referenceParameter != "" {

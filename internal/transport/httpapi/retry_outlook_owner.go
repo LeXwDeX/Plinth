@@ -28,10 +28,15 @@ func hideOwnerCoverageFacts(coverage *modeldelivery.Coverage, reader access.Prin
 	if string(coverage.OwnerID) == reader.ID() {
 		return
 	}
+	coverage.CompletionCharge = ""
+	for index := range coverage.Formats {
+		coverage.Formats[index].LastRun = nil
+	}
 	for index := range coverage.Steps {
 		step := &coverage.Steps[index]
 		step.PlanID, step.PlanVersion, step.ResultTaskID = "", 0, ""
 		step.ChargedCredits, step.ChargedAmount = 0, nil
+		step.CanceledRun = nil
 		if step.Refetch != nil {
 			refetch := *step.Refetch
 			refetch.TaskID = ""

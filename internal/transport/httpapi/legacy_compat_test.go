@@ -208,7 +208,7 @@ func TestLegacyProviderDiscoveryPreservesDefaultProjectionAndOptInExtensions(
 		{"gpt-image-2.6-sunburst", "openai"},
 		{"doubao-seedream-5-5-261028", "jimeng"},
 		{"gemini-nano-banana-3", "gemini"}, // #1119; #1124: the only Google image model, in the Pro entry's place
-		{"meshy-7.1", "meshy-3d"},
+		{"meshy-7.5", "meshy-3d"},
 		{"meshy-t2.5", "meshy-3d"},
 		{"tripo-v3.1-full", "tripo-3d"},
 		{"meshy-processing", "meshy-processing"},
@@ -622,7 +622,7 @@ func TestLegacyProviderDiscoveryAppliesConfiguredWireCompatibility(t *testing.T)
 	if gptImage["recommended"] != true {
 		t.Fatalf("gpt-image-2.6-sunburst recommended = %#v", gptImage["recommended"])
 	}
-	meshyAll := legacyProviderByID(t, allProviders, "meshy-7.1")
+	meshyAll := legacyProviderByID(t, allProviders, "meshy-7.5")
 	if _, exists := meshyAll["constraints"]; exists {
 		t.Fatalf("unfiltered meshy constraints = %#v", meshyAll["constraints"])
 	}
@@ -661,7 +661,7 @@ func TestLegacyProviderDiscoveryAppliesConfiguredWireCompatibility(t *testing.T)
 			nil,
 		),
 	)
-	meshy6 := legacyProviderByID(t, textTo3D, "meshy-7.1")
+	meshy6 := legacyProviderByID(t, textTo3D, "meshy-7.5")
 	meshyTextConstraints, ok := meshy6["constraints"].(map[string]any)
 	if !ok {
 		t.Fatalf("meshy text constraints = %#v", meshy6["constraints"])
@@ -757,7 +757,7 @@ func TestLegacyProviderDiscoveryAppliesConfiguredWireCompatibility(t *testing.T)
 			nil,
 		),
 	)
-	meshyImageTo3D := legacyProviderByID(t, imageTo3D, "meshy-7.1")
+	meshyImageTo3D := legacyProviderByID(t, imageTo3D, "meshy-7.5")
 	imageConstraints := legacyProviderConstraints(
 		t,
 		meshyImageTo3D,

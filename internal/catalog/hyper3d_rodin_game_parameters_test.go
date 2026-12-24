@@ -323,7 +323,7 @@ func TestRodinOfferingsDeclareTheQuadFactorWithItsSample(t *testing.T) {
 }
 
 // The game purposes recommend Rodin after the cheaper Meshy and P2 choices (the
-// third choice; the only entry after it is the Meshy 7.1 one-step remesh of
+// third choice; the only entry after it is the Meshy 7.5 one-step remesh of
 // #276, which Meshy itself ranks below Smart Topology for low-poly game assets)
 // and carry an explicit Quad count (#294 follow-up). The counts are the product's
 // choice, set from the one real sample (10,000 faces): the phone, web and XR
@@ -368,8 +368,8 @@ func TestGameProfilesRecommendRodinWithBudgetedQuadOverrides(t *testing.T) {
 		for capability, offeringID := range rodinOfferingIDs {
 			recommended := profile.RecommendedOfferings[string(capability)]
 			if len(recommended) < 3 || recommended[2] != string(offeringID) || len(recommended) > 4 ||
-				(len(recommended) == 4 && !strings.HasPrefix(recommended[3], "meshy/meshy-7.1/")) {
-				t.Fatalf("%s %s recommends %v, want Rodin third and at most Meshy 7.1 after it", id, capability, recommended)
+				(len(recommended) == 4 && !strings.HasPrefix(recommended[3], "meshy/meshy-7.5/")) {
+				t.Fatalf("%s %s recommends %v, want Rodin third and at most Meshy 7.5 after it", id, capability, recommended)
 			}
 			offering, _ := product.Get(offeringID)
 			count := rodinParameters(offering)["quality_override"]

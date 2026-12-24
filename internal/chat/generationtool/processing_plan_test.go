@@ -33,6 +33,11 @@ type agentPlanGateway struct {
 	commands      []generation.SubmitPreparedCommand
 	preparedCount int
 	policyActors  []string
+	refetches     map[generation.TaskID]generation.RefetchEligibility
+}
+
+func (g *agentPlanGateway) AttemptRefetch(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
+	return g.refetches[id], nil
 }
 
 func (g *agentPlanGateway) LookupByIdempotency(_ context.Context, owner generation.OwnerID, key string) (generation.Task, error) {

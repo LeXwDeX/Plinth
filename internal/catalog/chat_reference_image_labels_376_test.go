@@ -89,13 +89,14 @@ func TestImageTo3DToolDeclaresReferenceMarks(t *testing.T) {
 		t.Error("the tool description does not tell the Agent about view_labels")
 	}
 	// Nothing else takes marks: the multi-view tool stays labelled by view keys,
-	// and Rodin is still no multi-view candidate (the semantic is not reference-views).
+	// which the server turns into marks. #376 kept Rodin off that tool; #1392
+	// puts it there with a marked multiview declaration.
 	for _, candidate := range product.application.Chat.Tools {
 		if candidate.Name != tool.Name && (candidate.ReferenceImageLabelsArgument != "" || candidate.ReferenceImageLabelUnknown != "") {
 			t.Errorf("%s declares reference marks", candidate.Name)
 		}
-		if candidate.Name == "create_model_3d_from_views" && slices.Contains(DerivedModelChoices(candidate, product.List(""), nil), "rodin-gen-2.5") {
-			t.Error("the multi-view tool selects Rodin")
+		if candidate.Name == "create_model_3d_from_views" && !slices.Contains(DerivedModelChoices(candidate, product.List(""), nil), "rodin-gen-2.5") {
+			t.Error("the multi-view tool does not select Rodin")
 		}
 	}
 	if !slices.Contains(DerivedModelChoices(tool, product.List(""), nil), "rodin-gen-2.5") {
