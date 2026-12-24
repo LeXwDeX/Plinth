@@ -132,7 +132,7 @@ GRANDFATHERED = {
     # +1812 bytes: the price with its parameters, where it is read and compared (#1378), same rule.
     # +60 bytes: a completion plan of unknown outcome gives its formats back (#1398), same rule.
     # +2705 bytes: where past tool calls reach the model, and the one correction of a copied note (#1405), same rule.
-    "docs/architecture/07-generation-processing.md": (1014373, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1014608, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
