@@ -91,7 +91,8 @@ GRANDFATHERED = {
     "docs/deployment.md": (180239, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
-    "dev_test.md": (157698, 3534, 38),
+    # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
+    "dev_test.md": (157941, 3534, 38),
     "dev_ops.md": (40960, 2545, 5),
     "docs/architecture/00-overview-notes.md": (130512, 3219, 49),
     "docs/architecture/01-global-structure.md": (40960, 4047, 9),

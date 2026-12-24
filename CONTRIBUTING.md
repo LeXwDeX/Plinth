@@ -10,7 +10,7 @@
   CI 由维护者在发布前对精确的 `main` 发布候选触发（P0 改动例外），触发人、路径与次数见 `dev_test.md` §2「CI/CD 流程总览」。
   GitHub Actions（`.github/workflows/ci.yml`）只手动触发。公共门禁共三个作业：`frontend`
   （lint、类型检查、单元测试、构建、外链检查）、`go check`（`go vet`、`go build`、公开快照扫描、
-  `scripts/tests` 脚本单测、fake 上游整栈冒烟）与 `go test race`；其他 CI 路径跑的是同一批门禁。CI 不构建镜像（#257），只用公共依赖源，不需要任何密钥。
+  `scripts/tests` 脚本单测、fake 上游整栈冒烟、race 下跳过的 Go 用例）与 `go test race`；其他 CI 路径覆盖同一批测试。CI 不构建镜像（#257），只用公共依赖源，不需要任何密钥。
 - 零 Key 的 Mock 自部署冒烟（`scripts/smoke/smoke-public-mock.sh`）不是公共 CI 作业；需要时按
   README「Docker Compose 自部署」在本机运行。改了 README 的部署步骤、`docker-compose.yml` 或
   `.env.example` 时，同步检查该脚本。
@@ -109,8 +109,8 @@ Apache-2.0，见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。提交贡献即表示
   written only in `dev_test.md` §2, "CI/CD 流程总览" (in Chinese). GitHub Actions
   (`.github/workflows/ci.yml`) is manual-only. The public checks are three jobs:
   `frontend` (lint, type check, unit tests, build, external-link check), `go check` (`go vet`,
-  `go build`, public-tree scan, `scripts/tests` unit tests, fake-upstream stack smoke) and
-  `go test race`; every CI path runs the same checks. CI does not build images (#257). They use
+  `go build`, public-tree scan, `scripts/tests` unit tests, fake-upstream stack smoke, the Go tests
+  skipped under `-race`) and `go test race`; every CI path covers the same tests. CI does not build images (#257). They use
   public package sources only and need no secrets.
 - The zero-key Mock self-deploy smoke (`scripts/smoke/smoke-public-mock.sh`) is not a public CI
   job; run it locally after following the README "Self-deploy with Docker Compose" steps when
