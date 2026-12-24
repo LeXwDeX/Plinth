@@ -281,10 +281,39 @@ func TestQueuedAutomaticPlanAfterADirectConversion1345(t *testing.T) {
 
 func (h *autoPay) delete(id generation.TaskID) {
 	h.t.Helper()
+	h.deleteAs(id, generation.FormatConversion)
+}
+
+func (h *autoPay) deleteAs(id generation.TaskID, capability generation.Capability) {
+	h.t.Helper()
 	if err := h.module.Delete(context.Background(), generation.DeleteCommand{Scope: generation.OwnTasks("owner-a"), ActorID: "owner-a", TaskID: id,
-		ExpectedCapability: generation.FormatConversion, Policy: generation.TaskDeletionPolicy{LocalRecordPolicy: "tombstone", UpstreamPolicy: "when-supported",
+		ExpectedCapability: capability, Policy: generation.TaskDeletionPolicy{LocalRecordPolicy: "tombstone", UpstreamPolicy: "when-supported",
 			UpstreamFailurePolicy: "abort", GeneratedAssetPolicy: "retain", AuditEventType: "task.deleted"}}); err != nil {
 		h.t.Fatal(err)
+	}
+}
+
+// A queued automatic plan whose model the person deleted ends: it would
+// otherwise take one of the platform's few slots for good.
+func TestQueuedAutomaticPlanOfADeletedModelEnds1345(t *testing.T) {
+	h := newAutoPay1345(t)
+	plan, made := h.scan()
+	if !made {
+		t.Fatalf("no automatic plan for %+v", h.source.Assets)
+	}
+	h.direct()
+	plan = h.advance(plan.ID)
+	h.deleteAs(h.source.ID, generation.TextTo3D)
+	past := time.Now().UTC().Add(-time.Second)
+	plan.Steps[0].QueuedUntil = &past
+	if err := h.repo.SaveProcessingPlan(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if plan = h.advance(plan.ID); plan.State != processing.Failed || plan.Steps[0].TaskID != "" || plan.Steps[0].AuthorizationRef != "" {
+		t.Fatalf("plan = %+v, want ended without a submission", plan)
+	}
+	if active, err := h.plans.CountActiveByOrigin(context.Background(), processing.OriginDelivery); err != nil || active != 0 {
+		t.Fatalf("active = %d, %v", active, err)
 	}
 }
 

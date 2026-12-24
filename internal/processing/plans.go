@@ -1230,6 +1230,11 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 			source, err = s.gateway.Get(ctx, plan.OwnerID, plan.SourceTaskID)
 			assetID = plan.SourceAssetID
 		}
+		if plan.Origin == OriginDelivery && generation.IsCode(err, generation.ErrNotFound) {
+			// The person deleted the model: nothing is left to deliver, and an
+			// active plan would keep one of the platform's slots for good (#1345).
+			return s.stop(ctx, plan, step, Failed, ReasonSubmitRejected)
+		}
 		if err != nil {
 			return err
 		}
