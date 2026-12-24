@@ -148,6 +148,10 @@ function ProjectSections({ sessionId, projects }: { sessionId: string | null; pr
     };
   }, []);
 
+  // Counts the panel's own changes of the shown assets: a list asked for before such a change is read again instead of
+  // undoing it on screen.
+  const assetChanges = useRef(0);
+
   const loadPart = useCallback(async (part: ProjectPart, signal?: AbortSignal) => {
     if (!projectId) return;
     const end = beginRead(part);
@@ -171,7 +175,12 @@ function ProjectSections({ sessionId, projects }: { sessionId: string | null; pr
         };
       }
       if (part === 'assets') {
-        const next = await projects.client.listAssets(projectId, signal);
+        let next: ProjectAsset[];
+        let changes: number;
+        do {
+          changes = assetChanges.current;
+          next = await projects.client.listAssets(projectId, signal);
+        } while (changes !== assetChanges.current && !signal?.aborted);
         return () => setAssets(next);
       }
       const next = schema.asset_list ? await assetListsClient.listProjectLists(projectId) : [];
@@ -188,6 +197,10 @@ function ProjectSections({ sessionId, projects }: { sessionId: string | null; pr
   const load = useCallback(async (signal?: AbortSignal) => {
     await Promise.all((['guide', 'conventions', 'assets', 'lists'] as const).map((part) => loadPart(part, signal)));
   }, [loadPart]);
+
+  // A decision, run or edit of an asset list never changes the style guide or the conventions: reading those again would
+  // only drop the drafts typed there.
+  const reloadLists = () => { void loadPart('lists'); void loadPart('assets'); };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -298,6 +311,7 @@ function ProjectSections({ sessionId, projects }: { sessionId: string | null; pr
     try {
       await projects.client.deleteAsset(projectId, assetId);
       noteOwnChange();
+      assetChanges.current += 1;
       setAssets((current) => current?.filter((asset) => asset.id !== assetId) ?? null);
       setConfirmingDelete(null);
     } catch {
@@ -315,7 +329,13 @@ function ProjectSections({ sessionId, projects }: { sessionId: string | null; pr
         source: promotion.reference, kind: input.kind, name: input.name, description: input.description || undefined,
       });
       noteOwnChange();
-      setAssets((current) => (current ? [created, ...current] : null));
+      if (assets) {
+        assetChanges.current += 1;
+        setAssets((current) => [created, ...(current ?? [])]);
+      } else {
+        // No list to add it to: read the list, or the picture just saved would stay out of sight (#1385).
+        void loadPart('assets');
+      }
       setPromotion(null);
       toast.success(text('promotion_saved'));
     } catch (error) {
@@ -530,10 +550,10 @@ function ProjectSections({ sessionId, projects }: { sessionId: string | null; pr
                     schema={schema}
                     client={assetListsClient}
                     variant="panel"
-                    onDecided={() => void load()}
-                    onRunChanged={() => void load()}
-                    onEdited={() => void load()}
-                    onStale={() => void load()}
+                    onDecided={reloadLists}
+                    onRunChanged={reloadLists}
+                    onEdited={reloadLists}
+                    onStale={reloadLists}
                   />
                 </li>
               ) : (

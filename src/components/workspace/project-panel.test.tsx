@@ -401,6 +401,77 @@ describe('project panel with a part that cannot be read (#1385)', () => {
     expect((screen.getByTestId('project-style-text') as HTMLTextAreaElement).value).toBe('unsaved words');
   });
 
+  const promoteFirstPicture = () => {
+    fireEvent.click(screen.getByTestId('project-promote-picture-1'));
+    fireEvent.change(screen.getByTestId('promote-asset-name'), { target: { value: 'Role B' } });
+    fireEvent.click(screen.getByTestId('promote-asset-confirm'));
+  };
+  const roleB = { ...mock.assets[0], id: 'a2', name: 'Role B' };
+
+  it('shows a picture promoted while the asset list could not be read', async () => {
+    mock.listAssets.mockImplementationOnce(offline);
+    render(<ProjectPanel sessionId="s1" />);
+    await screen.findByTestId('project-assets-failed');
+    mock.listAssets.mockResolvedValue([roleB, ...mock.assets]);
+    promoteFirstPicture();
+    await screen.findByTestId('project-asset-a2');
+    expect(screen.getByTestId('project-asset-a1')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(mock.listAssets).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a picture promoted before the first asset list answers, whatever order the answers come in', async () => {
+    let answer: (assets: unknown[]) => void = () => undefined;
+    mock.listAssets.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; })).mockResolvedValue([roleB, ...mock.assets]);
+    render(<ProjectPanel sessionId="s1" />);
+    promoteFirstPicture();
+    await screen.findByTestId('project-asset-a2');
+    await act(async () => { answer([...mock.assets]); });
+    expect(screen.getByTestId('project-asset-a2')).toBeTruthy();
+  });
+
+  /** Opens the panel with one running list, types drafts, then pauses the list, which reads the lists and assets again. */
+  const pauseListWithDrafts = async () => {
+    const run = {
+      status: 'running' as const, pause_reason: '' as const, version: runVersion,
+      item_counts: { todo: 1, working: 1, review: 0, accepted: 0, returned: 0, failed: 0, skipped: 0 },
+    };
+    const confirmed = { id: 'list_confirmed', status: 'confirmed' as const, effective_status: 'confirmed' as const, run };
+    assetLists.listProjectLists.mockResolvedValue([listSummary(confirmed)]);
+    assetLists.getList.mockResolvedValue(listDetail({ ...confirmed, version: 2 }));
+    render(<ProjectPanel sessionId="s1" />);
+    const pause = await screen.findByTestId('asset-list-run-pause');
+    await screen.findByTestId('project-asset-a1');
+    fireEvent.change(screen.getByTestId('project-style-text'), { target: { value: 'unsaved words' } });
+    fireEvent.change(screen.getByTestId('project-conventions-text-naming'), { target: { value: 'unsaved_' } });
+    fireEvent.click(pause);
+    await waitFor(() => expect(mock.listAssets).toHaveBeenCalledTimes(2));
+  };
+
+  it('keeps the unsaved drafts when an asset list changes', async () => {
+    await pauseListWithDrafts();
+    await act(async () => undefined);
+    expect(assetLists.listProjectLists).toHaveBeenCalledTimes(2);
+    expect((screen.getByTestId('project-style-text') as HTMLTextAreaElement).value).toBe('unsaved words');
+    expect((screen.getByTestId('project-conventions-text-naming') as HTMLInputElement).value).toBe('unsaved_');
+    expect(mock.getStyleGuide).toHaveBeenCalledTimes(1);
+    expect(mock.getConventions).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not bring back a deleted asset when a list asked for before the deletion answers after it', async () => {
+    let answer: (assets: unknown[]) => void = () => undefined;
+    mock.listAssets.mockResolvedValueOnce(mock.assets)
+      .mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }))
+      .mockResolvedValue([]);
+    await pauseListWithDrafts();
+    fireEvent.click(screen.getByTestId('project-asset-delete-a1'));
+    fireEvent.click(screen.getByTestId('project-asset-delete-confirm-button-a1'));
+    await waitFor(() => expect(screen.queryByTestId('project-asset-a1')).toBeNull());
+    await act(async () => { answer([...mock.assets]); });
+    expect(screen.queryByTestId('project-asset-a1')).toBeNull();
+    expect(mock.listAssets).toHaveBeenCalledTimes(3);
+  });
+
   it('shows what was read before a slower part answers', async () => {
     mock.getStyleGuide.mockReturnValueOnce(new Promise(() => undefined));
     render(<ProjectPanel sessionId="s1" />);
