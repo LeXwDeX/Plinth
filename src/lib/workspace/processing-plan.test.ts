@@ -126,6 +126,8 @@ describe('which plan holds its model in the 加工 panel', () => {
   it('does not hold while it only waits for the person to confirm a step, or once it is over', () => {
     expect(planHoldsModel(plan({ failure: 'plan_consent_required' }, [step({ failure: 'plan_consent_required' })]))).toBe(false);
     expect(planHoldsModel(plan({ failure: 'plan_resume_saved_file' }, [step({ failure: 'plan_resume_saved_file' })]))).toBe(false);
+    // #1356: the confirmation waits for a free refetch of the earlier attempt.
+    expect(planHoldsModel(plan({ failure: 'plan_retry_refetching' }, [step({ failure: 'plan_retry_refetching', resumable: false })]))).toBe(false);
     expect(planHoldsModel(plan({ state: 'FAILED', failure: 'plan_resume_source_expired' },
       [step({ state: 'FAILED', failure: 'plan_resume_source_expired', resumable: false })]))).toBe(false);
     expect(planHoldsModel(plan({ state: 'SUCCEEDED' }, [step({ state: 'SUCCEEDED' })]))).toBe(false);

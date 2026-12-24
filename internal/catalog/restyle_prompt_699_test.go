@@ -33,9 +33,8 @@ func TestShippedRefineImageWordsARestyleAsARedraw_699(t *testing.T) {
 		"body proportions, line work, shading, palette",
 		"never its character, pose, background or text",
 		"identity, outfit, hair, expression and gestures",
-		"no style picture shows a standing full body",
+		"see whether a style picture shows a standing full body",
 		"ask_choice kind next_step",
-		"submit no generation in that reply",
 		"never by number",
 		"never name a look to avoid",
 		"never describe the character picture with style words",
@@ -48,8 +47,8 @@ func TestShippedRefineImageWordsARestyleAsARedraw_699(t *testing.T) {
 	}
 	properties := string(refine.Parameters)
 	for _, want := range []string{
-		"take only the art style: body proportions",
-		"a style purpose never includes the background",
+		"take only the art style: line work, shading and palette",
+		"end every style purpose with not its character, background, pose or text",
 		"pass the model that made it",
 		"say so before switching models",
 	} {

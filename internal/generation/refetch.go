@@ -224,6 +224,47 @@ func (m *Module) RefetchEligibility(ctx context.Context, owner OwnerID, taskID T
 	return view, err
 }
 
+// AttemptRefetch is RefetchEligibility for deciding whether an attempt may be
+// paid for again (#1356). Deleting the failed Task ends neither its refetch nor
+// the result that delivered, so a refetch that still exists answers for it. The
+// deleted Task is not found otherwise, and stays so for every public read.
+func (m *Module) AttemptRefetch(ctx context.Context, owner OwnerID, taskID TaskID) (RefetchEligibility, error) {
+	view, err := m.RefetchEligibility(ctx, owner, taskID)
+	store, ok := m.refetchStore()
+	if !IsCode(err, ErrNotFound) || !ok {
+		return view, err
+	}
+	_, existing, listErr := m.existingRefetches(ctx, store, owner, taskID)
+	if listErr != nil {
+		return view, listErr
+	}
+	if len(existing) == 0 {
+		return view, err
+	}
+	return m.refetchView(Aggregate{Task: Task{ID: taskID, OwnerID: owner}}, existing), nil
+}
+
+// existingRefetches lists the owner's refetches of one source, and the Tasks of
+// those that were not deleted, oldest first.
+func (m *Module) existingRefetches(ctx context.Context, store UpstreamRefetchStore, owner OwnerID, source TaskID) ([]UpstreamRefetch, []Task, error) {
+	refetches, err := store.UpstreamRefetchesOf(ctx, owner, source)
+	if err != nil {
+		return nil, nil, mapRepositoryError("upstream_refetch", err)
+	}
+	existing := make([]Task, 0, len(refetches))
+	for _, binding := range refetches {
+		refetch, err := m.repository.Get(ctx, owner, binding.TaskID)
+		if errors.Is(err, RepositoryNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, nil, mapRepositoryError("upstream_refetch", err)
+		}
+		existing = append(existing, refetch)
+	}
+	return refetches, existing, nil
+}
+
 func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID TaskID) (RefetchEligibility, Aggregate, []UpstreamRefetch, error) {
 	view := RefetchEligibility{SourceTaskID: taskID, Reason: RefetchNotApplicable}
 	if _, err := m.repository.Get(ctx, owner, taskID); err != nil {
@@ -248,20 +289,9 @@ func (m *Module) refetchCandidate(ctx context.Context, owner OwnerID, taskID Tas
 	} else if !errors.Is(err, RepositoryNotFound) {
 		return view, aggregate, nil, mapRepositoryError("upstream_refetch", err)
 	}
-	refetches, err := store.UpstreamRefetchesOf(ctx, owner, taskID)
+	refetches, existing, err := m.existingRefetches(ctx, store, owner, taskID)
 	if err != nil {
-		return view, aggregate, nil, mapRepositoryError("upstream_refetch", err)
-	}
-	existing := make([]Task, 0, len(refetches))
-	for _, binding := range refetches {
-		refetch, err := m.repository.Get(ctx, owner, binding.TaskID)
-		if errors.Is(err, RepositoryNotFound) {
-			continue
-		}
-		if err != nil {
-			return view, aggregate, nil, mapRepositoryError("upstream_refetch", err)
-		}
-		existing = append(existing, refetch)
+		return view, aggregate, nil, err
 	}
 	view = m.refetchView(aggregate, existing)
 	view.CanceledCharge = m.canceledCharge(ctx, aggregate)

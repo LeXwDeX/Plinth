@@ -154,9 +154,23 @@ func (s *Server) writeProcessingError(writer http.ResponseWriter, err error) {
 			return
 		}
 		s.writeMessageProblem(writer, http.StatusBadRequest, "invalid_input", "error.processing_invalid")
+	case errors.Is(err, processing.ErrRetryRefetching):
+		s.writePlanRetryHeld(writer, "processing_retry_refetching", processing.ReasonRetryRefetching)
+	case errors.Is(err, processing.ErrRetryDelivered):
+		s.writePlanRetryHeld(writer, "processing_retry_delivered", processing.ReasonRetryDelivered)
 	case errors.Is(err, processing.ErrConflict):
 		s.writeMessageProblem(writer, http.StatusConflict, "conflict", "error.processing_conflict")
 	default:
 		s.writeChatInternalError(writer, err)
 	}
+}
+
+// writePlanRetryHeld refuses a paid attempt whose result is, or was, fetched
+// again for free (#1356). An older custom Catalog may lack the reason's text.
+func (s *Server) writePlanRetryHeld(writer http.ResponseWriter, code, reason string) {
+	key := "ui.workspace.processing." + reason
+	if s.message(key) == "" {
+		key = "error.processing_conflict"
+	}
+	s.writeMessageProblem(writer, http.StatusConflict, code, key)
 }
