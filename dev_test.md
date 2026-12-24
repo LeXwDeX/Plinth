@@ -267,7 +267,7 @@ Hook 安装默认只预览：`python3 scripts/install-local-verification-hook.py
 
 同一个安装脚本另管两个可选的轻量区块，各有自己的起止标记，按钩子名单独安装、单独卸载：`python3 scripts/install-local-verification-hook.py --light pre-push` 与 `--light commit-msg` 默认只预览精确差异，加 `--apply` 才写入，重复安装为 unchanged；再加 `--uninstall`（同样先预览、后 `--apply`）只移除该区块。不带 `--light` 时脚本只处理上节的完整门禁区块，行为不变。
 
-- `pre-push` 轻量区块：对本次推送里每个不同的本地 tip 运行一次 `scripts/check-public-tree.sh <sha>`（`AGENTS.md`「推送前检查」针对已提交内容的形态），任一不通过即拒绝推送；只删除分支的推送不检查。它只检查每个被推送 tip 的树，不看未提交的工作树内容，也不逐个检查 tip 之下的中间提交：不通过时要改写未推送的提交本身（amend 或 rebase）把内容拿掉，再追加一个提交只会让 tip 通过，先前那个提交仍会随推送公开。推送的 ref 不指向提交（指向 tree 或 blob 的 tag）时没有提交树可查，区块提示「does not point to a commit」并拒绝推送：把该 ref 改指向提交，或人工检查该对象后卸载本区块再推送。
+- `pre-push` 轻量区块：对本次推送里每个不同的本地 tip 运行一次 `scripts/check-public-tree.sh <sha>`（`AGENTS.md`「推送前检查」针对已提交内容的形态），任一不通过即拒绝推送；只删除分支的推送不检查。它只检查每个被推送 tip 的树，不看未提交的工作树内容，也不逐个检查 tip 之下的中间提交：不通过时要改写未推送的提交本身（amend 或 rebase）把内容拿掉，再追加一个提交只会让 tip 通过，先前那个提交仍会一并推送。推送的 ref 不指向提交（指向 tree 或 blob 的 tag）时没有提交树可查，区块提示「does not point to a commit」并拒绝推送：把该 ref 改指向提交，或人工检查该对象后卸载本区块再推送。
 - `commit-msg` 轻量区块：只调用 `scripts/check-commit-message.py`，判定口径（尾注位置、closing 关键字的写法、注释行与 scissors 行、合并与 autosquash 提交）以该脚本的说明为准。要点：消息末尾须有独占一行的 `Issue: #N` 尾注；closing 关键字后接 Issue 引用即拒绝，`fix:`、`fix(scope):` 前缀不受影响；合并提交与 `fixup!` 提交不要求尾注、仍查 closing 关键字；`amend!`、`squash!` 提交按 autosquash 保留下来的正文判定；revert 提交须带尾注。
 - `commit-msg` 的覆盖范围：git 只在 `git commit`（含 `--amend`）、`git merge` 与交互式 rebase 的 `reword` 时运行它；`git revert`、`git cherry-pick` 与 rebase 里 pick、squash、fixup 重放或并入的提交不经过它，这几类提交的尾注与 closing 关键字仍靠人工核对（之后 `git commit --amend` 时钩子会运行）。
 - 与已有 `commit-msg` 钩子并存：轻量区块插在 shebang 行之后，先于已有内容运行，看到的是已有内容改写之前的消息。已有钩子若会补尾注（如自动补 `Issue: #N`），请先卸载轻量区块或改由该钩子补写。

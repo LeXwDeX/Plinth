@@ -1,6 +1,6 @@
 # 部署入口
 
-本文是 Plinth 内部环境部署的入口。用户在仓库根目录说「部署到 <环境>」（例如「部署到 `prod`」）时，Agent 按本文执行。本项目开源：主机、地址、端口、目录与 Compose 名只写在未纳入 Git 的本地部署文件夹 `deploy/local/`，本文和其他仓库文档只用环境名。密钥只在各环境服务器的 `production/runtime.env`（`0600`）中，不进本地环境文件、仓库、Issue 或报告。
+本文是 Plinth 内部环境部署的入口。用户在仓库根目录说「部署到 <环境>」（例如「部署到 `prod`」）时，Agent 按本文执行。主机、地址、端口、目录与 Compose 名只写在未纳入 Git 的本地部署文件夹 `deploy/local/`，本文和其他仓库文档只用环境名。密钥只在各环境服务器的 `production/runtime.env`（`0600`）中，不进本地环境文件、仓库、Issue 或报告。
 
 自部署（开源用户）不使用本文，见 `README.md` 的 `docker compose` 一条命令部署；外部合作方的统一部署方式与出问题时的录制、诊断包流程见 [合作方部署指南](partner-deployment.md)。
 
