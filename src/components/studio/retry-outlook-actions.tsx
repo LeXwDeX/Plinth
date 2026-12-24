@@ -73,8 +73,9 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
   if (newer && newer !== task.taskId && takesOver(schema, newerTask)) return null;
   const refetching = outlook.retry === 'refetching';
   const refetchable = outlook.refetchable && !refetching;
-  const waiting = Boolean(awaiting[task.taskId]) && !refetching;
   const retryable = canRetryTask(task);
+  // Nothing is left to confirm while, or after, the result comes for free (#1356).
+  const waiting = Boolean(awaiting[task.taskId]) && retryable;
   const recovery = schema.task_history.asset_recovery;
 
   const openTask = (taskId: string, capability: string) => openResultDetail({

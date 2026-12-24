@@ -1,7 +1,6 @@
 package generationtool
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -461,10 +460,8 @@ func (executor *Executor) processingPlanResult(ctx context.Context, command chat
 	}
 	// The plan goes on only after, or from, the free refetch (#1356).
 	switch plan.Failure {
-	case processing.ReasonRetryRefetching:
-		note = cmp.Or(config.Messages.StepRefetching, note)
-	case processing.ReasonRetryDelivered:
-		note = cmp.Or(config.Messages.StepDelivered, note)
+	case processing.ReasonRetryRefetching, processing.ReasonRetryDelivered:
+		note = executor.refetchHoldText(config, plan.Failure)
 	}
 	// version is the optimistic-concurrency token revise_processing_plan needs
 	// (expected_plan_version). The Agent can only learn it from this result;

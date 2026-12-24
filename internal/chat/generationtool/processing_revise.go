@@ -1,7 +1,6 @@
 package generationtool
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -104,9 +103,9 @@ func (executor *Executor) ReviseProcessingPlan(ctx context.Context, command chat
 	case errors.Is(err, processing.ErrRevisionRetryPerson):
 		return executor.revisionDecisionRefusal(command, config, config.Messages.RevisionRetryPerson)
 	case errors.Is(err, processing.ErrRetryRefetching):
-		return executor.revisionRefusal(command, config, cmp.Or(config.Messages.StepRefetching, "The step's result is being fetched again for free; do not retry it until that ends."))
+		return executor.revisionRefusal(command, config, executor.refetchHoldText(config, processing.ReasonRetryRefetching))
 	case errors.Is(err, processing.ErrRetryDelivered):
-		return executor.revisionRefusal(command, config, cmp.Or(config.Messages.StepDelivered, "The step's result was already fetched again for free; do not pay for it again."))
+		return executor.revisionRefusal(command, config, executor.refetchHoldText(config, processing.ReasonRetryDelivered))
 	case errors.Is(err, processing.ErrRevisionCheckpointBlocked):
 		return executor.revisionRefusal(command, config, config.Messages.RevisionCheckpointBlocked)
 	case errors.Is(err, processing.ErrConflict):
@@ -117,6 +116,20 @@ func (executor *Executor) ReviseProcessingPlan(ctx context.Context, command chat
 		return chat.ToolResult{NoSubmission: true}, err
 	}
 	return executor.revisedPlanResult(ctx, command, config, revised)
+}
+
+// refetchHoldText says why a step held by a free refetch is not paid for (#1356).
+// A Catalog without the optional texts still declares one for every next action.
+func (executor *Executor) refetchHoldText(config *catalog.ChatToolProcessingSchema, reason string) string {
+	text := config.Messages.StepRefetching
+	if reason == processing.ReasonRetryDelivered {
+		text = config.Messages.StepDelivered
+	}
+	if text == "" {
+		action := processing.ClassifyStepFailure(reason, nil, nil).Action
+		text = executor.chat.Processing.Failures.Actions[string(action)]
+	}
+	return text
 }
 
 // planToolConfig finds the processing plan tool's Schema block: the result

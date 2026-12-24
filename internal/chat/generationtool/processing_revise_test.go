@@ -232,6 +232,22 @@ func jsonNumber(value int64) string {
 // free is refused with the reason, and reading the plan says the same.
 func TestReviseProcessingPlanDoesNotRetryDuringAFreeRefetch1356(t *testing.T) {
 	h := newAgentPlanHarness(t, "auto", false)
+	messages := h.tool("plan_model_processing").Processing.Messages
+	refuseRetryDuringARefetch1356(t, h, messages.StepRefetching, messages.StepDelivered)
+}
+
+// A custom Catalog written before the two texts existed: the refusal is still
+// one the Schema declares.
+func TestReviseProcessingPlanRefusesARefetchedStepWithAnOlderCatalog1356(t *testing.T) {
+	h := newAgentPlanHarness(t, "auto", false)
+	messages := &h.tool("plan_model_processing").Processing.Messages
+	messages.StepRefetching, messages.StepDelivered = "", ""
+	actions := h.app.Chat.Processing.Failures.Actions
+	refuseRetryDuringARefetch1356(t, h, actions[string(generation.ActionRetryLater)], actions[string(generation.ActionAskUser)])
+}
+
+func refuseRetryDuringARefetch1356(t *testing.T, h *agentPlanHarness, refetching, delivered string) {
+	t.Helper()
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
 	plan = h.get(plan.ID)
@@ -245,10 +261,9 @@ func TestReviseProcessingPlanDoesNotRetryDuringAFreeRefetch1356(t *testing.T) {
 		t.Fatalf("plan = %s/%s", stopped.State, stopped.Failure)
 	}
 	submissions := len(h.gateway.commands)
-	messages := h.tool("plan_model_processing").Processing.Messages
 	for text, view := range map[string]generation.RefetchEligibility{
-		messages.StepRefetching: {Eligible: true, RefetchTaskID: "refetch", RefetchState: generation.TaskRunning},
-		messages.StepDelivered:  {Reason: generation.RefetchDelivered, RefetchTaskID: "refetch", RefetchState: generation.TaskSucceeded},
+		refetching: {Eligible: true, RefetchTaskID: "refetch", RefetchState: generation.TaskRunning},
+		delivered:  {Reason: generation.RefetchDelivered, RefetchTaskID: "refetch", RefetchState: generation.TaskSucceeded},
 	} {
 		h.gateway.refetches = map[generation.TaskID]generation.RefetchEligibility{failed.ID: view}
 		result, err := h.executor.ReviseProcessingPlan(context.Background(), reviseCommand(`{"plan_id":"`+plan.ID+`","expected_plan_version":`+

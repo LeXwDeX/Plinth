@@ -194,3 +194,71 @@ func TestThePaidRepairOfAFailedStepWaitsForItsRefetch1356(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The refetch starts after the repair was inserted: the repair waits for it as
+// an accepted retry does, and is not paid once the result came for free.
+func TestAnInsertedRepairIsHeldByALaterRefetch1356(t *testing.T) {
+	ctx := context.Background()
+	service, gateway, failed := failedOldPlan(t, true)
+	contingency := budget.PlanContingency{ID: "again", Trigger: []string{"task_failed"},
+		Step: budget.PlanStep{Capability: "retexture", OfferingID: "retexture", Estimate: budget.Legacy(15)}}
+	if _, err := service.Revise(ctx, ReviseCommand{OwnerID: "owner", SessionID: "session", PlanID: failed.ID,
+		ExpectedPlanVersion: failed.Version, Operation: OperationInsert, ContingencyID: "again", Contingency: &contingency,
+		Parameters: json.RawMessage(`{}`), Reason: "repair"}); err != nil {
+		t.Fatal(err)
+	}
+	store := service.store.(*memoryStore)
+	gateway.refetch1356("step-1", refetchRuns1356)
+	if err := advanceApproved(ctx, service); err != nil {
+		t.Fatal(err)
+	}
+	queued := store.plans[failed.ID]
+	if queued.State != Pending || queued.Steps[1].QueuedUntil == nil || len(gateway.commands) != 1 {
+		t.Fatalf("queued = %+v, %d tasks", queued, len(gateway.commands))
+	}
+	queued.Steps[1].QueuedUntil = nil
+	store.plans[queued.ID] = queued
+	gateway.refetch1356("step-1", refetchDelivered1356)
+	if err := advanceApproved(ctx, service); err != nil {
+		t.Fatal(err)
+	}
+	if plan := shown1356(t, service, failed); plan.State != Failed || plan.Failure != ReasonRetryDelivered || len(gateway.commands) != 1 {
+		t.Fatalf("shown = %+v, %d tasks", plan, len(gateway.commands))
+	}
+}
+
+// A retry held before it is prepared is still unstarted. The Agent cannot
+// replace it to pay for the step while, or after, its result came for free.
+func TestAHeldPlanRetryIsNotReplaced1356(t *testing.T) {
+	ctx := context.Background()
+	service, gateway, failed := failedOldPlan(t, true)
+	retried, err := retry1356(service, failed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replace := func() error {
+		_, err := service.Revise(ctx, ReviseCommand{OwnerID: "owner", SessionID: "session", PlanID: retried.ID,
+			ExpectedPlanVersion: retried.Version, Operation: OperationReplace, Parameters: json.RawMessage(`{}`), Reason: "another way"})
+		return err
+	}
+	gateway.refetch1356("step-1", refetchRuns1356)
+	if err := replace(); !errors.Is(err, ErrRetryRefetching) {
+		t.Fatalf("replace = %v", err)
+	}
+	gateway.refetch1356("step-1", refetchDelivered1356)
+	if err := replace(); !errors.Is(err, ErrRetryDelivered) {
+		t.Fatalf("replace = %v", err)
+	}
+	gateway.refetch1356("step-1", refetchEnded1356)
+	if err := replace(); err != nil {
+		t.Fatal(err)
+	}
+	// Another refetch starts after the replacement: the new step waits as well.
+	gateway.refetch1356("step-1", refetchRuns1356)
+	if err := advanceApproved(ctx, service); err != nil {
+		t.Fatal(err)
+	}
+	if plan := service.store.(*memoryStore).plans[failed.ID]; plan.Steps[0].QueuedUntil == nil || len(gateway.commands) != 1 {
+		t.Fatalf("replaced = %+v, %d tasks", plan, len(gateway.commands))
+	}
+}

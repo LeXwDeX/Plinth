@@ -155,9 +155,10 @@ type Step struct {
 	// QueuedUntil 记录生成内核因在途准入已满拒绝本步提交后的下一次重试
 	// 时间：内核确定没有提交，计划保持活动，到点后后台按同一幂等键再提交。
 	QueuedUntil *time.Time `json:"queued_until,omitempty"`
-	// RetriedTaskIDs are the failed attempts this step was retried after: a free
-	// refetch of one of them holds the next paid attempt (#1356). A replaced
-	// step is another step and starts without any.
+	// RetriedTaskIDs are the failed attempts this step was retried after, or was
+	// inserted to repair: a free refetch of one of them holds the next paid
+	// attempt (#1356). A step that replaces this one keeps them; a held step
+	// cannot be replaced.
 	RetriedTaskIDs []generation.TaskID `json:"retried_task_ids,omitempty"`
 }
 
