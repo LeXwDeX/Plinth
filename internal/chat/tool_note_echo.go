@@ -1,0 +1,288 @@
+package chat
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/LeXwDeX/Plinth/internal/agents"
+	"github.com/LeXwDeX/Plinth/internal/chat/dsml"
+)
+
+// The platform tells the Agent which tools an earlier reply called with a
+// Schema note (chat.context.tool_call_note_template). A model may copy that
+// note into its own answer instead of calling the tool (#1405). The note is
+// recognised by its exact shape only: the template's text around {tools} with
+// nothing but tool names between, never by what a sentence seems to mean.
+
+// toolNoteShape is one spelling of the note: the text before and after the
+// tool names.
+type toolNoteShape struct{ open, close string }
+
+// toolNoteShapes are the spellings a reply is searched for: the note in use and
+// the Schema's further ones (earlier wordings, variants seen from models).
+type toolNoteShapes []toolNoteShape
+
+// toolNoteNames is the text between: tool names in a list, each with an
+// optional count ("refine_image×9").
+var toolNoteNames = regexp.MustCompile(
+	`^\s*[A-Za-z][A-Za-z0-9_-]*(?:\s*[×*]\s*[0-9]+)?(?:\s*[,，、]\s*[A-Za-z][A-Za-z0-9_-]*(?:\s*[×*]\s*[0-9]+)?)*\s*$`)
+
+var toolNoteName = regexp.MustCompile(`[A-Za-z][A-Za-z0-9_-]*`)
+
+func (orchestrator *Orchestrator) toolNoteShapes() toolNoteShapes {
+	templates := append([]string{orchestrator.schema.Context.ToolCallNote},
+		orchestrator.schema.Context.ToolCallNoteEchoes...)
+	var shapes toolNoteShapes
+	for _, template := range templates {
+		before, after, found := strings.Cut(strings.TrimSpace(template), "{tools}")
+		shape := toolNoteShape{open: strings.TrimSpace(before), close: strings.TrimSpace(after)}
+		if found && shape.open != "" && shape.close != "" {
+			shapes = append(shapes, shape)
+		}
+	}
+	return shapes
+}
+
+// match reads a note at the start of value. length is its size when it is
+// whole, 0 otherwise; partial says value ends before that could be decided.
+func (shapes toolNoteShapes) match(value string) (length int, names string, partial bool) {
+	for _, shape := range shapes {
+		if !strings.HasPrefix(value, shape.open) {
+			partial = partial || strings.HasPrefix(shape.open, value)
+			continue
+		}
+		body := value[len(shape.open):]
+		if end := strings.Index(body, shape.close); end >= 0 {
+			if toolNoteNames.MatchString(body[:end]) {
+				return len(shape.open) + end + len(shape.close), body[:end], false
+			}
+			continue
+		}
+		partial = partial || toolNoteUnfinished(body, shape.close)
+	}
+	return 0, "", partial
+}
+
+// toolNoteUnfinished reports whether body may still become tool names and the
+// closing text: a started closing text and a rune cut by the chunk boundary
+// are left out, the rest holds only characters of a name list.
+func toolNoteUnfinished(body, closing string) bool {
+	for size := min(len(closing)-1, len(body)); size > 0; size-- {
+		if strings.HasSuffix(body, closing[:size]) {
+			body = body[:len(body)-size]
+			break
+		}
+	}
+	for start := max(0, len(body)-utf8.UTFMax+1); start < len(body); start++ {
+		if utf8.RuneStart(body[start]) && !utf8.FullRuneInString(body[start:]) {
+			body = body[:start]
+			break
+		}
+	}
+	return !strings.ContainsFunc(body, func(char rune) bool {
+		return !unicode.IsSpace(char) && !strings.ContainsRune("_-,，、×*", char) &&
+			(char > unicode.MaxASCII || !unicode.IsLetter(char) && !unicode.IsDigit(char))
+	})
+}
+
+// scan passes text on without the notes in it. It returns the tool names of
+// the notes and the rest it held back because a note may have started there.
+func (shapes toolNoteShapes) scan(text string, emit func(string) error) (names []string, held string, err error) {
+	start := 0
+	pass := func(end int) error {
+		if end <= start {
+			return nil
+		}
+		return emit(text[start:end])
+	}
+	for position := 0; position < len(text); {
+		length, found, partial := shapes.match(text[position:])
+		if length > 0 {
+			if err := pass(position); err != nil {
+				return names, "", err
+			}
+			names = append(names, toolNoteName.FindAllString(found, -1)...)
+			position += length
+			start = position
+			continue
+		}
+		if partial {
+			return names, text[position:], pass(position)
+		}
+		position++
+	}
+	return names, "", pass(len(text))
+}
+
+// strip is text without the notes in it, and the tool names they list. Text
+// without a note is returned as it is.
+func (shapes toolNoteShapes) strip(text string) (string, []string) {
+	var kept strings.Builder
+	names, held, _ := shapes.scan(text, func(part string) error {
+		kept.WriteString(part)
+		return nil
+	})
+	if len(names) == 0 {
+		return text, nil
+	}
+	// What was held is an unfinished note at the end: not a note.
+	kept.WriteString(held)
+	return strings.TrimRightFunc(kept.String(), unicode.IsSpace), names
+}
+
+// toolNoteFilter keeps the notes out of the streamed reply. Text that may
+// still become a note waits for the next chunk; other text passes at once.
+type toolNoteFilter struct {
+	shapes toolNoteShapes
+	held   string
+}
+
+func (filter *toolNoteFilter) Push(chunk string, emit func(string) error) error {
+	_, held, err := filter.shapes.scan(filter.held+chunk, emit)
+	filter.held = held
+	return err
+}
+
+func (filter *toolNoteFilter) Flush(emit func(string) error) error {
+	held := filter.held
+	filter.held = ""
+	if held == "" {
+		return nil
+	}
+	return emit(held)
+}
+
+// passText is what the DSML filter hands on: the text without copied tool
+// notes goes to emitText.
+func (round *thinkingRound) passText(content string) error {
+	return round.notes.Push(content, round.emitText)
+}
+
+// flush sends what both filters still hold once the round is complete.
+func (round *thinkingRound) flush(filter *dsml.Filter) error {
+	if err := filter.Flush(round.passText); err != nil {
+		return err
+	}
+	return round.notes.Flush(round.emitText)
+}
+
+// ToolClaim is what a reply said it called by copying the platform's note
+// (#1405). It is kept with the checkpoint, so a turn resumed after a wait or a
+// restart does not get a second correction.
+type ToolClaim struct {
+	// Tools are the tool names of the copied notes.
+	Tools []string `json:"tools"`
+	// CallsBefore is how many calls the reply had when the first note came.
+	CallsBefore int `json:"calls_before,omitempty"`
+	// Corrected is set once the Agent was sent back to call them.
+	Corrected bool `json:"corrected,omitempty"`
+}
+
+// with adds the names of one round's notes; nil stays nil without any.
+func (claim *ToolClaim) with(names []string, callsBefore int) *ToolClaim {
+	if len(names) == 0 {
+		return claim
+	}
+	next := ToolClaim{CallsBefore: callsBefore}
+	if claim != nil {
+		next = *claim
+		next.Tools = slices.Clone(claim.Tools)
+	}
+	for _, name := range names {
+		if !slices.Contains(next.Tools, name) {
+			next.Tools = append(next.Tools, name)
+		}
+	}
+	return &next
+}
+
+// missing are the claimed tools the reply never called. A Task submitted after
+// the claim, by whatever tool, is the step done another way.
+func (claim *ToolClaim) missing(calls []ToolCall) []string {
+	if claim == nil {
+		return nil
+	}
+	called := map[string]bool{}
+	for index, call := range calls {
+		if index >= claim.CallsBefore && call.TaskID != "" {
+			return nil
+		}
+		called[call.Name] = true
+	}
+	var missing []string
+	for _, name := range claim.Tools {
+		if !called[name] {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
+// claimCorrection is the request that sends the Agent back, in the same reply,
+// to call the tools it only wrote about: the round's own words and the Schema
+// note. ok is false when the Schema declares no note.
+//
+// The words go back as plain text, without the round's reasoning: only an
+// assistant message that calls tools has to carry it. A round that wrote
+// nothing but the copied note leaves no assistant message, because upstreams
+// refuse an empty one, and the note then joins the person's message instead of
+// being a second user message in a row.
+func (orchestrator *Orchestrator) claimCorrection(
+	request agents.Request, completion agents.Completion, missing []string,
+) (agents.Request, bool) {
+	template := orchestrator.schema.Context.ToolCallClaimNote
+	if template == "" {
+		return request, false
+	}
+	note := strings.ReplaceAll(template, "{tools}", strings.Join(missing, ", "))
+	messages := slices.Clone(request.Messages)
+	if strings.TrimSpace(completion.Content) != "" {
+		messages = append(messages, agents.Message{
+			Role:    orchestrator.schema.Roles.Assistant,
+			Content: completion.Content,
+		})
+	} else if last := len(messages) - 1; last >= 0 && messages[last].Role == orchestrator.schema.Roles.User {
+		if len(messages[last].Parts) > 0 {
+			messages[last].Parts = append(slices.Clone(messages[last].Parts), agents.ContentPart{
+				Kind: orchestrator.schema.Context.TextPartKind, Text: "\n" + note,
+			})
+		} else {
+			messages[last].Content += "\n" + note
+		}
+		request.Messages = messages
+		return request, true
+	}
+	request.Messages = append(messages, agents.Message{
+		Role:         orchestrator.schema.Roles.User,
+		Content:      note,
+		PicturesOnly: true,
+	})
+	return request, true
+}
+
+// wordlessReply stands for a stored reply without text, such as one that only
+// opened a card. The message stays: some upstreams refuse an empty assistant
+// message, and some two user messages in a row. A Schema without the text keeps
+// the tool note there.
+func (orchestrator *Orchestrator) wordlessReply(note string) string {
+	if text := orchestrator.schema.Context.WordlessReply; text != "" {
+		return text
+	}
+	return strings.TrimSpace(note)
+}
+
+// toolCallNote is the note of the tools one stored reply called, "" for a
+// message that called none.
+func (orchestrator *Orchestrator) toolCallNote(message Message) string {
+	if len(message.ToolCalls) == 0 || message.Role != orchestrator.schema.Roles.Assistant {
+		return ""
+	}
+	names := make([]string, 0, len(message.ToolCalls))
+	for _, call := range message.ToolCalls {
+		names = append(names, call.Name)
+	}
+	return "\n" + strings.ReplaceAll(orchestrator.schema.Context.ToolCallNote, "{tools}", strings.Join(names, ", "))
+}

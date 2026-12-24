@@ -1950,7 +1950,7 @@ func (orchestrator *Orchestrator) Process(
 		}
 		orchestrator.recordUsage(ctx, command, request.Model, completion.Usage, request)
 		emptyReply = !inlineImageReply && orchestrator.noteEmptyReply(command, completion, 0)
-		if err := streamFilter.Flush(round.emitText); err != nil {
+		if err := round.flush(streamFilter); err != nil {
 			if orchestrator.turnCanceled(turnKey) {
 				return finalizeStop()
 			}
@@ -2016,6 +2016,9 @@ func (orchestrator *Orchestrator) Process(
 	// model called tools past chat.agent.max_tool_rounds_per_turn.
 	cutReply := ""
 	roundsCapped := false
+	// claim is what the reply said it called by copying the platform's tool
+	// note, whether or not it called it (#1405).
+	claim := turn.Checkpoint.Claim
 	// endUnsavedRound is endUnsaved for the round the model just planned. The
 	// calls the round added (executed is how many the reply had before it)
 	// never ran, so they leave the reply; a round resumed from the checkpoint
@@ -2026,6 +2029,84 @@ func (orchestrator *Orchestrator) Process(
 		}
 		return endUnsaved(stage, cause)
 	}
+	// streamNextRound asks the Agent for the reply's next round and makes its
+	// answer the current completion. ended: the round broke off and the reply
+	// ends with what it has; returned: the turn is over with err.
+	streamNextRound := func(followUp agents.Request, effectiveRound int, toolErr error) (ended, returned bool, err error) {
+		// 续跑流同样要过滤 DSML：模型可能在总结中继续发起调用。
+		streamFilter := dsml.NewFilter(dsmlSchema)
+		followUpRound := orchestrator.startThinkingRound(processCtx, command.SessionID)
+		followUpRound.continueAfter(assistant.Content)
+		next, sentFollowUp, streamErr := orchestrator.streamAgent(
+			processCtx,
+			command,
+			followUp,
+			func(delta agents.Delta) error {
+				return followUpRound.receive(delta, streamFilter)
+			},
+		)
+		if requestHasPictures(followUp) {
+			// The upstream refused a picture of this context: later rounds
+			// start from the request without it, so they do not hit it again.
+			request = carryStrippedPictures(request, followUp, sentFollowUp)
+		}
+		followUp = sentFollowUp
+		if streamErr != nil {
+			// #665: the text this round already streamed stays in the reply,
+			// as the person saw it; the stop or interruption note follows it.
+			if streamed := followUpRound.streamed.String(); streamed != "" {
+				assistant.Content = joinNarration(assistant.Content, streamed)
+			}
+			if orchestrator.turnCanceled(turnKey) {
+				return false, true, finalizeStop()
+			}
+			if ctx.Err() != nil {
+				// 进程停机：保留可恢复轮次，交给 RecoverTurns 续跑。
+				return false, true, nil
+			}
+			if orchestrator.turnAbandoned(ctx, command) {
+				// The session or the message was deleted under the turn.
+				return false, true, nil
+			}
+			orchestrator.logger.Error(
+				"对话工具续跑请求失败",
+				"session_id", command.SessionID,
+				"assistant_message_id", command.AssistantMessageID,
+				"error", streamErr,
+			)
+			if errors.Is(streamErr, agents.ErrInlineImageOutput) {
+				// #638: the reply so far stays; it says the model drew a
+				// picture itself, and the turn is not failed.
+				orchestrator.noteInlineImage(command, streamErr)
+				inlineImageReply = true
+			} else if len(assistant.ImageURLs) == 0 && toolErr == nil {
+				failed = true
+			}
+			followUpErr = streamErr
+			return true, false, nil
+		}
+		orchestrator.recordUsage(ctx, command, followUp.Model, next.Usage, followUp)
+		emptyReply = !cardStands() && orchestrator.noteEmptyReply(command, next, effectiveRound+1)
+		quietFollowUp = next.Empty()
+		if err := followUpRound.flush(streamFilter); err != nil {
+			if orchestrator.turnCanceled(turnKey) {
+				return false, true, finalizeStop()
+			}
+			if ctx.Err() != nil {
+				// 进程停机：保留可恢复轮次，交给 RecoverTurns 续跑。
+				return false, true, nil
+			}
+			failed = true
+			return false, true, err
+		}
+		completion = next
+		checkpointResuming = false
+		parsed = false
+		// AGT-02：续跑请求累积——下一轮 followUp 基于本轮完整上下文，
+		// 模型不再"失忆"重复已执行的工具调用。
+		request = followUp
+		return false, false, nil
+	}
 	for round := startRound; ; round++ {
 		effectiveRound := resumeRound + round
 		if !parsed {
@@ -2033,7 +2114,9 @@ func (orchestrator *Orchestrator) Process(
 				dsmlSchema,
 				completion.Content,
 			)
-			completion.Content = parsedDSML.Content
+			var claimed []string
+			completion.Content, claimed = orchestrator.toolNoteShapes().strip(parsedDSML.Content)
+			claim = claim.with(claimed, len(assistant.ToolCalls))
 			if len(completion.ToolCalls) == 0 {
 				completion.ToolCalls = parsedDSML.ToolCalls
 			}
@@ -2110,7 +2193,28 @@ func (orchestrator *Orchestrator) Process(
 		}
 		orchestrator.freezeToolCallKeys(ctx, command.SessionID, assistant.ToolCalls, storedCalls)
 		if len(completion.ToolCalls) == 0 {
-			break
+			// #1405: the reply would end here claiming calls it never made.
+			// The Agent goes back once to make them, in the same tool loop.
+			missing := claim.missing(assistant.ToolCalls)
+			if len(missing) == 0 || claim.Corrected || cutReply != "" || roundsCapped || cardStands() {
+				break
+			}
+			correction, declared := orchestrator.claimCorrection(request, completion, missing)
+			if !declared {
+				break
+			}
+			orchestrator.logger.Warn("对话模型照抄了工具调用标注却没有调用，退回一次",
+				"session_id", command.SessionID,
+				"assistant_message_id", command.AssistantMessageID,
+				"tools", missing,
+			)
+			claim.Corrected = true
+			if ended, returned, err := streamNextRound(correction, effectiveRound, nil); returned {
+				return err
+			} else if ended {
+				break
+			}
+			continue
 		}
 		// executedCalls is how many calls the reply ran before this round;
 		// the round's own calls leave the reply if it cannot be saved.
@@ -2120,7 +2224,7 @@ func (orchestrator *Orchestrator) Process(
 			// turn (#501): a stop in a later round still reconciles them.
 			turn.Checkpoint = TurnCheckpoint{Configuration: turn.Checkpoint.Configuration, Round: round, Assistant: assistant, Request: request, Completion: completion, MalformedCalls: malformedCalls, InvalidJSONCalls: invalidJSONCalls,
 				UnexecutedCalls: turn.Checkpoint.UnexecutedCalls, GenerationUnits: turn.Checkpoint.GenerationUnits,
-				ModelUses: turn.Checkpoint.ModelUses}
+				ModelUses: turn.Checkpoint.ModelUses, Claim: claim}
 			version, saveErr := orchestrator.service.SaveTurnCheckpoint(context.WithoutCancel(ctx), turn,
 				orchestrator.service.TurnRunningState(), turn.Checkpoint, false)
 			if saveErr != nil {
@@ -2317,78 +2421,19 @@ func (orchestrator *Orchestrator) Process(
 		if level := command.Options.FollowUpReasoningEffort; level != "" {
 			followUp.ReasoningEffort = level
 		}
-		// 续跑流同样要过滤 DSML：模型可能在总结中继续发起调用。
-		streamFilter := dsml.NewFilter(dsmlSchema)
-		followUpRound := orchestrator.startThinkingRound(processCtx, command.SessionID)
-		followUpRound.continueAfter(assistant.Content)
-		next, sentFollowUp, streamErr := orchestrator.streamAgent(
-			processCtx,
-			command,
-			followUp,
-			func(delta agents.Delta) error {
-				return followUpRound.receive(delta, streamFilter)
-			},
-		)
-		if requestHasPictures(followUp) {
-			// The upstream refused a picture of this context: later rounds
-			// start from the request without it, so they do not hit it again.
-			request = carryStrippedPictures(request, followUp, sentFollowUp)
-		}
-		followUp = sentFollowUp
-		if streamErr != nil {
-			// #665: the text this round already streamed stays in the reply,
-			// as the person saw it; the stop or interruption note follows it.
-			if streamed := followUpRound.streamed.String(); streamed != "" {
-				assistant.Content = joinNarration(assistant.Content, streamed)
-			}
-			if orchestrator.turnCanceled(turnKey) {
-				return finalizeStop()
-			}
-			if ctx.Err() != nil {
-				// 进程停机：保留可恢复轮次，交给 RecoverTurns 续跑。
-				return nil
-			}
-			if orchestrator.turnAbandoned(ctx, command) {
-				// The session or the message was deleted under the turn.
-				return nil
-			}
-			orchestrator.logger.Error(
-				"对话工具续跑请求失败",
-				"session_id", command.SessionID,
-				"assistant_message_id", command.AssistantMessageID,
-				"error", streamErr,
-			)
-			if errors.Is(streamErr, agents.ErrInlineImageOutput) {
-				// #638: the reply so far stays; it says the model drew a
-				// picture itself, and the turn is not failed.
-				orchestrator.noteInlineImage(command, streamErr)
-				inlineImageReply = true
-			} else if len(assistant.ImageURLs) == 0 && toolErr == nil {
-				failed = true
-			}
-			followUpErr = streamErr
+		if ended, returned, err := streamNextRound(followUp, effectiveRound, toolErr); returned {
+			return err
+		} else if ended {
 			break
 		}
-		orchestrator.recordUsage(ctx, command, followUp.Model, next.Usage, followUp)
-		emptyReply = !cardStands() && orchestrator.noteEmptyReply(command, next, effectiveRound+1)
-		quietFollowUp = next.Empty()
-		if err := streamFilter.Flush(followUpRound.emitText); err != nil {
-			if orchestrator.turnCanceled(turnKey) {
-				return finalizeStop()
-			}
-			if ctx.Err() != nil {
-				// 进程停机：保留可恢复轮次，交给 RecoverTurns 续跑。
-				return nil
-			}
-			failed = true
-			return err
-		}
-		completion = next
-		checkpointResuming = false
-		parsed = false
-		// AGT-02：续跑请求累积——下一轮 followUp 基于本轮完整上下文，
-		// 模型不再"失忆"重复已执行的工具调用。
-		request = followUp
+	}
+	// #1405: the claimed calls never came, so the reply says nothing started.
+	notStarted := ""
+	if len(claim.missing(assistant.ToolCalls)) > 0 && !cardStands() {
+		notStarted = orchestrator.text(ctx, orchestrator.schema.Presentation.Messages.ToolCallNotStarted)
+	}
+	if assistant.Content == "" && followUpErr == nil && !emptyReply {
+		assistant.Content, notStarted = notStarted, ""
 	}
 	emptyText := orchestrator.text(ctx, orchestrator.schema.Presentation.Messages.AgentEmptyResponse)
 	inlineText, _ := orchestrator.agentInlineImageMessage(ctx, agents.ErrInlineImageOutput)
@@ -2458,6 +2503,9 @@ func (orchestrator *Orchestrator) Process(
 			message = refused
 		}
 		assistant.Content += "\n\n" + orchestrator.withErrorReference(ctx, message, assistant.ID)
+	}
+	if notStarted != "" {
+		assistant.Content = joinNarration(assistant.Content, notStarted)
 	}
 	// #810: the server states which models the reply's steps ran on and why.
 	assistant.Content = withModelUsedNote(assistant.Content, orchestrator.modelUsedNote(ctx, turn.Checkpoint.ModelUses))
@@ -2811,11 +2859,17 @@ func (orchestrator *Orchestrator) agentRequest(
 	if plan.Off {
 		visionOffNote = budget.VisionOff
 	}
+	// toolNotes are the tool records of the replies since the last user message.
+	toolNotes := ""
 	for messageIndex, message := range history {
 		if messageIndex <= summarized || !orchestrator.contextMessage(message) {
 			continue
 		}
 		content := orchestrator.contextText(message)
+		if message.Role == orchestrator.schema.Roles.User {
+			content += toolNotes
+			toolNotes = ""
+		}
 		images := indexedByMessage[messageIndex]
 		var parts []agents.ContentPart
 		// Handle labels must reach the model even when the message already has
@@ -2974,34 +3028,20 @@ func (orchestrator *Orchestrator) agentRequest(
 				appendText(visionOffNote)
 			}
 		}
-		// 历史里的 assistant.tool_calls 折叠为文本摘要：严格的 OpenAI
-		// 兼容上游要求 assistant.tool_calls 跟随配对的 tool 消息，而
-		// 截断/跳过 tool 角色会造成悬挂调用被整体 400。
 		messageOut := agents.Message{
 			Role:    message.Role,
 			Content: content,
 			Parts:   parts,
 		}
-		if len(message.ToolCalls) > 0 &&
-			message.Role == orchestrator.schema.Roles.Assistant {
-			names := make([]string, 0, len(message.ToolCalls))
-			for _, call := range message.ToolCalls {
-				names = append(names, call.Name)
-			}
-			note := strings.NewReplacer(
-				"{tools}", strings.Join(names, ", "),
-			).Replace(orchestrator.schema.Context.ToolCallNote)
-			switch {
-			case len(messageOut.Parts) > 0:
-				messageOut.Parts = append(messageOut.Parts, agents.ContentPart{
-					Kind: orchestrator.schema.Context.TextPartKind,
-					Text: note,
-				})
-			case messageOut.Content != "":
-				messageOut.Content += "\n" + note
-			default:
-				messageOut.Content = note
-			}
+		// 历史里的 assistant.tool_calls 折叠为文本记录：严格的 OpenAI
+		// 兼容上游要求 assistant.tool_calls 跟随配对的 tool 消息，而
+		// 截断/跳过 tool 角色会造成悬挂调用被整体 400。The record goes with
+		// the person's next message, not with the reply: a model copies what it
+		// takes for its own words (#1405).
+		note := orchestrator.toolCallNote(message)
+		toolNotes += note
+		if message.Role == orchestrator.schema.Roles.Assistant && content == "" && len(parts) == 0 {
+			messageOut.Content = orchestrator.wordlessReply(note)
 		}
 		request.Messages = append(request.Messages, messageOut)
 	}
@@ -3043,6 +3083,11 @@ type indexedChatImage struct {
 
 func (orchestrator *Orchestrator) contextText(message Message) string {
 	content := message.Content
+	if message.Role == orchestrator.schema.Roles.Assistant {
+		// #1405: a reply stored with a copied tool note claims calls it may
+		// never have made, and teaches the model to write the note again.
+		content, _ = orchestrator.toolNoteShapes().strip(content)
+	}
 	for _, call := range message.ToolCalls {
 		if call.Name == "" || len(call.Arguments) == 0 {
 			continue
@@ -3116,13 +3161,16 @@ type thinkingRound struct {
 	// the paragraph break (#665): a round that breaks off keeps it in the
 	// reply with joinNarration, which puts the same break.
 	streamed strings.Builder
+	// notes keeps a copied tool note out of the stream (#1405).
+	notes toolNoteFilter
 }
 
 func (orchestrator *Orchestrator) startThinkingRound(
 	ctx context.Context,
 	sessionID string,
 ) *thinkingRound {
-	round := &thinkingRound{orchestrator: orchestrator, ctx: ctx, sessionID: sessionID}
+	round := &thinkingRound{orchestrator: orchestrator, ctx: ctx, sessionID: sessionID,
+		notes: toolNoteFilter{shapes: orchestrator.toolNoteShapes()}}
 	round.announce()
 	return round
 }
@@ -3175,7 +3223,7 @@ func (round *thinkingRound) receive(delta agents.Delta, filter *dsml.Filter) err
 	if delta.Content == "" {
 		return nil
 	}
-	return filter.Push(delta.Content, round.emitText)
+	return filter.Push(delta.Content, round.passText)
 }
 
 // continueAfter marks the round as a later round of a reply whose text so far
