@@ -513,6 +513,7 @@ Provider 对创建请求明确返回限流（`Class == rate_limited`、可重试
 - 哪些码可重提由同一连接的 `task_error_code_map` 决定。声明了 `failed_task_retry` 就必须有可重试的码，Catalog 加载时校验；次数为 0 到 5。没有声明时按旧行为：公开任务 0 次，转换子作业 5 次（`ErrorMapping.TaskRetry`）。
 - 公开任务部分冻结进 Offering 快照（`failed_job_retry`）。没有这个字段的旧任务和次数为 0 时不自动重提。原生处理检查点的 Offering 摘要不含它，这个字段因此不影响旧镜像读回进行中的任务。
 - `Failure.Charged`（上游自报已扣费，#1329）的失败两份次数都不用，系统不重提，`Retryable` 落为假。
+- `Failure.ChargeUnconfirmed`（#1360，随 `failure_json` 落库，内核写入）：付费作业被上游受理后以 `timed_out` 结束，又没有自报是否扣费（`Charged`、`NotCharged` 都为假）。规则同上一条，类别列出 `timed_out` 也不重提；自报没有扣费的照 `Offering.Retry` 执行。没有上游作业的上传超时、标价为零的步骤不标记。
 - Tripo Adapter 另外要求任务没有自报正的 `credits_consumed`，并且还没有派发过格式转换子作业（否则会重付子作业）。
 
 不变量：

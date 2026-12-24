@@ -29,5 +29,6 @@
 // credits.go); a Standard task carries no geometry_resolution. The refusal texts
 // are constructed. A FAILED task reports 0 consumed_credits; under
 // task-failed-charged it keeps the price (#1357, core.ScenarioTaskFailedCharged),
-// constructed as well: no failed task that was charged has been seen.
+// constructed as well: no failed task that was charged has been seen. Under
+// task-timeout-unreported it reports null (#1360, constructed).
 package meshyopenapiv2

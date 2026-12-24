@@ -60,6 +60,7 @@ func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T)
 	}{
 		"charged":            {tasks: []generation.Task{task(1, true, generation.TaskFailed, charged)}, paused: true},
 		"ambiguous":          {tasks: []generation.Task{task(1, true, generation.TaskFailed, &generation.Failure{Class: generation.FailureTimedOut, Ambiguous: true})}, paused: true},
+		"timeout, not said":  {tasks: []generation.Task{task(1, true, generation.TaskFailed, &generation.Failure{Class: generation.FailureTimedOut, ChargeUnconfirmed: true})}, paused: true},
 		"unknown submission": {tasks: []generation.Task{task(1, false, generation.TaskFailed, &generation.Failure{Class: generation.FailureSubmissionUnknown})}, paused: true},
 		// The upstream finished a paid job and the platform lost its result.
 		"paid, not stored": {tasks: []generation.Task{task(1, true, generation.TaskFailed, unstored)}, paused: true},
@@ -77,7 +78,12 @@ func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T)
 		// The refetch gave the first of two lost results back, not the second.
 		"refetch of the other one": {tasks: []generation.Task{task(3, false, generation.TaskSucceeded, nil), task(2, true, generation.TaskFailed, unstored), completed}, paused: true},
 		"zero-price check after":   {tasks: []generation.Task{check(2, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, charged)}, paused: true},
-		"zero price, not stored":   {tasks: []generation.Task{check(1, generation.TaskFailed, unstored)}},
+		// #1347: a later unmetered picture answers one that was not metered either,
+		// and hides no charge of a paid step before it.
+		"unmetered, made again": {tasks: []generation.Task{task(2, false, generation.TaskSucceeded, nil), task(1, false, generation.TaskFailed, &generation.Failure{Class: generation.FailureSubmissionUnknown})}},
+		"charged, unmetered made again": {tasks: []generation.Task{task(3, false, generation.TaskSucceeded, nil),
+			task(2, false, generation.TaskFailed, &generation.Failure{Class: generation.FailureSubmissionUnknown}), task(1, true, generation.TaskFailed, charged)}, paused: true},
+		"zero price, not stored": {tasks: []generation.Task{check(1, generation.TaskFailed, unstored)}},
 		// A free step after it does not answer the charge; a paid one does.
 		"free step after":    {tasks: []generation.Task{task(2, false, generation.TaskFailed, &generation.Failure{Class: generation.FailureInvalidInput}), task(1, true, generation.TaskFailed, charged)}, paused: true},
 		"paid success after": {tasks: []generation.Task{task(2, true, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, charged)}},

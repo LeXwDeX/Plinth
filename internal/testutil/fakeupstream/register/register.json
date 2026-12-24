@@ -3147,6 +3147,43 @@
       "note": "字段名与价格沿用成功任务的样本；没有标价的任务类型保留样本值。"
     },
     {
+      "id": "meshy-openapi-v1/task-timeout-unreported",
+      "provider": "meshy",
+      "api": "openapi-v1",
+      "endpoints": [
+        "GET /text-to-image/{id}",
+        "GET /image-to-image/{id}",
+        "GET /image-to-3d/{id}",
+        "GET /multi-image-to-3d/{id}",
+        "GET /remesh/{id}",
+        "GET /convert/{id}",
+        "GET /retexture/{id}",
+        "GET /rigging/{id}",
+        "GET /animations/{id}",
+        "GET /uv-unwrap/{id}",
+        "GET /resize/{id}",
+        "GET /print/analyze/{id}",
+        "GET /print/multi-color/{id}",
+        "GET /text-to-motion/{id}"
+      ],
+      "category": "state-machine",
+      "status": "constructed",
+      "behavior": "task-timeout-unreported 场景（全部任务创建端点，用 X-Fake-Scenario 或 fake- 开头的密钥选择）：任务以 FAILED 结束，失败轮询的 consumed_credits 是 null；task_error 默认是 timeout，可用 X-Fake-Task-Error 换成其他类型。排队与运行中的轮询带价格，那是报价。用来验证没有说明是否扣费的超时失败（#1360）：系统不自动重提，同类步骤等人批准，用户一步可重试。",
+      "basis": [
+        {
+          "source": "https://docs.meshy.ai/en/api/errors",
+          "section": "Errors：FAILED 任务退回积分"
+        },
+        {
+          "source": "https://docs.meshy.ai/api/v2/tasks",
+          "section": "Tasks：consumed_credits 是退款后的实扣积分，失败任务为 0，读不到时为 null；运行中的示例已带价格；没有说明取消任务的取值"
+        }
+      ],
+      "checked_at": "2026-12-23",
+      "why_not_real": "没有观测到 consumed_credits 为 null 的失败任务；只用来验证防护",
+      "note": "null 的含义取自 Tasks 页；其余字段沿用同一状态的失败任务。"
+    },
+    {
       "id": "meshy-openapi-v1/image-models-request",
       "provider": "meshy",
       "api": "openapi-v1",
@@ -4117,6 +4154,31 @@
       "checked_at": "2026-12-23",
       "why_not_real": "没有观测到自报已扣费的失败任务；与官方通则相反，只用来验证防护",
       "note": "字段名与价格沿用成功任务的样本；没有标价的任务类型保留样本值。"
+    },
+    {
+      "id": "meshy-openapi-v2/task-timeout-unreported",
+      "provider": "meshy",
+      "api": "openapi-v2",
+      "endpoints": [
+        "GET /text-to-3d/{id}",
+        "GET /tasks/{id}"
+      ],
+      "category": "state-machine",
+      "status": "constructed",
+      "behavior": "task-timeout-unreported 场景（全部任务创建端点，用 X-Fake-Scenario 或 fake- 开头的密钥选择）：任务以 FAILED 结束，失败轮询的 consumed_credits 是 null；task_error 默认是 timeout，可用 X-Fake-Task-Error 换成其他类型。排队与运行中的轮询带价格，那是报价。用来验证没有说明是否扣费的超时失败（#1360）：系统不自动重提，同类步骤等人批准，用户一步可重试。",
+      "basis": [
+        {
+          "source": "https://docs.meshy.ai/en/api/errors",
+          "section": "Errors：FAILED 任务退回积分"
+        },
+        {
+          "source": "https://docs.meshy.ai/api/v2/tasks",
+          "section": "Tasks：consumed_credits 是退款后的实扣积分，失败任务为 0，读不到时为 null；运行中的示例已带价格；没有说明取消任务的取值"
+        }
+      ],
+      "checked_at": "2026-12-23",
+      "why_not_real": "没有观测到 consumed_credits 为 null 的失败任务；只用来验证防护",
+      "note": "null 的含义取自 Tasks 页；其余字段沿用同一状态的失败任务。"
     },
     {
       "id": "meshy-openapi-v2/text-to-3d-request",

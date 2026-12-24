@@ -592,7 +592,7 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 				return false, runner.blockAwaitingApproval(ctx, run, item, now)
 			}
 		}
-		report, failed, err := runner.failureReport(ctx, run.OwnerID, sessionID, turn)
+		report, failed, err := runner.failureReport(ctx, run.OwnerID, sessionID, turn, item.DeliveryDeferred)
 		if err != nil {
 			return false, err
 		}
@@ -612,6 +612,19 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 		// the item's whole-life round here would fail a returned item after a
 		// single turn when its first make used the allowance (#329b).
 		if item.WorkRound >= runner.maxRounds {
+			// A charge no turn end judged (the turn waited on a card or at the
+			// step cap) still stops the list before the next item is paid for
+			// (#1347). The pause comes first, as in the completion tool.
+			tasks, err := runner.sessionTasks(ctx, run.OwnerID, sessionID)
+			if err != nil {
+				return false, err
+			}
+			if _, possible := chat.AssetListPossibleCharge(tasks); possible {
+				if err := runner.pauseRun(ctx, run, assetlist.PauseFailure, now); err != nil {
+					return false, err
+				}
+				return true, runner.finishItem(ctx, run, item, assetlist.StateFailed, roundLimitReason, now)
+			}
 			return false, runner.finishItem(ctx, run, item, assetlist.StateFailed, roundLimitReason, now)
 		}
 		return false, runner.openTurn(ctx, run, item, sessionID, item.Round+1, item.WorkRound+1, now)
@@ -777,18 +790,26 @@ func (runner *Runner) recordTurn(
 
 // failureReport classifies the latest turn. A failed Task created during the
 // turn supplies the category; a success later in the same turn means the Agent
-// recovered, so the turn continues. A turn that ended in error without a
-// failed Task is an internal failure.
+// recovered, so the turn continues. A Task that may have been charged is only
+// answered as chat.AssetListPossibleCharge says, so a free success after it is
+// no recovery (#1347), except when the Agent already reported the item done:
+// that result only waits for its delivery. A turn that ended in error without
+// a failed Task is an internal failure.
 func (runner *Runner) failureReport(
 	ctx context.Context,
 	ownerID, sessionID string,
 	turn chat.Turn,
+	reportedDone bool,
 ) (generation.FailureReport, bool, error) {
-	failed, found, err := runner.failedTaskInTurn(ctx, ownerID, sessionID, turn)
+	tasks, err := runner.sessionTasks(ctx, ownerID, sessionID)
 	if err != nil {
 		return generation.FailureReport{}, false, err
 	}
-	if found {
+	charged, possible := chat.AssetListPossibleCharge(tasks)
+	if possible && !reportedDone && !charged.CreatedAt.Before(turn.CreatedAt) {
+		return chat.AssetListFailureReport(charged), true, nil
+	}
+	if failed, found := failedTaskInTurn(tasks, turn); found {
 		return chat.AssetListFailureReport(failed), true, nil
 	}
 	if runner.chat.TurnEndedInError(turn) {
@@ -799,18 +820,7 @@ func (runner *Runner) failureReport(
 
 // failedTaskInTurn returns the newest failed Task created by this turn, unless
 // a later successful Task in the same turn shows the Agent recovered.
-func (runner *Runner) failedTaskInTurn(
-	ctx context.Context,
-	ownerID, sessionID string,
-	turn chat.Turn,
-) (generation.Task, bool, error) {
-	if runner.tasks == nil {
-		return generation.Task{}, false, nil
-	}
-	tasks, err := runner.tasks(ctx, ownerID, sessionID, "")
-	if err != nil {
-		return generation.Task{}, false, err
-	}
+func failedTaskInTurn(tasks []generation.Task, turn chat.Turn) (generation.Task, bool) {
 	var failed, succeeded generation.Task
 	var hasFailed, hasSucceeded bool
 	for _, task := range tasks {
@@ -828,13 +838,19 @@ func (runner *Runner) failedTaskInTurn(
 			}
 		}
 	}
-	if !hasFailed {
-		return generation.Task{}, false, nil
+	if !hasFailed || hasSucceeded && newerTask(succeeded, failed) {
+		return generation.Task{}, false
 	}
-	if hasSucceeded && newerTask(succeeded, failed) {
-		return generation.Task{}, false, nil
+	return failed, true
+}
+
+// sessionTasks reads the terminal Tasks of an item's sub-session; none without
+// a Task source.
+func (runner *Runner) sessionTasks(ctx context.Context, ownerID, sessionID string) ([]generation.Task, error) {
+	if runner.tasks == nil {
+		return nil, nil
 	}
-	return failed, true, nil
+	return runner.tasks(ctx, ownerID, sessionID, "")
 }
 
 func newerTask(candidate, current generation.Task) bool {
