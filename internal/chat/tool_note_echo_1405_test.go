@@ -394,6 +394,35 @@ func TestRepeatedRecordOfThePreviousReplyIsOnlyRemoved_1405(t *testing.T) {
 	}
 }
 
+// A reply that calls nothing and repeats the record of a step the previous reply
+// did is sent back, but neither the Agent nor the person is told that the step
+// was never done: doing it again would pay for it twice.
+func TestRepeatedRecordWithoutACallDoesNotDenyTheEarlierStep_1405(t *testing.T) {
+	schema := configuredChatSchema(t)
+	tool := schema.Tools[0].Name
+	service := newChatService(t, newMemoryChatRepository())
+	session, err := service.CreateSession(context.Background(), "owner-a", "Owner", "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runNoteTurn1405(t, service, &session, taskExecutor1405{},
+		agents.Completion{Content: "画图。", ToolCalls: []agents.ToolCall{budgetCall("c1", tool, "paint")}},
+		agents.Completion{Content: "画好了。"})
+	agent := &runeAgent{responses: []agents.Completion{
+		{Content: "都已画好。" + note1405(copiedNote1405, tool)}, {Content: "上一轮已经画完。"},
+	}}
+	reply := runBudgetTurn(t, service, schema, agent, taskExecutor1405{}, &session)
+	if len(agent.requests) != 2 || len(reply.ToolCalls) != 0 {
+		t.Fatalf("reply = %#v in %d requests", reply, len(agent.requests))
+	}
+	sent := agent.requests[1].Messages
+	for _, text := range []string{requestText1405(sent[len(sent)-1]), reply.Content} {
+		if !strings.Contains(text, "之前的回复里已经做") || !strings.Contains(text, "重做") {
+			t.Errorf("text denies the earlier step: %q", text)
+		}
+	}
+}
+
 // While a production plan of the reply waits for the person, the reply neither
 // goes back nor asks for a message instead of the approval.
 func TestCopiedToolNoteWhileAPlanWaitsIsOnlyRemoved_1405(t *testing.T) {
