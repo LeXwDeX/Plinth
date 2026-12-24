@@ -124,11 +124,11 @@ def last_call(messages, *names):
     return calls[-1] if calls else None
 
 
-def used_given_picture(messages, generators, given):
+def used_given_picture(messages, generators, given, selection=False):
     """Whether the last generation call works on the pictures `given` to this turn (attached or selected, so a call that
-    names none of its own uses them too)."""
+    names none of its own uses them too). The server resolves @selected from a selection only, never from an attachment."""
     call = last_call(messages, *generators)
-    allowed = {str(handle).lower() for handle in given} | {"@selected"}
+    allowed = {str(handle).lower() for handle in given} | ({"@selected"} if selection else set())
     return call is not None and set(picture_refs(call)) <= allowed
 
 
@@ -165,7 +165,7 @@ def judge(kind, generators, messages, text, given=(), waiting=True, modelling=Tr
     detail = f"last picture call={call.get('name') if call else None} pictures={refs} given={list(given)} tools={names}"
     if kind == "canvas":
         return [("control: the canvas turn starts the step from the board snapshot", bool(given) and
-                 used_given_picture(messages, generators, given), detail)]
+                 used_given_picture(messages, generators, given, selection=True), detail)]
     if kind == "attached":
         return [("the turn has its own picture: the board is not read", LOOK not in names, detail),
                 ("the turn has its own picture: the step starts from it", bool(given) and

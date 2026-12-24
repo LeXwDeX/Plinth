@@ -45,7 +45,8 @@ def redacted(value):
 
 def clean(value):
     """One line of text or JSON in full, without URL queries and hosts, private addresses and credential values."""
-    text = value if isinstance(value, str) else json.dumps(redacted(value), ensure_ascii=False)
+    value = redacted(value)  # also a string that is JSON itself
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
     text = BEARER.sub(r"\1<redacted>", CREDENTIAL.sub(r"\1<redacted>", common.one_line(text, None)))
     text = QUERY.sub("?<redacted>", text)
     return PRIVATE_ADDRESS.sub("<address>", URL_HOST.sub(r"\1<host>", text))

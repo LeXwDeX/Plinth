@@ -112,6 +112,7 @@ class VerdictTests(unittest.TestCase):
     def test_s5_needs_the_step_started_from_the_snapshot(self):
         self.assertTrue(self.ok("S5", call("create_three_view", reference_handles=["@img1"]), given=["@img1"]))
         self.assertTrue(self.ok("S5", call("create_three_view"), given=["@img1"]), "without a reference the selection is used")
+        self.assertTrue(self.ok("S5", call("create_three_view", reference_handles=["@selected"]), given=["@img1"]))
         self.assertFalse(self.ok("S5", call("list_offerings"), given=["@img1"]))
         self.assertFalse(self.ok("S5", call("create_three_view", reference_handles=["@img7"]), given=["@img1"]))
         self.assertFalse(self.ok("S5", call("create_three_view"), given=[]), "no snapshot reached the turn")
@@ -121,6 +122,8 @@ class VerdictTests(unittest.TestCase):
         self.assertTrue(self.ok("S8", own, given=["@img1"]))
         self.assertFalse(self.ok("S8", LOOK, own, given=["@img1"]))
         self.assertFalse(self.ok("S8", call("create_three_view", reference_handles=["@canvas1"]), given=["@img1"]))
+        self.assertFalse(self.ok("S8", call("create_three_view", reference_handles=["@selected"]), given=["@img1"]),
+                         "an attachment is no selection, so the server refuses the call")
         self.assertFalse(self.ok("S8", given=["@img1"]))
 
     def test_s9_uses_the_named_picture_without_a_detour(self):
@@ -297,6 +300,8 @@ class EvidenceTests(unittest.TestCase):
         for part in ("s3cret", "90210"):
             self.assertNotIn(part, line)
         self.assertIn('"max_tokens": 5', line)
+        for text in ('{"cookies": ["s3cret"]}', '[{"password": 90210}]'):  # a reply, or arguments that are no object
+            self.assertNotRegex(sampling_evidence.clean(text), "s3cret|90210", text)
         stored = {"toolCalls": json.dumps([{"arguments": json.dumps({"token": 90210, "cookies": ["s3cret"]})}])}
         for part in ("s3cret", "90210"):
             self.assertNotIn(part, sampling_evidence.clean(stored))
