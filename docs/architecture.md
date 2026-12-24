@@ -302,13 +302,13 @@ Go shell 安全注入 Product Schema
   → 浏览器 API client → 同源 Go API
   → 稳定视图模型与 session store → Canvas / Agent / 任务与历史展示
 ```
-项目数据流（#240）：`ProjectSwitcher` 与右侧栏 `ProjectPanel` 经 `src/lib/projects/browser-client.ts` 读取公开路由；选择项目时调用 `PUT chat_session_project` 并更新 chat store 的 `projectId`，新建会话把 `project-store` 中当前项目传给 `createSession(title, projectID)`。项目面板分别读写风格指南、约定与资产，提升图片走 `POST project_promote`（来源只允许本人输入资产或已完成 Task 产物），删除资产先显示确认；风格锁定面板的三态来源经 `PUT chat_style_lock` 的 `source` 成员保存，继承/关闭时本会话编辑控件禁用。公开 Schema 只带项目限额、种类与约定字段名，文案全部来自 `content.messages` 的 `ui.project.*`。
+项目数据流（#240）：`ProjectSwitcher` 与右侧栏 `ProjectPanel` 经 `src/lib/projects/browser-client.ts` 读取公开路由；选择项目时调用 `PUT chat_session_project` 并更新 chat store 的 `projectId`，新建会话把 `project-store` 中当前项目传给 `createSession(title, projectID)`。项目面板按项目重建，风格指南、约定、资产与资产清单各自读取、各自重试（#1385，细则见 04 分册），提升图片走 `POST project_promote`（来源只允许本人输入资产或已完成 Task 产物），删除资产先显示确认；风格锁定面板的三态来源经 `PUT chat_style_lock` 的 `source` 成员保存，继承/关闭时本会话编辑控件禁用。公开 Schema 只带项目限额、种类与约定字段名，文案全部来自 `content.messages` 的 `ui.project.*`。
 
 对话发送接口仍可接收按消息图片 slot 指定的 `attachmentPurposes`（Catalog `chat.attachment_purposes` 与 `api.attachment*` 字段名保留）。服务端校验用途与附件归属，将 slot 转成句柄并冻结到轮次；没有该字段的请求沿用原行为。声明 `reference_purposes` 参数的工具按 Schema 英文描述使用这些用途：`input` 图排在参考图首位，超限后用途指向的图不在实际参考图中则拒绝提交。画板源与指定输入图冲突，或同一参考 URL 重复导致位置无法区分时拒绝；未声明用途参数的工具不伪造用途。
 
 #697 起前端不再展示、也不再发送附图用途：输入区没有每图用途行与批量「用途」行，消息正文不再追加「（附图用途：…）」，也不再有「当作输入图最多一张」的发送前拦截；`ChatTurnOptions.attachmentPurposes` 只作为已弃用的类型保留，浏览器客户端不编码它。本地草稿与排队回合不再写用途，读取 #697 之前存下的 `purpose`/`purposes`/`attachmentPurposes` 时直接忽略（不报错、不迁移）。附图仍是本轮的隐式参考图；不带用途时 `refine_image` 走编辑模板，与此前「不选用途」一致；Agent 仍可自行填写 `reference_purposes`。服务端字段、Catalog 键与校验、`purposes.go`/`anchors.go` 的读取本版保留，兼容旧客户端、兼容 API/MCP 与排队中的旧回合，之后单独清理。只在前端展示用途的文案键（`ui.studio.composer.attachment.purpose*`、`note_*`、`ui.unavailable.reason.composer.attachment_purpose_single_input`）已从 Catalog 删除。真实模型验收尚未完成。
 
-> 细则 51 行（约 136.4 KB）已移至 `docs/architecture/04-frontend.md`「原文块 1：4. 前端职责与数据流」。（表格）
+> 细则 52 行（约 136.4 KB）已移至 `docs/architecture/04-frontend.md`「原文块 1：4. 前端职责与数据流」。（表格）
 
 浏览器视为无互联网环境；脚本、字体、模型、纹理、Worker、WASM、环境贴图及懒加载依赖都随产物交付或由服务端缓存后同源提供。不能依赖浏览器旧缓存或在线回退。
 

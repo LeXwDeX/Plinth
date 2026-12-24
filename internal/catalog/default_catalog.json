@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-24.1395.1",
+    "revision": "2026-12-24.1395.2",
     "terminology": {
       "user_facing": [
         {
@@ -28928,7 +28928,7 @@
     },
     {
       "id": "meshy/meshy-7.5/text-to-3d",
-      "revision": "2026-12-24.1395.1",
+      "revision": "2026-12-24.1395.2",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -30643,7 +30643,7 @@
     },
     {
       "id": "meshy/meshy-7.5/image-to-3d",
-      "revision": "2026-12-24.1395.1",
+      "revision": "2026-12-24.1395.2",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -38450,7 +38450,7 @@
     },
     {
       "id": "meshy/processing/retexture",
-      "revision": "2026-12-24.1395.1",
+      "revision": "2026-12-24.1395.2",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -50780,7 +50780,7 @@
     },
     {
       "id": "meshy/meshy-7.5-multiview/image-to-3d",
-      "revision": "2026-12-24.1395.1",
+      "revision": "2026-12-24.1395.2",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
