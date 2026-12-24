@@ -52,7 +52,10 @@ GRANDFATHERED = {
     # +584 bytes: the module and data flow of the provider status table (#1263).
     # +505 bytes: per-unit spending of the automatic completion, a pointer to 07 (#1081).
     # +241 bytes: a masked result is composed before it is stored (#1107), a data contract change.
-    "docs/architecture.md": (160463, 1518, 27),
+    # +480 bytes: the price a direction card and its answer compare, a pointer to 07 (#1378).
+    # +69 bytes: the project panel reads each part on its own, a pointer to 04 (#1385), a frontend data flow change.
+    # +366 bytes: when an image-to-3D call goes back for a new board picture, a pointer to 07 (#753), an execution contract.
+    "docs/architecture.md": (161390, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -64,7 +67,11 @@ GRANDFATHERED = {
     # +137 bytes: a character is modeled in an A-pose without a rigging question (#971), a product rule.
     # +515 bytes: what a masked redraw restores where the model removed something, and its limits (#1349), a product rule.
     # +15 bytes: Meshy reports a charge as well (#1357), the same product rule as #1329.
-    "docs/product.md": (355084, 3238, 74),
+    # +727 bytes: what the format page says and offers after a run that may have been charged (#1398), a product rule.
+    # +205 bytes: which picks and sessions move to Meshy 7.5, and its top and bottom views (#1391), a product rule.
+    # +1307 bytes: which views each model takes, and changing the model on the panel (#1392), a product rule.
+    # +65 bytes: a timeout the provider does not say was free asks the person first too (#1360), a product rule.
+    "docs/product.md": (357383, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -88,7 +95,14 @@ GRANDFATHERED = {
     # the data, with the read-only checks before the stop and the export of the upstream job IDs (#1357, #1358).
     # +732 bytes: the upgrade note of #1361 and #1362 (two optional texts and an optional tool parameter).
     # +1223 bytes: the upgrade note of four optional Catalog keys that v1.10.0 left out (#1363).
-    "docs/deployment.md": (180239, 1752, 39),
+    # +241 bytes: a new placeholder in one of the texts of #1361, and one more optional text (#1376).
+    # +116 bytes: the same text says that parameters count (#1378).
+    # +871 bytes: the upgrade note of #1405 (four optional texts, and which old template has to stay listed).
+    # +472 bytes: the upgrade note of #1391 (what a custom Catalog copies to get Meshy 7.5).
+    # +522 bytes: the upgrade note of #1392 (what a custom Catalog copies to get Rodin's views).
+    # +525 bytes: the upgrade note of #1356 (four optional texts).
+    # +529 bytes: the upgrade note of #753 (one optional text and how to turn it off).
+    "docs/deployment.md": (183631, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -105,8 +119,12 @@ GRANDFATHERED = {
     # +83 bytes: the one resend of a failed Tripo task in the retry contract (#1215), same rule.
     # +20 bytes: a failure that reports a charge pauses an asset list run (#1329), an execution contract change.
     # +815 bytes: a failure the Agent reports itself pauses the list by the same rule (#1343), same contract.
-    "docs/architecture/03-backend-modules.md": (376949, 3488, 138),
-    "docs/architecture/04-frontend.md": (206755, 9008, 56),
+    # +36 bytes: the Meshy 7.5 names beside the 7.1 ones (#1391).
+    # +715 bytes: free steps do not answer a possible charge in an asset list, nor does the round limit (#1347, #1360),
+    # same contract.
+    "docs/architecture/03-backend-modules.md": (377700, 3488, 138),
+    # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
+    "docs/architecture/04-frontend.md": (207365, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -123,7 +141,18 @@ GRANDFATHERED = {
     # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
     # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
-    "docs/architecture/07-generation-processing.md": (1007284, 7256, 388),
+    # +2512 bytes: the service and price of a processing step on that card, and who decides it (#1376), same rule.
+    # +1812 bytes: the price with its parameters, where it is read and compared (#1378), same rule.
+    # +60 bytes: a completion plan of unknown outcome gives its formats back (#1398), same rule.
+    # +2705 bytes: where past tool calls reach the model, and the one correction of a copied note (#1405), same rule.
+    # +454 bytes: the Meshy 7.5 successors, and how a plan pin to a retired model is read (#1391), a data contract change.
+    # +2799 bytes: the marked multiview mode of Rodin (#1392), a data and execution contract change.
+    # +90 bytes: a pointer to the rule of a plan retry during a free refetch (#1356), same rule.
+    # +2074 bytes: when an image-to-3D call is handed back for a new board picture (#753), and where the proportion
+    # rule stands (#871), same rule.
+    # +393 bytes: a timeout whose charge is open in the retry budgets (#1360), same rule.
+    # +98 bytes: a plan continuation of a production-list item stays the item's (#1360), same rule.
+    "docs/architecture/07-generation-processing.md": (1020817, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
@@ -137,8 +166,13 @@ GRANDFATHERED = {
     # +390 bytes: what a charged, undelivered direct conversion shows and blocks (#1345), same rule.
     # +386 bytes: which canceled direct conversions the automatic completion does not pay for again (#1345), same rule.
     # +817 bytes: the check of an automatic plan before each submission, and what else it does not pay for (#1345), same rule.
-    "docs/architecture/12-three-party-3d.md": (149004, 3323, 58),
-    "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
+    # +1258 bytes: the last run of each format, runs that saved no file, and when an automatic plan ends (#1398), same rule.
+    # +1912 bytes: no paid retry, also of a plan step, while a free refetch of the same result runs (#1356), an
+    # execution contract.
+    # +563 bytes: the timeout whose charge the provider leaves open (#1360), same rule.
+    "docs/architecture/12-three-party-3d.md": (152737, 3323, 58),
+    # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
+    "docs/architecture/13-provider-task-flow.md": (59087, 5024, 22),
 }
 
 THIS_FILE = "scripts/tests/test_doc_budget.py"

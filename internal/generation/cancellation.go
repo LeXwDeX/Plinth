@@ -24,16 +24,29 @@ const (
 // before its submission is sent, so a Task without one never reached the
 // provider, and one canceled before an answer was recorded may have. An Attempt
 // that had already failed was waiting for its retry: only a definite failure is
-// retried, so it proves no charge unless a job of the Task was accepted.
+// retried, so it proves no charge unless a job of the Task was accepted. A job
+// the provider itself ended as canceled proves none only when the provider says
+// so (Failure.NotCharged, #1398) and no earlier Attempt may have been charged.
 func (m *Module) canceledCharge(ctx context.Context, aggregate Aggregate) CanceledCharge {
+	if aggregate.Task.State != TaskCanceled {
+		return CanceledUncharged
+	}
+	return m.stoppedCharge(ctx, aggregate)
+}
+
+// stoppedCharge is that judgment for a Task that stopped before it ended,
+// because it was canceled or deleted.
+func (m *Module) stoppedCharge(ctx context.Context, aggregate Aggregate) CanceledCharge {
 	task, attempt := aggregate.Task, aggregate.CurrentAttempt
-	if task.State != TaskCanceled || attempt == nil {
+	if attempt == nil {
 		return CanceledUncharged
 	}
 	charged := func(failure *Failure) bool { return failure != nil && failure.Charged }
 	switch {
 	case upstreamResultAccepted(attempt) || charged(attempt.Failure) || charged(task.Failure):
 		return CanceledCharged
+	case attempt.LastObservationPhase == UpstreamCanceled && attempt.Ordinal == 1 && attempt.Failure != nil && attempt.Failure.NotCharged:
+		return CanceledUncharged
 	case attempt.State == AttemptFailed && attempt.Failure != nil && !attempt.Failure.Ambiguous && !m.upstreamAccepted(ctx, task.ID):
 		return CanceledUncharged
 	}
@@ -76,12 +89,12 @@ func (m *Module) mayHaveCharged(ctx context.Context, aggregate Aggregate) bool {
 	switch {
 	case !task.Offering.CreditsMetered || attempt == nil:
 		return false
-	case task.State == TaskCanceled:
-		return m.canceledCharge(ctx, aggregate) != CanceledUncharged
+	case task.State == TaskSucceeded:
+		return true
 	case task.State == TaskFailed:
-		return task.Failure == nil || task.Failure.Ambiguous || task.Failure.Charged || upstreamResultAccepted(attempt)
+		return task.Failure == nil || task.Failure.Ambiguous || task.Failure.Charged || task.Failure.ChargeUnconfirmed || upstreamResultAccepted(attempt)
 	}
-	return true
+	return m.stoppedCharge(ctx, aggregate) != CanceledUncharged
 }
 
 func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, error) {

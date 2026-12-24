@@ -7,32 +7,32 @@
  *   DATABASE_PATH=<scratch>/a.db STORAGE_ROOT=<scratch>/storage LOG_DIR=<scratch>/logs go run ./cmd/art-ai
  * then  BASE=http://127.0.0.1:18429 OUT=<scratch>/out node scripts/test-meshy-upgrade-329.mjs
  * Per engine and viewport (a fresh person each time):
- *  A. the 3D table of the models tab of the settings dialog (the gear beside the send button, #405) lists Meshy 7.1
+ *  A. the 3D table of the models tab of the settings dialog (the gear beside the send button, #405) lists Meshy 7.5
  *     and Meshy T2.5 Smart Topology, and no retired Meshy model;
- *  B. a local pick of the retired Meshy 7 opens on Meshy 7.1 with the Schema notice (the gear's accessible name says
- *     Meshy 7.1); picking another model clears the notice;
- *  C. a session whose turn used Meshy 7, opened with no local pick, restores Meshy 7.1 with the notice;
- *  D. generating with Meshy 7.1 and Meshy T2.5 (public prepare → grant → submit) succeeds, and the chat with
+ *  B. a local pick of the retired Meshy 7 opens on Meshy 7.5 with the Schema notice (the gear's accessible name says
+ *     Meshy 7.5); picking another model clears the notice;
+ *  C. a session whose turn used Meshy 7, opened with no local pick, restores Meshy 7.5 with the notice;
+ *  D. generating with Meshy 7.5 and Meshy T2.5 (public prepare → grant → submit) succeeds, and the chat with
  *     Meshy T2.5 picked runs a T2.5 task.
  * #329 follow-ups (same run):
- *  E. with Meshy 7.1 picked, two attached pictures stay attached and the composer shows the Schema capacity notice
+ *  E. with Meshy 7.5 picked, two attached pictures stay attached and the composer shows the Schema capacity notice
  *     without predicting which picture is used; one picture clears it; the chat's approval card shows the uploaded picture's thumbnail
  *     (not the placeholder) and the approved task froze one picture;
  *     (dev-test follow-up E) the Agent's reply that brings the card, the card itself and the message that reports the
  *     finished model all say, in the Schema's reference-limit text, that only the first of the two pictures is used;
- *  F. the task API (no Agent) keeps the first of two pictures for Meshy 7.1 image to 3D and answers the Schema note;
+ *  F. the task API (no Agent) keeps the first of two pictures for Meshy 7.5 image to 3D and answers the Schema note;
  *     a request naming the retired Meshy 7 Offering is refused as invalid_input with the Schema reason;
- *  G. (note 99868/99888) the task API (no Agent) refuses five pictures for Meshy 7.1 Multiview (its max is four)
+ *  G. (note 99868/99888) the task API (no Agent) refuses five pictures for Meshy 7.5 Multiview (its max is four)
  *     as a localized user_facing invalid_input that names the public label and both counts, and refuses a Rodin
  *     Gen-2.5 picture request without extra-credit consent with the localized consent reason; neither creates a
  *     Task or pending approval and neither is submitted or approved here;
- *  H. (note 100006) with Meshy 7.1 Multiview picked and five uploaded pictures attached, the mock Agent's chat turn
+ *  H. (note 100006) with Meshy 7.5 Multiview picked and five uploaded pictures attached, the mock Agent's chat turn
  *     keeps all five attached and shows the Schema refusal in the turn's frozen locale (preserve means no silent
  *     cut), with no Task, no pending approval and no internal parameter or asset ID;
  *  (dev-test note 99647) every check runs in Chinese and English (the UI locale cookie): the composer uses the Schema
  *     capacity text before sending; the task API, approval card, pending-approval read and finished ordinary-prefix
  *     result use reference_limit_one for the actual source, worded for one picture; the finished message names the model once;
- *  C. a turn sent with ai_model=meshy-7 is recorded as Meshy 7.1 on the server, the session read names the retired
+ *  C. a turn sent with ai_model=meshy-7 is recorded as Meshy 7.5 on the server, the session read names the retired
  *     model, and the workspace still shows the notice.
  * Optional env: ENGINES (default "chromium,webkit"), VIEWPORTS (default "1366x768,1920x1080"), LOCALES (default "zh-CN,en"),
  * PLAYWRIGHT_MODULE_PATH. Every browser request outside BASE is refused and counted.
@@ -94,7 +94,7 @@ const offering = (id) => {
 };
 const RETIRED = application.runtime.frontend.retired_generation_models.find((item) => item.provider_id === 'meshy' && item.model_id === 'meshy-7');
 assert(RETIRED, 'the Schema lists no retired Meshy 7');
-const LATEST = offering('meshy/meshy-7.1/text-to-3d');
+const LATEST = offering('meshy/meshy-7.5/text-to-3d');
 const T25 = offering('meshy/meshy-t2.5/text-to-3d');
 /** An Offering text (a model name) as the locale shows it. */
 const nameIn = (name, locale) => bundle(locale)?.offering_texts?.[name] ?? name;
@@ -217,8 +217,8 @@ const PICTURES = [png([200, 60, 40]), png([40, 90, 210])];
 const FIVE_PICTURES = [
   png([200, 60, 40]), png([40, 90, 210]), png([30, 160, 80]), png([180, 160, 30]), png([110, 40, 170]),
 ];
-const LATEST_IMAGE = offering('meshy/meshy-7.1/image-to-3d');
-const MULTIVIEW = offering('meshy/meshy-7.1-multiview/image-to-3d');
+const LATEST_IMAGE = offering('meshy/meshy-7.5/image-to-3d');
+const MULTIVIEW = offering('meshy/meshy-7.5-multiview/image-to-3d');
 const RODIN = offering('hyper3d/rodin-gen-2.5/image-to-3d');
 const MULTIVIEW_REFERENCE = MULTIVIEW.parameters.find((wire) => wire.semantic === 'reference-image' && wire.type === 'asset-array');
 assert(MULTIVIEW_REFERENCE && MULTIVIEW_REFERENCE.max_items === 4, `Multiview reference max is ${MULTIVIEW_REFERENCE?.max_items}, not the fixed four of this check`);
@@ -340,7 +340,7 @@ async function checks(engine, browser, [width, height], locale) {
   const shot = (target, name) => target.screenshot({ path: path.join(OUT, `${engine}-${viewport}-${locale}-${name}.png`) });
   const session = await api(context, 'POST', legacy.chat_sessions, { title: `#329 ${engine} ${viewport} ${locale}` });
 
-  await step('B: a local pick of Meshy 7 opens on Meshy 7.1 with the Schema notice', async () => {
+  await step('B: a local pick of Meshy 7 opens on Meshy 7.5 with the Schema notice', async () => {
     await openStudio(page, session.id);
     await notice(page).first().waitFor({ timeout: 20000 });
     const said = (await notice(page).first().innerText()).trim();
@@ -353,7 +353,7 @@ async function checks(engine, browser, [width, height], locale) {
     return said;
   });
 
-  await step('A: the 3D picker lists Meshy 7.1 and Meshy T2.5 and no retired Meshy model', async () => {
+  await step('A: the 3D picker lists Meshy 7.5 and Meshy T2.5 and no retired Meshy model', async () => {
     await openPicker(page);
     const names = await modelRows(page);
     await shot(page, 'A-picker');
@@ -400,7 +400,7 @@ async function checks(engine, browser, [width, height], locale) {
     return `${task.id} ${task.offering}`;
   });
 
-  await step('D: Meshy 7.1 and Meshy T2.5 generate through the public task path', async () => {
+  await step('D: Meshy 7.5 and Meshy T2.5 generate through the public task path', async () => {
     const notes = [];
     for (const [capability, id, input] of [
       ['text-to-3d', LATEST.id, { prompt: 'A small wooden stool' }],
@@ -414,7 +414,7 @@ async function checks(engine, browser, [width, height], locale) {
     return notes.join('; ');
   });
 
-  await step('E: two pictures stay attached and the composer shows the Meshy 7.1 capacity before sending', async () => {
+  await step('E: two pictures stay attached and the composer shows the Meshy 7.5 capacity before sending', async () => {
     await openPicker(page);
     await page.locator('[data-testid=workspace-model-picker-model] button[role=menuitemradio]', { hasText: LATEST_NAME }).first().click();
     await closePicker(page);
@@ -461,7 +461,7 @@ async function checks(engine, browser, [width, height], locale) {
     const task = await waitFor(async () => {
       const tasks = await sessionTasks(context, session.id);
       return tasks.length > before ? tasks.find((item) => item.offering === LATEST_IMAGE.id) : undefined;
-    }, 'the approved step started no Meshy 7.1 image to 3D task', 60000);
+    }, 'the approved step started no Meshy 7.5 image to 3D task', 60000);
     const done = await waitTask(context, task.id);
     const references = done.input?.reference_assets ?? done.inputs?.reference_assets;
     if (references !== undefined) assert.equal(references.length, 1, `frozen pictures ${JSON.stringify(references)}`);
@@ -608,7 +608,7 @@ async function checks(engine, browser, [width, height], locale) {
   }, 'the session does not record its 3D model');
   const second = await fresh.newPage();
   second.on('pageerror', (error) => errors.push(error.message));
-  await step('C: a session that used Meshy 7 restores Meshy 7.1 with the notice', async () => {
+  await step('C: a session that used Meshy 7 restores Meshy 7.5 with the notice', async () => {
     // #329 follow-up C: the server moved the turn to the successor and the session read names the retired model.
     assert.equal(recorded, RETIRED.successor_model_id, `recorded ${recorded}`);
     const read = await api(fresh, 'GET', `${legacy.chat_sessions}/${encodeURIComponent(restored.id)}`);

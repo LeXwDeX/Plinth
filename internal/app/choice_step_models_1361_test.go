@@ -10,7 +10,8 @@ import (
 
 // #1361: a direction-card option names the model of its step in the words of
 // the shipped tool's own argument: the values of its model argument, or the
-// Offering IDs of its service argument. A tool with neither takes none.
+// Offering IDs of a processing tool's services, with or without a service
+// argument (#1376). Any other tool takes none.
 func TestChoiceStepModelsFollowTheShippedToolArguments1361(t *testing.T) {
 	defaults, err := catalog.LoadDefault()
 	if err != nil {
@@ -23,15 +24,18 @@ func TestChoiceStepModelsFollowTheShippedToolArguments1361(t *testing.T) {
 		tool, capability string
 		with, without    []string
 	}{
-		{"refine_image", "image-to-image", []string{"nano-banana-pro", "doubao-seedream-5-5-261028"}, []string{"meshy-7.1"}},
+		{"refine_image", "image-to-image", []string{"nano-banana-pro", "doubao-seedream-5-5-261028"}, []string{"meshy-7.5"}},
 		{"refine_image", "text-to-image", []string{"nano-banana-pro", "doubao-seedream-5-5-261028"}, nil},
 		// A disabled Offering, one that is not available now and one the tool
 		// excludes are not offered.
-		{"create_model_3d_from_image", "image-to-3d", []string{"meshy-7.1", "tripo-p2"},
-			[]string{"meshy-7", "meshy-t2.5", "meshy-7.1-multiview", "tripo-smartsegment-image"}},
-		{"create_model_3d_from_image", "text-to-3d", []string{"meshy-7.1"}, []string{"tripo-p2"}},
+		{"create_model_3d_from_image", "image-to-3d", []string{"meshy-7.5", "tripo-p2"},
+			[]string{"meshy-7", "meshy-t2.5", "meshy-7.5-multiview", "tripo-smartsegment-image"}},
+		{"create_model_3d_from_image", "text-to-3d", []string{"meshy-7.5"}, []string{"tripo-p2"}},
 		{"retexture_model", "retexture", []string{"meshy/processing/retexture", "tripo/processing/texture"}, []string{"meshy-processing"}},
 		{"process_model", "remesh", []string{"meshy/processing/remesh"}, []string{"meshy/processing/rigging"}},
+		{"convert_model_format", "format-conversion", []string{"meshy/processing/convert", "local/static-glb/to-gltf"},
+			// Disabled, and one that takes only uploads: the tool never runs it.
+			[]string{"tripo/tripo-v3.1/format-conversion", "tripo/format-conversion/uploaded-glb-to-stl"}},
 	} {
 		got := models(tc.tool, tc.capability)
 		for _, want := range tc.with {
@@ -45,9 +49,31 @@ func TestChoiceStepModelsFollowTheShippedToolArguments1361(t *testing.T) {
 			}
 		}
 	}
-	for _, tool := range []string{"convert_model_format", "create_gaussian_splat", "no_such_tool"} {
+	for _, tool := range []string{"plan_model_processing", "create_gaussian_splat", "no_such_tool"} {
 		if got := models(tool, "format-conversion"); len(got) != 0 {
 			t.Errorf("%s takes models: %v", tool, got)
+		}
+	}
+}
+
+// #1376: a processing tool of a Catalog from before the service argument runs
+// the first service that takes the model, whatever the option names, so an
+// option names none. Format conversion routes by its format argument and does.
+func TestChoiceStepModelsNeedAWayToRunTheNamedService_1376(t *testing.T) {
+	defaults, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, takes := range map[string]bool{"retexture_model": false, "convert_model_format": true} {
+		tools := slices.Clone(defaults.Application().Chat.Tools)
+		index := slices.IndexFunc(tools, func(tool catalog.ChatToolSchema) bool { return tool.Name == name })
+		processing := *tools[index].Processing
+		processing.Choice = nil
+		tools[index].Processing = &processing
+		models := choiceStepModels(tools, func() []generation.Offering { return defaults.List("") },
+			func(generation.OfferingID) bool { return true })
+		if got := models(name, string(tools[index].Capability)); (len(got) > 0) != takes {
+			t.Errorf("%s without a service argument takes %v", name, got)
 		}
 	}
 }
@@ -69,11 +95,11 @@ func TestChoiceStepModelsKeepAHandwrittenEnum1361(t *testing.T) {
 			func(id generation.OfferingID) bool { return id != "meshy/meshy-t2.5/image-to-3d" })("make", "image-to-3d")
 	}
 	// meshy-t2.5 is not available now and the last one is another capability's.
-	got := modelsOf(`{"type":"string","enum":["tripo-p2","meshy/meshy-7.1/image-to-3d","meshy-t2.5","meshy/meshy-7.1/text-to-3d"]}`)
-	if want := []string{"tripo-p2", "meshy/meshy-7.1/image-to-3d"}; !slices.Equal(got, want) {
+	got := modelsOf(`{"type":"string","enum":["tripo-p2","meshy/meshy-7.5/image-to-3d","meshy-t2.5","meshy/meshy-7.5/text-to-3d"]}`)
+	if want := []string{"tripo-p2", "meshy/meshy-7.5/image-to-3d"}; !slices.Equal(got, want) {
 		t.Errorf("models = %v, want %v", got, want)
 	}
-	if got := modelsOf(`{"type":"string"}`); !slices.Contains(got, "meshy-7.1") || !slices.Contains(got, "tripo-p2") {
+	if got := modelsOf(`{"type":"string"}`); !slices.Contains(got, "meshy-7.5") || !slices.Contains(got, "tripo-p2") {
 		t.Errorf("models without an enum = %v", got)
 	}
 }

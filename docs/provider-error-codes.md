@@ -41,7 +41,7 @@
 | Adapter | `max_attempts` | `retry.retryable` | 依据 |
 |---|---|---|---|
 | OpenAI、Gemini、即梦（8 个） | 2 | `rate_limited`、`transport` | 明确拒绝，或没有取得连接 |
-| Meshy（14 个） | 2 | `rate_limited`、`upstream_unavailable`、`timed_out`、`transport` | errors 页（v2，2026-12-23 读）：`FAILED` 任务退回积分，`timeout` 单独写明退款并要求重新创建。自报已扣费的失败不重试（#1357） |
+| Meshy（14 个） | 2 | `rate_limited`、`upstream_unavailable`、`timed_out`、`transport` | errors 页（v2，2026-12-23 读）：`FAILED` 任务退回积分，`timeout` 单独写明退款并要求重新创建（2026-12-24 复读）。自报已扣费的失败不重试（#1357）；`timeout` 只在任务自报 `consumed_credits` 为 0 时重试（#1360） |
 | Meshy（8 个：4 个 nano-banana 图像、remesh、retexture、rigging、animation） | 2 | `rate_limited`、`upstream_unavailable`、`transport` | 同上，但超时后的退款没有对过账，`timed_out` 不列入，由用户一步重试（#1357） |
 | Meshy（17 个 Creative Lab） | 1 | 无 | 不重试 |
 | Tripo（25 个） | 5 | `rate_limited`、`upstream_unavailable`、`timed_out`、`transport` | `timed_out` 只可能来自文件上传：创建的 408、504 是结果不明，轮询的只重排轮询。billing 页（2026-12-23 读）只在创建任务时冻结积分，上传不创建任务；上传是否收费该页没有单独写 |
@@ -57,7 +57,7 @@
 - **Tripo `upstream_code_map["1000"/"1001"].retryable: true`**（`default_catalog.json:1327-1334`）在任务创建上永远到不了：创建请求的 500 先在 `client.go:424` 变成 `submission_unknown`；这条声明只在轮询、上传等非创建调用上生效。
 - **Tripo 408/504**（#1212 对齐）：HTTP 层归 `timed_out`、可重试（`adapter.go:673-674`），25 个 Offering 现已列出该类别，上传超时由系统重传，付费创建仍只发一次。
 - **Tripo `banned`、`expired`**（#1212 保持现状）：状态规则只有 `phase: failed`，没有 class，归 `rejected`、不可重试；带 `error_code` `1000`/`1001` 时按任务级码表归类。官方没有单独写这两种状态的计费，所以不放开。
-- **Meshy `timed_out`**（#1357）：4 个 nano-banana 图像 Offering 与 remesh、retexture、rigging、animation 不列出，与 v1.9.17 相同；#1212 曾加上，因没有对过账收回。这 8 个超时失败后只有一个上游任务，`Failure.Retryable` 仍为真（映射按官方退款说明声明），用户可一步重试。升级前提交的任务按各自冻结的声明执行。
+- **Meshy `timed_out`**（#1357）：4 个 nano-banana 图像 Offering 与 remesh、retexture、rigging、animation 不列出，与 v1.9.17 相同；#1212 曾加上，因没有对过账收回。这 8 个超时失败后只有一个上游任务，用户可一步重试。升级前提交的任务按各自冻结的声明执行。
 - **Gemini `no_image`、`malformed_response`**（`default_catalog.json:976-981`）与**即梦 `ContentSecurityDetectionError`**（`default_catalog.json:1076-1078`）（#1212 改归类）：类别仍是 `upstream_unavailable`，`retryable` 由真改为假。前两者是否计费官方没写；即梦价格页只说因审核等原因未输出的图片不计费，没有点名审核服务自身出错。系统不自动重试，用户可一步重试，重试卡写明可能再次计费（此前因 `retryable` 为真而没有写）。
 - **即梦 `InvalidEndpoint.ClosedEndpoint`**（已在 #750 修正，此条留作记录）：此前不在 Catalog 映射里，落兜底 `invalid_input`，任务卡显示「任务输入无效」；现在 `upstream_code_map` 归 `upstream_unavailable`、`retryable` 为假：系统不自动重提，用户可一步重试（见下文即梦一节）。
 
@@ -97,7 +97,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 
 官方页面（2026-11-30 读）：[error-handling](https://developers.tripo3d.ai/en/docs/error-handling)、[task-query](https://developers.tripo3d.ai/en/docs/task-query)、[task-lifecycle](https://developers.tripo3d.ai/en/docs/task-lifecycle)、[billing](https://developers.tripo3d.ai/en/docs/billing)。
 
-- 计费：billing 页写明失败与取消的任务不计费；创建任务时冻结积分，失败后释放。
+- 计费：billing 页写明失败与取消的任务不计费；创建任务时冻结积分，失败后释放。上游取消且没有自报扣费的任务据此记 `Failure.NotCharged`；Meshy 只在 `consumed_credits` 为 0 时记（#1398）。
 - 幂等：没有幂等键。error-handling 页提醒，响应丢失时任务也可能已创建，结果未知前不要重提。
 
 | 码 / 状态 | 层级 | 官方含义 | HTTP | 现归类 | retryable | 用户一步重试 | 依据 |
@@ -158,7 +158,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | 429 | 请求 | 限流，按 `Retry-After` 等待 | 429 | `rate_limited` | 是 | 是 | `constructed`（`meshy-openapi-v1/rate-limit`） |
 | 5xx | 请求 | Meshy 侧错误，退避重试 | 5xx | 创建请求：`submission_unknown`（ambiguous，`client.go:424`）；非创建请求：`upstream_unavailable` | 创建：否；非创建：是 | 创建：否；非创建：是 | `constructed` |
 | `FAILED` + `task_error.type invalid_input` | 任务 | 先改输入 | 200（轮询） | `invalid_input` | 否 | 否 | `real`（`meshy-openapi-v1/rigging-failed-oversize`） |
-| `FAILED` + `timeout` | 任务 | 新建任务并退避 | 200（轮询） | `timed_out` | 是 | 是 | `constructed`（`meshy-openapi-v1/poll-failed-other-kinds`） |
+| `FAILED` + `timeout` | 任务 | 新建任务并退避 | 200（轮询） | `timed_out` | 自报 0 积分：是；没有自报：否 | 是 | `constructed`（`meshy-openapi-v1/poll-failed-other-kinds`、`task-timeout-unreported`） |
 | `FAILED` + `service_unavailable`、`server_error` | 任务 | 新建任务并退避 | 200（轮询） | `upstream_unavailable` | 是 | 是 | `constructed`（同上） |
 | `FAILED` + `moderation_blocked` | 任务 | 审核拦截，先改输入 | 200（轮询） | 按 `type invalid_input` 归 `invalid_input` | 否 | 否 | `constructed` |
 | `FAILED` + `queue_timeout`、`moderation_unavailable` | 任务 | 重新创建；`queue_timeout` 退回已收积分 | 200（轮询） | 无单独映射，按 `type` 归类 | 按 `type` | 按 `type` | `gap`（没有样本，也没有单独映射） |
@@ -167,7 +167,8 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 **说明**：
 
 - Meshy 的任务级 `server_error`、`timeout` 在一部分 Offering 上会被系统自动重试一次：默认 Catalog 的 39 个 Meshy Offering 里，22 个的 `retry` 列出了 `upstream_unavailable`，其中 14 个另列 `timed_out`，`max_attempts` 为 2；其余 17 个 `max_attempts` 为 1。这有官方依据：失败退款，并建议新建任务重试。
-- **任务级失败自报已扣费（#1357，规则同 Tripo 的 #1329）**：`FAILED` 且 `consumed_credits` 为正数时记 `Failure.Charged`，系统不自动重试，由用户决定。[tasks 页](https://docs.meshy.ai/api/v2/tasks)（2026-12-23 读）写明该字段是退款后的实扣积分，失败任务为 0，读不到时为 `null`，所以正数与通则相反、以它为准。`null`、0、缺失或不可读的值不算，行为不变；`PENDING`、`IN_PROGRESS` 里的值是报价，`CANCELED` 不会被系统重试，都不标记。没有真实观测，fake 用 `task-failed-charged` 构造。
+- **超时又没说明是否扣费（#1360）**：官方通则是退款，但没有对过账，单个任务以它自报的 `consumed_credits` 为准。`FAILED` + `timeout` 且该值为 0，算没有扣费，按上一条执行；缺失、`null` 或不可读时记 `Failure.ChargeUnconfirmed`：任何 Offering 都不自动重提，Agent 与外部 MCP 的同类步骤等人批准，用户可一步重试，卡片写明可能再次计费。标价为零的步骤不算。没有真实观测，fake 用 `task-timeout-unreported` 构造。
+- **任务级失败自报已扣费（#1357，规则同 Tripo 的 #1329）**：`FAILED` 且 `consumed_credits` 为正数时记 `Failure.Charged`，系统不自动重试，由用户决定。[tasks 页](https://docs.meshy.ai/api/v2/tasks)（2026-12-23 读）写明该字段是退款后的实扣积分，失败任务为 0，读不到时为 `null`，所以正数与通则相反、以它为准。`null`、0、缺失或不可读的值不算（`timeout` 见上条）；`PENDING`、`IN_PROGRESS` 里的值是报价，`CANCELED` 不会被系统重试，都不标记。没有真实观测，fake 用 `task-failed-charged` 构造。
 - `IdempotentSubmission` 为假的 Offering（如多图）重发会产生第二个上游任务。
 
 ## Hyper3D（Rodin）
@@ -294,7 +295,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | Gemini | 4xx/5xx 不计费（billing 页）；`IMAGE_SAFETY`、`NO_IMAGE` 官方未写；经网关后是否一致未核实 | 官方未写 |
 | 即梦（方舟） | 审核等原因未输出的图片不计费（价格页）；超时、断连与 5xx 官方未写（错误码页 2026-12-02 读，未提） | 官方未写 |
 | Tripo | failed、cancelled 不计费（billing 页），不分任务级 `error_code`；R-704e 文生 `1001` 未对账；转换子作业 `1000`/`1001` 自动重提的计费未按码核实 | 没有；响应丢失时任务可能已创建 |
-| Meshy | failed 任务退回积分（errors、task-lifecycle 页），不分 `task_error.type`；自报已扣费的失败不自动重提（#1357）；其余自动重提后新任务的扣费未核实 | 没有；请求超时先查任务是否已存在 |
+| Meshy | failed 任务退回积分（errors、task-lifecycle 页），不分 `task_error.type`；自报已扣费的失败、没有自报的超时不自动重提（#1357、#1360）；其余自动重提后新任务的扣费未核实 | 没有；请求超时先查任务是否已存在 |
 | Hyper3D | help 文章：提交成功后失败退回积分，请求直接失败不扣；docs 站未写 | 没有 |
 | 抠图服务 | 不计费（自建，`estimated_credits` 为 0） | 无官方文档 |
 

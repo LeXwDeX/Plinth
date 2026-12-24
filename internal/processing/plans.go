@@ -42,6 +42,12 @@ const (
 	ReasonOfferingUnavailable = "plan_offering_unavailable"
 	ReasonSourceIncompatible  = "plan_source_incompatible"
 	ReasonSubmitRejected      = "plan_submit_rejected"
+	// ReasonDeliverySkipped: the platform ended its own format conversion
+	// before submitting it (#1398): the formats arrived, may already have been
+	// paid for, or could not be judged in time, the Offering or its price
+	// changed while it was queued, or the model was deleted.
+	// Nothing was submitted or charged, and the person may convert them.
+	ReasonDeliverySkipped = "plan_delivery_skipped"
 	// ReasonSourceExpired: the source's original Provider task is gone
 	// (#325), at submission or as the Task's failure. Never retryable: the
 	// frozen input names that task. A new plan binds the saved file instead.
@@ -149,6 +155,11 @@ type Step struct {
 	// QueuedUntil 记录生成内核因在途准入已满拒绝本步提交后的下一次重试
 	// 时间：内核确定没有提交，计划保持活动，到点后后台按同一幂等键再提交。
 	QueuedUntil *time.Time `json:"queued_until,omitempty"`
+	// RetriedTaskIDs are the failed attempts this step was retried after, or was
+	// inserted to repair: a free refetch of one of them holds the next paid
+	// attempt (#1356). A step that replaces this one keeps them; a held step
+	// cannot be replaced.
+	RetriedTaskIDs []generation.TaskID `json:"retried_task_ids,omitempty"`
 }
 
 // UnmarshalJSON reads a stored step. A step stored before agent_retries
@@ -277,6 +288,9 @@ type Gateway interface {
 	// GetPreparedInput reads a step's frozen input, so a paused step can be
 	// judged against today's source rules before it is continued (#326).
 	GetPreparedInput(context.Context, generation.OwnerID, generation.PreparedInputID) (generation.PreparedInput, error)
+	// AttemptRefetch says whether a failed attempt's result is being, or was,
+	// fetched again for free, also after that attempt was deleted (#1356).
+	AttemptRefetch(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error)
 	PrepareInput(context.Context, generation.PrepareInputCommand) (generation.PreparedInput, error)
 	SubmitPrepared(context.Context, generation.SubmitPreparedCommand) (generation.Accepted, error)
 }
@@ -627,6 +641,9 @@ func (s *Service) assess(ctx context.Context, plan Plan) Plan {
 			if step.State != Failed || !step.Retryable {
 				continue
 			}
+			if s.showRefetchHold(ctx, &plan, index) {
+				return plan
+			}
 			reason, retryable, known := s.retryOutlook(ctx, plan, index)
 			if !known {
 				return plan
@@ -643,6 +660,9 @@ func (s *Service) assess(ctx context.Context, plan Plan) Plan {
 		for index := range plan.Steps {
 			if !judgedOnResume(plan.Steps[index]) {
 				continue
+			}
+			if s.showRefetchHold(ctx, &plan, index) {
+				return plan
 			}
 			reason, resumable, known := s.resumeOutlook(ctx, plan, index)
 			if !known || reason == "" {
@@ -820,6 +840,9 @@ func (s *Service) retryStep(ctx context.Context, plan *Plan, index int, expected
 	if step.TaskID == "" {
 		return Plan{}, ErrConflict
 	}
+	if _, err := s.refetchHold(ctx, plan.OwnerID, attempts(*step)); err != nil {
+		return Plan{}, err
+	}
 	// #326: a retry that is certain to fail under today's rules is not a
 	// paid attempt to offer or accept.
 	if _, retryable, known := s.retryOutlook(ctx, *plan, index); known && !retryable {
@@ -844,6 +867,7 @@ func (s *Service) retryStep(ctx context.Context, plan *Plan, index int, expected
 		offering.Revision != expectedOfferingRevision {
 		return Plan{}, ErrConflict
 	}
+	step.RetriedTaskIDs = attempts(*step)
 	step.State, step.TaskID, step.Failure, step.Retryable = Pending, "", "", false
 	step.PreparedInputID, step.PreparedInputHash, step.AuthorizationRef = "", "", ""
 	step.OperationID, step.PlanStepID, step.IdempotencyKey = "", "", ""
@@ -899,6 +923,9 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 		// a frozen input naming a gone task is frozen again on the saved file
 		// (whatever grant came with this request was made for the old input).
 		if judgedOnResume(*step) {
+			if _, err := s.refetchHold(ctx, plan.OwnerID, attempts(*step)); err != nil {
+				return Plan{}, err
+			}
 			if reason, resumable, known := s.resumeOutlook(ctx, plan, index); known && !resumable {
 				return Plan{}, ErrConflict
 			} else if known && reason == ReasonResumeSavedFile {
@@ -1218,6 +1245,9 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 		default:
 			return s.stop(ctx, plan, step, Paused, ReasonSubmitUnknown)
 		}
+		if held, err := s.holdRetry(ctx, plan, step); held || err != nil {
+			return err
+		}
 		var source generation.Task
 		var assetID generation.AssetID
 		var err error
@@ -1233,7 +1263,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 		if plan.Origin == OriginDelivery && generation.IsCode(err, generation.ErrNotFound) {
 			// The person deleted the model: nothing is left to deliver, and an
 			// active plan would keep one of the platform's slots for good (#1345).
-			return s.stop(ctx, plan, step, Failed, ReasonSubmitRejected)
+			return s.stop(ctx, plan, step, Failed, ReasonDeliverySkipped)
 		}
 		if err != nil {
 			return err
@@ -1247,7 +1277,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 			if step.SubmissionUncertain {
 				return s.stop(ctx, plan, step, Paused, ReasonSubmitUnreconciled)
 			}
-			return s.stop(ctx, plan, step, Paused, ReasonOfferingChanged)
+			return s.offeringChanged(ctx, plan, step)
 		}
 		input, err := buildInput(offering, source, assetID, s.sourcePreference, step.Input)
 		if err != nil {
@@ -1271,7 +1301,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 				return s.stop(ctx, plan, step, Paused, ReasonPrepareUnavailable)
 			}
 			if !schema.SameNativeQuote(prepared.NativeQuote, step.NativeQuote) {
-				return s.stop(ctx, plan, step, Paused, ReasonOfferingChanged)
+				return s.offeringChanged(ctx, plan, step)
 			}
 			step.PreparedInputID, step.PreparedInputHash = prepared.ID, prepared.InputHash
 			step.OperationID, step.PlanStepID, step.IdempotencyKey = plan.ID, fmt.Sprintf("%d:%d", index, step.Retry), stepKey

@@ -489,6 +489,7 @@ func TestCompletedStepHidesAStaleFailedPlan330(t *testing.T) {
 	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task", "gltf"); err != nil {
 		t.Fatal(err)
 	}
+	delivered := f.addTask("gltf-task", "owner", "local", generation.FormatConversion, assetSpec{role: "model", variant: "gltf", mediaType: "application/zip"})
 	for id, plan := range f.store.plans {
 		plan.State = processing.Failed
 		plan.Failure = processing.ReasonSourceIncompatible
@@ -496,7 +497,7 @@ func TestCompletedStepHidesAStaleFailedPlan330(t *testing.T) {
 		plan.Steps[0].Failure = processing.ReasonSourceIncompatible
 		// The step Task is now a successful delivery; the older Plan row was
 		// never written back. The Formats tab must read the delivered fact.
-		plan.Steps[0].TaskID = "meshy-task"
+		plan.Steps[0].TaskID = delivered.ID
 		f.store.plans[id] = plan
 	}
 	coverage, err := f.service.Coverage(context.Background(), generation.OwnTasks("owner"), "meshy-task")
@@ -508,10 +509,8 @@ func TestCompletedStepHidesAStaleFailedPlan330(t *testing.T) {
 			t.Fatalf("stale failed plan is still shown: %#v", step)
 		}
 	}
-	if gltf := formatByID(t, coverage, "gltf"); gltf.Status == StatusAvailable {
-		// The source task has no glTF package in this fixture; the point is
-		// only that a stale failure is not shown again.
-		t.Fatalf("unexpected fixture state: %#v", gltf)
+	if gltf := formatByID(t, coverage, "gltf"); gltf.Status != StatusAvailable || gltf.TaskID != delivered.ID {
+		t.Fatalf("the delivered file is not shown: %#v", gltf)
 	}
 	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task", "gltf"); !errors.Is(err, ErrNothingToComplete) {
 		t.Fatalf("a stale failed plan offered another paid run: %v", err)

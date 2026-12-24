@@ -23,7 +23,7 @@ import (
 // ambiguous transport failure; a poll keeps the connection timeout.
 func TestMeshyCreateHonoursSubmitTimeout(t *testing.T) {
 	upstream := newMeshyFakeServer(t, fakeupstream.Config{}, 100)
-	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/text-to-3d", upstream)
+	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.5/text-to-3d", upstream)
 	input := normalizedOfferingInput(t, taskCatalog, offering, `{"prompt":"a small robot"}`)
 	adapter := newMeshyAdapter(t, meshy.Config{
 		BaseURL: upstream.URL + "/meshy", APIKey: "test", HTTPClient: upstream.Client(),
@@ -44,7 +44,7 @@ func TestMeshyCreateHonoursSubmitTimeout(t *testing.T) {
 // than the Offering's 5 s interval.
 func TestMeshyNonTerminalPollHonoursRetryAfter(t *testing.T) {
 	upstream := newMeshyFakeServer(t, fakeupstream.Config{PollRetryAfter: 7 * time.Second})
-	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/text-to-3d", upstream)
+	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.5/text-to-3d", upstream)
 	input := normalizedOfferingInput(t, taskCatalog, offering, `{"prompt":"a small robot"}`)
 	adapter := newMeshyAdapter(t, meshy.Config{
 		BaseURL: upstream.URL + "/meshy", APIKey: "test", HTTPClient: upstream.Client(),

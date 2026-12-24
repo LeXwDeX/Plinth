@@ -171,7 +171,7 @@ func newFixtureWithCatalog(t *testing.T, product *catalog.Catalog) *fixture {
 		getErrs: map[generation.TaskID]error{},
 		store:   &memoryStore{plans: map[string]processing.Plan{}},
 	}
-	f.plans, err = processing.New(f.store, planCatalog{f}, f, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	f.plans, err = processing.New(f.store, planCatalog{f}, planGateway{f}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,6 +253,14 @@ func (f *fixture) VerifyPreparedTaskReplay(context.Context, generation.SubmitPre
 }
 func (f *fixture) GetPreparedInput(context.Context, generation.OwnerID, generation.PreparedInputID) (generation.PreparedInput, error) {
 	return generation.PreparedInput{}, errors.New("not used")
+}
+
+// planGateway is the fixture as the plans' gateway. The fixture itself has no
+// refetch reads: the format list treats them as optional (RefetchReader).
+type planGateway struct{ *fixture }
+
+func (planGateway) AttemptRefetch(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
+	return generation.RefetchEligibility{SourceTaskID: id, Reason: generation.RefetchNotApplicable}, nil
 }
 func (f *fixture) PrepareInput(context.Context, generation.PrepareInputCommand) (generation.PreparedInput, error) {
 	f.submitted++
@@ -757,14 +765,15 @@ func TestFailedAndSucceededButEmptyPlansAreReported(t *testing.T) {
 	if coverage.CanComplete {
 		t.Fatal("a failed plan must be retried, not silently recreated")
 	}
-	// Succeeded, but the result task lacks the requested format.
+	// Succeeded, but the result task lacks the requested format: it can be
+	// converted again (#1398).
 	result := f.addTask("empty-result", "owner", "meshy", "remesh", assetSpec{role: "model", variant: "glb"})
 	for id, plan := range f.store.plans {
 		plan.State, plan.Steps[0].TaskID = processing.Succeeded, result.ID
 		f.store.plans[id] = plan
 	}
 	coverage, _ = f.service.Coverage(context.Background(), generation.OwnTasks("owner"), "meshy-task")
-	if usdz := formatByID(t, coverage, "usdz"); usdz.Status != StatusUnavailable || usdz.Reason != "conversion_incomplete" {
+	if usdz := formatByID(t, coverage, "usdz"); usdz.Status != StatusObtainable || !coverage.CanComplete {
 		t.Fatalf("usdz = %#v", usdz)
 	}
 }

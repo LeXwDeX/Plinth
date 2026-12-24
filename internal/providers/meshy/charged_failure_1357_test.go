@@ -34,6 +34,10 @@ func TestFailedMeshyTaskIsChargedOnlyWhenItSaysSo(t *testing.T) {
 		"queued":       {"PENDING", "20", generation.UpstreamAccepted, false},
 		"running":      {"IN_PROGRESS", "20", generation.UpstreamRunning, false},
 		"canceled":     {"CANCELED", "20", generation.UpstreamCanceled, false},
+
+		"canceled, zero":    {"CANCELED", "0", generation.UpstreamCanceled, false},
+		"canceled, null":    {"CANCELED", "null", generation.UpstreamCanceled, false},
+		"canceled, missing": {"CANCELED", "", generation.UpstreamCanceled, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			body := fmt.Sprintf(`{"id":"remote-7","status":%q,"progress":10,"task_error":{"type":"server_error","message":"m"}`, test.status)
@@ -62,6 +66,10 @@ func TestFailedMeshyTaskIsChargedOnlyWhenItSaysSo(t *testing.T) {
 				}
 				if test.phase == generation.UpstreamFailed && (failure.Class != generation.FailureUpstreamUnavailable || !failure.Retryable) {
 					t.Fatalf("%s: failure = %+v", source, failure)
+				}
+				// #1398, #1360: only an ended task that reports zero says it was free.
+				if free := test.credits == "0"; failure != nil && failure.NotCharged != free {
+					t.Fatalf("%s: failure = %+v, want not charged %v", source, failure, free)
 				}
 			}
 		})

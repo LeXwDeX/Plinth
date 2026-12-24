@@ -201,7 +201,7 @@ func TestMeshy329SmartTopologyImageTo3DWire(t *testing.T) {
 
 func TestMeshy329MultiImageSendsTextureImageURLs(t *testing.T) {
 	upstream := newPostRecorder(t)
-	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1-multiview/image-to-3d", upstream.server)
+	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.5-multiview/image-to-3d", upstream.server)
 	_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(
 		`{"reference_assets":["view-front","view-back"],"texture_assets":["texture-front"],"authorize_extra_credits":true}`))
 	if err != nil {
@@ -226,7 +226,7 @@ func TestMeshy329MultiImageSendsTextureImageURLs(t *testing.T) {
 	if !reflect.DeepEqual(body["texture_image_urls"], wantTexture) {
 		t.Fatalf("texture_image_urls = %#v", body["texture_image_urls"])
 	}
-	if images, _ := body["image_urls"].([]any); len(images) != 2 || body["ai_model"] != "meshy-7.1" || body["texture_model"] != "meshy-7" {
+	if images, _ := body["image_urls"].([]any); len(images) != 2 || body["ai_model"] != "meshy-7.5" || body["texture_model"] != "meshy-7" {
 		t.Fatalf("multi-image body = %#v", body)
 	}
 	assertAbsent(t, "multi-image", body, "texture_assets", "texture_image_url", "texture_prompt", "reference_assets")
@@ -238,7 +238,7 @@ func TestMeshy329MultiImageSendsTextureImageURLs(t *testing.T) {
 // 178,956,970 px at most), so a texture list is refused before submission.
 func TestMeshy487MultiImageRefusesTexturePicturesOutsideThePixelBounds(t *testing.T) {
 	upstream := newUpgradeUpstream(t)
-	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1-multiview/image-to-3d", upstream.server)
+	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.5-multiview/image-to-3d", upstream.server)
 	_, input, err := taskCatalog.Normalize(offering.Capability, offering.ID, json.RawMessage(
 		`{"reference_assets":["view-front"],"texture_assets":["texture-small"],"authorize_extra_credits":true}`))
 	if err != nil {
@@ -285,7 +285,7 @@ func TestMeshy329ProcessingWire(t *testing.T) {
 	}{
 		{"meshy/processing/retexture", "/openapi/v2/retexture", `{"source_asset":"asset-model","prompt":"rusty metal"}`, "retexture",
 			func(t *testing.T, body map[string]any) {
-				// Retexture's newest model is meshy-7; it rejects meshy-7.1. The v2
+				// Retexture's newest model is meshy-7; it rejects meshy-7.5. The v2
 				// request names it texture_model and the prompt texture_prompt (#944).
 				if body["texture_model"] != "meshy-7" || body["model_url"] != modelURI || body["texture_prompt"] != "rusty metal" {
 					t.Fatalf("retexture body = %#v", body)
@@ -351,7 +351,7 @@ func TestMeshy329DefaultGenerationSendsPinnedCurrentModels(t *testing.T) {
 					_ = json.Unmarshal(parameter.Default, &model)
 				}
 			}
-			if model != "meshy-7.1" && model != "meshy-t2.5" {
+			if model != "meshy-7.5" && model != "meshy-t2.5" {
 				t.Errorf("%s sends ai_model %q", offering.ID, model)
 			}
 		}
@@ -363,7 +363,7 @@ func TestMeshy329MultiImageTextureImagesSchemaContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base, _ := taskCatalog.Get("meshy/meshy-7.1-multiview/image-to-3d")
+	base, _ := taskCatalog.Get("meshy/meshy-7.5-multiview/image-to-3d")
 	if err := meshy.ValidateOffering(base); err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +402,7 @@ func TestMeshy329MultiImageTextureImagesSchemaContract(t *testing.T) {
 // anything is sent, whatever its Offering snapshot declares.
 func TestMeshy329SingleImageTo3DSendsOneImageURLOnly(t *testing.T) {
 	image := testPNG(t, 32, 32)
-	for _, id := range []generation.OfferingID{"meshy/meshy-7.1/image-to-3d", "meshy/meshy-t2.5/image-to-3d"} {
+	for _, id := range []generation.OfferingID{"meshy/meshy-7.5/image-to-3d", "meshy/meshy-t2.5/image-to-3d"} {
 		t.Run(string(id), func(t *testing.T) {
 			upstream := newPostRecorder(t)
 			taskCatalog, offering := upgradeOffering(t, id, upstream.server)

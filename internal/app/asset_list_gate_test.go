@@ -4,11 +4,51 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/assetlist"
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
+	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 )
+
+type noPendingOperations struct{}
+
+func (noPendingOperations) ListPendingDetached(context.Context, string, string, int, time.Time) ([]generationtool.Operation, error) {
+	return nil, nil
+}
+
+type pendingPlanStore struct {
+	executiongrant.ProductionBudgetStore
+	plans []budget.ProductionBudget
+}
+
+func (store pendingPlanStore) PendingProductionBudgets(context.Context, string, string) ([]budget.ProductionBudget, error) {
+	return store.plans, nil
+}
+
+// #1360: a turn also ends awaiting approval on a production plan, so an undecided
+// plan holds the item like a step card; a decided or expired one does not.
+func TestAssetListPendingApprovalCountsAProductionPlan1360(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	for name, test := range map[string]struct {
+		plans   []budget.ProductionBudget
+		waiting bool
+	}{
+		"undecided": {[]budget.ProductionBudget{{State: budget.StatePending, CreatedAt: now}}, true},
+		"expired":   {[]budget.ProductionBudget{{State: budget.StatePending, CreatedAt: now.Add(-2 * time.Hour)}}, false},
+		"decided":   {nil, false},
+	} {
+		approvals := assetListPendingApprovals{operations: noPendingOperations{},
+			grants: &executiongrant.Service{Budgets: pendingPlanStore{plans: test.plans}, PendingTTL: time.Hour}}
+		if waiting, err := approvals.PendingApproval(context.Background(), "owner", "session"); err != nil || waiting != test.waiting {
+			t.Errorf("%s: waiting = %v, %v; want %v", name, waiting, err, test.waiting)
+		}
+	}
+}
 
 func TestAssetListKernelGateIsNotInstalledWithoutExecution(t *testing.T) {
 	t.Parallel()

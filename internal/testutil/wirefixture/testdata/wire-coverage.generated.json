@@ -1,7 +1,7 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "bb44fbf4cb06b3bdf0ff1088859894b8b2e59cbd49be138cd85eee0ccbec295a",
+  "catalog_sha256": "32563ef5c0697c9011374a29bb88178bc6d04aa163cf95bd89abbfb271f5768b",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
@@ -98,14 +98,14 @@
   "counts": {
     "offerings": {
       "derived": 1,
-      "disabled": 26,
-      "disabled-zero-egress": 26,
+      "disabled": 29,
+      "disabled-zero-egress": 29,
       "enabled": 60,
       "local-no-wire": 7,
       "missing": 2,
-      "partial": 14,
-      "real": 36,
-      "total": 86
+      "partial": 16,
+      "real": 34,
+      "total": 89
     },
     "units": {
       "derived": 39,
@@ -1884,6 +1884,16 @@
       "evidence_files": [],
       "offerings": [
         {
+          "id": "meshy/meshy-7.1-multiview/image-to-3d",
+          "model_id": "meshy-7.1-multiview",
+          "enabled": false
+        },
+        {
+          "id": "meshy/meshy-7.1/image-to-3d",
+          "model_id": "meshy-7.1",
+          "enabled": false
+        },
+        {
           "id": "meshy/meshy-7/image-to-3d",
           "model_id": "meshy-7",
           "enabled": false
@@ -1906,8 +1916,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/image-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/image-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -1933,8 +1943,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/image-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/image-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -1960,8 +1970,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1-multiview/image-to-3d",
-          "model_id": "meshy-7.1-multiview",
+          "id": "meshy/meshy-7.5-multiview/image-to-3d",
+          "model_id": "meshy-7.5-multiview",
           "enabled": true
         }
       ]
@@ -1984,8 +1994,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/image-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/image-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2011,8 +2021,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1-multiview/image-to-3d",
-          "model_id": "meshy-7.1-multiview",
+          "id": "meshy/meshy-7.5-multiview/image-to-3d",
+          "model_id": "meshy-7.5-multiview",
           "enabled": true
         }
       ]
@@ -2335,6 +2345,11 @@
       "evidence_files": [],
       "offerings": [
         {
+          "id": "meshy/meshy-7.1/text-to-3d",
+          "model_id": "meshy-7.1",
+          "enabled": false
+        },
+        {
           "id": "meshy/meshy-7/text-to-3d",
           "model_id": "meshy-7",
           "enabled": false
@@ -2357,8 +2372,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2387,8 +2402,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2414,8 +2429,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2441,8 +2456,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2468,8 +2483,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2495,8 +2510,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2522,8 +2537,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2549,8 +2564,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2576,8 +2591,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2603,8 +2618,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2631,8 +2646,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2659,8 +2674,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2687,8 +2702,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2715,8 +2730,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2743,8 +2758,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2771,8 +2786,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2799,8 +2814,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2827,8 +2842,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2855,8 +2870,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2883,8 +2898,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2911,8 +2926,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2939,8 +2954,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -2969,8 +2984,8 @@
       ],
       "offerings": [
         {
-          "id": "meshy/meshy-7.1/text-to-3d",
-          "model_id": "meshy-7.1",
+          "id": "meshy/meshy-7.5/text-to-3d",
+          "model_id": "meshy-7.5",
           "enabled": true
         },
         {
@@ -4937,19 +4952,49 @@
       "id": "meshy/meshy-7.1-multiview/image-to-3d",
       "model_id": "meshy-7.1-multiview",
       "adapter_key": "meshy.v2",
-      "enabled": true,
-      "evidence": "real",
+      "enabled": false,
+      "evidence": "disabled-zero-egress",
       "units": [
-        "meshy.v2|image-to-3d|GET /openapi/v1/multi-image-to-3d/{id}",
-        "meshy.v2|image-to-3d|POST /openapi/v1/multi-image-to-3d"
+        "meshy.v2|image-to-3d|(disabled)"
       ]
     },
     {
       "id": "meshy/meshy-7.1/image-to-3d",
       "model_id": "meshy-7.1",
       "adapter_key": "meshy.v2",
+      "enabled": false,
+      "evidence": "disabled-zero-egress",
+      "units": [
+        "meshy.v2|image-to-3d|(disabled)"
+      ]
+    },
+    {
+      "id": "meshy/meshy-7.1/text-to-3d",
+      "model_id": "meshy-7.1",
+      "adapter_key": "meshy.v2",
+      "enabled": false,
+      "evidence": "disabled-zero-egress",
+      "units": [
+        "meshy.v2|text-to-3d|(disabled)"
+      ]
+    },
+    {
+      "id": "meshy/meshy-7.5-multiview/image-to-3d",
+      "model_id": "meshy-7.5-multiview",
+      "adapter_key": "meshy.v2",
       "enabled": true,
-      "evidence": "real",
+      "evidence": "partial",
+      "units": [
+        "meshy.v2|image-to-3d|GET /openapi/v1/multi-image-to-3d/{id}",
+        "meshy.v2|image-to-3d|POST /openapi/v1/multi-image-to-3d"
+      ]
+    },
+    {
+      "id": "meshy/meshy-7.5/image-to-3d",
+      "model_id": "meshy-7.5",
+      "adapter_key": "meshy.v2",
+      "enabled": true,
+      "evidence": "partial",
       "units": [
         "meshy.v2|image-to-3d|DELETE /openapi/v1/image-to-3d/{id}",
         "meshy.v2|image-to-3d|GET /openapi/v1/image-to-3d/{id}",
@@ -4957,8 +5002,8 @@
       ]
     },
     {
-      "id": "meshy/meshy-7.1/text-to-3d",
-      "model_id": "meshy-7.1",
+      "id": "meshy/meshy-7.5/text-to-3d",
+      "model_id": "meshy-7.5",
       "adapter_key": "meshy.v2",
       "enabled": true,
       "evidence": "partial",

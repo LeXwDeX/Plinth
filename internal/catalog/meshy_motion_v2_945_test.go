@@ -28,7 +28,11 @@ func TestMeshyMotionOfferingsUseTheV2TaskRoutes(t *testing.T) {
 	} {
 		t.Run(tc.endpoint, func(t *testing.T) {
 			offering := meshy329Offering(t, product, generation.OfferingID(tc.id))
-			if offering.Revision != "2026-12-09.945.1" {
+			wantRevision := "2026-12-09.945.1"
+			if tc.endpoint == "rigging" { // Meshy 7.5 sources (#1391)
+				wantRevision = "2026-12-24.1391.1"
+			}
+			if offering.Revision != wantRevision {
 				t.Fatalf("revision = %s", offering.Revision)
 			}
 			var options struct {

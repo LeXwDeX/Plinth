@@ -10,7 +10,7 @@ import (
 )
 
 // #1329: the task detail and the conversation say the same about a job that
-// failed and reports a charge, in both languages, and the person may retry it
+// failed and reports a charge or leaves it open (#1360), in both languages, and the person may retry it
 // in one step. A failure stored before the field existed reads as it did.
 func TestChargedFailureReadsTheSameInTheTaskAndTheConversation(t *testing.T) {
 	t.Parallel()
@@ -27,7 +27,7 @@ func TestChargedFailureReadsTheSameInTheTaskAndTheConversation(t *testing.T) {
 	const stored = `{"class":"upstream_unavailable","retryable":false,"detail":"Tripo 任务状态为 failed","upstream_code":"1001"`
 	for _, locale := range []string{"", "en"} {
 		plain := s.messageIn(locale, "failure.upstream_unavailable")
-		for raw, charged := range map[string]bool{stored + `,"charged":true}`: true, stored + `}`: false} {
+		for raw, charged := range map[string]bool{stored + `,"charged":true}`: true, stored + `,"charge_unconfirmed":true}`: true, stored + `}`: false} {
 			task := generation.Task{ID: "task", State: generation.TaskFailed, Offering: generation.Offering{AdapterKey: "tripo.v3", CreditsMetered: true}}
 			if err := json.Unmarshal([]byte(raw), &task.Failure); err != nil {
 				t.Fatal(err)

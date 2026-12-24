@@ -178,6 +178,7 @@ func TestOneCallRequestRules(t *testing.T) {
 		"texture_image_url alone":            {oneCall(map[string]any{"texture_image_url": "https://example.test/a.png"}), ""},
 		"meshy-7 is not a one-call model":    {oneCall(map[string]any{"ai_model": "meshy-7"}), "parameter_invalid_value"},
 		"meshy-7.1 one call":                 {oneCall(map[string]any{"ai_model": "meshy-7.1", "geometry_resolution": "4k"}), ""},
+		"meshy-7.5 one call":                 {oneCall(map[string]any{"ai_model": "meshy-7.5", "geometry_resolution": "4k"}), ""},
 		"4k geometry needs meshy-7.1":        {oneCall(map[string]any{"ai_model": "meshy-6", "geometry_resolution": "4k"}), "parameters_conflict"},
 		"quad with Smart Topology":           {oneCall(map[string]any{"ai_model": "meshy-t2.5", "topology": "quad"}), "parameter_invalid_value"},
 		"polycount out of the model range":   {oneCall(map[string]any{"ai_model": "meshy-t2.5", "target_polycount": 30001}), "parameter_out_of_range"},

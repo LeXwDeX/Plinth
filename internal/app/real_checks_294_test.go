@@ -157,12 +157,12 @@ func TestMeshyRiggingRefusesFingersOnAQuadModelBeforePayment(t *testing.T) {
 	harness, product, log := fakeStackHarness(t, func(origin string) map[string]string {
 		return map[string]string{"meshy_base_url": origin + "/meshy", "meshy_api_key": fakeUpstreamKeyPrefix + "test-key"}
 	}, "/rigging")
-	// A Meshy 7.1 model the way the game character purpose asks for it, in the
+	// A Meshy 7.5 model the way the game character purpose asks for it, in the
 	// given topology.
 	generate := func(topology string) generation.Task {
 		t.Helper()
 		reason := "the game character purpose asks for it"
-		accepted := submitStep(t, harness, generation.TextTo3D, "meshy/meshy-7.1/text-to-3d",
+		accepted := submitStep(t, harness, generation.TextTo3D, "meshy/meshy-7.5/text-to-3d",
 			`{"prompt":"a game character in an A pose","should_remesh":true,"topology":"`+topology+`","target_polycount":8000,"texture_resolution":"2k","authorize_extra_credits":true}`,
 			"rigging-source-"+topology, map[string]string{
 				"should_remesh": reason, "topology": reason, "target_polycount": reason, "texture_resolution": reason,

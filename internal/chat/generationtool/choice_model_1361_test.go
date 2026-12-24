@@ -18,7 +18,7 @@ import (
 const (
 	nanoPro1361   = "meshy/nano-banana-pro/"
 	nano2x1361    = "meshy/nano-banana-2/"
-	meshy71x1361  = "meshy/meshy-7.1/text-to-3d"
+	meshy71x1361  = "meshy/meshy-7.5/text-to-3d"
 	tripoP2x1361  = "tripo/tripo-p2/text-to-3d"
 	tripoH3x1361  = "tripo/tripo-v3.1-full/text-to-3d"
 	textOnly1361  = `{"prompt":"a wooden chair"}`
@@ -45,8 +45,12 @@ func pickedCard1361(t *testing.T, mode string, step chat.ChoiceStep, quoted gene
 	// priced in the same unit as Nano Banana 2.
 	h.gateway.unavailable = map[generation.OfferingID]bool{
 		"gemini/gemini-nano-banana-3/text-to-image": true, "gemini/gemini-nano-banana-3/image-to-image": true}
+	// The kernel freezes the quote of the normalized input, which the card's is
+	// compared with (#1378).
+	h.gateway.normalize = true
 	amount := budget.EstimateOffering(offering)
-	scope := &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "redraw", OptionLabel: "重画概念图", Step: &step, Quote: &amount}
+	scope := &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "redraw", OptionLabel: "重画概念图", Step: &step, Quote: &amount,
+		CostHidden: offering.NativePricing == nil && !offering.CreditsMetered}
 	for _, kind := range h.app.Chat.Choice.Kinds {
 		if kind.ID == "next_step" {
 			scope.Refusal, scope.MismatchCorrection = kind.Step.UnchosenRefusal, kind.Step.MismatchCorrection
@@ -71,10 +75,11 @@ func (run *cardRun1361) wantRun(result chat.ToolResult, offering generation.Offe
 	}
 }
 
-// wantRefused requires that nothing was prepared or submitted, with this text.
+// wantRefused requires that nothing was submitted, with this text. A step held
+// for its price was frozen to read it (#1378); a frozen step costs nothing.
 func (run *cardRun1361) wantRefused(result chat.ToolResult, text string) {
 	run.t.Helper()
-	if run.gateway.submitCount != 0 || len(run.gateway.frozen) != 0 || !result.NoSubmission ||
+	if run.gateway.submitCount != 0 || !result.NoSubmission ||
 		!strings.Contains(result.AgentContent, text) {
 		run.t.Fatalf("result = %+v submits=%d; want no submission and %q", result, run.gateway.submitCount, text)
 	}
@@ -120,7 +125,7 @@ func TestTheOtherImageShapeIsNoWayAroundTheCard_1362(t *testing.T) {
 	run.wantRefused(run.call("call-1", "create_concept_sketch", textOnly1361, chat.TurnOptions{}), unchosen1361)
 	// A 3D tool with two shapes keeps the strict rule: their prices differ.
 	run = pickedCard1361(t, "auto", chat.ChoiceStep{Tool: "create_model_3d_from_image", Capability: "image-to-3d"}, meshy71x1361)
-	run.wantRefused(run.call("call-1", "create_model_3d_from_image", `{"prompt":"a chair","model":"meshy-7.1"}`, chat.TurnOptions{}), correct1361)
+	run.wantRefused(run.call("call-1", "create_model_3d_from_image", `{"prompt":"a chair","model":"meshy-7.5"}`, chat.TurnOptions{}), correct1361)
 }
 
 // A run that waits on its approval card is the one run of the option, in
@@ -137,15 +142,15 @@ func TestTheOtherImageShapeStillRunsOnce_1362(t *testing.T) {
 	}
 }
 
-// The option said "Meshy 7.1" and the card quoted it: that
+// The option said "Meshy 7.5" and the card quoted it: that
 // model runs, whether or not the Agent repeats it, and another one does not.
 func TestThePickedOptionRunsTheModelItNames_1361(t *testing.T) {
-	step := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: "meshy-7.1"}
+	step := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: "meshy-7.5"}
 	// The purpose would recommend Tripo P2: the model of the card wins.
 	game := chat.TurnOptions{ProductionBrief: chat.ProductionBrief{"purpose": json.RawMessage(`"game_character"`)}}
 	for name, arguments := range map[string]string{
 		"the Agent leaves the model out": textOnly1361,
-		"the Agent repeats the model":    `{"prompt":"a wooden chair","model":"meshy-7.1"}`,
+		"the Agent repeats the model":    `{"prompt":"a wooden chair","model":"meshy-7.5"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			run := pickedCard1361(t, "auto", step, meshy71x1361)
@@ -159,20 +164,20 @@ func TestThePickedOptionRunsTheModelItNames_1361(t *testing.T) {
 	run := pickedCard1361(t, "auto", step, meshy71x1361)
 	result := run.call("call-1", "create_model_3d", `{"prompt":"a wooden chair","model":"tripo-p2-text"}`, chat.TurnOptions{})
 	run.wantRefused(result, correct1361)
-	if !strings.Contains(result.AgentContent, `"model":"meshy-7.1"`) {
+	if !strings.Contains(result.AgentContent, `"model":"meshy-7.5"`) {
 		t.Fatalf("the correction does not name the card's model: %s", result.AgentContent)
 	}
 	// Corrected in the same reply, it runs without asking the person again.
-	run.wantRun(run.call("call-2", "create_model_3d", `{"prompt":"a wooden chair","model":"meshy-7.1"}`, chat.TurnOptions{}), meshy71x1361)
+	run.wantRun(run.call("call-2", "create_model_3d", `{"prompt":"a wooden chair","model":"meshy-7.5"}`, chat.TurnOptions{}), meshy71x1361)
 }
 
 // A model that went away, or that the person locked out after the card opened,
 // is said so; nothing else runs in its place.
 func TestThePickedModelIsNeverReplaced_1361(t *testing.T) {
-	step := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: "meshy-7.1"}
+	step := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: "meshy-7.5"}
 	run := pickedCard1361(t, "auto", step, meshy71x1361)
 	run.gateway.unavailable[meshy71x1361] = true
-	run.wantRefused(run.call("call-1", "create_model_3d", textOnly1361, chat.TurnOptions{}), "meshy-7.1")
+	run.wantRefused(run.call("call-1", "create_model_3d", textOnly1361, chat.TurnOptions{}), "meshy-7.5")
 
 	run = pickedCard1361(t, "auto", step, meshy71x1361)
 	run.wantRefused(run.call("call-1", "create_model_3d", textOnly1361, chat.TurnOptions{ExplicitModel3D: "tripo-p2-text"}), correct1361)
@@ -189,7 +194,7 @@ func TestAnOptionWithoutAModelKeepsItsPrice_1361(t *testing.T) {
 	// 110 Tripo credits on the card, Meshy credits in the call: the reported
 	// card. The two units do not compare, so the person has to see the price.
 	run = pickedCard1361(t, "auto", step, tripoP2x1361)
-	run.wantRefused(run.call("call-1", "create_model_3d", `{"prompt":"a chair","model":"meshy-7.1"}`, chat.TurnOptions{}), correct1361)
+	run.wantRefused(run.call("call-1", "create_model_3d", `{"prompt":"a chair","model":"meshy-7.5"}`, chat.TurnOptions{}), correct1361)
 
 	image := imageStep1361("text-to-image", "")
 	run = pickedCard1361(t, "auto", image, nano2x1361+"text-to-image")
