@@ -109,7 +109,7 @@ func newQueueTimeoutHarness(t *testing.T, adapter *queueModeAdapter, queueLimit 
 	})
 	accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"castle"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"castle"}`),
 	})
 	if err != nil {
 		t.Fatal(err)

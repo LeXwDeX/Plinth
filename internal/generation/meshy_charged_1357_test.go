@@ -40,7 +40,7 @@ func TestChargedMeshyFailureIsNotResent(t *testing.T) {
 						request.Header.Set(fakeupstream.ScenarioHeader, core.ScenarioTaskFailedCharged)
 					}
 				})
-				id := h.submitRetryTask(t, generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a fox"}`)
+				id := h.submitRetryTask(t, generation.TextTo3D, "meshy/meshy-7.5/text-to-3d", `{"prompt":"a fox"}`)
 				task := h.runUntilTerminal(t, "owner-a", id)
 				failure := task.Failure
 				if task.State != generation.TaskFailed || upstream.creates.Load() != test.creates || failure == nil ||
@@ -109,7 +109,7 @@ func (h *harness) withMeshySource(t *testing.T, source, input string) string {
 	case "picture":
 		id = h.uploadPicture(t)
 	case "model", "rig":
-		id = finished(generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a fox"}`)
+		id = finished(generation.TextTo3D, "meshy/meshy-7.5/text-to-3d", `{"prompt":"a fox"}`)
 	}
 	if source == "rig" {
 		id = finished(generation.Rigging, "meshy/processing/rigging", `{"source_task":"`+id+`"}`)

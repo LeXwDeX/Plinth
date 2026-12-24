@@ -56,7 +56,7 @@ func validateMultiImageOffering(offering generation.Offering, options wireOption
 	}
 	switch modelValue {
 	// latest is not pinned and meshy-7 is deprecated (#329, Meshy changelog 2026-09-18).
-	case "meshy-7.1", "meshy-6", "meshy-6-lite":
+	case "meshy-7.5", "meshy-7.1", "meshy-6", "meshy-6-lite":
 	default:
 		return errors.New("multi-image-to-3d declares an unsupported or deprecated Meshy model")
 	}
@@ -204,13 +204,12 @@ func (a *Adapter) addMultiImageInputs(
 }
 
 // validateMultiImageV2Parameters holds what the v2 Multi Image to 3D page makes
-// of the Offering's declarations (read 2026-12-09, #943): a textured task must
+// of the Offering's declarations (read 2026-12-24, #943, #1391): a textured task must
 // name texture_model, and only meshy-7 and meshy-n1 are texture models here
 // (meshy-6-lite as a texture model answers 400); the independent endpoint's
-// geometry_resolution 4k needs meshy-7.5 or latest, so it is never an option
-// of the older models this Offering sends, and 2k needs meshy-7.5, meshy-7.1 or
-// latest, so of the models this Offering may send only meshy-7.1 offers it
-// (meshy-6 and meshy-6-lite would answer 400); model_type does not exist in v2.
+// geometry_resolution 4k needs meshy-7.5 or latest and 2k needs meshy-7.5,
+// meshy-7.1 or latest (other models answer 400; latest is not pinned, so no
+// Offering sends it); model_type does not exist in v2.
 func validateMultiImageV2Parameters(offering generation.Offering, modelValue string) error {
 	var texture, geometry *schema.Parameter
 	for index := range offering.Parameters {
@@ -255,10 +254,10 @@ func validateMultiImageV2Parameters(offering generation.Offering, modelValue str
 		}
 		for _, value := range values {
 			switch {
-			case value == "4k":
-				return errors.New("multi-image geometry_resolution 4k needs meshy-7.5 or latest, which this Offering does not send")
-			case value == "2k" && modelValue != "meshy-7.1":
-				return fmt.Errorf("multi-image geometry_resolution 2k needs meshy-7.1, not %s", modelValue)
+			case value == "4k" && modelValue != "meshy-7.5":
+				return fmt.Errorf("multi-image geometry_resolution 4k needs meshy-7.5, not %s", modelValue)
+			case value == "2k" && modelValue != "meshy-7.5" && modelValue != "meshy-7.1":
+				return fmt.Errorf("multi-image geometry_resolution 2k needs meshy-7.5 or meshy-7.1, not %s", modelValue)
 			}
 		}
 	}
@@ -267,7 +266,7 @@ func validateMultiImageV2Parameters(offering generation.Offering, modelValue str
 
 // validateMultiImageTextureImages checks an optional texture_image_urls list
 // against Meshy's Multi-Image to 3D documentation (#329): one to four
-// JPEG/PNG/WebP images of at most 20 MB, only with meshy-7.1, and never
+// JPEG/PNG/WebP images of at most 20 MB, only with meshy-7.5 or meshy-7.1, and never
 // together with texture_image_url or texture_prompt.
 func validateMultiImageTextureImages(offering generation.Offering, modelValue string) error {
 	var textures *schema.Parameter
@@ -299,8 +298,8 @@ func validateMultiImageTextureImages(offering generation.Offering, modelValue st
 			return errors.New("multi-image texture_image_urls declares an unsupported media type")
 		}
 	}
-	if modelValue != "meshy-7.1" {
-		return errors.New("multi-image texture_image_urls requires meshy-7.1")
+	if modelValue != "meshy-7.5" && modelValue != "meshy-7.1" {
+		return errors.New("multi-image texture_image_urls requires meshy-7.5 or meshy-7.1")
 	}
 	if exclusive {
 		return errors.New("multi-image texture_image_urls cannot be declared with texture_image_url or texture_prompt")

@@ -40,7 +40,7 @@ class JudgeTurnTests(unittest.TestCase):
         self.assertFalse(facts["switched"])
 
     def test_a_second_task_on_another_offering_is_a_model_switch(self):
-        facts = self.m.judge_turn([task("a"), task("b", offering="meshy/meshy-7.1/image-to-3d")], [], [])
+        facts = self.m.judge_turn([task("a"), task("b", offering="meshy/meshy-7.5/image-to-3d")], [], [])
         self.assertTrue(facts["redo"])
         self.assertTrue(facts["switched"])
         self.assertEqual(len(facts["offerings"]), 2)

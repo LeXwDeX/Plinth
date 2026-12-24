@@ -30,7 +30,7 @@ import uuid
 import zlib
 
 T2I = "openai/gpt-image-2/text-to-image"
-M3T = "meshy/meshy-7.1/text-to-3d"
+M3T = "meshy/meshy-7.5/text-to-3d"
 TERMINAL = ("succeeded", "failed", "rejected", "denied", "canceled")
 TASK_TERMINAL = ("SUCCEEDED", "FAILED", "CANCELED")
 

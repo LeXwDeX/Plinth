@@ -41,6 +41,15 @@ type multiviewPictures struct {
 	// the views as given, before it was moved first.
 	ordered bool
 	front   int
+	// guessed: the views are the platform's order by position, not what the
+	// call said; a marked Offering is not told them (#1392).
+	guessed bool
+	// loose: the call's views repeat, miss the front or are more than the view
+	// order names, which only a marked Offering takes (#1392).
+	loose bool
+	// marked is set by fitMultiviewViews for a marked Offering: Views are then
+	// what each picture is marked with, "" for an unmarked one (#1392).
+	marked bool
 }
 
 // multiviewSelection reads the pictures of a multiview step. It returns nil
@@ -122,11 +131,13 @@ func (executor *Executor) isMultiviewTool(command chat.ToolCommand) bool {
 // pictures the ordinary reference path resolves. The tool describes two ways to
 // say which view each picture is: reference_views in the same order as the
 // pictures, or the platform's view order by position (front, left, back,
-// right). Labels that repeat a view, name one the platform does not declare,
-// give another number of views than there are pictures, or leave out the
-// required view refuse the step with the Schema's views_invalid, and nothing is
-// prepared. A call that supplies no picture at all binds nothing: no picture
-// has a view to claim.
+// right). Labels that name a view the platform does not declare or give another
+// number of views than there are pictures refuse the step with the Schema's
+// views_invalid, and nothing is prepared. Labels that repeat a view or leave out
+// the required one, and more unlabelled pictures than the order has views, are
+// marked loose: only a marked Offering takes them (#1392), and any other refuses
+// the same way. A call that supplies no picture at all binds nothing: no
+// picture has a view to claim.
 func (executor *Executor) callMultiviewViews(command chat.ToolCommand, arguments map[string]json.RawMessage,
 	pictures int) (*multiviewPictures, string) {
 	multiview := executor.chat.ThreeView.Multiview
@@ -139,38 +150,56 @@ func (executor *Executor) callMultiviewViews(command chat.ToolCommand, arguments
 		if json.Unmarshal(raw, &declared) != nil {
 			return nil, executor.localized(command, messages.ViewsInvalid)
 		}
-		views, valid := namedViews(declared, pictures, multiview)
+		views, valid := namedViews(declared, pictures, executor.multiviewViewKeys(command.Tool.Capability))
 		if !valid {
 			return nil, executor.localized(command, messages.ViewsInvalid)
 		}
-		return &multiviewPictures{Views: views, fromHandles: true}, ""
+		loose := repeatsView(views) || (multiview.RequiredView != "" && !slices.Contains(views, multiview.RequiredView))
+		return &multiviewPictures{Views: views, fromHandles: true, loose: loose}, ""
 	}
 	order := multiviewViewsOrder(multiview)
-	if pictures > len(order) {
-		return nil, executor.localized(command, messages.ViewsInvalid)
-	}
-	return &multiviewPictures{Views: append([]string(nil), order[:pictures]...), fromHandles: true}, ""
+	views := make([]string, pictures)
+	copy(views, order)
+	return &multiviewPictures{Views: views, fromHandles: true, guessed: true, loose: pictures > len(order)}, ""
 }
 
-// namedViews reads the views a call labelled its pictures with: one declared
-// multiview key per picture, no repeats, and the required view among them.
-func namedViews(declared []string, pictures int, multiview catalog.ChatThreeViewMultiviewSchema) ([]string, bool) {
-	order := multiviewViewsOrder(multiview)
+// multiviewViewKeys are the view keys a call may name: the platform's view
+// order and every further view an Offering of the capability takes (#1391: top
+// and bottom). Whether the Offering that runs takes a view is
+// fitMultiviewViews' check.
+func (executor *Executor) multiviewViewKeys(capability generation.Capability) []string {
+	multiview := executor.chat.ThreeView.Multiview
+	keys := append([]string(nil), multiviewViewsOrder(multiview)...)
+	if executor.gateway == nil {
+		return keys
+	}
+	for _, offering := range executor.gateway.Offerings(capability) {
+		spec, declared := offering.MultiviewSpec(multiview.MultiviewDefaults())
+		if !declared {
+			continue
+		}
+		for _, view := range spec.ViewValues() {
+			if !slices.Contains(keys, view) {
+				keys = append(keys, view)
+			}
+		}
+	}
+	return keys
+}
+
+// namedViews reads the views a call labelled its pictures with: one of the
+// known multiview keys per picture.
+func namedViews(declared []string, pictures int, known []string) ([]string, bool) {
 	if len(declared) != pictures {
 		return nil, false
 	}
 	views := make([]string, 0, len(declared))
-	seen := make(map[string]bool, len(declared))
 	for _, view := range declared {
 		view = strings.TrimSpace(view)
-		if !slices.Contains(order, view) || seen[view] {
+		if !slices.Contains(known, view) {
 			return nil, false
 		}
-		seen[view] = true
 		views = append(views, view)
-	}
-	if multiview.RequiredView != "" && !seen[multiview.RequiredView] {
-		return nil, false
 	}
 	return views, true
 }
@@ -263,7 +292,8 @@ func (executor *Executor) requestedViews(ctx context.Context, command chat.ToolC
 // any order (#752): the front picture is moved to the first position and the
 // others keep their order. An Offering on the multi-image endpoint without the
 // declaration (Legacy, an external or older Catalog) keeps the rule of before
-// #752: the views are a contiguous prefix of the view order.
+// #752: the views are a contiguous prefix of the view order. A marked Offering
+// is fitMarkedViews' (#1392); no other takes a view twice.
 func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering generation.Offering,
 	pictures *multiviewPictures, group bool) string {
 	multiview := executor.chat.ThreeView.Multiview
@@ -276,6 +306,12 @@ func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering g
 			return executor.localized(command, messages.ViewsInvalid)
 		}
 		return executor.viewsUnsupportedText(command, offering)
+	}
+	if spec.Mode == schema.MultiviewMarked {
+		return executor.fitMarkedViews(command, spec, pictures, group)
+	}
+	if repeatsView(pictures.Views) {
+		return executor.localized(command, messages.ViewsInvalid)
 	}
 	accepted := spec.ViewValues()
 	urls, views := pictures.URLs[:0:0], pictures.Views[:0:0]
@@ -300,6 +336,11 @@ func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering g
 		minimum = multiview.MinimumViews
 	}
 	front := slices.Contains(views, multiview.RequiredView)
+	// An Offering may name more views than one step takes (#1391: top and
+	// bottom), so its max_items bounds the pictures here.
+	if spec.MaxItems > 0 && len(views) > spec.MaxItems {
+		return executor.localized(command, messages.ViewsInvalid)
+	}
 	if !front || len(views) < minimum || (spec.Legacy && !viewPrefix(views, spec.ViewValues())) {
 		if agentGroup {
 			// #752 PR3: an ordered group whose front is not finished says so; a
@@ -333,15 +374,35 @@ func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering g
 // refused (#700: an upload first with the group's front later is a valid set).
 func (executor *Executor) groupFrontRefusal(ctx context.Context, command chat.ToolCommand, urls []string,
 	front int) (string, error) {
-	if executor.threeViews == nil || front < 0 || front >= len(urls) {
+	if front < 0 || front >= len(urls) {
 		return "", nil
 	}
-	groups, err := executor.threeViews.Groups(ctx, command.OwnerID, command.SessionID)
+	viewOf, err := executor.groupViewsByURL(ctx, command)
 	if err != nil {
 		return "", err
 	}
 	required := executor.chat.ThreeView.Multiview.RequiredView
+	if view, known := viewOf[urls[front]]; !known || view == required {
+		return "", nil
+	}
+	messages := executor.chat.ThreeView.Messages
+	if strings.TrimSpace(messages.FrontNotFirst) == "" {
+		return executor.localized(command, messages.ViewsInvalid), nil
+	}
+	return executor.localized(command, messages.FrontNotFirst), nil
+}
+
+// groupViewsByURL is the real view of each picture of the session's three-view
+// groups, by the picture's address.
+func (executor *Executor) groupViewsByURL(ctx context.Context, command chat.ToolCommand) (map[string]string, error) {
 	viewOf := map[string]string{}
+	if executor.threeViews == nil {
+		return viewOf, nil
+	}
+	groups, err := executor.threeViews.Groups(ctx, command.OwnerID, command.SessionID)
+	if err != nil {
+		return nil, err
+	}
 	for _, group := range groups {
 		for _, view := range group.Views {
 			if view.TaskID == "" || view.AssetID == "" {
@@ -352,14 +413,56 @@ func (executor *Executor) groupFrontRefusal(ctx context.Context, command chat.To
 			}
 		}
 	}
-	if view, known := viewOf[urls[front]]; !known || view == required {
-		return "", nil
+	return viewOf, nil
+}
+
+// multiviewReferences fits a multiview step's views to the Offering that runs
+// it and orders the step's reference pictures. A refusal is the Schema's text
+// and nothing is prepared; turn is the call's own pictures.
+//
+// #752: a multiview step's pictures never lead with a selected or input-marked
+// picture: each position is a view, and an ordered Offering reads the first
+// picture as the front. fitMultiviewViews moved the front picture first; a
+// call's own pictures are moved here, in the list the reference path resolved.
+func (executor *Executor) multiviewReferences(ctx context.Context, command chat.ToolCommand,
+	arguments map[string]json.RawMessage, offering generation.Offering, pictures *multiviewPictures,
+	groups referenceGroups, identity, style, turn []string) (referenceGroups, string, error) {
+	if refusal := executor.fitMultiviewViews(command, offering, pictures, pictures.group); refusal != "" {
+		return groups, refusal, nil
 	}
-	messages := executor.chat.ThreeView.Messages
-	if strings.TrimSpace(messages.FrontNotFirst) == "" {
-		return executor.localized(command, messages.ViewsInvalid), nil
+	if pictures.marked {
+		groups, err := executor.markedReferenceGroups(ctx, command, pictures, identity, style, turn)
+		return groups, "", err
 	}
-	return executor.localized(command, messages.FrontNotFirst), nil
+	if declaresReferenceViews(offering) {
+		// An order-only Offering has no view-label parameter: the pictures
+		// already arrive in the declared view order (#243).
+		views, _ := json.Marshal(pictures.Views)
+		arguments[executor.chat.ThreeView.Multiview.ViewsArgument] = views
+	}
+	front := ""
+	switch {
+	case !pictures.fromHandles:
+		groups = executor.referenceGroupsOf(command, identity, style, pictures.URLs, false)
+		if pictures.ordered && len(pictures.URLs) > 0 {
+			front = pictures.URLs[0]
+		}
+	case pictures.ordered && pictures.front < len(turn):
+		// #752 review: a picture of a three-view group is checked by its
+		// group's own view, not by the call's position or label.
+		if refusal, err := executor.groupFrontRefusal(ctx, command, turn, pictures.front); err != nil || refusal != "" {
+			return groups, refusal, err
+		}
+		front = turn[pictures.front]
+		groups = executor.referenceGroupsOf(command, identity, style, frontFirst(turn, pictures.front), false)
+	}
+	// #752: an ordered Offering reads the first picture as the front, so the
+	// list must start with it; anything else is refused before the input is
+	// reviewed, the prompt is written or anything is frozen or sent.
+	if pictures.ordered && (len(groups.URLs) == 0 || groups.URLs[0] != front) {
+		return groups, executor.localized(command, executor.chat.ThreeView.Messages.ViewsInvalid), nil
+	}
+	return groups, "", nil
 }
 
 // viewPrefix reports whether views are a contiguous prefix of the view order,
@@ -434,11 +537,20 @@ func (executor *Executor) familyTakesSeveralViews(offering generation.Offering) 
 }
 
 // TakesSeveralViews reports whether an Offering takes several views of one
-// object (#65): it has a normalized multiview spec (#752), labelled or ordered. The external MCP service (#332) picks such a service
-// for a call that gives several pictures of one model and names none.
+// object (#65): it has a normalized multiview spec (#752), labelled, ordered
+// or marked (#1392).
 func TakesSeveralViews(offering generation.Offering) bool {
 	_, declared := offering.MultiviewSpec(schema.MultiviewDefaults{})
 	return declared
+}
+
+// ReadsViewsUnmarked reports whether an Offering makes one model of several
+// views without being told more than the pictures and their order. The external
+// MCP service (#332) picks such a service for a call that gives several
+// pictures of one model and names none: it cannot pass a marked Offering's
+// marks (#1392).
+func ReadsViewsUnmarked(offering generation.Offering) bool {
+	return TakesSeveralViews(offering) && !takesMarkedViews(offering)
 }
 
 // MultiviewModelAvailable reports whether model names an enabled Offering of
@@ -461,24 +573,34 @@ func MultiviewModelAvailable(offerings []generation.Offering, capabilities []gen
 	return false
 }
 
-// MultiviewViewsFit reports whether a structured multiview request with views
-// pictures fits the model it names (#752 review): one of the Offerings
-// MultiviewModelAvailable accepts for model takes that many pictures by its
-// normalized multiview spec (at least min_items, which a labelled or an
-// undeclared multi-image Offering raises to minimum_views, and at most
-// max_items when declared). The chat service refuses a request that fits none
-// before the turn starts.
+// MultiviewViewsFit reports whether a structured multiview request fits the
+// model it names (#752 review): one of the Offerings MultiviewModelAvailable
+// accepts for the model takes that many pictures by its normalized multiview
+// spec (at least min_items, which a labelled or an undeclared multi-image
+// Offering raises to minimum_views, and at most max_items when declared) and,
+// unless it is a marked one, no view is named twice (#1392). The chat service
+// refuses a request that fits none before the turn starts.
 func MultiviewViewsFit(offerings []generation.Offering, capabilities []generation.Capability,
-	available func(generation.OfferingID) bool, defaults schema.MultiviewDefaults, model string, views int) bool {
+	available func(generation.OfferingID) bool, defaults schema.MultiviewDefaults, request chat.MultiviewRequest) bool {
+	views := make([]string, 0, len(request.Views))
+	for _, view := range request.Views {
+		views = append(views, view.View)
+	}
 	for _, offering := range offerings {
-		if !offering.Enabled || !slices.Contains(capabilities, offering.Capability) || !modelMatches(offering, model) {
+		if !offering.Enabled || !slices.Contains(capabilities, offering.Capability) || !modelMatches(offering, request.Model) {
 			continue
 		}
 		spec, declared := offering.MultiviewSpec(defaults)
 		if !declared || (available != nil && !available(offering.ID)) {
 			continue
 		}
-		if views >= spec.MinItems && (spec.MaxItems <= 0 || views <= spec.MaxItems) {
+		if spec.Mode == schema.MultiviewMarked {
+			if _, fits := markedViews(spec, defaults, views, request.Group != "", false); fits {
+				return true
+			}
+			continue
+		}
+		if len(views) >= spec.MinItems && (spec.MaxItems <= 0 || len(views) <= spec.MaxItems) && !repeatsView(views) {
 			return true
 		}
 	}

@@ -47,8 +47,9 @@ OVERSIZE = {
     # +2: the optional query of #1401 and its comment in the existing query type.
     # +16: four optional texts of existing structs (#1405).
     "internal/catalog/schema_types.go": 8624,
+    # +5: the check that views outside the view order come after it, in the existing function (#1391).
     # +3: the call of the echo spellings' check, which has its own file (#1405).
-    "internal/catalog/chat_validation.go": 4887,
+    "internal/catalog/chat_validation.go": 4892,
     # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
     "internal/chat/orchestrator.go": 4642,
     "internal/transport/httpapi/server.go": 4370,

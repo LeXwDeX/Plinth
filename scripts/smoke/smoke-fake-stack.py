@@ -226,9 +226,9 @@ MCP_OWNER_USERNAME = "fake-stack-mcp-owner"
 MCP_OWNER_PASSWORD = "fake-stack-" + secrets.token_urlsafe(18)
 
 TEXT_TO_3D = "tripo/tripo-v3.1-full/text-to-3d"
-MESHY_TEXT_TO_3D = "meshy/meshy-7.1/text-to-3d"
-MESHY_IMAGE_TO_3D = "meshy/meshy-7.1/image-to-3d"
-MESHY_MULTIVIEW_TO_3D = "meshy/meshy-7.1-multiview/image-to-3d"
+MESHY_TEXT_TO_3D = "meshy/meshy-7.5/text-to-3d"
+MESHY_IMAGE_TO_3D = "meshy/meshy-7.5/image-to-3d"
+MESHY_MULTIVIEW_TO_3D = "meshy/meshy-7.5-multiview/image-to-3d"
 MESHY_REMESH = "meshy/processing/remesh"
 MESHY_RESIZE = "meshy/processing/resize"
 MESHY_RETEXTURE = "meshy/processing/retexture"
@@ -2958,7 +2958,7 @@ def _tool_call_arguments(work, stack, session, tool_name):
 
 def scenario_four_view(work, api, offerings):
     """#416: the art report of #417 on the fake stack, where the chain must pass
-    (#380 fixed the three causes): four views -> Meshy 7.1 multiview 3D under an
+    (#380 fixed the three causes): four views -> Meshy 7.5 multiview 3D under an
     approved budget plan. The 3D workspace is locked to the single-image Meshy
     7.1, the plan's fifth step is its multiview shape, and the four views run
     from the three-view recipe with the optional right view the person starts.
@@ -2981,8 +2981,8 @@ def scenario_four_view(work, api, offerings):
         return
     # The artist's own pick: the 3D workspace stays on the single-image model.
     status, locked = api.json("PUT", f"/api/v1/chat/sessions/{session}/model3d",
-                              {"explicit_model_3d": "meshy-7.1"})
-    record("four-view: the 3D workspace is locked to meshy-7.1", status == 200,
+                              {"explicit_model_3d": "meshy-7.5"})
+    record("four-view: the 3D workspace is locked to meshy-7.5", status == 200,
            f"PUT {status} {json.dumps(locked, ensure_ascii=False)[:160]}")
     plan = {
         "title": "四视图到多视图 3D",
@@ -2991,7 +2991,7 @@ def scenario_four_view(work, api, offerings):
             {"capability": "image-to-image", "purpose": "四视图左侧"},
             {"capability": "image-to-image", "purpose": "四视图背面"},
             {"capability": "image-to-image", "purpose": "四视图右侧"},
-            {"capability": "image-to-3d", "model": "meshy-7.1-multiview", "purpose": "多视图生成 3D"},
+            {"capability": "image-to-3d", "model": "meshy-7.5-multiview", "purpose": "多视图生成 3D"},
         ],
         "budgets": [{"unit": "legacy.credits", "amount": 100}, {"unit": "meshy.credit", "amount": 40}],
     }
@@ -3073,7 +3073,7 @@ def scenario_four_view(work, api, offerings):
         task = wait_task(api, task.get("id"))
     quote = (task or {}).get("native_quote") or {}
     actual = _native_amount(quote.get("total_amount"))
-    record("four-view: the plan's fifth step runs Meshy 7.1 multiview",
+    record("four-view: the plan's fifth step runs Meshy 7.5 multiview",
            bool(task) and task.get("state") == "SUCCEEDED" and task.get("offering_id") == MESHY_MULTIVIEW_TO_3D,
            f"task {(task or {}).get('id')} state {(task or {}).get('state')} "
            f"offering {(task or {}).get('offering_id')}")
@@ -3524,7 +3524,7 @@ def scenario_auto_approval(work, api, offerings):
                + ("" if not problems else "; " + "; ".join(problems)))
         return task
 
-    model = step("text-to-3d", '[[fake:tool:create_model_3d {"prompt":"a plain cube","model":"meshy-7.1"}]]',
+    model = step("text-to-3d", '[[fake:tool:create_model_3d {"prompt":"a plain cube","model":"meshy-7.5"}]]',
                  "make a cube", creative_domain="model-3d", ai_model=MESHY_TEXT_TO_3D)
     if not model:
         return
@@ -3581,7 +3581,7 @@ def scenario_auto_approval(work, api, offerings):
     # ask for a card. Auto grants it with the step and records the quote.
     extra = new_session(api)
     marker = '[[fake:tool:create_model_3d {"prompt":"a wooden crate","model":"tripo-p2-text"}]]'
-    meshy_marker = '[[fake:tool:create_model_3d {"prompt":"a plain cube","model":"meshy-7.1"}]]'
+    meshy_marker = '[[fake:tool:create_model_3d {"prompt":"a plain cube","model":"meshy-7.5"}]]'
     base, why, source = agent_tool_turn(api, extra, "make a crate " + marker,
                                         creative_domain="model-3d", ai_model=TRIPO_P2_TEXT_TO_3D)
     detail = [item for item in _tool_results(work, "main", extra, "create_model_3d")
@@ -3642,7 +3642,7 @@ def scenario_auto_approval(work, api, offerings):
            f"max_generation_calls_per_turn={shipped}, generation_checkpoint={window}")
     stress = new_session(api)
     markers = " ".join(
-        '[[fake:tool:create_model_3d {"prompt":"a plain cube %d","model":"meshy-7.1"}]]' % index
+        '[[fake:tool:create_model_3d {"prompt":"a plain cube %d","model":"meshy-7.5"}]]' % index
         for index in range(1, FAKE_TURN_LIMIT + 2))
     ok, why = _auto_turn(api, stress, "make one cube too many " + markers,
                          creative_domain="model-3d", ai_model=MESHY_TEXT_TO_3D,
@@ -5431,7 +5431,7 @@ def scenario_agent_quality(api, offerings, report_dir="", work="", only=()):
         domain = "image" if request.get("modality") == "2d" else "model-3d"
         model = image_model if request.get("modality") == "2d" else model_3d
         # A request may pin the session's 3D model when its plan names one
-        # (for example the Meshy 7.1 checkpoint case).
+        # (for example the Meshy 7.5 checkpoint case).
         session_model_3d = request.get("model_3d") or model_3d
         run = run_quality_case(api, request, domain, model, session_model_3d, work)
         case = quality.evaluate_case(request, run)
@@ -5695,24 +5695,24 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
             record("#249 list_offerings projects knowledge",
                    bool(sample_knowledge.get("strengths")) and bool(sample_knowledge.get("prompt"))
                    and "sources" not in sample_knowledge
-                   and "meshy/meshy-7.1/text-to-3d" in ids_only
+                   and "meshy/meshy-7.5/text-to-3d" in ids_only
                    and not any(item.get("knowledge") for item in ids_only.values()),
                    f"projected={len(image_view)} knowledge keys={sorted(sample_knowledge)} "
                    f"ids_only={len(ids_only)} (no knowledge)")
             record("#249 list_offerings follows the enabled Offerings",
                    disabled_id not in ids_only and disabled_id not in model_view
-                   and "meshy/meshy-7.1/text-to-3d" in model_view,
+                   and "meshy/meshy-7.5/text-to-3d" in model_view,
                    f"disabled_id present={disabled_id in ids_only or disabled_id in model_view} "
                    f"text-to-3d={len(model_view)}")
 
         # A prompt over the variant's 20-character limit is refused before a
         # Task exists: no card, no charge. The session's explicit 3D model makes
         # the tool descriptions carry that model's own writing guidance.
-        api.json("PUT", f"/api/v1/chat/sessions/{session}/model3d", {"explicit_model_3d": "meshy-7.1"})
+        api.json("PUT", f"/api/v1/chat/sessions/{session}/model3d", {"explicit_model_3d": "meshy-7.5"})
         before_tasks = {task.get("id") for task in session_tasks(api, session)}
         marker = ('[[fake:tool:create_model_3d {"prompt":"a very long prompt that exceeds the limit",'
-                  '"model":"meshy-7.1"}]]')
-        if not _offering_turn(api, session, "做一个模型 " + marker, "model-3d", "meshy-7.1"):
+                  '"model":"meshy-7.5"}]]')
+        if not _offering_turn(api, session, "做一个模型 " + marker, "model-3d", "meshy-7.5"):
             record("#249 over-limit prompt", False, "turn did not finish")
         else:
             content = _checkpoint_content_with(work, "offering-knowledge", session, "上限 20 个字符")
@@ -5728,10 +5728,10 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
             guidance = descriptions.get("create_model_3d", "")
             no_text = descriptions.get("create_model_3d_from_image", "")
             record("#249 tool descriptions carry the selected model's writing guidance",
-                   "Prompt guidance for Meshy 7.1" in guidance
+                   "Prompt guidance for Meshy 7.5" in guidance
                    and "text prompt: the service reads the text prompt" in guidance
                    and "aim for 30-60 words" in guidance
-                   and "When this tool uses the selected model (Meshy 7.1)" in no_text
+                   and "When this tool uses the selected model (Meshy 7.5)" in no_text
                    and "not sent to this service" in no_text,
                    f"guidance={guidance[:80]!r} no_text={no_text[:80]!r}")
 
@@ -7739,7 +7739,7 @@ def scenario_visual_anchors(api, offerings, work):
     })
     model_task, why, _approval = agent_tool_turn(
         api, session, "把参考和标准形象一起做成模型 " + marker,
-        creative_domain="model-3d", ai_model="meshy/meshy-7.1/image-to-3d")
+        creative_domain="model-3d", ai_model="meshy/meshy-7.5/image-to-3d")
     if not model_task or why or model_task.get("state") != "SUCCEEDED":
         record("#250 the single-picture model keeps the anchor", False,
                why or f"state={(model_task or {}).get('state')}")
@@ -7939,7 +7939,7 @@ def scenario_plan_state(work, stack_binary, processes, catalog):
             "title": "五步计划",
             "steps": [{"capability": "text-to-3d", "model": MESHY_TEXT_TO_3D,
                        "purpose": f"第 {index} 步"} for index in range(1, 6)],
-            # Meshy 7.1 text-to-3d is priced in Meshy credits since #626 (default quote 40): five steps, 200.
+            # Meshy 7.5 text-to-3d is priced in Meshy credits since #626 (default quote 40): five steps, 200.
             "budgets": [{"unit": "legacy.credits", "amount": 400}, {"unit": "meshy.credit", "amount": 200}],
         }, ensure_ascii=False, separators=(",", ":")) + "]]"
         status, _ = _send_chat(api, session, {"content": "做一个五步计划 " + proposal,
@@ -8125,7 +8125,7 @@ def scenario_plan_checkpoint(work, api, offerings):
         record("plan-checkpoint: approve the plan", False, f"PUT {status} {approved}")
         return
 
-    create = ('[[fake:tool:create_model_3d {"prompt":"a plain cube","model":"meshy-7.1"}]]')
+    create = ('[[fake:tool:create_model_3d {"prompt":"a plain cube","model":"meshy-7.5"}]]')
     model, why, _ = agent_tool_turn(api, session, "生成底模 " + create, creative_domain="model-3d",
                                     ai_model=MESHY_TEXT_TO_3D)
     if not model or model.get("state") != "SUCCEEDED":
@@ -11104,7 +11104,7 @@ def main():
             offering_catalog = private_catalog(
                 work,
                 disabled=("tripo/tripo-p2/text-to-3d",),
-                prompt_limits={"meshy/meshy-7.1/text-to-3d": 20},
+                prompt_limits={"meshy/meshy-7.5/text-to-3d": 20},
                 name="catalog-offering-knowledge.json",
             )
             scenario_offering_knowledge(work, stack_binary, processes, offering_catalog)

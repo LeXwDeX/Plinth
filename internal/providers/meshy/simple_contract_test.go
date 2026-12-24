@@ -12,7 +12,7 @@ import (
 )
 
 // Synthetic fixed responses follow https://docs.meshy.ai/en/api/multi-image-to-3d
-// (v2 unified task object, Meshy 7.1; checked 2026-12-09, #943).
+// (v2 unified task object, Meshy 7.5; checked 2026-12-24, #943, #1391).
 // The source/job/asset values differ deliberately; their contents are not protocol constants.
 func TestSimpleMultiImageContractAcceptsDifferentBusinessValues(t *testing.T) {
 	for _, tc := range []struct{ source, created, asset string }{
@@ -38,7 +38,7 @@ func TestSimpleMultiImageContractAcceptsDifferentBusinessValues(t *testing.T) {
 					if err := json.Unmarshal(body["input_task_id"], &source); err != nil || source != tc.source {
 						t.Errorf("input_task_id = %s: %v", body["input_task_id"], err)
 					}
-					if err := json.Unmarshal(body["ai_model"], &model); err != nil || model != "meshy-7.1" {
+					if err := json.Unmarshal(body["ai_model"], &model); err != nil || model != "meshy-7.5" {
 						t.Errorf("ai_model = %s: %v", body["ai_model"], err)
 					}
 					if _, exists := body["image_urls"]; exists {

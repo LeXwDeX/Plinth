@@ -3037,13 +3037,13 @@ func TestProviderDiscoveryCompatibilityIsDefensivelyClonedAndValidated(
 	first := taskCatalog.Application()
 	modelIndex := -1
 	for index, model := range first.ProviderDiscovery.LegacyModels {
-		if model.ModelID == "meshy-7.1" {
+		if model.ModelID == "meshy-7.5" {
 			modelIndex = index
 			break
 		}
 	}
 	if modelIndex < 0 {
-		t.Fatal("meshy-7.1 legacy model is missing")
+		t.Fatal("meshy-7.5 legacy model is missing")
 	}
 	model := first.ProviderDiscovery.LegacyModels[modelIndex]
 	parameterProjection := model.ParameterProjections[generation.TextTo3D]
@@ -3056,7 +3056,7 @@ func TestProviderDiscoveryCompatibilityIsDefensivelyClonedAndValidated(
 	constraintProjection := model.ConstraintProjections[generation.ImageTo3D]
 	*constraintProjection.Overrides.PromptMaxLength = 999
 	model.ConstraintProjections[generation.ImageTo3D] = constraintProjection
-	// meshy-7.1 配置本身 recommended=true；翻转初始值以验证克隆隔离而非具体取值
+	// meshy-7.5 配置本身 recommended=true；翻转初始值以验证克隆隔离而非具体取值
 	initialRecommended := *model.Recommended
 	*model.Recommended = !initialRecommended
 	first.ProviderDiscovery.LegacyModels[modelIndex] = model

@@ -9,13 +9,13 @@ import (
 	schemacontract "github.com/LeXwDeX/Plinth/internal/schema"
 )
 
-// #626: a Meshy 7.1 text-to-3D step in manual mode shows one approval card
+// #626: a Meshy 7.5 text-to-3D step in manual mode shows one approval card
 // with the frozen Meshy-native quote (preview + refine 30, 8K refine 5, Ultra
 // geometry 5) instead of a legacy credit estimate; approving it submits one
 // task whose input carries the card's consent and freezes the same quote.
 func TestMeshyNativeQuoteApprovalCardBindsTheGrant(t *testing.T) {
 	stack := newExtraCreditStack(t)
-	stack.model = "meshy-7.1"
+	stack.model = "meshy-7.5"
 	session := stack.newSession("manual")
 	stack.ask(session, extraCreditPrompt)
 
@@ -27,7 +27,7 @@ func TestMeshyNativeQuoteApprovalCardBindsTheGrant(t *testing.T) {
 	if card.Capability != "text-to-3d" || card.NativeQuote == nil || card.NativeQuote.Unit != "meshy.credit" ||
 		card.NativeQuote.BaseAmount != "30" || card.NativeQuote.ExtraAmount != "10" || card.NativeQuote.TotalAmount != "40" ||
 		card.EstimatedCredits != 0 || card.BaseCredits != 0 || card.ExtraCredits != 0 {
-		t.Fatalf("the Meshy 7.1 card must freeze native 30 + 10 = 40, not a legacy estimate: %+v", card)
+		t.Fatalf("the Meshy 7.5 card must freeze native 30 + 10 = 40, not a legacy estimate: %+v", card)
 	}
 	components := map[string]string{}
 	for _, item := range card.NativeQuote.Components {
@@ -63,7 +63,7 @@ func TestMeshyNativeQuoteApprovalCardBindsTheGrant(t *testing.T) {
 		t.Fatalf("frozen task quote %s differs from approved card %+v: %v", nativeQuote, card.NativeQuote, err)
 	}
 	var task schemacontract.Offering
-	if err := json.Unmarshal([]byte(offering), &task); err != nil || task.ID != "meshy/meshy-7.1/text-to-3d" {
+	if err := json.Unmarshal([]byte(offering), &task); err != nil || task.ID != "meshy/meshy-7.5/text-to-3d" {
 		t.Fatalf("task offering = %s (%v)", task.ID, err)
 	}
 	var status, decidedBy string

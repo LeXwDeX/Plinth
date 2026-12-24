@@ -4397,9 +4397,9 @@ type ChatThreeViewMultiviewSchema struct {
 	// it instead (#752).
 	RequiredView string `json:"required_view"`
 	MinimumViews int    `json:"minimum_views"`
-	// ViewOrder is the recipe step order a multiview step uses and the order
-	// a call's pictures are read in by position. An ordered Offering reads the
-	// first picture as the RequiredView and the others in any order (#752).
+	// ViewOrder is the recipe step order and the order of a call's unnamed
+	// pictures. An ordered Offering reads the first picture as the RequiredView
+	// (#752) and may take further named views, such as top and bottom (#1391).
 	ViewOrder []string `json:"view_order,omitempty"`
 	// GroupDirective is the turn's system block when the person pressed the
 	// group's button: {tool}, {group}, {model}, {views}. UploadDirective is the

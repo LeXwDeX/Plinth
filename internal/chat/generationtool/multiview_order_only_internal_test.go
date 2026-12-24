@@ -21,7 +21,7 @@ func TestOrderOnlyMultiviewTakesTheFrontFirst(t *testing.T) {
 	}
 	application := product.Application()
 	executor := &Executor{chat: application.Chat}
-	meshy, found := product.Get("meshy/meshy-7.1-multiview/image-to-3d")
+	meshy, found := product.Get("meshy/meshy-7.5-multiview/image-to-3d")
 	if !found {
 		t.Fatal("meshy multiview Offering missing")
 	}
@@ -85,7 +85,8 @@ func TestReferenceViewsMultiviewOfferingKeepsLabelledBehavior(t *testing.T) {
 }
 
 // A plain multi-reference Offering (several pictures, no view keys) is not a
-// multiview step and is never selected or accepted.
+// multiview step and is never selected or accepted. #1392: Rodin was one until it
+// declared marked views, so the test takes that declaration away.
 func TestPlainMultiReferenceOfferingIsNotMultiview(t *testing.T) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
@@ -101,10 +102,11 @@ func TestPlainMultiReferenceOfferingIsNotMultiview(t *testing.T) {
 	if plain.ID == "" {
 		t.Fatal("rodin image-to-3d Offering missing")
 	}
+	plain.Multiview = nil
 	if _, declared := plain.MultiviewSpec(application.Chat.ThreeView.Multiview.MultiviewDefaults()); declared {
 		t.Fatal("a plain multi-reference Offering declared a multiview contract")
 	}
-	if multiviewAccepts(plain, []string{"front", "left"}, true, application.Chat.ThreeView.Multiview) {
+	if multiviewAccepts(plain, modelInput{Views: []string{"front", "left"}, Group: true}, application.Chat.ThreeView.Multiview) {
 		t.Fatal("a plain multi-reference Offering accepted a multiview input")
 	}
 }

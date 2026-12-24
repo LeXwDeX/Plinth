@@ -18,8 +18,8 @@ import (
 // model family (#417).
 
 const (
-	resolveSingleID    = "meshy/meshy-7.1/image-to-3d"
-	resolveMultiviewID = "meshy/meshy-7.1-multiview/image-to-3d"
+	resolveSingleID    = "meshy/meshy-7.5/image-to-3d"
+	resolveMultiviewID = "meshy/meshy-7.5-multiview/image-to-3d"
 	resolveTripoID     = "tripo/tripo-v3.1-full/image-to-3d"
 	resolveTripoMulti  = "tripo/tripo-v3.1-multiview/image-to-3d"
 	resolveDefaultID   = "hyper3d/rodin-gen-2.5/image-to-3d"
@@ -35,8 +35,8 @@ func resolveOffering(id, modelID, providerID, family string, defaultFlag bool) g
 
 func resolveCandidates() []generation.Offering {
 	return []generation.Offering{
-		resolveOffering(resolveSingleID, "meshy-7.1", "meshy", "meshy-7.1", false),
-		resolveOffering(resolveMultiviewID, "meshy-7.1-multiview", "meshy", "meshy-7.1", false),
+		resolveOffering(resolveSingleID, "meshy-7.5", "meshy", "meshy-7.5", false),
+		resolveOffering(resolveMultiviewID, "meshy-7.5-multiview", "meshy", "meshy-7.5", false),
 		resolveOffering(resolveTripoID, "tripo-v3.1-full", "tripo", "tripo-v3.1", false),
 		resolveOffering(resolveTripoMulti, "tripo-v3.1-multiview", "tripo", "tripo-v3.1", false),
 		resolveOffering(resolveDefaultID, "rodin-gen-2.5", "hyper3d", "", true),
@@ -46,7 +46,7 @@ func resolveCandidates() []generation.Offering {
 // resolveViewsOnly is the view test of a multiview step: the Offering must
 // declare the views, and the single-picture shapes do not.
 func resolveViewsOnly(offering generation.Offering) bool {
-	return offering.ModelID == "meshy-7.1-multiview" || offering.ModelID == "tripo-v3.1-multiview"
+	return offering.ModelID == "meshy-7.5-multiview" || offering.ModelID == "tripo-v3.1-multiview"
 }
 
 func TestResolveModelFollowsTheLayers(t *testing.T) {
@@ -69,13 +69,13 @@ func TestResolveModelFollowsTheLayers(t *testing.T) {
 			// Everything above the lock's own shape loses to it; a name of the
 			// same family is the step's shape of the person's model (#417).
 			name:    "the person's lock outranks everything",
-			request: chat.ModelRequest{Lock: resolveSingleID, Named: "meshy-7.1-multiview", Recommended: []string{resolveTripoID}, PlanPinned: resolveTripoID},
+			request: chat.ModelRequest{Lock: resolveSingleID, Named: "meshy-7.5-multiview", Recommended: []string{resolveTripoID}, PlanPinned: resolveTripoID},
 			wantID:  resolveMultiviewID,
 			source:  chat.ModelSourceLock, family: true,
 		},
 		{
 			name:    "the lock alone",
-			request: chat.ModelRequest{Lock: "meshy-7.1"},
+			request: chat.ModelRequest{Lock: "meshy-7.5"},
 			wantID:  resolveSingleID, source: chat.ModelSourceLock,
 		},
 		{
@@ -95,12 +95,12 @@ func TestResolveModelFollowsTheLayers(t *testing.T) {
 		},
 		{
 			name:     "another family named by the call conflicts with the lock",
-			request:  chat.ModelRequest{Lock: "meshy-7.1", Named: resolveTripoID},
+			request:  chat.ModelRequest{Lock: "meshy-7.5", Named: resolveTripoID},
 			conflict: chat.ModelConflictLocked, conflictN: resolveTripoID,
 		},
 		{
 			name:    "the same family in another shape is the person's model",
-			request: chat.ModelRequest{Lock: "meshy-7.1", Named: "meshy-7.1-multiview"},
+			request: chat.ModelRequest{Lock: "meshy-7.5", Named: "meshy-7.5-multiview"},
 			wantID:  resolveMultiviewID, source: chat.ModelSourceLock, family: true,
 		},
 		{
@@ -154,7 +154,7 @@ func TestResolveModelFollowsTheLayers(t *testing.T) {
 			name: "a recommendation the request does not fit is skipped",
 			request: chat.ModelRequest{
 				Recommended: []string{resolveSingleID, resolveMultiviewID},
-				Fits:        func(offering generation.Offering) bool { return offering.ModelID != "meshy-7.1" },
+				Fits:        func(offering generation.Offering) bool { return offering.ModelID != "meshy-7.5" },
 			},
 			wantID: resolveMultiviewID, source: chat.ModelSourcePurpose,
 		},
@@ -191,13 +191,13 @@ func TestResolveModelFollowsTheLayers(t *testing.T) {
 	}
 }
 
-// #417: the session's lock is Meshy 7.1 and the step is a multiview step. The
+// #417: the session's lock is Meshy 7.5 and the step is a multiview step. The
 // person's model is the family; the shape that takes the views is the multiview
 // one, and nothing falls to another vendor's model.
 func TestResolveModelRunsTheLockFamilysShapeForAMultiviewStep(t *testing.T) {
 	resolution := chat.ResolveModel(chat.ModelRequest{
 		Candidates: resolveCandidates(),
-		Lock:       "meshy-7.1",
+		Lock:       "meshy-7.5",
 		Views:      resolveViewsOnly,
 	})
 	if resolution.Conflict != nil || resolution.Offering.ID != resolveMultiviewID ||
@@ -209,8 +209,8 @@ func TestResolveModelRunsTheLockFamilysShapeForAMultiviewStep(t *testing.T) {
 	// Offering the step now runs: the same function resolves both.
 	planned := chat.ResolveModel(chat.ModelRequest{
 		Candidates: resolveCandidates(),
-		Lock:       "meshy-7.1",
-		Named:      "meshy-7.1-multiview",
+		Lock:       "meshy-7.5",
+		Named:      "meshy-7.5-multiview",
 	})
 	if planned.Conflict != nil || planned.Offering.ID != resolution.Offering.ID {
 		t.Fatalf("plan resolution = %+v, execution = %+v", planned, resolution)
@@ -248,8 +248,8 @@ func TestResolveModelRefusesAModelThatCannotBindTheMask(t *testing.T) {
 		request chat.ModelRequest
 		layer   chat.ModelSource
 	}{
-		{name: "the lock", request: chat.ModelRequest{Lock: "meshy-7.1"}, layer: chat.ModelSourceLock},
-		{name: "the Agent", request: chat.ModelRequest{Named: "meshy-7.1"}, layer: chat.ModelSourceAgent},
+		{name: "the lock", request: chat.ModelRequest{Lock: "meshy-7.5"}, layer: chat.ModelSourceLock},
+		{name: "the Agent", request: chat.ModelRequest{Named: "meshy-7.5"}, layer: chat.ModelSourceAgent},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			request := test.request

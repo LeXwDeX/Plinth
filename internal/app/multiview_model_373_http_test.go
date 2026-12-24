@@ -55,7 +55,7 @@ func (f *multiviewHTTP) storedMessages() int {
 	return count
 }
 
-// #373 over HTTP: the person locked Rodin (a model that takes no views), then
+// #373 over HTTP: the person locked Rodin (another model than the panel's), then
 // labelled three pictures on the multiview panel. The panel's model is their pick
 // of that turn: the step is prepared on it, the Agent is not refused, and the
 // session's lock is left as it was.
@@ -95,7 +95,8 @@ func TestMultiviewRequestForAModelThatTakesNoViewsIsRefusedAtOnce(t *testing.T) 
 	if want == "" {
 		t.Fatal("the shipped Schema must word the refusal of an unavailable multiview model")
 	}
-	for _, model := range []string{"rodin-gen-2.5", "tripo-p2", "missing-model"} {
+	// #1392: Rodin was refused here until it took marked views.
+	for _, model := range []string{"meshy-t2.5", "tripo-p2", "missing-model"} {
 		response := f.sendMultiview("生成 3D", model, map[string]string{"front": frontID, "left": leftID}, frontURL, leftURL)
 		var body map[string]string
 		if response.Code != http.StatusBadRequest || json.Unmarshal(response.Body.Bytes(), &body) != nil ||
@@ -113,7 +114,7 @@ func TestMultiviewRequestForAModelThatTakesNoViewsIsRefusedAtOnce(t *testing.T) 
 	}
 	body, _ := json.Marshal(map[string]any{
 		"content": "make it 3D", "image_urls": []string{frontURL, leftURL},
-		"multiview": map[string]any{"model": "rodin-gen-2.5", "views": []map[string]string{
+		"multiview": map[string]any{"model": "meshy-t2.5", "views": []map[string]string{
 			{"view": "front", "asset_id": frontID}, {"view": "left", "asset_id": leftID}}},
 	})
 	request := httptest.NewRequest(http.MethodPost, "/api/chat/sessions/"+f.session+"/messages", strings.NewReader(string(body)))

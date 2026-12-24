@@ -23,7 +23,7 @@ const textureOff: NativeQuote = { ...unit, base_amount: '10', extra_amount: '50'
 const tripo: OfferingWire = { id: 'tripo/tripo-v3.1-full/text-to-3d', revision: 'r', provider_id: 'tripo', provider_name: 'Tripo', model_id: 'tripo-v3.1-full', model_name: 'Tripo H3 v3.1', capability: 'text-to-3d', available: true, price_mode: 'native', default_native_quote: defaults, upper_native_quote: defaults, parameters: [
   { name: 'texture', label: '生成纹理', type: 'boolean', default: true, presentation: { surface: 'provider', control: 'boolean' } },
 ] } as unknown as OfferingWire;
-const meshy: OfferingWire = { id: 'meshy/meshy-7.1/image-to-3d', revision: 'r', provider_id: 'meshy', provider_name: 'Meshy', model_id: 'meshy-7.1', model_name: 'Meshy 7.1', capability: 'image-to-3d', available: true, parameters: [
+const meshy: OfferingWire = { id: 'meshy/meshy-7.5/image-to-3d', revision: 'r', provider_id: 'meshy', provider_name: 'Meshy', model_id: 'meshy-7.5', model_name: 'Meshy 7.5', capability: 'image-to-3d', available: true, parameters: [
   { name: 'should_texture', label: '生成纹理', type: 'boolean', default: true, presentation: { surface: 'provider', control: 'boolean' } },
 ] } as unknown as OfferingWire;
 

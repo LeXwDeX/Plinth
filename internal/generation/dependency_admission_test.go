@@ -85,7 +85,7 @@ func dependencyAdmissionFixture(t *testing.T) (*harness, *changingDependencyAdap
 		d.Providers = r
 	})
 	ctx := context.Background()
-	source, err := h.submitApproved(t, ctx, generation.SubmitCommand{OwnerID: "owner-a", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"source"}`)})
+	source, err := h.submitApproved(t, ctx, generation.SubmitCommand{OwnerID: "owner-a", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"source"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestDependencyAdmissionReadFailureDoesNotDispatchAndRecovers(t *testing.T) 
 					d.Repository = repo
 				})
 				ctx := context.Background()
-				accepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{OwnerID: "owner-a", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"read failure"}`)})
+				accepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{OwnerID: "owner-a", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"read failure"}`)})
 				if err != nil {
 					t.Fatal(err)
 				}

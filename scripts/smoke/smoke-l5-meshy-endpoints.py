@@ -6,7 +6,7 @@ Chain (one request per step, fixed Offerings, prepare -> grants -> tasks):
   t2i (nano-banana-2, T-pose humanoid) > i2i (side view of the t2i picture)
   > t25_text (meshy-t2.5 text-to-3D: preview and refine inside one Task)
   > t25_image (meshy-t2.5 image-to-3D from the t2i picture, 2k)
-  > multiview (meshy-7.1 multi-image, t2i + i2i, 2k geometry, 8K texture; if the service refuses 8K with a
+  > multiview (meshy-7.5 multi-image, t2i + i2i, 2k geometry, 8K texture; if the service refuses 8K with a
     definite answer, one extra request multiview_2k with a 2K texture is sent, a new request not a replay)
   > remesh (source t25_image, triangle, 10000 faces)
   > convert, retexture, rigging, uv_unwrap, resize, analyze, multi_color (all from the remesh task)
@@ -92,7 +92,7 @@ T2I = "meshy/nano-banana-2/text-to-image"
 I2I = "meshy/nano-banana-2/image-to-image"
 T25_TEXT = "meshy/meshy-t2.5/text-to-3d"
 T25_IMAGE = "meshy/meshy-t2.5/image-to-3d"
-MULTIVIEW = "meshy/meshy-7.1-multiview/image-to-3d"
+MULTIVIEW = "meshy/meshy-7.5-multiview/image-to-3d"
 REMESH = "meshy/processing/remesh"
 CONVERT = "meshy/processing/convert"
 RETEXTURE = "meshy/processing/retexture"
