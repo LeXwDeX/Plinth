@@ -196,6 +196,7 @@ type Repository struct {
 	// is free. Both exist for tests.
 	deleteBatchRows  int
 	afterDeleteBatch func()
+	etlHeld          int64 // see yieldETLWriteLock
 }
 
 func Open(path string) (*Repository, error) {
