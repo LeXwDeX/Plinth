@@ -11,12 +11,13 @@ import (
 )
 
 // plannedConvert1345 is a plan of two steps, made by the Agent or in the
-// browser, whose conversion to FBX was not submitted yet (#1345 item 22).
+// browser, that converts the model to FBX and then works on the result (#1345
+// item 22).
 func plannedConvert1345(f *refetchFixture, state, failure string, steps ...string) {
 	plan := processing.Plan{ID: "two-steps", OwnerID: "owner", SessionID: "session-owner", SourceTaskID: "meshy-task",
 		Origin: processing.OriginAgent, State: state, Failure: failure, Steps: []processing.Step{
-			{OfferingID: "meshy/processing/retexture", State: steps[0]},
-			{OfferingID: meshyConvert, Input: json.RawMessage(`{"target_formats":["fbx"]}`), State: steps[1]},
+			{OfferingID: meshyConvert, Input: json.RawMessage(`{"target_formats":["fbx"]}`), State: steps[0]},
+			{OfferingID: "meshy/processing/retexture", State: steps[1]},
 		}}
 	f.store.plans[plan.ID] = plan
 }
@@ -37,12 +38,11 @@ func TestAutoCompletionLeavesAFormatToAnUnfinishedPlan1345(t *testing.T) {
 		pays           bool
 	}{
 		"not started":          {pending, "", []string{pending, pending}, false},
-		"first step running":   {processing.Running, "", []string{processing.Running, pending}, false},
-		"conversion queued":    {pending, "", []string{succeeded, pending}, false},
-		"waiting for approval": {processing.Paused, processing.ReasonConsentRequired, []string{succeeded, processing.Paused}, false},
+		"conversion running":   {processing.Running, "", []string{processing.Running, pending}, false},
+		"waiting for approval": {processing.Paused, processing.ReasonConsentRequired, []string{processing.Paused, pending}, false},
 		"failed":               {processing.Failed, processing.ReasonTaskFailed, []string{processing.Failed, pending}, true},
 		"canceled":             {processing.Paused, processing.ReasonTaskCanceled, []string{processing.Paused, pending}, true},
-		"conversion skipped":   {processing.Running, "", []string{processing.Running, processing.Skipped}, true},
+		"conversion skipped":   {processing.Running, "", []string{processing.Skipped, processing.Running}, true},
 		"finished":             {succeeded, "", []string{succeeded, succeeded}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -59,7 +59,7 @@ func TestAutoCompletionLeavesAFormatToAnUnfinishedPlan1345(t *testing.T) {
 // the free route still runs.
 func TestAnUnfinishedPlanHoldsNothingElse1345(t *testing.T) {
 	f := untouched1345(t)
-	plannedConvert1345(f, processing.Paused, processing.ReasonConsentRequired, processing.Succeeded, processing.Paused)
+	plannedConvert1345(f, processing.Paused, processing.ReasonConsentRequired, processing.Paused, processing.Pending)
 	if fbx := formatByID(t, f.coverage1337(t), "fbx"); fbx.Status != StatusObtainable || fbx.Reason != reasonNotConverted {
 		t.Fatalf("fbx = %#v", fbx)
 	}
@@ -163,10 +163,10 @@ func TestAutomaticStepIsJudgedByTodaysRuns1345(t *testing.T) {
 		"another plan converts": {func(f *refetchFixture) {
 			f.store.plans["agent-plan"] = processing.Plan{ID: "agent-plan", OwnerID: "owner", SessionID: "session-owner", SourceTaskID: "meshy-task",
 				State: processing.Pending, Steps: []processing.Step{{OfferingID: meshyConvert, Input: json.RawMessage(`{"target_formats":["fbx"]}`), State: processing.Pending}}}
-		}, drop, false},
+		}, wait, false},
 		"a longer plan converts": {func(f *refetchFixture) {
 			plannedConvert1345(f, processing.Running, "", processing.Running, processing.Pending)
-		}, drop, false},
+		}, wait, false},
 		"source deleted": {func(f *refetchFixture) { delete(f.tasks, "meshy-task") }, drop, false},
 		"charge unreadable": {func(f *refetchFixture) {
 			direct(generation.TaskCanceled, "", nil)(f)
@@ -199,14 +199,14 @@ func TestADroppedAutomaticPlanHoldsNothing1345(t *testing.T) {
 		t.Fatal("no automatic plan")
 	}
 	for id, plan := range f.store.plans {
-		plan.State, plan.Failure = processing.Failed, processing.ReasonSubmitRejected
-		plan.Steps[0].State, plan.Steps[0].Failure = processing.Failed, processing.ReasonSubmitRejected
+		plan.State, plan.Failure = processing.Failed, processing.ReasonDeliverySkipped
+		plan.Steps[0].State, plan.Steps[0].Failure = processing.Failed, processing.ReasonDeliverySkipped
 		f.store.plans[id] = plan
 	}
 	if f.paidFor1345(t, "fbx") {
 		t.Fatal("the platform planned the dropped run again")
 	}
-	if fbx := formatByID(t, f.coverage1337(t), "fbx"); fbx.Status != StatusObtainable {
+	if fbx := formatByID(t, f.coverage1337(t), "fbx"); fbx.Status != StatusObtainable || fbx.Reason != reasonNotConverted || fbx.LastRun != nil {
 		t.Fatalf("fbx = %#v", fbx)
 	}
 	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task", "fbx"); err != nil {

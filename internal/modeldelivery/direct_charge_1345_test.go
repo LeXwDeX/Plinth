@@ -104,15 +104,21 @@ func TestDirectConversionWithoutAChargeStaysOrdinary1345(t *testing.T) {
 	}
 }
 
-// An unreadable charge is not offered at an ordinary price.
-func TestUnreadableDirectChargeOffersNothing1345(t *testing.T) {
+// An unreadable charge is not offered at an ordinary price: the row says that
+// the format may already have been charged for, and one step converts it again
+// (#1398).
+func TestUnreadableDirectChargeIsOfferedAsPossible1345(t *testing.T) {
 	f := failedDirect1345(t, &generation.Failure{Class: generation.FailureRejected, Charged: true}, generation.RefetchEligibility{})
 	f.eligibilityErr = errors.New("database is locked")
-	if _, err := f.service.Coverage(context.Background(), generation.OwnTasks("owner"), "meshy-task"); err == nil {
-		t.Fatal("offered while the charge cannot be read")
+	coverage := f.coverage1337(t)
+	if fbx := formatByID(t, coverage, "fbx"); fbx.Status != StatusObtainable || fbx.LastRun == nil || fbx.LastRun.Charge != ChargePossible || fbx.LastRun.Amount != nil {
+		t.Fatalf("fbx = %#v, last run = %#v", fbx, fbx.LastRun)
 	}
-	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task"); err == nil {
-		t.Fatal("completed while the charge cannot be read")
+	if coverage.CompletionCharge != ChargePossible {
+		t.Fatalf("completion charge = %q", coverage.CompletionCharge)
+	}
+	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -257,7 +263,7 @@ func TestCompletionLeavesOutWhatCanBeFetchedForFree1345(t *testing.T) {
 	f.unavailable[generatedGltf], f.unavailable["local/static-glb/to-gltf"] = true, true
 	f.addDirect1345("direct-open", `"fbx","obj","usdz","stl","3mf"`, 1, generation.RefetchEligibility{Eligible: true})
 	coverage := f.coverage1337(t)
-	if step := convertStep330(t, coverage); !step.fetchesAll() || coverage.CanComplete || len(coverage.PriceTotals) != 0 {
+	if step := convertStep330(t, coverage); step.Refetch == nil || coverage.CanComplete || len(coverage.PriceTotals) != 0 {
 		t.Fatalf("step = %#v can_complete = %v totals = %v", step, coverage.CanComplete, coverage.PriceTotals)
 	}
 	if _, err := f.service.Complete(context.Background(), "owner", "meshy-task"); !errors.Is(err, ErrNothingToComplete) {

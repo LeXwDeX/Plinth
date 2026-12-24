@@ -1187,6 +1187,7 @@ func (a *Adapter) observation(
 		observation.Failure = &generation.Failure{
 			Class:      generation.FailureRejected,
 			SafeDetail: "Meshy 任务已取消",
+			NotCharged: response.reportsNoCharge(),
 		}
 	default:
 		return generation.Observation{}, providerFailure(
