@@ -27,7 +27,7 @@ import { useModelFormatCoverage } from '@/hooks/use-model-format-coverage';
 import { useProcessingPlanResume } from '@/hooks/use-processing-plan-resume';
 import { safeAssetURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { schemaCountMessage, schemaMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
-import { chargeAgainLabel, chargedText, earlierRunText, repeatedCharge } from '@/lib/workspace/charged-text';
+import { chargeAgainLabel, chargedText, earlierRunText, repeatedCharge, type EarlierRun } from '@/lib/workspace/charged-text';
 import { saveArchive } from '@/lib/workspace/batch-export';
 import { fetchProcessingPlan, type ProcessingPlan } from '@/lib/workspace/processing-plan';
 import {
@@ -217,12 +217,13 @@ function conversionPrice(schema: ProductSchema, row: ModelFormatRow): string {
 
 /**
  * The button, its accessible name and the note of a row action. What the format's own last run cost (#330), or may
- * have cost (#1398), is said: the free refetch says it charges nothing, the others that they charge again.
+ * have cost (#1398), is said: the free refetch says it charges nothing, the others that they charge again. The note
+ * is only about this format; `repeated`, the charge of all the formats the action converts, also marks the button.
  */
-function rowActionTexts(schema: ProductSchema, action: FormatRowAction, row: ModelFormatRow): { button: string; name: string; note: string } {
-  const texts = (key: string, note: string) => ({
-    button: schemaText(schema, `ui.workspace.model_formats.${key}`),
-    name: schemaMessage(schema, `ui.workspace.model_formats.${key}_named`, { format: row.label }),
+function rowActionTexts(schema: ProductSchema, action: FormatRowAction, row: ModelFormatRow, repeated: EarlierRun['charge']): { button: string; name: string; note: string } {
+  const texts = (key: string, note: string, charge: EarlierRun['charge'] = '') => ({
+    button: chargeAgainLabel(schema, schemaText(schema, `ui.workspace.model_formats.${key}`), charge),
+    name: chargeAgainLabel(schema, schemaMessage(schema, `ui.workspace.model_formats.${key}_named`, { format: row.label }), charge),
     note,
   });
   const run = row.lastRun;
@@ -232,9 +233,9 @@ function rowActionTexts(schema: ProductSchema, action: FormatRowAction, row: Mod
     const known = run.charge === 'charged' || schemaText(schema, 'ui.workspace.model_formats.retry_possible') !== '';
     return texts(known ? `retry_${run.charge}` : 'retry_charged', earlierRunText(schema, run, 'retry_hint'));
   }
-  if (action.kind === 'retry') return texts('retry', schemaText(schema, 'ui.workspace.model_formats.retry_hint'));
+  if (action.kind === 'retry') return texts('retry', schemaText(schema, 'ui.workspace.model_formats.retry_hint'), repeated);
   // A run that failed and could not be retried as it was is converted again as a new run (#330).
-  return texts('convert', schemaText(schema, run && !run.canceled ? 'ui.workspace.model_formats.restart_hint' : 'ui.workspace.model_formats.obtainable_hint'));
+  return texts('convert', schemaText(schema, run && !run.canceled ? 'ui.workspace.model_formats.restart_hint' : 'ui.workspace.model_formats.obtainable_hint'), repeated);
 }
 
 /** A button whose words (formats, price, 再次计费) may need a second line in the narrow 格式 tab. */
@@ -268,7 +269,9 @@ export function ModelFormatsView({
         // refetch needs its handler; without one the charged retry is what the row offers.
         const offered = formatRowAction(schema.task_states, coverage, row, Boolean(onRefetch));
         const action = offered && (offered.kind !== 'start' || onConvert) ? offered : null;
-        const texts = action ? rowActionTexts(schema, action, row) : null;
+        const texts = action
+          ? rowActionTexts(schema, action, row, repeatedCharge(rows.filter((other) => action.formats.includes(other.id)).map((other) => other.lastRun)))
+          : null;
         const actionName = texts?.name ?? '';
         const price = row.status !== 'obtainable' ? ''
           : action?.kind === 'refetch' ? message('ui.workspace.model_formats.free') : conversionPrice(schema, row);

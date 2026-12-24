@@ -46,15 +46,27 @@ describe('what an earlier conversion may have cost (#1398)', () => {
     ['canceled, maybe charged', { canceled: true, charge: 'possible' }, 'retry_possible', messages[key('retry_canceled_possible_hint')]],
     ['canceled, charged', { canceled: true, charge: 'charged', amount }, 'retry_charged', messages[key('retry_canceled_hint_native')].replace('{amount}', '1 Meshy credits')],
     ['failed, charged', { charge: 'charged', amount }, 'retry_charged', messages[key('retry_charged_hint_native')].replace('{amount}', '1 Meshy credits')],
-  ])('%s: the row says it and one click continues; the format beside it stays ordinary', (_name, run, button, hint) => {
+  ])('%s: the row says it and one click continues; the format converted with it warns on its button only', (_name, run, button, hint) => {
     const view = show(coverage([row('fbx', run), row('obj')], [step()], { can_complete: true, completion_charge: run.charge }));
     expect(view.button('fbx')?.textContent).toBe(messages[key(button)]);
     expect(screen.getByTestId('model-format-hint-fbx').textContent).toBe(hint);
     if (run.charge === 'possible') expect(view.row('fbx').textContent).not.toContain('上次已扣');
-    expect(view.button('obj')?.textContent).toBe(messages[key('convert')]);
+    const again = run.charge === 'possible' ? '可能再次计费' : '再次计费';
+    expect(view.button('obj')?.textContent).toBe(`${messages[key('convert')]} · ${again}`);
     expect(view.row('obj').textContent).not.toContain('已扣');
     const total = screen.getByTestId('model-formats-complete').textContent ?? '';
     expect(total.endsWith(run.charge === 'possible' ? '可能再次计费' : '· 再次计费')).toBe(true);
+  });
+
+  it('the retry of an uncharged format warns when it repeats a charged one, and stays plain when it runs alone', () => {
+    const charged = { charge: 'charged', amount, refetch_task_id: 'run-a', refetch_formats: ['fbx'] };
+    const view = show(coverage([row('fbx', charged), row('obj')], [step(failed)]));
+    expect(view.button('fbx')?.textContent).toBe(messages[key('refetch')]);
+    expect(view.button('obj')?.textContent).toBe(`${messages[key('retry')]} · 再次计费`);
+    expect(view.row('obj').textContent).not.toContain('已扣');
+    cleanup();
+    const alone = show(coverage([row('fbx', charged), row('obj')], [step({ formats: ['fbx'] }), step({ ...failed, formats: ['obj'] })]));
+    expect(alone.button('obj')?.textContent).toBe(messages[key('retry')]);
   });
 
   it('says it in English', () => {
