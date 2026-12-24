@@ -3,7 +3,6 @@ package modeldelivery
 import (
 	"archive/zip"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -317,7 +316,7 @@ func (s *Service) Prepare(ctx context.Context, scope generation.TaskListScope, t
 		return nil, ErrEmptyArchive
 	}
 	state := s.analyze(ctx, task)
-	if state.err != nil && !errors.Is(state.err, state.view.chargeErr) {
+	if state.err != nil {
 		return nil, state.err
 	}
 	v := state.view

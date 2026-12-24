@@ -1035,7 +1035,12 @@ func (e *Executor) askChoiceCard(ctx context.Context, command chat.ToolCommand) 
 		step := *kind.Step
 		step.MissingStepCorrection = e.texts.Text(command.Options.Locale, step.MissingStepCorrection)
 		step.MissingModelCorrection = e.texts.Text(command.Options.Locale, step.MissingModelCorrection)
+		step.MissingServiceCorrection = e.texts.Text(command.Options.Locale, step.MissingServiceCorrection)
 		kind.Step = &step
+		// The options' steps are quoted with the parameters a generation call
+		// of this turn would run with (#1378).
+		command.ExplicitParameters = explicitParameters(command)
+		command.Options = e.mergedOptions(e.scopeKey(command), command)
 	}
 	result, err := e.askChoice(ctx, command, kind, chat.AskChoiceArguments{
 		Kind: arguments.Kind, Question: arguments.Question, Recommended: arguments.Recommended,

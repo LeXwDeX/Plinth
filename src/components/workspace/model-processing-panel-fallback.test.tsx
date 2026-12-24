@@ -53,6 +53,16 @@ describe('processing plan failure fallbacks', () => {
     expect(alert.textContent).not.toContain('HTTP');
   });
 
+  it('does not blame the parameters for an automatic conversion the platform did not start (#1398)', () => {
+    mock.plan = { id: 'plan', source_task_id: 'source', source_asset_id: 'asset', state: 'FAILED', version: 3, failure: 'plan_delivery_skipped',
+      steps: [{ capability: 'format-conversion', offering_id: 'convert', revision: 'v2', estimated_credits: 1, state: 'FAILED', failure: 'plan_delivery_skipped', retryable: false }] };
+    show();
+    const notice = screen.getByTestId('processing-plan-failure');
+    expect(notice.textContent).toContain(messages['ui.unavailable.reason.processing.plan_delivery_skipped']);
+    expect(notice.textContent).not.toContain('未能提交');
+    expect(messages['ui.workspace.processing.plan_delivery_skipped']).toContain('没有计费');
+  });
+
   it('names a reason for the checkpoint continue when the resume route is missing', () => {
     const application = JSON.parse(JSON.stringify(defaultCatalog.application));
     application.runtime.http.routes.processing_plan_resume = '';

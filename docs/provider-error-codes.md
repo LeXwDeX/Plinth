@@ -97,7 +97,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 
 官方页面（2026-11-30 读）：[error-handling](https://developers.tripo3d.ai/en/docs/error-handling)、[task-query](https://developers.tripo3d.ai/en/docs/task-query)、[task-lifecycle](https://developers.tripo3d.ai/en/docs/task-lifecycle)、[billing](https://developers.tripo3d.ai/en/docs/billing)。
 
-- 计费：billing 页写明失败与取消的任务不计费；创建任务时冻结积分，失败后释放。
+- 计费：billing 页写明失败与取消的任务不计费；创建任务时冻结积分，失败后释放。上游取消且没有自报扣费的任务据此记 `Failure.NotCharged`；Meshy 只在 `consumed_credits` 为 0 时记（#1398）。
 - 幂等：没有幂等键。error-handling 页提醒，响应丢失时任务也可能已创建，结果未知前不要重提。
 
 | 码 / 状态 | 层级 | 官方含义 | HTTP | 现归类 | retryable | 用户一步重试 | 依据 |
