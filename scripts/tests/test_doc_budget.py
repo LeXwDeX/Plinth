@@ -99,7 +99,8 @@ GRANDFATHERED = {
     # +472 bytes: the upgrade note of #1391 (what a custom Catalog copies to get Meshy 7.5).
     # +522 bytes: the upgrade note of #1392 (what a custom Catalog copies to get Rodin's views).
     # +525 bytes: the upgrade note of #1356 (four optional texts).
-    "docs/deployment.md": (183033, 1752, 39),
+    # +375 bytes: the upgrade note of #1421 (two optional texts).
+    "docs/deployment.md": (183408, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -160,7 +161,8 @@ GRANDFATHERED = {
     # +1258 bytes: the last run of each format, runs that saved no file, and when an automatic plan ends (#1398), same rule.
     # +1912 bytes: no paid retry, also of a plan step, while a free refetch of the same result runs (#1356), an
     # execution contract.
-    "docs/architecture/12-three-party-3d.md": (152174, 3323, 58),
+    # +788 bytes: the same rule for the views of a three-view group (#1421), an execution contract.
+    "docs/architecture/12-three-party-3d.md": (152962, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
     "docs/architecture/13-provider-task-flow.md": (59087, 5024, 22),
 }

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { ThreeViewCardView } from '@/components/studio/three-view-card';
 import type { ProductSchema } from '@/lib/product-schema';
-import { parseThreeViews, type ThreeViewGroup } from '@/lib/workspace/three-view';
+import { groupIsActive, parseThreeViews, type ThreeViewGroup } from '@/lib/workspace/three-view';
 
 const schema = defaultCatalog.application as unknown as ProductSchema;
 const messages = (defaultCatalog.application as { content: { messages: Record<string, string> } }).content.messages;
@@ -14,7 +14,7 @@ vi.mock('@/components/product-schema-provider', () => ({
   useProductSchema: () => ({ schema: defaultCatalog.application, text: (key: string) => messages[key] ?? '' }),
 }));
 
-type SlotWire = { native_quote?: unknown; price_mode?: string; price_source?: string; credits_metered?: boolean; status: string; attempt?: number; startable?: boolean; retryable?: boolean; retry_may_charge_again?: boolean; task_id?: string; output_asset_id?: string };
+type SlotWire = { native_quote?: unknown; price_mode?: string; price_source?: string; credits_metered?: boolean; status: string; attempt?: number; startable?: boolean; retryable?: boolean; retry_may_charge_again?: boolean; task_id?: string; output_asset_id?: string; refetch?: string; refetch_task_id?: string; refetched_asset_id?: string };
 
 // #808: the server says which views are asked for and how many; these builders play the server (the optional right view
 // counts once it is starting, running, finished or refused by the check).
@@ -42,6 +42,30 @@ const buttonTag = (html: string, id: string) => html.match(new RegExp(`<button[^
 const isDisabled = (tag: string) => / disabled(=""| )/.test(tag);
 
 describe('three-view card', () => {
+  it('#1421: offers no paid retry while, or after, the picture is fetched for free, and the fetched picture once it is there', () => {
+    const value = group([
+      { status: 'failed', task_id: 't1', refetch: 'running', refetch_task_id: 'r1' },
+      { status: 'failed', task_id: 't2', refetch: 'delivered', refetch_task_id: 'r2', refetched_asset_id: 'x2' },
+      { status: 'failed', task_id: 't3', retryable: true },
+    ]);
+    expect(groupIsActive(value)).toBe(true);
+    const html = renderToStaticMarkup(
+      <ThreeViewCardView schema={schema} group={value} busy={null} thumbnail={() => ''} onAdvance={() => {}} onView={() => {}} onToThreeD={() => {}} onReplace={() => {}} onUseRefetched={() => {}} />,
+    );
+    const [running, delivered, plain] = ['front', 'side', 'back'].map((key) => slotHtml(html, key));
+    for (const held of [running, delivered]) {
+      expect(held).not.toContain('data-testid="three-view-retry"');
+      expect(held).not.toContain('three-view-no-retry');
+      expect(held).toContain('data-testid="three-view-replace"');
+    }
+    expect(running).toContain(messages['ui.workspace.processing.plan_retry_refetching']);
+    expect(running).not.toContain('three-view-use-refetched');
+    expect(delivered).toContain(messages['ui.studio.three_view.refetch_delivered']);
+    expect(delivered).toContain('data-testid="three-view-use-refetched"');
+    expect(plain).toContain('data-testid="three-view-retry"');
+    expect(plain).not.toContain('three-view-refetch-note');
+  });
+
   it('shows three slots, each with its own status', () => {
     const html = render(group([
       { status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },

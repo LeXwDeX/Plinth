@@ -244,6 +244,33 @@ func (m *Module) AttemptRefetch(ctx context.Context, owner OwnerID, taskID TaskI
 	return m.refetchView(Aggregate{Task: Task{ID: taskID, OwnerID: owner}}, existing), nil
 }
 
+// AttemptRefetchReader reads AttemptRefetch; Module implements it.
+type AttemptRefetchReader interface {
+	AttemptRefetch(context.Context, OwnerID, TaskID) (RefetchEligibility, error)
+}
+
+// HoldingRefetch is the refetch that forbids paying again for a step with these
+// attempts: one that delivered, else one that runs (RefetchTaskID is set). An
+// error is a failed read, on which nothing may be paid either. A deleted attempt
+// holds as long as its refetch exists.
+func HoldingRefetch(ctx context.Context, reader AttemptRefetchReader, owner OwnerID, attempts []TaskID) (RefetchEligibility, error) {
+	var running RefetchEligibility
+	for _, id := range attempts {
+		view, err := reader.AttemptRefetch(ctx, owner, id)
+		switch {
+		case IsCode(err, ErrNotFound):
+		case err != nil:
+			return RefetchEligibility{}, err
+		case view.Reason == RefetchDelivered:
+			view.SourceTaskID = id
+			return view, nil
+		case view.RefetchTaskID != "":
+			running = view
+		}
+	}
+	return running, nil
+}
+
 // existingRefetches lists the owner's refetches of one source, and the Tasks of
 // those that were not deleted, oldest first.
 func (m *Module) existingRefetches(ctx context.Context, store UpstreamRefetchStore, owner OwnerID, source TaskID) ([]UpstreamRefetch, []Task, error) {

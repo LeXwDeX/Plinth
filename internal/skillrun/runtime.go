@@ -20,6 +20,9 @@ type GenerationGateway interface {
 	SubmitPrepared(context.Context, generation.SubmitPreparedCommand) (generation.Accepted, error)
 	VerifyPreparedTaskReplay(context.Context, generation.SubmitPreparedCommand) (generation.Task, error)
 	Get(context.Context, generation.OwnerID, generation.TaskID) (generation.Task, error)
+	// AttemptRefetch says whether a failed attempt's result is being, or was,
+	// fetched again for free.
+	AttemptRefetch(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error)
 }
 
 type Runtime struct {
@@ -465,6 +468,17 @@ func (r *Runtime) SubmitStep(ctx context.Context, owner generation.OwnerID, runI
 	if grant.Status != executiongrant.Approved && grant.Status != executiongrant.Bound {
 		return Run{}, generation.Accepted{}, ErrConflict
 	}
+	// A retry accepted before a free refetch started is not paid for (#1421). Its
+	// approval stays while the refetch runs and is given back once that delivered.
+	// A bound grant already has its Task.
+	if grant.Status == executiongrant.Approved {
+		if _, err := r.RefetchHold(ctx, owner, execution.SessionID, runID, execution.Step); err != nil {
+			if errors.Is(err, ErrRefetched) {
+				_ = r.Grants.AbandonRefusedGrant(context.WithoutCancel(ctx), string(owner), grant.RequestID)
+			}
+			return Run{}, generation.Accepted{}, err
+		}
+	}
 	accepted, err := r.Generation.SubmitPrepared(ctx, generation.SubmitPreparedCommand{
 		Harness: execution.Harness,
 		OwnerID: owner, SessionID: execution.SessionID,
@@ -538,7 +552,8 @@ func (r *Runtime) Review(ctx context.Context, cmd ReviewCommand) (Run, error) {
 // was canceled, or its approval was denied. It prepares nothing and submits nothing; the next
 // attempt is a planned step with its own paid identity, which goes through
 // PrepareStep, a grant and SubmitStep like any other. A step that is still
-// running, waiting for a decision or done is never restarted.
+// running, waiting for a decision or done is never restarted, nor is one whose
+// result is being, or was, fetched again for free (RefetchHold).
 //
 // expectedAttempt is the attempt the caller saw. When the step has already
 // moved past it, the request is a repeat of one that was served and the
@@ -566,6 +581,9 @@ func (r *Runtime) RestartStep(ctx context.Context, owner generation.OwnerID, run
 	}
 	if step.Attempt < expectedAttempt {
 		return Run{}, ErrConflict
+	}
+	if _, err := r.RefetchHold(ctx, owner, run.SessionID, runID, *step); err != nil {
+		return Run{}, err
 	}
 	command := RestartCommand{OwnerID: owner, RunID: runID, StepKey: stepKey, ExpectedAttempt: expectedAttempt}
 	switch {

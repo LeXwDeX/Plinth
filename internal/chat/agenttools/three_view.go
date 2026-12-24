@@ -1060,6 +1060,7 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 				result.Reason == threeview.ReasonViewAwaitingApproval ||
 				result.Reason == threeview.ReasonViewApprovalMayLapse ||
 				result.Reason == threeview.ReasonViewNotStartedContinue ||
+				result.Reason == threeview.ReasonViewRefetchHeld ||
 				result.Reason == threeview.ReasonViewRejectedContinue) && messages.AgentPausedStarted != "" {
 				// Not a failure: the view was started and waits for its approval or
 				// its turn (#689), or the session would not start it by itself and the

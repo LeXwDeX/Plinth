@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-24.1356.2",
+    "revision": "2026-12-24.1421.1",
     "terminology": {
       "user_facing": [
         {
@@ -5735,6 +5735,8 @@
         "ui.studio.three_view.start_optional_with_cost": "加做{view}（可选，约 {credits} 积分）",
         "ui.studio.three_view.optional_hint": "做三视图不需要；加做后会成为四视图",
         "ui.studio.three_view.auto_later": "稍后自动生成",
+        "ui.studio.three_view.refetch_delivered": "这一张的图已经免费取回，不需要再付费重做。点「用取回的图」放进这组图；想用别的图，点「替换」。",
+        "ui.studio.three_view.use_refetched": "用取回的图",
         "ui.studio.three_view.replaced": "已替换",
         "ui.studio.three_view.replace": "替换",
         "ui.studio.three_view.replace_hint": "拖入或上传图片，替换这一张",
@@ -12660,6 +12662,7 @@
             "view_not_started_continue": "这个视角当前的批准方式不会让它自动开始（例如再扣费保护、额外费用、费用无法估算，或需要用户先确认），本回合先出到这里，其余视角留在三视图卡片上，用户点卡片上的「继续生成」就接着出；不是失败",
             "view_rejected_continue": "这个视角被一致性检查打回（{reasons}），需要重画，但当前的批准方式不会让它自动重画（例如再扣费保护、额外费用、费用无法估算，或需要用户先确认），本回合先出到这里；被打回的图和原因仍留在三视图卡片上，用户点卡片上的「重试」就只重画这一张，其余视角不会因此自动开始；不是失败",
             "view_approval_may_lapse": "这个视角的批准请求已经发出，但它是本回合自己的请求，回合结束后会失效：请用户在本回合内就在聊天里的批准卡上确认；没来得及的话，三视图卡片上这一张会显示「已拒绝」，用户点「重试」就重新开始；其余视角留在卡片上；不是失败",
+            "view_refetch_held": "这个视角之前失败的那一张正在免费取回，或已经免费取回，所以没有再付费重做；三视图卡片上写明了是哪一种：还在取回就等它结束，已经取回就请用户点「用取回的图」；不是失败",
             "consistency_retries_exhausted": "自动重做次数已用完，这一张仍与正面图不一致",
             "generation_checkpoint": "这一轮的生成次数已达上限"
           }
@@ -21107,6 +21110,8 @@
             "ui.studio.three_view.start_optional_with_cost": "Add {view} (optional, about {credits} credits)",
             "ui.studio.three_view.optional_hint": "A three-view doesn't need it; adding it makes a four-view",
             "ui.studio.three_view.auto_later": "Generated automatically next",
+            "ui.studio.three_view.refetch_delivered": "This view's picture has been fetched again for free, so there is nothing to pay for again. Press Use fetched picture to put it in this group, or Replace to use another one.",
+            "ui.studio.three_view.use_refetched": "Use fetched picture",
             "ui.studio.three_view.replaced": "Replaced",
             "ui.studio.three_view.replace": "Replace",
             "ui.studio.three_view.replace_hint": "Drop or upload a picture to replace this one",

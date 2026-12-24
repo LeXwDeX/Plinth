@@ -52,6 +52,9 @@ const (
 	// keeps its rejected picture and the reasons on the card, and the person's
 	// 「重试」 there redraws it.
 	ReasonViewRejectedContinue = "view_rejected_continue"
+	// ReasonViewRefetchHeld stops at a view a failed attempt of which is being, or
+	// was, fetched again for free (#1421): nothing is paid for it again.
+	ReasonViewRefetchHeld      = "view_refetch_held"
 	ReasonConsistencyExhausted = "consistency_retries_exhausted"
 	// ReasonGenerationCheckpoint stops a bounded continuation before it
 	// submits past the turn's per-turn generation guard
@@ -596,7 +599,11 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 			return result, err
 		}
 	}
-	if _, err := s.runtime.RestartStep(ctx, owner, run.ID, step.Spec.Key, step.Attempt); err != nil {
+	if _, err := s.runtime.RestartStep(ctx, owner, run.ID, step.Spec.Key, step.Attempt); skillrun.RefetchHeld(err) {
+		result.Paused, result.Reason = true, ReasonViewRefetchHeld
+		result.Group, _ = s.project(ctx, run)
+		return result, nil
+	} else if err != nil {
 		return result, translate(err)
 	}
 	run, err = s.runtime.Get(ctx, owner, run.ID)
@@ -726,6 +733,13 @@ func (s *Service) submitView(ctx context.Context, owner generation.OwnerID, run 
 	if basis == executiongrant.ContinuationNone {
 		return submission{Reason: ReasonBudgetNotCovered}, nil
 	}
+	if index := stepIndexByKey(run, stepKey); index >= 0 {
+		if _, err := s.runtime.RefetchHold(ctx, owner, run.SessionID, run.ID, run.Steps[index]); skillrun.RefetchHeld(err) {
+			return submission{Reason: ReasonViewRefetchHeld}, nil
+		} else if err != nil {
+			return submission{}, translate(err)
+		}
+	}
 	_, prepared, err := s.runtime.PrepareStep(ctx, owner, run.ID, stepKey)
 	if err != nil {
 		return submission{}, translate(err)
@@ -781,6 +795,9 @@ func (s *Service) submitView(ctx context.Context, owner generation.OwnerID, run 
 		return submission{Reason: ReasonBudgetNotCovered}, nil
 	}
 	_, accepted, err := s.runtime.SubmitStep(context.WithoutCancel(ctx), owner, run.ID, stepKey)
+	if skillrun.RefetchHeld(err) {
+		return submission{Reason: ReasonViewRefetchHeld}, nil
+	}
 	if err != nil {
 		return submission{}, translate(err)
 	}
