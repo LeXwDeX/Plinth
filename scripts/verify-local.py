@@ -58,6 +58,8 @@ GATES = [
 ]
 # Host-CI-only by default in dev_test.md §2: the slow gate, running the same tests as go test.
 # --race opts in locally; it then runs right after go test, as in §2.
+# §2 also has an Actions-only gate for the tests that skip themselves under -race (#1388); it is not
+# listed here because the plain go test gate above already runs them.
 RACE_GATE = ('go test race', ['go', 'test', '-race', '-count=1', '-timeout=30m', './...'], {'CGO_ENABLED': '1'})
 VERSION = 3
 HOOK_PROTOCOL = 1
