@@ -2125,6 +2125,9 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// own, and the durable record survives a restart. The kernel derives no
 		// completion task; the reconciler only builds Processing Plans.
 		modelDeliveryService.WithAutoCompletions(repository).WithClock(time.Now)
+		// Its plans are judged again before they pay: a run a person or the
+		// Agent started meanwhile may have delivered or been charged (#1345).
+		processingService.WithDeliveryCheck(modelDeliveryService.CheckAutomaticStep)
 		// The administration download leaves out a repeated file as the one-click ZIP
 		// does and names it in the same words (#300).
 		administrationGenerationDownloadService.WithRepeatText(modelDeliveryService.RepeatText)
