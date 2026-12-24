@@ -143,10 +143,17 @@ type Failure struct {
 	// a failure stored before the field existed, leaves it false.
 	Charged bool `json:"charged,omitempty"`
 	// NotCharged is the opposite statement about a job the upstream itself ended
-	// as canceled (#1398): it reports that nothing was consumed, or its billing
-	// rules say a canceled job is free. Like Charged it is never set from
-	// silence, and it is set for no other end of a job.
+	// as canceled (#1398) or failed (#1360): it reports that nothing was
+	// consumed, or its billing rules say a canceled job is free. Like Charged it
+	// is never set from silence.
 	NotCharged bool `json:"not_charged,omitempty"`
+	// ChargeUnconfirmed marks a paid job the upstream accepted and then ended as
+	// timed out without either statement (#1360). The kernel sets it, together
+	// with Retryable false: the system does not send the job again, a repeat by
+	// the Agent or MCP waits for a person, and the person may retry in one step
+	// on a card that says it may charge again. A failure stored before the field
+	// existed leaves it false.
+	ChargeUnconfirmed bool `json:"charge_unconfirmed,omitempty"`
 	// Reason is the Schema message key (failure.reason.<code>) of a specific,
 	// person-facing cause the Provider can name without an upstream: the file
 	// a person chose cannot be imported because of Draco compression, say
