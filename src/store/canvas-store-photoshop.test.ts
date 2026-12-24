@@ -217,6 +217,18 @@ describe('a picture that joined the board by itself (#1427)', () => {
     expect(joined()).toEqual([true, undefined, undefined, undefined]);
   });
 
+  it('stays the person’s after they insert it, through undo and redo of other edits', () => {
+    state().updateNode('s', 'a', { x: 40 });
+    state().claimJoinedNode('s', 'a');
+    expect(joined()).toEqual([undefined]);
+    state().undo('s');
+    expect(nodesOf()[0].x).not.toBe(40);
+    expect(joined()).toEqual([undefined]);
+    state().redo('s');
+    expect(nodesOf()[0].x).toBe(40);
+    expect(joined()).toEqual([undefined]);
+  });
+
   it('loses its mark once the person painted on it', () => {
     state().updateNode('s', 'a', { imageUrl: '/painted.png' }, { recordHistory: false });
     expect(nodesOf()[0]).toMatchObject({ imageUrl: '/painted.png' });

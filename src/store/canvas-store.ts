@@ -199,11 +199,16 @@ interface CanvasStore {
    * `recordHistory: false` when the caller already recorded its own step (a drag, a transform, a brush
    * commit); otherwise edits within the throttle window of the previous one share a single step.
    */
-  updateNode: (sessionId: string, nodeId: string, update: Partial<Pick<CanvasNode, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'opacity' | 'crop' | 'imageUrl' | 'autoJoined'>>, options?: {
+  updateNode: (sessionId: string, nodeId: string, update: Partial<Pick<CanvasNode, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'opacity' | 'crop' | 'imageUrl'>>, options?: {
     recordHistory?: boolean;
     /** Brush strokes drawn before the layer was locked still land on it; nothing else sets this. */
     ignoreLock?: boolean;
   }) => void;
+  /**
+   * #1427: the person inserted a picture that had joined the board by itself, so it is theirs from now on. No undo
+   * step; the recorded steps lose the mark too, or undoing an earlier edit would bring it back.
+   */
+  claimJoinedNode: (sessionId: string, nodeId: string) => void;
   updateNodeStyle: (sessionId: string, nodeId: string, style: Partial<Pick<CanvasNode, 'strokeWidth' | 'strokeColor' | 'fillColor'>>) => void;
   /** `recordHistory: false` skips the undo snapshot (a drag already pushed its own); repeated nudges within the throttle window share one step. */
   updateNodes: (sessionId: string, updates: Array<{ id: string; x: number; y: number }>, options?: { recordHistory?: boolean }) => void;
@@ -761,6 +766,19 @@ export const useCanvasStore = create<CanvasStore>()(
         return { nodesBySession: { ...s.nodesBySession, [sessionId]: nodes } };
       }
       return { nodesBySession: { ...s.nodesBySession, [sessionId]: nodes }, ...recordCoalesced(s, sessionId, existing, 'history.move') };
+    }),
+
+  claimJoinedNode: (sessionId, nodeId) =>
+    set((s) => {
+      const claim = (nodes: CanvasNode[]) => nodes.map((n) => (n.id === nodeId && n.autoJoined ? { ...n, autoJoined: undefined } : n));
+      const claimSteps = (stack: UndoEntry[] | undefined) => (stack ?? []).map((entry) => ({ ...entry, nodes: claim(entry.nodes) }));
+      return {
+        nodesBySession: { ...s.nodesBySession, [sessionId]: claim(s.nodesBySession[sessionId] ?? []) },
+        _undoStackBySession: { ...s._undoStackBySession, [sessionId]: claimSteps(s._undoStackBySession[sessionId]) },
+        _redoStackBySession: { ...s._redoStackBySession, [sessionId]: claimSteps(s._redoStackBySession[sessionId]) },
+        // The entries were replaced, so the next quick edit starts a step of its own.
+        _coalesceEntry: { ...s._coalesceEntry, [sessionId]: undefined },
+      };
     }),
 
   updateNodeStyle: (sessionId, nodeId, style) =>

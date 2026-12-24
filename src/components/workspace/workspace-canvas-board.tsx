@@ -530,9 +530,7 @@ export function WorkspaceCanvasBoard() {
       const store = useCanvasStore.getState();
       const layer = store.getNodes(sessionID).find((node) => node.type === 'image' && node.imageUrl === url);
       if (!layer) return false;
-      if (layer.autoJoined && selection.placement === 'insert') {
-        store.updateNode(sessionID, layer.id, { autoJoined: undefined }, { recordHistory: false, ignoreLock: true });
-      }
+      if (layer.autoJoined && selection.placement === 'insert') store.claimJoinedNode(sessionID, layer.id);
       registerReceipt();
       return true;
     };
