@@ -19,8 +19,9 @@ import (
 // the same way, because the money may be gone and the file may still arrive
 // upstream (#478); so does one that reports a charge (#1329), which the
 // platform must not pay for again by itself. Nor does the platform pay again
-// for a format that a charged, succeeded one could not save (#1337). A person
-// may still convert either format again, told what the last run cost (#1345). Only a
+// for a format that a charged, succeeded one could not save (#1337), or that a
+// canceled one may have been charged for (#1345). A person may still convert
+// either format again, told what the last run is known to have cost (#1345). Only a
 // conversion whose frozen source is this exact Task counts; the source Task's
 // own files stay ahead of every conversion.
 func (s *Service) directConversions(ctx context.Context, v *view) error {
@@ -36,11 +37,10 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 	cursor := ""
 	for {
 		page, err := lister.List(ctx, scope, generation.ListQuery{
-			SessionID:      v.task.SessionID,
-			OfferingIDs:    offerings,
-			ExcludedStates: []generation.TaskState{generation.TaskCanceled},
-			Cursor:         cursor,
-			Limit:          100,
+			SessionID:   v.task.SessionID,
+			OfferingIDs: offerings,
+			Cursor:      cursor,
+			Limit:       100,
 		})
 		if err != nil {
 			return fmt.Errorf("列出会话的格式转换任务: %w", err)
@@ -103,6 +103,8 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 						v.unknown[format] = task
 					}
 				}
+			case generation.TaskCanceled:
+				s.keepCanceledCharge(ctx, v, task, s.withoutLeftOut(s.convertedFormats(task), task.Offering, task.Input))
 			}
 		}
 		if page.NextCursor == "" || page.NextCursor == cursor {
@@ -114,8 +116,8 @@ func (s *Service) directConversions(ctx context.Context, v *view) error {
 
 // directCharge is what a directly started conversion was charged for a format it
 // did not deliver, at the price frozen with it. failed tells a failed Task from
-// one that succeeded without saving the file. fetch is set while the result can
-// still be fetched for free.
+// one that succeeded without saving the file or was canceled. fetch is set while
+// the result can still be fetched for free.
 type directCharge struct {
 	taskID  generation.TaskID
 	credits int
@@ -173,6 +175,40 @@ func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation
 	for _, format := range formats {
 		if last, kept := v.lastCharge[format]; !kept || charge.fetch && !last.fetch {
 			v.lastCharge[format] = charge
+		}
+	}
+}
+
+// keepCanceledCharge records what a canceled direct conversion was, or may have
+// been, charged for (#1345): its provider can finish and bill a job the platform
+// stopped following, so no paid run is started for its formats automatically. A
+// free route still may, and the person may convert them again. Only a proven
+// charge is named on the step; a possible one has no text there. The current run
+// of a completion plan is left to that plan, which holds its formats; a step of
+// a longer plan holds none and is read like a direct one.
+func (s *Service) keepCanceledCharge(ctx context.Context, v *view, task generation.Task, formats []string) {
+	reader, ok := s.gateway.(RefetchReader)
+	if !ok || !task.Offering.CreditsMetered || v.planTasks[task.ID] || !v.lacksAny(formats) {
+		return
+	}
+	run, err := reader.RefetchEligibility(ctx, task.OwnerID, task.ID)
+	if generation.IsCode(err, generation.ErrNotFound) {
+		return
+	}
+	if err != nil {
+		v.chargeErr = fmt.Errorf("读取已取消的格式转换任务 %s 的扣费记录: %w", task.ID, err)
+		return
+	}
+	if run.CanceledCharge == generation.CanceledUncharged {
+		return
+	}
+	v.markCharged(formats)
+	if run.CanceledCharge != generation.CanceledCharged {
+		return
+	}
+	for _, format := range formats {
+		if _, kept := v.lastCharge[format]; !kept {
+			v.lastCharge[format] = directCharge{taskID: task.ID, credits: run.ChargedCredits, amount: run.ChargedAmount}
 		}
 	}
 }
