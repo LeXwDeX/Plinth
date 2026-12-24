@@ -14,19 +14,32 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import l5_common as common  # noqa: E402
 
 # "<credential-like key>": "<value>", also inside a JSON string, where every quote carries the same backslashes (group 2).
-CREDENTIAL = re.compile(r'((\\*)"[^"\\]*(?:password|passwd|secret|authorization|cookies?|credentials?|signature|token'
-                        r'|(?:api|access|secret|private)[_-]?key)\2"\s*:\s*\2")(?:(?!(?<!\\)\2").)*', re.I)
+CREDENTIAL_KEY = (r'(?:password|passwd|secret|authorization|cookies?|credentials?|signature|token'
+                  r'|(?:api|access|secret|private)[_-]?key)')
+CREDENTIAL = re.compile(r'((\\*)"[^"\\]*' + CREDENTIAL_KEY + r'\2"\s*:\s*\2")(?:(?!(?<!\\)\2").)*', re.I)
 
-BEARER = re.compile(r"\b(bearer\s+)[\w.~+/=-]{8,}", re.I)
-# The host, with any user name and port: a log is quoted in public records, and an address may be an internal one.
-URL_HOST = re.compile(r"\b((?:https?|wss?)://)[\w.~%:@\[\]-]+", re.I | re.A)
+# re.A: Chinese characters are word characters otherwise, so "令牌Bearer …" would have no word boundary.
+BEARER = re.compile(r"\b(bearer\s+)[\w.~+/=-]{8,}", re.I | re.A)
+# The host, with any user name, password and port: a log is quoted in public records, and an address may be an internal one.
+URL_HOST = re.compile(r"\b((?:https?|wss?)://)(?:[\w.~%!$&'()*+,;=:@-]*@(?!img\d|canvas\d|selected))?[\w.~%:\[\]-]+", re.I | re.A)
+# The query of any other address: common.one_line only knows http(s) and /api.
+QUERY = re.compile(r"(?<=[\w/.%~-])\?(?=[\w.%~\[\]-]+=)[^\s\"'\\]*", re.A)
 PRIVATE_ADDRESS = re.compile(r"(?<![\d.])(?:(?:10|127)\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2}(?!\.?\d)(?::\d+)?")
+
+
+def redacted(value):
+    """`value` with everything under a credential-like key replaced, whatever its type; null and empty stay."""
+    if isinstance(value, dict):
+        return {key: "<redacted>" if item not in (None, "") and re.search(CREDENTIAL_KEY + "$", str(key), re.I) else redacted(item)
+                for key, item in value.items()}
+    return [redacted(item) for item in value] if isinstance(value, list) else value
 
 
 def clean(value):
     """One line of text or JSON in full, without URL queries and hosts, private addresses and credential values."""
-    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    text = value if isinstance(value, str) else json.dumps(redacted(value), ensure_ascii=False)
     text = BEARER.sub(r"\1<redacted>", CREDENTIAL.sub(r"\1<redacted>", common.one_line(text, None)))
+    text = QUERY.sub("?<redacted>", text)
     return PRIVATE_ADDRESS.sub("<address>", URL_HOST.sub(r"\1<host>", text))
 
 

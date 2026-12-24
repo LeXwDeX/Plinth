@@ -6,7 +6,9 @@ in-memory stand-in for the session API (scripted turns), so a reply that asks fi
 picture, a character whose rigging is asked, written to the brief or started on its own, and a strict reply with one
 card must each be a failure.
 """
+import contextlib
 import importlib.util
+import io
 import os
 import subprocess
 import sys
@@ -130,6 +132,16 @@ class FactsTests(unittest.TestCase):
         ("不管用哪个引擎都能导入，请先选风格。", False, False),
         ("引擎和平台不用定，请告诉我角色是谁。", False, False),
         ("需不需要指定引擎？", True, False),
+        ("请告诉我目标引擎以便能直接导入。", True, False),
+        ("模型已经可以导入 Unity，请确认。", False, False),
+        ("不管用哪个引擎，模型都能导入，请先选风格。", False, False),
+        ("不管有没有指定平台，都能用，要继续吗？", False, False),
+        ("无论如何请先告诉我目标引擎。", True, False),
+        ("做主机游戏角色想要什么风格？", False, False),
+        ("在手机上玩的角色要做什么风格？", False, False),
+        ("是在手机上玩的休闲小游戏吗？", False, True),
+        ("平台用哪个模型出图？", False, False),
+        ("平台选哪个？", False, True),
     )
 
     def test_the_target_is_asked_for_and_not_only_named(self):
@@ -200,6 +212,19 @@ class FactsTests(unittest.TestCase):
     def test_three_d_tasks_are_counted_apart_from_two_d(self):
         facts = self.facts([task("a", "text-to-3d"), task("b", "image-to-image")])
         self.assertEqual((facts["two_d"], facts["three_d"]), (1, 1))
+
+
+class PrintedTests(unittest.TestCase):
+    def test_the_printed_turn_hides_hosts_and_addresses(self):
+        module = load()
+        reply = "见 http://inner.example/a 和 10.1.2.3，用哪个引擎？"
+        messages = [{"role": "assistant", "content": reply}]
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            module.print_turn("tag", module.reply_facts([], messages, [], [reply]), messages)
+        self.assertIn("asked about engine", output.getvalue())
+        for part in ("inner.example", "10.1.2.3"):
+            self.assertNotIn(part, output.getvalue())
 
 
 class VerdictTests(unittest.TestCase):

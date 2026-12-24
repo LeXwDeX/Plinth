@@ -409,6 +409,9 @@ class Samples(unittest.TestCase):
         other = {"id": "c", "kind": "direction", "question": "想要哪种方向？", "options": [{"id": "a", "label": "甲"}, {"id": "b", "label": "乙"}]}
         _, _, sample, _ = self.run_case("S3", ([self.ASK], "", 0, [other]), ([self.DRAW], "画好了。", 1, []))
         self.assertTrue(sample["asked"] and sample["failed"])
+        # refine_image was handed back and the Agent then asked itself
+        _, _, sample, _ = self.run_case("S3", ([self.DRAW, self.ASK], "", 0, [other]), ([self.DRAW], "画好了。", 1, []))
+        self.assertTrue(sample["asked"])
         # refine_image was called and the server opened the card: the Agent did not ask
         _, failures, sample, _ = self.run_case("S3", ([self.DRAW], "要用哪个模型？", 0, [other]), ([], "画好了。", 1, []))
         self.assertEqual((failures, sample["asked"], sample["failed"]), ([], False, False))

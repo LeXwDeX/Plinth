@@ -62,7 +62,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "smoke"))
 import l5_common as common  # noqa: E402
 from lib import use_agent_account_for_l5  # noqa: E402
-from sampling_evidence import check_all, print_evidence  # noqa: E402
+from sampling_evidence import check_all, clean, print_evidence  # noqa: E402
 
 CHOICE = "ask_choice"
 CARD_KIND = "next_step"
@@ -862,7 +862,7 @@ def print_turn(tag, facts, messages):
               f"first card handed back: {'yes' if facts['handed_back'] else 'no'}", flush=True)
     for card in call_cards(messages):
         print(f"INFO: [{tag}] choice card: {card_summary(card)}", flush=True)
-    print(f"INFO: [{tag}] reply: {common.one_line((assistant_texts(messages) or [''])[-1], 260)}", flush=True)
+    print(f"INFO: [{tag}] reply: {clean((assistant_texts(messages) or [''])[-1])[:260]}", flush=True)
 
 
 def model_for(live, capabilities):

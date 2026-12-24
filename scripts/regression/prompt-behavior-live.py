@@ -48,7 +48,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "smoke"))
 import l5_common as common  # noqa: E402
 from lib import use_agent_account_for_l5  # noqa: E402
-from sampling_evidence import check_all  # noqa: E402
+from sampling_evidence import check_all, clean  # noqa: E402
 from target_questions import asked_engine, asked_platform  # noqa: E402
 
 TWO_D = ("text-to-image", "image-to-image")
@@ -326,8 +326,8 @@ def print_turn(tag, facts, messages):
           f"quantity card={facts['quantity_card'] or 'none'}", flush=True)
     for subject, found in facts["hits"].items():
         for hit in found:
-            print(f"INFO: [{tag}] asked about {subject}: {common.one_line(hit, None)}", flush=True)
-    print(f"INFO: [{tag}] reply: {common.one_line((assistant_texts(messages) or [''])[-1], 260)}", flush=True)
+            print(f"INFO: [{tag}] asked about {subject}: {clean(hit)}", flush=True)
+    print(f"INFO: [{tag}] reply: {clean((assistant_texts(messages) or [''])[-1])[:260]}", flush=True)
 
 
 def run_s1(live, report, tag, case, samples):

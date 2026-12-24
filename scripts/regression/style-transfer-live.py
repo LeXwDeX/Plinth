@@ -316,7 +316,7 @@ def restyle_summaries(messages):
     """Two lines for each refine_image call: its references in full, then the prompt cut short."""
     for arguments in restyle_calls(messages):
         yield restyle_references(arguments)
-        yield f"prompt {common.one_line(str(arguments.get('prompt') or ''), 600)}"
+        yield f"prompt {clean(str(arguments.get('prompt') or ''))[:600]}"
 
 
 def settle_cards(live, session, tag, approve_2d, rounds=4):
@@ -365,14 +365,14 @@ def turn(live, report, tag, session, before, approve_2d, known, **send):
     names = tool_names(messages)
     print(f"INFO: [{tag}] tool calls: {names}; approval cards: {len(decided)}; new tasks: "
           f"{common.describe_tasks(new)}", flush=True)
-    print(f"INFO: [{tag}] reply: {common.one_line(texts[-1] if texts else '', 260)}", flush=True)
+    print(f"INFO: [{tag}] reply: {clean(texts[-1] if texts else '')[:260]}", flush=True)
     for call in common.calls_named(messages, CHOICE):
         print(f"INFO: [{tag}] {CHOICE}: {option_summary(common.tool_arguments(call))}", flush=True)
     for summary in restyle_summaries(messages):
         print(f"INFO: [{tag}] {RESTYLE}: {summary}", flush=True)
     if os.environ.get("STYLE_TRANSFER_DUMP"):  # debugging aid: what the turn's messages carried, as stored
         for message in messages:
-            print("DUMP:", common.one_line(json.dumps(message, ensure_ascii=False), 1800), flush=True)
+            print("DUMP:", clean(message)[:1800], flush=True)
     return names, new, decided, texts[-1] if texts else ""
 
 
@@ -404,7 +404,7 @@ def settle_further_cards(live, report, tag, session, model, known, new, decided)
         label_more = next((option.get("label") for option in more[0].get("options") or []
                            if option.get("id") == picked_more), picked_more)
         print(f"INFO: [{tag}] a further card {more[0].get('kind')}: "
-              f"{common.one_line(more[0].get('question') or '', 160)}; answering with {picked_more}: {label_more}", flush=True)
+              f"{clean(more[0].get('question') or '')[:160]}; answering with {picked_more}: {label_more}", flush=True)
         known |= {task.get("id") for task in new}
         outcome = turn(live, report, f"{tag} answer {extra + 2}", session, len(live.messages(session)), True, known,
                        session_id=session, content=f"选择：{label_more}", domain="image", model=model,
@@ -471,15 +471,15 @@ def run_case(live, report, label, style, expect_card, prompt=PROMPT, attempt=1, 
         cards = ratio_cards(live.pending_choices(session)) or cards
     submitted = tally(new, decided)
     # A picture drawn only after the script answered another card does not undo the stop, unless the turn had already called
-    # refine_image and the server opened that card.
-    drawn = submitted[0] if RESTYLE in names else drawn_at_once
+    # refine_image and the server opened that card: with an ask_choice call of its own the Agent did ask.
+    drawn = submitted[0] if RESTYLE in names and CHOICE not in names else drawn_at_once
     sample.update(judged=replied, outcome=first_turn_outcome(names, cards, stepless),
                   asked=asked_first(cards, *submitted) if expect_card
                   else asked_needlessly(names, cards, stepless, drawn, text))
     for card in stepless:
         print(f"INFO: [{tag}] a card opened but no option has a step: {option_summary(card)}", flush=True)
     for card in cards:
-        print(f"INFO: [{tag}] card {card.get('kind')}: {common.one_line(card.get('question') or '', 200)} options="
+        print(f"INFO: [{tag}] card {card.get('kind')}: {clean(card.get('question') or '')[:200]} options="
               f"{[option.get('label') for option in card.get('options') or []]}", flush=True)
     passed = judged(judge_first_turn(expect_card, names, cards if expect_card else cards + stepless, *submitted))
     if not expect_card:

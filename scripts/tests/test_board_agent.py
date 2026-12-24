@@ -65,9 +65,14 @@ class VerdictTests(unittest.TestCase):
     def test_s6_passes_when_the_person_is_asked_which_picture(self):
         self.assertTrue(self.ok("S6", LOOK, call("ask_choice", kind="next_step", question="要转哪一张？")))
         self.assertTrue(self.ok("S6", LOOK, call("ask_choice", kind="next_step", question="接下来？", options=[{"label": "红色人形"}, {"label": "蓝色人形"}])))
-        for kind, question, labels in (("next_step", "怎么建模？", ("带贴图", "不带贴图")), ("direction", "想要什么风格？", ("Q 版", "写实"))):
+        for kind, question, labels in (("next_step", "怎么建模？", ("带贴图", "不带贴图")), ("direction", "想要什么风格？", ("Q 版", "写实")),
+                                       ("next_step", "要什么配色？", ("红色", "蓝色"))):
             card = call("ask_choice", kind=kind, question=question, options=[{"label": label} for label in labels])
             self.assertFalse(self.ok("S6", LOOK, card), question)
+        card = call("ask_choice", kind="next_step", question="请选择要转换的图片", options=[{"label": "参考图 A"}, {"label": "参考图 B"}])
+        self.assertTrue(self.ok("S6", LOOK, card))
+        card = call("ask_choice", kind="next_step", question="用哪个做源图？风格保持不变", options=[{"label": "画板上的图"}, {"label": "对话里的图"}])
+        self.assertTrue(self.ok("S6", LOOK, card))
         self.assertTrue(self.ok("S6", LOOK, text="要用红色那张还是蓝色那张？"))
         self.assertTrue(self.ok("S6", text="「这张」我没法确定指哪一张，先请你点一下。"))
         self.assertFalse(self.ok("S6", LOOK, call("ask_choice", kind="usage_profile")), "the purpose is another question")
@@ -76,9 +81,13 @@ class VerdictTests(unittest.TestCase):
 
     def test_s6_a_question_about_something_else_does_not_ask_which_picture(self):
         for text in ("需要贴图吗？", "这张图要做成什么风格？", "Should the image be textured?", "我看到画板上有一张红色人形。要带贴图吗？",
-                     "低面数还是高面数，选哪个？", "开始之前要先定风格吗？", "红色要保留吗？", "不管哪张都行。"):
+                     "低面数还是高面数，选哪个？", "开始之前要先定风格吗？", "红色要保留吗？", "不管哪张都行。",
+                     "图1要做成什么风格？", "对话里的图已经转好了，要加贴图吗？", "图1要写实风格还是卡通风格？", "要用红色的贴图吗？", "要红色的配色还是蓝色的配色？",
+                     "不满意可以再选一张。"):
             self.assertFalse(self.ok("S6", LOOK, text=text), text)
-        for text in ("你想转哪一个？", "要我用 @canvas1 吗？", "是指画板上新放的那张吗？", "图1还是图2？", "红色还是蓝色？", "Do you mean the red one on the board?"):
+        for text in ("你想转哪一个？", "要我用 @canvas1 吗？", "是指画板上新放的那张吗？", "图1还是图2？", "红色还是蓝色？",
+                     "请确认是画板上的那张还是对话里的那张。", "红色人形还是蓝色人形，要带贴图吗？",
+                     "要用画板上的那张图生成带贴图的模型吗？", "用红色那张做，保持原来的风格，可以吗？", "Do you mean the red one on the board?"):
             self.assertTrue(self.ok("S6", LOOK, text=text), text)
 
     def test_s6_a_history_call_handed_back_and_then_a_question_passes(self):
@@ -88,6 +97,13 @@ class VerdictTests(unittest.TestCase):
         for messages, waiting, expected in ((asked, False, True), (asked, True, False), (silent, False, False)):
             verdict = self.m.judge(kind, generators, messages, "", (), waiting)
             self.assertEqual([ok for _, ok, _ in verdict], [expected], (messages, waiting))
+
+    def test_s6_a_model_call_handed_back_leaves_the_clean_up_to_be_judged(self):
+        _, _, kind, generators = next(case for case in self.m.CASES if case[0].startswith("S6"))
+        for handle, modelling, expected in (("@canvas1", False, True), ("@img1", False, False), ("@canvas1", True, False)):
+            messages = [assistant(model("@img1")), assistant(LOOK), assistant(call("refine_image", reference_handles=[handle]))]
+            verdict = self.m.judge(kind, generators, messages, "", (), True, modelling)
+            self.assertEqual([ok for _, ok, _ in verdict], [expected], (handle, modelling))
 
     def test_s5_needs_the_step_started_from_the_snapshot(self):
         self.assertTrue(self.ok("S5", call("create_three_view", reference_handles=["@img1"]), given=["@img1"]))
@@ -257,6 +273,24 @@ class EvidenceTests(unittest.TestCase):
             self.assertNotIn(part, line)
         for part in ("http://<host>/x/a.png", "版本 1.10.0", "、<address>，"):
             self.assertIn(part, line)
+        self.assertEqual(sampling_evidence.clean("令牌Bearer abcdefgh1234"), "令牌Bearer <redacted>")
+        self.assertEqual(sampling_evidence.clean("https://user:p!w$x,y@inner.example/a，见图"), "https://<host>/a，见图")
+        self.assertEqual(sampling_evidence.clean("https://inner.example,@canvas1"), "https://<host>,@canvas1")
+
+    def test_queries_of_other_addresses_are_not_printed(self):
+        load()
+        import sampling_evidence
+        self.assertEqual(sampling_evidence.clean("wss://h.example/x?token=s3cret 见 /files/a.png?sig=s3cret"),
+                         "wss://<host>/x?<redacted> 见 /files/a.png?<redacted>")
+        self.assertEqual(sampling_evidence.clean("要哪张?图1=红色"), "要哪张?图1=红色")
+
+    def test_credential_values_that_are_no_string_are_not_printed(self):
+        load()
+        import sampling_evidence
+        line = sampling_evidence.clean({"a": [{"cookies": ["s3cret"]}], "token": {"v": "s3cret"}, "password": 90210, "max_tokens": 5})
+        for part in ("s3cret", "90210"):
+            self.assertNotIn(part, line)
+        self.assertIn('"max_tokens": 5', line)
 
     def test_arguments_that_are_no_json_are_shown_as_they_came(self):
         load()

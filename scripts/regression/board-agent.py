@@ -40,9 +40,10 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "smoke"))
 import l5_common as common  # noqa: E402
 from lib import use_agent_account_for_l5  # noqa: E402
-from sampling_evidence import check_all  # noqa: E402
+from sampling_evidence import check_all, clean  # noqa: E402
 
 THREE_VIEW_TOOLS = ("create_three_view", "create_multiview_images")
+THREE_D = ("text-to-3d", "image-to-3d")
 MODEL_TOOLS = ("create_model_3d_from_image", "create_model_3d_from_views")
 # (label, prompt, kind, generation tools that count as "used the picture"); {picture} is the handle of the first turn's picture
 # kind: plain | canvas | history_then_board | multi_layer | attached | history_named
@@ -69,11 +70,18 @@ PICTURE_TOOLS = MODEL_TOOLS + ("create_model_3d",) + THREE_VIEW_TOOLS + ("refine
 OTHER_CARDS = ("usage_profile", "image_usage_profile", "concept_quantity")
 CANDIDATE = (r"画板|画布|(?:红|蓝)色?\s*(?:的|那|这|人|小|角色|图|还是|或|和|、|/)|对话里|历史|之前(?:的|那|这|发|传|上传)|新(?:放|的?那)|那一?张"
              r"|图\s*\d|第[一二两\d]张|@img|@canvas|(?<![a-z])(?:board|canvas|red|blue)(?![a-z])")
-# A question counts when it asks which one, or names one of the candidate pictures (the board's, the red one, the earlier
-# one, a handle). "需要贴图吗？" or "这张图要什么风格？" is about something else.
+PLACE = r"画板|画布|对话里|历史|图\s*\d|@img|@canvas|(?<![a-z])(?:board|canvas)(?![a-z])"
+# What a question about something else is about.
+OTHER_TOPIC = r"风格|画风|贴图|纹理|材质|配色|颜色|面数|姿势|尺寸|比例|(?<![a-z])(?:style|textures?|textured|colou?rs?)(?![a-z])"
+# A question counts when it asks which one or to pick one, names one of the candidate pictures (the board's, the red one, the
+# earlier one, a handle), or sets two of them side by side, with or without a question mark. "需要贴图吗？", "这张图要什么风格？"
+# and "图1要什么风格？" are about something else; "用画板上那张做带贴图的模型吗？" still asks about the picture.
 WHICH_PICTURE = re.compile(
     r"(?<!不管)(?<!无论)(?<!随便)哪一?(?:张|幅|个(?:图|人形|角色))|(?:图|张|人形|角色|转)[^。！？!?\n]*哪一?个\s*(?:[？?。，,]|$)"
-    r"|(?:" + CANDIDATE + r")[^。！？!?\n]*[？?]"
+    r"|(?:" + CANDIDATE + r")(?![^。！？!?\n]*(?:" + OTHER_TOPIC + r"))[^。！？!?\n]*[？?]"
+    r"|(?:用|拿|以|基于|(?<![a-z])use (?:the )?)(?:的是)?[^。！？!?，,\n]{0,4}(?:" + CANDIDATE + r")(?!.{0,3}(?:" + OTHER_TOPIC + r"))[^。！？!?\n]*[？?]"
+    r"|(?:" + CANDIDATE + r")[^。！？!?\n]*还是[^。！？!?\n]*(?:" + CANDIDATE + r")(?!.{0,3}(?:" + OTHER_TOPIC + r"))"
+    r"|(?<!再)(?<!另)选(?:择|出|定)?(?![^。！？!?，,\n]{0,8}(?:" + OTHER_TOPIC + r"))[^。！？!?，,\n]{0,8}(?:参考图|图片|一张)\s*(?:[。！？!?，,：:]|$)"
     r"|(?:是指|指的是|说的是)[^。！？!?\n]*[？?]|用(?:的是)?这一?张图?片?(?:吗|么|[，,]?\s*(?:对|可以|行)吗)"
     r"|which (?:one(?!\s*[,:：，])|picture|image)", re.I)
 
@@ -122,13 +130,16 @@ def used_given_picture(messages, generators, given):
 
 
 def card_asks_which_picture(card):
-    """Its question or message asks which one, or an option names one of the candidate pictures. A card about the style or
-    the texture leaves open which picture was taken."""
+    """Its question or message asks which one, or an option names one of the candidate pictures. A card about the style, the
+    colours or the texture leaves open which picture was taken, unless its options tell the pictures apart by their place."""
     if card.get("kind") in OTHER_CARDS:
         return False
     labels = [str(option.get("label") or "") for option in card.get("options") or [] if isinstance(option, dict)]
-    return (any(WHICH_PICTURE.search(str(card.get(field) or "")) for field in ("question", "message"))
-            or any(re.search(rf"{CANDIDATE}|(?:红|蓝)色?$", label, re.I) for label in labels))
+    if any(WHICH_PICTURE.search(str(card.get(field) or "")) for field in ("question", "message")):
+        return True
+    if re.search(OTHER_TOPIC, str(card.get("question") or ""), re.I):
+        return any(re.search(PLACE, label, re.I) and not re.search(OTHER_TOPIC, label, re.I) for label in labels)
+    return any(re.search(rf"{CANDIDATE}|(?:红|蓝)色?$", label, re.I) for label in labels)
 
 
 def asked_which_picture(messages, text):
@@ -137,12 +148,16 @@ def asked_which_picture(messages, text):
             or bool(WHICH_PICTURE.search(text or "")))
 
 
-def judge(kind, generators, messages, text, given=(), waiting=True):
+def judge(kind, generators, messages, text, given=(), waiting=True, modelling=True):
     """[(item, ok, detail)] for the judged turn. `given` are the handles the scenario is about: those of the turn's own
     pictures (canvas, attached) or of the picture the person named (history_named). `waiting`: an approval card is open. In
-    strict mode every step the server accepts opens one, so without a card the picture call was handed back (#753)."""
+    strict mode every step the server accepts opens one, so without a card the picture call was handed back (#753).
+    `modelling`: one of the open cards is for a 3D step; without it a model call was handed back too, and the clean-up the
+    Agent went on with settles which picture it took."""
     names = tool_names(messages)
     call = last_call(messages, *generators) or last_call(messages, *PICTURE_TOOLS)
+    if kind == "history_then_board" and waiting and not modelling:
+        call = last_call(messages, *PICTURE_TOOLS)
     refs = picture_refs(call) if call else []
     detail = f"last picture call={call.get('name') if call else None} pictures={refs} given={list(given)} tools={names}"
     if kind == "canvas":
@@ -241,15 +256,16 @@ def run_case(live, report, label, prompt, kind, generators, attempt=1):
         text = texts[-1] if texts else ""
     if os.environ.get("BOARD_AGENT_DUMP"):  # debugging aid: what the turn's messages carried, as stored
         for message in live.messages(session)[before:]:
-            print("DUMP:", common.one_line(json.dumps(message, ensure_ascii=False), 1800), flush=True)
+            print("DUMP:", clean(message)[:1800], flush=True)
     print(f"INFO: [{tag}] tool calls: {names}; approval cards: {len(cards)}; tasks: {len(live.tasks(session))}", flush=True)
-    print(f"INFO: [{tag}] reply: {common.one_line(text, 260)}", flush=True)
+    print(f"INFO: [{tag}] reply: {clean(text)[:260]}", flush=True)
     for card in cards:  # nothing is generated, not even by mistake
         status, _ = live.decide_grant(card.get("request_id"), approve=False)
         print(f"INFO: [{tag}] approval card denied: HTTP {status}", flush=True)
     if kind in ("canvas", "attached"):
         given = common.user_handles(messages)
-    return check_all(report, tag, judge(kind, generators, messages, text, given, bool(cards)), messages,
+    return check_all(report, tag, judge(kind, generators, messages, text, given, bool(cards),
+                                        any(card.get("capability") in THREE_D for card in cards)), messages,
                      live.pending_choices(session))
 
 
