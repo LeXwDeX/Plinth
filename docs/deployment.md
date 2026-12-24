@@ -663,6 +663,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - `application.chat.choice.kinds[].step.missing_model_correction` 与 `mismatch_correction` 可选（中文与各 bundle）：前者缺了，文字换了模型却没写 `model` 的卡直接打开；后者缺了，与卡上不符的调用沿用 `unchosen_refusal`，用户可能要再点一次。
 - 回滚见本节末「从 v1.10.0 回滚」。
 
+**升级说明：只取未结束的任务（#1401）。** 没有数据库迁移，Catalog revision `2026-12-24.1401.1`。新增可选 `application.task_history.api.query.unfinished`（默认 `unfinished`）；自定义 `CATALOG_FILE` 不补照常启动，打开页面时仍逐页翻完任务历史。旧镜像不认识这个键，回滚时换回升级前的 Catalog。
+
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交：不会扣费，但用户点继续、批准或重试都会一直失败。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-23.1361.1",
+    "revision": "2026-12-24.1401.1",
     "terminology": {
       "user_facing": [
         {
@@ -14818,7 +14818,8 @@
           "type": "type",
           "search": "search",
           "status": "status",
-          "hide_failures": "hideFailures"
+          "hide_failures": "hideFailures",
+          "unfinished": "unfinished"
         },
         "fields": {
           "data": "data",

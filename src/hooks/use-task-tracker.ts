@@ -10,7 +10,7 @@
  * 轮询失败保持静默重试（下一个 tick 再试），404 视为终态。
  *
  * 页面加载/刷新后内存任务集合清空，本 hook 还会从服务端任务列表
- * （runtime.http.routes.tasks，按非终态过滤）回灌仍在运行的任务，
+ * （runtime.http.routes.tasks，只取未结束的）回灌仍在运行的任务，
  * 让托盘与轮询在刷新后自动恢复，不依赖丢失的 SSE 现场。
  */
 
@@ -48,6 +48,7 @@ export function useTaskTracker(): void {
       tasksRoute: schema.runtime.http.routes.tasks,
       taskStates: schema.task_states,
       progressMaximum: schema.runtime.frontend.percentage_multiplier,
+      unfinished: { name: schema.task_history.api.query.unfinished, value: schema.task_history.values.enabled },
       signal: controller.signal,
       register: (input) => {
         // #665: a running task the person cleared with X stays cleared after a reload (`listed`); one not cleared

@@ -52,7 +52,8 @@ GRANDFATHERED = {
     # +584 bytes: the module and data flow of the provider status table (#1263).
     # +505 bytes: per-unit spending of the automatic completion, a pointer to 07 (#1081).
     # +241 bytes: a masked result is composed before it is stored (#1107), a data contract change.
-    "docs/architecture.md": (160463, 1518, 27),
+    # +301 bytes: the unfinished-only query of the public Task list and its fallback (#1401), an interface contract.
+    "docs/architecture.md": (160764, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -88,7 +89,8 @@ GRANDFATHERED = {
     # the data, with the read-only checks before the stop and the export of the upstream job IDs (#1357, #1358).
     # +732 bytes: the upgrade note of #1361 and #1362 (two optional texts and an optional tool parameter).
     # +1223 bytes: the upgrade note of four optional Catalog keys that v1.10.0 left out (#1363).
-    "docs/deployment.md": (180239, 1752, 39),
+    # +357 bytes: the upgrade and rollback note of #1401 (an optional Catalog key).
+    "docs/deployment.md": (180596, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
