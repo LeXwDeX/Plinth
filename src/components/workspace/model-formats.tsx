@@ -390,7 +390,8 @@ export function ModelFormatsView({
     </ul>
   );
   // Continuing a paused conversion runs it again; a canceled run that was, or may have been, charged is said (#1398).
-  const canceledRun = paused.find((step) => step.canceledRun)?.canceledRun;
+  // Several plans may be paused: the button continues the first one, so only that one's run counts.
+  const canceledRun = paused.find((step) => step.planId !== '')?.canceledRun;
   const resumeLabel = resume ? chargeAgainLabel(schema, resume.label, canceledRun?.charge ?? '') : '';
   const resumeButton = paused.length > 0 && resume ? (
     <Action
@@ -493,7 +494,7 @@ export function ModelFormatsView({
               </span>
               {[...notes].map(([note, ids]) => (
                 <span key={note} className="text-muted-foreground" data-testid="model-formats-charged">
-                  {ids.length === step.formats.length ? note : schemaMessage(schema, 'ui.workspace.model_formats.formats_note', { formats: named(ids), note })}
+                  {ids.length === step.formats.length ? note : schemaMessage(schema, 'ui.workspace.model_formats.formats_note', { formats: named(ids), note }) || note}
                 </span>
               ))}
               {refetches.map((refetch) => (
@@ -605,15 +606,19 @@ export function ModelFormatsPanel({ taskId, sessionId, collapsible = false, pinn
   const resume = useProcessingPlanResume(pausedPlan, { onResumed: reloadAll, onFailed: reloadAfterFailure });
 
   // 补齐产生的新任务进入任务列表，用户能看到进度与结果。已经结束的转换按历史任务登记：打开格式页
-  // 不把很早以前的失败当成刚失败来提醒（#1398）。
+  // 不把很早以前的失败当成刚失败来提醒（#1398）。这个页面见过它在进行的计划除外：很快的转换在两次读取之间
+  // 就结束了，它的结局仍是新消息。
+  const seenGoing = useRef(new Set<string>());
   useEffect(() => {
     if (!coverage || !sessionId) return;
     for (const step of coverage.steps) {
+      const going = step.state === 'PENDING' || step.state === 'RUNNING';
+      if (going && step.planId) seenGoing.current.add(step.planId);
       if (step.resultTaskId && step.capability) {
         registerTask({
           taskId: step.resultTaskId, sessionId, capability: step.capability,
           progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false, formatOf: taskId,
-          restored: step.state !== 'PENDING' && step.state !== 'RUNNING',
+          restored: !going && !seenGoing.current.has(step.planId),
         });
       }
     }

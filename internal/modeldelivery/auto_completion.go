@@ -429,6 +429,9 @@ func (s *Service) autoPlans(
 		remaining[format] = true
 	}
 	blocked := map[string]string{}
+	// left are the formats a paid route was kept from because of their charge:
+	// no later paid route may convert them either (#1398).
+	left := map[string]bool{}
 	var plans []autoPlan
 	for _, route := range s.autoRoutes() {
 		if !route.offering.Enabled || !s.gateway.OfferingAvailable(route.offering.ID) {
@@ -450,10 +453,12 @@ func (s *Service) autoPlans(
 			held := false
 			for _, format := range candidate.providedFormats() {
 				_, running := state.view.inFlight[format]
-				if !running && !(route.paid && remaining[format] && state.view.charged[format]) {
+				charged := route.paid && state.view.charged[format] && (remaining[format] || left[format])
+				if !running && !charged {
 					continue
 				}
 				held = true
+				left[format] = left[format] || charged
 				delete(remaining, format)
 				delete(blocked, format)
 			}

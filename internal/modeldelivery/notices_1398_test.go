@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/processing"
 )
@@ -270,5 +271,77 @@ func TestPausedPlanNamesItsCanceledCharge1398(t *testing.T) {
 		if (run != nil) != (want != "") || run != nil && (run.Charge != want || !run.Canceled || (run.Amount != nil) != (want == ChargeConfirmed)) {
 			t.Fatalf("%q: canceled run = %#v", charge, run)
 		}
+	}
+}
+
+// A known price is named whichever run came last: a newer run of unknown outcome
+// does not hide it.
+func TestAKnownChargeIsNotHiddenByAPossibleOne1398(t *testing.T) {
+	for name, minute := range map[string]int{"possible one last": 0, "possible one first": 2} {
+		t.Run(name, func(t *testing.T) {
+			f := failedDirect1345(t, &generation.Failure{Ambiguous: true}, generation.RefetchEligibility{Reason: generation.RefetchNotApplicable})
+			f.addDirect1345("direct-charged", `"fbx"`, minute, generation.RefetchEligibility{Reason: generation.RefetchExpired})
+			coverage := f.coverage1337(t)
+			if run := rowRun1398(t, coverage, "fbx"); run == nil || run.Charge != ChargeConfirmed || run.Amount == nil || coverage.CompletionCharge != ChargeConfirmed {
+				t.Fatalf("last run = %#v, completion charge = %q", run, coverage.CompletionCharge)
+			}
+		})
+	}
+}
+
+// The person converted again after a plan of unknown outcome, and that run
+// failed without a charge: the earlier one may still have been charged.
+func TestALaterFreeFailureKeepsThePossibleCharge1398(t *testing.T) {
+	for name, retryable := range map[string]bool{"retryable": true, "given up": false} {
+		t.Run(name, func(t *testing.T) {
+			f := failedConvert330(t)
+			first := ""
+			for id, plan := range f.store.plans {
+				first = id
+				plan.Failure, plan.Steps[0].Failure, plan.Steps[0].Retryable = processing.ReasonSubmitUnknown, processing.ReasonSubmitUnknown, false
+				f.store.plans[id] = plan
+			}
+			task := f.tasks["convert-failed"]
+			task.Failure = &generation.Failure{Class: generation.FailureSubmissionUnknown, Ambiguous: true}
+			f.tasks[task.ID] = task
+			clear(f.eligibility)
+			f.eligibility[task.ID] = generation.RefetchEligibility{SourceTaskID: task.ID, Reason: generation.RefetchNotApplicable}
+			if _, err := f.service.Complete(context.Background(), "owner", "meshy-task", "fbx"); err != nil {
+				t.Fatal(err)
+			}
+			for id, plan := range f.store.plans {
+				if id != first {
+					plan.State, plan.Failure = processing.Failed, processing.ReasonSubmitRejected
+					plan.Steps[0].State, plan.Steps[0].Failure, plan.Steps[0].Retryable = processing.Failed, processing.ReasonSubmitRejected, retryable
+					f.store.plans[id] = plan
+				}
+			}
+			if run := rowRun1398(t, f.coverage1337(t), "fbx"); run == nil || run.Charge != ChargePossible {
+				t.Fatalf("last run = %#v", run)
+			}
+		})
+	}
+}
+
+// A Catalog may declare several paid routes. The one that comes later does not
+// pay for a format the first was kept from.
+func TestNoLaterPaidRouteConvertsAChargedFormat1398(t *testing.T) {
+	for name, failure := range map[string]*generation.Failure{"possible": {Ambiguous: true}, "charged": {Charged: true}} {
+		t.Run(name, func(t *testing.T) {
+			f := failedDirect1345(t, failure, generation.RefetchEligibility{Reason: generation.RefetchNotApplicable})
+			delivery := &f.service.schema
+			delivery.Conversions = slices.Clone(delivery.Conversions)
+			first := slices.IndexFunc(delivery.Conversions, func(c catalog.ModelConversionSchema) bool { return c.OfferingID == string(meshyConvert) })
+			for index := range delivery.Conversions {
+				if route := &delivery.Conversions[index]; route.OfferingID == string(remeshOffering) {
+					route.Retired, route.Auto, route.MaxNativeAmount = false, catalog.ConversionAutoPaid, delivery.Conversions[first].MaxNativeAmount
+				}
+			}
+			delivery.AutoCompletion.RouteOrder = append(slices.Clone(delivery.AutoCompletion.RouteOrder), string(remeshOffering))
+			f.unavailable[remeshOffering] = false
+			if f.paidFor1345(t, "fbx") {
+				t.Fatal("the platform paid by the next route")
+			}
+		})
 	}
 }

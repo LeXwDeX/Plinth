@@ -115,12 +115,13 @@ type directCharge struct {
 	fetch       bool
 }
 
-// keepCharge keeps the charge for the formats without one. Listings are newest
-// first, so the first one kept is the last run, unless only an older one can
-// still be fetched for free.
+// keepCharge keeps the charge a person has to know most about for each format
+// (rank): one that can still be fetched for free, then one with a known price,
+// then one that may have been charged. Listings are newest first, so among
+// equals the last run stays.
 func (v view) keepCharge(formats []string, charge directCharge) {
 	for _, format := range formats {
-		if last, kept := v.lastCharge[format]; !kept || charge.fetch && !last.fetch {
+		if last, kept := v.lastCharge[format]; !kept || charge.rank() > last.rank() {
 			v.lastCharge[format] = charge
 		}
 	}

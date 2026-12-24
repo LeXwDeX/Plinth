@@ -882,6 +882,12 @@ func (s *Service) givenUp(ctx context.Context, v *view, plan processing.Plan) bo
 		format, _ := s.completionFormat(plan)
 		s.markAmbiguous(ctx, v, plan, format)
 	}
+	// Later runs under the renewed key must not hide what this one was, or may
+	// have been, charged (#1398).
+	if charge := v.planCharge(plan); charge.rank() > 0 {
+		format, _ := s.completionFormat(plan)
+		v.keepCharge(s.requestedFormats(plan, format), charge)
+	}
 	return true
 }
 

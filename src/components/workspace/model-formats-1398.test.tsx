@@ -69,6 +69,12 @@ describe('what an earlier conversion may have cost (#1398)', () => {
     expect(screen.getByTestId('model-formats-resume').textContent).toBe('继续 · 可能再次计费');
   });
 
+  it('speaks of the plan the button continues, not of another paused one', () => {
+    show(coverage([], [step({ state: 'PAUSED', plan_id: 'p1', formats: ['obj'] }), step({ state: 'PAUSED', plan_id: 'p2', canceled_run: { canceled: true, charge: 'possible' } })]),
+      { resume: { label: '继续', disabled: false, busy: false, onResume: () => {} } });
+    expect(screen.getByTestId('model-formats-resume').textContent).toBe('继续');
+  });
+
   it('shows the whole note instead of cutting it off', () => {
     show(coverage([row('fbx', { charge: 'possible' })], [step()]));
     expect(screen.getByTestId('model-format-hint-fbx').closest('.truncate')).toBeNull();
@@ -123,4 +129,13 @@ it('registers a conversion that ended before the page opened as history, a runni
   mock.coverage = coverage([row('fbx')], [step({ ...failed, formats: ['fbx'] }), step({ state: 'RUNNING', plan_id: 'p2', result_task_id: 'convert-running', formats: ['obj'] })]);
   render(<ModelFormatsPanel taskId="t1" sessionId="s1" />);
   expect(mock.registerTask.mock.calls.map(([input]) => [input.taskId, input.restored])).toEqual([['convert-failed', true], ['convert-running', false]]);
+});
+
+it('registers a conversion that ended between two reads as new when this page saw its plan going (#1398)', () => {
+  mock.coverage = coverage([row('fbx')], [step({ state: 'PENDING', plan_id: 'p1', formats: ['fbx'] })]);
+  const { rerender } = render(<ModelFormatsPanel taskId="t1" sessionId="s1" />);
+  expect(mock.registerTask).not.toHaveBeenCalled();
+  mock.coverage = coverage([row('fbx')], [step({ ...failed, formats: ['fbx'] })]);
+  rerender(<ModelFormatsPanel taskId="t1" sessionId="s1" />);
+  expect(mock.registerTask.mock.calls.map(([input]) => [input.taskId, input.restored])).toEqual([['convert-failed', false]]);
 });
