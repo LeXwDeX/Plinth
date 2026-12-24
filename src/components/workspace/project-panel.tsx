@@ -329,8 +329,8 @@ function ProjectSections({ sessionId, projects }: { sessionId: string | null; pr
         source: promotion.reference, kind: input.kind, name: input.name, description: input.description || undefined,
       });
       noteOwnChange();
+      assetChanges.current += 1;
       if (assets) {
-        assetChanges.current += 1;
         setAssets((current) => [created, ...(current ?? [])]);
       } else {
         // No list to add it to: read the list, or the picture just saved would stay out of sight (#1385).

@@ -430,6 +430,19 @@ describe('project panel with a part that cannot be read (#1385)', () => {
     expect(screen.getByTestId('project-asset-a2')).toBeTruthy();
   });
 
+  it('does not hide a promoted picture when the read after it fails and the first asset list answers last', async () => {
+    let answer: (assets: unknown[]) => void = () => undefined;
+    mock.listAssets.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }))
+      .mockImplementationOnce(offline)
+      .mockResolvedValue([roleB, ...mock.assets]);
+    render(<ProjectPanel sessionId="s1" />);
+    promoteFirstPicture();
+    await screen.findByTestId('project-assets-failed');
+    await act(async () => { answer([...mock.assets]); });
+    await screen.findByTestId('project-asset-a2');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   /** Opens the panel with one running list, types drafts, then pauses the list, which reads the lists and assets again. */
   const pauseListWithDrafts = async () => {
     const run = {
