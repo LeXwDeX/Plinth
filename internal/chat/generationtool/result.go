@@ -136,9 +136,9 @@ func PublicFailureText(chat catalog.ChatSchema, failure *generation.Failure, mes
 
 // MayHaveCharged reports whether the upstream may already have charged for a
 // failed Task: the failures TaskFailureReport leaves to the person, a job that
-// reports a charge, and a submission whose outcome is unknown.
+// reports a charge or leaves it open, and a submission whose outcome is unknown.
 func MayHaveCharged(chat catalog.ChatSchema, metered bool, failure *generation.Failure) bool {
-	return failure != nil && (failure.Charged || upstreamFailureAmbiguous(failure) || failureReason(chat, metered, failure) != "")
+	return failure != nil && (chargeUnconfirmed(failure) || failureReason(chat, metered, failure) != "")
 }
 
 // PublicFailureDetail is a failed Task's public detail (detail, already in
@@ -195,7 +195,8 @@ func PublicTaskFailureText(chat catalog.ChatSchema, provider string, task genera
 
 // ChargedFrame puts the Schema's "may already have been charged" frame around a
 // failure's public detail; without a declared frame the detail stands alone.
-// The task card uses it for a job that reports a charge (#1329).
+// The task card uses it for a job that reports a charge (#1329) or leaves it
+// open (#1360).
 func ChargedFrame(chat catalog.ChatSchema, detail string, localize func(string) string) string {
 	frame := chat.PendingApprovals.Messages.FailedMayHaveCharged
 	if frame == "" {
@@ -332,10 +333,12 @@ func ChargedFailureText(chat catalog.ChatSchema, provider string, metered bool, 
 }
 
 // AmbiguousFailureMessage is the Schema text the Agent relays for a failure
-// whose upstream may already have run and charged (#136): the class text,
-// else the shared ambiguous text. Empty for any other failure.
+// whose upstream may already have run and charged (#136), or that timed out
+// there without saying whether it charged (#1360; failureReason prefers the
+// vendor-failure text for it): the class text, else the shared ambiguous text.
+// Empty for any other failure.
 func AmbiguousFailureMessage(chat catalog.ChatSchema, failure *generation.Failure) string {
-	if failure == nil || !failure.Ambiguous {
+	if failure == nil || !failure.Ambiguous && !failure.ChargeUnconfirmed {
 		return ""
 	}
 	if message := chat.Presentation.Messages.GenerationFailedByClass[string(failure.Class)]; message != "" {

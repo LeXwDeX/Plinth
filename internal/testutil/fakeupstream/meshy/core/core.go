@@ -49,6 +49,13 @@ const TaskErrorHeader = "X-Fake-Task-Error"
 // page that it reports 0 (read 2026-12-23); none that kept its price was seen.
 const ScenarioTaskFailedCharged = "task-failed-charged"
 
+// ScenarioTaskTimeoutUnreported makes the created task end FAILED with
+// consumed_credits null: a failure that does not say whether it was charged
+// (#1360). It is chosen like ScenarioTaskFailedCharged; the task_error is
+// timeout unless TaskErrorHeader names another. Constructed: the v2 tasks page
+// says the field is null when it could not be read (read 2026-12-23).
+const ScenarioTaskTimeoutUnreported = "task-timeout-unreported"
+
 // CreateAnswerHeader selects, on the create request of a v2 task-object route,
 // a thinner answer than the full task object, for a client that must read the
 // task id from whichever shape the provider answers: CreateAnswerIDOnly drops
@@ -352,6 +359,8 @@ type task struct {
 	failure *taskError
 	// failCharged makes that FAILED task report its price as consumed.
 	failCharged bool
+	// failUnreported makes it report null instead.
+	failUnreported bool
 	// webhookMode is the delivery mode of its webhook updates and announced the
 	// states already sent (webhook.go).
 	webhookMode string
@@ -380,12 +389,12 @@ func taskErrorOf(r *http.Request) *taskError {
 	return nil
 }
 
-// failsCharged reports whether the request asks for ScenarioTaskFailedCharged.
-func failsCharged(r *http.Request) bool {
+// asksFor reports whether the request asks for one of this package's scenarios.
+func asksFor(r *http.Request, scenario string) bool {
 	if value := strings.TrimSpace(r.Header.Get(fakeupstream.ScenarioHeader)); value != "" {
-		return value == ScenarioTaskFailedCharged
+		return value == scenario
 	}
-	const name = fakeupstream.KeyPrefix + ScenarioTaskFailedCharged
+	name := fakeupstream.KeyPrefix + scenario
 	key := fakeupstream.BearerKey(r)
 	return key == name || strings.HasPrefix(key, name+"-") || strings.HasPrefix(key, name+"_")
 }
@@ -1001,11 +1010,14 @@ func (e *engine) create(kind Kind) http.HandlerFunc {
 				t.failure = &taskError{Type: "invalid_input", Code: "invalid_input", Message: "This model could not be rigged. Please check that the mesh is a single, well-formed humanoid character."}
 			}
 		}
-		t.failCharged = failsCharged(r)
+		t.failCharged = asksFor(r, ScenarioTaskFailedCharged)
+		t.failUnreported = asksFor(r, ScenarioTaskTimeoutUnreported)
 		if selected := taskErrorOf(r); selected != nil {
 			t.failure = selected
 		} else if t.failCharged && t.failure == nil {
 			t.failure = &taskError{Type: "server_error", Message: "An internal error occurred. Please retry."}
+		} else if t.failUnreported && t.failure == nil {
+			t.failure = &taskError{Type: "timeout", Code: "timeout", Message: "The task ran past a server-side time limit. Create the task again."}
 		} else if t.scenario == fakeupstream.ScenarioTaskFailed && t.failure == nil {
 			t.failure = &taskError{Type: "invalid_input", Code: "moderation_blocked", Message: "Fake injected task failure"}
 		}
@@ -1250,7 +1262,9 @@ func (e *engine) pollBody(r *http.Request, t *task, status string) map[string]an
 		e.shapeFinished(body)
 		// statusAt answers FAILED only for a task with a failure.
 		e.setTaskError(body, t.failure)
-		if !t.failCharged {
+		if t.failUnreported {
+			body["consumed_credits"] = nil
+		} else if !t.failCharged {
 			body["consumed_credits"] = json.Number("0")
 		}
 		return body
@@ -1324,7 +1338,8 @@ func (e *engine) setTaskError(body map[string]any, failure *taskError) {
 // the Pricing page's price in every state that reports one (PENDING,
 // IN_PROGRESS, SUCCEEDED; the 2026-11-20 and 2026-11-23 captures show the price
 // from the first poll), 0 for a FAILED task (refunded, set by the caller) unless
-// the request asked for one that reports a charge (ScenarioTaskFailedCharged) and,
+// the request asked for one that reports a charge (ScenarioTaskFailedCharged) or
+// says nothing (ScenarioTaskTimeoutUnreported, null, set by the caller) and,
 // constructed, 0 for a CANCELED one. A type the page has no price for keeps the
 // sample's value.
 func (e *engine) shapeCredits(t *task, body map[string]any, status string) {
