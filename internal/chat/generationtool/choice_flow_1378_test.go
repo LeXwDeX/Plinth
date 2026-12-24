@@ -226,23 +226,23 @@ func TestAHeldPriceEndsWhenTheStepRuns_1378(t *testing.T) {
 	flow.wantShown("a", "meshy.credit", "10")
 }
 
-// An option that names no model runs the session's own: it does not show the
-// price of another provider's model the Agent called, which it would not run.
+// An option that names no model takes the held call whole (#1381): the model the
+// Agent named itself is on the new card with its price, and the same call runs.
+// An option that names the session's own model keeps that one.
 func TestAnotherModelsHeldPriceNeedsItsName_1378(t *testing.T) {
+	const onMeshy = `{"prompt":"a chair","model":"meshy-7.5"}`
 	flow := newCardFlow1378(t, purpose1378("render"))
 	flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
 	flow.wantShown("a", "tripo.credit", "90")
-	flow.wantHeld(flow.pick("a", "call-1", `{"prompt":"a chair","model":"meshy-7.5"}`))
-	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
+	flow.wantHeld(flow.pick("a", "call-1", onMeshy))
+	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", tripoH3x1361)...))
 	flow.wantShown("a", "tripo.credit", "90")
-	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "meshy-7.5")...))
-	if quote := flow.option("a").NativeQuote; quote == nil || quote.Unit != "meshy.credit" {
-		t.Fatalf("quote = %+v; want the named model's own price", quote)
-	}
-	// The same card again does not stay closed: the call the correction asks
-	// for, without a model, runs at the price shown.
 	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
-	flow.wantRan(flow.pick("a", "call-2", textOnly1361), "90")
+	if step := flow.option("a").Step; step.Model != "meshy-7.5" {
+		t.Fatalf("step = %+v; want the model of the held call", step)
+	}
+	flow.wantShown("a", "meshy.credit", "40")
+	flow.wantRan(flow.pick("a", "call-2", onMeshy), "40")
 }
 
 // That call does not hide the price of an earlier one the option does run.
@@ -254,79 +254,69 @@ func TestAnotherModelsHeldPriceKeepsTheEarlierOne_1378(t *testing.T) {
 	flow.config.OfferingParameters, flow.config.OfferingParameterStates = nil, nil
 	flow.rebuild()
 	flow.wantHeld(flow.pick("a", "call-2", `{"prompt":"a chair","model":"meshy-7.5"}`))
-	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
+	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", tripoH3x1361)...))
 	flow.wantShown("a", "tripo.credit", "95")
 }
 
-// The purpose draws on a service with native prices; a transparent background
-// moves an edit to one without (#1315). A call with a picture on an option
-// without one is held once: the new card shows the edit and its price, and the
-// same call then runs. A card that offers both shapes keeps each as written.
+// The purpose draws on a service that shows no cost and edits on one with
+// prices. A call with a picture on an option without one is held once: the new
+// card shows the edit and its price, and the same call then runs. A card that
+// offers both shapes keeps each as written.
 func TestAHeldEditIsNotHeldAgain_1378(t *testing.T) {
-	const edit = `{"prompt":"a chair","reference_image_indices":[1],"background":"transparent"}`
+	const edit = `{"prompt":"a chair","reference_image_indices":[1]}`
 	held := func() *cardFlow1376 {
-		flow := newCardFlow1378(t, imagePurpose1378("model3d_input"))
-		flow.pictures = []string{"/api/v1/input-assets/front"}
-		flow.config.References = &fakeReferences{perURL: true}
-		flow.rebuild()
+		flow := newCardFlow1378(t, imagePurpose1378("icon_prop"))
+		flow.gateway.unavailable = map[generation.OfferingID]bool{}
+		for _, offering := range flow.gateway.Offerings(generation.ImageToImage) {
+			flow.gateway.unavailable[offering.ID] = offering.NativePricing == nil
+		}
+		flow.withPictures("front")
 		flow.wantOpen(flow.ask("refine_image", "text-to-image", twoOptions1378("重画", "")...))
-		flow.wantShown("a", "meshy.credit", "9")
+		if option := flow.option("a"); option.NativeQuote != nil || option.CreditsMetered {
+			t.Fatalf("option = %+v; want no cost shown", option)
+		}
 		flow.wantHeld(flow.pick("a", "call-1", edit))
 		return flow
 	}
 	flow := held()
 	flow.wantOpen(flow.askAgain("refine_image", "text-to-image", twoOptions1378("重画", "")...))
-	if option := flow.option("a"); option.Step.Capability != "image-to-image" || option.NativeQuote != nil || option.EstimatedCredits != 6 {
-		t.Fatalf("option = %+v, step = %+v; want the edit at its price", option, option.Step)
+	option := flow.option("a")
+	if option.Step.Capability != "image-to-image" || option.Step.Model == "" || option.NativeQuote == nil {
+		t.Fatalf("option = %+v, step = %+v; want the edit, its model and its price", option, option.Step)
 	}
-	if result := flow.pick("a", "call-2", edit); flow.gateway.submitCount != 1 {
-		t.Fatalf("result = %+v; want one run", result)
-	}
+	flow.wantRan(flow.pick("a", "call-2", edit), option.NativeQuote.TotalAmount)
 
 	flow = held()
 	flow.bothShapes = true
 	flow.wantOpen(flow.askAgain("refine_image", "text-to-image", twoOptions1378("重画", "")...))
-	if step := flow.option("a").Step; step.Capability != "text-to-image" {
-		t.Fatalf("step = %+v; want the new picture, the other option is the edit", step)
+	if option := flow.option("a"); option.Step.Capability != "text-to-image" || option.NativeQuote != nil {
+		t.Fatalf("option = %+v; want the new picture, the other option is the edit", option)
 	}
-	flow.wantShown("a", "meshy.credit", "9")
+	if step := flow.option("edit").Step; step.Model == "" {
+		t.Fatalf("step = %+v; want the model of the held edit", step)
+	}
 	flow.pictures = nil
-	flow.wantRan(flow.pick("a", "call-2", textOnly1361), "9")
+	if result := flow.pick("a", "call-2", textOnly1361); flow.gateway.submitCount != 1 {
+		t.Fatalf("result = %+v; want one run", result)
+	}
 }
 
 // Four pictures of one prompt cost four times one: saved before the card opened
-// they are on it, saved after the click they are held once.
+// they are in its estimate. This service shows no cost, so saved after the card
+// they do not stop the pick (#1381).
 func TestTheNumberOfPicturesCounts_1378(t *testing.T) {
-	four := func(flow *cardFlow1376) {
-		flow.config.OfferingParameters = func(_, _, offering string) map[string]json.RawMessage {
-			if offering != "openai/gpt-image-2/text-to-image" {
-				return nil
-			}
-			return map[string]json.RawMessage{"n": json.RawMessage(`4`)}
-		}
-		flow.config.OfferingParameterStates = func(_, _, offering string) map[string]generationtool.RememberedParameter {
-			return map[string]generationtool.RememberedParameter{"n": {Value: json.RawMessage(`4`), Source: "agent"}}
-		}
-		flow.rebuild()
-	}
 	for _, before := range []bool{true, false} {
-		flow := newCardFlow1378(t, imagePurpose1378("icon_prop"))
+		flow, want := newCardFlow1378(t, imagePurpose1378("icon_prop")), 6
 		if before {
-			four(flow)
+			flow.saveFour()
+			want = 24
 		}
 		flow.wantOpen(flow.ask("refine_image", "text-to-image", twoOptions1378("画图标", "")...))
-		if !before {
-			if shown := flow.option("a").EstimatedCredits; shown != 6 {
-				t.Fatalf("shows %d; want one picture", shown)
-			}
-			four(flow)
-			flow.wantHeld(flow.pick("a", "call-1", textOnly1361))
-			flow.wantOpen(flow.askAgain("refine_image", "text-to-image", twoOptions1378("画四张图标", "")...))
+		if shown := flow.option("a").EstimatedCredits; shown != want {
+			t.Fatalf("before=%v: estimates %d; want %d", before, shown, want)
 		}
-		if shown := flow.option("a").EstimatedCredits; shown != 24 {
-			t.Fatalf("shows %d; want four pictures", shown)
-		}
-		if result := flow.pick("a", "call-2", textOnly1361); flow.gateway.submitCount != 1 {
+		flow.saveFour()
+		if result := flow.pick("a", "call-1", textOnly1361); flow.gateway.submitCount != 1 {
 			t.Fatalf("before=%v: result = %+v; want one run", before, result)
 		}
 	}
@@ -361,6 +351,7 @@ func TestAnApprovedPlanCoversTheDearerStep_1378(t *testing.T) {
 		t.Fatalf("result = %+v submits=%d; want the planned step to run", result, gateway.submitCount)
 	}
 	unplanned, command, gateway, _ := policyHarness(t, sessionMode{mode: "auto"}, "refine_image", "text-to-image")
+	gateway.offerings[0].CreditsMetered = true // a service that shows its cost
 	command.ChoiceScope = scope
 	if result := executeBudgetCall(t, unplanned, command, "call-a"); !result.NoSubmission || gateway.submitCount != 0 || result.AgentContent != "mismatch" {
 		t.Fatalf("result = %+v submits=%d; want the correction", result, gateway.submitCount)

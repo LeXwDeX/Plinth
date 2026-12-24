@@ -1,4 +1,4 @@
-import type { TaskStateSchema } from '@/lib/product-schema';
+import type { ProductSchema, TaskStateSchema } from '@/lib/product-schema';
 import { projectNativeTaskDetail, type TrackedTaskProjection } from '@/lib/workspace/task-projection';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
@@ -67,6 +67,23 @@ async function fetchTask(taskId: string, options: TaskReadOptions, signal: Abort
 export function applyTaskRead(taskId: string, read: TaskRead, activeSessionId: string | null): void {
   if (read.kind === 'not-found') useWorkspaceStore.getState().markTaskNotFound(taskId);
   else if (read.kind === 'detail') useWorkspaceStore.getState().applyTaskDetail(taskId, read.projection, activeSessionId);
+}
+
+/**
+ * #1356: reads the failed task and its failed refetches in the page again, after a refetch of it started or its retry was
+ * refused: their cards still show the actions of before. A read without a detail changes nothing.
+ */
+export async function refreshFailedTasks(schema: ProductSchema, sourceTaskId: string): Promise<void> {
+  const failed = useWorkspaceStore.getState().trackedTasks.filter((task) => task.failure !== null && !task.notFound
+    && (task.taskId === sourceTaskId || task.failure.retryOutlook?.sourceTaskId === sourceTaskId));
+  await Promise.all(failed.map(async (task) => {
+    const read = await readTask(task.taskId, {
+      route: schema.runtime.http.routes.task_item, taskStates: schema.task_states,
+      progressMaximum: schema.runtime.frontend.percentage_multiplier,
+      timeoutMilliseconds: schema.runtime.frontend.task_read_timeout_milliseconds,
+    });
+    if (read.kind === 'detail') applyTaskRead(task.taskId, read, null);
+  }));
 }
 
 const unended = (sessionId: string) =>

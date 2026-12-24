@@ -73,10 +73,11 @@ func harnessPanelInput(command chat.ToolCommand) json.RawMessage {
 
 // cardPriceRefusal holds the chosen step to the price on its card (#1361,
 // #1376), compared with the quote just frozen for this call, so the parameters
-// count (#1378). A dearer call is not submitted: the refusal tells the Agent to
-// open the card again in this reply, and its summary carries the price that
-// card shows. awaitsApproval is a step that stops on its approval card, where
-// the person reads the price before it runs.
+// (#1378) and a model that changed since the card opened (#1367) count. A call
+// that costs more, or in another unit, is not submitted: the refusal tells the
+// Agent to open the card again in this reply, and its summary carries the step
+// that card shows. awaitsApproval is a step that stops on its approval card,
+// where the person reads the price before it runs.
 func (executor *Executor) cardPriceRefusal(ctx context.Context, command chat.ToolCommand, capability generation.Capability,
 	offering generation.Offering, prepared generation.PreparedInput, awaitsApproval bool) (chat.ToolResult, bool) {
 	scope := command.ChoiceScope
@@ -84,31 +85,41 @@ func (executor *Executor) cardPriceRefusal(ctx context.Context, command chat.Too
 		// Not the option's step: the approved plan or the free route let it by.
 		return chat.ToolResult{}, false
 	}
+	showsCost := prepared.NativeQuote != nil || offering.CreditsMetered
 	actual := chat.StepAmount(prepared.NativeQuote, prepared.EstimatedCredits)
 	if actual == nil {
 		return chat.ToolResult{}, false // the kernel never freezes a quote it cannot read
 	}
-	fixed, named := activeHarness(command), callNamesModel(command)
+	fixed := activeHarness(command)
 	if fixed && scope.SwitchesFunction {
 		// The option only switched to the function; the person then read this
 		// price in its panel, for the service they picked there.
 		native, credits, err := chat.QuoteStepInput(offering, harnessPanelInput(command))
 		if shown := chat.StepAmount(native, credits); err == nil && shown != nil {
 			panel := *scope
-			panel.Quote = shown
+			panel.Quote, panel.CostHidden = shown, !showsCost
 			scope = &panel
 		}
 	}
-	held := named || command.Tool.Processing != nil && !fixed && charges(offering) && !awaitsApproval
-	if scope.CoversPrice(capability, held, *actual) {
+	// The Agent chose a model of its own; the option named none.
+	unwritten := !fixed && scope.Step.Model == ""
+	named := unwritten && callNamesModel(command)
+	switched := named || unwritten && !scope.Permits(command.Call.Name, string(capability))
+	if scope.Quote == nil && unwritten && !switched {
+		return chat.ToolResult{}, false // the picked step, on a card whose price cannot be read
+	}
+	// Two services that show no cost look the same on both cards: the person
+	// would pick again without seeing why (#1381). A card that did show a number
+	// does not stand for a service whose cost nobody can read, nor does a card
+	// without one for a service that shows its cost.
+	if scope.Quote != nil && !showsCost && scope.CostHidden && !named ||
+		showsCost != scope.CostHidden && scope.CoversPrice(*actual) {
 		return chat.ToolResult{}, false
 	}
 	// The approval card shows the price of the step the person picked. A model
 	// the Agent changed to on its own, or the other shape of a picture, is held
 	// all the same: the Agent can still run what was picked.
-	switched := scope.Step.Model == "" && !fixed && (named || !scope.Permits(command.Call.Name, string(capability)))
-	comparable := scope.Quote != nil && scope.Quote.Unit == actual.Unit
-	if awaitsApproval && comparable && !switched || executor.planAllowsStep(ctx, command, capability, offering) {
+	if awaitsApproval && !switched || executor.planAllowsStep(ctx, command, capability, offering) {
 		return chat.ToolResult{}, false
 	}
 	executor.logger.Info("a step dearer than its direction card was not submitted", "session_id", command.SessionID,
@@ -120,6 +131,7 @@ func (executor *Executor) cardPriceRefusal(ctx context.Context, command chat.Too
 		}),
 		NoSubmission: true,
 		Summary: chat.HeldStepSummary(chat.HeldStep{Capability: capability, OfferingID: offering.ID,
-			EstimatedCredits: prepared.EstimatedCredits, NativeQuote: prepared.NativeQuote, NamesModel: named}),
+			EstimatedCredits: prepared.EstimatedCredits, NativeQuote: prepared.NativeQuote,
+			NamesModel: scope.Step.Model != "" || callNamesModel(command)}),
 	}, true
 }
