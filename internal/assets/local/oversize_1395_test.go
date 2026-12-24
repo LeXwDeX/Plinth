@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,8 +17,9 @@ import (
 )
 
 // declaredMemberZIP is a 3MF package whose model member stores packed bytes and
-// declares expanded ones. The refusals under test read headers only.
-func declaredMemberZIP(t *testing.T, packed int64, expanded uint64) *os.File {
+// declares expanded ones; each further size is one more member that stores a
+// single byte. The refusals under test read headers only.
+func declaredMemberZIP(t *testing.T, packed int64, expanded uint64, further ...uint64) *os.File {
 	t.Helper()
 	file, err := os.Create(filepath.Join(t.TempDir(), "declared.3mf"))
 	if err != nil {
@@ -47,6 +49,15 @@ func declaredMemberZIP(t *testing.T, packed int64, expanded uint64) *os.File {
 			t.Fatal(err)
 		}
 	}
+	for index, size := range further {
+		entry, err := archive.CreateRaw(&zip.FileHeader{Name: fmt.Sprintf("Metadata/extra%d.bin", index), Method: zip.Deflate, CompressedSize64: 1, UncompressedSize64: size})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write([]byte{0}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := archive.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -64,13 +75,18 @@ func TestOnlyARealLargeArchiveIsASizeVerdict1395(t *testing.T) {
 		name            string
 		packed          int64
 		expanded        uint64
+		further         []uint64
 		plain, profiled string
 	}{
-		{"large file", 150 << 20, 1<<30 + 1<<20, "zip_size_limit", "xml_size_limit"},
-		{"large file, impossible header", 150 << 20, 1 << 40, "archive_expansion_limit", "archive_expansion_limit"},
-		{"small file", 1 << 20, 1<<30 + 1<<20, "archive_expansion_limit", "archive_expansion_limit"},
+		{"large file", 150 << 20, 1<<30 + 1<<20, nil, "zip_size_limit", "xml_size_limit"},
+		{"large file, impossible header", 150 << 20, 1 << 40, nil, "archive_expansion_limit", "archive_expansion_limit"},
+		{"small file", 1 << 20, 1<<30 + 1<<20, nil, "archive_expansion_limit", "archive_expansion_limit"},
+		{"large file, members that add up", 150 << 20, 600 << 20, []uint64{500 << 20}, "zip_size_limit", "zip_size_limit"},
+		// No member alone is out of proportion; together they are.
+		{"large file, impossible total", 150 << 20, 1000 << 20, []uint64{1000 << 20}, "archive_expansion_limit", "archive_expansion_limit"},
+		{"large file, total past 64 bits", 150 << 20, 1000 << 20, []uint64{1<<64 - 2}, "archive_expansion_limit", "archive_expansion_limit"},
 	} {
-		file := declaredMemberZIP(t, test.packed, test.expanded)
+		file := declaredMemberZIP(t, test.packed, test.expanded, test.further...)
 		if got := inspectionReasonOf(inspectDeliveredAsset(file, "model", "3mf", "model/3mf")); got != test.plain {
 			t.Errorf("%s: reason = %q, want %q", test.name, got, test.plain)
 		}

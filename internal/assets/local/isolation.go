@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"path"
@@ -569,7 +570,9 @@ func inspectArchiveWithXMLPart(ctx context.Context, file io.ReaderAt, size int64
 			return rejectArchiveRule("zip_unsafe_path", "模型压缩包包含不安全路径")
 		}
 		if entry.UncompressedSize64 > maxArchiveBytes || total > maxArchiveBytes-entry.UncompressedSize64 {
-			return rejectArchiveRule(declaredSizeReason("zip_size_limit", size, entry.UncompressedSize64), "模型压缩包展开大小超出限制")
+			// total is at most maxArchiveBytes, so capping the member keeps the sum in range.
+			expanded := total + min(entry.UncompressedSize64, math.MaxInt64)
+			return rejectArchiveRule(declaredSizeReason("zip_size_limit", size, expanded), "模型压缩包展开大小超出限制")
 		}
 		total += entry.UncompressedSize64
 		if _, duplicate := names[name]; duplicate {
