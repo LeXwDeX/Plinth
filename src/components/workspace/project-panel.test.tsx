@@ -353,8 +353,91 @@ describe('project panel', () => {
     assetLists.listProjectLists.mockRejectedValue(new Error('offline'));
     render(<ProjectPanel sessionId="s1" />);
     const failed = await screen.findByTestId('project-asset-lists-failed');
-    expect(failed.textContent).toBe(messages['ui.asset_list.load_failed']);
+    expect(failed.textContent).toContain(messages['ui.asset_list.load_failed']);
     expect(screen.getByTestId('project-asset-a1').textContent).toContain('Role A');
+    assetLists.listProjectLists.mockResolvedValue([]);
+    fireEvent.click(failed.querySelector('button')!);
+    await screen.findByTestId('project-asset-lists-empty');
+    expect(mock.listAssets).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #1385: every part of the project is read and shown on its own.
+describe('project panel with a part that cannot be read (#1385)', () => {
+  const offline = () => Promise.reject(new Error('offline'));
+
+  it.each([
+    ['guide', 'project-style-text', mock.getStyleGuide, mock.getConventions, 'ui.project.style_section'],
+    ['conventions', 'project-conventions-brief', mock.getConventions, mock.getStyleGuide, 'ui.project.conventions_section'],
+  ] as const)('shows the pictures while the %s fails, and reads only that part again', async (part, field, broken, other, section) => {
+    broken.mockImplementationOnce(offline);
+    render(<ProjectPanel sessionId="s1" />);
+    const alert = await screen.findByTestId(`project-${part}-failed`);
+    expect(alert.textContent).toContain(messages['ui.project.load_failed']);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect((await screen.findByTestId('project-asset-a1')).textContent).toContain('Role A');
+    expect(screen.queryByTestId(field)).toBeNull(); // not an empty form that looks like an empty project
+    const retry = alert.querySelector('button')!;
+    expect(retry.getAttribute('aria-label')).toBe(`${messages['ui.project.retry']} ${messages[section]}`);
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByTestId(field)).toBeTruthy();
+    expect(broken).toHaveBeenCalledTimes(2);
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(mock.listAssets).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call the project empty when its pictures cannot be read', async () => {
+    mock.listAssets.mockImplementationOnce(offline);
+    render(<ProjectPanel sessionId="s1" />);
+    const alert = await screen.findByTestId('project-assets-failed');
+    const section = screen.getByTestId('project-assets-section');
+    expect(section.textContent).not.toContain(messages['ui.project.asset_empty']);
+    expect(section.textContent).not.toContain(messages['ui.project.asset_count'].replace('{count}', '0'));
+    // A draft typed meanwhile survives the retry of the pictures.
+    fireEvent.change(await screen.findByTestId('project-style-text'), { target: { value: 'unsaved words' } });
+    fireEvent.click(alert.querySelector('button')!);
+    await screen.findByTestId('project-asset-a1');
+    expect((screen.getByTestId('project-style-text') as HTMLTextAreaElement).value).toBe('unsaved words');
+  });
+
+  it('shows what was read before a slower part answers', async () => {
+    mock.getStyleGuide.mockReturnValueOnce(new Promise(() => undefined));
+    render(<ProjectPanel sessionId="s1" />);
+    await screen.findByTestId('project-asset-a1');
+  });
+
+  it('says once that the project cannot be read, and reads all of it again', async () => {
+    for (const read of [mock.getStyleGuide, mock.getConventions, mock.listAssets]) read.mockImplementationOnce(offline);
+    render(<ProjectPanel sessionId="s1" />);
+    const alert = await screen.findByTestId('project-failed');
+    expect(alert.textContent).toContain(messages['ui.project.load_failed']);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByTestId('project-assets-section').textContent).not.toContain(messages['ui.project.asset_empty']);
+    fireEvent.click(alert.querySelector('button')!);
+    await screen.findByTestId('project-asset-a1');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((screen.getByTestId('project-style-text') as HTMLTextAreaElement).value).toBe('warm ink');
+  });
+
+  it('never writes an answer of the project shown before into the one shown now', async () => {
+    mock.listAssets.mockImplementationOnce(offline);
+    const view = render(<ProjectPanel sessionId="s1" />);
+    const alert = await screen.findByTestId('project-assets-failed');
+    let answer: (assets: unknown[]) => void = () => undefined;
+    mock.listAssets.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    fireEvent.click(alert.querySelector('button')!);
+    mock.activeProjectId = 'prj_2';
+    mock.activeProject = { id: 'prj_2', name: 'Harbor Two', createdAt: '', updatedAt: '' };
+    mock.getStyleGuide.mockImplementationOnce(offline);
+    mock.listAssets.mockResolvedValue([{ ...mock.assets[0], id: 'b1', projectId: 'prj_2', name: 'Role of two' }]);
+    view.rerender(<ProjectPanel sessionId="s1" />);
+    await screen.findByTestId('project-asset-b1');
+    await screen.findByTestId('project-guide-failed');
+    expect(document.body.textContent).not.toContain('warm ink'); // nor does the other project's guide stay
+    await act(async () => { answer([...mock.assets]); });
+    expect(screen.queryByTestId('project-asset-a1')).toBeNull();
+    expect(screen.getByTestId('project-asset-b1')).toBeTruthy();
   });
 });
 
