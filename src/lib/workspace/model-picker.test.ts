@@ -159,6 +159,18 @@ describe('inpaint input output size (#308)', () => {
     ] });
     expect(buildInpaintInput(forced, 'edit', 'ref', 'mask', { width: 2048, height: 2048 })).toMatchObject({ size: '4096x4096' });
   });
+
+  // #1336: the server shrinks a covering size back onto the canvas, only for an Offering that composes the result.
+  it.each([
+    [{ width: 2048, height: 1365 }, '2064x1376'],
+    [{ width: 3840, height: 2160 }, '3840x2160'],
+  ])('asks a composing Offering for the size covering the canvas %o', (size, value) => {
+    expect(buildInpaintInput({ ...gptInpaint, mask_composite: true }, 'edit', 'ref', 'mask', size)).toMatchObject({ size: value });
+  });
+
+  it('keeps the nearest legal size for an Offering that does not compose', () => {
+    expect(buildInpaintInput(gptInpaint, 'edit', 'ref', 'mask', { width: 2048, height: 1365 })).toMatchObject({ size: '1536x1024' });
+  });
 });
 
 // #324: the trigger showed only the vendor short names ("MESHY · MESHY"), so two Meshy-served 2D
