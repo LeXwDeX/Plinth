@@ -1,6 +1,7 @@
 import { schemaMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { parsePriceAmount, type PriceTotal } from '@/lib/pricing';
 import { withRequestReference } from '@/lib/problem-reference';
+import { refreshFailedTasks } from '@/lib/workspace/task-read';
 
 // Upstream result refetch (#295): a failed task whose provider already
 // finished (and charged) can have its result fetched again from the accepted
@@ -91,6 +92,7 @@ export async function fetchRefetchEligibility(schema: ProductSchema, taskId: str
 
 // startRefetch asks the server to fetch the result again. A 409 is a definite
 // "cannot" with its reason; a repeat returns the refetch already running or done.
+// The failure cards in the page are read again, wherever the refetch was started (#1356).
 export async function startRefetch(schema: ProductSchema, taskId: string): Promise<RefetchStart> {
   const route = refetchRoute(schema, taskId);
   if (!route) throw new Error('refetch route unavailable');
@@ -102,5 +104,6 @@ export async function startRefetch(schema: ProductSchema, taskId: string): Promi
   const newTaskId = str(body.task_id);
   if (response.status === 409) return { eligibility, replayed: false };
   if (!newTaskId) throw new Error('refetch response malformed');
+  void refreshFailedTasks(schema, taskId);
   return { eligibility, taskId: newTaskId, replayed: body.replayed === true };
 }

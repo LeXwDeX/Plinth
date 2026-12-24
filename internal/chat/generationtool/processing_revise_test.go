@@ -227,3 +227,124 @@ func jsonNumber(value int64) string {
 	raw, _ := json.Marshal(value)
 	return string(raw)
 }
+
+// #1356: the Agent's retry of a step whose result is, or was, fetched again for
+// free is refused with the reason, and reading the plan says the same.
+func TestReviseProcessingPlanDoesNotRetryDuringAFreeRefetch1356(t *testing.T) {
+	h := newAgentPlanHarness(t, "auto", false)
+	messages := h.tool("plan_model_processing").Processing.Messages
+	refuseRetryDuringARefetch1356(t, h, messages.StepRefetching, messages.StepDelivered)
+}
+
+// A custom Catalog written before the two texts existed: the refusal is still
+// one the Schema declares.
+func TestReviseProcessingPlanRefusesARefetchedStepWithAnOlderCatalog1356(t *testing.T) {
+	h := newAgentPlanHarness(t, "auto", false)
+	messages := &h.tool("plan_model_processing").Processing.Messages
+	messages.StepRefetching, messages.StepDelivered = "", ""
+	actions := h.app.Chat.Processing.Failures.Actions
+	refuseRetryDuringARefetch1356(t, h, actions[string(generation.ActionRetryLater)], actions[string(generation.ActionAskUser)])
+}
+
+// A historical Catalog declares no processing failure texts at all: the refusal
+// and the plan still give the reason, not an empty message.
+func TestReviseProcessingPlanNamesTheRefetchWithAHistoricalCatalog1356(t *testing.T) {
+	for reason, view := range map[string]generation.RefetchEligibility{
+		processing.ReasonRetryRefetching: {Eligible: true, RefetchTaskID: "refetch", RefetchState: generation.TaskRunning},
+		processing.ReasonRetryDelivered:  {Reason: generation.RefetchDelivered, RefetchTaskID: "refetch", RefetchState: generation.TaskSucceeded},
+	} {
+		h := newAgentPlanHarness(t, "auto", false)
+		messages := &h.tool("plan_model_processing").Processing.Messages
+		messages.StepRefetching, messages.StepDelivered = "", ""
+		clear(h.app.Chat.Processing.Failures.Actions)
+		_, plan := h.propose(agentPlanArguments)
+		h.tick()
+		failed := h.gateway.tasks[h.get(plan.ID).Steps[0].TaskID]
+		failed.State, failed.Failure = generation.TaskFailed, &generation.Failure{Class: generation.FailureIntegrity}
+		h.gateway.tasks[failed.ID] = failed
+		h.tick()
+		h.gateway.refetches = map[generation.TaskID]generation.RefetchEligibility{failed.ID: view}
+		result, err := h.executor.ReviseProcessingPlan(context.Background(), reviseCommand(`{"plan_id":"`+plan.ID+`","expected_plan_version":`+
+			jsonNumber(h.get(plan.ID).Version)+`,"operation":"retry","step_index":0,"reason":"重试"}`))
+		if err != nil || !strings.Contains(result.Error, "fetched again for free") {
+			t.Fatalf("%s: retry = %+v %v", reason, result, err)
+		}
+		read, err := h.executor.Execute(context.Background(), h.command(agentPlanArguments), nil)
+		if err != nil || h.content(read)["message"] != result.Error {
+			t.Fatalf("%s: plan = %s %v", reason, read.AgentContent, err)
+		}
+	}
+}
+
+func refuseRetryDuringARefetch1356(t *testing.T, h *agentPlanHarness, refetching, delivered string) {
+	t.Helper()
+	_, plan := h.propose(agentPlanArguments)
+	h.tick()
+	plan = h.get(plan.ID)
+	failed := h.gateway.tasks[plan.Steps[0].TaskID]
+	failed.State = generation.TaskFailed
+	failed.Failure = &generation.Failure{Class: generation.FailureIntegrity}
+	h.gateway.tasks[failed.ID] = failed
+	h.tick()
+	stopped := h.get(plan.ID)
+	if stopped.State != processing.Failed {
+		t.Fatalf("plan = %s/%s", stopped.State, stopped.Failure)
+	}
+	submissions := len(h.gateway.commands)
+	for text, view := range map[string]generation.RefetchEligibility{
+		refetching: {Eligible: true, RefetchTaskID: "refetch", RefetchState: generation.TaskRunning},
+		delivered:  {Reason: generation.RefetchDelivered, RefetchTaskID: "refetch", RefetchState: generation.TaskSucceeded},
+	} {
+		h.gateway.refetches = map[generation.TaskID]generation.RefetchEligibility{failed.ID: view}
+		result, err := h.executor.ReviseProcessingPlan(context.Background(), reviseCommand(`{"plan_id":"`+plan.ID+`","expected_plan_version":`+
+			jsonNumber(stopped.Version)+`,"operation":"retry","step_index":0,"reason":"重试"}`))
+		if err != nil || text == "" || result.Error != text || !result.NoSubmission {
+			t.Fatalf("retry = %+v %v, want %q", result, err, text)
+		}
+		read, err := h.executor.Execute(context.Background(), h.command(agentPlanArguments), nil)
+		if err != nil || h.content(read)["message"] != text {
+			t.Fatalf("plan = %s %v, want %q", read.AgentContent, err, text)
+		}
+	}
+	if len(h.gateway.commands) != submissions {
+		t.Fatal("a refused retry submitted paid work")
+	}
+}
+
+// The repair inserted for a failed step is held by that step's free refetch:
+// the failure detail is the repair's, not the one the replaced step keeps.
+func TestProcessingPlanReportsAHeldRepairNotTheStepItReplaced1356(t *testing.T) {
+	h := newAgentPlanHarness(t, "auto", false)
+	_, plan := h.propose(agentPlanArguments)
+	h.tick()
+	plan = h.get(plan.ID)
+	failed := h.gateway.tasks[plan.Steps[0].TaskID]
+	failed.State = generation.TaskFailed
+	failed.Failure = &generation.Failure{Class: generation.FailureIntegrity}
+	h.gateway.tasks[failed.ID] = failed
+	h.tick()
+	repo := h.processingHarness.gateway.repo
+	stored, err := repo.GetProcessingPlan(context.Background(), "owner-a", plan.ID)
+	if err != nil || stored.State != processing.Failed {
+		t.Fatalf("plan = %+v %v", stored, err)
+	}
+	// As holdRetry leaves an inserted repair once the refetch delivered.
+	repair := stored.Steps[0]
+	repair.RevisionOperation = processing.OperationInsert
+	stored.Steps[0].State = processing.Skipped
+	stored.Steps[1] = repair
+	if err := repo.SaveProcessingPlan(context.Background(), stored); err != nil {
+		t.Fatal(err)
+	}
+	h.gateway.refetches = map[generation.TaskID]generation.RefetchEligibility{
+		failed.ID: {Reason: generation.RefetchDelivered, RefetchTaskID: "refetch", RefetchState: generation.TaskSucceeded}}
+	read, err := h.executor.Execute(context.Background(), h.command(agentPlanArguments), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, _ := h.content(read)["failure_detail"].(map[string]any)
+	if detail["code"] != processing.ReasonRetryDelivered || detail["step_index"] != float64(1) ||
+		detail["next_action"] != string(generation.ActionAskUser) || detail["user_decision_required"] != true {
+		t.Fatalf("failure detail = %v", detail)
+	}
+}

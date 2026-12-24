@@ -3064,6 +3064,9 @@ func (s *Server) submitTask(
 		s.writeMessageProblem(writer, http.StatusConflict, "conflict", "error.conflict")
 		return
 	}
+	if !s.retrySubmittable(writer, request, owner, prepared.SessionID, idempotencyKey) {
+		return
+	}
 	accepted, err := s.generation.SubmitPrepared(request.Context(), generation.SubmitPreparedCommand{
 		OwnerID: owner, SessionID: prepared.SessionID,
 		PreparedInputID:  prepared.ID,

@@ -44,6 +44,19 @@ func (s *Server) retryTask(writer http.ResponseWriter, request *http.Request, ow
 	})
 }
 
+// retrySubmittable answers the refusal itself when the submission is a paid retry
+// confirmed after a free refetch of the same result started (#1356).
+func (s *Server) retrySubmittable(writer http.ResponseWriter, request *http.Request, owner generation.OwnerID, session, key string) bool {
+	if s.retry == nil {
+		return true
+	}
+	if err := s.retry.CheckSubmit(request.Context(), owner, session, key); err != nil {
+		s.writeTaskRetryError(writer, err)
+		return false
+	}
+	return true
+}
+
 func (s *Server) writeTaskRetryError(writer http.ResponseWriter, err error) {
 	noteCause(writer, err)
 	switch {
@@ -51,6 +64,13 @@ func (s *Server) writeTaskRetryError(writer http.ResponseWriter, err error) {
 		s.writeMessageProblem(writer, http.StatusNotFound, "not_found", "error.task_not_found")
 	case errors.Is(err, taskretry.ErrNotRetryable):
 		s.writeMessageProblem(writer, http.StatusConflict, "task_not_retryable", "error.task_not_retryable")
+	case errors.Is(err, taskretry.ErrRefetching):
+		// An older custom Catalog may lack the optional refetch texts.
+		key := "ui.task.refetch.in_progress"
+		if s.message(key) == "" {
+			key = "error.task_not_retryable"
+		}
+		s.writeMessageProblem(writer, http.StatusConflict, "task_not_retryable", key)
 	case errors.Is(err, taskretry.ErrInProgress):
 		s.writeMessageProblem(writer, http.StatusConflict, "retry_in_progress", "error.retry_in_progress")
 	case errors.Is(err, taskretry.ErrDeclined):

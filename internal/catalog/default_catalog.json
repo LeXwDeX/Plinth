@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-24.1395.3",
+    "revision": "2026-12-24.1395.4",
     "terminology": {
       "user_facing": [
         {
@@ -4251,6 +4251,8 @@
         "ui.workspace.processing.plan_retry_source_expired": "来源模型在服务商处的原任务已超过保留期，这一步的服务又接受不了已保存的模型文件，重试不会成功，所以不提供重试。可以换一个服务或模型重新发起加工。",
         "ui.workspace.processing.plan_retry_source_incompatible": "按现在的规则，这个模型不能用于这一步（不满足该服务的输入条件），重试不会成功，所以不提供重试。可以换一个服务或模型重新发起加工。",
         "ui.workspace.processing.plan_retry_saved_file": "上次失败时引用的是服务商处的原任务，它已超过保留期。重试会改用已保存的模型文件；确认费用后可重试。",
+        "ui.workspace.processing.plan_retry_refetching": "正在免费重新取回这一步的结果，取回结束前不再付费重做。取回失败或取消后可以继续。",
+        "ui.workspace.processing.plan_retry_delivered": "这一步的结果已经免费取回，不需要再付费重做。这个计划不会接着往下做；还要继续加工时，请选中取回的模型重新发起。",
         "ui.workspace.processing.plan_resume_source_expired": "来源模型在服务商处的原任务已超过保留期，这一步的服务又接受不了已保存的模型文件，继续不会成功，所以不再提供继续。可以换一个服务或模型重新发起加工。",
         "ui.workspace.processing.plan_resume_source_incompatible": "按现在的规则，这个模型不能用于这一步（不满足该服务的输入条件），继续不会成功，所以不再提供继续。可以换一个服务或模型重新发起加工。",
         "ui.workspace.processing.plan_resume_frozen_expired": "这一步已确认的输入引用的是服务商处的原任务，它已超过保留期，继续不会成功，所以不再提供继续。重新发起加工时，平台会改用已保存的模型文件。",
@@ -10424,6 +10426,8 @@
               "revision_outside_plan": "这次修订超出了已批准的计划或预算，没有改动计划。请停下并询问用户；不要自行建立第二份计划。",
               "revision_not_started": "只能替换或跳过尚未开始、没有冻结输入的步骤；该步骤已准备、已授权或已提交，未改动计划。",
               "revision_retry_person": "这次重试可能已经扣费或结果不明，必须由用户在加工面板确认；未发起重试。",
+              "step_refetching": "这一步的结果正在免费重新取回，没有发起付费重试，也没有改动计划。请告诉用户正在取回；取回失败或取消后才可以重试，不要用别的方式另外付费重做这一步。",
+              "step_delivered": "这一步的结果已经免费重新取回，没有发起付费重试。不要再付费重做这一步；这个计划不会接着往下做，需要后续步骤时，以取回的模型为来源，先问用户再新建计划。",
               "revision_checkpoint_blocked": "计划因检查点未通过而停在下一步之前；请先按预案 insert 修正，或 waive_checkpoint 豁免该检查点，再替换或跳过其他步骤。未改动计划。",
               "revision_applied": "修订已应用；计划在已批准的预算与预案内继续。",
               "contingency_unknown": "已批准的制作计划里没有这个预案，未改动计划。",
@@ -19625,6 +19629,8 @@
             "ui.workspace.processing.plan_retry_source_expired": "The provider no longer keeps the source model's original task, and this step's service cannot take the saved model file, so a retry would fail and none is offered. Start the processing again with another service or model.",
             "ui.workspace.processing.plan_retry_source_incompatible": "Under the current rules this model cannot go into this step (it does not meet the service's input conditions), so a retry would fail and none is offered. Start the processing again with another service or model.",
             "ui.workspace.processing.plan_retry_saved_file": "The failed attempt referred to the provider's original task, which is past its retention. A retry uses the saved model file instead; you can retry after confirming the cost.",
+            "ui.workspace.processing.plan_retry_refetching": "This step's result is being fetched again for free. The step isn't paid for again until that ends; if it fails or is canceled, you can go on.",
+            "ui.workspace.processing.plan_retry_delivered": "This step's result has been fetched again for free, so there is nothing to pay for again. This plan does not go on from it; to process further, select the fetched model and start again.",
             "ui.workspace.processing.plan_resume_source_expired": "The provider no longer keeps the source model's original task, and this step's service cannot take the saved model file, so continuing would fail and is no longer offered. Start the processing again with another service or model.",
             "ui.workspace.processing.plan_resume_source_incompatible": "Under the current rules this model cannot go into this step (it does not meet the service's input conditions), so continuing would fail and is no longer offered. Start the processing again with another service or model.",
             "ui.workspace.processing.plan_resume_frozen_expired": "The confirmed input of this step refers to the provider's original task, which is past its retention, so continuing would fail and is no longer offered. Start the processing again: the saved model file is used instead.",
@@ -28930,7 +28936,7 @@
     },
     {
       "id": "meshy/meshy-7.5/text-to-3d",
-      "revision": "2026-12-24.1395.3",
+      "revision": "2026-12-24.1395.4",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -30645,7 +30651,7 @@
     },
     {
       "id": "meshy/meshy-7.5/image-to-3d",
-      "revision": "2026-12-24.1395.3",
+      "revision": "2026-12-24.1395.4",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -38452,7 +38458,7 @@
     },
     {
       "id": "meshy/processing/retexture",
-      "revision": "2026-12-24.1395.3",
+      "revision": "2026-12-24.1395.4",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -50782,7 +50788,7 @@
     },
     {
       "id": "meshy/meshy-7.5-multiview/image-to-3d",
-      "revision": "2026-12-24.1395.3",
+      "revision": "2026-12-24.1395.4",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
