@@ -132,7 +132,8 @@ GRANDFATHERED = {
     # +191 bytes: the storage reason of an archive that expands too far (#1395).
     "docs/architecture/03-backend-modules.md": (377849, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
-    "docs/architecture/04-frontend.md": (207365, 9008, 56),
+    # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
+    "docs/architecture/04-frontend.md": (208002, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -160,7 +161,8 @@ GRANDFATHERED = {
     # rule stands (#871), same rule.
     # +393 bytes: a timeout whose charge is open in the retry budgets (#1360), same rule.
     # +98 bytes: a plan continuation of a production-list item stays the item's (#1360), same rule.
-    "docs/architecture/07-generation-processing.md": (1020864, 7256, 388),
+    # +117 bytes: such a result is never a picture the person just put there (#1427), same rule.
+    "docs/architecture/07-generation-processing.md": (1020981, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

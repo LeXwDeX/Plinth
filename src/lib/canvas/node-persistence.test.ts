@@ -61,6 +61,25 @@ describe('canvas node persistence new fields', () => {
   });
 });
 
+describe('the mark of a result that joined the board by itself (#1427)', () => {
+  const picture: CanvasNode = { ...shape, type: 'image', shapeType: undefined, imageUrl: '/a', autoJoined: true };
+
+  it('survives a save and a reload, and changes what is saved', () => {
+    const restored = recordToNode(JSON.parse(JSON.stringify(nodeToRecord(picture))));
+    expect(restored?.autoJoined).toBe(true);
+    expect(computeNodesHash([restored as CanvasNode])).toBe(computeNodesHash([picture]));
+    expect(computeNodesHash([picture])).not.toBe(computeNodesHash([{ ...picture, autoJoined: undefined }]));
+  });
+
+  it('is absent from an unmarked layer, and only a true on a picture is read', () => {
+    const unmarked = nodeToRecord({ ...picture, autoJoined: undefined });
+    expect(JSON.parse(unmarked.data)).not.toHaveProperty('autoJoined');
+    expect(recordToNode(unmarked)?.autoJoined).toBeUndefined();
+    expect(recordToNode({ ...unmarked, data: '{"imageUrl":"/a","autoJoined":"true"}' })?.autoJoined).toBeUndefined();
+    expect(recordToNode({ ...unmarked, type: 'text', data: '{"autoJoined":true}' })?.autoJoined).toBeUndefined();
+  });
+});
+
 describe('merged version marks', () => {
   it('round-trips where a merged picture came from and when', () => {
     const node: CanvasNode = { ...shape, type: 'image', shapeType: undefined, imageUrl: '/a', mergedFrom: 'task1', mergedAt: '2026-10-08T10:00:00Z' };

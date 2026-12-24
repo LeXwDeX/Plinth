@@ -57,6 +57,7 @@ func (gateway *submissions753) Get(_ context.Context, owner generation.OwnerID, 
 // #753 end to end: with the turn's real board snapshot and the orchestrator's
 // own call IDs, two parallel calls on the conversation's old picture both come
 // back, and the next round's same call, or the board picture after a look, runs.
+// A result that joined the board by itself sends nothing back (#1427).
 func TestNewBoardPictureSendsTheAgentBackOnce_753(t *testing.T) {
 	const tool = "create_model_3d_from_image"
 	call := func(name, arguments string) agents.ToolCall {
@@ -66,8 +67,10 @@ func TestNewBoardPictureSendsTheAgentBackOnce_753(t *testing.T) {
 	for name, script := range map[string]struct {
 		rounds [][]agents.ToolCall
 		board  bool
+		joined bool
 	}{
-		"the same call again": {rounds: [][]agents.ToolCall{{old, old}, {old}}},
+		"a result that joined by itself": {joined: true, rounds: [][]agents.ToolCall{{old}}},
+		"the same call again":            {rounds: [][]agents.ToolCall{{old, old}, {old}}},
 		"after a look": {board: true, rounds: [][]agents.ToolCall{{old, old}, {call("view_canvas", `{}`)},
 			{call(tool, `{"prompt":"model","reference_handles":["@canvas1"]}`)}}},
 	} {
@@ -94,9 +97,13 @@ func TestNewBoardPictureSendsTheAgentBackOnce_753(t *testing.T) {
 			}
 			fixture.now = fixture.now.Add(time.Minute)
 			fresh := fixture.upload(t, "owner-a")
+			data := map[string]any{"imageUrl": fresh}
+			if script.joined {
+				data["autoJoined"] = true
+			}
 			fixture.save(t, "owner-a", project.ID, &canvas.Frame{Width: 1024, Height: 1024,
 				CoordinateVersion: fixture.application.Canvas.Defaults.CoordinateVersion},
-				node709{id: "fresh", kind: "image", z: 1, data: map[string]any{"imageUrl": fresh}})
+				node709{id: "fresh", kind: "image", z: 1, data: data})
 			fixture.now = fixture.now.Add(time.Minute)
 
 			product, err := catalog.LoadDefault()
@@ -139,14 +146,17 @@ func TestNewBoardPictureSendsTheAgentBackOnce_753(t *testing.T) {
 			if len(agent.requests) != len(script.rounds)+1 {
 				t.Fatalf("requests = %d, want %d", len(agent.requests), len(script.rounds)+1)
 			}
-			corrections := 0
+			corrections, want := 0, 2
+			if script.joined {
+				want = 0
+			}
 			for _, message := range agent.requests[1].Messages {
 				if message.Role == schema.Roles.Tool && strings.Contains(message.Content, "这一步还没有提交") {
 					corrections++
 				}
 			}
-			if corrections != 2 || len(gateway.inputs) != 1 {
-				t.Fatalf("corrections = %d, submissions = %v; want both calls back and one submission", corrections, gateway.inputs)
+			if corrections != want || len(gateway.inputs) != 1 {
+				t.Fatalf("corrections = %d, submissions = %v; want %d calls back and one submission", corrections, gateway.inputs, want)
 			}
 			asset := fresh[strings.LastIndex(fresh, "/")+1:]
 			if strings.Contains(gateway.inputs[0], asset) != script.board {

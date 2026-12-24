@@ -191,6 +191,51 @@ describe('canvas store, Photoshop habits', () => {
   });
 });
 
+describe('a picture that joined the board by itself (#1427)', () => {
+  const joined = () => nodesOf().map((n) => n.autoJoined);
+  beforeEach(() => {
+    configureCanvasFrontend(frontend);
+    useCanvasStore.setState({ nodesBySession: {}, selectedNodeIds: [], _undoStackBySession: {}, _redoStackBySession: {}, _clipboard: [] });
+    state().addNode('s', node('a', { type: 'image', imageUrl: '/a.png', autoJoined: true }));
+    state().selectNodes(['a']);
+  });
+
+  it('keeps its mark when moved, deleted and brought back by undo', () => {
+    state().updateNode('s', 'a', { x: 40 });
+    state().removeNode('s', 'a');
+    state().undo('s');
+    expect(joined()).toEqual([true]);
+  });
+
+  it('gives no mark to a duplicate or a pasted copy', () => {
+    state().duplicateSelected('s');
+    expect(joined()).toEqual([true, undefined]);
+    state().selectNodes(['a']);
+    state().copySelectedNodes('s');
+    state().pasteNodes('s');
+    state().pasteNodes('s');
+    expect(joined()).toEqual([true, undefined, undefined, undefined]);
+  });
+
+  it('stays the person’s after they insert it, through undo and redo of other edits', () => {
+    state().updateNode('s', 'a', { x: 40 });
+    state().claimJoinedNode('s', 'a');
+    expect(joined()).toEqual([undefined]);
+    state().undo('s');
+    expect(nodesOf()[0].x).not.toBe(40);
+    expect(joined()).toEqual([undefined]);
+    state().redo('s');
+    expect(nodesOf()[0].x).toBe(40);
+    expect(joined()).toEqual([undefined]);
+  });
+
+  it('loses its mark once the person painted on it', () => {
+    state().updateNode('s', 'a', { imageUrl: '/painted.png' }, { recordHistory: false });
+    expect(nodesOf()[0]).toMatchObject({ imageUrl: '/painted.png' });
+    expect(joined()).toEqual([undefined]);
+  });
+});
+
 describe('updateNode on a locked layer', () => {
   it('refuses a locked layer unless the brush says its strokes were drawn before the lock', () => {
     const state = useCanvasStore.getState();
