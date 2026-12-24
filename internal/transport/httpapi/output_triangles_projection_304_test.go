@@ -55,8 +55,8 @@ func TestPublicOfferingsProjectTheTriangleFactorsAsDeclared(t *testing.T) {
 			t.Fatalf("%s: the factors are not written as declared: %s", capability, body)
 		}
 		// Offerings that declare nothing about their triangles project nothing.
-		if other := estimate(offerings, "meshy/meshy-7.1/"+capability); other != nil {
-			t.Fatalf("Meshy 7.1 projects %v without declaring output_triangles", other)
+		if other := estimate(offerings, "meshy/meshy-7.5/"+capability); other != nil {
+			t.Fatalf("Meshy 7.5 projects %v without declaring output_triangles", other)
 		}
 	}
 

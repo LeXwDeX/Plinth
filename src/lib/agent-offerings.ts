@@ -202,7 +202,7 @@ export function offeringMultiview(offering: Pick<OfferingWire, 'multiview'>): Of
 
 /**
  * The multiview model used when the person picked none (or picked one that takes no several views): the first one
- * that reads view labels, else the first one. #752: the server lists Meshy 7.1 multiview (ordered) ahead of the Tripo
+ * that reads view labels, else the first one. #752: the server lists Meshy 7.5 multiview (ordered) ahead of the Tripo
  * multiview models, and an ordered model ignores every label but the front, so it is not the default the card and the
  * upload panel offer; the person can still pick it.
  */

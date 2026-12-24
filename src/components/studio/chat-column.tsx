@@ -561,7 +561,7 @@ export function ChatColumn() {
   const imageGeneration = useGenerationParams('image', activeSessionId, hasReference);
   const modelGeneration = useGenerationParams('model-3d', activeSessionId, hasReference);
   const generation = stageDomain === 'image' ? imageGeneration : modelGeneration;
-  // #329 follow-up: when the 3D model the Agent would use takes fewer pictures than are attached (Meshy 7.1 and
+  // #329 follow-up: when the 3D model the Agent would use takes fewer pictures than are attached (Meshy 7.5 and
   // T2.5 image to 3D take one), say so before sending, whenever the session's Agent scope allows 3D (the Agent may
   // make a 3D model from any stage). The note says it is about 3D; the pictures stay attached, nothing is blocked
   // and the model is not switched.

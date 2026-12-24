@@ -41,12 +41,12 @@ func TestPublicOfferingDistinguishesReadOnlyFromHiddenParameters(t *testing.T) {
 					t.Fatalf("quality projection = %+v", parameter)
 				}
 				seen[key] = true
-			case "meshy/meshy-7.1/text-to-3d:geometry_resolution":
+			case "meshy/meshy-7.5/text-to-3d:geometry_resolution":
 				if parameter.Fixed || parameter.AdjustmentPolicy != "advised" || parameter.AdjustmentReason == "" || parameter.Default != "4k" || parameter.Presentation.Surface != "readonly" {
 					t.Fatalf("geometry projection = %+v", parameter)
 				}
 				seen[key] = true
-			case "meshy/meshy-7.1/text-to-3d:texture_model":
+			case "meshy/meshy-7.5/text-to-3d:texture_model":
 				// #835: the one-call texture model is a private wire value.
 				if !parameter.Fixed || parameter.Presentation.Surface != "hidden" {
 					t.Fatalf("private texture model exposed: %+v", parameter)

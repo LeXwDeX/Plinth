@@ -59,7 +59,7 @@ func TestShareAcrossModelFamilyIsDeclaredPerParameter(t *testing.T) {
 	want := map[string]string{
 		"tripo-v3.1": "auto_size,texture",
 		"tripo-p2":   "auto_size,texture",
-		"meshy-7.1":  "auto_size,should_texture",
+		"meshy-7.5":  "auto_size,should_texture",
 	}
 	for family, names := range want {
 		if got := strings.Join(shared[family], ","); got != names {

@@ -97,7 +97,7 @@ func TestMultiviewRealPreparedInputFreezesOrderBytesAndGrantAcrossRestart(t *tes
 		}
 		return raw
 	}
-	command := generation.PrepareInputCommand{OwnerID: "owner", SessionID: "session", Capability: generation.ImageTo3D, OfferingID: "meshy/meshy-7.1-multiview/image-to-3d", Input: rawFor(ids)}
+	command := generation.PrepareInputCommand{OwnerID: "owner", SessionID: "session", Capability: generation.ImageTo3D, OfferingID: "meshy/meshy-7.5-multiview/image-to-3d", Input: rawFor(ids)}
 	// Invalid calls must not create a Task or a Grant; owner identity is verified by the real input service.
 	foreign, err := inputs.UploadAsset(ctx, "foreign", generation.InputAssetUpload{Body: bytes.NewReader(original[0]), MediaType: "image/png", AssetType: "image", MaxBytes: 20 << 20})
 	if err != nil {
@@ -284,7 +284,7 @@ func TestMultiviewAgentDefaultQuoteUsesManualOrAutomaticGrant(t *testing.T) {
 					tool = v
 				}
 			}
-			command := chat.ToolCommand{OwnerID: "owner", SessionID: "session", AssistantMessageID: "turn", Tool: tool, Call: agents.ToolCall{ID: "call", Name: tool.Name, Arguments: json.RawMessage(`{}`)}, Options: chat.TurnOptions{ExplicitModel3D: "meshy-7.1-multiview", CreativeDomain: "model-3d"}, History: []chat.Message{{Role: app.Chat.Roles.User, ImageURLs: []string{"/api/v1/assets/" + string(asset.ID)}}}}
+			command := chat.ToolCommand{OwnerID: "owner", SessionID: "session", AssistantMessageID: "turn", Tool: tool, Call: agents.ToolCall{ID: "call", Name: tool.Name, Arguments: json.RawMessage(`{}`)}, Options: chat.TurnOptions{ExplicitModel3D: "meshy-7.5-multiview", CreativeDomain: "model-3d"}, History: []chat.Message{{Role: app.Chat.Roles.User, ImageURLs: []string{"/api/v1/assets/" + string(asset.ID)}}}}
 			result, err := executor.Execute(ctx, command, nil)
 			if err != nil {
 				t.Fatal(err)

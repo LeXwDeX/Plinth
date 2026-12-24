@@ -43,7 +43,7 @@ import live_guard as guard  # noqa: E402
 
 TRIPO_FULL = "tripo/tripo-v3.1-full/text-to-3d"
 TRIPO_P2 = "tripo/tripo-p2/text-to-3d"
-MESHY_3D = "meshy/meshy-7.1/text-to-3d"
+MESHY_3D = "meshy/meshy-7.5/text-to-3d"
 MESHY_2D = "meshy/nano-banana-pro/text-to-image"
 OPENAI_2D = "openai/gpt-image-2/text-to-image"
 CREATE = "POST /generation/text-to-model"

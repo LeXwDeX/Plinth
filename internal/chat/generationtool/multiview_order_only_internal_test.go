@@ -21,7 +21,7 @@ func TestOrderOnlyMultiviewTakesTheFrontFirst(t *testing.T) {
 	}
 	application := product.Application()
 	executor := &Executor{chat: application.Chat}
-	meshy, found := product.Get("meshy/meshy-7.1-multiview/image-to-3d")
+	meshy, found := product.Get("meshy/meshy-7.5-multiview/image-to-3d")
 	if !found {
 		t.Fatal("meshy multiview Offering missing")
 	}

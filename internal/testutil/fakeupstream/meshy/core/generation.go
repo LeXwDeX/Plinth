@@ -235,9 +235,10 @@ func integerOf(value any) (int64, bool) {
 }
 
 // The v2 one-call Text to 3D create (https://docs.meshy.ai/api/v2 OpenAPI,
-// TextTo3DRequest, read 2026-12-04). Without mode one request makes the textured
-// model; with mode the legacy two-step rules above apply and the one-call
-// fields are ignored. Every refusal answers the v2 error body with its code;
+// TextTo3DRequest, read 2026-12-04; meshy-7.5 added from the page read
+// 2026-12-24, #1391). Without mode one request makes the textured model; with
+// mode the legacy two-step rules above apply and the one-call fields are
+// ignored. Every refusal answers the v2 error body with its code;
 // the codes are the documented ones, the texts are constructed (none of these
 // refusals has been requested from the real API).
 
@@ -252,7 +253,7 @@ var textTo3DFields = []string{
 }
 
 var (
-	oneCallModels        = []string{"latest", "meshy-7.1", "meshy-6", "meshy-6-lite", "meshy-t2.5", "meshy-t2", "meshy-standard-latest", "meshy-smart-topology-latest"}
+	oneCallModels        = []string{"latest", "meshy-7.5", "meshy-7.1", "meshy-6", "meshy-6-lite", "meshy-t2.5", "meshy-t2", "meshy-standard-latest", "meshy-smart-topology-latest"}
 	oneCallTextureModels = []string{"meshy-7", "meshy-n1", "meshy-6-lite"}
 )
 

@@ -233,7 +233,7 @@ func TestHTTPVerticalSliceUploadSubmitObserveAndDownload(t *testing.T) {
 		generation.SubmitCommand{
 			OwnerID:    "owner-a",
 			Capability: generation.TextTo3D,
-			OfferingID: "meshy/meshy-7.1/text-to-3d",
+			OfferingID: "meshy/meshy-7.5/text-to-3d",
 			Input:      []byte(`{"prompt":"model for remesh"}`),
 		},
 	)
@@ -561,7 +561,7 @@ func newHTTPHarness(
 	return newHTTPHarnessWithRoles(t, nil)
 }
 
-// httpMeshyFormatFixtureAdapter returns all six required Meshy 7.1 artifacts
+// httpMeshyFormatFixtureAdapter returns all six required Meshy 7.5 artifacts
 // with self-contained model payloads. ZIP variants use actual ZIP framing.
 // The compatibility tests exercise the
 // public projection against the current required-output contract.
@@ -587,7 +587,7 @@ func (a *httpMeshyFormatFixtureAdapter) Observe(
 		}
 		return observation, nil
 	}
-	if request.Offering.ID == "meshy/meshy-7.1/text-to-3d" {
+	if request.Offering.ID == "meshy/meshy-7.5/text-to-3d" {
 		formats := []string{"glb", "obj", "fbx", "stl", "usdz", "3mf"}
 		observation.Artifacts = make([]generation.ArtifactClaim, 0, len(formats))
 		for _, format := range formats {

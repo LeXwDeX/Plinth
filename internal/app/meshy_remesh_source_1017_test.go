@@ -35,7 +35,7 @@ func TestMeshyRemeshRefusesARetextureThatKeptItsQuadsBeforePayment(t *testing.T)
 		})
 		return err
 	}
-	base := run(generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a stone statue","authorize_extra_credits":true}`, "remesh-1017-base")
+	base := run(generation.TextTo3D, "meshy/meshy-7.5/text-to-3d", `{"prompt":"a stone statue","authorize_extra_credits":true}`, "remesh-1017-base")
 	retextureOf := func(source generation.Task, key string) generation.Task {
 		return run(generation.Retexture, "meshy/processing/retexture", `{"source_task":"`+string(source.ID)+`","prompt":"mossy","texture_resolution":"2k"}`, key)
 	}

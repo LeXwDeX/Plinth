@@ -101,7 +101,7 @@ func TestAJobTheProviderNoLongerKeepsIsGoneForLaterSteps(t *testing.T) {
 	h := newHarness(t, port, nil)
 	ctx := context.Background()
 	accepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{OwnerID: "owner-a", SessionID: "session-a",
-		Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"stool"}`)})
+		Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"stool"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestAFailedSourceExpiredTaskIsJudgedForRunningAgain(t *testing.T) {
 	h := newHarness(t, port, nil)
 	ctx := context.Background()
 	accepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{OwnerID: "owner-a", SessionID: "session-a",
-		Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"stool"}`)})
+		Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"stool"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

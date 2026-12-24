@@ -139,7 +139,7 @@ func (executor *Executor) callMultiviewViews(command chat.ToolCommand, arguments
 		if json.Unmarshal(raw, &declared) != nil {
 			return nil, executor.localized(command, messages.ViewsInvalid)
 		}
-		views, valid := namedViews(declared, pictures, multiview)
+		views, valid := namedViews(declared, pictures, multiview.RequiredView, executor.multiviewViewKeys(command.Tool.Capability))
 		if !valid {
 			return nil, executor.localized(command, messages.ViewsInvalid)
 		}
@@ -152,10 +152,34 @@ func (executor *Executor) callMultiviewViews(command chat.ToolCommand, arguments
 	return &multiviewPictures{Views: append([]string(nil), order[:pictures]...), fromHandles: true}, ""
 }
 
-// namedViews reads the views a call labelled its pictures with: one declared
-// multiview key per picture, no repeats, and the required view among them.
-func namedViews(declared []string, pictures int, multiview catalog.ChatThreeViewMultiviewSchema) ([]string, bool) {
-	order := multiviewViewsOrder(multiview)
+// multiviewViewKeys are the view keys a call may name: the platform's view
+// order and every further view an Offering of the capability takes (#1391: top
+// and bottom). Whether the Offering that runs takes a view is
+// fitMultiviewViews' check.
+func (executor *Executor) multiviewViewKeys(capability generation.Capability) []string {
+	multiview := executor.chat.ThreeView.Multiview
+	keys := append([]string(nil), multiviewViewsOrder(multiview)...)
+	if executor.gateway == nil {
+		return keys
+	}
+	for _, offering := range executor.gateway.Offerings(capability) {
+		spec, declared := offering.MultiviewSpec(multiview.MultiviewDefaults())
+		if !declared {
+			continue
+		}
+		for _, view := range spec.ViewValues() {
+			if !slices.Contains(keys, view) {
+				keys = append(keys, view)
+			}
+		}
+	}
+	return keys
+}
+
+// namedViews reads the views a call labelled its pictures with: one of the
+// known multiview keys per picture, no repeats, and the required view among
+// them.
+func namedViews(declared []string, pictures int, required string, known []string) ([]string, bool) {
 	if len(declared) != pictures {
 		return nil, false
 	}
@@ -163,13 +187,13 @@ func namedViews(declared []string, pictures int, multiview catalog.ChatThreeView
 	seen := make(map[string]bool, len(declared))
 	for _, view := range declared {
 		view = strings.TrimSpace(view)
-		if !slices.Contains(order, view) || seen[view] {
+		if !slices.Contains(known, view) || seen[view] {
 			return nil, false
 		}
 		seen[view] = true
 		views = append(views, view)
 	}
-	if multiview.RequiredView != "" && !seen[multiview.RequiredView] {
+	if required != "" && !seen[required] {
 		return nil, false
 	}
 	return views, true
@@ -300,6 +324,11 @@ func (executor *Executor) fitMultiviewViews(command chat.ToolCommand, offering g
 		minimum = multiview.MinimumViews
 	}
 	front := slices.Contains(views, multiview.RequiredView)
+	// An Offering may name more views than one step takes (#1391: top and
+	// bottom), so its max_items bounds the pictures here.
+	if spec.MaxItems > 0 && len(views) > spec.MaxItems {
+		return executor.localized(command, messages.ViewsInvalid)
+	}
 	if !front || len(views) < minimum || (spec.Legacy && !viewPrefix(views, spec.ViewValues())) {
 		if agentGroup {
 			// #752 PR3: an ordered group whose front is not finished says so; a

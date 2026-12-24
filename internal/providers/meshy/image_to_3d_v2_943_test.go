@@ -42,9 +42,9 @@ type image943Case struct {
 func image943Cases() []image943Case {
 	return []image943Case{
 		{
-			offering: "meshy/meshy-7.1/image-to-3d", input: `{"reference_assets":["asset-1"]}`, endpoint: "image-to-3d",
+			offering: "meshy/meshy-7.5/image-to-3d", input: `{"reference_assets":["asset-1"]}`, endpoint: "image-to-3d",
 			wire: map[string]any{
-				"ai_model": "meshy-7.1", "texture_model": "meshy-7", "geometry_resolution": "4k", "topology": "triangle",
+				"ai_model": "meshy-7.5", "texture_model": "meshy-7", "geometry_resolution": "4k", "topology": "triangle",
 				"target_polycount": float64(300000), "should_remesh": false, "should_texture": true, "enable_pbr": true,
 				"texture_resolution": "8k", "image_enhancement": true, "target_formats": []any{"glb", "obj", "fbx", "stl", "usdz", "3mf"},
 			},
@@ -59,9 +59,9 @@ func image943Cases() []image943Case {
 			formats: []string{"glb"},
 		},
 		{
-			offering: "meshy/meshy-7.1-multiview/image-to-3d", input: `{"reference_assets":["asset-1","asset-2"]}`, endpoint: "multi-image-to-3d",
+			offering: "meshy/meshy-7.5-multiview/image-to-3d", input: `{"reference_assets":["asset-1","asset-2"]}`, endpoint: "multi-image-to-3d",
 			wire: map[string]any{
-				"ai_model": "meshy-7.1", "texture_model": "meshy-7", "geometry_resolution": "2k", "topology": "triangle",
+				"ai_model": "meshy-7.5", "texture_model": "meshy-7", "geometry_resolution": "2k", "topology": "triangle",
 				"should_remesh": false, "should_texture": true, "enable_pbr": true, "texture_resolution": "8k", "image_enhancement": true,
 				"target_formats": []any{"glb", "obj", "fbx", "stl", "usdz", "3mf"},
 			},
@@ -191,7 +191,7 @@ func TestFrozenV1ImageTaskIsStillReadOnTheV1Route943(t *testing.T) {
 	upstream := newRecordingUpstream(t, fakeupstream.ScenarioNone, 0)
 	image := image943(t)
 	payload, _ := json.Marshal(map[string]any{
-		"ai_model": "meshy-7.1", "should_texture": false,
+		"ai_model": "meshy-7.5", "should_texture": false,
 		"image_url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(image),
 	})
 	create, _ := http.NewRequest(http.MethodPost, upstream.server.URL+"/meshy/openapi/v1/image-to-3d", bytes.NewReader(payload))
@@ -210,7 +210,7 @@ func TestFrozenV1ImageTaskIsStillReadOnTheV1Route943(t *testing.T) {
 		t.Fatalf("v1 create = %d %s", response.StatusCode, raw)
 	}
 
-	_, offering := upgradeOffering(t, "meshy/meshy-7.1/image-to-3d", upstream.server)
+	_, offering := upgradeOffering(t, "meshy/meshy-7.5/image-to-3d", upstream.server)
 	var options map[string]any
 	if err := json.Unmarshal(offering.ProviderOptions, &options); err != nil {
 		t.Fatal(err)

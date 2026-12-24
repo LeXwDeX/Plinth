@@ -296,7 +296,7 @@ export function threeViewAutoContinuing(group: Pick<ThreeViewGroup, 'continuing'
 
 /**
  * The finished views of a group the model takes, in the group's order; the request the button sends. Ready once the
- * required view (the front) is done and the model's own lower bound is met: for an ordered model (Meshy 7.1
+ * required view (the front) is done and the model's own lower bound is met: for an ordered model (Meshy 7.5
  * multiview, min 1) the front alone, while the other views may still run; only the finished ones are sent (#752).
  */
 export function groupMultiview(group: ThreeViewGroup, model: MultiviewModel): {

@@ -63,7 +63,7 @@ const text = (key) => {
 const routes = application.runtime.http.routes;
 const legacy = application.runtime.http.legacy_routes;
 const label = (id) => application.capabilities.find((capability) => capability.id === id).label_cn;
-const SOURCE_OFFERING = 'meshy/meshy-7.1/text-to-3d';
+const SOURCE_OFFERING = 'meshy/meshy-7.5/text-to-3d';
 const RIGGING = 'meshy/processing/rigging';
 const RETEXTURE = 'meshy/processing/retexture';
 const ANIMATION = 'meshy/processing/animation';
