@@ -147,8 +147,8 @@ GRANDFATHERED = {
     # +386 bytes: which canceled direct conversions the automatic completion does not pay for again (#1345), same rule.
     # +817 bytes: the check of an automatic plan before each submission, and what else it does not pay for (#1345), same rule.
     # +1258 bytes: the last run of each format, runs that saved no file, and when an automatic plan ends (#1398), same rule.
-    # +643 bytes: no paid retry while a free refetch of the same result runs (#1356), an execution contract.
-    "docs/architecture/12-three-party-3d.md": (150905, 3323, 58),
+    # +858 bytes: no paid retry while a free refetch of the same result runs (#1356), an execution contract.
+    "docs/architecture/12-three-party-3d.md": (151120, 3323, 58),
     "docs/architecture/13-provider-task-flow.md": (58832, 5024, 22),
 }
 

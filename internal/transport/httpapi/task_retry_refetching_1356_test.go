@@ -81,3 +81,57 @@ func TestRunningRefetchIsNamedToTheOwnerOnly1356(t *testing.T) {
 		t.Fatalf("administrator = %s", other)
 	}
 }
+
+// A paid retry that waited for its confirmation when the free refetch started is
+// not submitted while that runs or once it delivered; after it failed, the same
+// confirmation goes through, once.
+func TestAWaitingRetryIsNotSubmittedWhileTheRefetchRuns1356(t *testing.T) {
+	var database *sql.DB
+	handler, cookie := retryBrowserSeeded(t, func(t *testing.T, path string) { database = seedRunningRefetch1356(t, path) })
+	state := func(value string) {
+		t.Helper()
+		if _, err := database.Exec(`UPDATE generation_tasks SET state=? WHERE id='failed-final'`, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state("CANCELED")
+	var waiting struct {
+		Prepared string `json:"prepared_input_id"`
+		Request  string `json:"request_id"`
+		Key      string `json:"idempotency_key"`
+	}
+	retry := grantTestRequest(t, handler, cookie, http.MethodPost, retryRoute("failed-vendor"), "", "")
+	if err := json.Unmarshal(retry.Body.Bytes(), &waiting); err != nil || waiting.Request == "" {
+		t.Fatalf("retry=%d %s", retry.Code, retry.Body.String())
+	}
+	confirm := func(status int, detail string) {
+		t.Helper()
+		if decision := grantTestRequest(t, handler, cookie, http.MethodPut, "/api/v1/tasks/grants/"+waiting.Request, `{"decision":"approve"}`, ""); decision.Code != http.StatusOK {
+			t.Fatalf("decision=%d %s", decision.Code, decision.Body.String())
+		}
+		submit := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/tasks",
+			`{"prepared_input_id":"`+waiting.Prepared+`","authorization_request_id":"`+waiting.Request+`"}`, waiting.Key)
+		if submit.Code != status || !strings.Contains(submit.Body.String(), detail) {
+			t.Fatalf("submit=%d %s", submit.Code, submit.Body.String())
+		}
+	}
+	before := taskCount1348(t, database)
+	state("QUEUED")
+	confirm(http.StatusConflict, "正在重新取回这次结果。")
+	state("SUCCEEDED")
+	confirm(http.StatusConflict, "task_not_retryable")
+	if after := taskCount1348(t, database); after != before {
+		t.Fatalf("tasks %d -> %d", before, after)
+	}
+	state("FAILED")
+	confirm(http.StatusAccepted, "task_id")
+	// The Task exists: repeating the submission answers with it, also during another refetch.
+	state("QUEUED")
+	if submit := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/tasks",
+		`{"prepared_input_id":"`+waiting.Prepared+`","authorization_request_id":"`+waiting.Request+`"}`, waiting.Key); submit.Code != http.StatusAccepted {
+		t.Fatalf("replay=%d %s", submit.Code, submit.Body.String())
+	}
+	if after := taskCount1348(t, database); after != before+1 {
+		t.Fatalf("tasks %d -> %d", before, after)
+	}
+}

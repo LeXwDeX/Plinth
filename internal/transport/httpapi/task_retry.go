@@ -44,6 +44,19 @@ func (s *Server) retryTask(writer http.ResponseWriter, request *http.Request, ow
 	})
 }
 
+// retrySubmittable answers the refusal itself when the submission is a paid retry
+// confirmed after a free refetch of the same result started (#1356).
+func (s *Server) retrySubmittable(writer http.ResponseWriter, request *http.Request, owner generation.OwnerID, session, key string) bool {
+	if s.retry == nil {
+		return true
+	}
+	if err := s.retry.CheckSubmit(request.Context(), owner, session, key); err != nil {
+		s.writeTaskRetryError(writer, err)
+		return false
+	}
+	return true
+}
+
 func (s *Server) writeTaskRetryError(writer http.ResponseWriter, err error) {
 	noteCause(writer, err)
 	switch {
