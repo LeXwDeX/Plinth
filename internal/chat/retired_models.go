@@ -125,6 +125,23 @@ func (service *Service) moveRetiredModels(options *TurnOptions) {
 	options.DomainModels = moved
 }
 
+// moveRetiredMultiview moves the model of the turn's structured multiview
+// request as currentLock moves a lock (#1391). A request may name a retired
+// model from before it was retired: an old message sent again, a card answer
+// carrying its message's request, or a tab opened earlier. The request is
+// copied, because it may be the one a stored message holds.
+func (service *Service) moveRetiredMultiview(options *TurnOptions) {
+	if options.Multiview == nil {
+		return
+	}
+	model := strings.TrimSpace(options.Multiview.Model)
+	if successor := service.currentLock(model); successor != model {
+		moved := *options.Multiview
+		moved.Model = successor
+		options.Multiview = &moved
+	}
+}
+
 // RetiredModelFor is the switch the turn recorded for a domain, if any.
 func (options TurnOptions) RetiredModelFor(domain string) (RetiredModelSwitch, bool) {
 	if domain == "" {

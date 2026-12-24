@@ -1549,6 +1549,8 @@ func (service *Service) startTurnOnce(
 	// A card answer carries no attachment of its own: continue on the pictures
 	// and the multiview group the card was opened on (#381).
 	service.carryChoiceTurnAttachments(ctx, &command)
+	// After the carry, so a request from before its model was retired moves too.
+	service.moveRetiredMultiview(&command.Options)
 	if command.Options.Multiview != nil && !command.Options.Multiview.Valid() {
 		return Message{}, ErrInvalidMultiview
 	}
