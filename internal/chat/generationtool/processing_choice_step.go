@@ -37,6 +37,9 @@ func (executor *Executor) ChoiceStepServices(ctx context.Context, command chat.T
 		}
 	}
 	declined := executor.mentionsIn(ctx, command, generation.Capability(capability), chat.Message{Content: text}).declined
+	for id := range declined {
+		result.Declined = append(result.Declined, id)
+	}
 	certain := true
 	for _, source := range executor.choiceStepSources(ctx, command, text) {
 		services, runs := executor.choiceStepServicesOf(ctx, command, generation.Capability(capability), source, text)

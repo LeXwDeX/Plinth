@@ -10,17 +10,15 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
-// HeldStep is the price of a call the answer turn did not submit because it
-// cost more than the card showed (#1378). It is stored in the call's summary,
-// so the card the reply opens next shows exactly that price, after a restart
-// too, and one click runs the step.
+// HeldStep is a call the answer turn did not submit because it cost more than
+// the card showed (#1378): the step it would have run and its price. It is
+// stored in the call's summary, so the card the reply opens next shows exactly
+// that step, after a restart too, and one click runs it.
 type HeldStep struct {
 	Capability       generation.Capability `json:"capability"`
 	OfferingID       generation.OfferingID `json:"offering_id"`
 	EstimatedCredits int                   `json:"estimated_credits,omitempty"`
 	NativeQuote      *schema.NativeQuote   `json:"native_quote,omitempty"`
-	// NamesModel is a call that named its model itself.
-	NamesModel bool `json:"names_model,omitempty"`
 }
 
 // heldStepSummaryKey is the member of a tool call summary with its HeldStep.
@@ -80,22 +78,82 @@ func (policy *ProductionPlanPolicy) multiviewStepOffering(command ToolCommand, s
 	return candidates[0]
 }
 
-// priceChoiceStep sets the option's price to what its click costs (#1378): the
-// service with the parameters the session already sets (the purpose, the
-// person's panel, the values the Agent saved, a fixed function's own), or, when
-// this reply was just held for that step, the price that call had. A price that
-// cannot be read leaves the quote of the defaults. options are the card's.
-func (service *Service) priceChoiceStep(ctx context.Context, command ToolCommand, quote choiceStepQuote, action *ChoiceAction, options []ChoiceOptionInput) choiceStepQuote {
-	if quote.step == nil {
-		return quote
-	}
-	policy := service.productionPlans
+// takeHeldStep makes the option the step this reply was last held for (#1381):
+// its capability, its model and its service, so the card shows what the click
+// runs. The held price comes back with it. An option takes it when it means the
+// same step (ChoiceScope.Covers: the same tool, and its own model if it names
+// one), unless another option of the card is that step or its text asks for
+// another service. options are the card's, text is this option's.
+func (service *Service) takeHeldStep(ctx context.Context, command ToolCommand, quote choiceStepQuote, action *ChoiceAction,
+	options []ChoiceOptionInput, label, description string) (choiceStepQuote, *HeldStep) {
 	// An option that switches to a function runs it with the defaults: its panel
 	// is still empty, and what a held call passed is not in it either.
-	if action != nil && action.Type == catalog.ChoiceActionSwitchOperation {
+	if quote.step == nil || action != nil && action.Type == catalog.ChoiceActionSwitchOperation {
+		return quote, nil
+	}
+	policy, fixed := service.productionPlans, fixedFunctionService(command, action)
+	for index := len(command.EarlierCalls) - 1; index >= 0; index-- {
+		call := command.EarlierCalls[index]
+		if call.Name == quote.step.Tool && call.TaskID != "" {
+			break // the step ran since: the option is a new run, at its own price
+		}
+		held, found := heldStepOf(call)
+		if !found {
+			continue
+		}
+		offerings := policy.availableOfferings(string(held.Capability))
+		ran := slices.IndexFunc(offerings, func(offering generation.Offering) bool { return offering.ID == held.OfferingID })
+		if ran < 0 || !(&ChoiceScope{Step: quote.step}).Covers(call.Name, held.Capability, offerings[ran]) {
+			continue
+		}
+		if fixed != "" {
+			if fixed != string(held.OfferingID) {
+				continue
+			}
+			return quote, &held // the function decides the service, not the step
+		}
+		if quote.offering.ID != held.OfferingID && slices.ContainsFunc(options, func(option ChoiceOptionInput) bool {
+			return slices.ContainsFunc(option.Steps, func(step ChoiceStep) bool {
+				return step.Tool == quote.step.Tool && (step.Capability == "" || step.Capability == string(held.Capability)) &&
+					(quote.step.Capability != string(held.Capability) || ModelNameMatches(offerings[ran], step.Model))
+			})
+		}) {
+			continue
+		}
+		step := ChoiceStep{Tool: quote.step.Tool, Capability: string(held.Capability)}
+		taken := quoteChoiceStep(&step, offerings[ran])
+		if quote.step.Model == "" && (len(service.otherModelsInChoiceText(taken, action, label+"\n"+description)) > 0 ||
+			policy.StepServices != nil && slices.Contains(policy.StepServices(ctx, command, step.Tool, step.Capability,
+				label, description).Declined, held.OfferingID)) {
+			if quote.offering.ID == held.OfferingID {
+				return quote, &held // only its price: the card quotes that service as it is
+			}
+			continue
+		}
+		// A tool that takes no model runs what the server picks, as the held call did.
+		if policy.StepModels != nil {
+			for _, model := range policy.StepModels(step.Tool, step.Capability) {
+				if ModelNameMatches(offerings[ran], model) {
+					step.Model = model
+					break
+				}
+			}
+		}
+		return taken, &held
+	}
+	return quote, nil
+}
+
+// priceChoiceStep sets the option's price to what its click costs (#1378): the
+// service with the parameters the session already sets (the purpose, the
+// person's panel, the values the Agent saved, a fixed function's own), or the
+// price of the held call the option repeats when that is dearer. A price that
+// cannot be read leaves the quote of the defaults.
+func (service *Service) priceChoiceStep(ctx context.Context, command ToolCommand, quote choiceStepQuote, action *ChoiceAction, held *HeldStep) choiceStepQuote {
+	if quote.step == nil || action != nil && action.Type == catalog.ChoiceActionSwitchOperation {
 		return quote
 	}
-	if policy.StepInput != nil {
+	if policy := service.productionPlans; policy.StepInput != nil {
 		if fixedFunctionService(command, action) == "" {
 			command.Options.Harness = nil
 		}
@@ -105,41 +163,11 @@ func (service *Service) priceChoiceStep(ctx context.Context, command ToolCommand
 			}
 		}
 	}
-	offerings := policy.Offerings()
-	for index := len(command.EarlierCalls) - 1; index >= 0; index-- {
-		call := command.EarlierCalls[index]
-		if call.Name == quote.step.Tool && call.TaskID != "" {
-			break // the step ran since: the option is a new run, at its own price
-		}
-		held, found := heldStepOf(call)
-		ran := slices.IndexFunc(offerings, func(offering generation.Offering) bool { return offering.ID == held.OfferingID })
-		if !found || ran < 0 || !(&ChoiceScope{Step: quote.step}).Covers(call.Name, held.Capability, offerings[ran]) {
-			continue
-		}
+	if held != nil {
 		shown, actual := StepAmount(quote.native, quote.credits), StepAmount(held.NativeQuote, held.EstimatedCredits)
-		if actual != nil && shown != nil && shown.Unit != actual.Unit && quote.step.Model == "" &&
-			quote.offering.Domain != generation.DomainProcessing {
-			shape := ChoiceStep{Tool: quote.step.Tool, Capability: string(held.Capability)}
-			if held.NamesModel || slices.ContainsFunc(options, func(option ChoiceOptionInput) bool {
-				return slices.ContainsFunc(option.Steps, func(step ChoiceStep) bool {
-					return step.Tool == shape.Tool && step.Capability == shape.Capability
-				})
-			}) {
-				// The call named another provider's model, or it is the step of
-				// another option of this card. A generation option that names no
-				// model runs the session's own, so this price is not its own.
-				continue
-			}
-			// The Agent called the other shape of a picture without naming a
-			// model, and no option of the card is that shape: this one takes it,
-			// so the price is the one its click pays and repeating the call is
-			// not held again.
-			quote.step, quote.offering = &shape, offerings[ran]
-		}
 		if actual != nil && (shown == nil || shown.Unit != actual.Unit || shown.Micros < actual.Micros) {
-			quote.native, quote.credits, quote.metered = held.NativeQuote, held.EstimatedCredits, offerings[ran].CreditsMetered
+			quote.native, quote.credits = held.NativeQuote, held.EstimatedCredits
 		}
-		break
 	}
 	return quote
 }

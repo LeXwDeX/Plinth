@@ -155,19 +155,10 @@ func (scope *ChoiceScope) Covers(tool string, capability generation.Capability, 
 
 // CoversPrice reports whether a step Covers accepts costs no more than the card
 // showed. actual is the price frozen for this call, its parameters included
-// (#1378). Amounts of different units, or an unknown price on the card, cannot
-// be compared: they do not pass when the call is held to its price (held: it
-// names the model itself, or it is a processing step whose service follows its
-// source, #1376), when the option names its model, or in the other shape of a
-// picture. A generation step where neither names a model then runs as before.
-func (scope *ChoiceScope) CoversPrice(capability generation.Capability, held bool, actual budget.Amount) bool {
-	if scope == nil {
-		return true
-	}
-	if scope.Quote == nil || scope.Quote.Unit != actual.Unit {
-		return !held && scope.Step.Model == "" && scope.Permits(scope.Step.Tool, string(capability))
-	}
-	return actual.Micros <= scope.Quote.Micros
+// (#1378). A price in another unit, or a card without a readable one, cannot be
+// compared: the person has not seen what the call costs (#1367).
+func (scope *ChoiceScope) CoversPrice(actual budget.Amount) bool {
+	return scope == nil || scope.Quote != nil && scope.Quote.Unit == actual.Unit && actual.Micros <= scope.Quote.Micros
 }
 
 // ModelFor is the model the chosen option names for a call of tool that

@@ -33,42 +33,38 @@ func TestChoiceScopeCoversWhatTheCardShowed_1361(t *testing.T) {
 		quote    *budget.Amount
 		tool     string
 		offering generation.Offering
-		named    bool
 		want     bool
 	}{
-		{"an edit drawn without its picture", image("image-to-image", ""), &nine, "refine_image", at(draw, "meshy.credit", "9"), false, true},
-		{"a new picture drawn from one", image("text-to-image", ""), &nine, "refine_image", at(edit, "meshy.credit", "9"), false, true},
-		{"the other shape is cheaper", image("image-to-image", ""), &nine, "refine_image", at(draw, "meshy.credit", "6"), false, true},
-		{"the other shape is dearer", image("image-to-image", ""), &nine, "refine_image", at(draw, "meshy.credit", "10"), false, false},
-		{"the other shape in another unit", image("image-to-image", ""), &nine, "refine_image", at(draw, "tripo.credit", "1"), false, false},
-		{"the other shape and no known price", image("image-to-image", ""), nil, "refine_image", at(draw, "meshy.credit", "9"), false, false},
-		{"the other shape on the option's model", image("image-to-image", "pro"), &nine, "refine_image", at(draw, "meshy.credit", "9"), true, true},
-		{"the other shape on another model", image("image-to-image", "lite"), &nine, "refine_image", at(draw, "meshy.credit", "9"), true, false},
-		{"another tool", image("image-to-image", ""), &nine, "create_concept_sketch", at(edit, "meshy.credit", "9"), false, false},
+		{"an edit drawn without its picture", image("image-to-image", ""), &nine, "refine_image", at(draw, "meshy.credit", "9"), true},
+		{"a new picture drawn from one", image("text-to-image", ""), &nine, "refine_image", at(edit, "meshy.credit", "9"), true},
+		{"the other shape is cheaper", image("image-to-image", ""), &nine, "refine_image", at(draw, "meshy.credit", "6"), true},
+		{"the other shape is dearer", image("image-to-image", ""), &nine, "refine_image", at(draw, "meshy.credit", "10"), false},
+		{"the other shape in another unit", image("image-to-image", ""), &nine, "refine_image", at(draw, "tripo.credit", "1"), false},
+		{"the other shape and no known price", image("image-to-image", ""), nil, "refine_image", at(draw, "meshy.credit", "9"), false},
+		{"the other shape on the option's model", image("image-to-image", "pro"), &nine, "refine_image", at(draw, "meshy.credit", "9"), true},
+		{"the other shape on another model", image("image-to-image", "lite"), &nine, "refine_image", at(draw, "meshy.credit", "9"), false},
+		{"another tool", image("image-to-image", ""), &nine, "create_concept_sketch", at(edit, "meshy.credit", "9"), false},
 		{"a 3D step's other shape", &ChoiceStep{Tool: "create", Capability: "image-to-3d"}, &nine, "create",
-			at(generation.TextTo3D, "meshy.credit", "1"), false, false},
+			at(generation.TextTo3D, "meshy.credit", "1"), false},
 		{"another processing step", &ChoiceStep{Tool: "process_model", Capability: "remesh"}, &nine, "process_model",
-			at("resize", "meshy.credit", "1"), false, false},
-		{"the option's model", image("image-to-image", "pro"), &nine, "refine_image", at(edit, "meshy.credit", "9"), false, true},
-		{"the option's model became dearer", image("image-to-image", "pro"), &nine, "refine_image", at(edit, "meshy.credit", "10"), false, false},
-		{"another model at a lower price", image("image-to-image", "lite"), &nine, "refine_image", at(edit, "meshy.credit", "1"), true, false},
-		{"no model anywhere, as before", image("image-to-image", ""), &nine, "refine_image", at(edit, "tripo.credit", "50"), false, true},
-		{"no model anywhere and dearer (#1378)", image("image-to-image", ""), &nine, "refine_image", at(edit, "meshy.credit", "10"), false, false},
-		{"no model anywhere and no known price", image("image-to-image", ""), nil, "refine_image", at(edit, "meshy.credit", "10"), false, true},
-		{"the call names a dearer model", image("image-to-image", ""), &nine, "refine_image", at(edit, "meshy.credit", "10"), true, false},
-		{"the call names a model in another unit", image("image-to-image", ""), &nine, "refine_image", at(edit, "tripo.credit", "1"), true, false},
-		{"the call names the quoted price", image("image-to-image", ""), &nine, "refine_image", at(edit, "meshy.credit", "9"), true, true},
-		{"an option without a step", nil, nil, "refine_image", at(edit, "meshy.credit", "1"), false, false},
+			at("resize", "meshy.credit", "1"), false},
+		{"the option's model", image("image-to-image", "pro"), &nine, "refine_image", at(edit, "meshy.credit", "9"), true},
+		{"the option's model became dearer", image("image-to-image", "pro"), &nine, "refine_image", at(edit, "meshy.credit", "10"), false},
+		{"another model at a lower price", image("image-to-image", "lite"), &nine, "refine_image", at(edit, "meshy.credit", "1"), false},
+		{"no model anywhere and another unit (#1367)", image("image-to-image", ""), &nine, "refine_image", at(edit, "tripo.credit", "50"), false},
+		{"no model anywhere and dearer (#1378)", image("image-to-image", ""), &nine, "refine_image", at(edit, "meshy.credit", "10"), false},
+		{"no model anywhere and no known price", image("image-to-image", ""), nil, "refine_image", at(edit, "meshy.credit", "10"), false},
+		{"an option without a step", nil, nil, "refine_image", at(edit, "meshy.credit", "1"), false},
 	} {
 		scope := &ChoiceScope{Step: tc.step, Quote: tc.quote}
 		if got := scope.Covers(tc.tool, tc.offering.Capability, tc.offering) &&
-			scope.CoversPrice(tc.offering.Capability, tc.named, budget.EstimateOffering(tc.offering)); got != tc.want {
+			scope.CoversPrice(budget.EstimateOffering(tc.offering)); got != tc.want {
 			t.Errorf("%s: covers = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 	var unscoped *ChoiceScope
 	if !unscoped.Covers("any", draw, at(draw, "meshy.credit", "99")) ||
-		!unscoped.CoversPrice(draw, true, budget.Amount{Unit: "meshy.credit", Micros: 99_000_000}) || unscoped.ModelFor("any", draw) != "" {
+		!unscoped.CoversPrice(budget.Amount{Unit: "meshy.credit", Micros: 99_000_000}) || unscoped.ModelFor("any", draw) != "" {
 		t.Error("a turn without a scope is limited")
 	}
 }

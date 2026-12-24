@@ -294,15 +294,8 @@ func charges(offering generation.Offering) bool {
 }
 
 // callNamesModel reports whether the Agent named the model or service of this
-// call itself, so its price is compared with the card's. The service of a fixed
-// function counts as named, written in the call or not: the card quoted that
-// service, unless the person fixed another one after it opened. An option that
-// switched to the function is the exception: the card quoted its only service,
-// or the person picked one after the card, in the panel that shows the price.
+// call itself.
 func callNamesModel(command chat.ToolCommand) bool {
-	if activeHarness(command) {
-		return !command.ChoiceScope.SwitchesFunction
-	}
 	if namedModel(command) != "" {
 		return true
 	}

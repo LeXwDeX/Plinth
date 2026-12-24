@@ -80,7 +80,11 @@ func newCardFlow1376(t *testing.T) *cardFlow1376 {
 		StepModels: func(_, capability string) []string {
 			var ids []string
 			for _, offering := range h.gateway.Offerings(generation.Capability(capability)) {
-				ids = append(ids, string(offering.ID))
+				if offering.Domain == generation.DomainProcessing {
+					ids = append(ids, string(offering.ID))
+				} else {
+					ids = append(ids, offering.ModelID) // as app.choiceStepModels
+				}
 			}
 			return ids
 		}})

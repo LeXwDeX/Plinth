@@ -21,6 +21,8 @@ type ChoiceStepServices struct {
 	// the message of the pick: the page sends the label and not the
 	// description, and a service the label declines is not asked for.
 	Named []generation.OfferingID
+	// Declined are the services the option's label or description turns down.
+	Declined []generation.OfferingID
 }
 
 // settleProcessingStep quotes a processing step that names no service at the
