@@ -92,6 +92,8 @@ func TestSourceExpiredFailureAndToolTextAreDeclared(t *testing.T) {
 		"ui.workspace.processing.plan_retry_saved_file", "ui.workspace.processing.prerequisite_refused",
 		// #1356: a step whose result is, or was, fetched again for free.
 		"ui.workspace.processing.plan_retry_refetching", "ui.workspace.processing.plan_retry_delivered",
+		// #1421: a three-view view whose picture was fetched again for free.
+		"ui.studio.three_view.refetch_delivered", "ui.studio.three_view.use_refetched",
 		// #326 P: a paused plan judged again, and a failed chat step judged for regenerate.
 		"ui.workspace.processing.plan_resume_source_expired", "ui.workspace.processing.plan_resume_source_incompatible",
 		"ui.workspace.processing.plan_resume_frozen_expired", "ui.workspace.processing.plan_resume_saved_file",

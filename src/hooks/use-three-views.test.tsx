@@ -188,3 +188,29 @@ describe('useThreeViews after a reload during a start (#636)', () => {
     expect(window.sessionStorage.getItem('plinth:three-view-pending')).toBeNull();
   });
 });
+
+describe('#1421: the picture a free refetch brought back', () => {
+  it('is read, uploaded and put in place of the view, without a paid start', async () => {
+    const failed = { ...group, slots: [{ key: 'front', label: '正面', status: 'failed', task_id: 'tsk_front', refetch: 'delivered', refetch_task_id: 'tsk_r', refetched_asset_id: 'ast_r' }] };
+    const posted: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/three-views/')) {
+        posted.push(JSON.parse(String(init?.body)));
+        return new Response(JSON.stringify({ group: { ...failed, complete: true, slots: [{ ...failed.slots[0], status: 'succeeded', replaced: true, output_asset_id: 'ast_in' }] } }), { status: 200 });
+      }
+      if (url.includes('/three-views')) return new Response(JSON.stringify({ items: [failed] }), { status: 200 });
+      if (url === '/api/v1/tasks/tsk_r/assets/ast_r') return new Response(new Blob(['png'], { type: 'image/png' }), { status: 200, headers: { 'Content-Type': 'image/png' } });
+      if (init?.method === 'POST') return new Response(JSON.stringify({ id: 'ast_in' }), { status: 201 });
+      return new Response('{}', { status: 404 });
+    }));
+    const { result } = renderHook(() => useThreeViews(), { wrapper });
+    await waitFor(() => expect(result.current.groups).toHaveLength(1));
+    const [shown] = result.current.groups;
+    let message: string | null = 'unset';
+    await act(async () => { message = await result.current.replace(shown, shown.slots[0], '/api/v1/tasks/tsk_r/assets/ast_r'); });
+    expect(message).toBeNull();
+    expect(posted).toEqual([{ action: 'replace', asset_id: 'ast_in' }]);
+    expect(result.current.groups[0].slots[0].replaced).toBe(true);
+  });
+});

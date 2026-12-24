@@ -50,6 +50,10 @@ func (g threeViewGateway) PrepareInput(ctx context.Context, cmd generation.Prepa
 	return prepared, g.repo.CreatePreparedInput(ctx, prepared)
 }
 
+func (threeViewGateway) AttemptRefetch(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error) {
+	return generation.RefetchEligibility{}, nil
+}
+
 func (threeViewGateway) VerifyPreparedTaskReplay(context.Context, generation.SubmitPreparedCommand) (generation.Task, error) {
 	return generation.Task{}, errors.New("not used")
 }

@@ -470,7 +470,8 @@ func TestSkillStepRestartStartsANewAttemptOnlyAfterFailureOrDenial(t *testing.T)
 	}
 }
 
-// taskReader answers Get from a table; the runtime's restart reads nothing else.
+// taskReader answers Get from a table, for Tasks that no refetch holds (#1421);
+// the runtime's restart reads nothing else.
 type taskReader struct {
 	skillrun.GenerationGateway
 	tasks map[generation.TaskID]generation.Task
@@ -482,6 +483,10 @@ func (r taskReader) Get(_ context.Context, owner generation.OwnerID, id generati
 		return generation.Task{}, skillrun.ErrMissing
 	}
 	return task, nil
+}
+
+func (taskReader) AttemptRefetch(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error) {
+	return generation.RefetchEligibility{}, nil
 }
 
 func TestRuntimeRestartFollowsTheRetryRulesOfAStandaloneTask(t *testing.T) {
