@@ -90,10 +90,46 @@ func toolNoteUnfinished(body, closing string) bool {
 }
 
 // inCode reports whether text ends inside a Markdown code block or code span. A
-// note there is quoted, so it stays.
+// note there is quoted, so it stays. A block ends with a fence of its own
+// character at least as long as the one that opened it, a span with a backtick
+// run of its own length; a span is looked for within one line.
 func inCode(text string) bool {
-	return strings.Count(text, "```")%2 == 1 ||
-		strings.Count(text[strings.LastIndexByte(text, '\n')+1:], "`")%2 == 1
+	fence, line := "", ""
+	for rest, more := text, true; more; {
+		line, rest, more = strings.Cut(rest, "\n")
+		run, info := codeFence(line)
+		switch {
+		case fence == "" && run != "" && !(run[0] == '`' && strings.Contains(info, "`")):
+			fence = run
+		case fence != "" && strings.HasPrefix(run, fence) && strings.TrimSpace(info) == "":
+			fence = ""
+		}
+	}
+	if fence != "" {
+		return true
+	}
+	open := 0
+	for index := 0; index < len(line); {
+		size := len(line[index:]) - len(strings.TrimLeft(line[index:], "`"))
+		if size > 0 && (open == 0 || open == size) {
+			open = size - open
+		}
+		index += max(size, 1)
+	}
+	return open > 0
+}
+
+// codeFence splits a line that starts with a code fence, also one in a list or
+// a quote, into the fence and what follows it; run is "" for another line.
+func codeFence(line string) (run, info string) {
+	line = strings.TrimLeft(line, " \t>")
+	for _, char := range []string{"`", "~"} {
+		info = strings.TrimLeft(line, char)
+		if size := len(line) - len(info); size >= 3 {
+			return line[:size], info
+		}
+	}
+	return "", ""
 }
 
 // scan passes text on without the notes in it. before is the reply's text ahead
