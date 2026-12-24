@@ -403,17 +403,31 @@ func (service *SelfCheckService) RecordConclusion(ctx context.Context, owner, se
 // that is already on the record makes this a no-op, so a restarted turn and a
 // retried detached approval cannot count the same submission twice. A
 // correction is new evidence too, so a written conclusion is invalidated and
-// the state returns to unchecked. A result without a record stays without one:
-// a correction of an unchecked result is already visible as unchecked, and
-// recording a paid step as self-check evidence would be false.
+// the state returns to unchecked. A session that states another session's
+// conclusion for the result gets a record of its own with the correction and no
+// check, or the older conclusion would stand after the paid change (#1400). Any
+// other result without a record stays without one: a correction of an unchecked
+// result is already visible as unchecked, and recording a paid step as
+// self-check evidence would be false.
 func (service *SelfCheckService) IncrementCorrectionsOnce(ctx context.Context, owner, session, taskID,
 	key string) (SelfCheckRecord, bool, error) {
 	if !service.available() {
 		return SelfCheckRecord{}, false, ErrSelfCheckUnavailable
 	}
 	record, found, err := service.Get(ctx, owner, session, taskID)
-	if err != nil || !found {
-		return SelfCheckRecord{}, found, err
+	if err != nil {
+		return SelfCheckRecord{}, false, err
+	}
+	if !found {
+		stated, err := service.SessionRecords(ctx, owner, session, []string{taskID})
+		if err != nil {
+			return SelfCheckRecord{}, false, err
+		}
+		inherited := stated[taskID]
+		if inherited.Conclusion == nil {
+			return SelfCheckRecord{}, false, nil
+		}
+		record = SelfCheckRecord{ModelAssetID: inherited.ModelAssetID}
 	}
 	key = strings.TrimSpace(key)
 	if key != "" && slices.Contains(record.CorrectionKeys, key) {

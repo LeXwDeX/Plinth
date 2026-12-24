@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite"
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
@@ -117,12 +118,13 @@ func TestBranchSelfChecksShowInheritedConclusions(t *testing.T) {
 		Role: "user", Content: "make it", CreatedAt: past}, past); err != nil {
 		t.Fatal(err)
 	}
-	for _, task := range []string{"checked", "rechecked", "corrected", "unconcluded"} {
+	for _, task := range []string{"checked", "rechecked", "corrected", "corrected-unseen", "unconcluded"} {
 		seedTask1400(t, fixture, "owner-a", parent, task)
 	}
 	saveSelfCheck1400(t, repository, "owner-a", parent, "checked", "from the parent", 1)
 	saveSelfCheck1400(t, repository, "owner-a", parent, "rechecked", "from the parent", 1)
 	saveSelfCheck1400(t, repository, "owner-a", parent, "corrected", "from the parent", 1)
+	saveSelfCheck1400(t, repository, "owner-a", parent, "corrected-unseen", "from the parent", 1)
 	saveSelfCheck1400(t, repository, "owner-a", parent, "unconcluded", "", 1)
 
 	branch := branch1400(t, handler, cookie, parent, "message-1400")
@@ -139,10 +141,21 @@ func TestBranchSelfChecksShowInheritedConclusions(t *testing.T) {
 	saveSelfCheck1400(t, repository, "owner-a", branch, "rechecked", "", 0)
 	// It also paid for a correction of another one, which voids the older conclusion.
 	saveSelfCheck1400(t, repository, "owner-a", branch, "corrected", "", 1)
+	// The same without having looked at the model first; a replay counts once.
+	checks := chat.NewSelfCheckService(repository, catalog.ChatSelfCheckSchema{})
+	for range 2 {
+		if _, found, err := checks.IncrementCorrectionsOnce(ctx, "owner-a", branch, "corrected-unseen", "operation:op-1"); err != nil || !found {
+			t.Fatalf("correction of an inherited conclusion: found=%v err=%v", found, err)
+		}
+	}
+	// A model nobody concluded on stays without a record in the branch.
+	if _, found, err := checks.IncrementCorrectionsOnce(ctx, "owner-a", branch, "unconcluded", "operation:op-2"); err != nil || found {
+		t.Fatalf("correction of an unchecked model: found=%v err=%v", found, err)
+	}
 
 	got := selfChecks1400(t, handler, cookie, branch)
-	if len(got) != 3 {
-		t.Fatalf("branch records = %+v; want checked, rechecked and corrected", got)
+	if len(got) != 4 {
+		t.Fatalf("branch records = %+v; want checked, rechecked and the two corrected", got)
 	}
 	inherited := got["checked"]
 	if inherited.Status != "passed" || inherited.Conclusion["summary"] != "from the parent" || len(inherited.Checks) != 2 {
@@ -160,15 +173,19 @@ func TestBranchSelfChecksShowInheritedConclusions(t *testing.T) {
 	if corrected.Status != "unchecked" || corrected.Conclusion != nil || corrected.CorrectionsUsed != 1 || len(corrected.Checks) != 2 {
 		t.Fatalf("corrected = %+v; want unchecked with the branch's own evidence", corrected)
 	}
+	if unseen := got["corrected-unseen"]; unseen.Status != "unchecked" || unseen.Conclusion != nil || unseen.CorrectionsUsed != 1 ||
+		len(unseen.Checks) != 0 {
+		t.Fatalf("corrected without a look = %+v; want unchecked with one correction", unseen)
+	}
 	if nested := selfChecks1400(t, handler, cookie, branch1400(t, handler, cookie, branch, copiedMessage1400(t, repository, branch))); nested["checked"].Status != "passed" ||
 		nested["rechecked"].RoundsUsed != 0 || len(nested) != 2 {
-		t.Fatalf("nested branch = %+v; want checked and rechecked, the correction of its parent voids the third", nested)
+		t.Fatalf("nested branch = %+v; want checked and rechecked, the corrections of its parent void the others", nested)
 	}
 	// A sibling branch has no part in that correction.
 	if sibling := selfChecks1400(t, handler, cookie, branch1400(t, handler, cookie, parent, "message-1400")); sibling["corrected"].Status != "passed" {
 		t.Fatalf("sibling branch = %+v; want the parent's conclusion", sibling)
 	}
-	if own := selfChecks1400(t, handler, cookie, parent); len(own) != 5 || own["checked"].RoundsUsed != 1 ||
+	if own := selfChecks1400(t, handler, cookie, parent); len(own) != 6 || own["checked"].RoundsUsed != 1 ||
 		own["unconcluded"].Status != "unchecked" {
 		t.Fatalf("parent = %+v", own)
 	}
