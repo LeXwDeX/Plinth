@@ -2,8 +2,10 @@ package local
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"sort"
 	"strconv"
@@ -90,8 +92,11 @@ func inspectUSDC(reader io.Reader, size int64, names map[string]struct{}, base s
 	}
 	// The crate is held in memory, so this ceiling is also its memory bound.
 	limit := work.bytesCeiling(maxUSDCBytes)
-	if size < 88 || size > limit {
-		return rejectInspection("usdc_size_limit", errors.New("USDC 大小超出检查范围"))
+	if size < 88 {
+		return rejectInspection("usdc_rejected", errors.New("USDC 大小超出检查范围"))
+	}
+	if size > limit {
+		return rejectInspection(expandedSizeReason("usdc_size_limit", limit), errors.New("USDC 大小超出检查范围"))
 	}
 	if strings.HasPrefix(base, "/") || strings.ContainsAny(base, "\\%[]\x00") {
 		return errors.New("USDC 层路径不支持")
@@ -100,6 +105,13 @@ func inspectUSDC(reader io.Reader, size int64, names map[string]struct{}, base s
 	// this prepayment for a later independent traversal of the entire crate.
 	if err := work.reserve(size + 8*(inspectionCeilChunks(size)+1)); err != nil {
 		return err
+	}
+	if size > maxUSDCBytes {
+		release, err := acquireLargeUSDCSlot(work.ctx)
+		if err != nil {
+			return err
+		}
+		defer release()
 	}
 	data := make([]byte, int(size))
 	if err := readUSDCWire(reader, data); err != nil {
@@ -131,6 +143,26 @@ func inspectUSDC(reader io.Reader, size int64, names map[string]struct{}, base s
 		return err
 	}
 	return p.inspectRelativeAddresses()
+}
+
+// largeUSDCSlot admits one crate over maxUSDCBytes at a time (#1395): each is
+// held in memory whole, so two at once would need up to 2 GiB. The holder never
+// asks for it, or for another slot, again, so the wait always ends.
+var largeUSDCSlot = make(chan struct{}, 1)
+
+// acquireLargeUSDCSlot waits for the slot until ctx ends. Giving up is no
+// verdict on the bytes, so the same file may be inspected later. A waiting
+// materialization keeps its Task's lease: the scheduler renews it meanwhile.
+func acquireLargeUSDCSlot(ctx context.Context) (func(), error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	select {
+	case largeUSDCSlot <- struct{}{}:
+		return func() { <-largeUSDCSlot }, nil
+	case <-ctx.Done():
+		return nil, unavailableInspection(fmt.Errorf("等待大型 USDC 检查时被取消: %w", ctx.Err()))
+	}
 }
 
 // The wire scanner sees every received byte, before any format interpretation

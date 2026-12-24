@@ -55,7 +55,8 @@ GRANDFATHERED = {
     # +480 bytes: the price a direction card and its answer compare, a pointer to 07 (#1378).
     # +69 bytes: the project panel reads each part on its own, a pointer to 04 (#1385), a frontend data flow change.
     # +366 bytes: when an image-to-3D call goes back for a new board picture, a pointer to 07 (#753), an execution contract.
-    "docs/architecture.md": (161390, 1518, 27),
+    # +486 bytes: the single slot of large USDC checks and the 2 GiB work budget (#1395), pointers to 12.
+    "docs/architecture.md": (161888, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -71,7 +72,8 @@ GRANDFATHERED = {
     # +205 bytes: which picks and sessions move to Meshy 7.5, and its top and bottom views (#1391), a product rule.
     # +1307 bytes: which views each model takes, and changing the model on the panel (#1392), a product rule.
     # +65 bytes: a timeout the provider does not say was free asks the person first too (#1360), a product rule.
-    "docs/product.md": (357383, 3238, 74),
+    # +512 bytes: what a format too large to save means for the person (#1395), a product rule.
+    "docs/product.md": (357894, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -104,7 +106,8 @@ GRANDFATHERED = {
     # +529 bytes: the upgrade note of #753 (one optional text and how to turn it off).
     # +375 bytes: the upgrade note of #1421 (two optional texts).
     # +1107 bytes: one pull request per version, and the release of a version branch (#1423).
-    "docs/deployment.md": (185044, 1752, 39),
+    # +837 bytes: the upgrade note of #1395 (an optional field, new messages, the larger GLB limit).
+    "docs/deployment.md": (185790, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -126,7 +129,8 @@ GRANDFATHERED = {
     # +36 bytes: the Meshy 7.5 names beside the 7.1 ones (#1391).
     # +715 bytes: free steps do not answer a possible charge in an asset list, nor does the round limit (#1347, #1360),
     # same contract.
-    "docs/architecture/03-backend-modules.md": (377700, 3488, 138),
+    # +191 bytes: the storage reason of an archive that expands too far (#1395).
+    "docs/architecture/03-backend-modules.md": (377849, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     "docs/architecture/04-frontend.md": (207365, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
@@ -175,7 +179,8 @@ GRANDFATHERED = {
     # execution contract.
     # +563 bytes: the timeout whose charge the provider leaves open (#1360), same rule.
     # +788 bytes: the same rule for the views of a three-view group (#1421), an execution contract.
-    "docs/architecture/12-three-party-3d.md": (153525, 3323, 58),
+    # +1693 bytes: which oversized formats a succeeded Task may lack, and why (#1395), a data contract change.
+    "docs/architecture/12-three-party-3d.md": (155218, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
     "docs/architecture/13-provider-task-flow.md": (59087, 5024, 22),
 }

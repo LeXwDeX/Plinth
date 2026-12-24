@@ -134,6 +134,17 @@ const FailureReasonAdapterUnavailableAfterSubmit = "failure.reason.adapter_unava
 // from an upstream that refused or cancelled the job.
 const FailureReasonCanceledByUser = "failure.reason.canceled_by_user"
 
+// FailureReasonModelTooLarge is the Schema message key of the reason of a Task
+// whose required file is larger than its limit (#1395), for an Offering that
+// skips its other oversized formats: the provider finished and charged, and
+// fetching the same result again meets the same limit.
+const FailureReasonModelTooLarge = "failure.reason.model_too_large"
+
+// NoticeFormatsOversize is the notice of a succeeded Task that did not save
+// some formats because their files are too large (#1395). The Schema messages
+// task.notice.formats_oversize and task.notice.formats_oversize_named say it.
+const NoticeFormatsOversize = "formats_oversize"
+
 // Valid 报告声明的失败分类词是否属于封闭枚举。
 func (class FailureClass) Valid() bool {
 	switch class {

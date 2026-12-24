@@ -3,6 +3,7 @@ package local
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -31,9 +32,9 @@ func deliveryProfileError() error {
 
 // A profile identifies the container, not its useful geometry, printable
 // topology, colors or motion tracks. Those require separate qualification.
-func inspectProfiledAsset(file *os.File, profile, role, variant, mediaType string) error {
+func inspectProfiledAsset(ctx context.Context, file *os.File, profile, role, variant, mediaType string) error {
 	if profile == "" {
-		return inspectDeliveredAsset(file, role, variant, mediaType)
+		return inspectDeliveredAssetContext(ctx, file, role, variant, mediaType)
 	}
 	expectedVariant, expectedMIME, known := schema.DeliveryProfileFormat(profile)
 	if !known || variant != expectedVariant || mediaType != expectedMIME {
@@ -53,7 +54,7 @@ func inspectProfiledAsset(file *os.File, profile, role, variant, mediaType strin
 	case schema.DeliveryProfileBinaryFBXV1:
 		err = inspectBinaryFBX(file, info.Size(), newInspectionWorkBudgetForSize(info.Size()))
 	case schema.DeliveryProfile3MFPackageV1:
-		err = inspect3MFPackage(file, info.Size())
+		err = inspect3MFPackage(ctx, file, info.Size())
 	case schema.DeliveryProfileGaussianSplat32V1:
 		err = splat.ValidateReader(file, info.Size())
 	}
@@ -64,7 +65,7 @@ func inspectProfiledAsset(file *os.File, profile, role, variant, mediaType strin
 	return err
 }
 
-func inspect3MFPackage(file io.ReaderAt, size int64) error {
+func inspect3MFPackage(ctx context.Context, file io.ReaderAt, size int64) error {
 	// Retain all existing framing, duplicate, path, decompression and external
 	// dependency checks. No ZIP member is extracted or resolved outside the file.
 	if size <= 0 || size > maxArchiveBytes {
@@ -170,11 +171,11 @@ func inspect3MFPackage(file io.ReaderAt, size int64) error {
 	}
 	xmlLimit := archiveXMLLimit(size)
 	if model.UncompressedSize64 > uint64(xmlLimit) {
-		return deliveryProfileError()
+		return rejectInspection(declaredSizeReason("xml_size_limit", size, model.UncompressedSize64), errors.New("模型 XML 超出检查上限"))
 	}
 	// Only packages with bounded identity metadata reach the full existing
 	// isolation pass, which still checks every delivered archive member.
-	if err := inspectArchiveWithXMLPart(file, size, startPart); err != nil {
+	if err := inspectArchiveWithXMLPart(ctx, file, size, startPart); err != nil {
 		return err
 	}
 	body, err := model.Open()

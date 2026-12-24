@@ -655,7 +655,8 @@ func (r autoRoute) providedFormats() []string {
 }
 
 // missingFormats names the formats the Task still has to deliver: no saved
-// file, nothing a plan obtained, and nothing the kernel is converting.
+// file, nothing a plan obtained, nothing the kernel is converting, and not
+// skipped for its size (#1395).
 func (s *Service) missingFormats(v view) []string {
 	var missing []string
 	for _, format := range s.schema.Formats {
@@ -665,7 +666,7 @@ func (s *Service) missingFormats(v view) []string {
 		if _, got := v.obtained[format.ID]; got {
 			continue
 		}
-		if _, pending := v.pending[format.ID]; pending {
+		if _, pending := v.pending[format.ID]; pending || v.oversize[format.ID] {
 			continue
 		}
 		missing = append(missing, format.ID)

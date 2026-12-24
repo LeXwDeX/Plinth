@@ -371,7 +371,7 @@ func (m *Module) rejectPostSuccessReceipt(
 // （background/on-demand）声明的 claims；逻辑身份 (role, variant) 去重；
 // ordinal 取该 role 既有资产之外的下一个空闲值；失败只写事件、绝不失败
 // 任务：可能下次成功的失败（下载、I/O）资源保持 pending（deadline 收尾），
-// 确定性拒收（内容检查、保真检查、媒体类型不符，#576）另返回 failed
+// 确定性拒收（内容检查、大小超限、保真检查、媒体类型不符，#576、#1395）另返回 failed
 // 断言。返回新增资产、事件、合并后的资产全集与拒收断言。
 func (m *Module) mergeOptionalArtifacts(
 	ctx context.Context,
@@ -470,7 +470,7 @@ func (m *Module) storeOptionalClaim(
 		)
 	}
 	if requirement.MaxBytes > 0 && len(claim.Inline) > 0 && int64(len(claim.Inline)) > requirement.MaxBytes {
-		return Asset{}, fmt.Errorf("可选产物 %q 超过供给项大小上限", claim.Variant)
+		return Asset{}, fmt.Errorf("可选产物 %q 被拒收: %w", claim.Variant, errOptionalTooLarge)
 	}
 	if len(claim.Inline) > 0 {
 		ordinals[claim.Role]++

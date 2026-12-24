@@ -222,7 +222,7 @@ func (executor *Executor) choiceStepConversion(ctx context.Context, command chat
 			chosen, found = bound.chosen, bound.found
 		}
 		switch {
-		case errors.As(err, new(deliveryConverting)):
+		case errors.As(err, new(deliveryConverting)), errors.As(err, new(deliveryOversize)):
 			return generation.Offering{}, false, true
 		case err != nil || !found:
 		case !charges(chosen.offering):

@@ -329,9 +329,15 @@ func narrowSlotOffering(narrow int64) generation.Offering {
 
 func runNarrowSlotTask(t *testing.T, adapter *declaredClaimsAdapter, narrow int64) (generation.Task, *writeRecordingStore) {
 	t.Helper()
+	return runDeclaredTask(t, adapter, narrowSlotOffering(narrow), 0)
+}
+
+// runDeclaredTask runs one task of the offering to its end, then rounds more
+// reconcile passes for what a success still observes.
+func runDeclaredTask(t *testing.T, adapter generation.ProviderPort, offering generation.Offering, rounds int) (generation.Task, *writeRecordingStore) {
+	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
-	offering := narrowSlotOffering(narrow)
 	registry := providers.NewRegistry()
 	if err := registry.Register(offering.AdapterKey, adapter); err != nil {
 		t.Fatal(err)
@@ -358,7 +364,7 @@ func runNarrowSlotTask(t *testing.T, adapter *declaredClaimsAdapter, narrow int6
 		t.Fatal(err)
 	}
 	var task generation.Task
-	for range 12 {
+	for range 12 + rounds {
 		if _, err := module.ReconcileOnce(ctx, generation.CoordinatorConfig{WorkerID: "declared-worker", LeaseFor: time.Minute, BatchSize: 1}); err != nil {
 			t.Fatal(err)
 		}
@@ -367,10 +373,15 @@ func runNarrowSlotTask(t *testing.T, adapter *declaredClaimsAdapter, narrow int6
 			t.Fatal(err)
 		}
 		if task.State.Terminal() {
-			return task, store
+			if rounds == 0 {
+				return task, store
+			}
+			rounds--
 		}
 	}
-	t.Fatalf("task did not finish: %s", task.State)
+	if !task.State.Terminal() {
+		t.Fatalf("task did not finish: %s", task.State)
+	}
 	return task, store
 }
 
@@ -402,14 +413,17 @@ func TestACopiedSlotIsCheckedAgainstItsOwnContract(t *testing.T) {
 }
 
 // What a failed store left no blob for is downloaded by the next claim: the narrow
-// slot is stored first here, is refused, and so serves nobody.
+// slot is stored first here, is refused, and so serves nobody. It may be skipped
+// for its size, since a refusal that fails the task ends the pass (#1395).
 func TestASlotThatWasNotStoredServesNoOtherClaim(t *testing.T) {
 	shared := validGLB("narrow first")
 	adapter := newDeclaredClaimsAdapter(shared, gltfSlots("z-model", "a-convert", "model"))
-	task, _ := runNarrowSlotTask(t, adapter, int64(len(shared))-1)
+	offering := narrowSlotOffering(int64(len(shared)) - 1)
+	offering.Outputs[1].OnOversize = "skip"
+	task, _ := runDeclaredTask(t, adapter, offering, 0)
 
-	if task.State != generation.TaskFailed || len(task.Assets) != 0 {
-		t.Fatalf("a slot over its limit was published: state=%s assets=%+v", task.State, task.Assets)
+	if task.State != generation.TaskSucceeded || len(task.Assets) != 1 || task.Assets[0].Role != "model" {
+		t.Fatalf("state=%s assets=%+v, want the wide slot alone", task.State, task.Assets)
 	}
 	if downloads := adapter.downloads(gltfLocator(task.CurrentAttemptID)); downloads != 2 {
 		t.Fatalf("downloads = %d, want 2: the refused first claim stored nothing to copy", downloads)

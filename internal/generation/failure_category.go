@@ -92,12 +92,14 @@ func VendorFailure(failure *Failure) bool {
 // system does not resend (a Tripo task that ended failed, whether it was
 // charged is not proven) is still the person's call, and the retry goes
 // through the session's approval mode like any other paid step. The person's
-// retry card says it may be charged again when Retryable is false.
+// retry card says it may be charged again when Retryable is false. A result over
+// its size limit is the same: the system does not download it again, and the
+// person may still run the step again (#1395).
 func UserRetryable(failure *Failure) bool {
 	if failure == nil || failure.Ambiguous {
 		return false
 	}
-	return failure.Retryable || VendorFailure(failure)
+	return failure.Retryable || VendorFailure(failure) || sizeLimitFailure(failure)
 }
 
 // ClassifyFailure maps a Task failure class to the actionable category and

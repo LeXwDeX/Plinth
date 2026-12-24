@@ -77,14 +77,14 @@ func (s *Store) Put(
 		return generation.Asset{}, diagnoseWrite("input", "empty_content", errors.New("资产写入缺少内容"))
 	}
 	blob, err := s.putBlob(ctx, write.Body, write.MediaType, write.MaxBytes, func(file *os.File, finalMediaType string) error {
-		if err := inspectProfiledAsset(file, write.DeliveryProfile, write.Role, write.Variant, write.MediaType); err != nil {
+		if err := inspectProfiledAsset(ctx, file, write.DeliveryProfile, write.Role, write.Variant, write.MediaType); err != nil {
 			return err
 		}
 		if finalMediaType != write.MediaType {
 			if _, err := file.Seek(0, io.SeekStart); err != nil {
 				return err
 			}
-			return inspectProfiledAsset(file, write.DeliveryProfile, write.Role, write.Variant, finalMediaType)
+			return inspectProfiledAsset(ctx, file, write.DeliveryProfile, write.Role, write.Variant, finalMediaType)
 		}
 		return nil
 	})
@@ -392,7 +392,7 @@ func (s *Store) Open(ctx context.Context, asset generation.Asset) (io.ReadCloser
 			_ = file.Close()
 			return nil, fmt.Errorf("重置资产读取位置: %w", err)
 		}
-		if err := inspectProfiledAsset(file, asset.DeliveryProfile, asset.Role, asset.Variant, asset.MediaType); err != nil {
+		if err := inspectProfiledAsset(ctx, file, asset.DeliveryProfile, asset.Role, asset.Variant, asset.MediaType); err != nil {
 			_ = file.Close()
 			return nil, fmt.Errorf("资产包含不可交付的外部依赖: %w", err)
 		}

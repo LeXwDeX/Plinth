@@ -21,7 +21,7 @@ var ErrMediaTypeRejected = errors.New("资产字节不符合目标媒体类型")
 // format inspection used at ingest and delivery (including the OBJ-archive
 // identity check). It never changes the asset. A missing or unreadable file is
 // returned as an ordinary error so the caller can try again later.
-func (s *Store) VerifyAs(_ context.Context, asset generation.Asset, mediaType string) error {
+func (s *Store) VerifyAs(ctx context.Context, asset generation.Asset, mediaType string) error {
 	file, err := s.openStoredFile(asset.StorageKey)
 	if err != nil {
 		return fmt.Errorf("打开资产: %w", err)
@@ -49,7 +49,7 @@ func (s *Store) VerifyAs(_ context.Context, asset generation.Asset, mediaType st
 			return fmt.Errorf("读取资产: %w", err)
 		}
 	}
-	if err := inspectProfiledAsset(file, asset.DeliveryProfile, asset.Role, asset.Variant, mediaType); err != nil {
+	if err := inspectProfiledAsset(ctx, file, asset.DeliveryProfile, asset.Role, asset.Variant, mediaType); err != nil {
 		return fmt.Errorf("%w: %v", ErrMediaTypeRejected, err)
 	}
 	return nil

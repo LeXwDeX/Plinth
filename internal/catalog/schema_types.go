@@ -6511,6 +6511,11 @@ type ChatToolProcessingMessages struct {
 	// says so. {format} is the Schema format id. Empty leaves the call on the
 	// ordinary route order, where the guarded admission refuses it.
 	FormatConverting string `json:"format_converting,omitempty"`
+	// FormatOversize refuses a target format the source Task did not save
+	// because the file was too large (#1395): converting it again would be
+	// charged and give a file of the same size. {format} is the Schema format
+	// id. Empty falls back to SourceIncompatible.
+	FormatOversize string `json:"format_oversize,omitempty"`
 	// FormatUnavailable refuses a delivery-format call when no route delivers
 	// the requested format and the Offerings that still take the source are
 	// each fixed to another target format (#1048): nothing is submitted, and

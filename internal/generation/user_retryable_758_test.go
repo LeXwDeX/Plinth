@@ -30,6 +30,10 @@ func TestUserRetryableSeparatesThePersonsRetryFromTheSystemsResend(t *testing.T)
 		{"insufficient balance", &Failure{Class: FailureInsufficientBalance}, false, false},
 		{"upstream denied", &Failure{Class: FailureUpstreamDenied}, false, false},
 		{"platform internal", &Failure{Class: FailureInternal}, false, false},
+		{"result over its size limit (#1395)", assetStoreFailure(ArtifactClaim{Role: "model", Variant: "glb"},
+			AssetStorageDiagnostic{Stage: "write", Reason: "size_limit", Errno: "unknown"}), false, true},
+		{"damaged result", assetStoreFailure(ArtifactClaim{Role: "model", Variant: "glb"},
+			AssetStorageDiagnostic{Stage: "inspect", Reason: "glb_rejected", Errno: "unknown"}), false, false},
 		{"retryable platform failure", &Failure{Class: FailureInternal, Retryable: true}, false, true},
 	}
 	for _, c := range cases {

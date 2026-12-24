@@ -314,6 +314,14 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 			}
 		}
 		parameters, _ := json.Marshal(input)
+		// Only the first step converts the source itself; one after a Remesh works
+		// on a smaller model (#1395). Defaults are applied by now, so a step that
+		// names no format is checked for all it would convert.
+		if stepIndex == 0 && step.Capability == generation.FormatConversion {
+			if format := executor.oversizeFormat(source, parameterWords(parameters)...); format != "" {
+				return executor.refuseOversize(command, messages, format)
+			}
+		}
 		requestedStep := processing.StepRequest{OfferingID: chosen.offering.ID,
 			ExpectedOfferingRevision: chosen.offering.Revision, Input: parameters}
 		if !connected[step.Capability] {

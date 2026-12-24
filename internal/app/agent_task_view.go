@@ -46,6 +46,8 @@ type agentNoticeView struct {
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
 	Inputs  []int  `json:"inputs,omitempty"`
+	// Formats are the formats the notice is about (#1395).
+	Formats []string `json:"formats,omitempty"`
 }
 
 // agentUpstreamQueueView is a running Task's upstream queue: Ahead is the
@@ -91,6 +93,10 @@ func agentRecoveryView(view generation.RefetchEligibility, chatSchema catalog.Ch
 func refetchUnavailableText(view generation.RefetchEligibility, chatSchema catalog.ChatSchema,
 	messages map[string]string, texts *catalog.TextLocalizer, locale string) string {
 	text := chatSchema.Agent.RefetchUnavailableContent[string(view.Reason)]
+	if view.Reason == generation.RefetchTooLarge {
+		// #1395: the failure's own reason already says why and what is left.
+		text = messages[generation.FailureReasonModelTooLarge]
+	}
 	if texts != nil {
 		text = texts.Text(locale, text)
 	}
@@ -289,6 +295,9 @@ func buildAgentTaskViewIn(task generation.Task, chatSchema catalog.ChatSchema,
 		if text := generationtool.ChargedFailureText(chatSchema, "", task.Offering.CreditsMetered, task.Failure, message, localize); text != "" {
 			view.Failure.Reason = text
 		}
+		if text := generationtool.OversizeFailureText(task.Failure, message); text != "" {
+			view.Failure.Reason = text
+		}
 	}
 	if view.Failure != nil && view.Failure.Advice != "" && texts != nil {
 		view.Failure.Advice = texts.Text(locale, view.Failure.Advice)
@@ -298,7 +307,7 @@ func buildAgentTaskViewIn(task generation.Task, chatSchema catalog.ChatSchema,
 	}
 	for index := range view.Notices {
 		notice := &view.Notices[index]
-		notice.Message = texts.TaskNoticeText(locale, notice.Code, notice.Inputs)
+		notice.Message = texts.TaskNoticeText(locale, notice.Code, notice.Inputs, notice.Formats...)
 	}
 	return view
 }
@@ -344,7 +353,7 @@ func buildAgentTaskView(task generation.Task, chatSchema catalog.ChatSchema) age
 	}
 	if task.State == generation.TaskSucceeded {
 		for _, notice := range task.Notices {
-			view.Notices = append(view.Notices, agentNoticeView{Code: notice.Code, Inputs: notice.Inputs})
+			view.Notices = append(view.Notices, agentNoticeView{Code: notice.Code, Inputs: notice.Inputs, Formats: notice.Formats})
 		}
 	}
 	if task.UpstreamQueue != nil && task.State == generation.TaskRunning {

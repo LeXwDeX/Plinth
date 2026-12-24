@@ -147,7 +147,7 @@ func TestArchiveRejectionsNameTheRuleThatFired(t *testing.T) {
 			binary.LittleEndian.PutUint64(b[wide.zip64End+24:wide.zip64End+32], maxArchiveFiles+1)
 			binary.LittleEndian.PutUint64(b[wide.zip64End+32:wide.zip64End+40], maxArchiveFiles+1)
 		}), "zip_entry_limit", "other"},
-		{"member declares more than the expansion bound", "", "", mutate(stored, setStored(22, 24, 3<<29)), "zip_size_limit", "other"},
+		{"member declares more than the expansion bound", "", "", mutate(stored, setStored(22, 24, 3<<29)), "archive_expansion_limit", "other"},
 		// Names.
 		{"parent directory traversal", "", "", zipModel(t, map[string]string{"../evil.txt": "x"}), "zip_unsafe_path", "other"},
 		{"absolute member path", "", "", zipModel(t, map[string]string{"/abs.txt": "x"}), "zip_unsafe_path", "other"},

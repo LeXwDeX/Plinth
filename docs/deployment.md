@@ -674,6 +674,12 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：Rodin 按图标方位的多视图（#1392）。** 没有数据库迁移，Catalog revision `2026-12-24.1392.3`。自定义 `CATALOG_FILE` 不改照常启动，Rodin 仍不进多视图面板；要启用，照抄 Rodin 图生 3D 的 `multiview` 与 `create_model_3d_from_views` 的参数声明。面板新文案 `ui.studio.multiview_upload` 的 `model_label`、`tip`、`more_views`、`more_views_use`、`hint_marked`、`invalid_marked`（中英）缺了只是不显示。旧镜像不认识 `marked`，回滚时须一并换回旧 Catalog。
 
+**升级说明：Meshy 7.5 大文件（#1395）。** 没有数据库迁移，Catalog revision `2026-12-24.1395.8`。自定义 `CATALOG_FILE` 不改照常启动，仍是任一格式过大就整单失败；要启用，照抄以下几项：
+
+- 三个 7.5 Offering 与 `meshy/processing/retexture` 的 `outputs`（GLB `max_bytes` 2147483648，其他格式 `on_oversize: "skip"`）。
+- 中英文文案 `task.notice.formats_oversize`、`task.notice.formats_oversize_named`、`failure.reason.model_too_large`、`ui.workspace.processing.format_oversize`，`model_delivery.reasons.format_oversize`，两个工具的 `processing.messages.format_oversize`，以及四个 3D 工具的 `result_fields.notices`。
+- 单个 GLB 可到 2 GiB，发布前确认资产盘余量。旧镜像不认识 `on_oversize`，回滚时须一并换回旧 Catalog。
+
 **升级说明：画板新放了图时建模先退回一次（#753）。** 没有数据库迁移，Catalog revision `2026-12-24.753.3`。`application.chat.canvas_layers.new_picture_correction` 可选（须含 `{tool}`，译文放各 bundle 的 `fields`）：自定义 `CATALOG_FILE` 不写时照常启动，也不退回；要关闭时把它留空并删掉译文。同一版改了 `refine_image`（#871）与 `update_production_brief`（#971）的说明，自定义文档可照抄。回滚见本节末「从 v1.10.0 回滚」。
 
 **升级说明：免费取回期间不付费重做（#1356）。** 没有数据库迁移，Catalog revision `2026-12-24.1356.2`。自定义 `CATALOG_FILE` 不改也会拦下付费重试，只是面板没有原因文字。

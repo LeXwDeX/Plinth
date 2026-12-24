@@ -1,6 +1,7 @@
 package local
 
 import (
+	"context"
 	"errors"
 	"time"
 )
@@ -15,9 +16,12 @@ const (
 	// A delivered file may spend this many units per byte. Every check costs
 	// a fixed number of units per byte, so the bound stays linear in the file.
 	inspectionWorkPerByte int64 = 8
+	// The largest file whose work budget still scales: a GLB slot may take 2 GiB
+	// (#1395). Per-format byte ceilings stay at maxArchiveBytes.
+	maxInspectedFileBytes int64 = 2 << 30
 	// The largest budget any delivered file can receive. Work arithmetic is
 	// overflow-checked against it; each file is held to its own budget.
-	maxScaledInspectionWork = maxArchiveBytes * inspectionWorkPerByte
+	maxScaledInspectionWork = maxInspectedFileBytes * inspectionWorkPerByte
 )
 
 type inspectionWorkBudget struct {
@@ -32,6 +36,8 @@ type inspectionWorkBudget struct {
 	// delivered is the size of the file the budget was scaled for. Per-format
 	// byte ceilings scale with it, never with what an archive claims to expand to.
 	delivered int64
+	// ctx ends the wait for the large USDC slot; nil waits without a limit.
+	ctx context.Context
 }
 
 func newInspectionWorkBudget() *inspectionWorkBudget {
@@ -53,7 +59,7 @@ func newInspectionWorkBudgetForSize(size int64) *inspectionWorkBudget {
 // the fixed floors: a 111 MB Meshy 3MF holds 533 MB of model XML and its USDZ
 // a 295 MB USDC (#81). The ratio still rejects small files that expand far.
 func scaledInspectionCeiling(floor, size, limit int64) int64 {
-	size = min(max(size, 0), maxArchiveBytes)
+	size = min(max(size, 0), maxInspectedFileBytes)
 	return min(max(floor, size*inspectionWorkPerByte), max(floor, limit))
 }
 
@@ -61,6 +67,27 @@ func scaledInspectionCeiling(floor, size, limit int64) int64 {
 // or decoded for one check never exceed the archive expansion bound.
 func (budget *inspectionWorkBudget) bytesCeiling(floor int64) int64 {
 	return scaledInspectionCeiling(floor, budget.delivered, maxArchiveBytes)
+}
+
+// expandedSizeReason tells a file that really is too large from a small one
+// that claims to expand far (#1395). limit is the byte ceiling the delivered
+// size gave: once it reached maxArchiveBytes the delivered file is at least
+// 1/inspectionWorkPerByte of what was refused. Below that the refusal is about
+// the expansion ratio, which a decompression bomb or a damaged header has too.
+func expandedSizeReason(reason string, limit int64) string {
+	if limit < maxArchiveBytes {
+		return "archive_expansion_limit"
+	}
+	return reason
+}
+
+// declaredSizeReason is expandedSizeReason for a member whose header declares
+// its size: a large file may lie about a member as well.
+func declaredSizeReason(reason string, delivered int64, declared uint64) string {
+	if declared > uint64(max(delivered, 0))*uint64(inspectionWorkPerByte) {
+		return expandedSizeReason(reason, 0)
+	}
+	return expandedSizeReason(reason, archiveXMLLimit(delivered))
 }
 
 func inspectionWorkError() error {

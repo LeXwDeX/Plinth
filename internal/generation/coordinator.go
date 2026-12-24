@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -1073,6 +1074,11 @@ func (m *Module) materialize(ctx context.Context, lease Lease) error {
 			}
 			claim.Metadata = canonical
 		}
+		if skippableFormat(task.Offering.Outputs, requirement) && slices.Contains(oversizeFormats(attempt.Notices), requirement.Variant) {
+			// An earlier pass downloaded this file and refused it for its size
+			// (#1395): the same file would be refused again.
+			continue
+		}
 		// A required slot with minimum zero may be absent. Every claim actually
 		// supplied for any required slot must still be persisted before success.
 		if !mediaTypeAllowed(requirement.MediaTypes, claim.MediaType) {
@@ -1251,6 +1257,11 @@ func (m *Module) materialize(ctx context.Context, lease Lease) error {
 				"errno":          diagnostic.Errno,
 			})
 			events = append(events, skipped)
+			oversize := oversizeRejection(diagnostic)
+			if oversize && skippableFormat(task.Offering.Outputs, requirement) {
+				attempt.Notices = withOversizeFormat(attempt.Notices, requirement.Variant)
+				blocking = false
+			}
 			if !blocking && deterministicStoreRejection(diagnostic) {
 				rejectedOptional = append(rejectedOptional, rejectedResourceUpdate(claim))
 			}
@@ -1258,7 +1269,11 @@ func (m *Module) materialize(ctx context.Context, lease Lease) error {
 				// 内部取证字段只落库与日志，公开投影不含：指出哪个产物、
 				// 哪个阶段与原因，不含字节、地址或原始错误文本。内容检查
 				// 结论（inspect 阶段）对同一字节确定，不可重试。
-				contractedFailure = preferFailure(contractedFailure, assetStoreFailure(claim, diagnostic))
+				failure := assetStoreFailure(claim, diagnostic)
+				if oversize && skipsOversize(task.Offering.Outputs, claim.Role) {
+					failure.Reason = FailureReasonModelTooLarge
+				}
+				contractedFailure = preferFailure(contractedFailure, failure)
 			}
 			continue
 		}
@@ -1307,7 +1322,8 @@ func (m *Module) materialize(ctx context.Context, lease Lease) error {
 			retainedIdentity[asset.ID] = claim
 		}
 	}
-	if err := assignRequiredOutputs(task.Offering.Outputs, written); err != nil {
+	skippedFormats := oversizeFormats(attempt.Notices)
+	if err := assignRequiredOutputs(withoutOversize(task.Offering.Outputs, skippedFormats), written); err != nil {
 		m.deleteAssets(ctx, written)
 		if contractedFailure == nil {
 			contractedFailure = &Failure{
@@ -1347,6 +1363,7 @@ func (m *Module) materialize(ctx context.Context, lease Lease) error {
 		// 在本路径为空——资产经 NewAssets 列写入，不在任务行内）。
 		task.Assets = written
 		task.Resources = initialResourceStates(task, costSelectionItems)
+		failOversizeResources(task.Resources, task.Offering.Outputs, skippedFormats)
 		events = append(events, resourceUpdateEvents(task.ID, applyResourceUpdates(task.Resources, task.Offering.Outputs, rejectedOptional, task.Assets), now)...)
 		persistResources = task.Resources != nil
 		if len(pendingResourceKeys(task.Resources)) > 0 {

@@ -236,7 +236,7 @@ func TestCompressible3MFModelXMLKeepsFixedFloor(t *testing.T) {
 		t.Fatalf("a %d byte fixture scales the ceiling; it no longer covers the fixed floor", body.Len())
 	}
 	err := inspectDeliveredAsset(writeFixture(t, body.Bytes()), "model", "3mf", "model/3mf")
-	if got := inspectionReasonOf(err); got != "xml_size_limit" {
+	if got := inspectionReasonOf(err); got != "archive_expansion_limit" {
 		t.Fatalf("compressible oversized XML reason=%q: %v", got, err)
 	}
 }
@@ -288,7 +288,7 @@ func TestHighPolyUSDCScalesWithDeliveredFile(t *testing.T) {
 		t.Skip("builds a USDC over 128 MiB")
 	}
 	crate, array := usdcLargeVec2fFixture(t, 1<<20)
-	if got := inspectionReasonOf(inspectUSDC(bytes.NewReader(crate), int64(len(crate)), nil, "", newInspectionWorkBudget())); got != "usdc_size_limit" {
+	if got := inspectionReasonOf(inspectUSDC(bytes.NewReader(crate), int64(len(crate)), nil, "", newInspectionWorkBudget())); got != "archive_expansion_limit" {
 		t.Fatalf("the fixed floor admits this USDC (reason %q); this test no longer covers scaling", got)
 	}
 	if err := inspectDeliveredAsset(writeFixture(t, crate), "converted_model", "usdc", "application/octet-stream"); err != nil {
@@ -325,7 +325,7 @@ func TestHighPolyUSDCScalesWithDeliveredFile(t *testing.T) {
 		t.Fatalf("a %d byte deflated fixture scales the ceiling; it no longer covers the floor", small.Len())
 	}
 	err = inspectDeliveredAsset(writeFixture(t, small.Bytes()), "converted_model", "usdz", "model/vnd.usdz+zip")
-	if got := inspectionReasonOf(err); got != "usdc_size_limit" {
+	if got := inspectionReasonOf(err); got != "archive_expansion_limit" {
 		t.Fatalf("deflated oversized USDC reason=%q: %v", got, err)
 	}
 }
