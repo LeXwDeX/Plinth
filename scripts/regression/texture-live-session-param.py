@@ -4,8 +4,8 @@
 层：prod-paid（prod 或 --live-upstream 的 dev-test）。三个场景：
   A  Tripo H3 v3.1 文生 3D，texture=false 经 PUT /api/v1/agent/params 保存；
   B  Tripo H3 v3.1 图生 3D（先出一张 2D 源图），texture=false 同样保存；
-  C  Meshy 7.1 图生 3D（先出一张 2D 源图），should_texture=false 同样保存。
-花费：一次 Tripo 文生 3D（v1.9.6 实测 60 Tripo 积分）、一次 Tripo 图生 3D（默认报价 100，关纹理更低）、一次 Meshy 7.1
+  C  Meshy 7.5 图生 3D（先出一张 2D 源图），should_texture=false 同样保存。
+花费：一次 Tripo 文生 3D（v1.9.6 实测 60 Tripo 积分）、一次 Tripo 图生 3D（默认报价 100，关纹理更低）、一次 Meshy 7.5
 图生 3D 与两张 2D 源图；跑前按当次官方价格与余额核对。每次运行前须在当前对话取得用户同意，并同时给出 --live 与
 ART_AI_LIVE_ACK=1，否则退出码 2；目标不是真实上游形态时也拒绝。选择卡不自动回答。
 
@@ -87,7 +87,7 @@ def body(live, report):
     image = {o.get("id"): o for o in live.offerings("image-to-3d")}
     plan = (("A tripo text, saved param", "text-to-3d", text.get("tripo/tripo-v3.1-full/text-to-3d"), "texture", False),
             ("B tripo image, saved param", "image-to-3d", image.get("tripo/tripo-v3.1-full/image-to-3d"), "texture", True),
-            ("C meshy-7.1 image, saved param", "image-to-3d", image.get("meshy/meshy-7.1/image-to-3d"), "should_texture", True))
+            ("C meshy-7.5 image, saved param", "image-to-3d", image.get("meshy/meshy-7.5/image-to-3d"), "should_texture", True))
     for label, capability, offering, switch, picture_first in plan:
         if offering is None:
             report.failed(f"[{label}] Offering is available")

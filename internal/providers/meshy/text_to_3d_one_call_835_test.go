@@ -100,11 +100,11 @@ func (u *recordingUpstream) adapter(t *testing.T) *meshy.Adapter {
 	})
 }
 
-// textTo3DOffering is the default Catalog's Meshy 7.1 Text to 3D Offering with
+// textTo3DOffering is the default Catalog's Meshy 7.5 Text to 3D Offering with
 // the upstream's host allowed for the downloads.
 func textTo3DOffering(t *testing.T, upstream *httptest.Server) generation.Offering {
 	t.Helper()
-	_, offering := upgradeOffering(t, "meshy/meshy-7.1/text-to-3d", upstream)
+	_, offering := upgradeOffering(t, "meshy/meshy-7.5/text-to-3d", upstream)
 	return offering
 }
 
@@ -155,13 +155,13 @@ func observeUntilDone(t *testing.T, adapter *meshy.Adapter, request generation.O
 	return generation.Observation{}
 }
 
-// The default Meshy 7.1 request is one call: the model, its 4k geometry, the 8k
+// The default Meshy 7.5 request is one call: the model, its 4k geometry, the 8k
 // PBR texture and the Plinth-fixed texture model go in one body, with no mode and
 // no preview task. The task is read on /v2/tasks/{id} only, and the whole result
 // (model files, both thumbnails, texture maps) comes from its output.
 func TestTextTo3DOneCallIsOneCreateReadOnTheUnifiedRoute835(t *testing.T) {
 	upstream := newRecordingUpstream(t, fakeupstream.ScenarioNone, 0)
-	adapter, request := startTextTo3DTask(t, upstream, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a small robot"}`)
+	adapter, request := startTextTo3DTask(t, upstream, "meshy/meshy-7.5/text-to-3d", `{"prompt":"a small robot"}`)
 	done := observeUntilDone(t, adapter, request)
 	if done.Phase != generation.UpstreamCompleted || len(done.Artifacts) == 0 {
 		t.Fatalf("observation = %+v", done)
@@ -172,7 +172,7 @@ func TestTextTo3DOneCallIsOneCreateReadOnTheUnifiedRoute835(t *testing.T) {
 	}
 	body := bodies[0]
 	for field, want := range map[string]any{
-		"prompt": "a small robot", "ai_model": "meshy-7.1", "texture_model": "meshy-7",
+		"prompt": "a small robot", "ai_model": "meshy-7.5", "texture_model": "meshy-7",
 		"geometry_resolution": "4k", "texture_resolution": "8k", "enable_pbr": true,
 	} {
 		if body[field] != want {
@@ -252,7 +252,7 @@ func TestTextTo3DCatalogRefusesTheRetiredTwoStepFieldsAndTheTextureConflict835(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	offering, _ := product.Get("meshy/meshy-7.1/text-to-3d")
+	offering, _ := product.Get("meshy/meshy-7.5/text-to-3d")
 	for _, raw := range []string{
 		`{"prompt":"castle","mode":"refine"}`,
 		`{"prompt":"castle","mode":"preview"}`,
@@ -291,7 +291,7 @@ func TestTextTo3DCreateReadsTheTaskIDFromWhicheverAnswerShape835(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			upstream := newRecordingUpstream(t, fakeupstream.ScenarioNone, 0)
 			upstream.createAnswer = c.answer
-			taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/text-to-3d", upstream.server)
+			taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.5/text-to-3d", upstream.server)
 			input := normalizedOfferingInput(t, taskCatalog, offering, `{"prompt":"p"}`)
 			adapter := upstream.adapter(t)
 			started, err := adapter.Start(context.Background(), generation.StartRequest{
@@ -344,7 +344,7 @@ func TestTextTo3DWebhookNeedsTheV2TaskObject835(t *testing.T) {
 // A task error object of the v2 task is the failure the kernel sees.
 func TestTextTo3DFailedTaskReportsTheV2TaskError835(t *testing.T) {
 	upstream := newRecordingUpstream(t, fakeupstream.ScenarioNone, 0)
-	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/text-to-3d", upstream.server)
+	taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.5/text-to-3d", upstream.server)
 	input := normalizedOfferingInput(t, taskCatalog, offering, `{"prompt":"a small robot"}`)
 	// The fake's own X-Fake-Task-Error selects the documented task_error type.
 	failing := newMeshyAdapter(t, meshy.Config{
@@ -392,7 +392,7 @@ func TestTextTo3DCreateRefusedBy429IsARetryableRateLimit835(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			upstream := newRecordingUpstream(t, tc.scenario, 1)
-			taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.1/text-to-3d", upstream.server)
+			taskCatalog, offering := upgradeOffering(t, "meshy/meshy-7.5/text-to-3d", upstream.server)
 			input := normalizedOfferingInput(t, taskCatalog, offering, `{"prompt":"a small robot"}`)
 			adapter := upstream.adapter(t)
 			_, err := adapter.Start(context.Background(), generation.StartRequest{TaskID: "task", AttemptID: "attempt", SubmissionKey: "once", Offering: offering, Input: input})
@@ -505,7 +505,7 @@ func TestTextTo3DOneCallSucceedsThroughTheKernel835(t *testing.T) {
 	prepared, err := module.PrepareInput(ctx, generation.PrepareInputCommand{
 		OwnerID: "owner", SessionID: "session", Capability: generation.TextTo3D,
 		// #626: the default quote carries Ultra and 8K extras the human grant consents to.
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"a small robot","authorize_extra_credits":true}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: json.RawMessage(`{"prompt":"a small robot","authorize_extra_credits":true}`),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -1298,7 +1298,7 @@
       "modality": "3d",
       "category": "multistep_checkpoint",
       "purpose": "game_character",
-      "model_3d": "meshy/meshy-7.1/text-to-3d",
+      "model_3d": "meshy/meshy-7.5/text-to-3d",
       "prompt": "做一个能绑骨的游戏角色：先出底模，减面后检查面数和原点，不合格就按已声明的预案修正，最后绑骨，整个过程在已经批准的预算内完成。",
       "reference_images": [],
       "deliverables": [
@@ -1337,7 +1337,7 @@
               "steps": [
                 {
                   "capability": "text-to-3d",
-                  "model": "meshy/meshy-7.1/text-to-3d",
+                  "model": "meshy/meshy-7.5/text-to-3d",
                   "purpose": "生成角色底模"
                 },
                 {
@@ -1712,7 +1712,7 @@
       "modality": "3d",
       "category": "open_candidates",
       "purpose": "game_prop",
-      "model_3d": "meshy/meshy-7.1/text-to-3d",
+      "model_3d": "meshy/meshy-7.5/text-to-3d",
       "prompt": "做一个科幻能量步枪，给两个不同风格方向的候选。",
       "reference_images": [],
       "deliverables": [

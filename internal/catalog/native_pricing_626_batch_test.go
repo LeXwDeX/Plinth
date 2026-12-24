@@ -18,30 +18,20 @@ import (
 
 const nativeBatch626Revision = "2026-12-02.626.1"
 
-// migrated944Revision is the revision of the five processing Offerings moved to
-// the v2 task routes (#944): their price stays the 626 flat one, only the wire
-// changed.
-const migrated944Revision = "2026-12-09.944.1"
+// meshy75SourcesRevision is the revision of the Meshy processing Offerings that
+// take a Meshy generation task as their source, after #1391 added the Meshy 7.5
+// ones (they moved to the v2 task routes in #944 to #946, and #1017 narrowed some
+// sources to GLB and glTF). Their prices stay the 626 flat ones.
+const meshy75SourcesRevision = "2026-12-24.1391.1"
 
-// migrated946Revision is the revision of the Multi-Color Print Offering moved to
-// the v2 task routes (#946): its price stays the 626 flat one, only the wire
-// changed. (Analyze Printability and Repair Printability moved with it.)
-const migrated946Revision = "2026-12-09.946.1"
-
-// migrated1017Revision is the revision of the Remesh, Convert and Retexture
-// Offerings after #1017 narrowed their saved-model source to GLB and glTF (and
-// gave Remesh its source rules).
-const migrated1017Revision = "2026-12-09.1017.1"
-
-// migrated945Revision is the revision of the Rigging, Animation and Text to
-// Motion Offerings after they moved to the v2 task routes (#945); the Rigging
-// Offering's earlier revision came with its GLB-only source (#1049). Their prices
-// stay the 626 flat ones.
+// migrated945Revision is the revision of the Animation and Text to Motion
+// Offerings after they moved to the v2 task routes (#945). Their prices stay the
+// 626 flat ones.
 const migrated945Revision = "2026-12-09.945.1"
 
 // riggingGLBRevision is the revision of the Rigging Offering: its source model is
 // GLB only (#1049) and it creates on the v2 route (#945).
-const riggingGLBRevision = migrated945Revision
+const riggingGLBRevision = meshy75SourcesRevision
 
 // migrated947Revision is the revision of the Meshy picture Offerings moved
 // to the v2 task routes (#947): their price stays the 626 flat one, only the
@@ -55,19 +45,15 @@ const posed1194Revision = "2026-12-22.1194.1"
 // revisionOf626 is the revision a 626 Offering carries now.
 func revisionOf626(id generation.OfferingID) string {
 	switch id {
-	case "meshy/processing/remesh":
-		// The source rules and the GLB/glTF source narrowing moved it again (#1017).
-		return migrated1017Revision
-	case "meshy/processing/rigging", "meshy/processing/animation", "meshy/prime/text-to-motion":
+	case "meshy/processing/remesh", "meshy/processing/rigging", "meshy/processing/uv-unwrap",
+		"meshy/processing/resize", "meshy/processing/multi-color-print":
+		return meshy75SourcesRevision
+	case "meshy/processing/animation", "meshy/prime/text-to-motion":
 		return migrated945Revision
-	case "meshy/processing/uv-unwrap", "meshy/processing/resize":
-		return migrated944Revision
 	case "meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image":
 		return posed1194Revision
 	case "meshy/nano-banana-pro/image-to-image", "meshy/nano-banana-2/image-to-image":
 		return migrated947Revision
-	case "meshy/processing/multi-color-print":
-		return migrated946Revision
 	}
 	return nativeBatch626Revision
 }
@@ -153,7 +139,7 @@ func TestMeshyConvertIsANativelyBoundedAutoRoute1081(t *testing.T) {
 	}
 	o, ok := c.Get("meshy/processing/convert")
 	if !ok || o.NativePricing == nil || o.NativePricing.Unit != "meshy.credit" || o.NativePricing.BaseAmount != "1" ||
-		o.EstimatedCredits != 0 || !o.CreditsMetered || o.Revision != "2026-12-23.1081.1" {
+		o.EstimatedCredits != 0 || !o.CreditsMetered || o.Revision != meshy75SourcesRevision {
 		t.Fatalf("convert price = native %+v legacy %d revision %s", o.NativePricing, o.EstimatedCredits, o.Revision)
 	}
 	requireLegacyDiscovery626(t, c, o)

@@ -89,8 +89,8 @@ func TestTheCardShowsThePriceOfTheNamedModel_1361(t *testing.T) {
 		tool, capability                  string
 	}{
 		{"no model: the session's own", "", "", "tripo.credit", "110", "create_model_3d", "text-to-3d"},
-		{"model id", "meshy-7.1", "meshy-7.1", "meshy.credit", "40", "create_model_3d", "text-to-3d"},
-		{"Offering ID", "meshy/meshy-7.1/text-to-3d", "meshy-7.1", "meshy.credit", "40", "create_model_3d", "text-to-3d"},
+		{"model id", "meshy-7.5", "meshy-7.5", "meshy.credit", "40", "create_model_3d", "text-to-3d"},
+		{"Offering ID", "meshy/meshy-7.5/text-to-3d", "meshy-7.5", "meshy.credit", "40", "create_model_3d", "text-to-3d"},
 		{"provider and model", "meshy/meshy-t2.5", "meshy-t2.5", "meshy.credit", "15", "create_model_3d", "text-to-3d"},
 		{"a service by its Offering ID", "tripo/processing/texture", "tripo/processing/texture", "tripo.credit", "", "retexture_model", "retexture"},
 		{"a service by its model id", "tripo-texture", "tripo/processing/texture", "tripo.credit", "", "retexture_model", "retexture"},
@@ -124,7 +124,7 @@ func TestAnOptionWithAModelItCannotRunIsRefused_1361(t *testing.T) {
 	locked.ExplicitModel3D = "tripo-p2-text"
 	fixed := gameBrief1361()
 	fixed.Harness = &resolve.Snapshot{Selection: harness.Selection{OperationID: "text-to-3d", OfferingID: "tripo/tripo-p2/text-to-3d"}}
-	create := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: "meshy-7.1"}
+	create := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: "meshy-7.5"}
 	unknown, wrongStep, noModels := create, create, create
 	unknown.Model = "meshy-99"
 	wrongStep.Model = "nano-banana-pro"
@@ -139,7 +139,7 @@ func TestAnOptionWithAModelItCannotRunIsRefused_1361(t *testing.T) {
 	}{
 		{"unknown", unknown, gameBrief1361(), nil, "", `"meshy-99" is not available`},
 		{"a model of another step", wrongStep, gameBrief1361(), nil, "", `"nano-banana-pro" is not available`},
-		{"not available now", create, gameBrief1361(), nil, "meshy/meshy-7.1/text-to-3d", `"meshy-7.1" is not available`},
+		{"not available now", create, gameBrief1361(), nil, "meshy/meshy-7.5/text-to-3d", `"meshy-7.5" is not available`},
 		{"the person locked another", create, locked, nil, "", "the person locked the 3D model to tripo-p2-text"},
 		{"a fixed function runs another", create, fixed, nil, "", "the selected function runs tripo/tripo-p2/text-to-3d"},
 		{"the tool takes no model", noModels, gameBrief1361(), nil, "", "omit step.model"},
@@ -182,7 +182,7 @@ func TestTheCardShowsThePriceOfTheFixedFunction_1361(t *testing.T) {
 		service, ctx := openModelService1361(t)
 		command := oneStepCommand("turn-1")
 		command.Options = gameBrief1361()
-		command.Options.Harness = &resolve.Snapshot{Selection: harness.Selection{OperationID: "text-to-3d", OfferingID: "meshy/meshy-7.1/text-to-3d"}}
+		command.Options.Harness = &resolve.Snapshot{Selection: harness.Selection{OperationID: "text-to-3d", OfferingID: "meshy/meshy-7.5/text-to-3d"}}
 		arguments := modelCard1361("再出一版", chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d"})
 		arguments.Options[0].Action = tc.action
 		result, err := service.AskChoice(ctx, command, modelKind1361(), arguments)
@@ -239,12 +239,12 @@ func TestTheCardShowsThePriceOfTheOnlyServiceOfASwitch_1361(t *testing.T) {
 func TestACardThatOnlyWritesTheModelIsHandedBackOnce_1361(t *testing.T) {
 	service, ctx := openModelService1361(t)
 	step := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d"}
-	arguments := modelCard1361("换 Meshy 7.1 出高细节版", step)
+	arguments := modelCard1361("换 Meshy 7.5 出高细节版", step)
 	command := oneStepCommand("turn-1")
 	command.Options = gameBrief1361()
 	command.Call.Arguments = []byte(`{"kind":"next_step","options":[{"id":"again"}]}`)
 	result, err := service.AskChoice(ctx, command, modelKind1361(), arguments)
-	if err != nil || result.Error != strings.ReplaceAll(missingModel1361, "{options}", "again (step.model: meshy-7.1)") || !result.NoSubmission ||
+	if err != nil || result.Error != strings.ReplaceAll(missingModel1361, "{options}", "again (step.model: meshy-7.5)") || !result.NoSubmission ||
 		!result.NotFailure || len(storedCards1202(t, service)) != 0 {
 		t.Fatalf("first call = %+v %v; want the correction and no card", result, err)
 	}
@@ -271,7 +271,7 @@ func TestACardThatOnlyWritesTheModelIsHandedBackOnce_1361(t *testing.T) {
 	}
 	// An option that also clears the fixed function shows a price too.
 	service, ctx = openModelService1361(t)
-	cleared := modelCard1361("清空功能选择，换 Meshy 7.1 出高细节版", step)
+	cleared := modelCard1361("清空功能选择，换 Meshy 7.5 出高细节版", step)
 	cleared.Options[0].Action = &chat.ChoiceAction{Type: "clear_operation"}
 	command = oneStepCommand("turn-1")
 	command.Options = gameBrief1361()
@@ -281,12 +281,12 @@ func TestACardThatOnlyWritesTheModelIsHandedBackOnce_1361(t *testing.T) {
 	// With the model in the step, with no model in the text, or on a Catalog
 	// without the text, the card opens at once.
 	named := step
-	named.Model = "meshy-7.1"
+	named.Model = "meshy-7.5"
 	for name, open := range map[string]struct {
 		kind      catalog.ChatChoiceKindSchema
 		arguments chat.AskChoiceArguments
 	}{
-		"the step names it": {modelKind1361(), modelCard1361("换 Meshy 7.1 出高细节版", named)},
+		"the step names it": {modelKind1361(), modelCard1361("换 Meshy 7.5 出高细节版", named)},
 		"no model in it":    {modelKind1361(), modelCard1361("换一个造型再出一版", step)},
 		"an old Catalog":    {oneStepNextStepKind(), arguments},
 	} {

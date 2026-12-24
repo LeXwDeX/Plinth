@@ -519,6 +519,13 @@ func (executor *Executor) replayReferenceURLs(
 	}
 	// #752: a multiview step's pictures never lead, whichever path named them.
 	groups := executor.referenceGroupsOf(command, identity, style, referenceURLs, !executor.isMultiviewTool(command))
+	marked := multiview != nil && multiview.marked
+	if marked {
+		// #1392: a marked step's views lead, ahead of the style pictures.
+		if groups, err = executor.markedReferenceGroups(ctx, command, multiview, identity, style, referenceURLs); err != nil {
+			return nil, nil, false
+		}
+	}
 	referenceURLs = groups.URLs
 	capability := command.Tool.FallbackCapability
 	if len(referenceURLs) > 0 {
@@ -526,7 +533,7 @@ func (executor *Executor) replayReferenceURLs(
 	}
 	// The image-to-3D source-model selection rewrites the reference list from
 	// the chat history; the frozen input does not record that choice.
-	if capability == generation.ImageTo3D && offering.ReferenceSelectionPolicy != "preserve" {
+	if capability == generation.ImageTo3D && offering.ReferenceSelectionPolicy != "preserve" && !marked {
 		return nil, nil, false
 	}
 	effective := referenceURLs

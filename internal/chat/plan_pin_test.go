@@ -13,11 +13,11 @@ import (
 // model ID in the same capability (ambiguous), and a disabled one.
 func planPinOfferings() []generation.Offering {
 	return []generation.Offering{
-		{ID: "meshy/meshy-7.1/text-to-3d", ProviderID: "meshy", ModelID: "meshy-7.1",
+		{ID: "meshy/meshy-7.5/text-to-3d", ProviderID: "meshy", ModelID: "meshy-7.5",
 			Capability: generation.TextTo3D, Enabled: true},
-		{ID: "meshy/meshy-7.1/image-to-3d", ProviderID: "meshy", ModelID: "meshy-7.1",
+		{ID: "meshy/meshy-7.5/image-to-3d", ProviderID: "meshy", ModelID: "meshy-7.5",
 			Capability: generation.ImageTo3D, Enabled: true},
-		{ID: "meshy/meshy-7.1-multiview/image-to-3d", ProviderID: "meshy", ModelID: "meshy-7.1-multiview",
+		{ID: "meshy/meshy-7.5-multiview/image-to-3d", ProviderID: "meshy", ModelID: "meshy-7.5-multiview",
 			Capability: generation.ImageTo3D, Enabled: true},
 		{ID: "tripo/tripo-v3.1/image-to-3d", ProviderID: "tripo", ModelID: "tripo-v3.1",
 			Capability: generation.ImageTo3D, Enabled: true},
@@ -43,19 +43,19 @@ func TestResolvePlanPinResolvesOnlyTheOneOfferingOfItsCapability(t *testing.T) {
 		want       string
 		found      bool
 	}{
-		{"model ID", "image-to-3d", "meshy-7.1-multiview", "meshy/meshy-7.1-multiview/image-to-3d", true},
-		{"model ID of the other shape", "text-to-3d", "meshy-7.1", "meshy/meshy-7.1/text-to-3d", true},
-		{"provider and model ID pair", "image-to-3d", "meshy/meshy-7.1-multiview", "meshy/meshy-7.1-multiview/image-to-3d", true},
+		{"model ID", "image-to-3d", "meshy-7.5-multiview", "meshy/meshy-7.5-multiview/image-to-3d", true},
+		{"model ID of the other shape", "text-to-3d", "meshy-7.5", "meshy/meshy-7.5/text-to-3d", true},
+		{"provider and model ID pair", "image-to-3d", "meshy/meshy-7.5-multiview", "meshy/meshy-7.5-multiview/image-to-3d", true},
 		{"stored Offering ID", "image-to-3d", "tripo/tripo-v3.1/image-to-3d", "tripo/tripo-v3.1/image-to-3d", true},
 		{"unknown name", "image-to-3d", "never-declared", "", false},
 		{"empty pin", "image-to-3d", "", "", false},
-		{"empty capability", "", "meshy-7.1-multiview", "", false},
+		{"empty capability", "", "meshy-7.5-multiview", "", false},
 		{"ambiguous model ID", "image-to-3d", "twin", "", false},
 		{"disabled Offering", "text-to-3d", "retired-model", "", false},
 		// The same model ID exists in another capability: the pin's
 		// capability decides, so the two never resolve into each other.
-		{"capability scopes the match", "image-to-3d", "meshy-7.1", "meshy/meshy-7.1/image-to-3d", true},
-		{"capability without the model", "text-to-3d", "meshy-7.1-multiview", "", false},
+		{"capability scopes the match", "image-to-3d", "meshy-7.5", "meshy/meshy-7.5/image-to-3d", true},
+		{"capability without the model", "text-to-3d", "meshy-7.5-multiview", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, found := chat.ResolvePlanPin(offerings, tc.capability, tc.pinned)

@@ -670,7 +670,11 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - 建议连同新的 `tool_call_note_template` 一起照抄默认 Catalog；换了模板时，旧模板必须留在 `tool_call_note_echoes` 里，否则历史里的旧标注认不出来。
 - 回滚到不认识这些字段的旧镜像时，同时换回升级前的自定义 Catalog。
 
-**升级说明：免费取回期间不付费重做（#1356）。** 没有数据库迁移，Catalog revision `2026-12-24.1356.1`。自定义 `CATALOG_FILE` 不改也会拦下付费重试，只是面板没有原因文字。
+**升级说明：Meshy 7.5 接替 7.1（#1391）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-24.1391.2`。自定义 `CATALOG_FILE` 不改照常启动，仍用 7.1；要换 7.5，照抄三个 7.5 Offering、停用的 7.1 三个、`retired_generation_models` 的三条 Meshy 登记，以及各加工步骤 `task_offerings` 里的 7.5。回滚见本节末「从 v1.10.0 回滚」：旧镜像的 Catalog 没有 7.5，不认识升级后生成的 7.5 任务。
+
+**升级说明：Rodin 按图标方位的多视图（#1392）。** 没有数据库迁移，Catalog revision `2026-12-24.1392.3`。自定义 `CATALOG_FILE` 不改照常启动，Rodin 仍不进多视图面板；要启用，照抄 Rodin 图生 3D 的 `multiview` 与 `create_model_3d_from_views` 的参数声明。面板新文案 `ui.studio.multiview_upload` 的 `model_label`、`tip`、`more_views`、`more_views_use`、`hint_marked`、`invalid_marked`（中英）缺了只是不显示。旧镜像不认识 `marked`，回滚时须一并换回旧 Catalog。
+
+**升级说明：免费取回期间不付费重做（#1356）。** 没有数据库迁移，Catalog revision `2026-12-24.1356.2`。自定义 `CATALOG_FILE` 不改也会拦下付费重试，只是面板没有原因文字。
 
 - 新增可选文案：`ui.workspace.processing` 的 `plan_retry_refetching`、`plan_retry_delivered`（中英文），以及 `plan_model_processing` 工具 `messages` 的 `step_refetching`、`step_delivered`。
 - 补了后两项又回滚到旧镜像时，同时换回升级前的自定义 Catalog。

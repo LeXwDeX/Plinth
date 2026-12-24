@@ -48,7 +48,7 @@ func submitMeshyPrompt(t *testing.T, h *harness, prompt string) generation.TaskI
 	}
 	accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: input,
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: input,
 	})
 	if err != nil {
 		t.Fatal(err)

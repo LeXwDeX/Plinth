@@ -67,8 +67,9 @@ func TestExtraCreditConsentParameterIsHiddenOnEveryOffering(t *testing.T) {
 	// five private exports behind the same hidden consent parameter. #192 adds
 	// the three priced Tripo P2 Offerings. #626 adds Meshy 7.1 text/image-to-3D
 	// and t2.5 image-to-3D, whose native quotes carry conditional extras. #1025
-	// adds Meshy retexture, whose 8K texture is a native surcharge.
-	if declared != 27 {
-		t.Fatalf("%d Offerings declare a consent parameter, twenty-seven priced offerings are expected", declared)
+	// adds Meshy retexture, whose 8K texture is a native surcharge. #1391 adds
+	// the three Meshy 7.5 Offerings and keeps the disabled 7.1 ones.
+	if declared != 30 {
+		t.Fatalf("%d Offerings declare a consent parameter, thirty priced offerings are expected", declared)
 	}
 }

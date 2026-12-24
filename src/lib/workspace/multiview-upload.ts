@@ -1,5 +1,6 @@
 import { defaultMultiview, offeringMultiview, viewPrefix, type OfferingMultiviewWire, type OfferingWire } from '@/lib/agent-offerings';
 import type { MultiviewTurnRequest } from '@/lib/chat/browser-client';
+import { formatSchemaText, schemaText, type ProductSchema } from '@/lib/product-schema';
 import type { ParamOption } from '@/lib/providers/types';
 
 /**
@@ -10,11 +11,13 @@ const ENTRY_MIN_PICTURES = 2;
 
 export interface MultiviewOffering {
   offering: OfferingWire;
-  /** `labelled` reads each picture's view; `ordered` reads the first one as the required view (#752). */
+  /** `labelled` reads each picture's view; `ordered` reads the first one as the required view (#752); `marked` takes any side of each picture, repeats included (#1392). */
   mode: OfferingMultiviewWire['mode'];
   /** The views the Offering accepts, in its order (the public multiview projection). */
   views: ParamOption[];
-  /** The view every set must include (the front). */
+  /** The views the pictures start with, by position: `views`, or a marked model's own list (#1392). */
+  defaultViews: string[];
+  /** The view every set must include (the front); empty for a marked model, which needs none. */
   requiredView: string;
   /** A declared ordered model; an ordered one without it (Legacy) takes only a contiguous prefix of the views (#797 review). */
   firstViewOnly: boolean;
@@ -27,9 +30,15 @@ function describe(offering: OfferingWire): MultiviewOffering | null {
   if (!multiview) return null;
   return {
     offering, mode: multiview.mode, views: multiview.views, requiredView: multiview.required_view,
+    defaultViews: multiview.default_views ?? multiview.views.map((view) => view.value),
     firstViewOnly: multiview.first_view_only === true,
     minPictures: multiview.min_items, maxPictures: multiview.max_items,
   };
+}
+
+/** Every available Offering that takes several views of one object, in the server's order (#1392). */
+export function multiviewOfferings(offerings: readonly OfferingWire[]): MultiviewOffering[] {
+  return offerings.filter((offering) => offering.available).flatMap((offering) => describe(offering) ?? []);
 }
 
 /**
@@ -37,23 +46,23 @@ function describe(offering: OfferingWire): MultiviewOffering | null {
  * (#752). The one the person picked wins when it qualifies; otherwise the default (`defaultMultiview`).
  */
 export function multiviewOffering(offerings: readonly OfferingWire[], preferredModelId?: string): MultiviewOffering | null {
-  const found = offerings.filter((offering) => offering.available).flatMap((offering) => describe(offering) ?? []);
+  const found = multiviewOfferings(offerings);
   return found.find((item) => preferredModelId && item.offering.model_id === preferredModelId)
     ?? defaultMultiview(found, (item) => item.mode);
 }
 
 /**
  * #721: whether the composer shows its 用作多视角 entry beside the attachments: from two attached pictures up to the
- * target's maximum, a multiview model to make them with, and no sent message being edited. The entry asks nothing and
- * changes nothing until pressed.
+ * most any multiview model takes (#1392: the panel lets the person change the model), and no sent message being
+ * edited. The entry asks nothing and changes nothing until pressed.
  */
-export function multiviewEntryOffered(target: MultiviewOffering | null, pictures: number, editing: boolean): boolean {
-  return Boolean(target) && pictures >= ENTRY_MIN_PICTURES && pictures <= (target?.maxPictures ?? 0) && !editing;
+export function multiviewEntryOffered(targets: readonly MultiviewOffering[], pictures: number, editing: boolean): boolean {
+  return pictures >= ENTRY_MIN_PICTURES && pictures <= Math.max(0, ...targets.map((target) => target.maxPictures)) && !editing;
 }
 
 /** The two models a panel names when it makes a model other than the one picked for 3D (#373). */
 export interface MultiviewLockNote {
-  /** The 3D model the person picked, which cannot make a model from several views right now. */
+  /** The 3D model the person picked: one that cannot make a model from several views now, or not the one chosen on the panel (#1392). */
   locked: string;
   /** The multiview model this panel makes the model with. */
   model: string;
@@ -70,26 +79,63 @@ export function multiviewLockNote(offerings: readonly OfferingWire[], target: Mu
   return { locked: picked?.model_name || pickedModelId, model: target.offering.model_name };
 }
 
-/** Image i gets the i-th view in the Offering's order; pictures beyond the views get none. */
-export function defaultViewChoices(count: number, views: readonly ParamOption[]): string[] {
-  return Array.from({ length: count }, (_, index) => views[index]?.value ?? '');
+/** The other models that take views the target has not, each with those views' labels (#1392): what the panel offers to switch to. */
+export function modelsWithMoreViews(targets: readonly MultiviewOffering[], target: MultiviewOffering): { modelId: string; model: string; views: string[] }[] {
+  const has = new Set(target.views.map((view) => view.value));
+  return targets.flatMap(({ offering, views }) => {
+    const more = views.filter((view) => !has.has(view.value)).map((view) => view.label);
+    return more.length ? [{ modelId: offering.model_id, model: offering.model_name, views: more }] : [];
+  });
+}
+
+/** Image i gets the target's i-th default view; pictures beyond them, or beyond the most it takes, get none. */
+export function defaultViewChoices(count: number, target: Pick<MultiviewOffering, 'defaultViews' | 'maxPictures'>): string[] {
+  return Array.from({ length: count }, (_, index) => (index < target.maxPictures ? target.defaultViews[index] ?? '' : ''));
+}
+
+/**
+ * #1392: the choices when another model is chosen. A picture the person marked (`touched`) keeps its view while the
+ * new model takes it; the others start with that model's defaults. What the model cannot take, a view it has not, one
+ * it takes once and another picture has, or a picture over its limit, becomes "not used"; the person's own marks go first.
+ */
+export function viewChoicesFor(current: readonly string[], touched: ReadonlySet<number>, target: MultiviewOffering): string[] {
+  const defaults = defaultViewChoices(current.length, target);
+  const wanted = current.map((view, index) => (touched.has(index) ? view : defaults[index]));
+  const order = [...wanted.keys()].sort((a, b) => Number(touched.has(b)) - Number(touched.has(a)));
+  const next = wanted.map(() => '');
+  const used = new Set<string>();
+  for (const index of order) {
+    const view = wanted[index];
+    if (view === '' || !target.views.some((item) => item.value === view)) continue;
+    if ((target.mode !== 'marked' && used.has(view)) || next.filter(Boolean).length >= target.maxPictures) continue;
+    next[index] = view;
+    used.add(view);
+  }
+  return next;
 }
 
 /**
  * Chosen views are unique, include the required view, and their count is within the Offering's picture limits. A
  * Legacy ordered model (ordered, not first_view_only) also takes them only as a contiguous prefix of its views in
- * picture order, as the server does (#797 review).
+ * picture order, as the server does (#797 review). A marked model only has its picture limits (#1392).
  */
 export function validViewChoices(
   choices: readonly string[],
   target: Pick<MultiviewOffering, 'mode' | 'views' | 'firstViewOnly' | 'requiredView' | 'minPictures' | 'maxPictures'>,
 ): boolean {
   const chosen = choices.filter((view) => view !== '');
+  if (target.mode === 'marked') return chosen.length >= target.minPictures && chosen.length <= target.maxPictures;
   return new Set(chosen).size === chosen.length
     && chosen.includes(target.requiredView)
     && chosen.length >= target.minPictures
     && chosen.length <= target.maxPictures
     && (target.mode !== 'ordered' || target.firstViewOnly || viewPrefix(chosen, target.views));
+}
+
+/** Why the choices cannot be sent, by the target's own rules (#1392). */
+export function multiviewInvalidText(schema: ProductSchema, target: MultiviewOffering): string {
+  return formatSchemaText(schemaText(schema, `ui.studio.multiview_upload.${target.mode === 'marked' ? 'invalid_marked' : 'invalid'}`),
+    { model: target.offering.model_name, minimum: target.minPictures, maximum: target.maxPictures });
 }
 
 /** The chosen labels in picture order, for the turn's words. */
