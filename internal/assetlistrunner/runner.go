@@ -619,7 +619,7 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 			if err != nil {
 				return false, err
 			}
-			if chargeUnanswered(tasks) {
+			if _, possible := chat.AssetListPossibleCharge(tasks); possible {
 				if err := runner.pauseRun(ctx, run, assetlist.PauseFailure, now); err != nil {
 					return false, err
 				}
@@ -811,7 +811,8 @@ func (runner *Runner) failureReport(
 		return generation.FailureReport{}, false, err
 	}
 	charged, possible := chat.AssetListPossibleCharge(tasks)
-	if possible && !reportedDone && !charged.CreatedAt.Before(turn.CreatedAt) {
+	possible = possible && !reportedDone
+	if possible && !charged.CreatedAt.Before(turn.CreatedAt) {
 		if runner.chat.TurnEndedAwaitingApproval(turn) {
 			return generation.FailureReport{}, false, nil
 		}
@@ -819,28 +820,13 @@ func (runner *Runner) failureReport(
 	}
 	if failed, found := failedTaskInTurn(tasks, turn); found {
 		report := chat.AssetListFailureReport(failed)
-		report.UserDecisionRequired = report.UserDecisionRequired || !reportedDone && chargeUnanswered(tasks)
+		report.UserDecisionRequired = report.UserDecisionRequired || possible
 		return report, true, nil
 	}
 	if runner.chat.TurnEndedInError(turn) {
 		return generation.ClassifyFailure("", false, false), true, nil
 	}
 	return generation.FailureReport{}, false, nil
-}
-
-// chargeUnanswered reports whether the sub-session holds a possible charge that
-// nothing has answered. chat.AssetListPossibleCharge judges the newest failed paid
-// Task, so failures that cost nothing are left out first: a repeat approved on
-// its card that then fails uncharged does not answer the charge before it (#1360).
-func chargeUnanswered(tasks []generation.Task) bool {
-	kept := make([]generation.Task, 0, len(tasks))
-	for _, task := range tasks {
-		if task.State != generation.TaskFailed || chat.AssetListFailureReport(task).UserDecisionRequired {
-			kept = append(kept, task)
-		}
-	}
-	_, possible := chat.AssetListPossibleCharge(kept)
-	return possible
 }
 
 // failedTaskInTurn returns the newest failed Task created by this turn, unless

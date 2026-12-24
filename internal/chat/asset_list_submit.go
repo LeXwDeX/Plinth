@@ -492,16 +492,20 @@ func assetListTaskBills(task generation.Task) bool {
 
 // AssetListPossibleCharge returns the failed Task of the item's sub-session that
 // may have been charged and that nothing has answered since (#1343). The
-// completion tool and the runner share it (#1347). A Task that bills nothing is
-// no answer to the charge of a paid one, so it is passed over; the exception is
-// a free refetch that brought the paid result back. Without such a paid Task, an
-// unknown outcome of an unmetered one counts until any later Task succeeds.
+// completion tool and the runner share it (#1347). Only a later paid success or a
+// free refetch that brought the paid result back answers it: neither a Task that
+// bills nothing nor a paid failure that cost nothing (#1360) does. Without such a
+// paid Task, an unknown outcome of an unmetered one counts until any later Task
+// succeeds.
 func AssetListPossibleCharge(tasks []generation.Task) (generation.Task, bool) {
 	var billed, uncertain []generation.Task
 	for _, task := range tasks {
+		if task.State == generation.TaskFailed && !AssetListFailureReport(task).UserDecisionRequired {
+			continue // It cost nothing.
+		}
 		if assetListTaskBills(task) {
 			billed = append(billed, task)
-		} else if task.State == generation.TaskFailed && AssetListFailureReport(task).UserDecisionRequired {
+		} else if task.State == generation.TaskFailed {
 			uncertain = append(uncertain, task)
 		}
 	}
@@ -511,11 +515,11 @@ func AssetListPossibleCharge(tasks []generation.Task) (generation.Task, bool) {
 	return assetListUnanswered(uncertain, tasks)
 }
 
-// assetListUnanswered returns the newest failed Task when it leaves a charge to
-// the person and none of answers succeeded after it.
+// assetListUnanswered returns the newest failed Task, whose charge is open, when
+// none of answers succeeded after it.
 func assetListUnanswered(tasks, answers []generation.Task) (generation.Task, bool) {
 	failed, found := latestAssetListTask(tasks, generation.TaskFailed)
-	if !found || !AssetListFailureReport(failed).UserDecisionRequired {
+	if !found {
 		return generation.Task{}, false
 	}
 	succeeded, found := latestAssetListTask(answers, generation.TaskSucceeded)

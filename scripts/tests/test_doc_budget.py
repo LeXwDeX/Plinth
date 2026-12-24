@@ -151,7 +151,8 @@ GRANDFATHERED = {
     # +2074 bytes: when an image-to-3D call is handed back for a new board picture (#753), and where the proportion
     # rule stands (#871), same rule.
     # +393 bytes: a timeout whose charge is open in the retry budgets (#1360), same rule.
-    "docs/architecture/07-generation-processing.md": (1020719, 7256, 388),
+    # +98 bytes: a plan continuation of a production-list item stays the item's (#1360), same rule.
+    "docs/architecture/07-generation-processing.md": (1020817, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

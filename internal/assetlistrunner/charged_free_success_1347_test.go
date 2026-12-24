@@ -54,6 +54,11 @@ func TestAdvanceFreeSuccessDoesNotAnswerAPossibleCharge1347(t *testing.T) {
 			c.addTask(s, 1, true, generation.TaskFailed, charged)
 			c.addTask(s, 2, false, generation.TaskFailed, refused)
 		}, true},
+		"charged, paid refusal, free success": {func(c *fakeChat, s string) {
+			c.addTask(s, 1, true, generation.TaskFailed, charged)
+			c.addTask(s, 2, true, generation.TaskFailed, refused)
+			c.addTask(s, 3, false, generation.TaskSucceeded, nil)
+		}, true},
 		"charged, paid success": {func(c *fakeChat, s string) {
 			c.addTask(s, 1, true, generation.TaskFailed, charged)
 			c.addTask(s, 2, true, generation.TaskSucceeded, nil)
@@ -111,7 +116,15 @@ func TestAdvanceRoundLimitAfterAPossibleChargePausesTheList1347(t *testing.T) {
 // the person decided it, an approved repeat may still run (no terminal Task yet):
 // the item continues in a new round instead of failing and pausing the list.
 func TestAdvanceContinuesAfterTheCardOfAChargedRepeatIsDecided1360(t *testing.T) {
-	for name, freeSuccess := range map[string]bool{"repeat only": false, "free success before the card": true} {
+	for name, before := range map[string]func(*fakeChat, string){
+		"repeat only": func(*fakeChat, string) {},
+		"free success before the card": func(c *fakeChat, s string) {
+			c.addTask(s, 2, false, generation.TaskSucceeded, nil)
+		},
+		"uncharged paid failure before the card": func(c *fakeChat, s string) {
+			c.addTask(s, 2, true, generation.TaskFailed, &generation.Failure{Class: generation.FailureUpstreamUnavailable})
+		},
+	} {
 		t.Run(name, func(t *testing.T) {
 			fixture := newFixture(t, 1, 3)
 			approvals := &fakeApprovals{pending: map[string]bool{}}
@@ -126,9 +139,7 @@ func TestAdvanceContinuesAfterTheCardOfAChargedRepeatIsDecided1360(t *testing.T)
 			turns[len(turns)-1].EndReason = turnAwaitingApproval
 			fixture.chat.addTask(first.SessionID, 1, true, generation.TaskFailed,
 				&generation.Failure{Class: generation.FailureTimedOut, ChargeUnconfirmed: true})
-			if freeSuccess {
-				fixture.chat.addTask(first.SessionID, 2, false, generation.TaskSucceeded, nil)
-			}
+			before(fixture.chat, first.SessionID)
 			approvals.pending[first.SessionID] = true
 			fixture.advance(t)
 			approvals.pending[first.SessionID] = false

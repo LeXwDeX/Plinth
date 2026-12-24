@@ -27,10 +27,10 @@ func (runs *submitRuns) TransitionRun(_ context.Context, _, _, from, to, pauseRe
 	return runs.run, nil
 }
 
-// #1343: the Agent's own failed report follows the runner's rule: when the
-// item's newest paid Task has an unknown outcome or reports a charge, the list
-// pauses, before the item leaves working, until the person continues it. Any
-// other failure keeps the run as it is.
+// #1343: the Agent's own failed report follows the runner's rule: when a
+// paid Task of the item has an unknown outcome or reports a charge and nothing
+// answered it since, the list pauses, before the item leaves working, until the
+// person continues it. Any other failure keeps the run as it is.
 func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T) {
 	at := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	task := func(minute int, metered bool, state generation.TaskState, failure *generation.Failure) generation.Task {
@@ -87,10 +87,17 @@ func TestSubmitAssetListItemFailedPausesTheRunAfterAPossibleCharge(t *testing.T)
 		// A free step after it does not answer the charge; a paid one does.
 		"free step after":    {tasks: []generation.Task{task(2, false, generation.TaskFailed, &generation.Failure{Class: generation.FailureInvalidInput}), task(1, true, generation.TaskFailed, charged)}, paused: true},
 		"paid success after": {tasks: []generation.Task{task(2, true, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, charged)}},
-		"paid refusal after": {tasks: []generation.Task{task(2, true, generation.TaskFailed, refused), task(1, true, generation.TaskFailed, charged)}},
-		"not charged":        {tasks: []generation.Task{task(1, true, generation.TaskFailed, &generation.Failure{Class: generation.FailureUpstreamUnavailable})}},
-		"refused":            {tasks: []generation.Task{task(1, true, generation.TaskFailed, refused)}},
-		"no task":            {},
+		// #1360: neither does a paid step that failed uncharged, whatever ran since.
+		"paid refusal after": {tasks: []generation.Task{task(2, true, generation.TaskFailed, refused), task(1, true, generation.TaskFailed, charged)}, paused: true},
+		"paid refusal, free success after": {tasks: []generation.Task{task(3, false, generation.TaskSucceeded, nil), task(2, true, generation.TaskFailed, refused),
+			task(1, true, generation.TaskFailed, charged)}, paused: true},
+		"paid refusal, paid success after": {tasks: []generation.Task{task(3, true, generation.TaskSucceeded, nil),
+			task(2, true, generation.TaskFailed, refused), task(1, true, generation.TaskFailed, charged)}},
+		"refetched, paid refusal after": {tasks: []generation.Task{task(3, true, generation.TaskFailed, refused),
+			task(2, false, generation.TaskSucceeded, nil), task(1, true, generation.TaskFailed, unstored)}},
+		"not charged": {tasks: []generation.Task{task(1, true, generation.TaskFailed, &generation.Failure{Class: generation.FailureUpstreamUnavailable})}},
+		"refused":     {tasks: []generation.Task{task(1, true, generation.TaskFailed, refused)}},
+		"no task":     {},
 		// These pauses end by themselves, so the failure takes them over.
 		"while presence is paused": {tasks: []generation.Task{task(1, true, generation.TaskFailed, charged)},
 			status: assetlist.RunPaused, reason: assetlist.PausePresence, paused: true},
