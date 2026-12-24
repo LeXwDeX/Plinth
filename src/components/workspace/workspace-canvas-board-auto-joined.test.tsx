@@ -137,8 +137,8 @@ describe('#1427: only a result that joined the board by itself says so', () => {
   });
 
   it('does not mark the result of a board tool the person started, whichever path places it first', async () => {
-    const start = (taskId: string, startedOnBoard: boolean) => useWorkspaceStore.getState().registerTask({
-      taskId, sessionId: 's', capability: 'background-removal', progressMaximum: 100, autoPreview: false, startedOnBoard,
+    const start = (taskId: string, startedByPerson: boolean) => useWorkspaceStore.getState().registerTask({
+      taskId, sessionId: 's', capability: 'background-removal', progressMaximum: 100, autoPreview: false, startedByPerson,
     });
     start('cut', false); // the list of running tasks can register it first
     start('cut', true);

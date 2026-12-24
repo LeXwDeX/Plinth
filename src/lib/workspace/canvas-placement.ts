@@ -43,13 +43,13 @@ export function imagesToPlace(
 
 /**
  * #1427: whether placing this object is the automatic join of a finished result (#239/#262) and not something the
- * person put on the board: their insert carries a `placement`, their 3D screenshot a capture record, and the task of
- * a board tool says who started it.
+ * person put on the board: their insert carries a `placement`, their 3D screenshot a capture record, and a
+ * task they started (a board tool, another try, a retry) says so.
  */
 export function joinsByItself(
-  selection: Pick<CurrentObject, 'placement' | 'captureId'>, task?: Pick<TrackedTask, 'startedOnBoard'>,
+  selection: Pick<CurrentObject, 'placement' | 'captureId'>, task?: Pick<TrackedTask, 'startedByPerson'>,
 ): boolean {
-  return !selection.placement && !selection.captureId && !task?.startedOnBoard;
+  return !selection.placement && !selection.captureId && !task?.startedByPerson;
 }
 
 /**
