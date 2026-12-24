@@ -8,7 +8,7 @@
 
 | 环境名 | 用途 | 接收的 revision | 数据 | 发布后验收 | 付费生成 |
 |---|---|---|---|---|---|
-| `dev-test` | 开发测试环境 | 每次已推送的 `origin/main` | 每次发布全新数据（`"data": "ephemeral"`，#28）：不含历史迁移数据，只有运行环境引导的管理员测试账号；缺省为 fake 上游形态（#219，见下文「fake 上游形态」） | 发布脚本自动跑 L0、L1、L1 Agent 并写机器报告（fake 形态，零费用，见 §4）；L2 等真实模型验收只在用户当次同意后以真实形态发布再跑 | 真实形态与付费验收须当次同意（见 `AGENTS.md`） |
+| `dev-test` | 开发测试环境 | 已推送的 `origin/main`，或 `--branch` 指定的版本分支、P0 分支 | 每次发布全新数据（`"data": "ephemeral"`，#28）：不含历史迁移数据，只有运行环境引导的管理员测试账号；缺省为 fake 上游形态（#219，见下文「fake 上游形态」） | 发布脚本自动跑 L0、L1、L1 Agent 并写机器报告（fake 形态，零费用，见 §4）；L2 等真实模型验收只在用户当次同意后以真实形态发布再跑 | 真实形态与付费验收须当次同意（见 `AGENTS.md`） |
 | `prod` | 生产环境：单版本、不留残余 | 只接收按 §4 晋级规则通过的精确 revision | 本栈独立，不跨主机复制 | L0、L1、L1 Agent（真实形态不自动跑，按 §6 手动执行并留证） | 不做；测试期付费同意授权不适用 |
 
 只有上表两个环境可部署（#270）。`prod` 即生产机，仓库文档不写具体地址，地址只在本地环境文件。`legacy-formal` 已下线，环境名不再可用（存档 #74）；环境沿革见 [`history.md`](history.md)。
@@ -59,15 +59,15 @@
   - 调研只取证、不判断：查重；找出相关的旧 Issue、PR 与提交；列出被新需求取代的旧决策；标出新需求与旧 Issue 要求冲突之处。
   - 分析读调研结果，评估对系统与产品（用户体验、使用方式）的影响，给出完整方案：必须含「不做或最小改动」选项，按奥卡姆剃刀选最小方案，每个新增项写明它保护什么；用户提出的方案不是最优解时明说分歧，不得悄悄替换。
   - 主会话把两份输出的结论写进同一 Issue 的正文或任意评论（不要求固定首行格式，行文里出现「调研」或「需求分析」字样即可被门禁识别），审阅后进入开发。小修（文案、小 UX、纯文档订正）豁免。新增任何限制仍按 `AGENTS.md`「少限制用户」在 Issue 写明保护对象与更轻的替代。
-- **阶段 2 自测开发**：每个 Issue 单独分支、单独 PR，按依赖顺序提；PR 正文写完整，每个 PR 关闭其 Issue。
+- **阶段 2 自测开发**：每个版本一个版本分支 `release/vX.Y.Z` 和一个 PR；每个 Issue 单独分支，过 reviewer 后按依赖顺序并入版本分支，不单独开 PR（P0 例外）。版本 PR 正文逐项列出 `Refs #N`、改动与验证；Issue 在验收后显式关闭。规则见 `dev_test.md` §2「CI/CD 流程总览」（#1423）。
   - 改行为前写清预期、边界与验证路径。Schema/共享接口变更检查 Catalog 校验、公开投影、扩展 discovery、兼容 API、前端消费者、fixture/快照与运行时可用性；跨 Provider 链测成功、失败、跨用户、同/异 Provider、格式不兼容及重试/同意路径。
-  - TDD；本机只跑受影响的小测试。开发过程（草稿 PR、标为就绪、push、合并到 `main`）不触发 CI，合并不要求 CI；CI 的触发、次数、路径与证据只以 `dev_test.md` §2「CI/CD 流程总览」为准（#957）。
-  - 合并条件：Codex 对当前 head 的审核已完成、无未解决发现（见下文「Codex 审核」）。有发现则修复并推送，必要时评论 `@codex review` 重审。
-- **阶段 3 `dev-test` 全量回归**：本轮全部 Issue 合并后，候选选定，先做 reviewer 发布轮：reviewer 对该候选做 code-review（high）加修复，code-review 通过（或已修复且复审通过）之后，由 reviewer 在最终的精确 `main` revision 上触发一次 CI（路径、次数与证据见 `dev_test.md` §2「CI/CD 流程总览」），该 revision 即本版最终候选，再按下文「部署到开发测试环境」发布 `dev-test`（全新数据）。
+  - TDD；本机只跑受影响的小测试。开发过程（草稿 PR、标为就绪、push、并入版本分支、合并到 `main`）不触发 CI，合并不要求 CI；CI 的触发、次数、路径与证据只以 `dev_test.md` §2「CI/CD 流程总览」为准（#957）。
+  - 版本 PR 的合并条件（在阶段 3 收尾时合并）：Codex 对当前 head 的审核已完成、无未解决发现（见下文「Codex 审核」）。有发现则修复并推送，必要时评论 `@codex review` 重审。
+- **阶段 3 `dev-test` 全量回归**：本轮全部 Issue 并入版本分支后，先按下文「部署到开发测试环境」用 `--branch release/vX.Y.Z` 发布 `dev-test`（全新数据）并完成下面的回归，问题都在版本分支上修完；再冻结候选做 reviewer 发布轮：code-review（high）加修复，通过（或已修复且复审通过）之后，由 reviewer 在版本分支的最终 revision 上触发一次 CI（路径、次数与证据见 `dev_test.md` §2「CI/CD 流程总览」），该 revision 即本版最终候选。发布轮的修复改了运行产物时，先在 `dev-test` 复验再触发 CI。
   - 第一轮 fake：发布脚本自动跑 L0、L1、L1 Agent 并写机器报告（§4），再跑 `docs/regression-matrix.md` 中本次相关的行。fake 没有遗漏就不进第二轮。发布轮里 fake 回归行（`scripts/regression/run-fake-rows.py`）与全栈冒烟（`scripts/smoke/smoke-fake-stack.py`）串行：同一时刻只跑一个，前一个结束（含清理一次性栈与数据）再起下一个，不并行抢同一套栈、端口与数据目录；先后顺序不限，不依赖对方的状态（#1151）。
   - 第二轮真实 2D：用真实对话模型驱动 2D 流程，使用真实数据，过程与结果记录在 Issue；`dev-test` 的 2D 真实调用不限量、无需逐次同意（`AGENTS.md`「上游接口与 Fake」）；真实对话经 `--live-chat` 发布，真实 2D 生图只经脚本级成对开关（`--live` 加 `ART_AI_LIVE_ACK=1`），发布命令没有只开 2D 生图的真实形态，`--live-upstream` 含 3D 通道、不在例外内；真实 2D 的入口是脚本直连模型网关，次序是先 fake、fake 与真实不符才走真实一次并回灌 fake，之后继续 fake。据此补全 fake：改 fake 代码，补 fake 接口 SOP 文档。SOP 只回答三件事：fake 支持哪些接口、各返回什么、覆盖哪个 Provider 的哪个 API 版本；不写笔记与历史。回灌后复跑 fake 回归。3D 的遗漏只补 fake；真实 3D、`prod` 与带 `--live-upstream` 的发布须当次同意。
   - 对话模型探测兜底：第二轮的对话模型不通时，不卡在这里。去网关读当前模型列表，按该测试路线对应的模型系列（前缀）动态匹配候选，对各候选做一次极小的对话探测，用第一个能通的继续；探测次数与总时长设宽松上限；401 是凭据问题，直接报错，不换模型。全部不通则退回 fake，并记为测试缺口「真实 2D 回归本次未覆盖」：缺口必须补测（模型恢复后重跑第二轮），补齐前不进入阶段 4，确认卡风险栏也要写明。选用的模型与原因写进报告。覆盖情况写成带 `real_2d` 字段的 JSON 文件交给门禁（`--real-2d-report`，`not_covered` 判失败，用户明确放行时脚本结论仍是失败，放行原话记在 #2 与确认卡），阶段 4 的 `release-env.py prepare prod` 带同一个文件（`--real-2d-report`），未覆盖项会自动写进阶段 5 确认卡的风险栏（[`release-gate.md`](release-gate.md) ⑦）。
-  - 收尾：候选的主机 CI 已在 reviewer 发布轮取得，不再另跑第二轮完整 CI；候选之后只改非运行产物（回填回归表、证据等）的提交默认沿用该结果、不重跑（回填发生在发布轮结束后、reviewer 不再参与，是否沿用以发布门禁 Agent 在结论里写明的依据为留痕，见 `dev_test.md` §2「CI/CD 流程总览」），改了运行产物则对新候选重跑主机 CI。随后主会话派发 `release-gate`（只读，全局子 agent，规则见 [`release-gate.md`](release-gate.md)），回执贴到 #2；不通过不进入阶段 4。门禁对本次涉及的 Issue 缺少调研或分析记录只给警告，不拦截。
+  - 收尾：CI 成功后把回填并入版本分支，合并版本 PR（合并提交，不 squash），再以 `main` 精确 revision 带 `--release-version vX.Y.Z` 发布一次 `dev-test`，晋级用这一份镜像。候选的 CI 已在 reviewer 发布轮取得，不再另跑第二轮完整 CI；候选之后只改非运行产物（回填回归表、证据等）的提交默认沿用该结果、不重跑（回填发生在发布轮结束后、reviewer 不再参与，是否沿用以发布门禁 Agent 在结论里写明的依据为留痕，见 `dev_test.md` §2「CI/CD 流程总览」）；CI 成功后不再改运行产物，例外由用户决定（同节「每版本一次」）。随后主会话派发 `release-gate`（只读，全局子 agent，规则见 [`release-gate.md`](release-gate.md)），回执贴到 #2；不通过不进入阶段 4。门禁对本次涉及的 Issue 缺少调研或分析记录只给警告，不拦截。
 - **阶段 4 构建与 `prod` 预准备**：进入本阶段之前先做完 §5「发布前核对清单」里本版适用的项（结果记在 #2 或发布 Issue，门禁 ③ 第 7 项核对）。运行镜像在阶段 3 的 `dev-test` 发布里构建（带计划版本名 `--release-version vX.Y.Z`），冒烟机器报告记下运行容器的本地 image ID 与层摘要；测哪个发哪个，送到 `prod` 的必须是这一份（运行镜像不含 fake，见 §5「fake 上游形态」）。`prod` 禁止开发与构建。经用户确认后用 `release-env.py prepare prod` 把镜像与源码送到 `prod` 并做预检，不停止、不重启运行中的服务。验收后尽快 prepare：`dev-test` 只保留最新 5 个镜像（不另加保护）。
 - **阶段 5 用户确认后重启更新**：先给用户一张确认卡（`release-env.py activate prod` 不带确认码时打印，退出码 2）：版本、revision、本地 image ID、前一版、风险、预计停机、回退方案。用户同意后才以 `--confirm-image <确认码>`（预准备记录全文 sha256 的前 12 位，绑定镜像、源码、配置、前一版与提示）依次执行：配置备份（最多一份）与命名清楚的临时回退副本 → 重启 → `prod` 冒烟（L0 免费；L1 会调用真实对话模型，须当次同意，可在确认卡里一并取得；按 §6 手动执行并留证；付费验收同样须当次同意）→ 验收 → 删除临时回退副本（`release-env.py finish prod`，之后只能前滚）→ `release-gate` 在打 tag 前再过一次 → tag 与 GitHub Release（§5「版本号与 tag」）。失败按 §7 回滚；回滚失败或环境阻塞如实报告，不降级验收、不跳过失败项。
 
@@ -86,12 +86,12 @@
 
 ### 现行脚本流程
 
-前提：要发布的提交已推送到 `origin/main`；测试按 `dev_test.md` §2。
+前提：要发布的提交已推送到 `origin/main`、版本分支 `release/vX.Y.Z` 或 P0 分支 `hotfix/<名称>`；测试按 `dev_test.md` §2。
 
 **部署到开发测试环境（`dev-test`）**
 
-1. `python3 scripts/release-env.py release dev-test`（同步 → 构建 → preflight → 备份 → Compose 更新 → 健康 → 失败自动回滚；`data: ephemeral` 时无备份，见下文「全新数据发布」；缺省为 fake 上游形态，真实形态加 `--live-upstream` 并设 `ART_AI_LIVE_ACK=1`，见下文「fake 上游形态」）。
-2. 核对容器 OCI revision 等于 `origin/main` 完整 SHA（`release-env.py smoke` 设置的 `EXPECT_SHA` 即读自容器标签，L1 Agent 冒烟同时比对 `/api/version`）。
+1. `python3 scripts/release-env.py release dev-test`（发布 `origin/main`；合并前验收加 `--branch release/vX.Y.Z` 或 `--branch hotfix/<名称>`，发布该分支已推送的最新提交，其他分支一律拒绝，`prod` 不接受；同步 → 构建 → preflight → 备份 → Compose 更新 → 健康 → 失败自动回滚；`data: ephemeral` 时无备份，见下文「全新数据发布」；缺省为 fake 上游形态，真实形态加 `--live-upstream` 并设 `ART_AI_LIVE_ACK=1`，见下文「fake 上游形态」）。
+2. 核对容器 OCI revision 等于所发布分支的完整 SHA（`release-env.py smoke` 设置的 `EXPECT_SHA` 即读自容器标签，L1 Agent 冒烟同时比对 `/api/version`）。
 3. fake 形态下发布脚本接着自动建 Agent 专用账号并跑 §6 的 L0、L1、L1 Agent，报告落在发布根（§4）。真实形态不自动跑：按 §6 手动执行这三层（L1 会调用真实对话模型，须先取得当次同意），再跑本次改动相关的页面、API 与 Agent/生成链路验收。
 4. 全部 PASS 后，在 `acceptance.issue` 写入一条 §4 格式的验收报告 note；记下 note ID。机器报告不用复制到 Issue，晋级时脚本直接读源环境发布根下的那一份。
 

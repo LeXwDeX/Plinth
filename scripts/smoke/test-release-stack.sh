@@ -191,6 +191,31 @@ if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release dev-test --revi
 fi
 echo "PASS env/dev-test-equals-plain-entry"
 
+# 1c2. One pull request per version: --branch releases the pushed tip of a version or P0 branch, not origin/main and not
+#      a local commit; any other branch, an unpushed one and prod are refused before a host is contacted.
+git -C "$WORK/repo" push -q origin "$UNPUBLISHED:refs/heads/release/v9.9.9" "$UNPUBLISHED:refs/heads/hotfix/login" \
+  "$UNPUBLISHED:refs/heads/feature"
+git -C "$WORK/repo" branch -q release/v9.9.9 "$FIRST"
+for branch in release/v9.9.9 hotfix/login; do
+  : >"$MOCK_TRACE"
+  (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release dev-test --branch "$branch") >"$WORK/branch.log"
+  grep -q "bash $DEFAULT_ROOT/tmp/art-ai-release-steps.* '$UNPUBLISHED' '$DEFAULT_ROOT'" "$MOCK_TRACE" ||
+    { cat "$WORK/branch.log" >&2; fail "--branch $branch did not release its pushed tip"; }
+  ! grep -q "$SECOND'" "$MOCK_TRACE" || fail "--branch $branch released origin/main"
+done
+for refused in "dev-test --branch feature" "dev-test --branch main" "dev-test --branch release/v9.9.8" \
+  "dev-test --branch release/v9.9.9 --revision $UNPUBLISHED" "prod --branch release/v9.9.9"; do
+  : >"$MOCK_TRACE"
+  # shellcheck disable=SC2086
+  if (cd "$WORK/repo" && python3 "$SCRIPTS/release-env.py" release $refused) >"$WORK/branch.log" 2>&1; then
+    fail "accepted: release $refused"
+  fi
+  [ ! -s "$MOCK_TRACE" ] && grep -q 'refused: ' "$WORK/branch.log" ||
+    { cat "$WORK/branch.log" >&2; fail "release $refused contacted a host or gave no refusal"; }
+done
+git -C "$WORK/repo" branch -q -D release/v9.9.9
+echo "PASS env/version-branch-release"
+
 # 1d. prod: since #733 the old one-step build-and-restart entry is refused, with or without --build-on-host, and
 #     nothing is contacted; the message points to prepare/activate (covered by test-release-prepare.sh).
 note "$SECOND" "$TAG2" pass

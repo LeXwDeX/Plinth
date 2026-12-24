@@ -7,7 +7,7 @@
 - 主仓库在 GitHub：<https://github.com/LeXwDeX/Plinth>。Issue 与 Pull Request 都在这里提交。
 - 这是唯一的仓库，不存在第二个可推送的仓库；代码、Issue、PR 与 CI 都在这里。
 - 开发过程（草稿 PR、标为就绪、push、合并到 `main`）不触发 CI，贡献者与 Issue、PR 都不需要触发或等待 CI；
-  CI 由维护者在发布前对精确的 `main` 发布候选触发（P0 改动例外），触发人、路径与次数见 `dev_test.md` §2「CI/CD 流程总览」。
+  CI 由维护者在发布前对版本分支上的发布候选触发（P0 改动例外），触发人、路径与次数见 `dev_test.md` §2「CI/CD 流程总览」。
   GitHub Actions（`.github/workflows/ci.yml`）只手动触发。公共门禁共三个作业：`frontend`
   （lint、类型检查、单元测试、构建、外链检查）、`go check`（`go vet`、`go build`、公开快照扫描、
   `scripts/tests` 脚本单测、fake 上游整栈冒烟）与 `go test race`；其他 CI 路径跑的是同一批门禁。CI 不构建镜像（#257），只用公共依赖源，不需要任何密钥。
@@ -83,9 +83,9 @@ fake 上游整栈冒烟的稳定子集 `python3 scripts/smoke/smoke-fake-stack.p
 
 - 提交信息用 `类型(范围): 摘要`，类型取 `feat`、`fix`、`docs`、`test`、`refactor`、`ci`、`chore`
   等，例如 `fix(i18n): ...`、`ci: ...`。中文或英文均可，摘要说明改了什么。
-- 一个 PR 只做一件可以独立验证的事；在描述里写清动机、改动、验证方法和结果
+- 外部贡献者的一个 PR 只做一件可以独立验证的事（维护者每个版本只开一个版本 PR，见 `dev_test.md` §2「CI/CD 流程总览」）；在描述里写清动机、改动、验证方法和结果
   （跑了哪些测试、输出是什么）以及未验证的部分，并关联对应 Issue。
-- 外部贡献者的 PR 经维护者审查后合并；开发过程中不触发 CI，CI 在发布前统一运行（维护者对发布候选运行一次）；维护者自己的交付按
+- 外部贡献者的 PR 经维护者审查后合入当前的版本分支 `release/vX.Y.Z`，随版本 PR 进入 `main`；开发过程中不触发 CI，CI 在发布前统一运行（维护者对发布候选运行一次）；维护者自己的交付按
   `docs/git-delivery.md`「Git 交付授权与协作约定」执行。
 - Issue 与 PR 的语言：外部贡献者可以用英文；维护者的记录用中文。
 
@@ -105,7 +105,7 @@ Apache-2.0，见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。提交贡献即表示
   requests and CI all live here.
 - CI does not run during development (draft PRs, ready PRs, pushes, merges to `main`); contributors,
   issues and pull requests neither trigger nor wait for it. A maintainer triggers it on the exact
-  release candidate of `main` before a release (P0 fixes are the exception); who triggers it, which path it takes and how often are
+  release candidate of the version branch before a release (P0 fixes are the exception); who triggers it, which path it takes and how often are
   written only in `dev_test.md` §2, "CI/CD 流程总览" (in Chinese). GitHub Actions
   (`.github/workflows/ci.yml`) is manual-only. The public checks are three jobs:
   `frontend` (lint, type check, unit tests, build, external-link check), `go check` (`go vet`,
