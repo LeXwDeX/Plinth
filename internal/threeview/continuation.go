@@ -253,6 +253,7 @@ func (s *Service) ContinueWithin(ctx context.Context, owner, session, runID, tas
 		if step.ReplacementAssetID == "" && !(step.Phase == skillrun.OutputReady && step.Review == skillrun.Accepted) {
 			result.Paused, result.Reason, result.View = true, ReasonBudgetNotCovered, step.Spec.Key
 			result.Completed = nil
+			sayRefetchHold(&result)
 			return result, nil
 		}
 	}

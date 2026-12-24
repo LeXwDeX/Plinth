@@ -53,3 +53,33 @@ func TestContinuationPaysNothingWhileARefetchHoldsTheView1421(t *testing.T) {
 		})
 	}
 }
+
+// A four-view request that left its continuation mode stops at the right view
+// (#665); a free refetch that holds that view is the reason it gives.
+func TestDroppedRightViewSaysItsRefetchHoldsIt1421(t *testing.T) {
+	ctx := context.Background()
+	f := newContinuationFixtureWithMode(t, false, "auto")
+	modes := &switchModes{mode: "auto"}
+	f.runtime.Grants.Modes = modes
+	task := f.startFrontByPolicy(t)
+	for _, want := range []string{"left", "back"} {
+		f.finish(t, task, "asset-1421-"+want)
+		result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", false)
+		if err != nil || result.TaskID == "" || result.View != want {
+			t.Fatalf("continue = %+v err=%v, want %s submitted", result, err, want)
+		}
+		task = result.TaskID
+	}
+	f.finish(t, task, "asset-1421-done")
+	right := f.startByPerson(t, "right")
+	if _, err := f.repo.db.Exec(`UPDATE generation_tasks SET state='FAILED' WHERE id=?`, right); err != nil {
+		t.Fatal(err)
+	}
+	f.gateway.refetches = map[generation.TaskID]generation.RefetchEligibility{
+		generation.TaskID(right): {Eligible: true, RefetchTaskID: "refetch", RefetchState: generation.TaskRunning}}
+	modes.mode = "manual"
+	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", true)
+	if err != nil || !result.Paused || result.View != "right" || result.Reason != threeview.ReasonViewRefetchHeld {
+		t.Fatalf("result = %+v err=%v, want the right view held by its refetch", result, err)
+	}
+}

@@ -28,9 +28,9 @@ func (g refetchedTasks) AttemptRefetch(context.Context, generation.OwnerID, gene
 	return g.refetch, g.err
 }
 
-// A person's approved retry is submitted by no turn. Once the view's picture was
-// fetched for free it is never submitted at all, so it must not refuse a new
-// group of the same picture for good.
+// A person's retry, approved or waiting on its card, is submitted by no turn and
+// never expires. Once the view's picture was fetched for free it is never
+// submitted at all, so it must not refuse a new group of the same picture for good.
 func TestApprovalOfARefetchedViewBlocksNoNewGroup1421(t *testing.T) {
 	retry := []skillrun.Step{{Spec: skillrun.StepSpec{Key: "front"}, Attempt: 1, Phase: skillrun.GrantPending, GrantRequestID: "grant-earlier"}}
 	broken := errors.New("database is locked")
@@ -40,11 +40,13 @@ func TestApprovalOfARefetchedViewBlocksNoNewGroup1421(t *testing.T) {
 		refused bool
 		err     error
 	}{
-		"delivered": {executiongrant.Approved, refetchedTasks{refetch: generation.RefetchEligibility{Reason: generation.RefetchDelivered, RefetchTaskID: "refetch"}}, false, errDuplicateTestCreate},
-		"running":   {executiongrant.Approved, refetchedTasks{refetch: generation.RefetchEligibility{Eligible: true, RefetchTaskID: "refetch"}}, true, nil},
-		"none":      {executiongrant.Approved, refetchedTasks{}, true, nil},
-		"unread":    {executiongrant.Approved, refetchedTasks{err: broken}, false, broken},
-		"claimed":   {executiongrant.Claimed, refetchedTasks{refetch: generation.RefetchEligibility{Reason: generation.RefetchDelivered, RefetchTaskID: "refetch"}}, true, nil},
+		"delivered":          {executiongrant.Approved, refetchedTasks{refetch: generation.RefetchEligibility{Reason: generation.RefetchDelivered, RefetchTaskID: "refetch"}}, false, errDuplicateTestCreate},
+		"running":            {executiongrant.Approved, refetchedTasks{refetch: generation.RefetchEligibility{Eligible: true, RefetchTaskID: "refetch"}}, true, nil},
+		"none":               {executiongrant.Approved, refetchedTasks{}, true, nil},
+		"unread":             {executiongrant.Approved, refetchedTasks{err: broken}, false, broken},
+		"pending, delivered": {executiongrant.Pending, refetchedTasks{refetch: generation.RefetchEligibility{Reason: generation.RefetchDelivered, RefetchTaskID: "refetch"}}, false, errDuplicateTestCreate},
+		"pending, running":   {executiongrant.Pending, refetchedTasks{refetch: generation.RefetchEligibility{Eligible: true, RefetchTaskID: "refetch"}}, true, nil},
+		"claimed":            {executiongrant.Claimed, refetchedTasks{refetch: generation.RefetchEligibility{Reason: generation.RefetchDelivered, RefetchTaskID: "refetch"}}, true, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			creates := 0
