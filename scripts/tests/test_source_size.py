@@ -45,13 +45,15 @@ OVERSIZE = {
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
     # +16: four optional texts of existing structs (#1405).
-    "internal/catalog/schema_types.go": 8622,
+    # +4: two optional texts of an existing struct (#1356).
+    "internal/catalog/schema_types.go": 8626,
     # +5: the check that views outside the view order come after it, in the existing function (#1391).
     # +3: the call of the echo spellings' check, which has its own file (#1405).
     "internal/catalog/chat_validation.go": 4892,
     # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
     "internal/chat/orchestrator.go": 4642,
-    "internal/transport/httpapi/server.go": 4370,
+    # +3: the call of the check of a confirmed paid retry, which is in task_retry.go (#1356).
+    "internal/transport/httpapi/server.go": 4373,
     # +7: the registration of migration 0122 (#1081).
     "internal/adapters/sqlite/repository.go": 3317,
     "scripts/acceptance/release-1-9-0-browser.mjs": 3255,

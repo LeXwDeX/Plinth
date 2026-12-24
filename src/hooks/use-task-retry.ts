@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { submitDirectTask, type PendingDirectTask } from '@/components/workspace/canvas-image-actions';
 import { reasonOf } from '@/lib/problem-reference';
+import { refreshFailedTasks } from '@/lib/workspace/task-read';
 import { requestRetry, RetryRefused } from '@/lib/workspace/task-retry';
 import { useWorkspaceStore, type TrackedTask } from '@/store/workspace-store';
 
@@ -85,6 +86,9 @@ export function useTaskRetry() {
       }));
       toast.message(text('ui.workspace.tasks.retry_awaiting'));
     } catch (cause) {
+      // The card may be out of date, e.g. a free refetch started elsewhere runs (#1356); the retry, or the
+      // submission of one that waited for confirmation, is refused then.
+      void refreshFailedTasks(schema, task.failure?.retryOutlook?.sourceTaskId ?? id);
       toast.error(cause instanceof RetryRefused ? cause.message : reasonOf(cause) || text('ui.workspace.tasks.retry_failed'));
     } finally {
       inFlight.delete(id);

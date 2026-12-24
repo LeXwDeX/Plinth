@@ -49,7 +49,7 @@ function takesOver(schema: ProductSchema, task: TrackedTask | undefined): boolea
  * Where the person goes on after a failed free refetch, a flow's step or a charged task (#1348), the same on the chat's
  * failure card and in the task center. The server judges it by the rules of the task behind it (failure.retryOutlook):
  * fetch again for free while that is open, retry a standalone task (which says that it charges again), or go on where
- * the step belongs.
+ * the step belongs. While a free refetch runs it only says so (#1356); the task tracker reads the failure again.
  */
 export function RetryOutlookActions({ task, testId, className }: { task: TrackedTask; testId: string; className?: string }) {
   const { schema, text } = useProductSchema();
@@ -71,8 +71,11 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
 
   if (!outlook || retried[task.taskId]) return null;
   if (newer && newer !== task.taskId && takesOver(schema, newerTask)) return null;
-  const waiting = Boolean(awaiting[task.taskId]);
+  const refetching = outlook.retry === 'refetching';
+  const refetchable = outlook.refetchable && !refetching;
   const retryable = canRetryTask(task);
+  // Nothing is left to confirm while, or after, the result comes for free (#1356).
+  const waiting = Boolean(awaiting[task.taskId]) && retryable;
   const recovery = schema.task_history.asset_recovery;
 
   const openTask = (taskId: string, capability: string) => openResultDetail({
@@ -152,10 +155,14 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
     const result = outlook.resultTaskId || outlook.sourceTaskId;
     note = text('ui.task.refetch.succeeded');
     open = { label: result === outlook.sourceTaskId ? sourceLabel : text('ui.task.refetch.open'), run: () => openTask(result, task.capability) };
-  } else if (!retryable && !outlook.refetchable) {
+  } else if (refetching) {
+    const running = outlook.refetchTaskId;
+    note = text('ui.task.refetch.in_progress');
+    if (running) open = { label: text('ui.task.refetch.open'), run: () => openTask(running, task.capability) };
+  } else if (!retryable && !refetchable) {
     return null;
   }
-  const charged = outlook.retry === 'delivered' ? '' : outlook.refetchable
+  const charged = outlook.retry === 'delivered' ? '' : refetchable
     ? chargedText(schema, 'ui.workspace.model_formats.refetch_hint', outlook) || text('ui.task.refetch.description')
     : chargedText(schema, 'ui.task.refetch.charged', outlook);
   const retryLabel = waiting ? 'ui.workspace.tasks.retry_confirm' : outlook.chargesAgain ? 'ui.workspace.model_formats.retry_charged' : 'ui.workspace.tasks.retry';
@@ -166,7 +173,7 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
       {note ? <p className="text-muted-foreground" data-testid={`${testId}-refetch-note`}>{note}</p> : null}
       {waiting ? <p className="text-muted-foreground">{text('ui.workspace.tasks.retry_awaiting')}</p> : null}
       <span className="flex flex-wrap gap-1.5">
-        {outlook.refetchable ? (
+        {refetchable ? (
           <Action type="button" size="xs" className={className} disabled={busy} onClick={() => void refetch()} data-testid={`${testId}-refetch`}>
             {text('ui.workspace.model_formats.refetch')}
           </Action>

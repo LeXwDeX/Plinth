@@ -98,7 +98,8 @@ GRANDFATHERED = {
     # +871 bytes: the upgrade note of #1405 (four optional texts, and which old template has to stay listed).
     # +472 bytes: the upgrade note of #1391 (what a custom Catalog copies to get Meshy 7.5).
     # +522 bytes: the upgrade note of #1392 (what a custom Catalog copies to get Rodin's views).
-    "docs/deployment.md": (182508, 1752, 39),
+    # +525 bytes: the upgrade note of #1356 (four optional texts).
+    "docs/deployment.md": (183033, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -141,6 +142,7 @@ GRANDFATHERED = {
     # +2705 bytes: where past tool calls reach the model, and the one correction of a copied note (#1405), same rule.
     # +454 bytes: the Meshy 7.5 successors, and how a plan pin to a retired model is read (#1391), a data contract change.
     # +2799 bytes: the marked multiview mode of Rodin (#1392), a data and execution contract change.
+    # +90 bytes: a pointer to the rule of a plan retry during a free refetch (#1356), same rule.
     "docs/architecture/07-generation-processing.md": (1019118, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
@@ -156,7 +158,9 @@ GRANDFATHERED = {
     # +386 bytes: which canceled direct conversions the automatic completion does not pay for again (#1345), same rule.
     # +817 bytes: the check of an automatic plan before each submission, and what else it does not pay for (#1345), same rule.
     # +1258 bytes: the last run of each format, runs that saved no file, and when an automatic plan ends (#1398), same rule.
-    "docs/architecture/12-three-party-3d.md": (150262, 3323, 58),
+    # +1912 bytes: no paid retry, also of a plan step, while a free refetch of the same result runs (#1356), an
+    # execution contract.
+    "docs/architecture/12-three-party-3d.md": (152174, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
     "docs/architecture/13-provider-task-flow.md": (59087, 5024, 22),
 }
