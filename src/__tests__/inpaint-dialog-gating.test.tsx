@@ -230,8 +230,14 @@ const gptSize = { min_pixels: 655360, max_pixels: 8294400, max_edge: 3840, multi
 
 it('accepts a canvas a composing model covers with a legal size', () => {
   const html = renderDialog([{ ...sizedOffering(['2048x2048'], gptSize), mask_composite: true }], 'model-a', { width: 2048, height: 1365 });
-  expect(html).toContain('将按 2048×1365 输出，与画布和蒙版一致。');
+  expect(html).toContain('模型按 2064×1376 出图，结果与画板同为 2048×1365');
   expect(html).not.toContain('这个模型不能输出画布尺寸');
+});
+
+it('says the size a small canvas is drawn at, which is larger than the canvas', () => {
+  const offering = { ...sizedOffering(['2048x2048'], gptSize), mask_composite: true };
+  expect(renderDialog([offering], 'model-a', { width: 256, height: 192 })).toContain('模型按 960×720 出图，结果与画板同为 256×192');
+  expect(renderDialog([offering], 'model-a', { width: 2048, height: 1536 })).toContain('将按 2048×1536 输出，与画布和蒙版一致。');
 });
 
 it('still refuses that canvas for a model whose result is not composed', () => {

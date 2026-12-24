@@ -556,7 +556,9 @@ export function InpaintDialog({
             <div className="mb-3 space-y-2" data-testid="inpaint-target">
               {targetExact ? (
                 <p className="rounded-md bg-muted/40 p-2 text-xs text-muted-foreground" data-testid="inpaint-output-size">
-                  {schemaMessage(schema, 'ui.canvas.inpaint.output_size', { size: canvasLabel })}
+                  {target?.masked && !samePixels(target.pixels, request.size)
+                    ? schemaMessage(schema, 'ui.canvas.size.follows_mask', { output: targetLabel, canvas: canvasLabel })
+                    : schemaMessage(schema, 'ui.canvas.inpaint.output_size', { size: canvasLabel })}
                 </p>
               ) : (
                 <UnavailableNotice testId="inpaint-output-size"
