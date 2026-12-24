@@ -183,11 +183,12 @@ func (s *Service) keepDirectCharge(ctx context.Context, v *view, task generation
 // been, charged for (#1345): its provider can finish and bill a job the platform
 // stopped following, so no paid run is started for its formats automatically. A
 // free route still may, and the person may convert them again. Only a proven
-// charge is named on the step; a possible one has no text there. A step of a
-// Processing Plan is left to its plan.
+// charge is named on the step; a possible one has no text there. The current run
+// of a completion plan is left to that plan, which holds its formats; a step of
+// a longer plan holds none and is read like a direct one.
 func (s *Service) keepCanceledCharge(ctx context.Context, v *view, task generation.Task, formats []string) {
 	reader, ok := s.gateway.(RefetchReader)
-	if !ok || !task.Offering.CreditsMetered || generation.ProcessingStepTask(task) || !v.lacksAny(formats) {
+	if !ok || !task.Offering.CreditsMetered || v.planTasks[task.ID] || !v.lacksAny(formats) {
 		return
 	}
 	run, err := reader.RefetchEligibility(ctx, task.OwnerID, task.ID)

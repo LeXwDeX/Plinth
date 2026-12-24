@@ -91,11 +91,3 @@ func (p *cancelingPort1345) Start(ctx context.Context, request generation.StartR
 	}
 	return p.ProviderPort.Start(ctx, request)
 }
-
-func TestProcessingStepTask1345(t *testing.T) {
-	for key, want := range map[string]bool{"processing:plan-1:0:2": true, "agent-call-1": false, "": false} {
-		if got := generation.ProcessingStepTask(generation.Task{IdempotencyKey: key}); got != want {
-			t.Errorf("%q = %v", key, got)
-		}
-	}
-}

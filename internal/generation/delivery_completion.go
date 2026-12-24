@@ -539,14 +539,6 @@ func (m *Module) validateDeliveryGrant(ctx context.Context, grant TaskGrant, tas
 	return nil
 }
 
-// ProcessingStepTask reports a Task that a Processing Plan submitted, by the key
-// a plan gives its steps. It still holds once the plan let go of the Task, as
-// the resume of a canceled step does.
-func ProcessingStepTask(task Task) bool {
-	_, _, _, ok := parseProcessingKey(task.IdempotencyKey)
-	return ok
-}
-
 func parseProcessingKey(key string) (string, int, int, bool) {
 	parts := strings.Split(key, ":")
 	if len(parts) != 4 || parts[0] != "processing" || parts[1] == "" {

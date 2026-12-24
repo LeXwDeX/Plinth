@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -32,9 +33,10 @@ func canceledDirect1345(t *testing.T, charge generation.CanceledCharge) *refetch
 // paidFor1345 reports whether the platform started a run for the format.
 func (f *refetchFixture) paidFor1345(t *testing.T, format string) bool {
 	t.Helper()
+	before := maps.Clone(f.store.plans)
 	f.runAuto1337(t, "meshy-task")
-	for _, plan := range f.store.plans {
-		if slices.Contains(f.service.requestedFormats(plan, ""), format) {
+	for id, plan := range f.store.plans {
+		if _, old := before[id]; !old && slices.Contains(f.service.requestedFormats(plan, ""), format) {
 			return true
 		}
 	}
@@ -53,10 +55,16 @@ func TestAutoCompletionAfterACanceledDirectConversion1345(t *testing.T) {
 		"free of charge": {generation.CanceledMayBeCharged, func(_ *refetchFixture, task *generation.Task) {
 			task.Offering.CreditsMetered, task.Offering.NativePricing = false, nil
 		}, true},
-		// The plan that canceled its step decides about it, not this rule.
-		"step of a plan": {generation.CanceledMayBeCharged, func(_ *refetchFixture, task *generation.Task) {
-			task.IdempotencyKey = "processing:plan-1:0:0"
-		}, true},
+		// A plan with more steps than the conversion holds no format, so its
+		// canceled conversion counts like a direct one.
+		"step of a longer plan": {charge: generation.CanceledMayBeCharged, change: func(f *refetchFixture, task *generation.Task) {
+			task.IdempotencyKey = "processing:longer-plan:1:0"
+			f.store.plans["longer-plan"] = processing.Plan{ID: "longer-plan", OwnerID: task.OwnerID, SessionID: task.SessionID,
+				SourceTaskID: "meshy-task", State: processing.Paused, Failure: processing.ReasonTaskCanceled, Steps: []processing.Step{
+					{OfferingID: "meshy/processing/remesh", State: processing.Succeeded},
+					{OfferingID: task.Offering.ID, State: processing.Paused, Failure: processing.ReasonTaskCanceled, TaskID: task.ID},
+				}}
+		}},
 		"deleted meanwhile": {generation.CanceledMayBeCharged, func(f *refetchFixture, _ *generation.Task) {
 			f.eligibilityErr = &generation.Error{Code: generation.ErrNotFound}
 		}, true},
