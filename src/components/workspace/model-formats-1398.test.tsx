@@ -108,7 +108,7 @@ describe('the free refetch comes first (#1398)', () => {
     cleanup();
     show(coverage([row('fbx', charged('run-a', ['fbx'])), row('obj')], [step(failed)]));
     buttons = within(screen.getByTestId('model-formats-failed-step')).getAllByRole('button');
-    expect(buttons.map((button) => button.textContent)).toEqual(['免费取回 FBX', '重试 FBX、OBJ']);
+    expect(buttons.map((button) => button.textContent)).toEqual(['免费取回 FBX', '重试 FBX、OBJ（再次计费）']);
   });
 
   it('the total button counts only what it converts', () => {

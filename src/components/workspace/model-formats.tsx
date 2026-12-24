@@ -479,7 +479,8 @@ export function ModelFormatsView({
             const note = earlierRunText(schema, row.lastRun, 'note');
             if (note) notes.set(note, [...(notes.get(note) ?? []), row.id]);
           }
-          const charge = repeatedCharge(rows.filter((row) => left.includes(row.id)).map((row) => row.lastRun));
+          // A retry runs the whole step, so it also repeats the charge of a format that could be fetched for free.
+          const charge = repeatedCharge(rows.filter((row) => step.formats.includes(row.id)).map((row) => row.lastRun));
           const retryName = (charge && schemaMessage(schema, `ui.workspace.model_formats.retry_${charge}_named`, { format: formatsText }))
             || schemaMessage(schema, `ui.workspace.model_formats.retry${charge ? '_charged' : ''}_named`, { format: formatsText });
           return (
