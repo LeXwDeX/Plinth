@@ -434,6 +434,8 @@ Agent 工具创建的待决 Grant，在本轮结束后仍可批准，冻结的 P
 
 > 细则（约 57.4 KB）已移至 `docs/architecture/07-generation-processing.md`「会话对象引用：附件、句柄与当前选中对象」。起首：对话里的图片和 3D 模型是有稳定身份的对象，不再只靠“第几张图”。
 
+**画板新图未看先建模（#753）**：上一轮之后画板新放了图、用户没点名图片时，用对话旧图的图生 3D 调用在冻结输入与建批准卡之前退回 Agent 一次，下一轮照常执行；画板不因此进入轮次。细则见 `docs/architecture/07-generation-processing.md`「会话对象引用：附件、句柄与当前选中对象」。
+
 ### 参数隐藏、区域错误边界与加载骨架
 
 > 细则（约 5.3 KB）已移至 `docs/architecture/07-generation-processing.md`「参数隐藏、区域错误边界与加载骨架」。起首：固定参数仍用 `fixed` + `default` 声明，固定值由 Catalog 规范化覆盖，再应用 `forced_when`。

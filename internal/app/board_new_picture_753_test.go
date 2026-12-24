@@ -103,7 +103,10 @@ func TestNewBoardPictureSendsTheAgentBackOnce_753(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			offering, _ := product.Get("meshy/meshy-7.1/image-to-3d")
+			offering, found := product.Get("meshy/meshy-7.5/image-to-3d")
+			if !found || !offering.Enabled {
+				t.Fatal("the image-to-3D Offering of this test is not enabled")
+			}
 			offering.NativePricing = nil
 			gateway := &submissions753{offering: offering}
 			resolver, err := references.New(resolverConfig)

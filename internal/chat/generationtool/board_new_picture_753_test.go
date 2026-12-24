@@ -179,6 +179,28 @@ func TestOldPictureWithANewBoardPictureIsHandedBack_753(t *testing.T) {
 	}
 }
 
+// Only the pictures a call sends count: a board handle written in the prompt, or
+// beside a group that replaces the handles, sends no board picture.
+func TestBoardHandleOutsideTheReferencesIsHandedBack_753(t *testing.T) {
+	const single, views = "create_model_3d_from_image", "create_model_3d_from_views"
+	for name, call := range map[string][2]string{
+		"single picture":                {single, `{"prompt":"model @canvas1","reference_handles":["@img1"]}`},
+		"picture by index":              {single, `{"prompt":"model @canvas1","reference_image_indices":[1]}`},
+		"several views":                 {views, `{"prompt":"model @canvas1","reference_handles":["@img1","@img2"],"reference_views":["front","back"]}`},
+		"three-view group":              {views, `{"prompt":"model @canvas1","three_view_group":"run-1"}`},
+		"group beside an unused handle": {views, `{"three_view_group":"run-1","reference_handles":["@canvas1"]}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newBoard753(t)
+			fixture.call(round0Of, call[0], call[1])
+			fixture.wantHandedBack(name)
+			fixture.command.EarlierCalls = []chat.ToolCall{{ID: round0Of, Name: call[0], Arguments: []byte(call[1])}}
+			fixture.command.Call.ID = round1Of
+			fixture.wantSubmitted("the same call in the next round")
+		})
+	}
+}
+
 func TestEachConditionOfTheBoardCheckLetsTheCallRun_753(t *testing.T) {
 	last := func(fixture *board753) *chat.Message { return &fixture.command.History[2] }
 	layer := func(fixture *board753) *chat.CanvasLayerContext {
@@ -204,14 +226,21 @@ func TestEachConditionOfTheBoardCheckLetsTheCallRun_753(t *testing.T) {
 		"the turn answers another card": func(f *board753) {
 			f.choices.cards = []chat.Choice{{ID: "card", State: chat.ChoiceAnswered, AnswerSource: chat.ChoiceAnsweredOnCard, AnswerMessageID: "user-2"}}
 		},
-		"the cards cannot be read":            func(f *board753) { f.choices.err = errors.New("unreadable") },
-		"the turn continues an approved plan": func(f *board753) { f.command.Options.PlanContinuation = "plan-1" },
+		"the cards cannot be read":             func(f *board753) { f.choices.err = errors.New("unreadable") },
+		"the turn continues an approved plan":  func(f *board753) { f.command.Options.PlanContinuation = "plan-1" },
+		"the turn runs a production-list item": func(f *board753) { f.command.Options.AssetListItemID = "item-1" },
 		"the reply looked at the board": func(f *board753) {
 			f.command.EarlierCalls = []chat.ToolCall{{ID: round0Of, Name: "view_canvas", Arguments: []byte(`{}`)}}
 			f.command.Call.ID = round1Of
 		},
 		"the call names the board picture": func(f *board753) {
 			f.call(round0Of, "create_model_3d_from_image", `{"prompt":"model","reference_handles":["@canvas1"]}`)
+		},
+		"the call names the board picture as its only handle": func(f *board753) {
+			f.call(round0Of, "create_model_3d_from_image", `{"prompt":"model","reference_handles":"@Canvas1"}`)
+		},
+		"the views name the board picture": func(f *board753) {
+			f.call(round0Of, "create_model_3d_from_views", `{"reference_handles":["@canvas1","@img2"],"reference_views":["front","back"]}`)
 		},
 		"the person asked with the views button": func(f *board753) {
 			f.call(round0Of, "create_model_3d_from_views", `{"three_view_group":"run-1"}`)
@@ -270,6 +299,16 @@ func TestBoardCheckCountsRoundsNotCalls_753(t *testing.T) {
 	fixture.wantSubmitted("the same call in the next round")
 	fixture.call(round1Of, "create_model_3d_from_views", `{"reference_handles":["@img1","@img2"],"reference_views":["front","back"]}`)
 	fixture.wantSubmitted("the other image-to-3D tool in the next round")
+
+	// A look at the board made side by side with the call came too late for it:
+	// the Agent chose the picture before it read the result.
+	fixture = newBoard753(t)
+	fixture.call(round0Two, single, old)
+	fixture.command.EarlierCalls = []chat.ToolCall{{ID: round0Of, Name: "view_canvas", Arguments: []byte(`{}`)}}
+	fixture.wantHandedBack("a look in the same round")
+	fixture.call(round1Of, single, old)
+	fixture.command.EarlierCalls = append(fixture.command.EarlierCalls, chat.ToolCall{ID: round0Two, Name: single, Arguments: []byte(old)})
+	fixture.wantSubmitted("the round after the look")
 
 	// Earlier rounds that did something else, or whose call was refused for
 	// another reason, did not use up the one hand-back.

@@ -14,11 +14,12 @@ import (
 
 // newPictureCorrection hands an image-to-3D call back to the Agent (#753): the
 // person put a picture on the board after the last turn and named no picture,
-// and the call uses one of the conversation although the reply never looked at
-// the board. It protects the person from paying for a model of the wrong
-// picture; they see nothing of it, and the same call in the reply's next round
-// runs. Everything it reads is stored with the turn, so a replay after a
-// restart decides the same.
+// and the call uses one of the conversation although the Agent had not seen the
+// board when it wrote the call: a look made side by side with it does not
+// count. It protects the person from paying for a model of the wrong picture;
+// they see nothing of it, and the same call in the reply's next round runs.
+// Everything it reads is stored with the turn, so a replay after a restart
+// decides the same.
 func (executor *Executor) newPictureCorrection(ctx context.Context, command chat.ToolCommand) (chat.ToolResult, bool) {
 	board := executor.chat.CanvasLayers
 	if !board.Enabled() || strings.TrimSpace(board.NewPictureCorrection) == "" ||
@@ -28,8 +29,7 @@ func (executor *Executor) newPictureCorrection(ctx context.Context, command chat
 	}
 	round := chat.ToolCallRound(command.Call.ID)
 	for _, call := range command.EarlierCalls {
-		if call.Name == board.ToolName ||
-			chat.ToolCallRound(call.ID) < round && executor.handedBack(command, call) {
+		if chat.ToolCallRound(call.ID) < round && (call.Name == board.ToolName || executor.handedBack(command, call)) {
 			return chat.ToolResult{}, false
 		}
 	}
@@ -54,12 +54,12 @@ func newBoardPicture(board *chat.CanvasContext) bool {
 
 // personNamedPicture reports a turn whose pictures the person settled: the
 // canvas turn, an attached, selected or structurally picked picture, or a
-// picture handle in the message. A turn the server started to run an approved
-// plan has no new message to read either.
+// picture handle in the message. A turn the server started (an approved plan, a
+// production-list item) has no new message to read either.
 func (executor *Executor) personNamedPicture(command chat.ToolCommand) bool {
 	options := command.Options
 	if options.InputSource != "" || options.Multiview != nil || len(options.ReferenceImageIndices) > 0 ||
-		options.PlanContinuation != "" || chat.CanvasTurnHasMaterial(command, executor.chat.Roles.User) {
+		options.PlanContinuation != "" || options.AssetListItemID != "" || chat.CanvasTurnHasMaterial(command, executor.chat.Roles.User) {
 		return true
 	}
 	latest := executor.latestUserIndex(command.History, len(command.History))
@@ -90,8 +90,10 @@ func (executor *Executor) answersCard(ctx context.Context, command chat.ToolComm
 }
 
 // usesConversationPicture reports an image-to-3D call whose pictures resolve
-// without a board handle. A call whose pictures do not resolve is refused by
-// the ordinary path instead.
+// and are named without a board handle. It reads them as the step does: a named
+// group replaces the handles, and a handle written elsewhere (the prompt) sends
+// no picture. A call whose pictures do not resolve is refused by the ordinary
+// path instead.
 func (executor *Executor) usesConversationPicture(command chat.ToolCommand) bool {
 	tool := command.Tool
 	if tool.Capability != generation.ImageTo3D || tool.Processing != nil ||
@@ -102,12 +104,14 @@ func (executor *Executor) usesConversationPicture(command chat.ToolCommand) bool
 	if json.Unmarshal(command.Call.Arguments, &arguments) != nil {
 		return false
 	}
-	board := chat.HandlePolicy{Prefixes: map[string]string{"board": executor.chat.CanvasLayers.HandlePrefix}}
-	if board.NamesHandle(string(command.Call.Arguments)) {
-		return false
-	}
 	if executor.isMultiviewTool(command) && strings.TrimSpace(rawString(arguments[executor.chat.ThreeView.Multiview.GroupArgument])) != "" {
 		return true
+	}
+	tokens, err := executor.handleTokens(command, arguments, executor.chat.Context.ReferenceHandlesArgument)
+	if err != nil || slices.ContainsFunc(tokens, func(token string) bool {
+		return chat.IsCanvasHandle(executor.chat.CanvasLayers, token)
+	}) {
+		return false
 	}
 	urls, err := executor.callReferences(command, arguments)
 	return err == nil && len(urls) > 0
