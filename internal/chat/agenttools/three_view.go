@@ -451,6 +451,12 @@ func (e *Executor) activeThreeViewForSource(ctx context.Context, command chat.To
 			if err != nil {
 				return skillrun.Run{}, threeViewNoGroup, nil, err
 			}
+			if active && step.Phase == skillrun.GrantPending && step.Attempt > 0 {
+				active, idle, err = e.threeViewRetryActive(ctx, owner, run, step)
+				if err != nil {
+					return skillrun.Run{}, threeViewNoGroup, nil, err
+				}
+			}
 			if active {
 				return run, threeViewGroupActive, nil, nil
 			}
@@ -467,6 +473,30 @@ func (e *Executor) activeThreeViewForSource(ctx context.Context, command chat.To
 		}
 	}
 	return skillrun.Run{}, threeViewNoGroup, superseded, nil
+}
+
+// threeViewRetryActive is threeViewStepActive for a later attempt that holds a
+// grant. A grant that will never be submitted, because the view's picture was
+// fetched again for free (#1421), keeps no group active: an approved one is idle,
+// whoever approved it, and a pending one is left to its card, where approving it
+// pays nothing (SubmitStep).
+func (e *Executor) threeViewRetryActive(ctx context.Context, owner generation.OwnerID, run skillrun.Run,
+	step skillrun.Step) (bool, executiongrant.Grant, error) {
+	none := executiongrant.Grant{}
+	grant, err := e.skillRuntime.Grants.Grants.GetExecutionGrant(ctx, string(owner), step.GrantRequestID)
+	if err != nil || grant.Status != executiongrant.Approved && grant.Status != executiongrant.Pending {
+		return true, none, err
+	}
+	_, err = e.skillRuntime.RefetchHold(ctx, owner, run.SessionID, run.ID, step)
+	switch {
+	case errors.Is(err, skillrun.ErrRefetched) && grant.Status == executiongrant.Pending:
+		return false, none, nil
+	case errors.Is(err, skillrun.ErrRefetched):
+		return false, grant, nil
+	case err != nil && !skillrun.RefetchHeld(err):
+		return false, none, err
+	}
+	return true, none, nil
 }
 
 // threeViewGuard is what the duplicate guard found for a new group's source.
@@ -1060,6 +1090,7 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 				result.Reason == threeview.ReasonViewAwaitingApproval ||
 				result.Reason == threeview.ReasonViewApprovalMayLapse ||
 				result.Reason == threeview.ReasonViewNotStartedContinue ||
+				result.Reason == threeview.ReasonViewRefetchHeld ||
 				result.Reason == threeview.ReasonViewRejectedContinue) && messages.AgentPausedStarted != "" {
 				// Not a failure: the view was started and waits for its approval or
 				// its turn (#689), or the session would not start it by itself and the

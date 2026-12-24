@@ -7,6 +7,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/skillrun"
 	"github.com/LeXwDeX/Plinth/internal/threeview"
 )
 
@@ -81,6 +82,10 @@ func (s *Server) writeThreeViewError(writer http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, threeview.ErrNotFound):
 		s.writeMessageProblem(writer, http.StatusNotFound, "not_found", "error.task_not_found")
+	case errors.Is(err, skillrun.ErrRefetching):
+		s.writeThreeViewHeld(writer, "three_view_refetching", "ui.workspace.processing.plan_retry_refetching")
+	case errors.Is(err, skillrun.ErrRefetched):
+		s.writeThreeViewHeld(writer, "three_view_refetched", "ui.studio.three_view.refetch_delivered")
 	case errors.Is(err, threeview.ErrConflict):
 		s.writeMessageProblem(writer, http.StatusConflict, "three_view_conflict", "error.three_view_conflict")
 	case errors.Is(err, threeview.ErrInvalid):
@@ -90,4 +95,13 @@ func (s *Server) writeThreeViewError(writer http.ResponseWriter, err error) {
 	default:
 		s.writeChatInternalError(writer, err)
 	}
+}
+
+// writeThreeViewHeld answers a paid attempt a free refetch holds (#1421). An
+// older custom Catalog may lack the optional texts.
+func (s *Server) writeThreeViewHeld(writer http.ResponseWriter, code, key string) {
+	if s.message(key) == "" {
+		key = "error.three_view_conflict"
+	}
+	s.writeMessageProblem(writer, http.StatusConflict, code, key)
 }

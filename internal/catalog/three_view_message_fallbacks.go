@@ -63,7 +63,7 @@ func fillThreeViewMessageFallbacks(application *ApplicationSchema) {
 	// never reads the bare code.
 	reasons := &chat.ThreeView.Continuation.Reasons
 	if chat.ThreeView.Continuation.Enabled {
-		for _, code := range []string{notStartedContinueReason, rejectedContinueReason, approvalMayLapseReason} {
+		for _, code := range []string{notStartedContinueReason, rejectedContinueReason, approvalMayLapseReason, refetchHeldReason} {
 			if (*reasons)[code] != "" {
 				continue
 			}
@@ -85,6 +85,7 @@ const (
 	notStartedContinueReason = "view_not_started_continue"
 	rejectedContinueReason   = "view_rejected_continue"
 	approvalMayLapseReason   = "view_approval_may_lapse"
+	refetchHeldReason        = "view_refetch_held" // threeview.ReasonViewRefetchHeld (#1421)
 )
 
 // builtInThreeViewContinuationReasons reads the continuation reasons of the

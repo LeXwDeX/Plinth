@@ -5,6 +5,7 @@ import useSWR from 'swr';
 
 import { useProductSchema } from '@/components/product-schema-provider';
 import { ChatBrowserError, createChatBrowserClient } from '@/lib/chat/browser-client';
+import { readPastedImages } from '@/lib/chat/composer-input';
 import { reasonOf } from '@/lib/problem-reference';
 import { schemaText } from '@/lib/product-schema';
 import { advanceWithQueue, threeViewQueueLimitMs } from '@/lib/workspace/three-view-queue';
@@ -180,14 +181,17 @@ export function useThreeViews() {
 
   /**
    * #65: puts a picture the person dropped or chose in place of one view. The picture becomes their input asset
-   * first; the server then records it for the view and spends nothing. Returns an error message, or null.
+   * first; the server then records it for the view and spends nothing. A string is the address of a picture of
+   * theirs to read, the one a free refetch brought back (#1421). Returns an error message, or null.
    */
-  const replace = useCallback(async (group: ThreeViewGroup, slot: ThreeViewSlot, picture: File): Promise<string | null> => {
+  const replace = useCallback(async (group: ThreeViewGroup, slot: ThreeViewSlot, picture: File | string): Promise<string | null> => {
     if (!sessionId || !slotReplaceable(slot)) return null;
     const busyKey = `${group.runId}:${slot.key}`;
     setBusy(busyKey);
     try {
-      const { id } = await uploadWorkspaceInputAssetResult(schema, picture, picture.name || 'view.png');
+      const file = typeof picture === 'string' ? (await readPastedImages([picture])).files[0] : picture;
+      if (!file) return schemaText(schema, 'ui.studio.three_view.replace_failed');
+      const { id } = await uploadWorkspaceInputAssetResult(schema, file, file.name || 'view.png');
       const next = await chat.replaceThreeView(sessionId, group.runId, slot.key, id);
       await mutate((current) => (current ?? NONE).map((item) => (item.runId === next.runId ? next : item)), { revalidate: false });
       return null;

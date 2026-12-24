@@ -41,22 +41,15 @@ func attempts(step Step) []generation.TaskID {
 // refetchHold says whether a free refetch of an earlier attempt forbids another
 // paid one: ErrRetryDelivered with the attempt whose result was fetched,
 // ErrRetryRefetching while one runs. Any other error is a failed read, on which
-// nothing may be paid either. A deleted attempt holds as long as its refetch exists.
+// nothing may be paid either.
 func (s *Service) refetchHold(ctx context.Context, owner generation.OwnerID, tasks []generation.TaskID) (generation.TaskID, error) {
-	running := false
-	for _, id := range tasks {
-		view, err := s.gateway.AttemptRefetch(ctx, owner, id)
-		switch {
-		case generation.IsCode(err, generation.ErrNotFound):
-		case err != nil:
-			return "", err
-		case view.Reason == generation.RefetchDelivered:
-			return id, ErrRetryDelivered
-		case view.RefetchTaskID != "":
-			running = true
-		}
-	}
-	if running {
+	refetch, err := generation.HoldingRefetch(ctx, s.gateway, owner, tasks)
+	switch {
+	case err != nil:
+		return "", err
+	case refetch.Reason == generation.RefetchDelivered:
+		return refetch.SourceTaskID, ErrRetryDelivered
+	case refetch.RefetchTaskID != "":
 		return "", ErrRetryRefetching
 	}
 	return "", nil

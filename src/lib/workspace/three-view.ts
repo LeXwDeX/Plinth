@@ -40,6 +40,13 @@ export interface ThreeViewSlot {
   retryable: boolean;
   /** #1212: the failed attempt may have been charged, so the card says that a retry may charge again. */
   retryMayChargeAgain: boolean;
+  /**
+   * #1421: a free refetch of a failed attempt holds the paid retry: it runs, or it delivered and `refetchTaskId` /
+   * `refetchedAssetId` name the picture the person can put in place of the view.
+   */
+  refetch?: 'running' | 'delivered';
+  refetchTaskId?: string;
+  refetchedAssetId?: string;
   /** What starting or retrying this view costs; 0 when the server does not know yet. */
   estimatedCredits: number;
   nativeQuote?: NativeQuote | null;
@@ -111,6 +118,8 @@ function parseSlot(value: unknown): ThreeViewSlot | null {
     startable: flag(value.startable),
     retryable: flag(value.retryable),
     retryMayChargeAgain: flag(value.retry_may_charge_again),
+    ...(value.refetch === 'running' || value.refetch === 'delivered'
+      ? { refetch: value.refetch, refetchTaskId: text(value.refetch_task_id), refetchedAssetId: text(value.refetched_asset_id) } : {}),
     creditsMetered: flag(value.credits_metered),
     reviewReasons: status === 'rejected' ? text(value.review_reasons) : '',
     ...(native ? { nativeQuote: parseNativeQuote(value.native_quote), priceSource: value.price_source === 'default' ? 'default' as const : value.price_source === 'frozen' || text(value.task_id) !== '' ? 'frozen' as const : 'default' as const } : {}),
@@ -159,7 +168,8 @@ export function slotAction(slot: ThreeViewSlot): 'start' | 'retry' | null {
 
 /** A group with work in flight keeps being read until it settles. */
 export function groupIsActive(group: ThreeViewGroup): boolean {
-  return group.slots.some((slot) => slot.status === 'starting' || slot.status === 'running' || slot.status === 'awaiting_approval');
+  return group.slots.some((slot) => slot.status === 'starting' || slot.status === 'running' || slot.status === 'awaiting_approval'
+    || slot.refetch === 'running');
 }
 
 export function groupsAreActive(groups: readonly ThreeViewGroup[] | undefined): boolean {

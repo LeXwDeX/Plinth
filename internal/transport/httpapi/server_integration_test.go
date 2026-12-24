@@ -837,6 +837,7 @@ func (store harnessCropInputs) LoadInputAssets(ctx context.Context, owner genera
 // each decision.
 type hookedGrantRepository struct {
 	executiongrant.Repository
+	executiongrant.OperationGrantReader
 	state *fixtureExecutionState
 }
 
@@ -1812,7 +1813,7 @@ func newHTTPHarnessWithCatalogAndProviders(
 	}
 	var grantRepository executiongrant.Repository = repository
 	if state, ok := fixtureExecutions.Load(module); ok {
-		grantRepository = &hookedGrantRepository{Repository: repository, state: state.(*fixtureExecutionState)}
+		grantRepository = &hookedGrantRepository{Repository: repository, OperationGrantReader: repository, state: state.(*fixtureExecutionState)}
 	}
 	executionGrants := &executiongrant.Service{Grants: grantRepository, Prepared: repository,
 		Budgets: repository, Policy: approvalPolicy, Modes: chatService,

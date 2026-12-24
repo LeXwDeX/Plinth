@@ -102,8 +102,9 @@ GRANDFATHERED = {
     # +522 bytes: the upgrade note of #1392 (what a custom Catalog copies to get Rodin's views).
     # +525 bytes: the upgrade note of #1356 (four optional texts).
     # +529 bytes: the upgrade note of #753 (one optional text and how to turn it off).
+    # +375 bytes: the upgrade note of #1421 (two optional texts).
     # +1107 bytes: one pull request per version, and the release of a version branch (#1423).
-    "docs/deployment.md": (184669, 1752, 39),
+    "docs/deployment.md": (185044, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -155,7 +156,7 @@ GRANDFATHERED = {
     # rule stands (#871), same rule.
     # +393 bytes: a timeout whose charge is open in the retry budgets (#1360), same rule.
     # +98 bytes: a plan continuation of a production-list item stays the item's (#1360), same rule.
-    "docs/architecture/07-generation-processing.md": (1020817, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1020864, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
@@ -173,7 +174,8 @@ GRANDFATHERED = {
     # +1912 bytes: no paid retry, also of a plan step, while a free refetch of the same result runs (#1356), an
     # execution contract.
     # +563 bytes: the timeout whose charge the provider leaves open (#1360), same rule.
-    "docs/architecture/12-three-party-3d.md": (152737, 3323, 58),
+    # +788 bytes: the same rule for the views of a three-view group (#1421), an execution contract.
+    "docs/architecture/12-three-party-3d.md": (153525, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
     "docs/architecture/13-provider-task-flow.md": (59087, 5024, 22),
 }

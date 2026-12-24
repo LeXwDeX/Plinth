@@ -124,6 +124,8 @@ export interface ThreeViewCardViewProps {
   onStartRemaining?: () => void;
   /** A picture the person chose or dropped replaces one view. */
   onReplace?: (slot: ThreeViewSlot, picture: File) => void;
+  /** #1421: puts the picture a free refetch brought back in place of the view. */
+  onUseRefetched?: (slot: ThreeViewSlot) => void;
 }
 
 /**
@@ -132,7 +134,7 @@ export interface ThreeViewCardViewProps {
  * 「用三视图生成 3D」把已完成视图按视角交给 Schema 声明了多视角输入的模型；「只用正面转 3D」沿用单图转 3D。
  */
 export function ThreeViewCardView({
-  schema, group, busy, queued, thumbnail, onAdvance, onView, onToThreeD, model, multiviewState = 'picked', onMultiview, onStartRemaining, onReplace,
+  schema, group, busy, queued, thumbnail, onAdvance, onView, onToThreeD, model, multiviewState = 'picked', onMultiview, onStartRemaining, onReplace, onUseRefetched,
   turnRunning = false, turnPending = false, autoContinuing = false,
 }: ThreeViewCardViewProps) {
   // #633: the same count as the version strip; a started right view (a four-view request) is part of it.
@@ -232,6 +234,9 @@ export function ThreeViewCardView({
               : formatSchemaText(text(schema, actionKey), { view: slot.label });
           // #691: a screen reader hears which view a button acts on.
           const named = (label: string) => [slot.label, label].join(' · ');
+          // #1421: nothing is paid for this view again while, or after, its picture is fetched for free.
+          const heldNote = slot.refetch === 'running' ? schemaText(schema, 'ui.workspace.processing.plan_retry_refetching')
+            : slot.refetch === 'delivered' ? text(schema, 'refetch_delivered') : '';
           const isQueued = queued?.has(`${group.runId}:${slot.key}`) ?? false;
           const isBusy = busy === `${group.runId}:${slot.key}` || isQueued;
           const status = text(schema, `status.${slot.status}`);
@@ -279,7 +284,9 @@ export function ThreeViewCardView({
                   </span>
                 </HintTooltip>
               ) : null}
-              {slot.status === 'awaiting_approval' ? (
+              {heldNote ? (
+                <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-refetch-note">{heldNote}</span>
+              ) : slot.status === 'awaiting_approval' ? (
                 <span className="text-[11px] leading-4 text-muted-foreground">{text(schema, 'waiting_approval')}</span>
               ) : null}
               {isQueued ? (
@@ -314,7 +321,7 @@ export function ThreeViewCardView({
                 <Action type="button" size="xs" variant="ghost" className={SLOT_BUTTON} data-testid="three-view-open" aria-label={named(text(schema, 'view'))} onClick={() => onView(slot)}>
                   {text(schema, 'view')}
                 </Action>
-              ) : slot.status === 'failed' ? (
+              ) : slot.status === 'failed' && !heldNote ? (
                 <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-no-retry">{text(schema, 'no_retry')}</span>
               ) : null}
               {action === 'retry' && slot.retryMayChargeAgain ? (
@@ -322,6 +329,20 @@ export function ThreeViewCardView({
               ) : null}
               {optionalStart ? <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-optional-hint">{text(schema, 'optional_hint')}</span> : null}
               {action && native ? <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-native-price" data-price-source={slot.priceSource}>{nativePrice}</span> : null}
+              {onUseRefetched && slot.refetchedAssetId && slotReplaceable(slot) && text(schema, 'use_refetched') ? (
+                <Action
+                  type="button"
+                  size="xs"
+                  className={SLOT_BUTTON}
+                  loading={isBusy}
+                  disabled={busy !== null || isQueued}
+                  aria-label={named(text(schema, 'use_refetched'))}
+                  data-testid="three-view-use-refetched"
+                  onClick={() => onUseRefetched(slot)}
+                >
+                  {text(schema, 'use_refetched')}
+                </Action>
+              ) : null}
               {onReplace && slotReplaceable(slot) ? (() => {
                 // #691: replacing the front view leaves the other views made from the old one; the hint says so.
                 const replaceHint = text(schema, slot.key === group.modelSource.slot ? 'replace_front_hint' : 'replace_hint');
@@ -476,6 +497,7 @@ export function ThreeViewCard({ group }: { group: ThreeViewGroup }) {
       onAdvance={(slot) => { void advance(group, slot).then(report); }}
       onStartRemaining={() => { void startRemaining(group).then(report); }}
       onReplace={(slot, picture) => { void replace(group, slot, picture).then(report); }}
+      onUseRefetched={(slot) => { void replace(group, slot, urlOf(slot.refetchTaskId ?? '', slot.refetchedAssetId ?? '')).then(report); }}
       onMultiview={() => {
         // #691/#678: never a model the person did not pick: without a pick the person confirms this one first
         // (multiviewToThreeD asks); a single-picture pick is off.

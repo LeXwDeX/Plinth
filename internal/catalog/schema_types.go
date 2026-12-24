@@ -4369,7 +4369,7 @@ type ChatThreeViewContinuationSchema struct {
 	Enabled bool `json:"enabled"`
 	// Reasons keys: budget_not_covered, view_not_finished,
 	// view_already_started, view_awaiting_approval, view_approval_may_lapse,
-	// view_not_started_continue, view_rejected_continue,
+	// view_not_started_continue, view_rejected_continue, view_refetch_held,
 	// consistency_retries_exhausted, generation_checkpoint. The text of
 	// view_rejected_continue may carry {reasons}, the failed checks of the
 	// rejected picture, worded by consistency.reasons (#978).
