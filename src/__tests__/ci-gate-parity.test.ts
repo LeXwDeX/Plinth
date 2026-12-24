@@ -286,19 +286,21 @@ function raceAwareGoFiles(): GoFile[] {
 /**
  * The commands that run, without -race, exactly the tests that skip themselves under it: one per package, each naming
  * its tests. Only one form of skip is understood, `raceDetectorEnabled` inside a top-level Test function; any other
- * use (a helper, a test behind a race build constraint) is a problem, because no command could name it.
+ * use (a helper, TestMain, a test behind a race build constraint) is a problem, because no command could name it. A
+ * file behind a race build constraint may only declare that switch: under another name its uses would go unseen.
  */
 function raceSkippedCommands(files: GoFile[]): { commands: string[]; problems: string[] } {
   const problems: string[] = [];
   const packages = new Map<string, Set<string>>();
   for (const [path, text] of files) {
     if (/^\/\/go:build .*\brace\b/m.test(text)) {
-      if (/^func /m.test(text)) problems.push(`${path}: code behind a race build constraint; skip with raceDetectorEnabled instead`);
+      const rest = text.replace(/\/\/.*$/gm, '').replace(/^package \w+$/m, '').replace(/^const raceDetectorEnabled = (?:true|false)$/m, '');
+      if (rest.trim()) problems.push(`${path}: a race build constraint may only guard const raceDetectorEnabled; skip with it instead`);
       continue;
     }
     let owner = '';
     for (const line of text.split('\n')) {
-      if (/^\S/.test(line) && !/^[})]/.test(line)) owner = /^func (Test\w*)\(/.exec(line)?.[1] ?? '';
+      if (/^\S/.test(line) && !/^[})]/.test(line)) owner = /^func (Test(?!Main\()\w*)\(/.exec(line)?.[1] ?? '';
       if (!/\braceDetectorEnabled\b/.test(line.replace(/\/\/.*$/, ''))) continue;
       if (!owner) problems.push(`${path}: raceDetectorEnabled used outside a top-level Test function`);
       else {
@@ -434,6 +436,8 @@ describe('CI and local gate parity with dev_test.md §2', () => {
     expect(withFile('internal/other/new_test.go', `func TestOther(t *testing.T) {\n\t${skip}`).commands).toHaveLength(2);
     expect(withFile('internal/other/new_test.go', `func skipSlow(t *testing.T) {\n\t${skip}`).problems).toHaveLength(1);
     expect(withFile('internal/other/new_test.go', '//go:build !race\n\npackage other\n\nfunc TestPlainOnly(t *testing.T) {}\n').problems).toHaveLength(1);
+    expect(withFile('internal/other/race_test.go', '//go:build race\n\npackage other\n\nconst raceEnabled = true\n').problems).toHaveLength(1);
+    expect(withFile('internal/other/main_test.go', `func TestMain(m *testing.M) {\n\t${skip}`).problems).toHaveLength(1);
   });
 
   it('the GitHub workflow runs every CI gate in exactly one job and nothing else', () => {
