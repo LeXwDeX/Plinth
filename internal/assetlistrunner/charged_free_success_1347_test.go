@@ -142,6 +142,42 @@ func TestAdvanceContinuesAfterTheCardOfAChargedRepeatIsDecided1360(t *testing.T)
 	}
 }
 
+// #1360: a repeat approved on its card that then fails without a charge hides no
+// earlier possible charge: whichever way the item fails, the list pauses before
+// the next item is paid for.
+func TestAdvanceUnchargedRepeatDoesNotHideAPossibleCharge1360(t *testing.T) {
+	refused := &generation.Failure{Class: generation.FailureUpstreamUnavailable}
+	for name, test := range map[string]struct {
+		rounds int
+		reason string
+	}{"fails its round": {3, "upstream_capacity"}, "runs out of rounds": {2, "round_limit"}} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newFixture(t, 1, test.rounds)
+			fixture.seedRun(assetlist.RunRunning, newItem("aitem_1", "角色"), newItem("aitem_2", "武器"))
+			fixture.advance(t)
+			first := fixture.item(t, "aitem_1")
+			fixture.chat.addTask(first.SessionID, 1, true, generation.TaskFailed,
+				&generation.Failure{Class: generation.FailureTimedOut, ChargeUnconfirmed: true})
+			fixture.chat.finishTurn(first.SessionID, turnDone)
+			turns := fixture.chat.turns[first.SessionID]
+			turns[len(turns)-1].EndReason = turnAwaitingApproval
+			fixture.chat.now = fixture.chat.now.Add(time.Minute)
+			fixture.advance(t) // the card is decided: round 2
+			if item := fixture.item(t, "aitem_1"); item.WorkRound != 2 {
+				t.Fatalf("item = %s/%s round %d; want round 2", item.State, item.StateReason, item.WorkRound)
+			}
+			second := 1
+			if test.reason == "round_limit" {
+				second = -1 // the repeat was created before the last turn
+			}
+			fixture.chat.addTask(first.SessionID, second, true, generation.TaskFailed, refused)
+			fixture.chat.finishTurn(first.SessionID, turnDone)
+			fixture.advance(t)
+			fixture.assertPaused1347(t, true, test.reason)
+		})
+	}
+}
+
 // #1347: an item the Agent already reported done only waits for its delivery; a
 // charged attempt before the reported result does not fail it.
 func TestAdvanceKeepsADoneReportAfterAPossibleCharge1347(t *testing.T) {

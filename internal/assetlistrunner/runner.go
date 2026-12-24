@@ -619,7 +619,7 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 			if err != nil {
 				return false, err
 			}
-			if _, possible := chat.AssetListPossibleCharge(tasks); possible {
+			if chargeUnanswered(tasks) {
 				if err := runner.pauseRun(ctx, run, assetlist.PauseFailure, now); err != nil {
 					return false, err
 				}
@@ -796,8 +796,10 @@ func (runner *Runner) recordTurn(
 // that result only waits for its delivery. Nor does it fail a turn that ended on
 // an approval card, decided by now: a repeat of the charged step waits on such a
 // card (#1360), and an approved one may still run, so the item continues and the
-// round limit or the Agent's own report judges the charge. A turn that ended in
-// error without a failed Task is an internal failure.
+// round limit or the Agent's own report judges the charge. When the item fails
+// for another reason first, a charge nothing has answered still leaves the
+// decision to the person. A turn that ended in error without a failed Task is an
+// internal failure.
 func (runner *Runner) failureReport(
 	ctx context.Context,
 	ownerID, sessionID string,
@@ -816,12 +818,29 @@ func (runner *Runner) failureReport(
 		return chat.AssetListFailureReport(charged), true, nil
 	}
 	if failed, found := failedTaskInTurn(tasks, turn); found {
-		return chat.AssetListFailureReport(failed), true, nil
+		report := chat.AssetListFailureReport(failed)
+		report.UserDecisionRequired = report.UserDecisionRequired || !reportedDone && chargeUnanswered(tasks)
+		return report, true, nil
 	}
 	if runner.chat.TurnEndedInError(turn) {
 		return generation.ClassifyFailure("", false, false), true, nil
 	}
 	return generation.FailureReport{}, false, nil
+}
+
+// chargeUnanswered reports whether the sub-session holds a possible charge that
+// nothing has answered. chat.AssetListPossibleCharge judges the newest failed paid
+// Task, so failures that cost nothing are left out first: a repeat approved on
+// its card that then fails uncharged does not answer the charge before it (#1360).
+func chargeUnanswered(tasks []generation.Task) bool {
+	kept := make([]generation.Task, 0, len(tasks))
+	for _, task := range tasks {
+		if task.State != generation.TaskFailed || chat.AssetListFailureReport(task).UserDecisionRequired {
+			kept = append(kept, task)
+		}
+	}
+	_, possible := chat.AssetListPossibleCharge(kept)
+	return possible
 }
 
 // failedTaskInTurn returns the newest failed Task created by this turn, unless
