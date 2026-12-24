@@ -24,6 +24,15 @@ func (g harnessGateway) PrepareInput(ctx context.Context, cmd generation.Prepare
 	g.frozen = append(g.frozen, cmd)
 	offering, _ := g.product.Get(cmd.OfferingID)
 	p := generation.PreparedInput{ID: generation.PreparedInputID(fmt.Sprintf("harness-prepared-%d", len(g.frozen))), OwnerID: cmd.OwnerID, SessionID: cmd.SessionID, OfferingID: cmd.OfferingID, OfferingRevision: offering.Revision, Capability: cmd.Capability, NormalizedInput: cmd.Input, InputHash: fmt.Sprintf("harness-hash-%d", len(g.frozen)), CreatedAt: time.Now()}
+	// The kernel freezes the quote of the input with its defaults filled in.
+	p.NativeQuote, _ = offering.DefaultNativeQuote(cmd.Input)
+	if p.NativeQuote != nil {
+		hash, err := generation.PreparedInputHash(p)
+		if err != nil {
+			return p, err
+		}
+		p.InputHash = hash
+	}
 	return p, g.repo.CreatePreparedInput(ctx, p)
 }
 func activeHarness(t *testing.T) (*processingHarness, chat.ToolCommand) {
@@ -117,7 +126,7 @@ func TestTheFixedFunctionRunsAtThePriceOnTheCard_1361(t *testing.T) {
 			t.Errorf("%s: result = %+v %v submits=%d; want one run", tc.name, result, err, len(h.gateway.submitted))
 		}
 		if !tc.runs && (err != nil || !result.NoSubmission || result.AgentContent != "mismatch" ||
-			len(h.gateway.frozen) != 0 || len(h.gateway.submitted) != 0) {
+			len(h.gateway.submitted) != 0) {
 			t.Errorf("%s: result = %+v %v submits=%d; want the correction and no run", tc.name, result, err, len(h.gateway.submitted))
 		}
 	}

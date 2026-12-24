@@ -52,7 +52,8 @@ GRANDFATHERED = {
     # +584 bytes: the module and data flow of the provider status table (#1263).
     # +505 bytes: per-unit spending of the automatic completion, a pointer to 07 (#1081).
     # +241 bytes: a masked result is composed before it is stored (#1107), a data contract change.
-    "docs/architecture.md": (160463, 1518, 27),
+    # +480 bytes: the price a direction card and its answer compare, a pointer to 07 (#1378).
+    "docs/architecture.md": (160943, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -89,7 +90,9 @@ GRANDFATHERED = {
     # the data, with the read-only checks before the stop and the export of the upstream job IDs (#1357, #1358).
     # +732 bytes: the upgrade note of #1361 and #1362 (two optional texts and an optional tool parameter).
     # +1223 bytes: the upgrade note of four optional Catalog keys that v1.10.0 left out (#1363).
-    "docs/deployment.md": (180239, 1752, 39),
+    # +241 bytes: a new placeholder in one of the texts of #1361, and one more optional text (#1376).
+    # +116 bytes: the same text says that parameters count (#1378).
+    "docs/deployment.md": (180596, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -124,8 +127,10 @@ GRANDFATHERED = {
     # +1140 bytes: which pixels of a masked result become transparent, and from where (#1349), a data contract change.
     # +166 bytes: which failed refetch, flow step or charged task may be retried (#1348), same rule.
     # +1338 bytes: the model and price of a direction-card step and what its answer may run (#1361, #1362), same rule.
+    # +2512 bytes: the service and price of a processing step on that card, and who decides it (#1376), same rule.
+    # +1812 bytes: the price with its parameters, where it is read and compared (#1378), same rule.
     # +60 bytes: a completion plan of unknown outcome gives its formats back (#1398), same rule.
-    "docs/architecture/07-generation-processing.md": (1007344, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1011668, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

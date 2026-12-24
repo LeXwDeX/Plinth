@@ -73,15 +73,15 @@ func (executor *Executor) mentionsIn(ctx context.Context, command chat.ToolComma
 		brands   []string
 	}
 	var named []matched
-	text := asciiLower(message.Content)
+	text := chat.ASCIILower(message.Content)
 	for _, offering := range executor.gateway.Offerings(capability) {
 		if !offering.Enabled {
 			continue
 		}
 		var brands []string
 		negated := false
-		for _, name := range brandNames(offering) {
-			for _, at := range wordOffsets(text, asciiLower(name)) {
+		for _, name := range chat.ServiceBrands(offering) {
+			for _, at := range chat.WordOffsets(text, chat.ASCIILower(name)) {
 				if executor.negatedAt(text, at) {
 					negated = true
 				} else if !slices.Contains(brands, name) {
@@ -100,11 +100,11 @@ func (executor *Executor) mentionsIn(ctx context.Context, command chat.ToolComma
 		// "Bang 模型文件": a qualifier written next to the brand keeps only
 		// the Offerings of that brand whose qualifier it is.
 		keep := true
-		if qualifier := modelQualifier(candidate.offering); qualifier == "" || !strings.Contains(text, asciiLower(qualifier)) {
+		if qualifier := modelQualifier(candidate.offering); qualifier == "" || !strings.Contains(text, chat.ASCIILower(qualifier)) {
 			for _, other := range named {
 				otherQualifier := modelQualifier(other.offering)
 				if other.offering.ID != candidate.offering.ID && otherQualifier != "" &&
-					strings.Contains(text, asciiLower(otherQualifier)) && sharesBrand(candidate.brands, other.brands) {
+					strings.Contains(text, chat.ASCIILower(otherQualifier)) && sharesBrand(candidate.brands, other.brands) {
 					keep = false
 				}
 			}
@@ -135,6 +135,30 @@ func (executor *Executor) serviceMentions(ctx context.Context, command chat.Tool
 	return executor.mentionsIn(ctx, command, capability, command.History[latest])
 }
 
+// withPickedService reads the message that picked a direction-card option which
+// names its service (#1361, #1376). The page sends the option's label: a brand
+// in it (the maker of the model, say) asks for no other service, and a negation
+// in it ("换掉 Meshy 模型的贴图") declines nothing. Only what the person wrote
+// besides the label can decline the service they picked.
+func (executor *Executor) withPickedService(ctx context.Context, command chat.ToolCommand, capability generation.Capability,
+	picked generation.OfferingID, mentions serviceMentions) serviceMentions {
+	latest := executor.latestUserIndex(command.History, len(command.History))
+	if latest < 0 || !mentions.any() {
+		return mentions
+	}
+	own := command.History[latest]
+	own.Content = strings.Replace(own.Content, command.ChoiceScope.OptionLabel, "", 1)
+	if executor.mentionsIn(ctx, command, capability, own).declined[picked] {
+		mentions.declined[picked] = true
+		return mentions
+	}
+	delete(mentions.declined, picked)
+	if len(mentions.named) > 0 {
+		mentions.named[picked] = true
+	}
+	return mentions
+}
+
 func sharesBrand(left, right []string) bool {
 	for _, name := range left {
 		if slices.ContainsFunc(right, func(other string) bool { return strings.EqualFold(name, other) }) {
@@ -142,28 +166,6 @@ func sharesBrand(left, right []string) bool {
 		}
 	}
 	return false
-}
-
-// brandNames are the words that name an Offering's service (see above).
-func brandNames(offering generation.Offering) []string {
-	var names []string
-	for _, candidate := range []string{firstWord(offering.ProviderName), firstWord(offering.ModelName), offering.ProviderShortLabel} {
-		if utf8.RuneCountInString(candidate) < 3 || !hasASCIILetter(candidate) {
-			continue
-		}
-		if !slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(name, candidate) }) {
-			names = append(names, candidate)
-		}
-	}
-	return names
-}
-
-func firstWord(text string) string {
-	fields := strings.Fields(text)
-	if len(fields) == 0 {
-		return ""
-	}
-	return strings.TrimFunc(fields[0], func(r rune) bool { return !isASCIIAlnum(r) && r < utf8.RuneSelf })
 }
 
 // modelQualifier is the text in the trailing parentheses of a model name.
@@ -177,48 +179,6 @@ func modelQualifier(offering generation.Offering) string {
 		}
 	}
 	return ""
-}
-
-func hasASCIILetter(text string) bool {
-	return strings.IndexFunc(text, func(r rune) bool { return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') }) >= 0
-}
-
-func isASCIIAlnum(r rune) bool {
-	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
-}
-
-// asciiLower lowers ASCII letters only, so byte offsets stay those of text.
-func asciiLower(text string) string {
-	return strings.Map(func(r rune) rune {
-		if r >= 'A' && r <= 'Z' {
-			return r + ('a' - 'A')
-		}
-		return r
-	}, text)
-}
-
-// wordOffsets finds name in text as its own word: no ASCII letter or digit
-// right before or after it.
-func wordOffsets(text, name string) []int {
-	var offsets []int
-	if name == "" {
-		return nil
-	}
-	for start := 0; start < len(text); {
-		index := strings.Index(text[start:], name)
-		if index < 0 {
-			break
-		}
-		at := start + index
-		end := at + len(name)
-		before, _ := utf8.DecodeLastRuneInString(text[:at])
-		after, _ := utf8.DecodeRuneInString(text[end:])
-		if (at == 0 || !isASCIIAlnum(before)) && (end == len(text) || !isASCIIAlnum(after)) {
-			offsets = append(offsets, at)
-		}
-		start = end
-	}
-	return offsets
 }
 
 // negationWindow bounds how far before a name a negation still applies.
@@ -236,13 +196,13 @@ func (executor *Executor) negatedAt(text string, at int) bool {
 		clause = string(runes[len(runes)-negationWindow:])
 	}
 	for _, word := range executor.chat.Choice.MentionNegations {
-		word = asciiLower(strings.TrimSpace(word))
+		word = chat.ASCIILower(strings.TrimSpace(word))
 		switch {
 		case word == "":
-		case hasASCIILetter(word) && len(wordOffsets(clause, word)) > 0:
+		case chat.HasASCIILetter(word) && len(chat.WordOffsets(clause, word)) > 0:
 			// A Latin word counts only as a word ("not", never "another").
 			return true
-		case !hasASCIILetter(word) && strings.Contains(clause, word):
+		case !chat.HasASCIILetter(word) && strings.Contains(clause, word):
 			return true
 		}
 	}
