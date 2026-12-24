@@ -251,6 +251,9 @@ func validateChat(schema ChatSchema, content ContentSchema, runtime RuntimeSchem
 	if err := validateCardFailureNotice(schema.Presentation.Messages); err != nil {
 		return err
 	}
+	if err := validateToolCallNoteEchoes(schema.Context.ToolCallNoteEchoes); err != nil {
+		return err
+	}
 	if schema.API.Fields.AttachmentPurposes != "" {
 		if strings.TrimSpace(schema.API.Attachment.Purpose) == "" || schema.API.Attachment.Purpose == schema.API.Attachment.ImageSlot {
 			return fmt.Errorf("api.attachment.purpose 无效")
