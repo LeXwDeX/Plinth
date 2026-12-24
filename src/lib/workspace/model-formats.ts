@@ -69,11 +69,16 @@ export interface ModelFormatStepRefetch {
   state: string;
   /** Refetches that failed or were canceled. */
   failed: number;
+  /** The step's formats the refetch can deliver (#1345); absent means all of them. */
+  formats?: string[];
 }
 
 function parseStepRefetch(raw: unknown): ModelFormatStepRefetch | null {
   if (!isRecord(raw) || typeof raw.eligible !== 'boolean') return null;
-  return { eligible: raw.eligible, reason: text(raw.reason), taskId: text(raw.task_id), state: text(raw.state), failed: count(raw.failed) };
+  return {
+    eligible: raw.eligible, reason: text(raw.reason), taskId: text(raw.task_id), state: text(raw.state), failed: count(raw.failed),
+    ...(Array.isArray(raw.formats) ? { formats: raw.formats.filter((value): value is string => typeof value === 'string') } : {}),
+  };
 }
 
 export interface ModelFormatCoverage {
@@ -208,10 +213,10 @@ export function refetchUnderway(states: readonly TaskStateSchema[], step: ModelF
 /**
  * The free refetch is offered first (#330): the failed step's charged result can still be fetched from the provider
  * and no refetch has failed yet. After a failed refetch, or when it cannot be fetched, the retry (which charges again)
- * is what remains.
+ * is what remains. A step without a plan offers it for a conversion the Agent started directly (#1345).
  */
 export function refetchOffered(step: ModelFormatStep): boolean {
-  return step.state === 'FAILED' && step.resultTaskId !== '' && step.refetch?.eligible === true && !step.refetch.taskId && step.refetch.failed === 0;
+  return (step.state === 'FAILED' || step.state === '') && step.resultTaskId !== '' && step.refetch?.eligible === true && !step.refetch.taskId && step.refetch.failed === 0;
 }
 
 function fill(template: string, values: Record<string, string>): string {
@@ -371,7 +376,11 @@ export function formatRowAction(states: readonly TaskStateSchema[], coverage: Mo
   if (!coverage || row.status !== 'obtainable') return null;
   const step = coverage.steps.find((candidate) => candidate.formats.includes(row.id));
   if (!step) return null;
-  if (step.state === '') return { kind: 'start', step, formats: step.formats };
+  if (step.state === '') {
+    const fetched = step.refetch?.formats ?? step.formats;
+    if (refetchOffered(step) && fetched.includes(row.id)) return { kind: 'refetch', step, formats: fetched };
+    return { kind: 'start', step, formats: step.formats };
+  }
   if (step.state === 'FAILED' && step.planId !== '' && !refetchUnderway(states, step)) {
     if (refetchOffered(step)) return { kind: 'refetch', step, formats: step.formats };
     return step.retryBlocked ? null : { kind: 'retry', step, formats: step.formats };
