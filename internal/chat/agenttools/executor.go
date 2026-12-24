@@ -1035,6 +1035,7 @@ func (e *Executor) askChoiceCard(ctx context.Context, command chat.ToolCommand) 
 		step := *kind.Step
 		step.MissingStepCorrection = e.texts.Text(command.Options.Locale, step.MissingStepCorrection)
 		step.MissingModelCorrection = e.texts.Text(command.Options.Locale, step.MissingModelCorrection)
+		step.MissingServiceCorrection = e.texts.Text(command.Options.Locale, step.MissingServiceCorrection)
 		kind.Step = &step
 	}
 	result, err := e.askChoice(ctx, command, kind, chat.AskChoiceArguments{

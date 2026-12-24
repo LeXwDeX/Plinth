@@ -1,10 +1,12 @@
 package generationtool_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
@@ -46,6 +48,16 @@ func TestConvertModelFormatRefusesAFormatThePlatformIsConverting459(t *testing.T
 	// filled in, rather than a sentence written in code.
 	if want := strings.ReplaceAll(convertFormatConvertingText(t, h), "{format}", "fbx"); result.Error != want {
 		t.Fatalf("refusal = %q, want the Schema copy %q", result.Error, want)
+	}
+	// #1376: a direction card has no service to name for it either, so the card
+	// is not handed back for one.
+	command := chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a",
+		Options: chat.TurnOptions{Selection: []chat.Attachment{{Kind: chat.AttachmentKindModel, TaskID: "tripo-1"}}}}
+	for label, known := range map[string]bool{"导出 FBX": false, "导出 USDZ": true} {
+		services := h.executor.ChoiceStepServices(context.Background(), command, "convert_model_format", "format-conversion", label)
+		if (services.Runs != nil) != known || (len(services.Candidates) > 0) != known {
+			t.Fatalf("%s: services = %+v", label, services)
+		}
 	}
 }
 

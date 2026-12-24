@@ -24,6 +24,11 @@ type ChatChoiceStepSchema struct {
 	// the step.model values its text names). The same card again, or the reply's
 	// third ask_choice call, opens. Empty opens it at once.
 	MissingModelCorrection string `json:"missing_model_correction,omitempty"`
+	// MissingServiceCorrection hands a card back under the same rule when a
+	// processing step names no service, its text names none either, and the
+	// server cannot tell which of several with different prices would run
+	// (#1376; {options} as above). Empty opens it at once.
+	MissingServiceCorrection string `json:"missing_service_correction,omitempty"`
 	// MismatchCorrection refuses, in the turn that answers a card of this kind
 	// on the card, a call of the chosen tool that would run another model, or
 	// cost more, than the card showed ({tool}, {option}, {step}: the option's

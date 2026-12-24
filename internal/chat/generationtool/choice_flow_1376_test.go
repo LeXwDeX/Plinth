@@ -15,6 +15,8 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/harness"
+	"github.com/LeXwDeX/Plinth/internal/harness/resolve"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
@@ -27,6 +29,11 @@ type cardFlow1376 struct {
 	repo  *sqlite.Repository
 	card  *chat.Service
 	calls []chat.ToolCall
+	// options are the turn's own (the selected model, a fixed function).
+	options chat.TurnOptions
+	history []chat.Message
+	// asked counts the questions the card put to the service rule.
+	asked int
 }
 
 func newCardFlow1376(t *testing.T) *cardFlow1376 {
@@ -43,14 +50,17 @@ func newCardFlow1376(t *testing.T) *cardFlow1376 {
 		HarnessOperations: h.app.Chat.Harness.Operations,
 		ChoiceKinds:       h.app.Chat.Choice.Kinds,
 		ChoiceMaxOptions:  h.app.Chat.Choice.MaxOptions,
-		ChoiceStepTools:   map[string][]string{"retexture_model": {"retexture"}, "process_model": {"remesh", "rigging"}}})
+		ChoiceStepTools: map[string][]string{"retexture_model": {"retexture"}, "process_model": {"remesh", "rigging", "model-split", "model-merge"},
+			"convert_model_format": {"format-conversion"}, "create_model_3d": {"text-to-3d"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	service.SetChoices(repo, 20)
+	flow := &cardFlow1376{processingHarness: h, repo: repo, card: service}
 	service.SetProductionPlans(chat.ProductionPlanPolicy{Budget: h.app.Chat.ApprovalPolicy.Budget, Usage: h.app.Chat.Model3DUsage,
 		Store:               struct{ chat.ProductionPlanStore }{}, // no card reads a plan
 		Offerings:           func() []generation.Offering { return h.gateway.Offerings("") },
+		OfferingAvailable:   func(id generation.OfferingID) bool { return h.gateway.OfferingAvailable(id) },
 		SourceProviderFirst: chat.SourceProviderCapabilities(h.app.Chat.Tools),
 		StepModels: func(_, capability string) []string {
 			var ids []string
@@ -59,7 +69,18 @@ func newCardFlow1376(t *testing.T) *cardFlow1376 {
 			}
 			return ids
 		}})
-	return &cardFlow1376{processingHarness: h, repo: repo, card: service}
+	service.SetChoiceStepServices(func(ctx context.Context, command chat.ToolCommand, tool, capability, text string) chat.ChoiceStepServices {
+		flow.asked++
+		return h.executor.ChoiceStepServices(ctx, command, tool, capability, text)
+	})
+	return flow
+}
+
+// selected is a flow whose person selected that model.
+func selected1376(t *testing.T, task string) *cardFlow1376 {
+	flow := newCardFlow1376(t)
+	flow.options.Selection = []chat.Attachment{{Kind: chat.AttachmentKindModel, TaskID: task}}
+	return flow
 }
 
 // ask is one ask_choice call of the reply; options are id, label, step.model.
@@ -76,7 +97,7 @@ func (flow *cardFlow1376) ask(tool, capability string, options ...[3]string) cha
 	}
 	call := agents.ToolCall{ID: "ask-" + string(rune('1'+len(flow.calls))), Name: "ask_choice", Arguments: raw}
 	result, err := flow.card.AskChoice(context.Background(), chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a",
-		AssistantMessageID: "turn-a", Call: call, EarlierCalls: slices.Clone(flow.calls)}, flow.kind(), arguments)
+		AssistantMessageID: "turn-a", Call: call, EarlierCalls: slices.Clone(flow.calls), Options: flow.options, History: flow.history}, flow.kind(), arguments)
 	if err != nil {
 		flow.t.Fatal(err)
 	}
@@ -89,19 +110,22 @@ func (flow *cardFlow1376) ask(tool, capability string, options ...[3]string) cha
 func (flow *cardFlow1376) pick(id, callID, arguments string) chat.ToolResult {
 	flow.t.Helper()
 	option := flow.option(id)
-	quote := option.NativeQuote
-	if option.Step == nil || quote == nil {
-		flow.t.Fatalf("the option has no step or price: %+v", option)
+	if option.Step == nil {
+		flow.t.Fatalf("the option has no step: %+v", option)
 	}
-	micros, err := schema.ParseNativeAmount(quote.TotalAmount)
-	if err != nil {
-		flow.t.Fatal(err)
+	shown := budget.Legacy(option.EstimatedCredits)
+	if quote := option.NativeQuote; quote != nil {
+		micros, err := schema.ParseNativeAmount(quote.TotalAmount)
+		if err != nil {
+			flow.t.Fatal(err)
+		}
+		shown = budget.Amount{Unit: quote.Unit, UnitLabel: quote.UnitLabel, Micros: micros}
 	}
 	correction := flow.kind().Step
 	result, _ := flow.execute(chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a",
 		Call: agents.ToolCall{ID: callID, Name: option.Step.Tool, Arguments: []byte(arguments)}, Tool: flow.tool(option.Step.Tool),
 		ChoiceScope: &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: id, OptionLabel: option.Label, Step: option.Step,
-			Quote:   &budget.Amount{Unit: quote.Unit, UnitLabel: quote.UnitLabel, Micros: micros},
+			Quote:   &shown,
 			Refusal: correction.UnchosenRefusal, MismatchCorrection: correction.MismatchCorrection},
 		History: []chat.Message{{ID: "user-1", Role: flow.app.Chat.Roles.User, Content: "选择：" + option.Label,
 			ImageURLs: []string{"/api/v1/input-assets/style"}}}})
@@ -161,6 +185,203 @@ func textureOptions1376(meshy, tripo, hyper3D string) [][3]string {
 	return [][3]string{{"meshy", "Meshy 换贴图", meshy}, {"tripo", "Tripo 换贴图", tripo}, {"hyper3d", "Hyper3D 换贴图", hyper3D}}
 }
 
+// wantPrice requires the open card's option to run that service at its price.
+func (flow *cardFlow1376) wantPrice(id string, runs generation.OfferingID) {
+	flow.t.Helper()
+	offering, found := flow.gateway.product.Get(runs)
+	if !found {
+		flow.t.Fatalf("no offering %s", runs)
+	}
+	option, want := flow.option(id), 0
+	if option.Step.Model != string(runs) {
+		flow.t.Fatalf("option %s runs %q, want %s", id, option.Step.Model, runs)
+	}
+	if offering.NativePricing != nil {
+		quote, err := offering.DefaultNativeQuote(nil)
+		if err != nil || option.NativeQuote == nil || option.NativeQuote.TotalAmount != quote.TotalAmount || option.NativeQuote.Unit != quote.Unit {
+			flow.t.Fatalf("option %s shows %+v, want %+v (%v)", id, option.NativeQuote, quote, err)
+		}
+		return
+	}
+	if want = offering.QuotedCredits(); option.NativeQuote != nil || option.EstimatedCredits != want {
+		flow.t.Fatalf("option %s shows %d credits and %+v, want %d", id, option.EstimatedCredits, option.NativeQuote, want)
+	}
+}
+
+const (
+	tripoConvert1376   = "tripo/tripo-v3.1/format-conversion"
+	generatedGLTF1376  = "local/generated-glb/to-gltf"
+	tripoDecimate1376  = "tripo/geometry/decimate-triangle"
+	hyper3DRigging1376 = "hyper3d/rigging/rodin-task"
+)
+
+// The Agent writes no step.model (47 of 47 real processing options). With the
+// model known, the first card shows the service that runs and one click runs it.
+func TestTheFirstCardShowsTheServiceThatRuns_1376(t *testing.T) {
+	for _, tc := range []struct {
+		source, tool, capability, label, arguments string
+		runs                                       generation.OfferingID
+	}{
+		{"tripo-full", "retexture_model", "retexture", "重做贴图", `"prompt":"stone"`, tripoTexture1376},
+		{"model-1", "retexture_model", "retexture", "重做贴图", `"prompt":"stone"`, meshyTexture1376},
+		{"rodin-1", "retexture_model", "retexture", "Redo the texture", `"reference_image_indices":[1]`, hyper3DTexture1376},
+		// The text names the maker of the model, which is the service too.
+		{"tripo-full", "retexture_model", "retexture", "给这个 Tripo 模型重做贴图", `"prompt":"stone"`, tripoTexture1376},
+		{"tripo-full", "process_model", "remesh", "减面到游戏可用", `"step":"remesh"`, tripoDecimate1376},
+		{"model-1", "process_model", "remesh", "减面到游戏可用", `"step":"remesh"`, meshyRemesh1376},
+		{"rodin-1", "process_model", "rigging", "绑骨", `"step":"rigging"`, hyper3DRigging1376},
+		{"model-1", "convert_model_format", "format-conversion", "导出 FBX", `"format":"fbx"`, meshyConvert1376},
+		{"model-1", "convert_model_format", "format-conversion", "导出 glTF", `"format":"gltf"`, generatedGLTF1376},
+		{"tripo-full", "convert_model_format", "format-conversion", "把 GLB 导出为 FBX", `"format":"FBX"`, tripoConvert1376},
+		{"tripo-full", "convert_model_format", "format-conversion", "导出 fbx", `"format":"fbx"`, tripoConvert1376},
+		// Tripo would take 5 credits for what the platform does for nothing.
+		{"tripo-full", "convert_model_format", "format-conversion", "导出 glTF", `"format":"GLTF"`, generatedGLTF1376},
+	} {
+		t.Run(tc.source+" "+tc.label, func(t *testing.T) {
+			flow := selected1376(t, tc.source)
+			flow.wantOpen(flow.ask(tc.tool, tc.capability, [3]string{"go", tc.label, ""}, [3]string{"again", tc.label + "，换一种", ""}))
+			flow.wantPrice("go", tc.runs)
+			arguments := `{"source_task_id":"` + tc.source + `",` + tc.arguments + `}`
+			flow.wantOnly(flow.pick("go", "call-1", arguments), tc.runs)
+			// A repeat of the click replays the one submission.
+			again := flow.pick("go", "call-1", arguments)
+			if sent := flow.gateway.submitted; len(flow.gateway.frozen) != 1 || len(sent) > 1 && sent[1].IdempotencyKey != sent[0].IdempotencyKey {
+				t.Fatalf("again = %+v submitted=%+v; want one submission", again, sent)
+			}
+		})
+	}
+}
+
+// Four skeleton namings on one card, one service and one price.
+func TestFourSkeletonNamingsOpenAtOnce_1376(t *testing.T) {
+	namings := [][3]string{{"mixamo", "Mixamo 骨架", ""}, {"unity", "Unity Humanoid", ""}, {"unreal", "Unreal 骨架", ""}, {"plain", "只绑骨", ""}}
+	for source, runs := range map[string]generation.OfferingID{"tripo-full": rigTripo, "model-1": rigMeshy} {
+		flow := selected1376(t, source)
+		flow.wantOpen(flow.ask("process_model", "rigging", namings...))
+		for _, naming := range namings {
+			flow.wantPrice(naming[0], runs)
+		}
+		flow.wantOnly(flow.pick("unity", "call-1", `{"step":"rigging","source_task_id":"`+source+`"}`), runs)
+	}
+}
+
+// The model is not certain: several of the session's models lead to different
+// services. The Agent reads the values once; the person sees nothing.
+func TestAnUnknownModelIsHandedBackOnce_1376(t *testing.T) {
+	options := func(model string) [][3]string {
+		return [][3]string{{"texture", "重做贴图", model}, {"other", "换成石头材质", model}}
+	}
+	flow := newCardFlow1376(t)
+	flow.wantHandedBack(flow.ask("retexture_model", "retexture", options("")...), "texture (step.model: ", "other (step.model: ",
+		meshyTexture1376, tripoTexture1376, hyper3DTexture1376, "next_steps")
+	flow.wantOpen(flow.ask("retexture_model", "retexture", options(tripoTexture1376)...))
+	flow.wantPrice("texture", tripoTexture1376)
+	flow.wantOnly(flow.pick("texture", "call-1", `{"source_task_id":"tripo-full","prompt":"stone"}`), tripoTexture1376)
+
+	// Unchanged, it opens, and still takes no Tripo credits for another price.
+	flow = newCardFlow1376(t)
+	flow.wantHandedBack(flow.ask("retexture_model", "retexture", options("")...))
+	flow.wantOpen(flow.ask("retexture_model", "retexture", options("")...))
+	if result := flow.pick("texture", "call-1", `{"source_task_id":"tripo-full","prompt":"stone","offering_id":"`+tripoTexture1376+`"}`); flow.gateway.submitCount != 0 {
+		t.Fatalf("result = %+v; want no charge", result)
+	}
+
+	// A conversion without a format in its text has free and paid routes.
+	flow = selected1376(t, "model-1")
+	flow.wantHandedBack(flow.ask("convert_model_format", "format-conversion", [3]string{"a", "转换格式", ""}, [3]string{"b", "导出 FBX 或 STL", ""}),
+		"a (step.model: ", "b (step.model: ", meshyConvert1376)
+
+	// #839: no service of the model's own provider. The person must be told of another one.
+	flow = selected1376(t, "tripo-p2")
+	flow.wantHandedBack(flow.ask("retexture_model", "retexture", options("")...), meshyTexture1376, hyper3DTexture1376)
+
+	// A handle in the text is certain, whatever else is selected.
+	flow = selected1376(t, "model-1")
+	flow.options.Selection = append(flow.options.Selection, chat.Attachment{Kind: chat.AttachmentKindModel, TaskID: "tripo-full", Handle: "@model7"})
+	flow.history = []chat.Message{{ID: "m", Role: flow.app.Chat.Roles.Assistant, Attachments: flow.options.Selection}}
+	flow.wantOpen(flow.ask("retexture_model", "retexture", [3]string{"a", "给 @model7 重做贴图", ""}, [3]string{"b", "重做贴图", ""}))
+	flow.wantPrice("a", tripoTexture1376)
+	flow.wantPrice("b", meshyTexture1376)
+}
+
+// Every model of the session leads to the same service, so nothing is unclear.
+func TestModelsOfOneServiceNeedNoSelection_1376(t *testing.T) {
+	flow := newCardFlow1376(t)
+	version := flow.gateway.tasks["tripo-full"]
+	flow.gateway.tasks = map[generation.TaskID]generation.Task{"tripo-full": version}
+	version.ID = "tripo-second"
+	flow.gateway.tasks[version.ID] = version
+	flow.wantOpen(flow.ask("retexture_model", "retexture", [3]string{"a", "重做贴图", ""}, [3]string{"b", "换成石头材质", ""}))
+	flow.wantPrice("a", tripoTexture1376)
+}
+
+// What decided the service or the price before still does.
+func TestTheCardsThatDoNotChange_1376(t *testing.T) {
+	two := func(label string) [][3]string {
+		return [][3]string{{"a", label, ""}, {"b", label + "，换一种", ""}}
+	}
+	unwritten := func(flow *cardFlow1376) {
+		t.Helper()
+		if option := flow.option("a"); option.Step.Model != "" || flow.asked != 0 {
+			t.Fatalf("option = %+v asked=%d; want the card as before", option, flow.asked)
+		}
+	}
+	// One free service.
+	for _, capability := range []string{"model-split", "model-merge"} {
+		flow := newCardFlow1376(t)
+		flow.wantOpen(flow.ask("process_model", capability, two("免费处理")...))
+		unwritten(flow)
+	}
+	// A generation step keeps the session's model.
+	flow := selected1376(t, "tripo-full")
+	flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", two("重新生成")...))
+	unwritten(flow)
+	// A fixed function runs its own service.
+	flow = selected1376(t, "tripo-full")
+	flow.options.Harness = &resolve.Snapshot{Selection: harness.Selection{OperationID: "retexture", OfferingID: meshyTexture1376}}
+	flow.wantOpen(flow.ask("retexture_model", "retexture", two("重做贴图")...))
+	unwritten(flow)
+	if quote := flow.option("a").NativeQuote; quote == nil || quote.Unit != "meshy.credit" {
+		t.Fatalf("quote = %+v, want the fixed service's", quote)
+	}
+	// A locked generation model says nothing about a processing step.
+	flow = selected1376(t, "model-1")
+	flow.options.AIModel, flow.options.DomainModels = "tripo-v3.1-full", map[string]string{"model-3d": "tripo-v3.1-full"}
+	flow.wantOpen(flow.ask("retexture_model", "retexture", two("重做贴图")...))
+	flow.wantPrice("a", meshyTexture1376)
+
+	// The text names another service: the Agent writes it, or the card opens as
+	// it was when the text names the one already quoted.
+	flow = selected1376(t, "tripo-full")
+	flow.wantHandedBack(flow.ask("retexture_model", "retexture", two("改用 Hyper3D 重做贴图")...), hyper3DTexture1376)
+	flow = selected1376(t, "tripo-full")
+	flow.wantOpen(flow.ask("retexture_model", "retexture", two("改用 Meshy 重做贴图")...))
+	flow.wantOnly(flow.pick("a", "call-1", `{"source_task_id":"tripo-full","prompt":"stone"}`), meshyTexture1376)
+}
+
+// The service of the card goes away before the click: the person is told, and
+// no other one is charged.
+func TestTheServiceOfTheCardIsGone_1376(t *testing.T) {
+	for _, tc := range []struct {
+		tool, capability, label, arguments string
+		gone                               generation.OfferingID
+	}{
+		{"retexture_model", "retexture", "重做贴图", `{"source_task_id":"tripo-full","prompt":"stone"}`, tripoTexture1376},
+		{"process_model", "rigging", "Mixamo 骨架", `{"step":"rigging","source_task_id":"tripo-full"}`, rigTripo},
+		{"convert_model_format", "format-conversion", "导出 FBX", `{"source_task_id":"tripo-full","format":"FBX"}`, tripoConvert1376},
+	} {
+		flow := selected1376(t, "tripo-full")
+		flow.wantOpen(flow.ask(tc.tool, tc.capability, [3]string{"a", tc.label, ""}, [3]string{"b", tc.label + "，换一种", ""}))
+		flow.wantPrice("a", tc.gone)
+		flow.gateway.unavailable = map[generation.OfferingID]bool{tc.gone: true}
+		result := flow.pick("a", "call-1", tc.arguments)
+		if flow.gateway.submitCount != 0 || len(flow.gateway.frozen) != 0 || !result.NoSubmission ||
+			result.Error == "" && !strings.Contains(result.AgentContent, "没有扣费") {
+			t.Fatalf("%s: result = %+v submits=%d; want a reason and no charge", tc.capability, result, flow.gateway.submitCount)
+		}
+	}
+}
+
 // Three services for one step, none of them written in its step.
 func TestTheThreeTextureServicesOnOneCard_1376(t *testing.T) {
 	const onModel = `{"source_task_id":"tripo-full","prompt":"stone"}`
@@ -205,8 +426,8 @@ func TestTheThreeTextureServicesOnOneCard_1376(t *testing.T) {
 	}
 }
 
-// Two namings of one Tripo skeleton. "Mixamo" names no service, so only the
-// other option is handed back.
+// Two namings of one Tripo skeleton in a session of several models: "Mixamo"
+// names no service, so both options are handed back, each with its reason.
 func TestTheTwoSkeletonNamingsOnOneCard_1376(t *testing.T) {
 	options := func(tripo, mixamo string) [][3]string {
 		return [][3]string{{"tripo", "绑骨：Tripo 骨架命名", tripo}, {"mixamo", "绑骨：Mixamo 骨架命名", mixamo}}
@@ -220,13 +441,16 @@ func TestTheTwoSkeletonNamingsOnOneCard_1376(t *testing.T) {
 	flow.wantOpen(flow.ask("process_model", "rigging", options(rigTripo3, rigTripo3)...))
 	flow.wantOnly(flow.pick("mixamo", "call-1", onModel), rigTripo3)
 
-	// Left unwritten (the other option after the correction, or both on a card
-	// asked for again unchanged), the pick takes no Tripo credits for the Meshy
+	// Left unwritten (the other option on the reply's third card, or both on a
+	// card asked for again unchanged), the pick takes no Tripo credits for the Meshy
 	// price: the person picks between the two Tripo services with their prices
 	// once, and that answer runs.
 	for _, written := range []string{rigTripo3, ""} {
 		flow = newCardFlow1376(t)
 		flow.wantHandedBack(flow.ask("process_model", "rigging", options("", "")...))
+		if written != "" {
+			flow.wantHandedBack(flow.ask("process_model", "rigging", options(written, "")...), "mixamo (step.model: ")
+		}
 		flow.wantOpen(flow.ask("process_model", "rigging", options(written, "")...))
 		result := flow.pick("mixamo", "call-1", onModel)
 		if flow.gateway.submitCount != 0 || len(flow.gateway.frozen) != 0 || !result.ChoiceOpened ||

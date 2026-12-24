@@ -133,6 +133,10 @@ type ProductionPlanPolicy struct {
 	// capability, in the tool's own words (#1361): what a direction-card option
 	// may name in step.model. Nil or an empty list accepts none for that tool.
 	StepModels func(tool, capability string) []string
+	// StepServices tells which service runs a processing step of an option that
+	// names none (#1376); the generation tools that run it own the rule. Nil
+	// quotes such a step at the Catalog's default service.
+	StepServices func(ctx context.Context, command ToolCommand, tool, capability, text string) ChoiceStepServices
 }
 
 // SetProductionPlanPurposeBudget installs the purpose budget check of planned
@@ -141,6 +145,15 @@ type ProductionPlanPolicy struct {
 func (service *Service) SetProductionPlanPurposeBudget(note func(ToolCommand, generation.Offering) string) {
 	if service.productionPlans != nil {
 		service.productionPlans.PurposeBudgetNote = note
+	}
+}
+
+// SetChoiceStepServices installs the service rule of the direction card's
+// processing steps (#1376), like SetProductionPlanPurposeBudget once the
+// generation tools exist.
+func (service *Service) SetChoiceStepServices(services func(context.Context, ToolCommand, string, string, string) ChoiceStepServices) {
+	if service.productionPlans != nil {
+		service.productionPlans.StepServices = services
 	}
 }
 

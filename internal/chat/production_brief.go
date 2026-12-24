@@ -447,7 +447,7 @@ func (service *Service) AskChoice(
 			return ToolResult{Error: "choice options invalid", NoSubmission: true}, nil
 		}
 		seen := map[string]bool{}
-		var otherModel []string
+		var otherModel, unknownService []string
 		for _, option := range arguments.Options {
 			id := strings.TrimSpace(option.ID)
 			label := strings.TrimSpace(option.Label)
@@ -498,9 +498,15 @@ func (service *Service) AskChoice(
 			if refusal != nil {
 				return *refusal, nil
 			}
+			step, services := service.settleProcessingStep(ctx, command, step, action, label+"\n"+description)
+			// The Agent reads which value to write, not only which option.
+			values := func(models []string) string {
+				return fmt.Sprintf("%s (step.model: %s)", id, strings.Join(models, " | "))
+			}
 			if models := service.otherModelsInChoiceText(step, action, label+"\n"+description); len(models) > 0 {
-				// The Agent reads which value to write, not only which option.
-				otherModel = append(otherModel, fmt.Sprintf("%s (step.model: %s)", id, strings.Join(models, " | ")))
+				otherModel = append(otherModel, values(models))
+			} else if len(services) > 0 {
+				unknownService = append(unknownService, values(services))
 			}
 			specs = append(specs, optionSpec{id: id, label: label, description: description,
 				thumbnail: thumbnail, arguments: append(json.RawMessage(nil), optionArguments...), action: action, step: step})
@@ -508,7 +514,8 @@ func (service *Service) AskChoice(
 		// #1202: a card whose options all name no step is handed back once, so
 		// the Agent can add the step of a paid option; the person never sees it.
 		// #1361: so is a card whose option names a model in its text but not in
-		// its step, which would show another model's price.
+		// its step, which would show another model's price, and (#1376) one whose
+		// processing step could run on services of different prices.
 		// The reply's earlier calls are durable, so a replay decides the same.
 		if kind.Step != nil {
 			asked, repeated := 0, false
@@ -526,9 +533,19 @@ func (service *Service) AskChoice(
 			// another reason, so a changed second one is still checked: the wrong
 			// price must not slip through behind it. The same card again, or a
 			// third call, opens.
-			if asked < 2 && !repeated && strings.TrimSpace(kind.Step.MissingModelCorrection) != "" && len(otherModel) > 0 {
-				return ToolResult{Error: strings.ReplaceAll(kind.Step.MissingModelCorrection, "{options}", strings.Join(otherModel, ", ")),
-					NoSubmission: true, NotFailure: true}, nil
+			if asked < 2 && !repeated {
+				var corrections []string
+				for _, correction := range []struct {
+					text    string
+					options []string
+				}{{kind.Step.MissingModelCorrection, otherModel}, {kind.Step.MissingServiceCorrection, unknownService}} {
+					if strings.TrimSpace(correction.text) != "" && len(correction.options) > 0 {
+						corrections = append(corrections, strings.ReplaceAll(correction.text, "{options}", strings.Join(correction.options, ", ")))
+					}
+				}
+				if len(corrections) > 0 {
+					return ToolResult{Error: strings.Join(corrections, "\n\n"), NoSubmission: true, NotFailure: true}, nil
+				}
 			}
 		}
 	case "agent_proposal":
@@ -871,16 +888,25 @@ func (service *Service) choiceOptionStep(kind catalog.ChatChoiceKindSchema, opti
 	if refusal != "" {
 		return invalid(refusal)
 	}
-	if offering.CreditsMetered && budget.EstimateOffering(offering).Micros <= 0 {
+	if unpriced(offering) {
 		return invalid(fmt.Sprintf("step %s has no server credit estimate", chosen.Capability))
 	}
-	quote := choiceStepQuote{step: chosen, metered: offering.CreditsMetered, offering: offering}
+	return quoteChoiceStep(chosen, offering), nil
+}
+
+// unpriced reports a metered service without an estimate of what it costs.
+func unpriced(offering generation.Offering) bool {
+	return offering.CreditsMetered && budget.EstimateOffering(offering).Micros <= 0
+}
+
+func quoteChoiceStep(step *ChoiceStep, offering generation.Offering) choiceStepQuote {
+	quote := choiceStepQuote{step: step, metered: offering.CreditsMetered, offering: offering}
 	if offering.NativePricing != nil {
 		quote.native, _ = offering.DefaultNativeQuote(nil)
 	} else {
 		quote.credits = offering.QuotedCredits()
 	}
-	return quote, nil
+	return quote
 }
 
 // fixedFunctionService is the Offering ID the function the person fixed runs

@@ -1014,6 +1014,7 @@ func (executor *Executor) executeProcessing(
 	mentions := executor.serviceMentions(ctx, command, capability)
 	preferred := mentions.named
 	if picked := generation.OfferingID(pickedService); picked != "" {
+		executor.useDeclaredFormat(processing, picked, arguments)
 		mentions = executor.withPickedService(ctx, command, capability, picked, mentions)
 		// A converter takes no service argument: the pick chooses its route.
 		preferred = map[generation.OfferingID]bool{picked: true}
