@@ -51,6 +51,13 @@ func (s *Server) writeTaskRetryError(writer http.ResponseWriter, err error) {
 		s.writeMessageProblem(writer, http.StatusNotFound, "not_found", "error.task_not_found")
 	case errors.Is(err, taskretry.ErrNotRetryable):
 		s.writeMessageProblem(writer, http.StatusConflict, "task_not_retryable", "error.task_not_retryable")
+	case errors.Is(err, taskretry.ErrRefetching):
+		// An older custom Catalog may lack the optional refetch texts.
+		key := "ui.task.refetch.in_progress"
+		if s.message(key) == "" {
+			key = "error.task_not_retryable"
+		}
+		s.writeMessageProblem(writer, http.StatusConflict, "task_not_retryable", key)
 	case errors.Is(err, taskretry.ErrInProgress):
 		s.writeMessageProblem(writer, http.StatusConflict, "retry_in_progress", "error.retry_in_progress")
 	case errors.Is(err, taskretry.ErrDeclined):

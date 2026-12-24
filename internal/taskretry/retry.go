@@ -32,6 +32,9 @@ var (
 	// to retry (generation.UserRetryable: neither retryable nor the vendor's),
 	// or the failure is ambiguous (the upstream may already have taken the job).
 	ErrNotRetryable = errors.New("taskretry: task is not retryable")
+	// ErrRefetching: the result is being fetched again for free (#1356). A paid
+	// retry may start only once that ended without delivering it.
+	ErrRefetching = errors.New("taskretry: the result is being fetched again")
 	// ErrInProgress: this failure's retry is already being started or waits for
 	// a decision that was prepared earlier.
 	ErrInProgress = errors.New("taskretry: retry already in progress")
@@ -150,9 +153,10 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 	}
 	// source is the task whose step runs again: a refetch stands for the failed
 	// task it read, so the two cards of one failure share one paid retry.
-	source := original.ID
+	source, refetching := original.ID, false
 	if outlook := original.RetryOutlook; outlook != nil {
-		if outlook.Retry != generation.RetryAllowed {
+		refetching = outlook.Retry == generation.RetryRefetching
+		if !refetching && outlook.Retry != generation.RetryAllowed {
 			return Result{}, ErrNotRetryable
 		}
 		source = outlook.SourceTaskID
@@ -182,6 +186,9 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 		return Result{TaskID: string(existing.ID), Replayed: true}, nil
 	} else if !isCode(err, generation.ErrNotFound) {
 		return Result{}, err
+	}
+	if refetching {
+		return Result{}, ErrRefetching
 	}
 
 	prepared, grant, err := s.admission(ctx, principal, original, origin, key)
