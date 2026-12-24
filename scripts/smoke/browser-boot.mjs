@@ -63,6 +63,10 @@ const captureCSPViolations = () => {
   });
 };
 
+// 浏览器在一帧内没送完 ResizeObserver 通知时发出的提示，页面照常工作；前端错误上报同样不记
+// （#705，src/lib/client-error-report.ts）。只认完整文案，其他未捕获异常照旧失败。
+const BENIGN_PAGE_ERROR = /^ResizeObserver loop (completed with undelivered notifications\.?|limit exceeded\.?)$/;
+
 const playwright = resolvePlaywright();
 let pass = 0;
 let fail = 0;
@@ -124,7 +128,11 @@ for (const name of browsers) {
         }
       } catch {}
     });
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    let benignPageErrors = 0;
+    page.on('pageerror', (error) => {
+      if (BENIGN_PAGE_ERROR.test(error.message)) benignPageErrors += 1;
+      else pageErrors.push(error.message);
+    });
     page.on('console', (message) => {
       if (message.type() !== 'error') return;
       // Some URLs answer 404 by contract, and the browser still logs the 404 as
@@ -190,6 +198,7 @@ for (const name of browsers) {
     pageErrors.length === 0
       ? ok(`${name} 无未捕获异常`)
       : bad(`${name} 无未捕获异常`, pageErrors.join('; '));
+    if (benignPageErrors) console.log(`INFO: ${name} ResizeObserver 良性提示 ${benignPageErrors} 次，不计失败`);
     consoleErrors.length === 0
       ? ok(`${name} 无 console error`)
       : bad(`${name} 无 console error`, consoleErrors.join('; '));
