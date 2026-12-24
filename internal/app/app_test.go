@@ -286,7 +286,7 @@ func TestApplicationSessionCookieNameRuntimeOverride(t *testing.T) {
 			}
 			prepare := httptest.NewRecorder()
 			prepareRequest := httptest.NewRequest(http.MethodPost, "/api/v1/tasks/prepare", strings.NewReader(
-				`{"session_id":"`+createdSession.ID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair","authorize_extra_credits":true}}`,
+				`{"session_id":"`+createdSession.ID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.5/text-to-3d","input":{"prompt":"a carved oak chair","authorize_extra_credits":true}}`,
 			))
 			prepareRequest.Header.Set("Content-Type", "application/json")
 			prepareRequest.Header.Set("Origin", "http://example.com")
@@ -446,7 +446,7 @@ func TestLiveRegistrationAdvertisesOnlyImplementedCapabilities(t *testing.T) {
 	for _, id := range []generation.OfferingID{
 		"openai/gpt-image-2/text-to-image",
 		"gemini/gemini-nano-banana-3/image-to-image",
-		"meshy/meshy-7.1/text-to-3d",
+		"meshy/meshy-7.5/text-to-3d",
 		"matting/default/background-removal",
 	} {
 		offering, exists := taskCatalog.Get(id)

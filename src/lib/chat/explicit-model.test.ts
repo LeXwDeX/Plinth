@@ -150,7 +150,7 @@ describe('the explicit 2D model lock (#239)', () => {
     const imageWrite = vi.fn(() => image.promise);
     const modelWrite = vi.fn(() => model.promise);
     pickExplicitModelImage({ sessionId: 's1', model: 'nano-banana-pro', previous: null, write: imageWrite });
-    pickExplicitModel3D({ sessionId: 's1', model: 'meshy-7.1', previous: null, write: modelWrite });
+    pickExplicitModel3D({ sessionId: 's1', model: 'meshy-7.5', previous: null, write: modelWrite });
     expect(explicitModelImagePending('s1')).toBe(true);
     expect(explicitModel3DPending('s1')).toBe(true);
     const flushingImage = flushExplicitModelImage('s1', imageWrite);
@@ -163,7 +163,7 @@ describe('the explicit 2D model lock (#239)', () => {
     await flushingModel;
     expect(explicitModel3DPending('s1')).toBe(false);
     expect(imageWrite).toHaveBeenCalledWith('s1', 'nano-banana-pro');
-    expect(modelWrite).toHaveBeenCalledWith('s1', 'meshy-7.1');
+    expect(modelWrite).toHaveBeenCalledWith('s1', 'meshy-7.5');
   });
 
   it('adopts a 2D and a 3D pick made before the session exists, each on its own domain', async () => {

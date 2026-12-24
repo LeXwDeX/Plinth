@@ -241,7 +241,7 @@ func completeRefetchFixture(t *testing.T) (*harness, generation.Task, generation
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -275,7 +275,7 @@ func TestRefetchCompletesTheFailedConversionTask330(t *testing.T) {
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -452,7 +452,7 @@ func TestPlanRetryCompletesTheFailedConversionTask330(t *testing.T) {
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -530,7 +530,7 @@ func TestDeliveryCompletionRejectsTamperedBytesAndLeavesTheFailedTask330(t *test
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -599,7 +599,7 @@ func TestDeliveryCompletionIsIdempotent330(t *testing.T) {
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -645,7 +645,7 @@ func TestPlanRetryOfAnotherInputDoesNotCompleteTheFailedConversion330(t *testing
 	makeSource := func(label string) generation.Task {
 		accepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 			OwnerID: "owner-a", Capability: generation.TextTo3D,
-			OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"` + label + `"}`),
+			OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"` + label + `"}`),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -678,7 +678,7 @@ func TestDeliveryCompletionRejectsAnotherOwnerAndSelfPair330(t *testing.T) {
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"completion source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -707,7 +707,7 @@ func TestDeliveryCompletionRejectsAMismatchedPlanStep330(t *testing.T) {
 	ctx := context.Background()
 	accepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"step source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"step source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -740,7 +740,7 @@ func TestPlanRetryCompletesAConversionThatFailedBeforeAnyUpstreamResult330(t *te
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"runtime failure source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"runtime failure source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -790,7 +790,7 @@ func TestDeliveryCompletionRejectsAGrantWhoseOwnPreparedHashNoLongerMatches330(t
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"grant hash source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"grant hash source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -843,7 +843,7 @@ func TestDeliveryCompletionWaitsForTemporaryCASReadFailure330(t *testing.T) {
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"temporary CAS source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"temporary CAS source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -887,7 +887,7 @@ func TestDeliveryCompletionRollsBackWithTheDeliveryCommit330(t *testing.T) {
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"rollback source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"rollback source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1073,7 +1073,7 @@ func TestRefetchSourceDeletedBeforeCompletionCommitSkipsAndSucceeds330(t *testin
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"deleted source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"deleted source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1150,7 +1150,7 @@ func TestPlanRetrySourceDeletedBeforeCompletionCommitSkipsAndSucceeds330(t *test
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextTo3D,
-		OfferingID: "meshy/meshy-7.1/text-to-3d", Input: []byte(`{"prompt":"deleted plan source"}`),
+		OfferingID: "meshy/meshy-7.5/text-to-3d", Input: []byte(`{"prompt":"deleted plan source"}`),
 	})
 	if err != nil {
 		t.Fatal(err)

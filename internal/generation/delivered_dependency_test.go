@@ -75,7 +75,7 @@ func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
 		d.Providers = registry // No lifecycle or resolver fixture wrapper.
 		d.Catalog = dependencyLocalCatalog{d.Catalog}
 	})
-	source, err := h.submitApproved(t, ctx, generation.SubmitCommand{OwnerID: "owner-a", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.1/text-to-3d", Input: json.RawMessage(`{"prompt":"a humanoid"}`)})
+	source, err := h.submitApproved(t, ctx, generation.SubmitCommand{OwnerID: "owner-a", Capability: generation.TextTo3D, OfferingID: "meshy/meshy-7.5/text-to-3d", Input: json.RawMessage(`{"prompt":"a humanoid"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -359,9 +359,12 @@ func TestDefaultCatalogKeepsOtherOfferingsLegacy(t *testing.T) {
 		"meshy/meshy-7/image-to-3d":             true,
 		"meshy/meshy-7.1/text-to-3d":            true,
 		"meshy/meshy-7.1/image-to-3d":           true,
+		"meshy/meshy-7.1-multiview/image-to-3d": true,
+		"meshy/meshy-7.5/text-to-3d":            true,
+		"meshy/meshy-7.5/image-to-3d":           true,
 		"meshy/meshy-t2.5/text-to-3d":           true,
 		"meshy/meshy-t2.5/image-to-3d":          true,
-		"meshy/meshy-7.1-multiview/image-to-3d": true,
+		"meshy/meshy-7.5-multiview/image-to-3d": true,
 		// #191 four-view image groups: front/left/back/right required slots.
 		"tripo/image-to-multiview":   true,
 		"tripo/edit-multiview":       true,

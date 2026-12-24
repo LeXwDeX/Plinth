@@ -25,8 +25,8 @@ func savedGLBTask(id string) generation.Task {
 	return generation.Task{
 		ID: generation.TaskID(id), OwnerID: "owner-a", SessionID: "session-a",
 		Capability: generation.TextTo3D, State: generation.TaskSucceeded,
-		Offering: generation.Offering{ID: "meshy/meshy-7.1/text-to-3d", ProviderID: "meshy",
-			ProviderName: "Meshy AI", ModelName: "Meshy 7.1"},
+		Offering: generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ProviderID: "meshy",
+			ProviderName: "Meshy AI", ModelName: "Meshy 7.5"},
 		CreatedAt: time.Now().UTC().Add(-time.Hour).Truncate(time.Second),
 		Assets: []generation.Asset{
 			{ID: generation.AssetID(id + "-glb"), TaskID: generation.TaskID(id), Role: "model", Variant: "glb",

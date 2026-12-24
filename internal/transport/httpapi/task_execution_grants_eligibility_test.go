@@ -46,7 +46,7 @@ func panelGrantOfAgentPlanStep(t *testing.T, planLimits []budget.Amount) (execut
 	}
 	repository := state.(*fixtureExecutionState).repository
 	prepare := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/tasks/prepare",
-		`{"session_id":"`+sessionID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.1/text-to-3d","input":{"prompt":"a carved oak chair","authorize_extra_credits":true}}`, "")
+		`{"session_id":"`+sessionID+`","capability":"text-to-3d","offering_id":"meshy/meshy-7.5/text-to-3d","input":{"prompt":"a carved oak chair","authorize_extra_credits":true}}`, "")
 	if prepare.Code != http.StatusCreated {
 		t.Fatalf("prepare: %d %s", prepare.Code, prepare.Body.String())
 	}
@@ -130,7 +130,7 @@ func TestProcessingPanelGrantKeepsAgentPlanStepEligibility(t *testing.T) {
 // policy's approval, so the panel does not ask the person to confirm it again.
 func TestProcessingPanelGrantCoveredByThePlanIsApprovedByPolicy(t *testing.T) {
 	t.Parallel()
-	// #626: the Meshy 7.1 step quotes in Meshy credits, so the plan's limit is
+	// #626: the Meshy 7.5 step quotes in Meshy credits, so the plan's limit is
 	// in that unit (a legacy-credit limit no longer covers it).
 	first, response, repository := panelGrantOfAgentPlanStep(t, []budget.Amount{
 		budget.QuoteAmount(&schema.NativeQuote{Unit: "meshy.credit", UnitLabel: "Meshy credits", TotalAmount: "10000"}, 0)})

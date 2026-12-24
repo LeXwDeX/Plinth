@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// #752: the session locked Meshy 7.1 multiview and the person sends one
+// #752: the session locked Meshy 7.5 multiview and the person sends one
 // picture. create_model_3d_from_image leaves that Offering out of the Agent's
 // model list, but the person's lock still runs it; create_model_3d_from_views
 // now takes one front picture on it (its min_items is 1). Either way the
@@ -14,7 +14,7 @@ func TestOnePictureUnderAMeshyMultiviewLockRuns(t *testing.T) {
 	for _, tool := range []string{"create_model_3d_from_image", "create_model_3d_from_views"} {
 		t.Run(tool, func(t *testing.T) {
 			run := runMultiviewIn(t, multiviewScenario{
-				locked:   "meshy-7.1-multiview",
+				locked:   "meshy-7.5-multiview",
 				also:     []string{meshyImageTo3D, meshyMultiviewImageTo3D},
 				pictures: []string{"front-url"},
 				toolName: tool,

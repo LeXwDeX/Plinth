@@ -194,7 +194,7 @@ func TestMeshyTaskTimeoutIsResentOnce(t *testing.T) {
 			request.Header.Set(core.TaskErrorHeader, "timeout")
 		}
 	})
-	id := h.submitRetryTask(t, generation.TextTo3D, "meshy/meshy-7.1/text-to-3d", `{"prompt":"a fox"}`)
+	id := h.submitRetryTask(t, generation.TextTo3D, "meshy/meshy-7.5/text-to-3d", `{"prompt":"a fox"}`)
 	for range 12 {
 		h.reconcile(t)
 	}

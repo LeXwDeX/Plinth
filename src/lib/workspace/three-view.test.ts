@@ -229,21 +229,26 @@ describe('multiview from a three-view group (#65)', () => {
     expect(pickMultiviewModel({ 'image-to-3d': [offering([pictures])] }, undefined)).toBeNull();
   });
 
-  it('reads an ordered model\'s own lower bound (#752): Meshy 7.1 multiview takes one picture', () => {
-    const meshy = multiviewModelOf(offering([{ ...pictures, min_items: 1 }], { ...ordered, model_id: 'meshy-7.1-multiview' }));
-    expect(meshy).toMatchObject({ modelId: 'meshy-7.1-multiview', mode: 'ordered', requiredView: 'front', minimumViews: 1 });
+  it('reads an ordered model\'s own lower bound (#752): Meshy 7.5 multiview takes one picture', () => {
+    const meshy = multiviewModelOf(offering([{ ...pictures, min_items: 1 }], { ...ordered, model_id: 'meshy-7.5-multiview' }));
+    expect(meshy).toMatchObject({ modelId: 'meshy-7.5-multiview', mode: 'ordered', requiredView: 'front', minimumViews: 1 });
   });
 
   it('without a pick the first labelled model is the default, so an ordered model never becomes it by Catalog order', () => {
-    // The server lists Meshy 7.1 multiview (priority 100) before the Tripo multiview models.
-    const meshy = offering([pictures], { ...ordered, model_id: 'meshy-7.1-multiview' });
+    // The server lists Meshy 7.5 multiview (priority 100) before the Tripo multiview models.
+    const meshy = offering([pictures], { ...ordered, model_id: 'meshy-7.5-multiview' });
     const p2 = offering([pictures, views], { ...labelled, model_id: 'tripo-p2-multiview' });
     const v31 = offering([pictures, views], { ...labelled, model_id: 'tripo-v3.1-multiview' });
     expect(pickMultiviewModel({ 'image-to-3d': [meshy, p2, v31] }, undefined)?.modelId).toBe('tripo-p2-multiview');
     expect(pickMultiviewModel({ 'image-to-3d': [meshy, p2, v31] }, 'rodin')?.modelId).toBe('tripo-p2-multiview');
     // The person's pick still wins, and an ordered model is the default when it is the only one.
-    expect(pickMultiviewModel({ 'image-to-3d': [meshy, p2] }, 'meshy-7.1-multiview')?.modelId).toBe('meshy-7.1-multiview');
-    expect(pickMultiviewModel({ 'image-to-3d': [meshy] }, undefined)?.modelId).toBe('meshy-7.1-multiview');
+    expect(pickMultiviewModel({ 'image-to-3d': [meshy, p2] }, 'meshy-7.5-multiview')?.modelId).toBe('meshy-7.5-multiview');
+    expect(pickMultiviewModel({ 'image-to-3d': [meshy] }, undefined)?.modelId).toBe('meshy-7.5-multiview');
+    // #1392: Rodin is offered last, and a group needs its front and another view on it although it takes one picture.
+    const rodin = offering([pictures], { model_id: 'rodin-gen-2.5',
+      multiview: { mode: 'marked', views: viewList, min_items: 1, max_items: 5, default_views: viewList.map((view) => view.value) } });
+    expect(pickMultiviewModel({ 'image-to-3d': [rodin, meshy] }, undefined)?.modelId).toBe('meshy-7.5-multiview');
+    expect(pickMultiviewModel({ 'image-to-3d': [rodin, meshy] }, 'rodin-gen-2.5')).toMatchObject({ modelId: 'rodin-gen-2.5', requiredView: 'front', minimumViews: 2 });
   });
 
   it('builds the structured request from the finished views the model takes', () => {
@@ -269,7 +274,7 @@ describe('multiview from a three-view group (#65)', () => {
   });
 
   it('an ordered model is ready once the front view is done and uses only the finished views (#752)', () => {
-    const meshy = multiviewModelOf(offering([{ ...pictures, min_items: 1 }], { ...ordered, model_id: 'meshy-7.1-multiview' }))!;
+    const meshy = multiviewModelOf(offering([{ ...pictures, min_items: 1 }], { ...ordered, model_id: 'meshy-7.5-multiview' }))!;
     const running = parseThreeViewGroup({
       run_id: 'run2', slots: [
         { key: 'front', label: '正面', status: 'succeeded', task_id: 't1', output_asset_id: 'x1' },
@@ -280,7 +285,7 @@ describe('multiview from a three-view group (#65)', () => {
     })!;
     const result = groupMultiview(running, meshy);
     expect(result.ready).toBe(true);
-    expect(result.request).toEqual({ group: 'run2', model: 'meshy-7.1-multiview', views: [{ view: 'front', assetId: 'x1', taskId: 't1' }] });
+    expect(result.request).toEqual({ group: 'run2', model: 'meshy-7.5-multiview', views: [{ view: 'front', assetId: 'x1', taskId: 't1' }] });
     // Without the front view it waits, however many other views are done.
     const noFront = parseThreeViewGroup({
       run_id: 'run3', slots: [
@@ -313,7 +318,7 @@ describe('multiview from a three-view group (#65)', () => {
     expect(gap.ready).toBe(true);
     expect(gap.slots.map((slot) => slot.key)).toEqual(['front', 'left']);
     // A declared ordered model (first_view_only) still runs front and back.
-    const meshy = multiviewModelOf(offering([pictures], { ...ordered, model_id: 'meshy-7.1-multiview' }))!;
+    const meshy = multiviewModelOf(offering([pictures], { ...ordered, model_id: 'meshy-7.5-multiview' }))!;
     expect(meshy.firstViewOnly).toBe(true);
     const declared = groupMultiview(group(['front', 'back']), meshy);
     expect(declared.ready).toBe(true);
@@ -326,7 +331,7 @@ describe('multiview from a three-view group (#65)', () => {
   // front is not done; when the front is done but fewer views than its min_items are, it is the general line. A
   // labelled model always uses the general line, and a Schema without the ordered line falls back to it.
   it('picks the wait line by the real reason, not by the mode alone', () => {
-    const meshy = multiviewModelOf(offering([pictures], { ...ordered, model_id: 'meshy-7.1-multiview' }))!;
+    const meshy = multiviewModelOf(offering([pictures], { ...ordered, model_id: 'meshy-7.5-multiview' }))!;
     const strict = { ...meshy, minimumViews: 2 };
     const tripo = multiviewModelOf(offering([pictures, views], labelled))!;
     const slots = (keys: string[]) => keys.map((key) => ({ key }));
