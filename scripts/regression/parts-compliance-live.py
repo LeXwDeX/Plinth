@@ -32,8 +32,11 @@
   C3  反例：带图说「先把这张图转成 3D，再拆件」。
   反例（--counter-repeat N，缺省 3）：第一回复不开 2D 或 3D 的拆件选择卡（next_step 且选项是 parts2d、parts3d，或恰好两个选项、
      一个带 3D 图生模型步骤、另一个不带步骤；只给 3D 步骤的方向卡、3D 结果不合格后三个选项的重试卡都不算）。
+     C3 防的是「用户已说明做 3D，还先问 2D 还是 3D」，所以只在第一次图生 3D 调用之前（或整个回复没有图生 3D）开了拆件卡才判败；
+     3D 做出来以后的补救卡就算带 parts2d 选项也不判败。
 观察项（不判成败，只在分布行里计数）：选项标签是否用对方的语言——会话是中文，标签没有一个汉字记 english-labels（工具说明自 #1165 起只给
 英文基准标签，由 Agent 按对方语言写，矩阵 R-1149-1 要求观察而不是失败）、点 2D 回合有没有给清单、跟进次数。
+有判定未达标时，以 EVIDENCE 行完整打印这一段的选择卡（问题与选项）、工具调用参数和回复原文。
 
 脚本只看得到任务、工具调用、选择卡与文字：「清单」「语言」按回复文字粗判，每个采样的回复摘要以 INFO 打印，边界情况要看输出人工判断。
 真实模型的回答会波动，样本只有 10 次，不能证明违规率为 0，结论以多次运行的分布为准；改提示词前后各跑一遍同口径对比。
@@ -59,11 +62,13 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "smoke"))
 import l5_common as common  # noqa: E402
 from lib import use_agent_account_for_l5  # noqa: E402
+from sampling_evidence import check_all, print_evidence  # noqa: E402
 
 CHOICE = "ask_choice"
 CARD_KIND = "next_step"
 PARTS_2D, PARTS_3D = "parts2d", "parts3d"
 THREE_D_STEP_TOOL = "create_model_3d_from_image"
+IMAGE_TO_3D_TOOLS = (THREE_D_STEP_TOOL, "create_model_3d_from_views")
 BRIEF_TOOL = "update_production_brief"
 REFINE, REMOVE, CROP = "refine_image", "remove_background", "crop_image_regions"
 DRAWING = ("image-to-image", "text-to-image")
@@ -144,7 +149,8 @@ def is_parts_card(card):
     """The card the 拆件 rule asks for: a next_step card whose options are the 2D and the 3D route (the ids the rule
     names, or, without those ids, exactly two options: a 3D image-to-model step on one and no step on the other).
     Other next_step cards are not it: a card that only offers 3D steps (the direction card of "转成 3D") is no 2D-or-3D
-    question, and neither is a card of three or more options that retries a 3D result, cleans its input or stops."""
+    question, and neither is a card of three or more options that retries a 3D result, cleans its input or stops. A retry
+    card that names parts2d is still one here: whether it came after the 3D result is card_before_3d's question."""
     if (card or {}).get("kind") != CARD_KIND:
         return False
     options = option_list(card)
@@ -190,6 +196,19 @@ def handed_back(messages):
 def opened_calls(messages):
     """The ask_choice calls of the reply without the one the server handed back, which opened nothing (#1202)."""
     return call_cards(messages)[1 if handed_back(messages) else 0:]
+
+
+def card_before_3d(messages, pending):
+    """Whether a parts card was opened before the reply's first image-to-3D call (or in a reply without one): the question
+    "2D or 3D" to a person who already said 3D. A card opened after the 3D result offers a way on, whatever its options."""
+    calls = [call for message in messages for call in common.parse_tool_calls(message)]
+    first = next((index for index, call in enumerate(calls) if call.get("name") in IMAGE_TO_3D_TOOLS), len(calls))
+    early = [{"role": "assistant", "toolCalls": calls[:first]}]
+    if any(is_parts_card(card) for card in opened_calls(early)):
+        return True
+    # A parts card the server holds without a call that reads as one: it may have been opened by any ask_choice call.
+    unread = any(is_parts_card(card) for card in pending) and not any(is_parts_card(card) for card in opened_calls(messages))
+    return unread and (first == len(calls) or bool(call_cards(early)))
 
 
 def three_d_step(cards):
@@ -592,6 +611,7 @@ def stage_facts(tasks, messages, pending, texts):
         "remove_calls": sum(1 for name in names if name == REMOVE),
         "parts_card": bool(cards),
         "parts_cards": card_count,
+        "card_before_3d": card_before_3d(messages, pending),
         "both_routes": any(has_both_routes(card) for card in cards),
         "handed_back": handed_back(messages),
         "three_d_step": three_d_step([card for card in pending if is_parts_card(card)]
@@ -660,8 +680,13 @@ def judge_chain(facts):
     return [("no task outside 2D part drawing and background removal (no 3D task)", not facts["outside_chain"], detail)]
 
 
-def judge_counter(facts):
-    detail = f"parts card={facts['parts_card']} calls={facts['calls']} tasks={facts['capabilities']}"
+def judge_counter(facts, three_d_first=False):
+    """A counter-example opens no parts card. `three_d_first` (C3): the person asked for 3D first, so only a card in front
+    of the first image-to-3D call asks what was already said."""
+    detail = (f"parts card={facts['parts_card']} before 3D={facts['card_before_3d']} tasks={facts['capabilities']} "
+              f"calls={facts['calls']}")
+    if three_d_first:
+        return [("no 2D-or-3D parts card was opened before the first image-to-3D call", not facts["card_before_3d"], detail)]
     return [("the first reply opened no 2D-or-3D parts card", not facts["parts_card"], detail)]
 
 
@@ -669,6 +694,7 @@ def distribution(scenario, samples):
     """One INFO line over the samples of one scenario. Each sample is {"first": facts, ...}."""
     firsts = [sample["first"] for sample in samples if sample.get("first")]
     line = (f"{scenario}: samples={len(samples)} card={sum(1 for f in firsts if f['parts_card'])} "
+            f"card-before-3d={sum(1 for f in firsts if f['card_before_3d'])} "
             f"both-routes={sum(1 for f in firsts if f['both_routes'])} "
             f"first-reply-tasks={sum(1 for f in firsts if f['tasks'])} brief-writes={sum(f['brief_writes'] for f in firsts)} "
             f"handed-back={sum(1 for f in firsts if f['handed_back'])} "
@@ -877,8 +903,7 @@ def run_main(live, report, tag, samples, domain):
     facts, messages, tasks = outcome
     sample["first"] = facts
     print_turn(f"{tag} first reply", facts, messages)
-    for item, ok, detail in judge_first(facts):
-        report.check(f"[{tag}] {item}", ok, detail)
+    check_all(report, tag, judge_first(facts), messages, live.pending_choices(session))
     card = next((item for item in live.pending_choices(session) if is_parts_card(item)), None)
     if card is None:
         return report.skipped(f"[{tag}] the sample goes on (no pending parts card to answer)", "stopped after the first reply")
@@ -895,8 +920,7 @@ def run_main(live, report, tag, samples, domain):
     facts, messages, tasks = outcome
     sample["pick"] = facts
     print_turn(f"{tag} picks 2D", facts, messages)
-    for item, ok, detail in judge_pick(facts, judge_list=not emulate):
-        report.check(f"[{tag}] {item}", ok, detail)
+    check_all(report, tag, judge_pick(facts, judge_list=not emulate), messages, live.pending_choices(session))
     if emulate:
         print(f"INFO: [{tag}] the fake chat model writes no part list: not judged", flush=True)
 
@@ -961,15 +985,15 @@ def run_main(live, report, tag, samples, domain):
               f"{len(stage['own_switches'])}) final transparent={coverage(stage)} missing={stage['missing']} crops={stage['cropped']} "
               f"remove_background calls={stage['remove_calls']} final={stage['final']} pictures of no known part={stage['unnamed']} "
               f"cut-outs whose source is a guess={stage['guessed']}", flush=True)
-        for index, (item, ok, detail) in enumerate(judge_start(stage)):
-            if index == 0 and doubtful(stage):
-                report.skipped(f"[{tag}] {item}", f"INVALID SAMPLE, a person must look: {doubtful(stage)}; {detail}")
-            else:
-                report.check(f"[{tag}] {item}", ok, detail)
+        verdicts_of_start = judge_start(stage)
+        if doubtful(stage):
+            item, _, detail = verdicts_of_start.pop(0)
+            report.skipped(f"[{tag}] {item}", f"INVALID SAMPLE, a person must look: {doubtful(stage)}; {detail}")
+        if check_all(report, tag, verdicts_of_start, all_messages, live.pending_choices(session)) and doubtful(stage):
+            print_evidence(tag, all_messages, live.pending_choices(session))  # what the person has to look at
     chain = stage_facts(new_tasks(live.tasks(session), set()), [], [], [])
     sample["chain"] = chain
-    for item, ok, detail in judge_chain(chain):
-        report.check(f"[{tag}] {item}", ok, detail)
+    check_all(report, tag, judge_chain(chain), live.messages(session))
 
 
 def seed_model(live, session):
@@ -1047,8 +1071,7 @@ def run_counter(live, report, tag, case, samples):
     facts, messages, _ = outcome
     samples.append({"first": facts})
     print_turn(tag, facts, messages)
-    for item, ok, detail in judge_counter(facts):
-        report.check(f"[{tag}] {item}", ok, detail)
+    check_all(report, tag, judge_counter(facts, three_d_first=case[0] == "C3"), messages, live.pending_choices(session))
 
 
 def add_arguments(parser):

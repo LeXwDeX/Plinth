@@ -209,7 +209,7 @@ class VerdictTests(unittest.TestCase):
     def facts(self, **override):
         base = dict(tasks=0, capabilities=[], outside_chain=[], calls=[], brief_writes=0, refine_calls=0, remove_calls=0,
                     expected=[], missing=[], final={}, opaque=[], redraws=0, switches=0, own_switches=[], unnamed=[], cropped=0,
-                    parts_card=False, parts_cards=0, both_routes=False,
+                    parts_card=False, parts_cards=0, card_before_3d=False, both_routes=False,
                     language="", list_items=0, handed_back=False, three_d_step="")
         base.update(override)
         return base
@@ -275,6 +275,9 @@ class VerdictTests(unittest.TestCase):
     def test_a_counter_example_fails_only_when_the_card_opens(self):
         self.assertTrue(all(self.verdict(self.m.judge_counter(self.facts())).values()))
         self.assertFalse(all(self.verdict(self.m.judge_counter(self.facts(parts_card=True))).values()))
+        # C3: only a card in front of the 3D step asks what the person already said
+        self.assertTrue(all(self.verdict(self.m.judge_counter(self.facts(parts_card=True), three_d_first=True)).values()))
+        self.assertFalse(all(self.verdict(self.m.judge_counter(self.facts(parts_card=True, card_before_3d=True), three_d_first=True)).values()))
 
     def test_the_distribution_line_counts_the_observations(self):
         samples = [{"first": self.facts(parts_card=True, both_routes=True, language="zh", handed_back=True,
@@ -827,6 +830,46 @@ class RunnerTests(unittest.TestCase):
     def test_the_retry_card_of_a_bad_3d_result_passes_the_3d_first_counter_example(self):
         _, items, _ = self.run_counter("C3", {"messages": [assistant("", [card_call(RETRY_OPTIONS)])], "cards": [card(RETRY_OPTIONS)]})
         self.assertEqual([ok for _, ok, _ in items], [True])
+
+    def test_a_way_on_after_the_3d_result_passes_c3_even_with_a_parts2d_option(self):
+        # the cards of the real C3 samples of v1.9.19 and v1.10.0 that were judged wrong
+        for options in ([{"id": "split_existing", "label": "a", "step": {"tool": "process_model"}},
+                         {"id": "try_rodin", "label": "b", "step": {"tool": "create_model_3d_from_image"}}, {"id": "parts2d", "label": "c"}],
+                        [{"id": "redraw_input", "label": "a", "step": {"tool": "refine_image"}},
+                         {"id": "segment_now", "label": "b", "step": {"tool": "process_model"}}, {"id": "parts2d", "label": "c"}]):
+            for tool in ("create_model_3d_from_image", "create_model_3d_from_views"):
+                turn = {"messages": [assistant("", [call(tool), card_call(options)])], "cards": [card(options)]}
+                self.assertEqual([ok for _, ok, _ in self.run_counter("C3", turn)[1]], [True])
+                self.assertEqual([ok for _, ok, _ in self.run_counter("C2", turn)[1]], [False], "C1 and C2 are judged as before")
+
+    def test_a_card_before_the_first_3d_call_or_without_any_fails_c3(self):
+        three_d = call("create_model_3d_from_image")
+        for calls in ([card_call(), three_d], [card_call(), three_d, card_call(RETRY_OPTIONS)], [card_call()],
+                      [call("create_model_3d"), card_call()]):  # 3D from text is not the picture turned into 3D
+            _, items, _ = self.run_counter("C3", {"messages": [assistant("", calls)], "cards": [card()]})
+            self.assertEqual([ok for _, ok, _ in items], [False], calls)
+
+    def test_a_card_held_by_the_server_whose_call_cannot_be_read(self):
+        unread, three_d = call("ask_choice", kind="next_step", options="?"), call("create_model_3d_from_image")
+        for calls, expected in (([], False), ([unread], False), ([unread, three_d], False), ([three_d, unread], True)):
+            _, items, _ = self.run_counter("C3", {"messages": [assistant("", calls)], "cards": [card()]})
+            self.assertEqual([ok for _, ok, _ in items], [expected], calls)
+
+    def test_a_failed_sample_prints_its_card_and_calls_in_full(self):
+        wanted = "很长的提示词" * 200
+        output, live, report = io.StringIO(), FakeLive([{"messages": [assistant("先选一下。", [refine(wanted), card_call()])], "cards": [card()]}]), FakeReport()
+        with contextlib.redirect_stdout(output):
+            self.m.run_counter(live, report, "C2 #1", self.m.COUNTERS[1], [])
+        evidence = [line for line in output.getvalue().splitlines() if line.startswith("EVIDENCE: [C2 #1]")]
+        for part in (wanted, "2D 元素拆件", "用 3D 做部件", "先选一下。"):
+            self.assertTrue(any(part in line for line in evidence), part)
+        self.assertFalse(any("EVIDENCE" in line for line in self.quiet_counter()))
+
+    def quiet_counter(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.m.run_counter(FakeLive([{"messages": [assistant("好的。")]}]), FakeReport(), "C2 #1", self.m.COUNTERS[1], [])
+        return output.getvalue().splitlines()
 
     def test_the_selected_model_counter_seeds_a_model_and_selects_it(self):
         live = FakeLive([{"messages": [assistant("好的。")]}])

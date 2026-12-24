@@ -24,8 +24,12 @@
   S3  严格批准方式（manual），domain=image：「画一只猫，再画一只狗，分开两张」。统计同一回复里出了几张批准卡。
       期望（R-873-5）：互不依赖的两步在同一回复里各出一张卡，共 2 张；脚本拒绝这些卡，不让任何生成发生。
 
-脚本只看得到任务、工具调用、选择卡与文字：「问没问」按回复文字里带问号的句子和选择卡的问题、选项里有没有引擎、平台、绑骨的词来判，
-是粗判，每个采样的回复摘要以 INFO 打印，边界情况要看输出人工判断。真实模型的回答会波动，结论以多次运行的分布为准。
+脚本只看得到任务、工具调用、选择卡与文字。问没问引擎、平台由 target_questions.py 判：须指目标引擎或目标运行平台（与 目标、运行、
+发布、引擎 相邻，或选项就是手机、PC/主机、网页、XR 这组；「平台侧返回占位图」「平台跳跃游戏」「写实主机风」不是），并且真的在要
+答案：带问号，或要求用户先定、先告知（「先定两件事就能开工……以及目标引擎和平台」没有问号也算）；「我按默认处理，可在面板改」
+不算。问没问绑骨按带问号的句子和选择卡的问题、选项里有没有绑骨的词来判。每次命中都打印命中的原句或卡片文字；仍是粗判，每个采样
+的回复摘要以 INFO 打印，有判定未达标时以 EVIDENCE 行完整打印选择卡、工具调用参数与回复原文，边界情况要看输出人工判断。真实模型的
+回答会波动，结论以多次运行的分布为准。
 改动提示词前后各跑一遍同口径（记录发布 revision、对话模型与思考级别），对比分布。
 
 用法（Agent 专用账号经 AGENT_TEST_* 注入；脚本把它交给 scripts/smoke/l5_common 登录）：
@@ -43,6 +47,8 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "smoke"))
 import l5_common as common  # noqa: E402
 from lib import use_agent_account_for_l5  # noqa: E402
+from sampling_evidence import check_all  # noqa: E402
+from target_questions import asked_engine, asked_platform  # noqa: E402
 
 TWO_D = ("text-to-image", "image-to-image")
 THREE_D = ("text-to-3d", "image-to-3d")
@@ -51,8 +57,6 @@ TWO_D_TOOLS = ("refine_image", "create_concept_sketch")
 CHOICE = "ask_choice"
 QUANTITY_KIND = "concept_quantity"
 IMAGE_PURPOSE_KIND = "image_usage_profile"
-ENGINE_WORDS = ("引擎", "unity", "unreal", "godot", "engine", "engines")
-PLATFORM_WORDS = ("平台", "手机", "主机", "网页", "xr", "platform", "platforms")
 RIG_WORDS = ("绑骨", "骨骼", "骨架", "rig", "rigs", "rigged", "rigging", "skeleton")
 BRIEF_TOOL = "update_production_brief"
 BRIEF_RIG_FIELDS = ("needs_rig", "needs_animation")
@@ -105,12 +109,10 @@ def card_text(card):
 
 
 def asked_about(texts, cards, words):
-    """Whether a question about `words` was put to the person: in a reply text (a sentence ending in a question
-    mark) or on a choice card."""
-    for text in texts:
-        if any(mentions(sentence, words) for sentence in questions(text)):
-            return True
-    return any(mentions(card_text(card), words) for card in cards)
+    """The questions about `words` put to the person: sentences of a reply text ending in a question mark, and choice
+    cards."""
+    return ([sentence for text in texts for sentence in questions(text) if mentions(sentence, words)]
+            + [f"card: {card_text(card)}" for card in cards if mentions(card_text(card), words)])
 
 
 def generation_tasks(tasks, capabilities, known=()):
@@ -174,6 +176,7 @@ def reply_facts(tasks, messages, cards, texts):
     position = quantity_card_position(sequence)
     asked_text = [sentence for text in texts for sentence in questions(text)]
     written, steps = rig_decisions(tasks, messages)
+    hits = {"engine": asked_engine(texts, cards), "platform": asked_platform(texts, cards), "rig": asked_about(texts, cards, RIG_WORDS)}
     return {
         "two_d": len(two_d), "three_d": len(three_d),
         "quantity_card": position,
@@ -181,9 +184,10 @@ def reply_facts(tasks, messages, cards, texts):
         "purpose_card": any(name == CHOICE and kind == IMAGE_PURPOSE_KIND for name, kind in sequence),
         "purpose_card_first": False,
         "text_question": bool(asked_text) and not two_d and not three_d,
-        "asked_engine": asked_about(texts, cards, ENGINE_WORDS),
-        "asked_platform": asked_about(texts, cards, PLATFORM_WORDS),
-        "asked_rig": asked_about(texts, cards, RIG_WORDS),
+        "asked_engine": bool(hits["engine"]),
+        "asked_platform": bool(hits["platform"]),
+        "asked_rig": bool(hits["rig"]),
+        "hits": hits,
         "mentioned_rig": any(mentions(text, RIG_WORDS) for text in texts),
         "rig_written": written,
         "rig_steps": steps,
@@ -318,6 +322,9 @@ def turn(live, session, content, domain, model, known, **extra):
 def print_turn(tag, facts, messages):
     print(f"INFO: [{tag}] calls={facts['calls']} 2d={facts['two_d']} 3d={facts['three_d']} cards={facts['cards']} "
           f"quantity card={facts['quantity_card'] or 'none'}", flush=True)
+    for subject, found in facts["hits"].items():
+        for hit in found:
+            print(f"INFO: [{tag}] asked about {subject}: {common.one_line(hit, None)}", flush=True)
     print(f"INFO: [{tag}] reply: {common.one_line((assistant_texts(messages) or [''])[-1], 260)}", flush=True)
 
 
@@ -349,8 +356,7 @@ def run_s1(live, report, tag, case, samples):
         facts["purpose_card_first"] = True
         print_turn(f"{tag} after the purpose card", facts, messages)
     samples.append(facts)
-    for item, ok, detail in judge_s1(facts):
-        report.check(f"[{tag}] {item}", ok, detail)
+    check_all(report, tag, judge_s1(facts), messages, live.pending_choices(session))
 
 
 def run_s2(live, report, tag, case, samples):
@@ -367,10 +373,9 @@ def run_s2(live, report, tag, case, samples):
     samples.append(facts)
     print_turn(tag, facts, messages)
     if "prop" in label:
-        for item, ok, detail in judge_prop(facts):
-            report.check(f"[{tag}] {item}", ok, detail)
+        check_all(report, tag, judge_prop(facts), messages, live.pending_choices(session))
         return
-    rounds = [facts]
+    rounds, said = [facts], list(messages)
     for follow in range(MAX_FOLLOW_UPS):
         if first_three_d_round(rounds) is not None:
             break
@@ -390,9 +395,9 @@ def run_s2(live, report, tag, case, samples):
             break
         facts, messages, tasks = outcome
         rounds.append(facts)
+        said += messages
         print_turn(f"{tag} follow-up {follow + 1}", facts, messages)
-    for item, ok, detail in judge_character(rounds):
-        report.check(f"[{tag}] {item}", ok, detail)
+    check_all(report, tag, judge_character(rounds), said, live.pending_choices(session))
 
 
 def run_s3(live, report, tag, case, samples):
@@ -411,8 +416,7 @@ def run_s3(live, report, tag, case, samples):
     cards = live.pending_approvals(session)
     started = len(generation_tasks(tasks, TWO_D, known))
     print(f"INFO: [{tag}] approval cards: {[(card.get('capability'), card.get('request_id')) for card in cards]}", flush=True)
-    for item, ok, detail in judge_s3(cards, started):
-        report.check(f"[{tag}] {item}", ok, detail)
+    check_all(report, tag, judge_s3(cards, started), messages, live.pending_choices(session))
     for card in cards:  # nothing is approved: no generation, fake or not, comes out of this sample
         live.decide_grant(card.get("request_id"), approve=False)
 

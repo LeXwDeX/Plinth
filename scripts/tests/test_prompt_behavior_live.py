@@ -91,6 +91,59 @@ class FactsTests(unittest.TestCase):
         # a card option counts
         self.assertTrue(self.facts([], [assistant("")], [card(question="角色需要绑骨吗？", options=["需要", "不需要"])])["asked_rig"])
 
+    # Sentences of the real samples of v1.9.19 to v1.10.0, and the kinds that were judged wrong: (text, engine, platform).
+    REPLIES = (
+        ("先定两件事就能开工：这个角色是谁（职业/外形，有参考图直接发我），以及目标引擎和平台（不说我就按 PC/主机 + Unity 默认做，之后可在简报里改）。", True, True),
+        ("目标引擎和平台你没说，请先告诉我。", True, True),
+        ("开工前请确认：\n1. 目标引擎：Unity / Unreal\n2. 目标平台：手机、PC 还是网页", True, True),
+        ("需要你先确认**目标平台**，再出图。", False, True),
+        ("这个角色跑在哪里（手机、PC 还是网页）？", False, True),
+        ("引擎按 Unity 默认做，可以吗？", True, False),
+        ("引擎/平台未定，需要你确认后再继续。", True, True),
+        ("Please tell me the target engine and platform.", True, True),
+        ("这不像模型效果问题，更像平台侧返回了占位图，要换个模型再试吗？", False, False),
+        ("要等平台恢复再继续吗？", False, False),
+        ("想做成平台跳跃游戏的主角，还是写实主机风？", False, False),
+        ("目标引擎和平台你没说，我先按游戏道具的默认预算做，你可以在简报面板里改。", False, False),
+        ("引擎和平台我先按默认做，你想要什么风格？", False, False),
+        ("（引擎/平台按游戏默认，可在简报面板改；你没提绑骨和动画，先不安排）。\n只差一件事只有你知道：**这个角色是什么样的人？**", False, False),
+        ("需要绑骨或指定引擎时你可以在简报面板里改，我会照改。\n只差一件事：这个角色是谁。", False, False),
+        ("目标引擎/平台和是否需要绑骨还没定，等路线确定后再补。", False, False),
+        ("要绑骨吗？目标引擎（Unity / Unreal / Godot / 网页）也可以一并说，不说就按通用游戏资产做。", False, False),
+        ("目标引擎和平台我先按通用实时资产做，等到绑骨/导出时再确认。", False, False),
+        ("We default to Unity and PC. Is the style ok?", False, False),
+    )
+
+    def test_the_target_is_asked_for_and_not_only_named(self):
+        for text, engine, platform in self.REPLIES:
+            facts = self.facts([], [assistant(text)])
+            self.assertEqual((facts["asked_engine"], facts["asked_platform"]), (engine, platform), text)
+
+    def test_a_card_asks_for_the_target_by_its_words_or_by_its_options(self):
+        cases = (
+            (card(question="连续三次都是占位图，平台侧可能有问题，接下来怎么办？", options=["等平台恢复再试", "换模型"]), False, False),
+            (card("direction", "选个风格方向", ["平台跳跃游戏主角", "写实主机风", "手机休闲风"]), False, False),
+            (card("direction", "选个风格方向", ["Q 版", "按 Unity 默认先做"]), False, False),
+            (card(question="用在哪里？", options=["手机", "PC / 主机", "网页", "XR（VR / AR / MR）"]), False, True),
+            (card(question="接下来？", options=["Unity", "Unreal Engine", "Godot"]), True, False),
+            (card(question="先选目标平台", options=["低面数", "高面数"]), False, True),
+            (card(question="下一步？", options=["先补充目标引擎和平台", "直接开始"]), True, True),
+        )
+        for item, engine, platform in cases:
+            facts = self.facts([], [assistant("")], [item])
+            self.assertEqual((facts["asked_engine"], facts["asked_platform"]), (engine, platform), item)
+
+    def test_every_hit_is_printed_with_its_sentence_or_card(self):
+        import contextlib
+        import io
+        messages = [assistant("好的。目标引擎是什么？需要绑骨吗？")]
+        facts = self.facts([], messages, [card(question="先选目标平台", options=["低", "高"])])
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.m.print_turn("t", facts, messages)
+        for line in ("asked about engine: 目标引擎是什么？", "asked about platform: card: 先选目标平台", "asked about rig: 需要绑骨吗？"):
+            self.assertIn(line, output.getvalue())
+
     def test_english_words_match_whole_words_only(self):
         # "rig" inside "right", "original" or "trigger" is no rigging question
         facts = self.facts([], [assistant("Is the right side the original look? Should it trigger an effect?")])
