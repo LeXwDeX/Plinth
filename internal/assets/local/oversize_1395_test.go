@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -156,6 +157,21 @@ func TestLargeUSDCInspectionsRunOneAtATime1395(t *testing.T) {
 	}
 }
 
+// endReader calls ended once, when its body has been read to the end.
+type endReader struct {
+	body  io.Reader
+	ended func()
+	once  sync.Once
+}
+
+func (reader *endReader) Read(buffer []byte) (int, error) {
+	count, err := reader.body.Read(buffer)
+	if err == io.EOF {
+		reader.once.Do(reader.ended)
+	}
+	return count, err
+}
+
 // A wait that is canceled is no verdict on the file: the same bytes are stored on
 // the next pass.
 func TestWaitForTheLargeUSDCSlotEndsWithItsContext1395(t *testing.T) {
@@ -168,15 +184,17 @@ func TestWaitForTheLargeUSDCSlotEndsWithItsContext1395(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	put := func(ctx context.Context) error {
+	put := func(ctx context.Context, body io.Reader) error {
 		_, err := store.Put(ctx, generation.AssetWrite{AssetID: "large", OwnerID: "owner", TaskID: "task", AttemptID: "attempt",
-			Role: "model", Variant: "usdz", Ordinal: 1, MediaType: "model/vnd.usdz+zip", MaxBytes: maxArchiveBytes, Body: bytes.NewReader(usdz)})
+			Role: "model", Variant: "usdz", Ordinal: 1, MediaType: "model/vnd.usdz+zip", MaxBytes: maxArchiveBytes, Body: body})
 		return err
 	}
 	largeUSDCSlot <- struct{}{}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	err = put(ctx)
+	// The wait's time starts once the whole file is read: a loaded machine takes
+	// longer than that to write it, and the write then ends instead of the wait.
+	err = put(ctx, &endReader{body: bytes.NewReader(usdz), ended: func() { time.AfterFunc(2*time.Second, cancel) }})
 	<-largeUSDCSlot
 	var diagnosed generation.DiagnosedAssetStorageError
 	if !errors.As(err, &diagnosed) || diagnosed.StorageDiagnostic().Stage != "inspect_unavailable" {
@@ -185,7 +203,7 @@ func TestWaitForTheLargeUSDCSlotEndsWithItsContext1395(t *testing.T) {
 	if failure, ok := generation.AssetStoreRejection(err, "model", "usdz"); !ok || !failure.Retryable {
 		t.Fatalf("canceled wait is not retryable: %+v", failure)
 	}
-	if err := put(context.Background()); err != nil {
+	if err := put(context.Background(), bytes.NewReader(usdz)); err != nil {
 		t.Fatalf("the same file after the wait: %v", err)
 	}
 }
