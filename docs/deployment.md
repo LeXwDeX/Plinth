@@ -709,6 +709,10 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：升级后继续旧步骤（#1358、#1355）。** 没有数据库迁移，Catalog revision `2026-12-25.1355.3`。自定义 `CATALOG_FILE` 不改照常启动；可选文案（中英文）`ui.workspace.processing` 的 `plan_superseded`、`plan_show_latest` 缺了只是不显示，`ui.workspace.tasks` 的 `price_current`、`price_changed`、`price_credits` 缺了只显示价格数字。回滚到旧镜像后，已作废的旧重试请求会显示为已拒绝，不会重复扣费。
 
+**升级说明：取消自建抠图不再写可能计费（#1437）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-25.1437.3`。自定义 `CATALOG_FILE` 不改照常启动，取消说明仍写可能计费；抠图服务确实不收费时，给 `matting/default/background-removal` 加 `"cost": {"base_credits": 0}`。升级前提交的抠图任务沿用冻结的旧声明，取消时仍写可能计费。
+
+**升级说明：制作清单按看到的版本确认（#1437）。** 没有数据库迁移。清单决定接口新增可选的 `expected_version`，不带的旧页面与脚本照旧。可选文案 `ui.asset_list.decide_stale`（中英文）缺了就用 `ui.asset_list.edit_stale`。回滚到旧镜像后，没刷新的页面点确认会得到 400，刷新即可。
+
 **升级说明：「再来一个」没收到答复（#1434）。** 没有数据库迁移，Catalog revision `2026-12-25.1434.1`。新增可选文案（中英文）`ui.workspace.tasks.reroll_found`：自定义 `CATALOG_FILE` 不补照常启动，找回上次已提交的任务时显示原来的「已提交」文案。
 
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：

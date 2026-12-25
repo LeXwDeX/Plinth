@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-25.1434.1",
+    "revision": "2026-12-25.1437.3",
     "terminology": {
       "user_facing": [
         {
@@ -3153,6 +3153,7 @@
       "ui.asset_list.active_conflict": "项目已有确认的清单「{title}」。",
       "ui.asset_list.load_failed": "清单加载失败",
       "ui.asset_list.decide_failed": "操作失败，请重试。",
+      "ui.asset_list.decide_stale": "清单已在别处更新，这次操作没有执行；请看过最新内容后再决定。",
       "ui.asset_list.expired": "已过期",
       "ui.asset_list.item_unavailable": "不可用",
       "ui.asset_list.chat_card_title": "资产清单",
@@ -18601,6 +18602,7 @@
             "ui.asset_list.active_conflict": "The project already has a confirmed list \"{title}\".",
             "ui.asset_list.load_failed": "The list could not be loaded",
             "ui.asset_list.decide_failed": "That action failed; try again.",
+            "ui.asset_list.decide_stale": "The list changed elsewhere, so nothing was done; check the latest version, then decide.",
             "ui.asset_list.expired": "Expired",
             "ui.asset_list.item_unavailable": "Unavailable",
             "ui.asset_list.chat_card_title": "Asset list",
@@ -42591,6 +42593,9 @@
         ]
       },
       "materialize_attempts": 5,
+      "cost": {
+        "base_credits": 0
+      },
       "parameters": [
         {
           "name": "source_assets",

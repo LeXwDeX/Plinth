@@ -72,6 +72,7 @@ function renderDialog(offerings: OfferingWire[], modelId: string | null, size = 
       modelId={modelId}
       uploadBlob={vi.fn(async () => '/api/v1/assets/new')}
       onClose={vi.fn()}
+      onSwitchModel={vi.fn()}
     />,
   );
 }
@@ -283,4 +284,12 @@ it('explains the mask in one sentence without opaque / transparent wording', () 
   expect(html).not.toContain('不透明');
   expect(html).not.toContain('透明区域');
   expect(html).toContain(catalogMessages?.['ui.canvas.inpaint.prompt_placeholder']);
+});
+
+// #1437: jsdom does no layout, so these two hold the classes that let the row wrap; the widths were measured in a browser.
+it('lets the mask sentence wrap below the pictures instead of leaving the grey box', () => {
+  const html = renderDialog([offeringWire({ model_id: 'model-a' })], 'model-a');
+  const scope = html.match(/<div class="([^"]*)"><figure/)?.[1] ?? '';
+  expect(scope.split(' ')).toContain('flex-wrap');
+  expect(html.match(/<p class="([^"]*)" data-testid="inpaint-mask-scope"/)?.[1].split(' ')).toContain('min-w-16');
 });

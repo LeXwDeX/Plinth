@@ -79,6 +79,7 @@ function renderDialog(offering: OfferingWire) {
       modelId="model-a"
       uploadBlob={vi.fn(async () => '/api/v1/assets/new')}
       onClose={vi.fn()}
+      onSwitchModel={vi.fn()}
     />,
   );
 }
@@ -171,7 +172,7 @@ describe('inpaint dialog style lock (#187)', () => {
     });
     render(
       <InpaintDialog request={request} offerings={[offering]} modelId="model-a"
-        uploadBlob={vi.fn(async () => '/api/v1/assets/new')} onClose={vi.fn()} />,
+        uploadBlob={vi.fn(async () => '/api/v1/assets/new')} onClose={vi.fn()} onSwitchModel={vi.fn()} />,
     );
     expect((await screen.findByTestId('inpaint-reference-note')).textContent).toContain('风格参考图按顺序截断。');
     expect(screen.getByText(messages['ui.canvas.inpaint.confirm_prepared'])).toBeTruthy();
@@ -209,7 +210,7 @@ describe('inpaint dialog style lock (#187)', () => {
     });
     render(
       <InpaintDialog request={request} offerings={[offering]} modelId="model-a"
-        uploadBlob={vi.fn(async () => '/api/v1/assets/new')} onClose={vi.fn()} />,
+        uploadBlob={vi.fn(async () => '/api/v1/assets/new')} onClose={vi.fn()} onSwitchModel={vi.fn()} />,
     );
     await screen.findByTestId('inpaint-style-lock');
     expect(screen.queryByTestId('inpaint-reference-note')).toBeNull();

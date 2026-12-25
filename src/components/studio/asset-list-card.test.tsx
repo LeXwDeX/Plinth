@@ -268,7 +268,7 @@ describe('AssetListCard (#327)', () => {
 
     fireEvent.click(screen.getByTestId('asset-list-confirm'));
 
-    await waitFor(() => expect(decide).toHaveBeenCalledWith('proj', 'listid', 'confirm'));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith('proj', 'listid', 'confirm', 1));
     await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
   });
 
@@ -294,9 +294,100 @@ describe('AssetListCard (#327)', () => {
 
     fireEvent.click(screen.getByTestId('asset-list-replace'));
 
-    await waitFor(() => expect(decide).toHaveBeenLastCalledWith('proj', 'listid', 'replace'));
+    await waitFor(() => expect(decide).toHaveBeenLastCalledWith('proj', 'listid', 'replace', 1));
     await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByTestId('asset-list-conflict')).toBeNull());
+  });
+
+  it.each(['confirm', 'reject', 'replace'])('sends the version on screen with %s, and re-reads the list when it is stale (#1437)', async (decision) => {
+    const active = new AssetListError('conflict', 409, { activeListId: 'other_list', activeListTitle: '旧清单' });
+    const decide = vi.fn();
+    if (decision === 'replace') decide.mockRejectedValueOnce(active);
+    decide.mockRejectedValueOnce(new AssetListError('conflict', 409, { code: 'conflict', detail: '当前状态不允许执行此操作' }))
+      .mockResolvedValue(detail({ status: 'confirmed', effective_status: 'confirmed' }));
+    const { onDecided, onStale, rerender } = renderCard({ decide, detail: detail({ version: 0 }) });
+    if (decision === 'replace') {
+      fireEvent.click(screen.getByTestId('asset-list-confirm'));
+      await screen.findByTestId('asset-list-replace');
+    }
+    const button = () => screen.getByTestId(`asset-list-${decision}`);
+    fireEvent.click(button());
+    await waitFor(() => expect(screen.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.decide_stale']));
+    expect(decide).toHaveBeenLastCalledWith('proj', 'listid', decision, 0);
+    expect(onStale).toHaveBeenCalledTimes(1);
+    expect(onDecided).not.toHaveBeenCalled();
+
+    rerender(detail({ version: 2 }));
+    const sent = decide.mock.calls.length;
+    // The second click of a double click: the person has not seen the new content yet.
+    fireEvent.click(button(), { detail: 2 });
+    expect(decide).toHaveBeenCalledTimes(sent);
+    // Enter pressed again right away has no click count, and holding it does not get through later either.
+    const refused = Date.now();
+    const now = vi.spyOn(Date, 'now');
+    try {
+      for (const elapsed of [100, 500, 900]) {
+        now.mockReturnValue(refused + elapsed);
+        fireEvent.click(button(), { detail: 0 });
+      }
+      expect(decide).toHaveBeenCalledTimes(sent);
+      now.mockReturnValue(refused + 2000);
+      fireEvent.click(button(), { detail: 1 });
+    } finally {
+      now.mockRestore();
+    }
+    await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
+    expect(decide).toHaveBeenCalledTimes(sent + 1);
+    expect(decide).toHaveBeenLastCalledWith('proj', 'listid', decision, 2);
+    expect(screen.queryByTestId('asset-list-error')).toBeNull();
+  });
+
+  it('does not decide on content that a re-read replaced just before the click (#1437)', async () => {
+    const decide = vi.fn().mockResolvedValue(detail({ status: 'confirmed', effective_status: 'confirmed' }));
+    const { onDecided, rerender } = renderCard({ decide, detail: detail({ version: 0 }) });
+    // The click that brings the window to the front starts a read; its answer lands before the click does.
+    rerender(detail({ version: 1 }));
+    fireEvent.click(screen.getByTestId('asset-list-confirm'), { detail: 1 });
+    expect(decide).not.toHaveBeenCalled();
+    expect(screen.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.decide_stale']);
+
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
+    // A read that finds the same version costs no extra click.
+    rerender(detail({ version: 1 }));
+    fireEvent.click(screen.getByTestId('asset-list-confirm'), { detail: 1 });
+    now.mockRestore();
+    await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
+    expect(decide.mock.calls).toEqual([['proj', 'listid', 'confirm', 1]]);
+  });
+
+  it('confirms with one click right after its own save (#1437)', async () => {
+    const saved = detail({ version: 2 });
+    const decide = vi.fn().mockResolvedValue(detail({ status: 'confirmed', effective_status: 'confirmed' }));
+    const { onEdited, rerender } = renderCard({ decide, edit: vi.fn().mockResolvedValue(saved) });
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.click(screen.getByTestId('asset-list-save'));
+    await waitFor(() => expect(onEdited).toHaveBeenCalledTimes(1));
+    rerender(saved);
+    fireEvent.click(screen.getByTestId('asset-list-confirm'), { detail: 1 });
+    await waitFor(() => expect(decide).toHaveBeenCalledWith('proj', 'listid', 'confirm', 2));
+  });
+
+  it('withdraws the replace offer once the list was decided elsewhere (#1437)', async () => {
+    const decide = vi.fn().mockRejectedValue(new AssetListError('conflict', 409, { activeListId: 'other_list' }));
+    const { rerender } = renderCard({ decide });
+    fireEvent.click(screen.getByTestId('asset-list-confirm'));
+    await screen.findByTestId('asset-list-replace');
+    rerender(detail({ version: 2, status: 'rejected', effective_status: 'rejected' }));
+    expect(screen.queryByTestId('asset-list-replace')).toBeNull();
+    expect(screen.queryByTestId('asset-list-conflict')).toBeNull();
+  });
+
+  it('re-reads an expired list and shows the server copy (#1437)', async () => {
+    const expired = new AssetListError('expired', 409, { code: 'asset_list_expired', detail: '制作清单已过期，请让 Agent 重新提案。' });
+    const { onStale } = renderCard({ decide: vi.fn().mockRejectedValue(expired) });
+    fireEvent.click(screen.getByTestId('asset-list-confirm'));
+    await waitFor(() => expect(screen.getByTestId('asset-list-error').textContent).toBe(expired.detail));
+    expect(onStale).toHaveBeenCalledTimes(1);
   });
 
   it('shows the Schema translation of a refused decision, else the card failure copy', async () => {
@@ -817,7 +908,19 @@ describe('AssetListCard draft editing (#331)', () => {
 
     expect(screen.queryByTestId('asset-list-save')).toBeNull();
     expect(screen.queryByTestId('asset-list-item-name-0')).toBeNull();
+    expect(screen.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.edit_stale']);
     expect(onStale).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces the save conflict with the reason when the re-read shows a decided list (#1437)', async () => {
+    const edit = vi.fn().mockRejectedValue(new AssetListError('conflict', 409, { code: 'conflict' }));
+    const { rerender } = renderCard({ detail: editable(), edit });
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.click(screen.getByTestId('asset-list-save'));
+    await waitFor(() => expect(screen.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.edit_conflict']));
+    rerender(editable({ version: 2, status: 'confirmed', effective_status: 'confirmed' }));
+    expect(screen.queryByTestId('asset-list-save')).toBeNull();
+    expect(screen.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.edit_stale']);
   });
 
   it('leaves the editor when an expired draft arrives from a re-read', () => {
@@ -828,6 +931,7 @@ describe('AssetListCard draft editing (#331)', () => {
     rerender(editable({ status: 'draft', effective_status: 'expired' }));
 
     expect(screen.queryByTestId('asset-list-save')).toBeNull();
+    expect(screen.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.expired']);
     expect(onStale).toHaveBeenCalledTimes(1);
   });
 
@@ -839,6 +943,7 @@ describe('AssetListCard draft editing (#331)', () => {
     rerender(editable({ id: 'other_list' }));
 
     expect(screen.queryByTestId('asset-list-save')).toBeNull();
+    expect(screen.queryByTestId('asset-list-error')).toBeNull();
     expect(onStale).toHaveBeenCalledTimes(1);
   });
 });

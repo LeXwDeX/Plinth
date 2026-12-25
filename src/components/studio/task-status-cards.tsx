@@ -132,8 +132,9 @@ export function TaskStatusCards({ part }: { part: 'running' | 'failed' }) {
               </li>
             );
           })}
+          {/* #1437: the line may carry why a task ended (a possible charge), so it wraps and is never cut. */}
           {ended.map((task) => (
-            <li key={task.taskId} data-testid="chat-task-ended" data-task-id={task.taskId} className="truncate">
+            <li key={task.taskId} data-testid="chat-task-ended" data-task-id={task.taskId} className="min-w-0 [overflow-wrap:anywhere]">
               {formatSchemaText(text('ui.studio.task.batch_ended'), {
                 capability: capabilityLabel(task),
                 result: endedResult(task),
