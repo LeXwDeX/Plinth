@@ -734,6 +734,13 @@ func (s *Server) mcpNamedOffering(call *mcpCall, request mcpStartRequest) (gener
 	service := s.application.MCPPublic
 	offering, found := s.generation.Offering(generation.OfferingID(request.service))
 	if !found || !offering.Enabled || offering.Capability != request.capability {
+		// #1430: a retired model's service names the one that replaced it, by
+		// the ids the service argument takes. It is still never substituted.
+		retired := s.application.Runtime.GenerationMessages.RetiredModel
+		if successor, ok := s.generation.SuccessorOffering(offering.ID); ok && retired != "" && offering.Capability == request.capability {
+			return generation.Offering{}, s.mcpMessageProblem(call, "service_mismatch", retired, mcppublic.Subject{},
+				"{from}", request.service, "{to}", string(successor))
+		}
 		return generation.Offering{}, s.mcpMessageProblem(call, "service_mismatch", service.Messages.ServiceMismatch, mcppublic.Subject{},
 			"{service}", request.service)
 	}

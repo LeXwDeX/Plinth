@@ -115,7 +115,8 @@ GRANDFATHERED = {
     # +802 bytes: the upgrade note of #1429 (what a custom Catalog copies to get the perspective view, and rolling back).
     # +357 bytes: the upgrade and rollback note of #1401 (an optional Catalog key).
     # +659 bytes: the upgrade note of #1328 (two optional texts).
-    "docs/deployment.md": (187690, 1752, 39),
+    # +518 bytes: the upgrade note of #1430 (a retired model's panel values apply to its successor).
+    "docs/deployment.md": (188208, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -178,7 +179,8 @@ GRANDFATHERED = {
     # +427 bytes: where the size of a masked edit from the external MCP is set, and how a size that cannot be
     # composed is told (#1328), an execution contract change.
     # +287 bytes: the self-checks a branch shows for the models it inherited (#1400), a data contract change.
-    "docs/architecture/07-generation-processing.md": (1025090, 7256, 388),
+    # +446 bytes: a card that mentions another brand, and a correction that breaks off (#1430), execution contract changes.
+    "docs/architecture/07-generation-processing.md": (1025536, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
@@ -200,7 +202,8 @@ GRANDFATHERED = {
     # +1693 bytes: which oversized formats a succeeded Task may lack, and why (#1395), a data contract change.
     "docs/architecture/12-three-party-3d.md": (155218, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
-    "docs/architecture/13-provider-task-flow.md": (59087, 5024, 22),
+    # +600 bytes: a retired model's panel values apply to its successor on read (#1430), a data contract change.
+    "docs/architecture/13-provider-task-flow.md": (59687, 5024, 22),
 }
 
 THIS_FILE = "scripts/tests/test_doc_budget.py"

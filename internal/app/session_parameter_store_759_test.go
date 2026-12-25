@@ -17,7 +17,7 @@ func TestParameterStoreUsesTheSchemaBounds(t *testing.T) {
 	config := loaded.Application().Chat.SessionParameters
 	config.StoreMaxRows, config.StoreMaxBytes = config.StoreMaxRows+7, config.StoreMaxBytes+11
 	store := agentparams.NewPersistentParameterStore(nil, nil)
-	configureParameterStore(store, config)
+	configureParameterStore(store, config, loaded)
 	if rows, bytes := store.Limits(); rows != config.StoreMaxRows || bytes != config.StoreMaxBytes {
 		t.Fatalf("store bounds %d rows, %d bytes; Schema declares %d, %d", rows, bytes, config.StoreMaxRows, config.StoreMaxBytes)
 	}

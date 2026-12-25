@@ -2214,8 +2214,14 @@ func (orchestrator *Orchestrator) Process(
 				"tools", missing,
 			)
 			claim.Corrected = true
+			written, wasFailed, wasEmpty, wasQuiet := assistant.Content, failed, emptyReply, quietFollowUp
 			if ended, returned, err := streamNextRound(correction, effectiveRound, nil); returned {
 				return err
+			} else if !inlineImageReply && (ended || completion.Empty()) {
+				// #1430: it broke off or said nothing. The reply was written
+				// before it, so it ends as it would without this round.
+				assistant.Content, failed, emptyReply, quietFollowUp, followUpErr = written, wasFailed, wasEmpty, wasQuiet, nil
+				break
 			} else if ended {
 				break
 			}

@@ -1267,6 +1267,15 @@ func (m *Module) Offering(id OfferingID) (Offering, bool) {
 	return m.catalog.Get(id)
 }
 
+// SuccessorOffering is the Offering the Schema declares in place of a retired
+// model's Offering, for the same capability.
+func (m *Module) SuccessorOffering(id OfferingID) (OfferingID, bool) {
+	if catalog, ok := m.catalog.(successorCatalog); ok {
+		return catalog.SuccessorOffering(id)
+	}
+	return "", false
+}
+
 func (m *Module) OpenAsset(
 	ctx context.Context,
 	owner OwnerID,

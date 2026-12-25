@@ -88,14 +88,20 @@ func (policy *ProductionPlanPolicy) multiviewStepOffering(command ToolCommand, s
 // same step (ChoiceScope.Covers: the same tool, and its own model if it names
 // one), unless another option of the card is that step or its text asks for
 // another service. options are the card's, text is this option's.
+//
+// A text that only names another brand may ask for it or merely mention it
+// ("in the style of the Tripo one"). Either guess would show a price the click
+// may not run at, so the step.model values to choose from come back (#1430) and
+// the card returns to the Agent once; the same card again says it is a mention.
 func (service *Service) takeHeldStep(ctx context.Context, command ToolCommand, quote choiceStepQuote, action *ChoiceAction,
-	options []ChoiceOptionInput, label, description string) (choiceStepQuote, *HeldStep) {
+	options []ChoiceOptionInput, label, description string) (choiceStepQuote, *HeldStep, []string) {
 	// An option that switches to a function runs it with the defaults: its panel
 	// is still empty, and what a held call passed is not in it either.
 	if quote.step == nil || action != nil && action.Type == catalog.ChoiceActionSwitchOperation {
-		return quote, nil
+		return quote, nil, nil
 	}
 	policy, fixed := service.productionPlans, fixedFunctionService(command, action)
+	var unclear []string
 	for index := len(command.EarlierCalls) - 1; index >= 0; index-- {
 		call := command.EarlierCalls[index]
 		if call.Name == quote.step.Tool && call.TaskID != "" {
@@ -114,7 +120,7 @@ func (service *Service) takeHeldStep(ctx context.Context, command ToolCommand, q
 			if fixed != string(held.OfferingID) {
 				continue
 			}
-			return quote, &held // the function decides the service, not the step
+			return quote, &held, nil // the function decides the service, not the step
 		}
 		if quote.offering.ID != held.OfferingID && slices.ContainsFunc(options, func(option ChoiceOptionInput) bool {
 			return slices.ContainsFunc(option.Steps, func(step ChoiceStep) bool {
@@ -138,10 +144,22 @@ func (service *Service) takeHeldStep(ctx context.Context, command ToolCommand, q
 			own, _, refusal := policy.stepOffering(command, string(held.Capability), "", service.choiceStepMaskTools[step.Tool])
 			otherBrand = refusal != "" || own.ID != held.OfferingID
 		}
-		if quote.step.Model == "" && (len(service.otherModelsInChoiceText(taken, action, label+"\n"+description)) > 0 ||
-			otherBrand || slices.Contains(said.Declined, held.OfferingID)) {
+		declined := slices.Contains(said.Declined, held.OfferingID)
+		otherModel := quote.step.Model == "" && len(service.otherModelsInChoiceText(taken, action, label+"\n"+description)) > 0
+		// A generation model's full name asks for it; a processing service has
+		// only its brand.
+		mentioned := otherBrand && !declined && (!otherModel || offerings[ran].Domain == generation.DomainProcessing)
+		if mentioned && slices.ContainsFunc(command.EarlierCalls[index+1:], func(call ToolCall) bool {
+			return call.Name == command.Call.Name && sameJSON(call.Arguments, command.Call.Arguments)
+		}) {
+			otherModel, otherBrand = false, false
+		}
+		if otherModel || otherBrand || declined {
 			if quote.offering.ID == held.OfferingID {
-				return quote, &held // only its price: the card quotes that service as it is
+				return quote, &held, nil // only its price: the card quotes that service as it is
+			}
+			if mentioned && len(unclear) == 0 {
+				unclear = service.mentionedModels(step, offerings, append([]generation.OfferingID{held.OfferingID}, said.Named...))
 			}
 			continue
 		}
@@ -154,9 +172,31 @@ func (service *Service) takeHeldStep(ctx context.Context, command ToolCommand, q
 				}
 			}
 		}
-		return taken, &held
+		return taken, &held, nil
 	}
-	return quote, nil
+	return quote, nil, unclear
+}
+
+// mentionedModels are the step.model values of these services, in their order.
+func (service *Service) mentionedModels(step ChoiceStep, offerings []generation.Offering, ids []generation.OfferingID) []string {
+	if service.productionPlans.StepModels == nil {
+		return nil
+	}
+	var values []string
+	models := service.productionPlans.StepModels(step.Tool, step.Capability)
+	for _, id := range ids {
+		index := slices.IndexFunc(offerings, func(offering generation.Offering) bool { return offering.ID == id })
+		if index < 0 {
+			continue
+		}
+		for _, model := range models {
+			if ModelNameMatches(offerings[index], model) && !slices.Contains(values, model) {
+				values = append(values, model)
+				break
+			}
+		}
+	}
+	return values
 }
 
 // priceChoiceStep sets the option's price to what its click costs (#1378): the

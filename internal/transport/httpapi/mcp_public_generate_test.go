@@ -563,6 +563,38 @@ func TestMCPServiceChoiceIsExplicitAndNeverSubstituted(t *testing.T) {
 	}
 }
 
+// #1430: a caller that wrote a retired service into its configuration is told
+// which service replaced it, by the id it can pass; nothing is started, and a
+// service of another capability is not pointed to a replacement.
+func TestMCPRetiredServiceNamesItsSuccessor_1430(t *testing.T) {
+	t.Parallel()
+	f := newMCPFixture(t, nil)
+	key := f.issueKey("owner-a", "generate")
+	picture := f.upload(key, testPNG(t, 96))
+	for name, test := range map[string]struct {
+		tool, service, successor string
+		args                     map[string]any
+	}{
+		"text":               {"create_model", "meshy/meshy-7.1/text-to-3d", "meshy/meshy-7.5/text-to-3d", map[string]any{"prompt": "x"}},
+		"image":              {"create_model", "meshy/meshy-7.1/image-to-3d", "meshy/meshy-7.5/image-to-3d", map[string]any{"images": []any{picture}}},
+		"another capability": {"generate_image", "meshy/meshy-7.1/text-to-3d", "", map[string]any{"prompt": "x"}},
+	} {
+		before := f.countRows(`SELECT COUNT(*) FROM generation_tasks`)
+		test.args["service"], test.args["idempotency_key"] = test.service, idem("retired")
+		result := f.call(key, test.tool, test.args)
+		if !result.isError || result.problemCode() != "service_mismatch" || f.countRows(`SELECT COUNT(*) FROM generation_tasks`) != before {
+			t.Errorf("%s = %s", name, result.raw)
+		}
+		if test.successor == "" {
+			if strings.Contains(result.raw, "meshy-7.5") {
+				t.Errorf("%s pointed to a service of another capability: %s", name, result.raw)
+			}
+		} else if !strings.Contains(result.raw, test.service) || !strings.Contains(result.raw, test.successor) {
+			t.Errorf("%s does not name %s: %s", name, test.successor, result.raw)
+		}
+	}
+}
+
 func TestMCPParametersAreValidatedByTheServicesOwnDeclaration(t *testing.T) {
 	t.Parallel()
 	f := newMCPFixture(t, nil)

@@ -499,7 +499,7 @@ func (service *Service) AskChoice(
 				return *refusal, nil
 			}
 			step, services := service.settleProcessingStep(ctx, command, step, action, label, description)
-			step, held := service.takeHeldStep(ctx, command, step, action, arguments.Options, label, description)
+			step, held, mentioned := service.takeHeldStep(ctx, command, step, action, arguments.Options, label, description)
 			step = service.priceChoiceStep(ctx, command, step, action, held)
 			// The Agent reads which value to write, not only which option.
 			values := func(models []string) string {
@@ -507,6 +507,8 @@ func (service *Service) AskChoice(
 			}
 			if models := service.otherModelsInChoiceText(step, action, label+"\n"+description); len(models) > 0 {
 				otherModel = append(otherModel, values(models))
+			} else if len(mentioned) > 0 {
+				otherModel = append(otherModel, values(mentioned))
 			} else if len(services) > 0 && step.step.Model == "" {
 				unknownService = append(unknownService, values(services))
 			}
