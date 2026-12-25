@@ -236,7 +236,11 @@ describe('asset list card loader', () => {
       </SWRConfig>
     );
     let cache = new Map();
-    const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    // SWR starts a read of a mounting card on the next frame, so one frame and one task later every read has started and
+    // its mocked answer is on screen; no length of time is assumed.
+    const settle = () => act(async () => {
+      await new Promise<void>((resolve) => { requestAnimationFrame(() => { setTimeout(resolve, 0); }); });
+    });
     const open = async (getList: ReturnType<typeof vi.fn>) => {
       cache = new Map();
       const client = clientWith(getList);
@@ -304,6 +308,79 @@ describe('asset list card loader', () => {
       await settle();
       expect(getList).toHaveBeenCalledTimes(2);
       expect(screen.queryByTestId('asset-list-edit')).toBeNull();
+    });
+
+    it.each(['focus', 'online'])('makes up for the read a draft held back on %s, though the listing says nothing new', async (event) => {
+      const getList = vi.fn().mockResolvedValueOnce(detail()).mockResolvedValue(detail({ ...confirmed, version: 2 }));
+      await open(getList);
+      fireEvent.click(screen.getByTestId('asset-list-edit'));
+      await settle();
+      act(() => { window.dispatchEvent(new Event(event)); });
+      await settle();
+      expect(getList).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByTestId('asset-list-cancel'));
+      await settle();
+      expect(getList).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId('asset-list-confirm')).toBeNull();
+    });
+
+    it('counts a draft once in strict mode, however often it is opened, and reads again after each way out', async () => {
+      cache = new Map();
+      const getList = vi.fn(async () => detail());
+      const edit = vi.fn(async () => detail());
+      const client = { ...clientWith(getList), edit } as unknown as AssetListClient;
+      const cards = (both: boolean) => (
+        <React.StrictMode>
+          <SWRConfig value={{ provider: () => cache, dedupingInterval: 0, focusThrottleInterval: 0, shouldRetryOnError: false }}>
+            {both ? <div data-testid="chat"><AssetListCardLoader summary={summary()} schema={schema} client={client} /></div> : null}
+            <div data-testid="panel"><AssetListCardLoader summary={summary()} schema={schema} client={client} variant="panel" /></div>
+          </SWRConfig>
+        </React.StrictMode>
+      );
+      const view = render(cards(true));
+      const chat = within(screen.getByTestId('chat'));
+      const panel = within(screen.getByTestId('panel'));
+      await chat.findByTestId('asset-list-edit');
+      const readsOnFocus = async () => {
+        await settle();
+        const before = getList.mock.calls.length;
+        act(() => { window.dispatchEvent(new Event('focus')); });
+        await settle();
+        return getList.mock.calls.length > before;
+      };
+      for (let round = 0; round < 3; round += 1) {
+        fireEvent.click(chat.getByTestId('asset-list-edit'));
+        fireEvent.click(chat.getByTestId('asset-list-cancel'));
+      }
+      expect(await readsOnFocus()).toBe(true);
+
+      fireEvent.click(chat.getByTestId('asset-list-edit'));
+      fireEvent.click(panel.getByTestId('asset-list-edit'));
+      expect(await readsOnFocus()).toBe(false);
+      fireEvent.click(panel.getByTestId('asset-list-save'));
+      await waitFor(() => expect(panel.queryByTestId('asset-list-save')).toBeNull());
+      expect(edit).toHaveBeenCalledTimes(1);
+      expect(await readsOnFocus()).toBe(false);
+
+      view.rerender(cards(false));
+      expect(await readsOnFocus()).toBe(true);
+    });
+
+    it('makes up for the first read of a card that opened while the other one had a draft', async () => {
+      cache = new Map();
+      const getList = vi.fn().mockResolvedValueOnce(detail()).mockResolvedValue(detail({ ...confirmed, version: 2 }));
+      const client = clientWith(getList);
+      const cards = (chat: boolean, panel: boolean) => (
+        <SWRConfig value={{ provider: () => cache, dedupingInterval: 0, shouldRetryOnError: false }}>
+          {chat ? <AssetListCardLoader summary={summary()} schema={schema} client={client} /> : null}
+          {panel ? <AssetListCardLoader summary={summary()} schema={schema} client={client} variant="panel" /> : null}
+        </SWRConfig>
+      );
+      const view = render(cards(true, false));
+      fireEvent.click(await screen.findByTestId('asset-list-edit'));
+      view.rerender(cards(false, true));
+      await waitFor(() => expect(getList).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByTestId('asset-list-confirm')).toBeNull());
     });
 
     it('starts no read by itself while a draft is open: focus, reconnect, the polled run and a second card', async () => {

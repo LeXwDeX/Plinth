@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import useSWR from 'swr';
 
 import { AssetListCard } from '@/components/studio/asset-list-card';
@@ -74,8 +74,27 @@ export function AssetListCardLoader({
   const listed = listState(summary);
   const behind = data !== undefined && listState(data) !== listed
     && !(Date.parse(summary.updated_at) < Date.parse(data.updated_at));
+  // The page may have come back to the front or online while a draft held that read back. The project panel does not read
+  // its listing then, so nothing else says the detail is old, and a decision carries no version: the read is made up for
+  // when the draft ends. A card that mounts under an open draft (of the other card, or of the one it replaces) skips its
+  // first read the same way.
+  const heldBack = useRef(editing);
   useEffect(() => {
-    if (behind && !editing) void mutate();
+    if (!editing) return;
+    const holdBack = () => { if (document.visibilityState !== 'hidden') heldBack.current = true; };
+    window.addEventListener('focus', holdBack);
+    window.addEventListener('online', holdBack);
+    document.addEventListener('visibilitychange', holdBack);
+    return () => {
+      window.removeEventListener('focus', holdBack);
+      window.removeEventListener('online', holdBack);
+      document.removeEventListener('visibilitychange', holdBack);
+    };
+  }, [editing]);
+  useEffect(() => {
+    if (editing || !(behind || heldBack.current)) return;
+    heldBack.current = false;
+    void mutate();
   }, [behind, editing, listed, mutate]);
   if (error && !data) {
     return (
