@@ -116,7 +116,7 @@ func (r *Runtime) ResolveAgentStepAt(ctx context.Context, owner generation.Owner
 	if err != nil {
 		return Run{}, Execution{}, executiongrant.Grant{}, err
 	}
-	matches, err := MatchesFittedPreparedInput(step.Spec, execution.sources(),
+	matches, err := MatchesFittedPreparedInput(step.Spec, frozenSources(run, execution, prepared.NormalizedInput),
 		prepared.NormalizedInput, r.fittedSource(ctx, owner))
 	if err != nil {
 		return Run{}, Execution{}, executiongrant.Grant{}, err
@@ -130,6 +130,30 @@ func (r *Runtime) ResolveAgentStepAt(ctx context.Context, owner generation.Owner
 		return Run{}, Execution{}, executiongrant.Grant{}, ErrConflict
 	}
 	return run, execution, grant, nil
+}
+
+// frozenSources are the pictures the frozen input of a step with an approval must
+// hold: the step's sources now, except at the place of a view the person has
+// replaced. The replacement may be newer than the frozen input, which keeps the
+// picture it was approved with (#1429). AttachPrepared proved that picture when it
+// was frozen, and the grant names exactly that input.
+func frozenSources(run Run, execution Execution, normalized json.RawMessage) []generation.AssetID {
+	spec, sources := execution.Step.Spec, execution.sources()
+	var input map[string]json.RawMessage
+	var frozen []generation.AssetID
+	if json.Unmarshal(normalized, &input) != nil || json.Unmarshal(input[spec.SourceParameter], &frozen) != nil ||
+		len(frozen) != len(sources) {
+		return sources
+	}
+	for index, key := range spec.SourceStepKeys() {
+		replaced := slices.ContainsFunc(run.Steps, func(step Step) bool {
+			return step.Spec.Key == key && step.ReplacementAssetID != ""
+		})
+		if replaced && frozen[index] != "" {
+			sources[index] = frozen[index]
+		}
+	}
+	return sources
 }
 
 // ResolveAgentCurrentStep finds the run step whose Task is still in flight, so

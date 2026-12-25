@@ -75,3 +75,19 @@ func TestHandlesOfThePerspectiveViewAreRefused1429(t *testing.T) {
 		wantMarkedRun(t, run, []string{groupFrontURL, groupLeftURL}, []string{"F", "L"})
 	}
 }
+
+// The listing holds the newest groups only: the perspective view of an older one
+// is found by its own Task and refused the same way.
+func TestAnUnlistedGroupsPerspectiveViewIsRefused1429(t *testing.T) {
+	views := perspectiveGroup(false)
+	views.listed = nil
+	views.members = map[string]bool{"task-front": true, "task-perspective": true}
+	views.sources = map[string]generationtool.ModelSource{
+		"task-front":       {Available: true, View: "front", Label: "正面"},
+		"task-perspective": {Available: true, View: "perspective", Label: "透视图"},
+	}
+	scenario := markedScenario
+	scenario.pictures = []string{groupFrontURL, groupPerspectiveURL}
+	run := runMultiviewIn(t, scenario, views, `{"model":"rodin-gen-2.5","reference_handles":["@img1","@img2"]}`, nil)
+	wantRefusedWith(t, run, strings.ReplaceAll(run.chat.ThreeView.Messages.ViewExcluded, "{view}", "透视图"), "unlisted group")
+}

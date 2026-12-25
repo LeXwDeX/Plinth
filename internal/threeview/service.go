@@ -157,6 +157,10 @@ type ModelSource struct {
 	AssetID string `json:"asset_id,omitempty"`
 	// Note is the Schema's statement that only this view is used.
 	Note string `json:"note"`
+	// View and ViewLabel name the view the Task given to SourceOf made; they are
+	// not part of the group's projection.
+	View      string `json:"-"`
+	ViewLabel string `json:"-"`
 }
 
 // Group is the projection of one three-view run.
@@ -736,8 +740,10 @@ func (s *Service) Replace(ctx context.Context, principal executiongrant.Principa
 	if err := s.releaseRefetchedApproval(ctx, principal, runID, viewKey); err != nil {
 		return Group{}, translate(err)
 	}
+	starting, release := s.holdDependents(run, viewKey)
+	defer release()
 	if _, err := s.runtime.Runs.ReplaceStepOutput(ctx, skillrun.ReplaceCommand{
-		OwnerID: owner, RunID: runID, StepKey: viewKey, AssetID: generation.AssetID(assetID),
+		OwnerID: owner, RunID: runID, StepKey: viewKey, AssetID: generation.AssetID(assetID), KeepInputs: starting,
 	}); err != nil {
 		return Group{}, translate(err)
 	}
@@ -754,6 +760,33 @@ func (s *Service) Replace(ctx context.Context, principal executiongrant.Principa
 	hinted := []Group{group}
 	s.markRechargeHints(ctx, principal.OwnerID, session, hinted)
 	return hinted[0], nil
+}
+
+// holdDependents takes the guards of the views drawn from viewKey, whose own guard
+// the caller holds, so none of them starts while the replacement drops their
+// frozen inputs. It never waits: a view whose guard is taken is being started, and
+// is returned so that its input stays (#1429).
+func (s *Service) holdDependents(run skillrun.Run, viewKey string) (starting []string, release func()) {
+	own := s.guard(string(run.OwnerID), run.ID, viewKey)
+	var held []*sync.Mutex
+	for _, step := range run.Steps {
+		if !slices.Contains(step.Spec.SourceStepKeys(), viewKey) {
+			continue
+		}
+		guard := s.guard(string(run.OwnerID), run.ID, step.Spec.Key)
+		switch {
+		case guard == own || slices.Contains(held, guard):
+		case guard.TryLock():
+			held = append(held, guard)
+		default:
+			starting = append(starting, step.Spec.Key)
+		}
+	}
+	return starting, func() {
+		for _, guard := range held {
+			guard.Unlock()
+		}
+	}
 }
 
 func (s *Service) guard(owner, runID, viewKey string) *sync.Mutex {
@@ -951,7 +984,9 @@ func (s *Service) SourceOf(ctx context.Context, owner, session, taskID string) (
 	}
 	for _, slot := range group.Slots {
 		if slot.TaskID == taskID {
-			return group.ModelSource, true, nil
+			source := group.ModelSource
+			source.View, source.ViewLabel = slot.Key, slot.Label
+			return source, true, nil
 		}
 	}
 	return ModelSource{}, false, nil
@@ -992,7 +1027,8 @@ func (a ForGeneration) ModelSource(ctx context.Context, owner, session, taskID s
 	if err != nil || !member {
 		return generationtool.ModelSource{}, false, err
 	}
-	return generationtool.ModelSource{Available: source.Available, TaskID: source.TaskID, AssetID: source.AssetID}, true, nil
+	return generationtool.ModelSource{Available: source.Available, TaskID: source.TaskID, AssetID: source.AssetID,
+		View: source.View, Label: source.ViewLabel}, true, nil
 }
 
 // GroupViews implements generationtool.ThreeViews.

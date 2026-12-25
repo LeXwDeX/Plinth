@@ -70,6 +70,9 @@ type ModelSource struct {
 	// asset is then an input asset.
 	TaskID  string
 	AssetID string
+	// View and Label name the view the asked Task itself made.
+	View  string
+	Label string
 }
 
 // ThreeViews tells whether a Task is one view of a three-view group of the

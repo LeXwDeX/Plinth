@@ -1494,9 +1494,9 @@ SkillRun 核对 owner/session/turn、冻结输入、Offering 修订、操作及�
 - **可选透视图（#1429，两个配方 revision `2026-12-25.1429.1`）。** 可选步骤 `perspective` 从主体前方偏其自身左侧约 40 度、略高处画一张透视图，只用来展示纵深。默认不出，用户点卡片上的「加做透视图（可选）」或在对话里明确要求时才出，必需视角与 `complete` 不变。
   - **多张来源。** 配方步骤可声明 `additional_source_step_keys`（须是更早、互不重复、不同于 `source_step_key` 的步骤；必做步骤不能依赖可选步骤）。`skillrun.StepSources` 是唯一的来源计算：`source_step_key` 的图、附加来源按声明顺序、最后是 `include_source_asset` 的原图；每张优先用人工替换的图，任一来源没被接受就不能开始。透视图的参考图因此是正面、左侧，设定图再加原图。字段随 `StepSpec` 冻结在 `spec_json`，没有迁移；旧 Run 没有该字段与步骤，照旧读取、继续、重试和转 3D。
   - **来源未就绪。** `threeview.ErrSourceNotReady` 回 409 `three_view_source_not_ready` 与原因文案，不建付费任务；槽位投影 `sources`（来源视角键），卡片据此不给按钮并写明等哪一张。
-  - **来源被重画或替换。** 与正面相同：已完成的后续视角保持原样，卡片的替换提示写明它可能与新图不一致，用户可自行替换。只有已冻结输入、还没有任何授权的后续步骤会退回 `planned`（`thawDependentSkillInputs`），下次开始用新图；已有授权的步骤保持用户批准时看到的输入。
+  - **来源被重画或替换。** 与正面相同：已完成的后续视角保持原样，卡片的替换提示写明它可能与新图不一致，用户可自行替换。只有已冻结输入、还没有任何授权的后续步骤会退回 `planned`（`thawDependentSkillInputs`），下次开始用新图；替换时正在启动的后续步骤（视角锁被占用）不退回。已有授权的步骤保持用户批准时看到的输入，之后停止或恢复该轮时，被替换的那个来源以冻结输入里的图为准。
   - **检查。** `consistency.silhouette_height_views` 声明哪些后续视角比较轮廓高度，留空比较全部；两份 consistency 都写 `["left","back","right"]`。透视图也不在主体占比与镜像的声明里；背景、贴边、主色与部件检查照常。
-  - **不进 3D。** `multiview.excluded_views` 声明只供展示的可选视角，不得同时出现在 `view_order`。按组提交时先剔除它们再选模型；Agent 用句柄点名这类图（含替换图）时，三种多视图模型都以 `messages.view_excluded` 拒绝且不提交。用户在上传面板自己标注的图不拦。槽位投影 `display_only`，前端据此不把它算作四视图。
+  - **不进 3D。** `multiview.excluded_views` 声明只供展示的可选视角，不得同时出现在 `view_order`。按组提交时先剔除它们再选模型；Agent 用句柄点名这类图（含替换图）时，三种多视图模型都以 `messages.view_excluded` 拒绝且不提交。不在列表里的较早分组按图片的 Task 反查视角。用户在上传面板自己标注的图不拦。槽位投影 `display_only`，前端据此不把它算作四视图。
   - **对话。** `create_three_view` 的每个可选视角对应布尔参数 `include_<步骤键>`（`include_right`、`include_perspective`），`ContinueWithin` 收到的是步骤键列表，批准、续出、计划预留与重抽计数是同一套。顺序为多视图顺序中的可选视角，再按配方顺序，即正、左、背、右、透视。
   - 测试：`internal/skillrun/step_sources_1429_test.go`、`internal/adapters/sqlite/three_view_perspective_1429_test.go`、`internal/chat/generationtool/multiview_perspective_1429_test.go`、`src/components/studio/three-view-card-perspective-1429.test.tsx`。
 - **验证范围。** 本机 Go 测试覆盖配方/主体模板校验、来源链与替换资产、一致性阈值与单视角重试、预算覆盖与连续提交、多视图顺序型 Offering、Agent 工具重放与停止身份；fake 栈 `--only three-view` 覆盖预算制连续完成三视角、左/背输入引用正面、无待批准卡、P2 多视图 3D，以及严格模式只启动正面、点击左侧后才开始。真实上游一致性与 3D 背面质量对比按 fake-only 指令 deferred。

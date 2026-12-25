@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/skillrun"
@@ -210,5 +212,69 @@ func TestAgentToolMakesThePerspectiveViewOnlyWhenAsked1429(t *testing.T) {
 		if made := strings.Contains(final.AgentContent, "Perspective"); made != strings.Contains(arguments, `perspective":true`) {
 			t.Fatalf("%s: perspective made = %v, final = %q", arguments, made, final.AgentContent)
 		}
+	}
+}
+
+// Replacing a source view while the perspective view is being made keeps the
+// Agent's call alive: Stop still finds the running view, and the replay after it
+// finished completes the group with the picture it was approved with.
+func TestReplacingASourceWhileThePerspectiveViewRuns1429(t *testing.T) {
+	for _, view := range []string{"front", "left"} {
+		t.Run(view, func(t *testing.T) {
+			f := newPerspectiveFixture(t, "auto", false)
+			ctx := context.Background()
+			observe := func(chat.ToolObservation) error { return nil }
+			executor, command := f.toolFor(t, `{"subject_type":"humanoid","include_perspective":true}`)
+			result, err := executor.Execute(ctx, command, observe)
+			for i := 0; i < 3 && err == nil; i++ {
+				command.BoundTaskID = result.TaskID
+				f.finish(t, result.TaskID, "asset-running-"+strconv.Itoa(i))
+				result, err = executor.Execute(ctx, command, observe)
+			}
+			if err != nil || !result.AwaitTask {
+				t.Fatalf("perspective: %+v err=%v", result, err)
+			}
+			f.upload(t, "source-upload")
+			if _, err := f.views.Replace(ctx, perspectivePerson, "session-a", f.toolRun(t).ID, view, "source-upload"); err != nil {
+				t.Fatal(err)
+			}
+			command.BoundTaskID = result.TaskID
+			if identity, err := executor.TaskIdentityForCall(ctx, command); err != nil || identity.TaskID != result.TaskID {
+				t.Fatalf("stop identity = %+v err=%v, want %s", identity, err, result.TaskID)
+			}
+			f.finish(t, result.TaskID, "asset-running-last")
+			if result, err = executor.Execute(ctx, command, observe); err != nil || !strings.Contains(result.AgentContent, "completed") {
+				t.Fatalf("replay: %+v err=%v", result, err)
+			}
+		})
+	}
+}
+
+// A view that is being started keeps the input its approval is about to name.
+func TestReplacingKeepsTheInputOfAViewBeingStarted1429(t *testing.T) {
+	f := newPerspectiveFixture(t, "auto", false)
+	ctx := context.Background()
+	f.continueAll(t, nil, f.startFrontByPolicy(t))
+	if _, _, err := f.runtime.PrepareStep(ctx, "owner-a", f.run.ID, "perspective"); err != nil {
+		t.Fatal(err)
+	}
+	f.upload(t, "left-upload")
+	if _, err := f.runtime.Runs.ReplaceStepOutput(ctx, skillrun.ReplaceCommand{OwnerID: "owner-a", RunID: f.run.ID,
+		StepKey: "left", AssetID: "left-upload", KeepInputs: []string{"perspective"}}); err != nil {
+		t.Fatal(err)
+	}
+	if step := f.step(t, "perspective"); step.Phase != skillrun.Prepared || step.PreparedInputID == "" {
+		t.Fatalf("the input was dropped under a start: %+v", step)
+	}
+}
+
+// The listing holds the newest groups; an older group's view is known by its Task.
+func TestSourceOfNamesTheViewTheTaskMade1429(t *testing.T) {
+	f := newPerspectiveFixture(t, "auto", false)
+	f.continueAll(t, []string{"perspective"}, f.startFrontByPolicy(t))
+	source, member, err := threeview.ForGeneration{Service: f.views}.ModelSource(context.Background(), "owner-a", "session-a",
+		string(f.step(t, "perspective").TaskID))
+	if err != nil || !member || source.View != "perspective" || source.Label != "Perspective" || source.AssetID != "asset-0" {
+		t.Fatalf("source = %+v member=%v err=%v", source, member, err)
 	}
 }

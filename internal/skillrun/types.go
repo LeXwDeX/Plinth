@@ -251,6 +251,10 @@ type ReplaceCommand struct {
 	RunID   string
 	StepKey string
 	AssetID generation.AssetID
+	// KeepInputs are the steps drawn from this one that are being started right
+	// now: their frozen input stays, because the approval about to be asked for
+	// names it, and one approval identity cannot name a second input (#1429).
+	KeepInputs []string
 }
 
 type ReviewCommand struct {

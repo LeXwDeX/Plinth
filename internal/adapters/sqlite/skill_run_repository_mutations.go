@@ -514,7 +514,7 @@ func (r *Repository) ReplaceSkillStepOutput(ctx context.Context, cmd skillrun.Re
 			cmd.AssetID, run.ID, cmd.StepKey); err != nil {
 			return err
 		}
-		if err := thawDependentSkillInputs(ctx, conn, run, cmd.StepKey); err != nil {
+		if err := thawDependentSkillInputs(ctx, conn, run, cmd.StepKey, cmd.KeepInputs); err != nil {
 			return err
 		}
 		return touchSkillRun(ctx, conn, run)
@@ -524,12 +524,12 @@ func (r *Repository) ReplaceSkillStepOutput(ctx context.Context, cmd skillrun.Re
 // thawDependentSkillInputs drops the frozen input of the steps drawn from a
 // view the person just replaced, as long as nothing was asked for with it (no
 // approval exists): the next start freezes the replacement (#1429). A step with
-// an approval or a Task keeps the input the person saw, and a finished view
-// stays as it is.
-func thawDependentSkillInputs(ctx context.Context, conn *sql.Conn, run skillrun.Run, source string) error {
+// an approval or a Task keeps the input the person saw, a step in keep is being
+// started with its input, and a finished view stays as it is.
+func thawDependentSkillInputs(ctx context.Context, conn *sql.Conn, run skillrun.Run, source string, keep []string) error {
 	for _, step := range run.Steps {
 		if step.Phase != skillrun.Prepared || step.GrantRequestID != "" ||
-			!slices.Contains(step.Spec.SourceStepKeys(), source) {
+			!slices.Contains(step.Spec.SourceStepKeys(), source) || slices.Contains(keep, step.Spec.Key) {
 			continue
 		}
 		if _, err := conn.ExecContext(ctx, `UPDATE skill_run_steps SET phase=?,prepared_input_id=NULL,prepared_input_hash=NULL

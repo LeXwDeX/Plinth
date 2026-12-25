@@ -418,16 +418,34 @@ func (executor *Executor) excludedViewRefusal(ctx context.Context, command chat.
 			// has no Task in its address.
 			for _, task := range []string{view.TaskID, ""} {
 				if address, named := executor.viewURL(task, view.AssetID); named && slices.Contains(urls, address) {
-					label := view.Label
-					if label == "" {
-						label = view.View
-					}
-					return strings.ReplaceAll(executor.localized(command, threeView.Messages.ViewExcluded), "{view}", label), nil
+					return executor.viewExcludedText(command, view.View, view.Label), nil
 				}
 			}
 		}
 	}
+	// The listing holds the newest groups only; a generated picture of an older
+	// group is found by its own Task.
+	for _, url := range urls {
+		taskID, generated := executor.taskOfAssetURL(url)
+		if !generated {
+			continue
+		}
+		source, member, err := executor.threeViews.ModelSource(ctx, command.OwnerID, command.SessionID, taskID)
+		if err != nil {
+			return "", err
+		}
+		if member && slices.Contains(threeView.Multiview.ExcludedViews, source.View) {
+			return executor.viewExcludedText(command, source.View, source.Label), nil
+		}
+	}
 	return "", nil
+}
+
+func (executor *Executor) viewExcludedText(command chat.ToolCommand, view, label string) string {
+	if label == "" {
+		label = view
+	}
+	return strings.ReplaceAll(executor.localized(command, executor.chat.ThreeView.Messages.ViewExcluded), "{view}", label)
 }
 
 // groupViewsByURL is the real view of each picture of the session's three-view

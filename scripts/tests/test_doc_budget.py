@@ -164,9 +164,9 @@ GRANDFATHERED = {
     # +393 bytes: a timeout whose charge is open in the retry budgets (#1360), same rule.
     # +98 bytes: a plan continuation of a production-list item stays the item's (#1360), same rule.
     # +117 bytes: such a result is never a picture the person just put there (#1427), same rule.
-    # +2934 bytes: steps drawn from several views, and a view that is only shown (#1429), a data and execution contract
+    # +3159 bytes: steps drawn from several views, and a view that is only shown (#1429), a data and execution contract
     # change.
-    "docs/architecture/07-generation-processing.md": (1023915, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1024140, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
