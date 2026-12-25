@@ -132,7 +132,8 @@ GRANDFATHERED = {
     # +778 bytes: how to go back from v1.10.2 to v1.10.0 without losing paid Tasks.
     # +541 bytes: the upgrade note of #1444 (two optional groups of texts, how to roll back).
     # +158 bytes: the external MCP enum a custom Catalog has to extend for #1444.
-    "docs/deployment.md": (193339, 1752, 39),
+    # +569 bytes: that rollback, corrected by the drill on v1.10.0 data.
+    "docs/deployment.md": (193908, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
