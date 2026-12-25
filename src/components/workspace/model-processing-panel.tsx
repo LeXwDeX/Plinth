@@ -69,8 +69,8 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  // The steps whose extra cost was not agreed to when the server refused the plan: their option is shown beside the refusal.
-  const [askConsent, setAskConsent] = useState<string[]>([]);
+  // The steps whose extra cost was not agreed to when the server refused the plan: their option is shown beside that refusal, and goes with it.
+  const [askConsent, setAskConsent] = useState<{ refusal: string; capabilities: string[] } | null>(null);
   const lastSubmit = useRef<{ body: string; key: string } | null>(null);
   // 同一张风格图重试时复用已上传的输入资产，计划请求体与幂等键保持不变。
   const uploadedInputs = useRef(new Map<string, string>());
@@ -190,6 +190,10 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
     setValues((current) => ({ ...current, [key]: { ...current[key], [name]: value } }));
   };
   const consentOf = (offering: (typeof steps)[number]['offering']) => panelFields(offering).filter((field) => field.name === offering.extra_credit_consent_parameter);
+  const mayNeedConsent = (step: (typeof pricedSteps)[number]) => consentOf(step.offering).length > 0 && step.quote?.native_quote?.extra_amount !== '0';
+  // Another service or other values may have nothing extra to agree to.
+  const consentSteps = askConsent && askConsent.refusal === error
+    ? pricedSteps.filter((step) => askConsent.capabilities.includes(step.capability) && mayNeedConsent(step)) : [];
   const missingSummary = steps.filter((step) => (missingFields[step.capability] ?? []).length > 0).map((step) =>
     `${schema.capabilities.find((item) => item.id === step.capability)?.label_cn ?? step.capability}: ${(missingFields[step.capability] ?? []).map((field) => field.label).join(' / ')}`);
 
@@ -234,7 +238,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
 
   const submit = async () => {
     if (!valid || !sessionID) return;
-    setBusy(true); setError(''); setAskConsent([]);
+    setBusy(true); setError(''); setAskConsent(null);
     try {
       const currentOfferings = await refreshOfferings();
       if (steps.some((step) => !currentOfferings?.[step.capability]?.some((offering) =>
@@ -254,9 +258,10 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
       const response = await fetch(schema.runtime.http.routes.processing_plans, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body });
       if (!response.ok) {
         const problem: { detail?: string } = await response.json().catch(() => ({}));
-        if (response.status === 400) setAskConsent(pricedSteps.filter(({ offering, capability, quote }) => quote?.native_quote?.extra_amount !== '0'
-          && consentOf(offering).some((field) => stepInputs[capability]?.[field.name] !== true)).map((step) => step.capability));
-        throw new Error(problem.detail || schemaText(schema, 'ui.workspace.processing.submit_failed'));
+        const refusal = problem.detail || schemaText(schema, 'ui.workspace.processing.submit_failed');
+        if (response.status === 400) setAskConsent({ refusal, capabilities: pricedSteps.filter((step) => mayNeedConsent(step)
+          && consentOf(step.offering).some((field) => stepInputs[step.capability]?.[field.name] !== true)).map((step) => step.capability) });
+        throw new Error(refusal);
       }
       setOpenedPlan('');
       await reload();
@@ -507,7 +512,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
           {notice(reasonText('required_missing'), formatSchemaText(schemaText(schema, 'ui.workspace.processing.required_missing'), { fields: missingSummary.join(' · ') }), 'processing-missing')}
         </div>}
         {(error || resume.error) && <p role="alert" className="mb-3 text-sm text-destructive">{error || resume.error}</p>}
-        {steps.filter((step) => askConsent.includes(step.capability)).map((step) => <div key={step.capability} className="mb-3" data-testid={`processing-consent-${step.capability}`}>
+        {consentSteps.map((step) => <div key={step.capability} className="mb-3 [&_label]:min-w-0 [&_label]:flex-1 [&_label]:whitespace-normal" data-testid={`processing-consent-${step.capability}`}>
           <p className="mb-1 text-xs text-muted-foreground">{schema.capabilities.find((item) => item.id === step.capability)?.label_cn ?? step.capability}</p>
           <SchemaParameters parameters={consentOf(step.offering)} values={formValues(step)} onChange={(name, value) => setValue(step, name, value)} disabled={working || activePlan} />
         </div>)}

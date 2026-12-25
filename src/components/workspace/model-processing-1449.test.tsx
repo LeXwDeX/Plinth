@@ -131,6 +131,24 @@ describe('a refused plan (#1449)', () => {
     expect(within(footer()).queryByRole('checkbox')).toBeNull();
   });
 
+  it('takes the consent away once the service or the values have nothing extra to agree to', async () => {
+    const own = wire('meshy/processing/retexture', { id: 'other/processing/retexture', default_native_quote: quote('15'), extra_credit_consent_parameter: undefined });
+    mock.offerings.retexture.push(own);
+    created = { status: 400, body: { detail: refused } };
+    await choose('retexture');
+    await act(async () => { prompt(); });
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    await act(async () => { fireEvent.click(confirm()); });
+    await within(footer()).findByTestId('processing-consent-retexture');
+    await act(async () => { resolution('2k'); });
+    await waitFor(() => expect(within(footer()).queryByTestId('processing-consent-retexture')).toBeNull());
+    await act(async () => { resolution('8k'); });
+    await within(footer()).findByTestId('processing-consent-retexture');
+    const service = screen.getByLabelText(messages['ui.workspace.processing.offering']);
+    await act(async () => { fireEvent.change(service, { target: { value: 'other/processing/retexture' } }); });
+    await waitFor(() => expect(within(footer()).queryByTestId('processing-consent-retexture')).toBeNull());
+  });
+
   it('asks for no consent a refusal cannot be about: nothing extra is charged', async () => {
     created = { status: 400, body: { detail: refused } };
     await choose('retexture');
