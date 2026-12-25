@@ -391,8 +391,10 @@ type task struct {
 	// echoed under input by the task poll and deciding what the export carries.
 	convert map[string]any
 	// done marks a task whose last poll answered a terminal status. The account
-	// concurrency pool (#468) counts tasks that are not done.
+	// concurrency pool (#468) counts tasks that have not ended (endedLocked).
 	done bool
+	// lastContact is when the task was accepted or last polled (abandoned.go, #1436).
+	lastContact time.Time
 	// final is that terminal status ("" until a poll answered one): a task that
 	// was never polled to its end has not succeeded from a dependent request's
 	// point of view (Smart Segmentation answers 2007 for it, processing.go).
@@ -646,13 +648,14 @@ func (h *handler) getBalance(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, body)
 }
 
-// frozenCredits is the price of the priced tasks that have not reached a terminal poll.
+// frozenCredits is the price of the priced tasks that have not ended (endedLocked).
 func (h *handler) frozenCredits() float64 {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	var frozen float64
+	now := h.env.Now()
 	for _, t := range h.tasks {
-		if t.done {
+		if t.endedLocked(now) {
 			continue
 		}
 		if price, priced := t.price(); priced {
@@ -1045,6 +1048,7 @@ func (h *handler) create(k kind) http.HandlerFunc {
 			h.render(w, r, fakeupstream.ScenarioConcurrencyLimit)
 			return
 		}
+		t.lastContact = h.env.Now()
 		h.tasks[t.id] = t
 		h.mu.Unlock()
 		if t.scenario == fakeupstream.ScenarioLostResponse {
@@ -1109,12 +1113,13 @@ func (h *handler) urlSource(raw string) *task {
 	return nil
 }
 
-// inflightLocked counts the tasks of one category that have not reached a
-// terminal poll. The caller holds h.mu.
+// inflightLocked counts the tasks of one category that have not ended
+// (endedLocked). The caller holds h.mu.
 func (h *handler) inflightLocked(category string) int {
 	count := 0
+	now := h.env.Now()
 	for _, t := range h.tasks {
-		if !t.done && concurrencyCategory(t) == category {
+		if !t.endedLocked(now) && concurrencyCategory(t) == category {
 			count++
 		}
 	}
@@ -1222,6 +1227,7 @@ func (h *handler) getTask(w http.ResponseWriter, r *http.Request) {
 	}
 	h.mu.Lock()
 	t.polls++
+	t.lastContact = h.env.Now()
 	n := t.polls
 	status := statusSuccess
 	switch {
