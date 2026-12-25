@@ -660,17 +660,17 @@ func TestThreeViewTo3DTakesTheRunIDFromTheGroupsBlock(t *testing.T) {
 	}
 }
 
-// #239: a 2D drawing request without a brief asks the 2D purpose, but only
-// when the delivery requirements are still open; a request that already names
-// the frame, size or background goes straight to the image tool.
-func TestImageDrawingWithoutABriefAsksThe2DPurposeOnlyWhenSpecsAreOpen(t *testing.T) {
+// #964: a 2D drawing request goes straight to the image tool, with or without
+// a production brief; no purpose card comes before the first picture. The 3D
+// purpose card of a new 3D job stays (#103).
+func TestImageDrawingWithoutABriefDrawsWithoutAskingThePurpose(t *testing.T) {
 	system := func(brief, domain string) []agents.Message {
 		return []agents.Message{{
 			Role:    "system",
 			Content: "你是 Agent。\n" + domain + "\n[Production brief]\n" + brief,
 		}}
 	}
-	missing := "尚未建立制作简报。开始 2D 或 3D 工作前，先用一两个简短的问题问清用途。"
+	missing := "尚未建立制作简报。3D 用途推不出来时问用途；2D 直接出图。"
 	image := "本轮用户正在 2D 图片工作区（仅为提示）。"
 	threeD := "本轮用户正在 3D 模型工作区（仅为提示）。"
 	tests := []struct {
@@ -681,9 +681,19 @@ func TestImageDrawingWithoutABriefAsksThe2DPurposeOnlyWhenSpecsAreOpen(t *testin
 		args   map[string]any
 	}{
 		{
-			name: "an open 2D request asks the 2D purpose", system: system(missing, image),
-			text: "画一张游戏角色立绘", tool: "ask_choice",
-			args: map[string]any{"kind": "image_usage_profile"},
+			name: "an open 2D request draws at once", system: system(missing, image),
+			text: "画一张游戏角色立绘", tool: "refine_image",
+			args: map[string]any{"prompt": "画一张游戏角色立绘"},
+		},
+		{
+			name: "starting a 2D drawing opens no 3D purpose card", system: system(missing, image),
+			text: "开始制作，画一张海报", tool: "refine_image",
+			args: map[string]any{"prompt": "开始制作，画一张海报"},
+		},
+		{
+			name: "starting a 3D job still asks the 3D purpose", system: system(missing, threeD),
+			text: "开始制作", tool: "ask_choice",
+			args: map[string]any{"kind": "usage_profile"},
 		},
 		{
 			name: "a request with specs does not ask", system: system(missing, image),
@@ -709,6 +719,29 @@ func TestImageDrawingWithoutABriefAsksThe2DPurposeOnlyWhenSpecsAreOpen(t *testin
 				t.Fatalf("got %s %#v, want %s %#v", tool, arguments, test.tool, test.args)
 			}
 		})
+	}
+}
+
+// #964: without a production brief the open request takes the same flow: one
+// image first, then the quantity card, and no purpose card.
+func TestOpenConceptRequestWithoutABriefDrawsOneThenOffersTheQuantityCard(t *testing.T) {
+	missing := agents.Message{Role: "system", Content: "尚未建立制作简报。\n本轮用户正在 2D 图片工作区"}
+	open := agents.Message{Role: "user", Content: "画一个森林守卫，先给几个方向"}
+	first, err := newRoutingAdapter(t).Stream(context.Background(), agents.Request{
+		Messages: []agents.Message{missing, open},
+		Tools:    allTools,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.ToolCalls) != 2 || first.ToolCalls[0].Name != "refine_image" || first.ToolCalls[1].Name != "ask_choice" {
+		t.Fatalf("first reply = %+v, want one image and then the quantity card", first.ToolCalls)
+	}
+	var asked struct {
+		Kind string `json:"kind"`
+	}
+	if err := json.Unmarshal(first.ToolCalls[1].Arguments, &asked); err != nil || asked.Kind != "concept_quantity" {
+		t.Fatalf("card = %s %v, want the quantity card", first.ToolCalls[1].Arguments, err)
 	}
 }
 

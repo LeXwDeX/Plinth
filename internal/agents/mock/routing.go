@@ -69,7 +69,8 @@ var (
 	formatWordPattern    = regexp.MustCompile(`(?i)(gltf|glb|fbx|obj|usdz|stl|3mf)`)
 	// 3D 制作开工的说法：还没有制作简报时，mock 先用选择卡问用途（#103）。
 	startMakingPattern = regexp.MustCompile(`开始制作|开始做|开工`)
-	// #239: 2D 绘制意图与已经说清的规格。2D 引导更轻：需求已说清（画幅、尺寸、透明背景等）时不出卡。
+	// 2D 绘制意图与已经说清的规格（画幅、尺寸、透明背景等）：没有制作简报时也直接出图，不先问用途（#964）；
+	// 规格已说清时连数量卡也不开。
 	drawingIntentPattern     = regexp.MustCompile(`画一|画个|画张|绘制|立绘|插画|图标|贴图|概念图|海报|封面|出图|生成.*(图|插画|立绘|图标)`)
 	explicitImageSpecPattern = regexp.MustCompile(`\d+\s*[:：]\s*\d+|\d+\s*[x×]\s*\d+|透明背景|背景透明|纯色背景|白色背景|尺寸|像素|竖版|横版|方形`)
 	// #242：开放需求先发散。只匹配测试用的开放说法；明确规格或参考图
@@ -364,8 +365,9 @@ func splitVariants(list string) []string {
 }
 
 // conceptDirectionCalls answers an open 2D request with the shipped flow
-// (#242, #360, #873): the first reply draws 1 image with refine_image and then
-// offers the quantity card, which blocks nothing; once the person answers it,
+// (#242, #360, #873), with or without a production brief (#964): the first
+// reply draws 1 image with refine_image and then offers the quantity card,
+// which blocks nothing; once the person answers it,
 // the reply after the answer draws exactly that many sketches and, for two or
 // more, opens one concept direction card whose options carry the sketch
 // handles and the exact refine_image arguments. The sketch handles follow the
@@ -377,7 +379,7 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 	if !adapter.wants(request, toolCreateConceptSketch) || !adapter.wants(request, toolAskChoice) {
 		return nil
 	}
-	if workspaceDomain(request.Messages) != "image" || briefMissing(request.Messages) {
+	if workspaceDomain(request.Messages) != "image" {
 		return nil
 	}
 	match := conceptQuantityAnswerPattern.FindStringSubmatch(text)
@@ -554,16 +556,11 @@ func (adapter *Adapter) route(request agents.Request, text string) (string, map[
 		}
 		return toolUpdateSessionNotes, map[string]any{"notes": notes}
 
-	case adapter.wants(request, toolAskChoice) && briefMissing(request.Messages) &&
-		workspaceDomain(request.Messages) == "image" && drawingIntentPattern.MatchString(text) &&
-		!explicitImageSpecPattern.MatchString(text):
-		// #239: a 2D drawing request without a brief asks the 2D purpose, but
-		// only when the request still leaves the delivery requirements open.
-		return toolAskChoice, map[string]any{"kind": "image_usage_profile"}
-
-	case adapter.wants(request, toolAskChoice) && briefMissing(request.Messages) && startMakingPattern.MatchString(text):
+	case adapter.wants(request, toolAskChoice) && briefMissing(request.Messages) && startMakingPattern.MatchString(text) &&
+		!(workspaceDomain(request.Messages) == "image" && drawingIntentPattern.MatchString(text)):
 		// #103: a new 3D job has no production brief yet; the mock asks the
-		// purpose on the generic card, whose options the server builds.
+		// purpose on the generic card, whose options the server builds. A 2D
+		// drawing request asks no purpose before its first picture (#964).
 		return toolAskChoice, map[string]any{"kind": "usage_profile"}
 
 	case adapter.wants(request, toolModelFromViews) && directedMultiview(request) != nil:
