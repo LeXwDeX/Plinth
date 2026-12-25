@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import useSWR from 'swr';
-import { AlertTriangle, Box, ChevronLeft, ChevronRight, Copy, Download, Loader2, Maximize2, RotateCw, Share2, Eye } from 'lucide-react';
+import { AlertTriangle, Ban, Box, ChevronLeft, ChevronRight, Copy, Download, Loader2, Maximize2, RotateCw, Share2, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ResultAttachments } from './result-attachments';
@@ -135,9 +135,15 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
   );
   const splatAvailableCount = gaussianSplatAvailableCount(splatOfferings);
   const splatCanRun = canCreateGaussianSplat(splatTool, splatOfferings);
-  const stateLabel = task ? findTaskState(schema.task_states, task.state)?.label : undefined;
+  const taskState = task ? findTaskState(schema.task_states, task.state) : null;
+  const stateLabel = taskState?.label;
+  // #1256: a canceled task is no failure, so its reason is not written in red. Until its detail is read (or when that
+  // read fails) the reason comes from the tracked task, and so does the state.
+  const shownState = task ? taskState : findTaskState(schema.task_states, tracked?.state ?? '');
+  const canceled = shownState?.outcome === 'canceled';
+  const canceledLabel = canceled ? shownState?.label : undefined;
   const failureText = status === 'failed'
-    ? resolveErrorText(schema.content.messages, task?.failure?.detail || tracked?.failure?.detail || tracked?.liveError, text('ui.workspace.tasks.error_title'))
+    ? resolveErrorText(schema.content.messages, task?.failure?.detail || tracked?.failure?.detail || tracked?.liveError, canceledLabel ?? text('ui.workspace.tasks.error_title'))
     : '';
   const loadFailed = hasTask && !task && Boolean(error);
 
@@ -258,7 +264,7 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
           status === 'ready' || status === 'failed' ? (
             <UnavailableNotice className={`${displayTarget.kind === 'other' ? 'p-3' : 'p-6'} text-sm`} testId={status === 'failed' ? 'result-detail-no-file' : 'result-detail-no-preview'}
               label={unavailableLabel(schema, text(status === 'failed' ? 'ui.unavailable.reason.result.no_file' : 'ui.unavailable.reason.result.no_preview'))}
-              detail={status === 'ready' && displayTarget.kind === 'other' ? schema.task_history.assets.attachments.no_preview : text(status === 'ready' ? 'ui.account.preview_unavailable' : 'ui.result.detail.no_file_failed')} />
+              detail={status === 'ready' && displayTarget.kind === 'other' ? schema.task_history.assets.attachments.no_preview : status === 'failed' && canceledLabel ? canceledLabel : text(status === 'ready' ? 'ui.account.preview_unavailable' : 'ui.result.detail.no_file_failed')} />
           ) : (
             <p className={`flex items-center gap-2 ${displayTarget.kind === 'other' ? 'p-3' : 'p-6'} text-sm text-muted-foreground`} role="status">
               <Loader2 className="size-4 animate-spin" aria-hidden />{text('ui.result.detail.no_file_running')}
@@ -291,8 +297,8 @@ export function ResultDetail({ target }: { target: ResultTarget }) {
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]" data-testid="result-detail-body">
         {failureText ? (
-          <p className="flex items-start gap-1.5 text-xs text-destructive" role="alert" data-testid="result-detail-failure">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />{failureText}
+          <p className={`flex items-start gap-1.5 text-xs ${canceled ? 'text-muted-foreground' : 'text-destructive'}`} role={canceled ? 'status' : 'alert'} data-testid="result-detail-failure">
+            {canceled ? <Ban className="mt-0.5 size-3.5 shrink-0" aria-hidden /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />}{failureText}
           </p>
         ) : null}
         {status === 'pending' || status === 'running' ? (

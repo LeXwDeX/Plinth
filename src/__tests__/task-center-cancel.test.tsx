@@ -301,3 +301,22 @@ it('says on the task row what a succeeded task did not deliver, and says nothing
     expect(html).toContain('complete-task');
   } finally { storeState.trackedTasks = previous; }
 });
+
+it('writes the reason of a canceled task in a neutral colour, and of a failed one in red (#1256)', () => {
+  const previous = storeState.trackedTasks;
+  const failure = (detail: string) => ({ detail, retryable: false, failureClass: 'rejected', ambiguous: false }) as TrackedTask['failure'];
+  const row = (state: string, detail: string) => {
+    storeState.trackedTasks = [{ ...trackedTask('ended', state, true), failure: failure(detail) }];
+    const html = renderToStaticMarkup(<TaskDrawer />);
+    expect(html).toContain(detail);
+    return html;
+  };
+  try {
+    for (const detail of [msg('failure.reason.canceled_by_user'), '上游任务已取消']) {
+      const html = row('CANCELED', detail);
+      expect(html).not.toContain('text-destructive');
+      expect(html).toContain(`>${defaultCatalog.application.task_states.find((item) => item.internal_state === 'CANCELED')!.label}<`);
+    }
+    expect(row('FAILED', '上游拒绝了请求')).toContain('text-destructive');
+  } finally { storeState.trackedTasks = previous; }
+});

@@ -11,6 +11,7 @@ import { targetOfTaskAssets } from '@/lib/workspace/result-target';
 import { parseModelFormatCoverage, type ModelFormatCoverage } from '@/lib/workspace/model-formats';
 import type { LineageInput } from '@/lib/workspace/lineage';
 import { blankTile, type VersionTiles } from '@/lib/workspace/versions';
+import { useWorkspaceStore, type TrackedTask } from '@/store/workspace-store';
 
 const schema = defaultCatalog.application as unknown as ProductSchema;
 const state: { task: TaskDetailWire | null; offering: OfferingWire | undefined } = { task: null, offering: undefined };
@@ -216,6 +217,53 @@ describe('ResultDetail', () => {
     expect(html).toContain('data-testid="result-detail-failure"');
     expect(html).toContain('上游拒绝了请求');
     expect(html).toContain('data-testid="task-recovery-loading"');
+  });
+
+  it('writes the reason of a canceled task in a neutral colour, and of a failed one in red (#1256)', () => {
+    const reason = (state_: string) => {
+      state.task = ready({ state: state_, session_id: 's1', assets: [], failure: { class: 'rejected', retryable: false, detail: '这项任务已按你的操作停止。' } });
+      const html = renderToStaticMarkup(<ResultDetail target={{ ...target, url: '', status: 'failed' }} />);
+      return html.match(/<p[^>]*data-testid="result-detail-failure".*?<\/p>/)![0];
+    };
+    expect(reason('CANCELED')).toContain('这项任务已按你的操作停止。');
+    expect(reason('CANCELED')).not.toContain('text-destructive');
+    expect(reason('FAILED')).toContain('text-destructive');
+  });
+
+  it('names a canceled task by its Schema label, not as a failure, for the missing file and without a reason (#1256)', () => {
+    const label = schema.task_states.find((item) => item.internal_state === 'CANCELED')!.label;
+    const show = (state_: string) => {
+      state.task = ready({ state: state_, session_id: 's1', assets: [], failure: null });
+      const html = renderToStaticMarkup(<ResultDetail target={{ ...target, url: '', status: 'failed' }} />);
+      return {
+        noFile: html.match(/data-testid="unavailable-detail">([^<]*)</)![1],
+        reason: html.match(/<p[^>]*data-testid="result-detail-failure".*?<\/p>/)![0],
+      };
+    };
+    const messages = schema.content.messages;
+    expect(show('CANCELED').noFile).toBe(label);
+    expect(show('CANCELED').reason).toContain(label);
+    expect(show('CANCELED').reason).not.toContain(messages['ui.workspace.tasks.error_title']);
+    expect(show('FAILED').noFile).toBe(messages['ui.result.detail.no_file_failed']);
+    expect(show('FAILED').reason).toContain(messages['ui.workspace.tasks.error_title']);
+  });
+
+  it('reads the state of the tracked task while the detail is not read yet (#1256)', () => {
+    // Server rendering reads the store's initial state.
+    const store = useWorkspaceStore.getInitialState();
+    const previous = store.trackedTasks;
+    const reason = (state_: string) => {
+      store.trackedTasks = [{ taskId: 't1', state: state_, terminal: true, liveError: '', prompt: '', capability: 'text-to-image',
+        failure: { failureClass: 'rejected', retryable: false, ambiguous: false, detail: '这项任务已按你的操作停止。' } } as unknown as TrackedTask];
+      const html = renderToStaticMarkup(<ResultDetail target={{ ...target, url: '', status: 'failed' }} />);
+      return html.match(/<p[^>]*data-testid="result-detail-failure".*?<\/p>/)![0];
+    };
+    try {
+      expect(reason('CANCELED')).toContain('这项任务已按你的操作停止。');
+      expect(reason('CANCELED')).toContain('role="status"');
+      expect(reason('CANCELED')).not.toContain('text-destructive');
+      expect(reason('FAILED')).toContain('text-destructive');
+    } finally { store.trackedTasks = previous; }
   });
 
   it('links a recovered task to its original task and resolves its returned model bytes for preview', () => {

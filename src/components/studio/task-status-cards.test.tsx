@@ -202,3 +202,54 @@ describe('TaskStatusCards vendor failure (#758)', () => {
     expect(html).not.toContain('data-testid="chat-task-retry"');
   });
 });
+
+describe('TaskStatusCards canceled task (#1256)', () => {
+  // The three ways a watched task ends without a result; the detail is the server's.
+  const endedCard = (state_: string, detail: string): HTMLElement => {
+    state.tracked = [running({ taskId: 'c1' }), running({ taskId: 'c2' })];
+    const cards = <><TaskStatusCards part="running" /><TaskStatusCards part="failed" /></>;
+    const view = render(cards);
+    state.tracked = [
+      running({ taskId: 'c1', state: state_, terminal: true, failure: { failureClass: 'rejected', detail, retryable: false, ambiguous: false } }),
+      running({ taskId: 'c2' }),
+    ];
+    view.rerender(<><TaskStatusCards part="running" /><TaskStatusCards part="failed" /></>);
+    return view.container;
+  };
+  const label = schema.task_states.find((item) => item.internal_state === 'CANCELED')!.label;
+  const capability = schema.capabilities.find((item) => item.id === 'text-to-3d')!.label_cn!;
+
+  it.each([
+    ['the user', schema.content.messages['failure.reason.canceled_by_user']],
+    ['the provider', '上游任务已取消'],
+  ])('shows a neutral card with the Schema label and keeps the explanation when canceled by %s', (_by, detail) => {
+    const view = endedCard('CANCELED', detail);
+    const card = view.querySelector('[data-testid="chat-task-canceled"]');
+    expect(card).not.toBeNull();
+    expect(view.querySelector('[data-testid="chat-task-failure"]')).toBeNull();
+    expect(card!.className).not.toContain('destructive');
+    expect(card!.querySelector('svg')!.getAttribute('class')).not.toContain('destructive');
+    expect(card!.getAttribute('role')).toBe('status');
+    expect(card!.textContent).toContain(formatSchemaText(schema.content.messages['ui.studio.task.batch_ended'], { capability, result: label }));
+    expect(card!.textContent).toContain(detail);
+    // The line of the batch names the state as well as the reason.
+    const line = view.querySelector('[data-testid="chat-task-ended"]')!.textContent;
+    expect(line).toContain(label);
+    expect(line).toContain(detail);
+  });
+
+  it('keeps the red card of a real failure', () => {
+    const view = endedCard('FAILED', 'x');
+    const card = view.querySelector('[data-testid="chat-task-failure"]');
+    expect(card!.className).toContain('border-destructive');
+    expect(card!.getAttribute('role')).toBe('alert');
+    expect(view.querySelector('[data-testid="chat-task-canceled"]')).toBeNull();
+    expect(view.textContent).not.toContain(label);
+  });
+
+  it('says only the state when a canceled task gives no reason', () => {
+    const view = endedCard('CANCELED', '');
+    expect(view.querySelector('[data-testid="chat-task-canceled"]')!.textContent).toContain(label);
+    expect(view.textContent).not.toContain(schema.content.messages['ui.workspace.tasks.error_title']);
+  });
+});
