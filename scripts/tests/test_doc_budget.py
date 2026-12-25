@@ -75,7 +75,8 @@ GRANDFATHERED = {
     # +65 bytes: a timeout the provider does not say was free asks the person first too (#1360), a product rule.
     # +512 bytes: what a format too large to save means for the person (#1395), a product rule.
     # +1068 bytes: what the optional perspective view is, when it is made and what it is not used for (#1429), a product rule.
-    "docs/product.md": (358962, 3238, 74),
+    # +206 bytes: the inpaint dialog accepts a canvas a legal size covers (#1336), a product rule.
+    "docs/product.md": (359168, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -137,7 +138,8 @@ GRANDFATHERED = {
     "docs/architecture/03-backend-modules.md": (377849, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
-    "docs/architecture/04-frontend.md": (208068, 9008, 56),
+    # +81 bytes: the size rule of a masked redraw in the dialog (#1336), a frontend data flow change.
+    "docs/architecture/04-frontend.md": (208154, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -168,7 +170,8 @@ GRANDFATHERED = {
     # +117 bytes: such a result is never a picture the person just put there (#1427), same rule.
     # +3159 bytes: steps drawn from several views, and a view that is only shown (#1429), a data and execution contract
     # change.
-    "docs/architecture/07-generation-processing.md": (1024140, 7256, 388),
+    # +230 bytes: which size the inpaint dialog sends and how it is checked (#1336), same rule.
+    "docs/architecture/07-generation-processing.md": (1024370, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
