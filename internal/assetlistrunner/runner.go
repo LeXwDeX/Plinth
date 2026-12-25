@@ -618,6 +618,16 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 		if err != nil || finished {
 			return false, err
 		}
+		// The person stopped the item's work since the turn began or the list last
+		// went on (#1444): another turn would pay for it again unasked. The list
+		// waits as if they had paused it, and one click on continue opens the turn.
+		stopped, err := runner.canceledByUser(ctx, run, sessionID, turn)
+		if err != nil {
+			return false, err
+		}
+		if stopped {
+			return true, runner.pauseRun(ctx, run, assetlist.PauseUser, now)
+		}
 		// max_rounds_per_item bounds the turns of one work session. Reading
 		// the item's whole-life round here would fail a returned item after a
 		// single turn when its first make used the allowance (#329b).
@@ -837,6 +847,17 @@ func (runner *Runner) failureReport(
 		return generation.ClassifyFailure("", false, false), true, nil
 	}
 	return generation.FailureReport{}, false, nil
+}
+
+// canceledByUser reports whether the last thing that happened to the item is
+// the person stopping its Task, after the turn began and the run last changed.
+func (runner *Runner) canceledByUser(ctx context.Context, run assetlist.Run, sessionID string, turn chat.Turn) (bool, error) {
+	tasks, err := runner.sessionTasks(ctx, run.OwnerID, sessionID)
+	if err != nil {
+		return false, err
+	}
+	task, stopped := chat.AssetListUserCanceled(tasks)
+	return stopped && task.FinishedAt != nil && task.FinishedAt.After(turn.CreatedAt) && task.FinishedAt.After(run.UpdatedAt), nil
 }
 
 // failedTaskInTurn returns the newest failed Task created by this turn, unless
@@ -1297,6 +1318,10 @@ func (runner *Runner) summaryReason(locale, stateReason string) string {
 		string(generation.CategoryUpstreamRefused):  messages.RunSummaryReasonUpstreamRefused,
 		string(generation.CategoryInternal):         messages.RunSummaryReasonInternal,
 		roundLimitReason:                            messages.RunSummaryReasonRoundLimit,
+		string(generation.CategoryCanceledByUser):   messages.RunSummaryReasonCanceledByUser,
+	}
+	if stateReason == string(generation.CategoryCanceledByUser) && declared[stateReason] == "" {
+		stateReason = "" // The text is optional (#1444).
 	}
 	if reason := declared[stateReason]; reason != "" {
 		return runner.text(locale, reason)

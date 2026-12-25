@@ -185,6 +185,9 @@ func (service *Service) SubmitAssetListItem(ctx context.Context, command ToolCom
 				stateReason = string(AssetListFailureReport(task).Category)
 			}
 		}
+		if stopped, ok := AssetListUserCanceled(tasks); ok {
+			taskID, stateReason = string(stopped.ID), string(generation.CategoryCanceledByUser)
+		}
 		// The item is terminal after this report, so the runner never judges
 		// its turn: a charge that is possible pauses the list here (#1343). The
 		// pause comes first, or the runner could claim the next item between
@@ -464,6 +467,26 @@ func latestAssetListTask(tasks []generation.Task, state generation.TaskState) (g
 		}
 	}
 	return latest, found
+}
+
+// AssetListUserCanceled returns the item's Task that the person stopped (#1444),
+// when nothing ended after it: the newest thing that happened to the item is
+// their own decision, not a failure.
+func AssetListUserCanceled(tasks []generation.Task) (generation.Task, bool) {
+	ended := func(task generation.Task) time.Time {
+		if task.FinishedAt != nil {
+			return *task.FinishedAt
+		}
+		return task.CreatedAt
+	}
+	var latest generation.Task
+	for index, task := range tasks {
+		if index == 0 || ended(task).After(ended(latest)) {
+			latest = task
+		}
+	}
+	_, stopped := generation.UserCanceled(latest)
+	return latest, stopped
 }
 
 // AssetListFailureReport classifies the failed Task that ends a list item, for

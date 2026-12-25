@@ -148,15 +148,18 @@ type WorkSelfCheck struct {
 // WorkStep is one step of the ledger: a public Task with its frozen input and
 // result, the historical Agent call and its self-check conclusions.
 type WorkStep struct {
-	Step             string          `json:"step"`
-	TaskID           string          `json:"task_id"`
-	Capability       string          `json:"capability"`
-	Offering         string          `json:"offering"`
-	Model            string          `json:"model"`
-	Provider         string          `json:"provider"`
-	State            string          `json:"state"`
-	Progress         int             `json:"progress"`
-	FailureClass     string          `json:"failure_class,omitempty"`
+	Step         string `json:"step"`
+	TaskID       string `json:"task_id"`
+	Capability   string `json:"capability"`
+	Offering     string `json:"offering"`
+	Model        string `json:"model"`
+	Provider     string `json:"provider"`
+	State        string `json:"state"`
+	Progress     int    `json:"progress"`
+	FailureClass string `json:"failure_class,omitempty"`
+	// Cancellation says that the person stopped the step and what that cost
+	// (#1444); such a step has no failure class.
+	Cancellation     string          `json:"cancellation,omitempty"`
 	EstimatedCredits int             `json:"estimated_credits,omitempty"`
 	RawPrompt        string          `json:"raw_prompt"`
 	FinalPrompt      string          `json:"final_prompt"`
@@ -609,6 +612,9 @@ func (service *Service) projectWorkLedger(
 		}
 		if task.Failure != nil {
 			step.FailureClass = string(task.Failure.Class)
+		}
+		if text := UserCanceledText(service.userCanceled, task, nil); text != "" {
+			step.FailureClass, step.Cancellation = "", text
 		}
 		if call != nil {
 			step.EstimatedCredits = call.EstimatedCredits
@@ -1534,12 +1540,16 @@ func (service *Service) workStepLine(step WorkStep, previews bool) string {
 	if step.DecisionReason != "" {
 		decision += ": " + step.DecisionReason
 	}
+	status := step.State
+	if step.Cancellation != "" {
+		status += "（" + step.Cancellation + "）"
+	}
 	return strings.NewReplacer(
 		"{step}", step.Step,
 		"{task_id}", step.TaskID,
 		"{capability}", step.Capability,
 		"{model}", step.Model,
-		"{status}", step.State,
+		"{status}", status,
 		"{prompt}", prompt,
 		"{self_check}", selfCheck,
 		"{decision}", decision,

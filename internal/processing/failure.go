@@ -25,6 +25,12 @@ func ClassifyStepFailure(reason string, task *generation.Task, attribute TaskFai
 	case ReasonSubmitRejected:
 		return generation.FailureReport{Category: generation.CategoryParameterInvalid, Action: generation.ActionFixParameters}
 	case ReasonTaskCanceled:
+		if task != nil {
+			// Who canceled it is the Task's to say (#1444).
+			if charge, stopped := generation.UserCanceled(*task); stopped {
+				return generation.UserCanceledReport(charge)
+			}
+		}
 		return generation.FailureReport{Category: generation.CategoryUpstreamRefused, Action: generation.ActionAskUser}
 	case ReasonOfferingUnavailable, ReasonPrepareUnavailable:
 		return generation.FailureReport{Category: generation.CategoryUpstreamCapacity, Action: generation.ActionRetryLater}

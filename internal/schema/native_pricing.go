@@ -389,6 +389,16 @@ func (q *NativeQuote) Validate() error {
 	}
 	return nil
 }
+
+// Zero reports whether the frozen total is nothing; a missing quote says nothing.
+func (q *NativeQuote) Zero() bool {
+	if q == nil {
+		return false
+	}
+	total, err := ParseNativeAmount(q.TotalAmount)
+	return err == nil && total == 0
+}
+
 func (q *NativeQuote) HasExtra() (bool, error) {
 	if err := q.Validate(); err != nil {
 		return false, err

@@ -26,6 +26,11 @@ func TestCanceledAfterSubmitSaysItMayBeCharged1413(t *testing.T) {
 		if view, _ := server.mcpTaskView(locale, stopped); view.Failure == nil || view.Failure.Detail != detail {
 			t.Errorf("%q mcp view = %+v", locale, view.Failure)
 		}
+		// #1444: the advice is the same text the Agent reads, in the client's language.
+		if view, _ := server.mcpTaskView(locale, stopped); view.Failure.Category != "canceled_by_user" ||
+			!strings.Contains(view.Failure.Advice, map[string]string{"": "供应商可能已扣费", "en": "may have charged"}[locale]) {
+			t.Errorf("%q mcp advice = %+v", locale, view.Failure)
+		}
 		if text := generationtool.PublicTaskFailureText(application.Chat, "", stopped,
 			func(key string) string { return server.messageIn(locale, key) },
 			func(text string) string { return server.localizedText(locale, text) }); text != detail {

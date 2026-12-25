@@ -171,6 +171,9 @@ type Failure struct {
 	// never taken from an upstream response.
 	Reason    string `json:"reason,omitempty"`
 	ReasonArg string `json:"reason_arg,omitempty"`
+	// UserCancellation is what a person's own stop of the Task cost, as the
+	// kernel could prove it then (#1444); read it with UserCanceled.
+	UserCancellation UserCancellation `json:"user_cancellation,omitempty"`
 	// RateLimitQueued 标记这次失败是被上游明确限流拒绝、任务排队等待而不是
 	// 消耗重试次数的尝试（attempt.rate_limit_queued）。只落库在 Attempt 的
 	// failure_json 里，用来把"排队"与"已计入 max_attempts 的限流重试"区分开。

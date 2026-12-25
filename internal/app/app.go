@@ -565,7 +565,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// functions (#374).
 		HarnessOperations: applicationSchema.Chat.Harness.Operations,
 		// The session production ledger and its summary bounds (#248).
-		WorkLedger: applicationSchema.Chat.WorkLedger,
+		WorkLedger: applicationSchema.Chat.WorkLedger, UserCanceled: applicationSchema.Chat.Agent.UserCanceledTexts(),
 		// The deployment's chat model, its thinking profile and context
 		// window (#322).
 		Models: chat.ModelPolicy{
@@ -897,6 +897,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// #702: the auto and budget modes ask a person once every window of
 		// approved steps of the session.
 		SessionPaidSteps: repository.SessionApprovedGrants,
+		CanceledTurn:     generationtool.CanceledTurnGuard(repository.TurnUserCanceled, module.Offering), // #1444
 	}
 	// #410: collect the plans that finished while nothing settled — a
 	// deployment that was stopped when the last step succeeded, or a plan whose
@@ -1314,6 +1315,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		)
 	}
 	agentToolsConfig := agenttools.Config{
+		Cancellations:         toolExecutor, // #1444
 		Offerings:             func() []generation.Offering { return module.Offerings("") },
 		Context:               applicationSchema.Chat.Context,
 		Skills:                applicationSchema.Chat.Skills,

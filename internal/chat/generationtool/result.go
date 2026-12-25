@@ -277,12 +277,16 @@ func FailureMessage(chat catalog.ChatSchema, metered bool, failure *generation.F
 // Schema declares a no-auto-retry text for, a vendor failure of a
 // credit-metered Offering (#758), a job that reports a charge (#1329), or an
 // ambiguous failure (#136).
+// A Task the person stopped is reported as that, not as a refusal (#1444).
 // The second result is that Schema reason in the default locale, "" for any
 // other failure; a Task without a failure has the zero report. The platform
 // Agent's primary result and task view and the external MCP all project it.
 func TaskFailureReport(chat catalog.ChatSchema, task generation.Task) (generation.FailureReport, string) {
 	if task.Failure == nil {
 		return generation.FailureReport{}, ""
+	}
+	if charge, stopped := generation.UserCanceled(task); stopped {
+		return generation.UserCanceledReport(charge), ""
 	}
 	report := generation.ClassifyFailure(task.Failure.Class, task.Failure.Retryable, task.Failure.Ambiguous)
 	reason := failureReason(chat, task.Offering.CreditsMetered, task.Failure)

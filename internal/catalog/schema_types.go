@@ -5708,6 +5708,8 @@ type ChatAgentSchema struct {
 	// unknown or the platform stopped waiting for the accepted job. It must not
 	// say the upstream finished. Optional; consent_waiting_content stands in.
 	ConsentRechargeUnconfirmedContent string `json:"consent_recharge_unconfirmed_content,omitempty"`
+	// UserCanceled words a Task the person stopped (#1444); optional.
+	UserCanceled *ChatUserCanceledSchema `json:"user_canceled,omitempty"`
 	// RefetchStartedContent answers recover_task_result when a refetch of the
 	// failed Task's accepted upstream result started or already exists (#295);
 	// {task_id} is the refetch Task. RefetchUnavailableContent maps each

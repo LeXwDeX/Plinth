@@ -62,8 +62,7 @@ func (m *Module) stoppedCharge(ctx context.Context, aggregate Aggregate) Cancele
 // these: the judgment that the billing rules read stays as it is.
 func (m *Module) canceledReason(ctx context.Context, aggregate Aggregate) string {
 	task, attempt := aggregate.Task, aggregate.CurrentAttempt
-	pricing := task.Offering.NativePricing
-	if declaredFree(task.Offering) || pricing != nil && pricing.Free() || m.stoppedCharge(ctx, aggregate) == CanceledUncharged {
+	if FreeOffering(task.Offering) || m.stoppedCharge(ctx, aggregate) == CanceledUncharged {
 		return FailureReasonCanceledByUser
 	}
 	if _, refetch, err := m.upstreamRefetchOf(ctx, task.ID); err != nil {
@@ -78,6 +77,20 @@ func (m *Module) canceledReason(ctx context.Context, aggregate Aggregate) string
 		return FailureReasonCanceledByUser
 	}
 	return FailureReasonCanceledByUserMayCharge
+}
+
+// userCancellation is the failure of a Task the person stops now: that reason,
+// with the judgment behind it for the Agent (#1444).
+func (m *Module) userCancellation(ctx context.Context, aggregate Aggregate, detail string) *Failure {
+	failure := &Failure{Class: FailureRejected, SafeDetail: detail, Reason: m.canceledReason(ctx, aggregate),
+		UserCancellation: UserCanceledUncharged}
+	if failure.Reason == FailureReasonCanceledByUserMayCharge {
+		failure.UserCancellation = UserCanceledMayBeCharged
+		if m.stoppedCharge(ctx, aggregate) == CanceledCharged {
+			failure.UserCancellation = UserCanceledCharged
+		}
+	}
+	return failure
 }
 
 // DeletedTaskReader is the optional repository read of a session's deleted
@@ -161,8 +174,8 @@ func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, er
 	task.State = TaskCanceled
 	// The person stopped it (#1242): the reason keeps the public text from
 	// reading as an upstream refusal; the class and its rules stay rejected.
-	reason := m.canceledReason(ctx, aggregate)
-	task.Failure = &Failure{Class: FailureRejected, SafeDetail: detail, Reason: reason}
+	stopped := m.userCancellation(ctx, aggregate, detail)
+	task.Failure = stopped
 	task.UpdatedAt = now
 	task.FinishedAt = &now
 	task.NextActionAt = time.Time{}
@@ -203,7 +216,9 @@ func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, er
 			detail = policy.Unsupported
 		}
 	}
-	task.Failure = &Failure{Class: FailureRejected, SafeDetail: detail, Reason: reason}
+	recorded := *stopped
+	recorded.SafeDetail = detail
+	task.Failure = &recorded
 	task.Version++
 	task.UpdatedAt = m.clock.Now()
 	resultCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Duration(policy.TimeoutSeconds)*time.Second)

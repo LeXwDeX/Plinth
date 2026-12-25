@@ -418,6 +418,8 @@ type ServiceConfig struct {
 	// WorkLedger is application.chat.work_ledger (#248). A zero value leaves
 	// the ledger and the get_production_step tool unavailable.
 	WorkLedger catalog.ChatWorkLedgerSchema
+	// UserCanceled words a Task the person stopped in that ledger (#1444).
+	UserCanceled catalog.ChatUserCanceledSchema
 	// VisualAnchors is application.chat.visual_anchors (#250): the bounds,
 	// declared kinds and Agent-facing copy of the session anchor settings. A
 	// zero value leaves the anchor tool unavailable.
@@ -558,6 +560,7 @@ type Service struct {
 	// existing parameter store's last-writer state. All are set during
 	// application assembly.
 	workLedger          catalog.ChatWorkLedgerSchema
+	userCanceled        catalog.ChatUserCanceledSchema
 	workLedgerTasks     SessionTaskSource
 	workLedgerDetail    SessionTaskDetail
 	workDecisions       WorkDecisionReader
@@ -686,6 +689,7 @@ func NewService(config ServiceConfig) (*Service, error) {
 		visualAnchors:              config.VisualAnchors,
 		visualAnchorKind:           choiceKindOf(config.ChoiceKinds, "agent_proposal"),
 		workLedger:                 config.WorkLedger,
+		userCanceled:               config.UserCanceled,
 		visionBudget:               config.VisionBudget,
 		visionTokenBudget:          config.VisionTokenBudget,
 		projects:                   config.Projects,

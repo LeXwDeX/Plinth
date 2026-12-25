@@ -304,7 +304,9 @@ func backgroundTaskVisible(task generation.Task, lastAssistantAt time.Time) bool
 	if !task.State.Terminal() {
 		return true
 	}
-	if task.State != generation.TaskFailed || task.Failure == nil {
+	// So is one the person stopped (#1444); one the provider canceled stays out.
+	_, stopped := generation.UserCanceled(task)
+	if !stopped && (task.State != generation.TaskFailed || task.Failure == nil) {
 		return false
 	}
 	if task.FinishedAt == nil || lastAssistantAt.IsZero() {
@@ -352,7 +354,10 @@ func (orchestrator *Orchestrator) backgroundTasksPrompt(ctx context.Context, own
 				continue
 			}
 			status := string(task.State)
-			if task.State.Terminal() {
+			if text := UserCanceledText(orchestrator.schema.Agent.UserCanceledTexts(), task,
+				func(text string) string { return orchestrator.text(ctx, text) }); text != "" {
+				status += ": " + text
+			} else if task.State.Terminal() {
 				status += " (" + string(task.Failure.Class) + ")"
 				if reason := orchestrator.failureReasonText(ctx, task.Failure); reason != "" {
 					status += ": " + reason

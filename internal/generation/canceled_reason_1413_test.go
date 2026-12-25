@@ -25,6 +25,16 @@ func TestCanceledReasonSaysAPossibleCharge1413(t *testing.T) {
 		if task.Failure.Reason != want || (want == mayChargeReason1413) != (charge != generation.CanceledUncharged) {
 			t.Fatalf("reason = %q with charge %q, want %q", task.Failure.Reason, charge, want)
 		}
+		// #1444: the Agent reads the same judgment, frozen with the Task.
+		frozen, stopped := generation.UserCanceled(task)
+		want1444 := map[generation.CanceledCharge]generation.UserCancellation{
+			generation.CanceledUncharged:    generation.UserCanceledUncharged,
+			generation.CanceledMayBeCharged: generation.UserCanceledMayBeCharged,
+			generation.CanceledCharged:      generation.UserCanceledCharged,
+		}[charge]
+		if !stopped || frozen != want1444 {
+			t.Fatalf("frozen judgment = %q (%t), want %q", frozen, stopped, want1444)
+		}
 		// Only the text differs: no retry or billing rule may read a new fact.
 		if failure := task.Failure; failure.Class != generation.FailureRejected || failure.Retryable || failure.Ambiguous ||
 			failure.Charged || failure.ChargeUnconfirmed {
