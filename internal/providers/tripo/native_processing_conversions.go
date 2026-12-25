@@ -708,30 +708,36 @@ func (a *Adapter) observeNativeConversions(ctx context.Context, request generati
 			}
 			var raw json.RawMessage
 			if err := a.client.DoJSON(ctx, http.MethodPost, options.ConvertEndpoint, body, key, &raw, true); err != nil {
+				logConversionFailure(ctx, request, format, err)
 				// The account pool is full (code 2000) and this path is gated by
 				// the pool: restore the entry, release the slot and queue again
 				// without spending the retry budget (C4). Without a pool the
-				// historical per-format budget below applies.
-				if a.poolEnabled(request.Offering) {
-					if retryAfter, full := poolFullRetryAfter(err); full && permit != nil {
-						permit.Result = generation.DispatchResultNotDispatched
-						restoreConversionItem(s.Conversions, format, previous, existed)
-						if hadRequest {
-							s.ConversionRequests[format] = previousRequest
-						} else {
-							delete(s.ConversionRequests, format)
-						}
-						if len(s.Conversions) == 0 {
-							// Nothing was ever dispatched: keep the ledger empty so the
-							// next round starts from a clean checkpoint.
-							s.ConversionSource = nil
-							s.ProgressUnits = 0
-						}
-						slot.Release()
-						obs := a.poolQueueObservation(nativeConversionRunning(request, run, base, len(c.Formats)), request.Offering, retryAfter)
-						obs.Dispatch = permit
-						return obs, nil
+				// historical per-format budget below applies. A POST that never
+				// got a connection is restored the same way and sent again on a
+				// later poll (#1436).
+				retryAfter, full := poolFullRetryAfter(err)
+				full = full && a.poolEnabled(request.Offering)
+				if permit != nil && (full || conversionNeverSent(err)) {
+					permit.Result = generation.DispatchResultNotDispatched
+					restoreConversionItem(s.Conversions, format, previous, existed)
+					if hadRequest {
+						s.ConversionRequests[format] = previousRequest
+					} else {
+						delete(s.ConversionRequests, format)
 					}
+					if len(s.Conversions) == 0 {
+						// Nothing was ever dispatched: keep the ledger empty so the
+						// next round starts from a clean checkpoint.
+						s.ConversionSource = nil
+						s.ProgressUnits = 0
+					}
+					slot.Release()
+					obs := nativeConversionRunning(request, run, base, len(c.Formats))
+					if full {
+						obs = a.poolQueueObservation(obs, request.Offering, retryAfter)
+					}
+					obs.Dispatch = permit
+					return obs, nil
 				}
 				if retryAfter, refused := explicitRateLimit(err); refused && permit != nil && s.ProgressUnits != 0 {
 					var provider *generation.ProviderError
@@ -740,10 +746,16 @@ func (a *Adapter) observeNativeConversions(ctx context.Context, request generati
 				}
 				return generation.Observation{}, err
 			}
+			unconfirmed := func(detail string) (generation.Observation, error) {
+				err := submissionUnknown(detail)
+				logConversionFailure(ctx, request, format, err)
+				return generation.Observation{}, err
+			}
 			data, err := a.rigCheckData(raw)
 			if err != nil {
 				var provider *generation.ProviderError
 				if errors.As(err, &provider) && provider.Failure != nil && provider.Failure.Class != generation.FailureProtocol {
+					logConversionFailure(ctx, request, format, err)
 					s.Conversions[format] = conversionItem{
 						Status:           conversionItemFailed,
 						RateLimitRetries: previous.RateLimitRetries,
@@ -758,19 +770,19 @@ func (a *Adapter) observeNativeConversions(ctx context.Context, request generati
 					obs.Dispatch = permit
 					return obs, nil
 				}
-				return generation.Observation{}, submissionUnknown("Tripo 私有转换创建响应无法确认，已停止重发")
+				return unconfirmed("Tripo 私有转换创建响应无法确认，已停止重发")
 			}
 			var remote string
 			if json.Unmarshal(data["task_id"], &remote) != nil || !uploadedTokenValid(remote) || remote == run.baseRemoteID {
-				return generation.Observation{}, submissionUnknown("Tripo 私有转换创建响应缺少 task_id，已停止重发")
+				return unconfirmed("Tripo 私有转换创建响应缺少 task_id，已停止重发")
 			}
 			for _, item := range s.Conversions {
 				if item.RemoteID == remote {
-					return generation.Observation{}, submissionUnknown("Tripo 私有转换返回重复任务标识，已停止重发")
+					return unconfirmed("Tripo 私有转换返回重复任务标识，已停止重发")
 				}
 			}
 			if run.sourceRemoteID != "" && remote == run.sourceRemoteID {
-				return generation.Observation{}, submissionUnknown("Tripo 私有转换返回来源任务标识，已停止重发")
+				return unconfirmed("Tripo 私有转换返回来源任务标识，已停止重发")
 			}
 			s.Conversions[format] = conversionItem{
 				Status:           conversionItemSubmitted,

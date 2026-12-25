@@ -476,6 +476,53 @@ func TestNativeExportFullPoolQueuesWithoutBudget(t *testing.T) {
 	}
 }
 
+// #1436: an export POST that never got a connection was not submitted. The
+// permit is settled as not dispatched, the ledger goes back to what it was and
+// the same child is sent on a later poll.
+func TestNativeExportThatNeverConnectedIsSentAgain1436(t *testing.T) {
+	backend := &rateLimitServer{answer: func(int, http.ResponseWriter) bool { return false }}
+	server := backend.start(t)
+	adapter := rateLimitAdapter(t, server)
+	base, refuse := adapter.client.HTTPClient.Transport, true
+	adapter.client.HTTPClient = &http.Client{Transport: nativeRoundTrip(func(r *http.Request) (*http.Response, error) {
+		if refuse && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "models/convert") {
+			refuse = false
+			r = r.Clone(r.Context())
+			r.URL.Host = "127.0.0.1:1"
+		}
+		return base.RoundTrip(r)
+	})}
+	r := nativeDeliveryFixture(generation.Rigging)
+	p := &rateLimitPermit{}
+	ctx := generation.WithDispatchCheckpointer(context.Background(), p)
+	accepted, err := adapter.Start(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.settle(t, accepted)
+	q := rigObserve(r, accepted)
+	unsent, err := adapter.Observe(ctx, q)
+	if err != nil {
+		t.Fatalf("a refused connection became an error: %v", err)
+	}
+	if unsent.Phase != generation.UpstreamRunning || unsent.Queue != nil || unsent.Dispatch == nil ||
+		unsent.Dispatch.Result != generation.DispatchResultNotDispatched {
+		t.Fatalf("a refused connection was not settled as not dispatched: %+v", unsent)
+	}
+	if state := conversionState(t, unsent.Opaque); len(state.Conversions) != 0 {
+		t.Fatalf("the ledger kept the unsent child: %+v", state.Conversions)
+	}
+	p.settle(t, unsent)
+	q.Opaque = unsent.Opaque
+	submitted, err := adapter.Observe(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if submitted.Dispatch == nil || submitted.Dispatch.Result != generation.DispatchResultDispatched || len(backend.converts) != 1 {
+		t.Fatalf("the export was not sent once: %+v converts=%v", submitted, backend.converts)
+	}
+}
+
 // #473: a 429 on a native export child that is being resent must not rebuild
 // the format's ledger entry. Attempts and retry_attempts are the evidence of
 // what was already sent, and the next dispatch derives its submission key from
