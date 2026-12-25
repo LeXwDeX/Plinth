@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -62,14 +63,26 @@ func TestLoadValidatesMaskComposite(t *testing.T) {
 
 // A Catalog written before #1107 has neither the declaration nor the masked
 // size note; it still loads. A note without its placeholders does not.
+// The same holds for the texts of an edit that is not composed (#1328).
 func TestLoadTakesACatalogWithoutTheMaskedSizeNote(t *testing.T) {
 	t.Parallel()
+	const uncomposed, mcpNote = "canvas_output_size_uncomposed_template", "masked_size_note"
 	load := func(change func(map[string]any)) error {
 		var doc map[string]any
 		if err := json.Unmarshal(defaultCatalog, &doc); err != nil {
 			t.Fatal(err)
 		}
-		change(doc["application"].(map[string]any)["chat"].(map[string]any)["context"].(map[string]any))
+		application := doc["application"].(map[string]any)
+		context := application["chat"].(map[string]any)["context"].(map[string]any)
+		change(context)
+		if _, kept := context[uncomposed]; !kept {
+			localization := application["localization"].(map[string]any)
+			localization["coverage"] = slices.DeleteFunc(localization["coverage"].([]any), func(path any) bool { return path == "chat.context."+uncomposed })
+			fields := localization["bundles"].(map[string]any)["en"].(map[string]any)["fields"].(map[string]any)
+			delete(fields, "chat.context."+uncomposed)
+			delete(fields, "mcp_public.messages."+mcpNote)
+			delete(application["mcp_public"].(map[string]any)["messages"].(map[string]any), mcpNote)
+		}
 		for _, raw := range doc["offerings"].([]any) {
 			if options, ok := raw.(map[string]any)["provider_options"].(map[string]any); ok {
 				delete(options, "mask_composite")
@@ -85,5 +98,11 @@ func TestLoadTakesACatalogWithoutTheMaskedSizeNote(t *testing.T) {
 	}
 	if err := load(func(context map[string]any) { context[key] = "{size}" }); err == nil || !strings.Contains(err.Error(), key) {
 		t.Errorf("a note without {canvas}: %v, want a refusal", err)
+	}
+	if err := load(func(context map[string]any) { delete(context, uncomposed) }); err != nil {
+		t.Errorf("without the texts of an uncomposed edit: %v", err)
+	}
+	if err := load(func(context map[string]any) { context[uncomposed] = "{size}" }); err == nil || !strings.Contains(err.Error(), uncomposed) {
+		t.Errorf("an uncomposed note without {canvas}: %v, want a refusal", err)
 	}
 }

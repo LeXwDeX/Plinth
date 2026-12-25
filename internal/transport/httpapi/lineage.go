@@ -46,6 +46,8 @@ type lineageNodeWire struct {
 	State      string         `json:"state,omitempty"`
 	Progress   int            `json:"progress,omitempty"`
 	Failure    *publicFailure `json:"failure,omitempty"`
+	// StartedByPerson: the person started the task themselves (#1430).
+	StartedByPerson bool `json:"started_by_person,omitempty"`
 	// Inputs lists the pictures the task was made from, in their order (#1214).
 	Inputs []lineageInputWire `json:"inputs,omitempty"`
 }
@@ -86,6 +88,7 @@ func (s *Server) lineageWire(locale string, graph lineage.Graph) lineageWire {
 			CaptureID: node.CaptureID, PixelWidth: node.PixelWidth, PixelHeight: node.PixelHeight,
 			Version: node.Version, Conversion: node.Conversion,
 			State: string(node.State), Progress: node.Progress, Failure: s.publicFailure(locale, node.Failure),
+			StartedByPerson: node.StartedByPerson,
 		}
 		for _, asset := range node.Assets {
 			// A screenshot or an upload belongs to no task: it is read from the owner's asset route.

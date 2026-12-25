@@ -36,7 +36,7 @@ func TestBoardSourceMarksOnlyTheStepsThatUseTheOriginalPicture1214(t *testing.T)
 			execution.SourceAssetID = "front-view"
 		}
 		if made.Spec.IncludeSourceAsset {
-			execution.SecondSourceAssetID = "source"
+			execution.AdditionalSourceAssetIDs = []generation.AssetID{"source"}
 		}
 		if got := execution.boardAssets(); !reflect.DeepEqual(got, want[made.Spec.Key]) {
 			t.Fatalf("%s = %v, want %v", made.Spec.Key, got, want[made.Spec.Key])

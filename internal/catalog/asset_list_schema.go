@@ -247,6 +247,7 @@ type AssetListMessagesSchema struct {
 	RunSummaryReasonUpstreamRefused  string `json:"run_summary_reason_upstream_refused"`
 	RunSummaryReasonInternal         string `json:"run_summary_reason_internal"`
 	RunSummaryReasonRoundLimit       string `json:"run_summary_reason_round_limit"`
+	RunSummaryReasonCanceledByUser   string `json:"run_summary_reason_canceled_by_user,omitempty"` // #1444, optional
 	// #328 完成工具 submit_asset_list_item 的结果与拒绝文案。
 	ItemReportedDone     string `json:"item_reported_done"`
 	ItemReportedFailed   string `json:"item_reported_failed"`
@@ -257,6 +258,11 @@ type AssetListMessagesSchema struct {
 	// the Task the person returned (#508): the rework must produce a new
 	// successful Task before it reports again.
 	ItemNoNewTask string `json:"item_no_new_task"`
+	// ItemReferencesDeleted joins the message of an item's turn when {count} of
+	// its reference pictures were deleted since (#1430): both the person and the
+	// Agent read it. Optional; without it the turn runs with the pictures left
+	// and says nothing.
+	ItemReferencesDeleted string `json:"item_references_deleted,omitempty"`
 	// ManualProduction tells the Agent that a confirmed list is not produced
 	// automatically (#508): with execution off, the proposal result and the
 	// decompose guidance end with it, so the Agent makes the items itself after

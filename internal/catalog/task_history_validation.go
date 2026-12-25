@@ -4,6 +4,7 @@ package catalog
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -16,6 +17,13 @@ func validateTaskHistory(schema TaskHistorySchema) error {
 		"search":        schema.API.Query.Search,
 		"status":        schema.API.Query.Status,
 		"hide_failures": schema.API.Query.HideFailures,
+	}
+	if name := schema.API.Query.Unfinished; name != "" {
+		// Optional (#1401). The native list reads it next to its own fixed names.
+		query["unfinished"] = name
+		if slices.Contains([]string{"capability", "cursor", "session_id", "limit", "state"}, name) {
+			return fmt.Errorf("api.query.unfinished 与任务列表的固定参数 %q 重名", name)
+		}
 	}
 	if err := validateUniqueWireNames("api.query", query); err != nil {
 		return err

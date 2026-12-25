@@ -38,7 +38,7 @@ import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { SideDrawer } from '@/components/ui/side-drawer';
 import { useStudioStore } from '@/store/studio-store';
 import { usePreferences } from '@/store/preference-store';
-import { filterTasks, isQueuedTask, TASK_FILTERS, type TaskFilter } from '@/lib/workspace/task-filter';
+import { filterTasks, isCanceledTask, isQueuedTask, TASK_FILTERS, type TaskFilter } from '@/lib/workspace/task-filter';
 import { newestFirst, taskListPage } from '@/lib/workspace/task-list-page';
 import {
   findTaskState,
@@ -55,7 +55,7 @@ import { useTaskRetry } from '@/hooks/use-task-retry';
 import { RetryOutlookActions } from '@/components/studio/retry-outlook-actions';
 import { modelPreviewAsset } from '@/lib/workspace/task-projection';
 import { targetOfTaskAssets } from '@/lib/workspace/result-target';
-import { canRetryTask, retryMayChargeAgain } from '@/lib/workspace/task-retry';
+import { awaitingPriceText, canRetryTask, retryMayChargeAgain } from '@/lib/workspace/task-retry';
 import {
   canRequestPermission,
   DESKTOP_QUERY,
@@ -238,7 +238,6 @@ export function TaskDrawer() {
       cancelKeep: text('ui.studio.tasks.cancel_keep'),
       retry: text('ui.workspace.tasks.retry'),
       retryConfirm: text('ui.workspace.tasks.retry_confirm'),
-      retryAwaiting: text('ui.workspace.tasks.retry_awaiting'),
       retryVendorNote: text('ui.workspace.tasks.retry_vendor_note'),
       open: text('ui.workspace.tasks.open'),
       close: text('ui.workspace.tasks.close'),
@@ -438,6 +437,9 @@ export function TaskDrawer() {
         {page.shown.map((task) => {
           const chip = stateChip(task);
           const error = errorText(task);
+          // #1256: the reason of a canceled task stays (it may have been charged), but it is no failure.
+          const canceled = isCanceledTask(task, outcomeOf);
+          const ReasonIcon = canceled ? Ban : AlertTriangle;
           const running = !task.terminal && !task.notFound;
           const capabilityLabel = capabilityLabels.get(task.capability) ?? task.capability;
           const name = task.prompt !== '' ? task.prompt : capabilityLabel;
@@ -580,8 +582,8 @@ export function TaskDrawer() {
               ) : null}
 
               {error ? (
-                <p className="mt-2 flex items-start gap-1.5 text-xs text-destructive">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <p className={cn('mt-2 flex items-start gap-1.5 text-xs', canceled ? 'text-muted-foreground' : 'text-destructive')}>
+                  <ReasonIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>
                     {error}
                     {canRetryTask(task) ? formatSchemaText(text('ui.common.parenthetical'), { text: '', detail: ui.retryable }) : ''}
@@ -594,14 +596,14 @@ export function TaskDrawer() {
               ) : canRetryTask(task) && !retried[task.taskId] ? (
                 <div className="mt-2 flex flex-col items-start gap-1">
                   {retryMayChargeAgain(task) ? <p className="text-xs text-muted-foreground" data-testid="workspace-task-retry-vendor-note">{ui.retryVendorNote}</p> : null}
-                  {awaiting[task.taskId] ? <p className="text-xs text-muted-foreground">{ui.retryAwaiting}</p> : null}
+                  {awaiting[task.taskId] ? <p className="text-xs text-muted-foreground">{awaitingPriceText(schema, 'ui.workspace.tasks.retry_awaiting', awaiting[task.taskId].price)}</p> : null}
                   <Action
                     type="button"
                     variant="outline"
                     size="xs"
                     className="pointer-events-auto"
                     disabled={retrying[task.taskId] === true}
-                    onClick={() => void retryTask(task)}
+                    onClick={(event) => void retryTask(task, event.detail)}
                     data-testid="workspace-task-retry"
                   >
                     <RotateCw className="h-3 w-3" aria-hidden="true" />

@@ -23,6 +23,8 @@ func TestThreeViewHeldByARefetchSaysSo1421(t *testing.T) {
 	for held, want := range map[error][2]string{
 		skillrun.ErrRefetching: {"three_view_refetching", "ui.workspace.processing.plan_retry_refetching"},
 		skillrun.ErrRefetched:  {"three_view_refetched", "ui.studio.three_view.refetch_delivered"},
+		// #1429: a view drawn from another view waits for it, and says so.
+		threeview.ErrSourceNotReady: {"three_view_source_not_ready", "ui.studio.three_view.source_not_ready"},
 	} {
 		server := &Server{application: product.Application()}
 		for _, key := range []string{want[1], "error.three_view_conflict"} {

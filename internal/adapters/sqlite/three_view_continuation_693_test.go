@@ -38,7 +38,7 @@ func TestContinuationWaitsForAViewThePersonStarted(t *testing.T) {
 	ctx := context.Background()
 	frontTask := f.startFrontByPolicy(t)
 	f.finish(t, frontTask, "asset-front")
-	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 	if err != nil || result.View != "left" || result.TaskID == "" {
 		t.Fatalf("left submit: %+v err=%v", result, err)
 	}
@@ -46,7 +46,7 @@ func TestContinuationWaitsForAViewThePersonStarted(t *testing.T) {
 	backTask := f.startByPerson(t, "back")
 	f.finish(t, leftTask, "asset-left")
 	submits := f.gateway.submits
-	result, err = f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, leftTask, "turn-a", false)
+	result, err = f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, leftTask, "turn-a", nil)
 	if err != nil || result.Paused || !result.Awaiting || result.TaskID != backTask || result.View != "back" {
 		t.Fatalf("running back view: %+v err=%v", result, err)
 	}
@@ -54,7 +54,7 @@ func TestContinuationWaitsForAViewThePersonStarted(t *testing.T) {
 		t.Fatalf("the running view was submitted again: %d -> %d", submits, f.gateway.submits)
 	}
 	f.finish(t, backTask, "asset-back")
-	result, err = f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", false)
+	result, err = f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", nil)
 	if err != nil || result.Paused || len(result.Completed) != 3 {
 		t.Fatalf("after the person's view: %+v err=%v", result, err)
 	}
@@ -69,18 +69,18 @@ func TestBoundedContinuationStopsAtTheAttemptLimit(t *testing.T) {
 	ctx := context.Background()
 	task := f.startFrontByPolicy(t)
 	f.finish(t, task, "asset-front")
-	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", false, 10)
+	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", nil, 10)
 	if err != nil || result.View != "left" || result.TaskID == "" {
 		t.Fatalf("left: %+v err=%v", result, err)
 	}
 	f.finish(t, result.TaskID, "asset-left")
-	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 10)
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", nil, 10)
 	if err != nil || result.View != "back" || result.TaskID == "" {
 		t.Fatalf("back: %+v err=%v", result, err)
 	}
 	f.finish(t, result.TaskID, "asset-back-1")
 	f.assets.bad["asset-back-1"] = continuationPicture(t, 64, 64, 28, 20, 8)
-	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 10)
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", nil, 10)
 	if err != nil || result.Paused || !result.Retried || result.Attempt != 1 || result.TaskID == "" ||
 		result.MaximumAttempts != 2 || result.FailedReasons == "" {
 		t.Fatalf("redraw: %+v err=%v", result, err)
@@ -88,7 +88,7 @@ func TestBoundedContinuationStopsAtTheAttemptLimit(t *testing.T) {
 	f.finish(t, result.TaskID, "asset-back-2")
 	f.assets.bad["asset-back-2"] = continuationPicture(t, 64, 64, 28, 20, 8)
 	prepares, submits := f.gateway.prepares, f.gateway.submits
-	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 10)
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", nil, 10)
 	if err != nil || !result.Paused || result.Reason != threeview.ReasonConsistencyExhausted || result.TaskID != "" {
 		t.Fatalf("at the attempt limit with checkpoint room left: %+v err=%v", result, err)
 	}
@@ -109,19 +109,19 @@ func TestBoundedContinuationStopsAtTheCheckpoint(t *testing.T) {
 	ctx := context.Background()
 	task := f.startFrontByPolicy(t)
 	f.finish(t, task, "asset-front")
-	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", false, 10)
+	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", nil, 10)
 	if err != nil || result.View != "left" || result.TaskID == "" {
 		t.Fatalf("left: %+v err=%v", result, err)
 	}
 	f.finish(t, result.TaskID, "asset-left")
-	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 10)
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", nil, 10)
 	if err != nil || result.View != "back" || result.TaskID == "" {
 		t.Fatalf("back: %+v err=%v", result, err)
 	}
 	f.finish(t, result.TaskID, "asset-back-1")
 	f.assets.bad["asset-back-1"] = continuationPicture(t, 64, 64, 28, 20, 8)
 	prepares, submits := f.gateway.prepares, f.gateway.submits
-	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 0)
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", nil, 0)
 	if err != nil || !result.Paused || result.Reason != threeview.ReasonGenerationCheckpoint || result.TaskID != "" {
 		t.Fatalf("at the checkpoint: %+v err=%v", result, err)
 	}
@@ -232,7 +232,7 @@ func TestContinuationSaysAViewWaitsForItsApproval(t *testing.T) {
 	ctx := context.Background()
 	frontTask := f.startFrontByPolicy(t)
 	f.finish(t, frontTask, "asset-front")
-	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 	if err != nil || result.View != "left" || result.TaskID == "" {
 		t.Fatalf("left submit: %+v err=%v", result, err)
 	}
@@ -248,7 +248,7 @@ func TestContinuationSaysAViewWaitsForItsApproval(t *testing.T) {
 		t.Fatalf("back = %+v, want a grant", back)
 	}
 	submits := f.gateway.submits
-	result, err = f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, leftTask, "turn-a", false)
+	result, err = f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, leftTask, "turn-a", nil)
 	if err != nil || !result.Paused || result.Reason != threeview.ReasonViewAwaitingApproval || result.View != "back" ||
 		f.gateway.submits != submits {
 		t.Fatalf("back waiting for its grant: %+v err=%v", result, err)

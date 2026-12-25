@@ -23,8 +23,27 @@ describe('workspace chat message wiring', () => {
     const settings = readFileSync(new URL('./composer-settings.tsx', import.meta.url), 'utf8');
     expect(settings).toContain('<ModelPicker image={image} model={model3d} />');
     expect(settings).toContain('<ParamsPanel {...params} disabled={locked} />');
-    expect(settings).toContain('<SkillPicker {...skill} />');
+    expect(settings).toContain('<SkillPicker {...skill} onSwitchModel={(id) => image.section.onPick(id)} />');
     expect(settings).toContain('<ChatModelPicker settings={chat} />');
+  });
+
+  it('keeps the picked Skill with a queued message, a message put back and a branch, and says why a send stopped (#1447)', () => {
+    expect(agentDialog).toContain('sendSkillId(extra, sessionSkillId(skillBySession, activeSessionId))');
+    expect(agentDialog).toMatch(/enqueueTurn\(current, sessionId, \{[\s\S]{0,900}?skillId: turnSkillId,/);
+    expect(agentDialog).toContain('...(turn.skillId !== undefined ? { skillId: turn.skillId } : {})');
+    expect(agentDialog).toMatch(/inherit: \(branch\) => \{[^\n]*selectSkill\(branch\.id, picked\);/);
+    expect(agentDialog).toMatch(/skillUnavailableReason\(schema, selectedSkill, current\)[\s\S]{0,400}?openComposerSettings\('skills'\)/);
+  });
+
+  it('holds a queued message while the Skill catalog is read, then lets the server decide (#1447)', () => {
+    const drain = agentDialog.slice(agentDialog.indexOf('const { turn } = takeQueuedTurn('));
+    const wait = drain.indexOf('if (waitsForSkillCatalog(turn, selectedSkillId, skillCatalog.loading)) return;');
+    expect(wait).toBeGreaterThan(0);
+    // Before the claim, and run again once the read ends.
+    expect(wait).toBeLessThan(drain.indexOf('.claim(sessionId, turn.id)'));
+    expect(drain).toMatch(/putBack, uploading, selectedSkillId, skillCatalog\.loading\]\);/);
+    expect(agentDialog).toContain('sentSkill = skillToSend(skillId, selectedSkill, current.skills, queuedSkill === true);');
+    expect(agentDialog).toContain('...(sentSkill ? { skill: sentSkill } : {}),');
   });
 
   it('refreshes after editing a personal Skill without changing the selection (#152)', () => {
@@ -194,7 +213,7 @@ describe('plan reload and explicit 3D lock wiring (#103)', () => {
     expect(flush).toBeLessThan(send.indexOf('initStreaming(sessionId, {'));
     expect(flush).toBeLessThan(send.indexOf('await sendUnderKey(uncertainSends, {'));
     // The draft is spent only after the server took the turn; a failed lock returns first.
-    expect(flush).toBeLessThan(send.indexOf('if (!choiceAnswer) {'));
+    expect(flush).toBeLessThan(send.indexOf('} else if (!queued) {'));
     expect(send).toMatch(/catch \{\s*if \(isCurrentSessionScope\(scope\)\) toast\.error\(schemaText\(schema, 'ui\.studio\.picker\.lock_failed'\)\);\s*return;/);
   });
 });
@@ -265,7 +284,7 @@ describe('the expanded editor closes once the send is accepted (#188)', () => {
     const send = agentDialog.slice(agentDialog.indexOf('const send = useCallback('), agentDialog.indexOf('const sendRef = useRef(send);'));
     // The server taking the turn is acceptance.
     expect(send).toMatch(/sent = true;\s*extra\?\.onSent\?\.\(\);/);
-    const queued = send.slice(send.indexOf('if (turnRunning) {'), send.indexOf('const skillId = choiceAnswer'));
+    const queued = send.slice(send.indexOf('if (turnRunning) {'), send.indexOf('const skillId = turnSkillId'));
     // The queue spends the box and the draft before it reports acceptance; a refused or failed send never does.
     expect(queued.indexOf('clearDraft(sessionId)')).toBeGreaterThan(0);
     // Only the words that were sent leave the box: a draft restored while the send or a queued turn was on its way stays (#1331).
@@ -274,7 +293,44 @@ describe('the expanded editor closes once the send is accepted (#188)', () => {
     expect(send).not.toContain("setInput('')");
     expect(queued.indexOf(spend)).toBeGreaterThan(0);
     expect(queued.indexOf('extra?.onSent?.()')).toBeGreaterThan(queued.indexOf(spend));
-    expect(queued.indexOf('extra?.onSent?.()')).toBeLessThan(queued.indexOf('return;'));
+    expect(queued.indexOf('extra?.onSent?.()')).toBeLessThan(queued.lastIndexOf('return;'));
+  });
+
+  it('spends only the pictures that went out, and a message from the queue leaves the box alone (#1334)', () => {
+    const send = agentDialog.slice(agentDialog.indexOf('const send = useCallback('), agentDialog.indexOf('const sendRef = useRef(send);'));
+    expect(send).not.toContain('setAttachedImages([])');
+    expect(send.split('setAttachedImages((current) => current.filter((url) => !sentPictures.includes(url)));')).toHaveLength(3);
+    const accepted = send.slice(send.indexOf('sent = true;'), send.indexOf('followed = await followTurnStream('));
+    const box = accepted.indexOf('} else if (!queued) {');
+    expect(box).toBeGreaterThan(0);
+    for (const spent of ['forgetAttachmentSources(images)', 'draftEpoch.current += 1', 'spendDraft(sessionId, content, sentPictures)', 'setInput(', 'setAttachedImages(', 'setCanvasReference(null)']) {
+      expect(accepted.indexOf(spent)).toBeGreaterThan(box);
+    }
+  });
+
+  it('replaces the box only through the hook that offers the draft back (#1334)', () => {
+    const edit = agentDialog.slice(agentDialog.indexOf('const editLastMessage = useCallback('), agentDialog.indexOf('const cancelEditing = useCallback('));
+    expect(edit.split('replaceDraft({ text: message.content, images: editAttachments(message) });')).toHaveLength(3);
+    expect(edit).not.toMatch(/setInput\(|setAttachedImages\(/);
+  });
+
+  it('says a queued message was put back only when it was (#1334)', () => {
+    const drain = agentDialog.slice(agentDialog.indexOf('const sendRef = useRef(send);'));
+    // #1441: whether it went out is judged by this very send (sendAndSettle), not by a count the whole page shares. A
+    // message that waits in the queue again is taken too: put back as well, it would be sent twice.
+    expect(drain).toMatch(/await sendAndSettle\(\(onTaken\) => sendRef\.current\([^\n]*queued: true, onTaken,[^\n]*\(taken\) => \{\s*drainingRef\.current = null;\s*if \(!taken\) \{\s*const back = putBack\(/);
+    expect(agentDialog.split('extra?.onTaken?.();')).toHaveLength(3);
+    expect(agentDialog).toMatch(/extra\?\.onTaken\?\.\(\);\s*const starting = /);
+    expect(agentDialog.slice(agentDialog.indexOf('setQueue((current) => enqueueTurn('), agentDialog.indexOf('const skillId = turnSkillId'))).toContain('extra?.onTaken?.();');
+    // Waiting again it keeps its own style lock exemption and leaves the box alone.
+    expect(agentDialog).toContain('...((extra?.queued ? extra.styleLockSkipped : styleLockSkipped) ? { styleLockSkipped: true } : {}),');
+    expect(agentDialog).toMatch(/extra\?\.onTaken\?\.\(\);\s*\/\/[^\n]*\s*if \(extra\?\.queued\) return;\s*useWorkspaceStore/);
+    expect(drain).toMatch(/const back = putBack\(sessionId, \{ text: turn\.text, images: restoreAttachments\(turn\.images, turn\.claims\), \.\.\.\(turn\.skillId \? \{ skillId: turn\.skillId \} : \{\}\) \}\);/);
+    expect(drain).toContain("if (back) toast.error(schemaText(schema, 'ui.studio.chat.queued_restored'));");
+    expect(agentDialog).toContain('const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims), ...(queuedSkill && turnSkillId ? { skillId: turnSkillId } : {}) });');
+    expect(agentDialog).toContain('onSkill: restoreSkill,');
+    expect(agentDialog).toContain("if (!held) toast.info(schemaText(schema, 'ui.studio.chat.queued_other_tab'));");
+    expect(agentDialog).toContain('} else if (!held || !queued) {');
   });
 });
 
@@ -385,7 +441,7 @@ describe('#709: the board is fresh on the server when a turn goes out, and only 
   it('waits, bounded by the Schema, for the board saves inside the send lock of a turn that is not a canvas turn', () => {
     const lock = agentDialog.indexOf('await withSessionSendLock(sendPreparation.current, sessionId');
     const settle = agentDialog.indexOf('await settleBoardForTurn({');
-    const started = agentDialog.indexOf('startingRef.current = starting;');
+    const started = agentDialog.indexOf('startingRef.current.set(sessionId, starting);');
     expect(lock).toBeGreaterThan(0);
     expect(settle).toBeGreaterThan(lock);
     expect(settle).toBeLessThan(started);

@@ -178,7 +178,7 @@ func TestFourViewRequestPausesAtTheRightViewAfterLeavingTheAutoMode(t *testing.T
 	task := f.startFrontByPolicy(t)
 	for i, want := range []string{"left", "back"} {
 		f.finish(t, task, "asset-switch-"+want)
-		result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", true)
+		result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", []string{"right"})
 		if err != nil || result.TaskID == "" || result.View != want {
 			t.Fatalf("continue %d = %+v err=%v, want %s submitted", i, result, err, want)
 		}
@@ -187,7 +187,7 @@ func TestFourViewRequestPausesAtTheRightViewAfterLeavingTheAutoMode(t *testing.T
 	modes.mode = "manual"
 	f.finish(t, task, "asset-switch-done")
 	submits := f.gateway.submits
-	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", true)
+	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", []string{"right"})
 	if err != nil {
 		t.Fatal(err)
 	}

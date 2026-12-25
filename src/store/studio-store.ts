@@ -180,6 +180,8 @@ interface StudioState extends StudioPrefs {
   partExportRequest: { key: string; id: string; seq: number } | null;
   /** 右侧栏「加工」标签预选哪个加工能力（舞台头的加工按钮）；面板读到后清掉。 */
   processPreset: string | null;
+  /** #1355：「加工」标签要打开的那份计划（从旧计划步骤的卡片进入）；该模型的面板读到后清掉。 */
+  processPlan: { id: string; taskId: string; assetId: string } | null;
   /** 请 2D 舞台对当前图做一件事；画板在加载好后执行。 */
   imageCommand: { kind: ImageCommandKind; seq: number } | null;
   /** 「从这里继续」：请对话栏把当前对象放回输入区的引用，并把焦点给输入框。 */
@@ -233,6 +235,8 @@ interface StudioState extends StudioPrefs {
   clearPartExportRequest: () => void;
   showProcess: (capability: string | null) => void;
   clearProcessPreset: () => void;
+  showProcessPlan: (plan: { id: string; taskId: string; assetId: string }) => void;
+  clearProcessPlan: () => void;
   requestImageCommand: (kind: ImageCommandKind) => void;
   clearImageCommand: () => void;
   requestContinue: () => void;
@@ -280,6 +284,7 @@ export const useStudioStore = create<StudioState>()((set, get) => {
     imageCommand: null,
     continueRequest: null,
     processPreset: null,
+    processPlan: null,
     stageParts: null,
     selectedPart: null,
     partExportRequest: null,
@@ -341,6 +346,8 @@ export const useStudioStore = create<StudioState>()((set, get) => {
     clearPartExportRequest: () => set({ partExportRequest: null }),
     showProcess: (capability) => set({ panelTab3d: 'process', processPreset: capability, panelCollapsed: false }),
     clearProcessPreset: () => set({ processPreset: null }),
+    showProcessPlan: (processPlan) => set({ panelTab3d: 'process', processPlan, panelCollapsed: false }),
+    clearProcessPlan: () => set({ processPlan: null }),
     requestImageCommand: (kind) => set((state) => ({ imageCommand: { kind, seq: (state.imageCommand?.seq ?? 0) + 1 } })),
     clearImageCommand: () => set({ imageCommand: null }),
     requestContinue: () => set((state) => ({ continueRequest: { seq: (state.continueRequest?.seq ?? 0) + 1 } })),

@@ -22,13 +22,17 @@ export interface ThreeViewSlot {
   /** The view key the multiview Offering speaks (front, left, back, right; #65). */
   key: string;
   label: string;
-  /** The group is complete without this view (the right view). */
+  /** The group is complete without this view (the right and the perspective view). */
   optional: boolean;
   /**
    * #808: the server says whether the group is asked for this view: every required view, and the optional right view
    * once a four-view request started it. The card and the version strip only follow it.
    */
   requested: boolean;
+  /** The views this one is drawn from, in order; empty for the first view and from a server that does not say (#1429). */
+  sources?: readonly string[];
+  /** #1429: a view that is only shown (the perspective view): it never goes to 3D and does not make a four-view. */
+  displayOnly?: boolean;
   /** The person put an uploaded picture in place of this view: `outputAssetId` is an input asset. */
   replaced: boolean;
   status: ThreeViewStatus;
@@ -109,6 +113,8 @@ function parseSlot(value: unknown): ThreeViewSlot | null {
     label: text(value.label) || key,
     optional: flag(value.optional),
     requested: flag(value.requested),
+    sources: Array.isArray(value.sources) ? value.sources.map(text).filter((source) => source !== '') : [],
+    displayOnly: flag(value.display_only),
     replaced: flag(value.replaced),
     status,
     attempt: typeof value.attempt === 'number' && Number.isFinite(value.attempt) ? Math.max(0, Math.floor(value.attempt)) : 0,
@@ -194,10 +200,20 @@ export function succeededCount(group: ThreeViewGroup): number {
 /**
  * Whether the group was asked for the right view too (a four-view request starts it, #633): the card says so in its
  * title instead of "三视图". #808: the server says which views are asked for (`requested`); the group's own label is the
- * Schema's one fixed three-view name.
+ * Schema's one fixed three-view name. A view that is only shown (the perspective view, #1429) adds no fourth side.
  */
-export function fourViewRequested(slots: readonly Pick<ThreeViewSlot, 'optional' | 'requested'>[]): boolean {
-  return slots.some((slot) => slot.optional && slot.requested);
+export function fourViewRequested(slots: readonly Pick<ThreeViewSlot, 'optional' | 'requested' | 'displayOnly'>[]): boolean {
+  return slots.some((slot) => slot.optional && slot.requested && !slot.displayOnly);
+}
+
+/** #1429: the views a view is drawn from that have no usable picture yet; the server holds its start until they do. */
+export function pendingSources(group: Pick<ThreeViewGroup, 'slots'>, slot: ThreeViewSlot): ThreeViewSlot[] {
+  return group.slots.filter((source) => slot.sources?.includes(source.key) && source.status !== 'succeeded');
+}
+
+/** #1429: the finished views drawn from this one: replacing it leaves them as they are. */
+export function finishedDependents(group: Pick<ThreeViewGroup, 'slots'>, slot: ThreeViewSlot): ThreeViewSlot[] {
+  return group.slots.filter((view) => view.sources?.includes(slot.key) && view.status === 'succeeded' && !view.replaced);
 }
 
 /**

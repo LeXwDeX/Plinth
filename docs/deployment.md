@@ -672,6 +672,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：Meshy 7.5 接替 7.1（#1391）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-24.1391.2`。自定义 `CATALOG_FILE` 不改照常启动，仍用 7.1；要换 7.5，照抄三个 7.5 Offering、停用的 7.1 三个、`retired_generation_models` 的三条 Meshy 登记，以及各加工步骤 `task_offerings` 里的 7.5。回滚见本节末「从 v1.10.0 回滚」：旧镜像的 Catalog 没有 7.5，不认识升级后生成的 7.5 任务。
 
+**升级说明：停用模型的面板参数沿用到后继（#1430）。** 没有数据库迁移，没有 Catalog 改动。会话里为 Meshy 7.1 保存、7.5 仍接受的参数（例如关掉「生成纹理」、T-Pose）自动用于 7.5，也计入报价；用户在 7.5 上单独保存过的优先。后继取自 `retired_generation_models`，其他已登记的停用模型同样生效；自定义 `CATALOG_FILE` 没有登记时照常启动，不沿用。回滚后旧镜像不沿用，保存的值不受影响。
+
 **升级说明：Rodin 按图标方位的多视图（#1392）。** 没有数据库迁移，Catalog revision `2026-12-24.1392.3`。自定义 `CATALOG_FILE` 不改照常启动，Rodin 仍不进多视图面板；要启用，照抄 Rodin 图生 3D 的 `multiview` 与 `create_model_3d_from_views` 的参数声明。面板新文案 `ui.studio.multiview_upload` 的 `model_label`、`tip`、`more_views`、`more_views_use`、`hint_marked`、`invalid_marked`（中英）缺了只是不显示。旧镜像不认识 `marked`，回滚时须一并换回旧 Catalog。
 
 **升级说明：Meshy 7.5 大文件（#1395）。** 没有数据库迁移，Catalog revision `2026-12-24.1395.8`。自定义 `CATALOG_FILE` 不改照常启动，仍是任一格式过大就整单失败；要启用，照抄以下几项：
@@ -679,6 +681,18 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - 三个 7.5 Offering 与 `meshy/processing/retexture` 的 `outputs`（GLB `max_bytes` 2147483648，其他格式 `on_oversize: "skip"`）。
 - 中英文文案 `task.notice.formats_oversize`、`task.notice.formats_oversize_named`、`failure.reason.model_too_large`、`ui.workspace.processing.format_oversize`，`model_delivery.reasons.format_oversize`，两个工具的 `processing.messages.format_oversize`，以及四个 3D 工具的 `result_fields.notices`。
 - 单个 GLB 可到 2 GiB，发布前确认资产盘余量。旧镜像不认识 `on_oversize`，回滚时须一并换回旧 Catalog。
+
+**升级说明：三视图可加透视图（#1429）。** 没有数据库迁移，Catalog revision `2026-12-25.1429.1`。自定义 `CATALOG_FILE` 不改照常启动，只是没有透视图；要启用，照抄两个配方的 `perspective` 步骤与新 `revision`，各主体类型的 `perspective_constraints`，两处 `consistency.silhouette_height_views`，`multiview.excluded_views` 与 `messages.view_excluded`，`create_three_view` 的 `include_perspective`，以及 `ui.studio.three_view` 的 `display_only_hint`、`source_wait`、`source_not_ready`、`replace_source_hint`（中英文）。旧镜像不认识这些字段，回滚时须一并换回旧 Catalog；升级后建的三视图组在旧镜像里仍可读，但透视图那一格不应再开始或重试，旧镜像只会带正面图。
+
+**升级说明：没能发出的消息不谎称已放回（#1334）。** 没有数据库迁移，Catalog revision `2026-12-25.1334.9`。新增可选文案 `ui.studio.chat.unsent_held`（中英文），自定义 `CATALOG_FILE` 不补时提示显示「发送失败」，仍可一步找回；`ui.studio.composer.draft` 的 `replaced`、`restore` 改为也涵盖附图的说法，可照抄。
+
+**升级说明：只取未结束的任务（#1401）。** 没有数据库迁移，Catalog revision `2026-12-25.1401.1`。新增可选 `application.task_history.api.query.unfinished`（默认 `unfinished`）；自定义 `CATALOG_FILE` 不补照常启动，打开页面时仍逐页翻完任务历史。旧镜像不认识这个键，回滚时换回升级前的 Catalog。
+
+**升级说明：工具参数错误写明没有扣费（#1428）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-25.1428.2`。自定义 `CATALOG_FILE` 不改照常启动；要写明没有提交、没有扣费，照抄 `tool_arguments_invalid` 与 `tool_arguments_schema_invalid`（中英文）。
+
+**升级说明：取消后写明可能仍会计费（#1413）。** 没有数据库迁移，Catalog revision `2026-12-25.1413.2`。新增可选文案 `failure.reason.canceled_by_user_may_charge`（中英文，无占位符）；自定义 `CATALOG_FILE` 不补照常启动，仍显示「已按你的操作停止」。升级前取消的任务文案不变。回滚到旧镜像并换回旧 Catalog 后，升级期间取消的这类任务会显示「上游拒绝或取消了任务」，只影响文案。
+
+**升级说明：2D 出图前不再问用途（#964）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-25.964.2`。自定义 `CATALOG_FILE` 不改照常启动，仍可能先问用途；要一致，照抄 `update_production_brief`、`ask_choice` 的说明、`agent.system_prompt`「提问」第一条与 `model3d_usage.brief.empty_text`（中英文）。
 
 **升级说明：画板新放了图时建模先退回一次（#753）。** 没有数据库迁移，Catalog revision `2026-12-24.753.3`。`application.chat.canvas_layers.new_picture_correction` 可选（须含 `{tool}`，译文放各 bundle 的 `fields`）：自定义 `CATALOG_FILE` 不写时照常启动，也不退回；要关闭时把它留空并删掉译文。同一版改了 `refine_image`（#871）与 `update_production_brief`（#971）的说明，自定义文档可照抄。回滚见本节末「从 v1.10.0 回滚」。
 
@@ -689,7 +703,28 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：免费取回期间不付费重做三视图视角（#1421）。** 没有数据库迁移，Catalog revision `2026-12-24.1421.3`。自定义 `CATALOG_FILE` 不改也会拦下付费重试；要显示原因和「用取回的图」按钮，照抄 `ui.studio.three_view` 的 `refetch_delivered`、`use_refetched`（中英文），没有时用「替换」上传。
 
-**停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交：不会扣费，但用户点继续、批准或重试都会一直失败。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
+**升级说明：蒙版改图的尺寸说明（#1328）。** 没有数据库迁移，Catalog revision `2026-12-25.1328.2`。新增可选文案 `mcp_public.messages.masked_size_note`（须含 `{size}`、`{image_width}`、`{image_height}`，译文放各 bundle 的 `fields`）：自定义 `CATALOG_FILE` 不补照常启动，只是 `size_note` 一直为 `null`；要启用，连同 `generate_image` 的说明与 `output_schema` 一起照抄。对话里的同类说明是可选的 `chat.context.canvas_output_size_uncomposed_template`（须含 `{canvas}`、`{size}`，译文同上，并列入 `localization.coverage`），不补就没有这条说明。补了又回滚到旧镜像时，同时换回升级前的自定义 Catalog。
+
+**升级说明：清单项的参考图被删（#1430）。** 没有数据库迁移，Catalog revision `2026-12-25.1430.2`。新增可选文案 `asset_list.messages.item_references_deleted`（含 `{count}`，译文放各 bundle 的 `fields`）：自定义 `CATALOG_FILE` 不补照常启动，轮次照常开始，只是不提示缺了几张图。旧镜像不认识这个键，回滚时换回升级前的 Catalog。
+
+**升级说明：升级后继续旧步骤（#1358、#1355）。** 没有数据库迁移，Catalog revision `2026-12-25.1355.3`。自定义 `CATALOG_FILE` 不改照常启动；可选文案（中英文）`ui.workspace.processing` 的 `plan_superseded`、`plan_show_latest` 缺了只是不显示，`ui.workspace.tasks` 的 `price_current`、`price_changed`、`price_credits` 缺了只显示价格数字。回滚到旧镜像后，已作废的旧重试请求会显示为已拒绝，不会重复扣费。
+
+**升级说明：取消自建抠图不再写可能计费（#1437）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-25.1437.3`。自定义 `CATALOG_FILE` 不改照常启动，取消说明仍写可能计费；抠图服务确实不收费时，给 `matting/default/background-removal` 加 `"cost": {"base_credits": 0}`。升级前提交的抠图任务沿用冻结的旧声明，取消时仍写可能计费。
+
+**升级说明：取消后先等用户决定（#1444）。** 没有数据库迁移，Catalog revision `2026-12-25.1444.1`。新增可选 `application.chat.agent.user_canceled`（`uncharged`、`may_charge`、`charged`、`hold`）与 `asset_list.messages.run_summary_reason_canceled_by_user`（中英文）；自定义 `CATALOG_FILE` 不补照常启动，拦截照样生效，前者用内建中文文案；开了外部 MCP 的，`mcp_public.status_block.schema` 里 `failure.category` 的枚举要补 `canceled_by_user`，否则校验结果的客户端会报错。升级前取消的付费任务对 Agent 说「可能已扣费」。旧镜像不认识这些键，回滚时换回升级前的 Catalog。
+
+**升级说明：制作清单按看到的版本确认（#1437）。** 没有数据库迁移。清单决定接口新增可选的 `expected_version`，不带的旧页面与脚本照旧。可选文案 `ui.asset_list.decide_stale`（中英文）缺了就用 `ui.asset_list.edit_stale`。回滚到旧镜像后，没刷新的页面点确认会得到 400，刷新即可。
+
+**升级说明：「再来一个」没收到答复（#1434）。** 没有数据库迁移，Catalog revision `2026-12-25.1434.1`。新增可选文案（中英文）`ui.workspace.tasks.reroll_found`：自定义 `CATALOG_FILE` 不补照常启动，找回上次已提交的任务时显示原来的「已提交」文案。
+
+**升级说明：Skill 可用范围（#1447）。** 没有数据库迁移，Catalog revision `2026-12-25.1447.3`。自定义 `CATALOG_FILE` 不改照常启动：做法 Skill 随时能选（用内置引导文字），画风 Skill 仍只在声明了 `skills` 的模型上可用，不能用时显示通用说明；续跑轮没套用画风时，给 Agent 的提示用内置英文。
+
+- 要让 Nano Banana 支持画风 Skill，给它的六个生图 Offering 加 `"features": ["skills"]`。
+- 其余可照抄：`chat.skills` 的 `style_directive_template`、`instruction_*_template`、`style_model_reasons`、`fields.apply`，`directory.messages` 的 `too_long`、`too_long_models`，以及 `ui.workspace.skills` 的 `unavailable_*`、`switch_model`、`scope.*`、`kind.*`（中英文）。`execution_unavailable` 不再使用，可删。
+- 提示词超长策略设为 `truncate` 的，带画风 Skill 的调用改为拒绝。
+- 旧镜像不认识这些字段，回到 v1.10.0 须一并换回升级前的自定义 Catalog；只加了 `features` 的，旧镜像会因缺 `quality` 参数拒绝启动，也要换回。
+
+**停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql
 -- 1. 等待确认或还会自动提交下一步的加工计划
@@ -720,7 +755,17 @@ SELECT state, count(*) FROM go_chat_turns WHERE state NOT IN ('done', 'error') G
 
 - **可以停服**：第 1 条没有 `PENDING`、`RUNNING` 的行，第 3、4、5 条没有行；第 1、2 条没有 `catalog_revision` 等于当前运行版本的行。更早 revision 的行是以前升级留下的，本来就不能再批准，只记录。
 - **有行就先处理**：等计划、任务和对话轮次跑完；等待确认、待批准的由用户本人批准或拒绝，运维不代为决定。第 3 条的 `SUCCEEDED` 行和第 4 条的行，到 Catalog 声明的期限会自动收尾。任务成功后要等下一轮扫描（默认 5 分钟）才有自动补齐记录，所以第 3 条变空后隔一轮再把五条都查一遍；自定义 Catalog 关闭了自动补齐的，第 4 条不用查。第 3、4、5 条不为空时停服，之后一旦回滚可能重复提交（见下）。
-- **处理后仍在的，只记录，不拦停服**：用户不想继续的加工计划（没有取消入口，拒绝后仍是等待确认）；批准后提交没有成功、一直停在 `approved` 的授权；第 3 条已空、隔一轮扫描仍停在 `PENDING` 或 `RUNNING` 的计划（来源或步骤的任务已被删除，不会再推进）。升级后再点只会失败，不会扣费。等待确认的计划点了继续会占住模型，要重做就直接另建计划；已批准却暂停（如 `plan_submit_unknown`）的计划本来就占住模型，升级后既不能继续、也不能在加工面板另建，所以停服前先请用户点继续。
+- **处理后仍在的，只记录，不拦停服**：用户不想继续的加工计划（没有取消入口，拒绝后仍是等待确认）；批准后提交没有成功、一直停在 `approved` 的授权；第 3 条已空、隔一轮扫描仍停在 `PENDING` 或 `RUNNING` 的计划（来源或步骤的任务已被删除，不会再推进）。升级后用户点继续、重试或再次生成时，系统先确认旧步骤从未提交，再按现价重新准备；确认不了的不提交，也不扣费。
+
+**从 v1.10.2 回滚到 v1.10.0。** 两版的数据库迁移相同，**可以保留数据回滚，不要恢复升级前的备份**：恢复会丢掉升级后新建、可能已经付费的任务记录。
+
+- **自定义 Catalog 要一起换回**升级前的那份：旧镜像严格解码，不认识新字段就拒绝启动；用默认 Catalog 的不用换。
+- **升级后点过重试或「再来一个」的**，在旧版里再点会显示「重试已被拒绝；如仍需要，请在对话里重新发起」，即使那次已经做成。先看任务列表里有没有已完成的结果，没有再重新发起，否则会再付一次费。
+- **升级后重新准备、还没提交的加工步骤**在旧版里点「继续」会停在「提交结果不明」，不提交也不扣费，但加工面板随后不能为这个模型新建计划；不要点继续，直接新建计划。再升级回来后可以继续。
+- **升级后停在新价、还没重新准备的加工步骤**，在旧版里点「继续」会按旧版 Catalog 的价格重新准备，确认后正常提交一次。
+- **三视图组里的透视图**不要在旧版里开始或重试：旧版会照常提交并计费，但只带正面一张参考图。
+- **回滚前先手动暂停这类清单**：状态是运行中、有已取消的任务、又停在批准卡上。不暂停，旧版会接着做下一项并付费。
+- **没刷新的页面**点「确认」「拒绝」清单会得到 400（旧接口不认识版本号），刷新后恢复。
 
 **从 v1.10.0 回滚到 v1.9.17 或更早（#1357）。** 迁移 0122 之后，旧镜像发现数据库版本更高就拒绝打开，所以**不能保留数据回滚**。唯一做法是按 §7 恢复升级前的全量备份，同时换回升级前的自定义 Catalog（旧镜像严格解码，不认识新字段就拒绝启动；用默认 Catalog 的不用换）。上文更早各段写的保留数据回滚，只适用于两个镜像迁移版本相同的情形。
 

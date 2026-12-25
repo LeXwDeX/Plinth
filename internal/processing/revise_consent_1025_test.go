@@ -125,8 +125,12 @@ func TestLegacyRetextureStepResumesWithTheConsent1025(t *testing.T) {
 	if paused.State != Paused || paused.Steps[0].Failure != ReasonOfferingChanged {
 		t.Fatalf("legacy step = %s/%s, want paused as offering_changed", paused.State, paused.Steps[0].Failure)
 	}
+	shown, err := service.Get(ctx, "owner", plan.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	resumed, err := service.Resume(ctx, ResumeCommand{OwnerID: "owner", PlanID: plan.ID,
-		ExpectedPlanVersion: paused.Version, ExpectedOfferingRevision: retexture.Revision})
+		ExpectedPlanVersion: paused.Version, ExpectedOfferingRevision: retexture.Revision, ExpectedPrice: priceShown(shown)})
 	if err != nil {
 		t.Fatal(err)
 	}

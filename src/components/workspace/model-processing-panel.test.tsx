@@ -71,7 +71,8 @@ describe('processing panel reconcile action states', () => {
     // 静态渲染不保留点击后的组件状态；“已关联原任务”仅在本面板核对后显示，下方另测普通运行中计划不显示。
     if (kind === 'cleared') expect(html).toContain(messages['ui.workspace.processing.plan_reconciled_absent']);
     else expect(html).toContain(messages['ui.workspace.processing.plan_step_running']);
-    if (kind === 'cleared') expect(html).toContain(`${messages['ui.workspace.processing.plan_resume']} · 12`);
+    // The button names the price of the step, which the continue is checked against, not the Offering's 12 (#1434).
+    if (kind === 'cleared') expect(html).toContain(`${messages['ui.workspace.processing.plan_resume']} · 5`);
     expect(mock.fetch).toHaveBeenCalledExactlyOnceWith(defaultCatalog.application.runtime.http.routes.processing_plan_reconcile.replace('{planID}', 'plan'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expected_plan_version: 7 }),
     });

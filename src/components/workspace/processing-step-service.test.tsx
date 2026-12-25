@@ -21,7 +21,7 @@ const local: OfferingWire = { id: 'hyper3d/bang/local-model', revision: '1', pro
 const rodin: OfferingWire = { ...local, id: 'hyper3d/bang/rodin-task', model_name: 'Bang（Rodin 来源）',
   default_native_quote: { ...local.default_native_quote!, base_amount: '1', total_amount: '1' } };
 const step = (offering: OfferingWire, choices: OfferingWire[]): ProcessingSourceStep => ({ capability: 'mesh-segmentation', offering, route: { sourceRole: 'source_asset', value: 'asset' }, choices });
-const render = (value: ProcessingSourceStep) => renderToStaticMarkup(<ProcessingStepService step={value} fieldId="field" disabled={false} onChoose={() => {}} />);
+const render = (value: ProcessingSourceStep) => renderToStaticMarkup(<ProcessingStepService step={value} quote={{ native_quote: { ...rodin.default_native_quote!, extra_amount: '0', base_amount: '3', total_amount: '3' } }} fieldId="field" disabled={false} onChoose={() => {}} />);
 
 describe('ProcessingStepService (#321)', () => {
   it('names the only compatible service in gray text, as before, without a selector', () => {
@@ -32,13 +32,13 @@ describe('ProcessingStepService (#321)', () => {
     expect(html).not.toContain('data-option');
   });
 
-  it('lets the person choose among several compatible services, each with its provider, model and Schema quote', () => {
+  it('lets the person choose among several compatible services, each with its provider, model and price: the chosen one at the values in its form (#1449)', () => {
     const html = render(step(rodin, [local, rodin]));
     expect(html).toContain(`<label for="field" class="text-sm font-medium">${messages['ui.workspace.processing.offering']}</label>`);
     expect(html).toContain('data-value="hyper3d/bang/rodin-task"');
     const estimate = (amount: string) => messages['ui.pricing.default_estimate'].replace('{amount}', amount);
     expect(html).toContain(`<li data-option="hyper3d/bang/local-model">Hyper3D · Bang（模型文件） · ${estimate('0.5 Hyper3D credits')}</li>`);
-    expect(html).toContain(`<li data-option="hyper3d/bang/rodin-task">Hyper3D · Bang（Rodin 来源） · ${estimate('1 Hyper3D credits')}</li>`);
+    expect(html).toContain(`<li data-option="hyper3d/bang/rodin-task">Hyper3D · Bang（Rodin 来源） · 3 Hyper3D credits</li>`);
   });
 
   it('still names the shown service when no Offering accepts the source', () => {

@@ -70,6 +70,9 @@ type ModelSource struct {
 	// asset is then an input asset.
 	TaskID  string
 	AssetID string
+	// View and Label name the view the asked Task itself made.
+	View  string
+	Label string
 }
 
 // ThreeViews tells whether a Task is one view of a three-view group of the
@@ -430,6 +433,10 @@ func (executor *Executor) Execute(
 		// the command, so a resume after an approval fingerprints the same
 		// command as the first preparation.
 		command, *skill = executor.resolveCallSkill(command)
+		if carriesStyleSkill(command, *skill) {
+			command.CarriedStepDecided = executor.carriedStepDecided(ctx, command, command.Tool.Execution.Capabilities...)
+			executor.restoreCarriedSkill(ctx, command, skill)
+		}
 	}
 	ctx = withCallSkill(ctx, skill)
 	result, err := executor.execute(ctx, command, observe)
@@ -614,6 +621,7 @@ func (executor *Executor) execute(
 	if len(referenceURLs) > 0 {
 		capability = command.Tool.Capability
 	}
+	command.CarriedStepDecided = command.CarriedStepDecided && executor.carriedStepDecided(ctx, command, capability)
 	var offering generation.Offering
 	if selectsOfferingByArgument(command.Tool) {
 		// #189: the Agent names the Offering (a template, or the source Task
@@ -633,7 +641,7 @@ func (executor *Executor) execute(
 		// Agent's model argument, the approved plan's pin, the session's
 		// production purpose and the defaults decide, in that order (#810: the
 		// workspace picker's value does not).
-		choice, err := executor.chooseOffering(command, capability, arguments,
+		choice, err := executor.chooseStepOffering(ctx, &command, capability, arguments,
 			modelInputFor(referenceURLs, multiview),
 			executor.pinnedModel(ctx, command, capability))
 		if err != nil {
@@ -818,10 +826,15 @@ func (executor *Executor) execute(
 	// A tool-binding Skill carries no style prompt for a generation tool to
 	// apply; resolveCallSkill already cleared it from the command.
 	skills, skillExecution := executor.promptSkills(command)
-	if command.Options.SkillID != "" {
+	styled := command.Options.SkillID != ""
+	if skill := callSkillFrom(ctx); executor.carriedSkillGivesWay(ctx, command, *skill, offering, capability, prompt) {
+		executor.leaveCarriedSkill(command, skill, offering)
+		styled = false
+	}
+	if styled {
 		if _, exists := skills[command.Options.SkillID]; !exists || !slices.Contains(offering.Features, executor.chat.Skills.Feature) {
 			skill := callSkillFrom(ctx)
-			if refusal := executor.skillUnsupported(*skill, capability); refusal != "" {
+			if refusal := executor.skillUnsupported(command, *skill, offering, capability); refusal != "" {
 				skill.Refusal = refusal
 				return executor.refusal(command, refusalSkill, refusal), nil
 			}
@@ -829,13 +842,11 @@ func (executor *Executor) execute(
 		}
 	}
 	skillOverrides := map[generation.ParameterSemantic]json.RawMessage(nil)
-	if application, applied := executor.promptSkillApplication(command, offering, capability, skills, skillExecution); applied {
-		fields := application.Fields
-		prompt = strings.NewReplacer(
-			fields.UserInput, prompt,
-			fields.SkillPrompt, application.Prompt,
-		).Replace(application.Template)
-		skillOverrides = application.Overrides
+	if application, applied := executor.promptSkillApplication(command, offering, capability, skills, skillExecution); applied && styled {
+		prompt = application.styled(prompt)
+		if !command.CarriedStepDecided || executor.overridesKeepPrice(ctx, command, offering, arguments, application.Overrides) {
+			skillOverrides = application.Overrides
+		}
 		trace.add(promptLayerSkillTemplate, application.Template)
 	}
 	beforeStyleLock := prompt
@@ -845,6 +856,10 @@ func (executor *Executor) execute(
 	}
 	if value, applied := defaultNegativePromptValue(command, offering); applied {
 		trace.add(promptLayerNegativePrompt, value)
+	}
+	if refusal := executor.styleSkillTooLong(command, offering, capability, prompt); styled && refusal != "" {
+		callSkillFrom(ctx).Refusal = refusal
+		return executor.refusal(command, refusalPromptTooLong, refusal), nil
 	}
 	prompt, truncated, maximum, refusalResult, refused := executor.applyPromptLength(command, offering, prompt)
 	trace.Truncated = truncated
@@ -1805,7 +1820,7 @@ func (executor *Executor) buildInput(
 					}
 					token, isString := value.(string)
 					if !isString || strings.TrimSpace(token) == "" {
-						return nil, nil, &generation.Error{Code: generation.ErrInvalidInput, Operation: "tool-source-task"}
+						return nil, nil, &chat.ToolArgumentsError{Reason: argument + " must be a non-empty string"}
 					}
 					if _, _, handle := executor.handlePolicy().Parse(token); handle || executor.handlePolicy().IsSelectionAlias(token) {
 						resolved, err := executor.handlePolicy().ResolveHandles(command.ReferenceHistory(), command.Options.Selection, []string{token}, chat.AttachmentKindImage)
@@ -1823,11 +1838,10 @@ func (executor *Executor) buildInput(
 				if declared.Type == "asset" || declared.Type == "asset-array" {
 					var reference string
 					if err := json.Unmarshal(raw, &reference); err != nil || reference == "" {
-						return nil, nil, &generation.Error{
-							Code:      generation.ErrInvalidInput,
-							Operation: "tool-argument",
-							Cause:     fmt.Errorf("tool argument %q 必须是资产引用", argument),
-						}
+						// An empty or null value usually means "none": the Agent must
+						// not make up an asset to satisfy the refusal (#1428).
+						return nil, nil, &chat.ToolArgumentsError{
+							Reason: argument + " must be a non-empty string naming one asset; when there is none, leave the argument out"}
 					}
 					assets, err := executor.references.Resolve(
 						ctx,
@@ -2110,6 +2124,9 @@ func (executor *Executor) wait(
 				info,
 			), nil
 		case generation.TaskFailed, generation.TaskCanceled:
+			if result, stopped := executor.userCanceledResult(command, task); stopped {
+				return result, nil
+			}
 			detail := executor.failureMessage(command, task.Offering, task.Failure)
 			// An ordinary failed Task carries the same actionable category and
 			// suggested action as the plan and task views (#251), so the Agent's
@@ -2458,7 +2475,7 @@ func (executor *Executor) failureWithReport(
 	if report != nil {
 		payload["failure_category"] = string(report.Category)
 		payload["next_action"] = string(report.Action)
-		payload["failure_advice"] = executor.processingFailureAdvice(*report)
+		payload["failure_advice"] = executor.processingFailureAdvice(command, *report)
 		payload["retryable"] = report.Retryable
 		payload["user_decision_required"] = report.UserDecisionRequired
 	}

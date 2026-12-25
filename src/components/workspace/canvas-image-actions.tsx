@@ -18,7 +18,7 @@ import { approvalDecisionBody, type ApprovalDecisionSchema } from '@/lib/approva
 import { safeAssetURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { fetchCapabilityOfferings, offeringShowsCredits, type OfferingWire } from '@/lib/agent-offerings';
-import { schemaCountMessage, schemaMessage } from '@/lib/product-schema';
+import { formatSchemaText, schemaCountMessage, schemaMessage } from '@/lib/product-schema';
 import { formatNativePrice, parseNativeQuote, type NativeQuote } from '@/lib/pricing';
 import { layerName, type NamedLayer } from '@/lib/canvas/layer-name';
 import { LAYER_BAR_MAX_WIDTH } from '@/lib/workspace/tool-rail-layout';
@@ -38,6 +38,7 @@ import { useStyleLock } from '@/hooks/use-style-lock';
 import { createChatBrowserClient } from '@/lib/chat/browser-client';
 import { styleLockCapability } from '@/lib/workspace/style-lock-capability';
 import { selectionForSession } from '@/lib/workspace/session-scope';
+import type { AwaitedPrice } from '@/lib/workspace/task-retry';
 
 /** The whole artboard rasterised into one uploaded picture, and the mask of the same pixel size and origin. */
 export interface InpaintRequest {
@@ -63,16 +64,10 @@ function nativeEstimate(schema: ReturnType<typeof useProductSchema>['schema'], o
 export async function resolveReferenceAssetId(
   imageUrl: string,
   uploadBlob: (blob: Blob, filename: string) => Promise<string>,
-  assetRoute?: string,
 ): Promise<string> {
   const safeURL = safeAssetURL(imageUrl);
   if (!safeURL) throw new Error('reference asset unavailable');
-  // 资产 ID 提取规则来自 Schema 声明的资产路由（FEA-03），缺省时回退
-  // 原生路由形态。
-  const pattern = assetRoute
-    ? new RegExp(assetRoute.replace(/\{assetID\}/, '([^/?]+)').replace(/\//g, '\\/') + '$')
-    : /\/api\/v1\/assets\/([^/?]+)/;
-  const direct = safeURL.match(pattern);
+  const direct = safeURL.match(/\/api\/v1\/assets\/([^/?]+)/);
   if (direct) return decodeURIComponent(direct[1]);
   const response = await fetch(safeURL);
   if (!response.ok) throw new Error(`reference ${response.status}`);
@@ -119,6 +114,8 @@ export type PendingDirectTask = {
   approvedByPolicy?: boolean;
   nativeQuote?: NativeQuote | null;
   priceMode?: 'native';
+  /** A retry or reroll that waits for confirmation: the price that click pays (#1358). */
+  price?: AwaitedPrice;
   /** The server reports an already-approved grant; no further grant decision is needed. */
   grantApproved?: boolean;
   /** Inpaint only: what the finished result needs to land on the board as a layer (X8). */
@@ -291,18 +288,26 @@ export async function submitDirectTask(
   return String(payload.task_id ?? payload.id ?? '');
 }
 
+/** Whether a result of this output comes back at exactly the canvas pixels. */
+function matchesCanvas(output: ReturnType<typeof canvasTurnOutput>, size: { width: number; height: number }): boolean {
+  return Boolean(output?.masked || (output?.pixels && samePixels(output.pixels, size)));
+}
+
 export function InpaintDialog({
   request,
   offerings,
   modelId,
   uploadBlob,
   onClose,
+  onSwitchModel,
 }: {
   request: InpaintRequest;
   offerings: OfferingWire[] | undefined;
   modelId: string | null;
   uploadBlob: (blob: Blob, filename: string) => Promise<string>;
   onClose: () => void;
+  /** #1437: the person chose to use the named 2D model that can inpaint; the dialog stays open with its selection. */
+  onSwitchModel: (modelId: string) => void;
 }) {
   const { schema, text } = useProductSchema();
   const registerTask = useWorkspaceStore((state) => state.registerTask);
@@ -389,13 +394,22 @@ export function InpaintDialog({
       ),
     [offerings, modelId],
   );
-  // #308: the size this submission really asks for, by the same Schema rule as a canvas turn. A size that
-  // is not the canvas pixels cannot be put back without stretching the result, so it is shown and blocks.
+  // #308: the size this submission really asks for, by the same Schema rule as a selection sent from the chat (#1336).
+  // A composed result comes back at the canvas size; any other size than the canvas pixels cannot be put back
+  // without stretching the result, so it is shown and blocks.
   const target = useMemo(
-    () => (offering ? canvasTurnOutput(offering, effectiveOfferingValues(offering, {}), request.size, schema.canvas.frontend.artboard) : null),
+    () => (offering ? canvasTurnOutput(offering, effectiveOfferingValues(offering, {}), request.size, schema.canvas.frontend.artboard, undefined, true) : null),
     [offering, request.size, schema.canvas.frontend.artboard],
   );
-  const targetExact = Boolean(target?.pixels && samePixels(target.pixels, request.size));
+  const targetExact = matchesCanvas(target, request.size);
+  // #1437: the model the unavailable notice offers: one that can also return this canvas size comes first.
+  const switchTarget = useMemo(() => {
+    if (offering) return undefined;
+    const candidates = (offerings ?? []).filter((item) => item.available && inpaintParameters(item) !== null);
+    return candidates.find((item) => matchesCanvas(
+      canvasTurnOutput(item, effectiveOfferingValues(item, {}), request.size, schema.canvas.frontend.artboard, undefined, true), request.size,
+    )) ?? candidates[0];
+  }, [offering, offerings, request.size, schema.canvas.frontend.artboard]);
   const targetBlocks = !targetExact;
   // The same pre-send notice as the composer: this model may not take the
   // lock's pictures, or may take fewer than the turn picture plus the lock.
@@ -495,7 +509,7 @@ export function InpaintDialog({
         ...(await prepareDirectTask(schema.runtime.http.routes,
           inpaintDirectPrepareBody(offering.id, sessionID, input, styleLockActive && styleLockSkipped),
           sessionID, offering.id, prompt.trim(), offering.price_mode === 'native' ? 'native' : undefined, stillActive)),
-        inpaint: { maskUrl, maskAssetId: maskId, frame: request.frame, size: request.size },
+        inpaint: { maskUrl, maskAssetId: maskId, sourceUrl: request.imageUrl, frame: request.frame, size: request.size },
         styleLock: styleLockSnapshot,
       };
       if (!stillActive()) return;
@@ -544,7 +558,15 @@ export function InpaintDialog({
       <DialogContent closeLabel={text('ui.dialog.close')} className="flex flex-col gap-0 p-5">
         <DialogTitle className="mb-3 text-sm font-semibold">{text('ui.canvas.inpaint.title')}</DialogTitle>
         {!offering ? (
-          <UnavailableNotice testId="inpaint-unavailable" label={unavailableLabel(schema, text('ui.unavailable.reason.canvas.inpaint_model'))} detail={text('ui.canvas.inpaint.missing_semantics')} />
+          <>
+            <UnavailableNotice testId="inpaint-unavailable" label={unavailableLabel(schema, text('ui.unavailable.reason.canvas.inpaint_model'))} detail={text('ui.canvas.inpaint.missing_semantics')} />
+            {switchTarget ? (
+              <Action size="sm" type="button" data-testid="inpaint-switch-model" onClick={() => onSwitchModel(switchTarget.model_id)}
+                className="mt-4 h-auto min-h-7 max-w-full shrink self-end py-1 text-left whitespace-normal [overflow-wrap:anywhere]">
+                {formatSchemaText(text('ui.common.parenthetical'), { text: text('ui.canvas.mask.switch_title'), detail: switchTarget.model_name })}
+              </Action>
+            ) : null}
+          </>
         ) : (
           <>
             {pending?.priceMode === 'native' ? <p className="mb-3 rounded-md bg-muted/40 p-2 text-xs text-muted-foreground" data-testid="inpaint-native-price">
@@ -555,7 +577,9 @@ export function InpaintDialog({
             <div className="mb-3 space-y-2" data-testid="inpaint-target">
               {targetExact ? (
                 <p className="rounded-md bg-muted/40 p-2 text-xs text-muted-foreground" data-testid="inpaint-output-size">
-                  {schemaMessage(schema, 'ui.canvas.inpaint.output_size', { size: targetLabel })}
+                  {target?.masked && !samePixels(target.pixels, request.size)
+                    ? schemaMessage(schema, 'ui.canvas.size.follows_mask', { output: targetLabel, canvas: canvasLabel })
+                    : schemaMessage(schema, 'ui.canvas.inpaint.output_size', { size: canvasLabel })}
                 </p>
               ) : (
                 <UnavailableNotice testId="inpaint-output-size"
@@ -564,7 +588,7 @@ export function InpaintDialog({
                     ? schemaMessage(schema, 'ui.canvas.inpaint.output_size_nearest', { canvas: canvasLabel, size: targetLabel })
                     : schemaMessage(schema, 'ui.canvas.inpaint.output_size_unconfirmed', { size: canvasLabel })} />
               )}
-              <div className="flex gap-2 rounded-md bg-muted/40 p-2">
+              <div className="flex flex-wrap gap-2 rounded-md bg-muted/40 p-2">
                 <figure className="m-0 flex shrink-0 flex-col gap-1" data-testid="inpaint-reference-preview">
                   <div
                     className="h-20 w-28 overflow-hidden rounded border border-border"
@@ -587,7 +611,8 @@ export function InpaintDialog({
                     className="h-20 w-28 shrink-0 rounded border border-border bg-muted/20 object-contain"
                   />
                 ) : null}
-                <p className="text-xs text-muted-foreground" data-testid="inpaint-mask-scope">
+                {/* #1437: beside the pictures while a whole word fits there, below them on a narrow screen. */}
+                <p className="min-w-16 flex-1 text-xs text-muted-foreground" data-testid="inpaint-mask-scope">
                   {text('ui.canvas.mask.hint')}
                 </p>
               </div>
@@ -720,7 +745,7 @@ export function BackgroundRemovalDialog({
         const taskId = await submitDirectTask(schema, pending);
         if (!taskId) throw new Error('task accepted without id');
         registerTask({ taskId, sessionId: sessionID, capability: 'background-removal',
-          progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false, startedByPerson: true });
+          progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false });
         clearPendingDirectTask(sessionID, sourceIdentity, pending);
         onClose();
         return;
@@ -747,7 +772,7 @@ export function BackgroundRemovalDialog({
         const taskId = await submitDirectTask(schema, prepared);
         if (!taskId) throw new Error('task accepted without id');
         registerTask({ taskId, sessionId: sessionID, capability: 'background-removal',
-          progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false, startedByPerson: true });
+          progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false });
         clearPendingDirectTask(sessionID, sourceIdentity, prepared);
         onClose();
         return;

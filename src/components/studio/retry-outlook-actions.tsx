@@ -16,7 +16,7 @@ import { findTaskState } from '@/lib/workspace/task-projection';
 import { objectOfTarget, targetOfTaskAssets } from '@/lib/workspace/result-target';
 import { startRefetch } from '@/lib/workspace/task-refetch';
 import { readTask } from '@/lib/workspace/task-read';
-import { canRetryTask } from '@/lib/workspace/task-retry';
+import { awaitingPriceText, canRetryTask } from '@/lib/workspace/task-retry';
 import { fourViewRequested } from '@/lib/workspace/three-view';
 import { useStudioStore } from '@/store/studio-store';
 import { useWorkspaceStore, type TrackedTask } from '@/store/workspace-store';
@@ -120,7 +120,7 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
         const assets = read.kind === 'detail' ? read.projection.downloadables.filter((asset) => asset.id === plan.source_asset_id) : [];
         const object = objectOfTarget(targetOfTaskAssets({ taskId: plan.source_task_id, sessionId: task.sessionId, title: '' }, assets));
         if (object && viewOnStage(object)) {
-          useStudioStore.getState().setPanelTab('model', 'process');
+          useStudioStore.getState().showProcessPlan({ id: plan.id, taskId: plan.source_task_id, assetId: plan.source_asset_id });
           useStudioStore.getState().setTaskDrawerOpen(false);
           return;
         }
@@ -171,7 +171,7 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
     <div className="mt-2 flex flex-col items-start gap-1 text-xs" data-testid={`${testId}-retry-actions`} data-retry={outlook.retry}>
       {charged ? <p className="text-muted-foreground" data-testid={`${testId}-refetch-charged`}>{charged}</p> : null}
       {note ? <p className="text-muted-foreground" data-testid={`${testId}-refetch-note`}>{note}</p> : null}
-      {waiting ? <p className="text-muted-foreground">{text('ui.workspace.tasks.retry_awaiting')}</p> : null}
+      {waiting ? <p className="text-muted-foreground">{awaitingPriceText(schema, 'ui.workspace.tasks.retry_awaiting', awaiting[task.taskId]?.price)}</p> : null}
       <span className="flex flex-wrap gap-1.5">
         {refetchable ? (
           <Action type="button" size="xs" className={className} disabled={busy} onClick={() => void refetch()} data-testid={`${testId}-refetch`}>
@@ -184,7 +184,7 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
           </Action>
         ) : null}
         {retryable ? (
-          <Action type="button" variant="outline" size="xs" className={className} disabled={busy || retrying[task.taskId] === true} onClick={() => void retryTask(task)} data-testid={`${testId}-retry`}>
+          <Action type="button" variant="outline" size="xs" className={className} disabled={busy || retrying[task.taskId] === true} onClick={(event) => void retryTask(task, event.detail)} data-testid={`${testId}-retry`}>
             {text(retryLabel)}
           </Action>
         ) : null}

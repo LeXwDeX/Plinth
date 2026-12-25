@@ -17,6 +17,8 @@ export interface AutoJoinCandidate {
   url: string;
   /** The server's frozen operation for the task; an inpaint result is placed only by its patch job. */
   operation?: string;
+  /** The person started the task themselves, as the version chain says (#1430). */
+  startedByPerson?: boolean;
 }
 
 export interface AutoJoinOptions {
@@ -58,6 +60,7 @@ export function imageResults(tiles: readonly VersionTile[]): Array<AutoJoinCandi
       // The receipt key stays the version's, so results placed before keep their receipt.
       key: resultKey(tile.taskId, asset.id), taskId: taskOfAsset(tile, asset.id), url: asset.url,
       operation: tile.operation, createdAt: tile.createdAt,
+      ...(tile.startedByPerson ? { startedByPerson: true } : {}),
     }))
     : []);
 }

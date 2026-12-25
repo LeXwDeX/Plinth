@@ -52,6 +52,9 @@ type Kernel interface {
 	PrepareInput(context.Context, generation.PrepareInputCommand) (generation.PreparedInput, error)
 	GetPreparedInput(context.Context, generation.OwnerID, generation.PreparedInputID) (generation.PreparedInput, error)
 	SubmitPrepared(context.Context, generation.SubmitPreparedCommand) (generation.Accepted, error)
+	// PreparedStale reports an input frozen under an older Catalog, which the
+	// kernel refuses to submit (#1358).
+	PreparedStale(generation.PreparedInput) bool
 	// SessionRefetchSources maps each refetch Task of the session to its source.
 	SessionRefetchSources(context.Context, generation.OwnerID, string) (map[generation.TaskID]generation.TaskID, error)
 }
@@ -60,6 +63,8 @@ type Kernel interface {
 type Grants interface {
 	Prepare(context.Context, executiongrant.PrepareCommand) (executiongrant.Grant, error)
 	ApplyPolicy(context.Context, executiongrant.Grant) (executiongrant.Grant, error)
+	// RetireKey makes a key unusable; only Denied proves that no Task has it.
+	RetireKey(ctx context.Context, owner string, key string) (executiongrant.Status, error)
 }
 
 // Origin is what the bound grant of a task records about its admission.
@@ -119,6 +124,10 @@ type Waiting struct {
 	PreparedInputID string
 	RequestID       string
 	IdempotencyKey  string
+	// Price is what the decision approves; PriceChanged says that it is not the
+	// one the person last knew.
+	Price        generation.StepPrice
+	PriceChanged bool
 }
 
 const keyPrefix = "retry-"
@@ -193,28 +202,59 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 		return Result{}, ErrRefetching
 	}
 
-	prepared, grant, err := s.admission(ctx, principal, original, origin, key)
+	prepared, grant, err := s.admission(ctx, principal, original, source, origin, &key)
 	if err != nil {
 		return Result{}, err
 	}
 	operation := s.config.OperationID(prepared.ID)
+	if grant.Status == executiongrant.Pending {
+		before, err := s.priceBefore(ctx, original, origin, firstKey(key), key)
+		if err != nil {
+			return Result{}, err
+		}
+		if price := generation.PreparedPrice(prepared); price.ChangedFrom(before) {
+			// The person decides at the new price, whatever the approval mode (#1358).
+			waiting := waitingFor(prepared, grant, key)
+			waiting.PriceChanged = true
+			return Result{Waiting: waiting}, nil
+		}
+	}
 	grant, err = s.config.Grants.ApplyPolicy(ctx, grant)
 	if err != nil {
 		return Result{}, err
 	}
 	if grant.Status != executiongrant.Approved {
-		return Result{Waiting: &Waiting{
-			PreparedInputID: string(prepared.ID), RequestID: grant.RequestID, IdempotencyKey: key,
-		}}, nil
+		return Result{Waiting: waitingFor(prepared, grant, key)}, nil
 	}
 	accepted, err := s.config.Kernel.SubmitPrepared(ctx, generation.SubmitPreparedCommand{
 		OwnerID: owner, SessionID: prepared.SessionID, PreparedInputID: prepared.ID,
 		IdempotencyKey: key, OperationID: operation, AuthorizationRef: grant.RequestID,
+		RetryOf: []generation.TaskID{source},
 	})
 	if err != nil {
-		return Result{}, err
+		return Result{}, s.refused(ctx, owner, prepared.SessionID, key, err)
 	}
 	return Result{TaskID: string(accepted.TaskID), Replayed: accepted.Replayed}, nil
+}
+
+func waitingFor(prepared generation.PreparedInput, grant executiongrant.Grant, key string) *Waiting {
+	return &Waiting{PreparedInputID: string(prepared.ID), RequestID: grant.RequestID, IdempotencyKey: key,
+		Price: generation.PreparedPrice(prepared)}
+}
+
+// priceBefore is the price the person last knew: that of the request this key
+// replaced, else that of the original task.
+func (s *Service) priceBefore(ctx context.Context, original generation.Task, origin Origin, first, key string) (generation.StepPrice, error) {
+	replaced := ""
+	if previous := executiongrant.PreviousKey(first, key); previous != "" {
+		grant, _, err := s.config.Origins.GrantByKey(ctx, string(original.OwnerID), previous)
+		if err != nil {
+			return generation.StepPrice{}, err
+		}
+		replaced = grant.PreparedInputID
+	}
+	return generation.PriceBefore(ctx, s.config.Kernel.GetPreparedInput, original,
+		generation.PreparedInputID(replaced), generation.PreparedInputID(origin.PreparedInputID))
 }
 
 // CheckSubmit refuses to submit a retry that waited for a person while its
@@ -229,9 +269,11 @@ func (s *Service) CheckSubmit(ctx context.Context, owner generation.OwnerID, ses
 	if err != nil {
 		return err
 	}
+	// A replaced key (#1358) is still the retry of the same failure.
+	first := firstKey(key)
 	var source generation.TaskID
 	for refetch, of := range sources {
-		if key == IdempotencyKey(of) || key == IdempotencyKey(refetch) {
+		if first == IdempotencyKey(of) || first == IdempotencyKey(refetch) {
 			source = of
 			break
 		}
@@ -290,10 +332,12 @@ func (s *Service) retryKey(ctx context.Context, original generation.Task, source
 		tasks = append([]generation.TaskID{original.ID}, tasks...)
 	}
 	for _, task := range tasks {
-		earlier := IdempotencyKey(task)
-		grant, found, err := s.config.Origins.GrantByKey(ctx, string(original.OwnerID), earlier)
+		earlier, grant, found, err := s.currentKey(ctx, original.OwnerID, IdempotencyKey(task))
 		if err != nil {
 			return "", err
+		}
+		if task == source {
+			key = earlier
 		}
 		if found && (grant.Status != executiongrant.Denied || task == original.ID) {
 			return earlier, nil
@@ -302,12 +346,45 @@ func (s *Service) retryKey(ctx context.Context, original generation.Task, source
 	return key, nil
 }
 
+func (s *Service) currentKey(ctx context.Context, owner generation.OwnerID, key string) (string, executiongrant.Grant, bool, error) {
+	return executiongrant.CurrentKey(key, func(key string) (executiongrant.Grant, bool, error) {
+		return s.config.Origins.GrantByKey(ctx, string(owner), key)
+	})
+}
+
+// refused retires the key of a submission the kernel refused before it wrote
+// anything, so the next request prepares the retry again (#1358). A refusal for a
+// free refetch keeps the request, as the check before the submission does.
+func (s *Service) refused(ctx context.Context, owner generation.OwnerID, session, key string, err error) error {
+	if errors.Is(err, generation.ErrNotSubmitted) {
+		_, retireErr := s.config.Grants.RetireKey(ctx, string(owner), key)
+		return errors.Join(err, retireErr)
+	}
+	return s.RefetchRefusal(ctx, owner, session, key, err)
+}
+
+// RefetchRefusal names the refusal of a retry whose refetch started after
+// CheckSubmit was asked, which the kernel found while it created the Task
+// (#1430). Any other error is returned as it is.
+func (s *Service) RefetchRefusal(ctx context.Context, owner generation.OwnerID, session, key string, err error) error {
+	if !errors.Is(err, generation.ErrResultRefetched) {
+		return err
+	}
+	if held := s.CheckSubmit(ctx, owner, session, key); held != nil {
+		return held
+	}
+	// It ended meanwhile: the person can ask again.
+	return ErrRefetching
+}
+
 // admission returns the frozen input and grant of this failure's retry: the
-// ones an earlier request already made, or fresh ones.
-func (s *Service) admission(ctx context.Context, principal executiongrant.Principal, original generation.Task, origin Origin, key string) (generation.PreparedInput, executiongrant.Grant, error) {
+// ones an earlier request already made, or fresh ones. An input frozen before
+// today's Catalog is refused by the kernel, so its request is retired and made
+// again under the next key (#1358).
+func (s *Service) admission(ctx context.Context, principal executiongrant.Principal, original generation.Task, source generation.TaskID, origin Origin, key *string) (generation.PreparedInput, executiongrant.Grant, error) {
 	owner := generation.OwnerID(principal.OwnerID)
 	if s.config.Origins != nil {
-		earlier, found, err := s.config.Origins.GrantByKey(ctx, principal.OwnerID, key)
+		earlier, found, err := s.config.Origins.GrantByKey(ctx, principal.OwnerID, *key)
 		if err != nil {
 			return generation.PreparedInput{}, executiongrant.Grant{}, err
 		}
@@ -317,7 +394,17 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 				return generation.PreparedInput{}, executiongrant.Grant{}, ErrDeclined
 			case executiongrant.Pending, executiongrant.Approved:
 				prepared, err := s.config.Kernel.GetPreparedInput(ctx, owner, generation.PreparedInputID(earlier.PreparedInputID))
-				return prepared, earlier, err
+				if err != nil || !s.config.Kernel.PreparedStale(prepared) {
+					return prepared, earlier, err
+				}
+				if status, err := s.config.Grants.RetireKey(ctx, principal.OwnerID, *key); err != nil {
+					return generation.PreparedInput{}, executiongrant.Grant{}, err
+				} else if status != executiongrant.Denied {
+					return generation.PreparedInput{}, executiongrant.Grant{}, ErrInProgress
+				}
+				if *key, _, _, err = s.currentKey(ctx, owner, firstKey(*key)); err != nil {
+					return generation.PreparedInput{}, executiongrant.Grant{}, err
+				}
 			default:
 				// Claimed or bound without a task is an admission in flight.
 				return generation.PreparedInput{}, executiongrant.Grant{}, ErrInProgress
@@ -327,6 +414,7 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 	command := generation.PrepareInputCommand{
 		OwnerID: owner, SessionID: original.SessionID, Capability: original.Capability,
 		OfferingID: original.Offering.ID, Input: original.Input,
+		RetryOf: source, PriceTold: true,
 	}
 	if origin.PreparedInputID != "" {
 		frozen, err := s.config.Kernel.GetPreparedInput(ctx, owner, generation.PreparedInputID(origin.PreparedInputID))
@@ -362,7 +450,7 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 		Principal: principal, SessionID: prepared.SessionID,
 		OfferingID: string(prepared.OfferingID), OfferingRevision: prepared.OfferingRevision,
 		PreparedInputID: string(prepared.ID), PreparedInputHash: prepared.InputHash,
-		IdempotencyKey: key, OperationID: s.config.OperationID(prepared.ID),
+		IdempotencyKey: *key, OperationID: s.config.OperationID(prepared.ID),
 	})
 	if err != nil {
 		if errors.Is(err, executiongrant.ErrConflict) {
@@ -371,6 +459,12 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 		return generation.PreparedInput{}, executiongrant.Grant{}, err
 	}
 	return prepared, grant, nil
+}
+
+// firstKey is the key a replaced one stands for.
+func firstKey(key string) string {
+	first, _, _ := strings.Cut(key, executiongrant.ReplacedKeyMark)
+	return first
 }
 
 func guardKey(owner generation.OwnerID, task generation.TaskID) string {

@@ -296,3 +296,31 @@ func TestLegacyAggregateSnapshotIsNotReinterpreted(t *testing.T) {
 		t.Fatalf("有证据的聚合 ready 断言未落地：%#v %#v", applied, states)
 	}
 }
+
+// #1358: each slot records when it left pending; a later change of another slot
+// does not move it, and one settled before the field existed keeps none.
+func TestASettledSlotKeepsItsOwnTime1358(t *testing.T) {
+	first := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
+	before := map[string]ResourceState{"m|fbx|": {State: ResourcePending}, "m|usdz|": {State: ResourcePending}, "m|obj|": {State: ResourceFailed}}
+	states := cloneResourceStates(before)
+	lost := states["m|usdz|"]
+	lost.State = ResourceFailed
+	states["m|usdz|"] = lost
+	stampSettled(before, states, first)
+	later := cloneResourceStates(states)
+	saved := later["m|fbx|"]
+	saved.State = ResourceReady
+	later["m|fbx|"] = saved
+	stampSettled(states, later, first.Add(time.Hour))
+	encoded, err := encodeResourceStates(later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := decodeResourceStates(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stored["m|usdz|"].SettledAt.Equal(first) || !stored["m|fbx|"].SettledAt.Equal(first.Add(time.Hour)) || !stored["m|obj|"].SettledAt.IsZero() {
+		t.Fatalf("states = %+v", stored)
+	}
+}

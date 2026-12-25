@@ -34,6 +34,25 @@ type SelfCheckStore interface {
 		expectedRevision int64) (SelfCheckRecord, bool, error)
 }
 
+// InheritedSelfCheckStore is the optional part of a SelfCheckStore that knows
+// branches (#1400).
+type InheritedSelfCheckStore interface {
+	// InheritedSelfCheckTasks lists the Tasks the owner's branch session
+	// inherited that have a self-check record of the owner in any session.
+	InheritedSelfCheckTasks(ctx context.Context, owner, session string) ([]string, error)
+	// ParentSession returns the session a branch was made from, empty for none.
+	ParentSession(ctx context.Context, owner, session string) (string, error)
+}
+
+// SessionSelfCheck is one result's self-check as a session shows it. Record
+// states the delivery state, the conclusion and the evidence, which a branch
+// may take from its ancestor; Own is the session's own record, the only one its
+// counters are read from.
+type SessionSelfCheck struct {
+	Record SelfCheckRecord
+	Own    SelfCheckRecord
+}
+
 // selfCheckTaskCandidates bounds the records one task lookup compares. A task
 // has one record per session it was inspected in; eight is well above the
 // usual one and keeps the read small.
@@ -121,8 +140,11 @@ func (service *SelfCheckService) SelfCheckByTask(ctx context.Context, owner, tas
 // conclusion; otherwise the owner's newest concluded record of the same task in
 // any session (SelfCheckByTask) is, so a branch reads the conclusion its
 // ancestor wrote for an inherited model instead of calling it unchecked. A task
-// without a concluded record keeps the session's own record, if any. Writes stay
-// per session: the counters a branch's own checks are limited by are its own.
+// without a concluded record keeps the session's own record, if any, and so does
+// one this session or an ancestor of it corrected after that conclusion: a paid
+// correction sends the result back to unchecked, and an older conclusion must not
+// undo it. Writes stay per session: the counters a branch's own checks are
+// limited by are its own.
 func (service *SelfCheckService) SessionRecords(ctx context.Context, owner, session string,
 	taskIDs []string) (map[string]SelfCheckRecord, error) {
 	records, err := service.List(ctx, owner, session)
@@ -133,19 +155,118 @@ func (service *SelfCheckService) SessionRecords(ctx context.Context, owner, sess
 	for _, record := range records {
 		byTask[record.TaskID] = record
 	}
+	var ancestors [][]SelfCheckRecord // read once, and only when a conclusion is inherited
 	for _, taskID := range taskIDs {
-		if own, found := byTask[taskID]; found && own.Conclusion != nil {
+		own, listed := byTask[taskID]
+		if listed && own.Conclusion != nil {
 			continue
 		}
 		inherited, found, err := service.SelfCheckByTask(ctx, owner, taskID)
 		if err != nil {
 			return nil, err
 		}
-		if found && inherited.Conclusion != nil {
+		if !found || inherited.Conclusion == nil || correctedAfter(own, inherited.Conclusion.At) {
+			continue
+		}
+		if ancestors == nil {
+			if ancestors, err = service.ancestorRecords(ctx, owner, session); err != nil {
+				return nil, err
+			}
+		}
+		if !slices.ContainsFunc(ancestors, func(records []SelfCheckRecord) bool {
+			return slices.ContainsFunc(records, func(record SelfCheckRecord) bool {
+				return record.TaskID == taskID && correctedAfter(record, inherited.Conclusion.At)
+			})
+		}) {
 			byTask[taskID] = inherited
 		}
 	}
 	return byTask, nil
+}
+
+// ancestorRecords returns the records of every session this one descends from,
+// one list per session, never nil. A deleted ancestor ends the walk, and so does
+// a malformed parent cycle.
+func (service *SelfCheckService) ancestorRecords(ctx context.Context, owner, session string) ([][]SelfCheckRecord, error) {
+	ancestors := [][]SelfCheckRecord{}
+	store, ok := service.store.(InheritedSelfCheckStore)
+	if !ok {
+		return ancestors, nil
+	}
+	for seen := map[string]bool{session: true}; ; {
+		parent, err := store.ParentSession(ctx, owner, session)
+		if err != nil {
+			return nil, err
+		}
+		if parent == "" || seen[parent] {
+			return ancestors, nil
+		}
+		records, err := service.List(ctx, owner, parent)
+		if err != nil {
+			return nil, err
+		}
+		seen[parent], session = true, parent
+		ancestors = append(ancestors, records)
+	}
+}
+
+// correctedAfter reports whether the record counts a paid correction made after
+// at. One from before the times were kept (#873) is not dated: while the record
+// has no conclusion since, its last change stands for it, so that the result is
+// rather called unchecked than passed on an older conclusion. Once a dated one
+// follows, it was earlier than that, and the dated ones decide alone.
+func correctedAfter(record SelfCheckRecord, at time.Time) bool {
+	if record.Conclusion == nil && record.CorrectionsUsed > 0 && len(record.CorrectionTimes) == 0 && record.UpdatedAt.After(at) {
+		return true
+	}
+	return slices.ContainsFunc(record.CorrectionTimes, func(corrected time.Time) bool { return corrected.After(at) })
+}
+
+// SessionView returns the session's own records and, for a branch, the
+// concluded records of the models it inherited (#1400). The conclusion follows
+// SessionRecords, as in the Agent's prompt. When a branch has looked at an
+// inherited model without concluding, its own evidence follows the ancestor's.
+// The session's own records are read last: a conclusion or correction it writes
+// meanwhile then stands by itself, instead of its evidence being added to itself.
+func (service *SelfCheckService) SessionView(ctx context.Context, owner, session string) ([]SessionSelfCheck, error) {
+	if !service.available() {
+		return nil, ErrSelfCheckUnavailable
+	}
+	var inherited []string
+	var err error
+	if store, ok := service.store.(InheritedSelfCheckStore); ok {
+		if inherited, err = store.InheritedSelfCheckTasks(ctx, owner, session); err != nil {
+			return nil, err
+		}
+	}
+	byTask := map[string]SelfCheckRecord{}
+	if len(inherited) > 0 {
+		if byTask, err = service.SessionRecords(ctx, owner, session, inherited); err != nil {
+			return nil, err
+		}
+	}
+	own, err := service.List(ctx, owner, session)
+	if err != nil {
+		return nil, err
+	}
+	views := make([]SessionSelfCheck, 0, len(own)+len(inherited))
+	listed := make(map[string]bool, len(own))
+	for _, record := range own {
+		listed[record.TaskID] = true
+		view := SessionSelfCheck{Record: record, Own: record}
+		if state, found := byTask[record.TaskID]; found && record.Conclusion == nil && state.Conclusion != nil &&
+			!correctedAfter(record, state.Conclusion.At) {
+			state.Checks = slices.Concat(state.Checks, record.Checks)
+			view.Record = state
+		}
+		views = append(views, view)
+	}
+	for _, taskID := range inherited {
+		if record, found := byTask[taskID]; found && !listed[taskID] {
+			views = append(views, SessionSelfCheck{Record: record, Own: SelfCheckRecord{TaskID: taskID}})
+		}
+	}
+	return views, nil
 }
 
 // Counts derives the persisted counters of a record over its whole life.
@@ -295,17 +416,31 @@ func (service *SelfCheckService) RecordConclusion(ctx context.Context, owner, se
 // that is already on the record makes this a no-op, so a restarted turn and a
 // retried detached approval cannot count the same submission twice. A
 // correction is new evidence too, so a written conclusion is invalidated and
-// the state returns to unchecked. A result without a record stays without one:
-// a correction of an unchecked result is already visible as unchecked, and
-// recording a paid step as self-check evidence would be false.
+// the state returns to unchecked. A session that states another session's
+// conclusion for the result gets a record of its own with the correction and no
+// check, or the older conclusion would stand after the paid change (#1400). Any
+// other result without a record stays without one: a correction of an unchecked
+// result is already visible as unchecked, and recording a paid step as
+// self-check evidence would be false.
 func (service *SelfCheckService) IncrementCorrectionsOnce(ctx context.Context, owner, session, taskID,
 	key string) (SelfCheckRecord, bool, error) {
 	if !service.available() {
 		return SelfCheckRecord{}, false, ErrSelfCheckUnavailable
 	}
 	record, found, err := service.Get(ctx, owner, session, taskID)
-	if err != nil || !found {
-		return SelfCheckRecord{}, found, err
+	if err != nil {
+		return SelfCheckRecord{}, false, err
+	}
+	if !found {
+		stated, err := service.SessionRecords(ctx, owner, session, []string{taskID})
+		if err != nil {
+			return SelfCheckRecord{}, false, err
+		}
+		inherited := stated[taskID]
+		if inherited.Conclusion == nil {
+			return SelfCheckRecord{}, false, nil
+		}
+		record = SelfCheckRecord{ModelAssetID: inherited.ModelAssetID}
 	}
 	key = strings.TrimSpace(key)
 	if key != "" && slices.Contains(record.CorrectionKeys, key) {

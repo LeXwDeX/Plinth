@@ -112,6 +112,20 @@ func (g Grant) AgentOriginated() bool {
 // is the step's Offering, "" when only the capability is known (a listing hint).
 type RechargeGuard func(ctx context.Context, ownerID, sessionID, offeringID, capability string) (string, error)
 
+// CanceledTurnGuard reports whether the person stopped a Task of the session
+// since the Agent turn began or since they last approved a step there (#1444).
+// The policy then approves no paid step of that turn: the person decides. A
+// step that costs nothing is not held.
+type CanceledTurnGuard func(ctx context.Context, ownerID, sessionID, turnID, offeringID string) (bool, error)
+
+// TurnCanceled is that guard, false without one or without a turn.
+func (s Service) TurnCanceled(ctx context.Context, ownerID, sessionID, turnID, offeringID string) (bool, error) {
+	if s.CanceledTurn == nil || turnID == "" {
+		return false, nil
+	}
+	return s.CanceledTurn(ctx, ownerID, sessionID, turnID, offeringID)
+}
+
 // SessionApprovedSteps counts the session's grants that a person or the policy
 // approved (approved, claimed or bound), delivery grants excluded (#702). It is
 // the count the approval mode's checkpoint window is measured against.
@@ -253,6 +267,9 @@ type Service struct {
 	// SessionPaidSteps counts the session's approved steps for the checkpoint
 	// window of the auto and budget modes (#702). Nil means no checkpoint.
 	SessionPaidSteps SessionApprovedSteps
+	// CanceledTurn holds the paid steps of an Agent turn in which the person
+	// stopped a Task (#1444). Nil means no hold.
+	CanceledTurn CanceledTurnGuard
 }
 
 func (s Service) now() time.Time {
@@ -432,6 +449,18 @@ func (s Service) ApproveByPolicyDecision(ctx context.Context, ownerID, requestID
 	}
 	if held {
 		return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman}, ErrHumanRequired
+	}
+	// Nor is a paid step of a turn in which the person stopped a Task (#1444).
+	// The Agent's tools refuse such a step before they ask; this is the same rule
+	// for a cancellation that lands in between, and for every other entry.
+	if !snapshot.NativeQuote.Zero() {
+		canceled, err := s.TurnCanceled(ctx, ownerID, grant.SessionID, grant.TriggerTurnID, snapshot.OfferingID)
+		if err != nil {
+			return PolicyResult{Grant: grant, Outcome: PolicyOutcomeNone}, err
+		}
+		if canceled {
+			return PolicyResult{Grant: grant, Outcome: PolicyOutcomeHuman}, ErrHumanRequired
+		}
 	}
 	// The internal steps mode decides on its own: nothing waits for a person
 	// and the owner's 3D step setting is the only limit (#330).

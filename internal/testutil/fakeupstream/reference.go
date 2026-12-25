@@ -407,6 +407,10 @@ type referenceShape struct {
 const (
 	// backBands is how many bands of a few flat colours the back view has.
 	backBands = 48
+	// perspectiveSize makes the perspective view of a reference smaller: its
+	// outline has another height than the front's, as a real three-quarter view
+	// of a long subject has (#1429).
+	perspectiveSize = 0.75
 	// maxBandColours is how many colours one of them keeps.
 	maxBandColours = 4
 )
@@ -428,6 +432,9 @@ func newReferenceShape(spec PictureSpec, scene pictureScene, subject *referenceS
 	// the views made from one front view all have its height.
 	tall := math.Max(0.35, math.Min(0.84, boxHeight/float64(subject.height))) * height
 	scale := math.Min(tall/boxHeight, 0.86*width/boxWidth)
+	if scene.view == ViewPerspective {
+		scale *= perspectiveSize
+	}
 	shape.stepX, shape.stepY = 1/(scale*squeeze), 1/scale
 	shape.left, shape.upper = (width-boxWidth*scale*squeeze)/2, (height-boxHeight*scale)/2
 	if scene.view == ViewBack {
@@ -468,7 +475,7 @@ func (shape *referenceShape) renderRow(y int, row []byte) {
 		case ViewBack:
 			colour = nearest(shape.bands[max(0, min(backBands-1, int(sourceY*backBands/float64(subject.y1-subject.y0+1))))], colour)
 			shade *= 1 + 0.10*across
-		case ViewLeft:
+		case ViewLeft, ViewPerspective:
 			shade *= 1 - 0.14*across
 		case ViewRight:
 			shade *= 1 + 0.14*across

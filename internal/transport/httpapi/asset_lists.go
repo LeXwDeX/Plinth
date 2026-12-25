@@ -196,9 +196,13 @@ type assetListEditBody struct {
 	ExpectedVersion int64                 `json:"expected_version"`
 }
 
+// assetListDecisionBody is the decision body. expected_version is the list
+// version the browser showed (#1437); a caller that leaves it out decides
+// whatever is stored.
 type assetListDecisionBody struct {
-	Decision string `json:"decision"`
-	Reason   string `json:"reason"`
+	Decision        string `json:"decision"`
+	Reason          string `json:"reason"`
+	ExpectedVersion *int64 `json:"expected_version"`
 }
 
 // assetListRunControlBody mirrors the run route's body. expected_version is
@@ -1104,7 +1108,7 @@ func (s *Server) decideProjectAssetList(writer http.ResponseWriter, request *htt
 	}
 	value, err := s.assetLists.Decide(request.Context(), assetlist.DecideInput{
 		Owner: owner, ProjectID: projectID, ListID: listID,
-		Decision: body.Decision, Reason: body.Reason,
+		Decision: body.Decision, Reason: body.Reason, ExpectedVersion: body.ExpectedVersion,
 	})
 	if err != nil {
 		s.writeAssetListError(writer, err, existing.Title)

@@ -323,7 +323,7 @@ func (s *Service) reviseRetry(ctx context.Context, plan *Plan, command ReviseCom
 		return Plan{}, ErrRevisionRetryPerson
 	}
 	plan.Steps[command.StepIndex].AgentRetries++
-	return s.retryStep(ctx, plan, command.StepIndex, plan.Steps[command.StepIndex].Revision)
+	return s.retryStep(ctx, plan, command.StepIndex, plan.Steps[command.StepIndex].Revision, stepPrice(plan.Steps[command.StepIndex]))
 }
 
 func (s *Service) reviseWaive(ctx context.Context, plan *Plan, command ReviseCommand, reason string) (Plan, error) {

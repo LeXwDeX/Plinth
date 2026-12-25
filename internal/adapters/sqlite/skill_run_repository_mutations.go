@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -114,37 +115,6 @@ func preparedUsesSkillSource(prepared generation.PreparedInput, asset generation
 	return false, nil
 }
 
-func expectedSkillSource(run skillrun.Run, step skillrun.Step) (generation.AssetID, error) {
-	if step.Spec.SourceStepKey == "" {
-		return run.SourceAssetID, nil
-	}
-	prior, ok := findSkillStep(run, step.Spec.SourceStepKey)
-	if !ok {
-		return "", skillrun.ErrConflict
-	}
-	// A picture the person put in place of the source view is the source,
-	// whatever its own attempt did (#65, #243).
-	if prior.ReplacementAssetID != "" {
-		return prior.ReplacementAssetID, nil
-	}
-	if prior.Phase != skillrun.OutputReady || prior.OutputAssetID == "" || prior.Review != skillrun.Accepted {
-		return "", skillrun.ErrConflict
-	}
-	return prior.OutputAssetID, nil
-}
-
-// expectedSkillSecondSource is the step's second reference: the run's original
-// picture for a recipe that declares IncludeSourceAsset (#409), empty otherwise.
-func expectedSkillSecondSource(run skillrun.Run, step skillrun.Step) (generation.AssetID, error) {
-	if !step.Spec.IncludeSourceAsset {
-		return "", nil
-	}
-	if step.Spec.SourceStepKey == "" {
-		return "", skillrun.ErrConflict
-	}
-	return run.SourceAssetID, nil
-}
-
 func (r *Repository) AttachSkillPrepared(ctx context.Context, cmd skillrun.PreparedCommand) (skillrun.Run, error) {
 	if !skillStepIdentityValid(cmd.StepCommand) || cmd.PreparedInputID == "" || cmd.PreparedInputHash == "" {
 		return skillrun.Run{}, skillrun.ErrInvalid
@@ -167,11 +137,7 @@ func (r *Repository) AttachSkillPrepared(ctx context.Context, cmd skillrun.Prepa
 			}
 			return skillrun.ErrConflict
 		}
-		source, err := expectedSkillSource(run, step)
-		if err != nil {
-			return err
-		}
-		second, err := expectedSkillSecondSource(run, step)
+		sources, err := skillrun.StepSources(run, step.Spec)
 		if err != nil {
 			return err
 		}
@@ -193,25 +159,23 @@ func (r *Repository) AttachSkillPrepared(ctx context.Context, cmd skillrun.Prepa
 		// over the Offering's limits (#276); the derivation record proves it
 		// stands for the source (#629).
 		fitted := fittedSkillSource(ctx, conn, run.OwnerID)
-		usesSource, err := preparedUsesSkillSource(prepared, source, fitted)
-		if err != nil {
-			return err
-		}
-		usesSecond := true
-		if second != "" {
-			if usesSecond, err = preparedUsesSkillSource(prepared, second, fitted); err != nil {
+		usesSources := true
+		for _, source := range sources {
+			uses, err := preparedUsesSkillSource(prepared, source, fitted)
+			if err != nil {
 				return err
 			}
+			usesSources = usesSources && uses
 		}
 		if storedHash != cmd.PreparedInputHash || prepared.InputHash != storedHash ||
 			prepared.ID != cmd.PreparedInputID || prepared.OwnerID != run.OwnerID ||
 			prepared.SessionID != run.SessionID || prepared.Capability != step.Spec.Capability ||
 			prepared.OfferingID != step.Spec.OfferingID ||
-			prepared.OfferingRevision != step.Spec.OfferingRevision || !usesSource || !usesSecond {
+			prepared.OfferingRevision != step.Spec.OfferingRevision || !usesSources {
 			return skillrun.ErrConflict
 		}
 		if step.Spec.PromptParameter != "" || step.Spec.SourceParameter != "" {
-			matches, err := skillrun.MatchesFittedPreparedInput(step.Spec, source, second, prepared.NormalizedInput, fitted)
+			matches, err := skillrun.MatchesFittedPreparedInput(step.Spec, sources, prepared.NormalizedInput, fitted)
 			if err != nil {
 				return err
 			}
@@ -550,6 +514,30 @@ func (r *Repository) ReplaceSkillStepOutput(ctx context.Context, cmd skillrun.Re
 			cmd.AssetID, run.ID, cmd.StepKey); err != nil {
 			return err
 		}
+		if err := thawDependentSkillInputs(ctx, conn, run, cmd.StepKey, cmd.KeepInputs); err != nil {
+			return err
+		}
 		return touchSkillRun(ctx, conn, run)
 	})
+}
+
+// thawDependentSkillInputs drops the frozen input of the steps drawn from a
+// view the person just replaced, as long as nothing was asked for with it (no
+// approval exists): the next start freezes the replacement (#1429). A step with
+// an approval or a Task keeps the input the person saw, a step in keep is being
+// started with its input, and a finished view stays as it is.
+func thawDependentSkillInputs(ctx context.Context, conn *sql.Conn, run skillrun.Run, source string, keep []string) error {
+	for _, step := range run.Steps {
+		if step.Phase != skillrun.Prepared || step.GrantRequestID != "" ||
+			!slices.Contains(step.Spec.SourceStepKeys(), source) || slices.Contains(keep, step.Spec.Key) {
+			continue
+		}
+		if _, err := conn.ExecContext(ctx, `UPDATE skill_run_steps SET phase=?,prepared_input_id=NULL,prepared_input_hash=NULL
+			WHERE run_id=? AND step_key=? AND phase=? AND grant_request_id IS NULL
+			AND NOT EXISTS (SELECT 1 FROM execution_grants g WHERE g.owner_id=? AND g.operation_id=skill_run_steps.operation_id)`,
+			skillrun.Planned, run.ID, step.Spec.Key, skillrun.Prepared, run.OwnerID); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { OfferingWire } from '@/lib/agent-offerings';
 
 import {
-  fourViewRequested, groupIsActive, groupMultiview, groupProgress, groupTileStatus, interleaveGroups, multiviewModelOf, multiviewPickState, multiviewWaitKey, parseThreeViewGroup, parseThreeViews, pickMultiviewModel,
+  finishedDependents, fourViewRequested, groupIsActive, groupMultiview, groupProgress, groupTileStatus, interleaveGroups, multiviewModelOf, multiviewPickState, multiviewWaitKey, parseThreeViewGroup, parseThreeViews, pendingSources, pickMultiviewModel,
   remainingSlots, slotAction, succeededCount, threeViewAutoContinuing, viewLabelOfTask, type ThreeViewGroup,
 } from './three-view';
 
@@ -136,6 +136,25 @@ describe('group state', () => {
     expect(fourViewRequested([slot(true), slot(true), slot(true), slot(false, true)])).toBe(false);
     expect(fourViewRequested([slot(true), slot(true), slot(true)])).toBe(false);
     expect(fourViewRequested([slot(true), slot(true), slot(true), slot(true, true)])).toBe(true);
+    // #1429: the perspective view is only shown; it adds no fourth side.
+    expect(fourViewRequested([slot(true), slot(true), slot(true), slot(false, true), { ...slot(true, true), displayOnly: true }])).toBe(false);
+  });
+
+  // #1429: what the perspective view is drawn from, as the projection says it.
+  it('knows which source views a view waits for and which finished views follow one', () => {
+    const group = (left: string, perspective: string) => parse([['succeeded', { sources: [] }],
+      [left, { key: 'left', sources: ['front'] }], [perspective, { key: 'perspective', optional: true, display_only: true, sources: ['front', 'left'] }]]);
+    const waiting = group('running', 'not_started');
+    expect(waiting.slots[2]).toMatchObject({ displayOnly: true, sources: ['front', 'left'] });
+    expect(pendingSources(waiting, waiting.slots[2]).map((slot) => slot.key)).toEqual(['left']);
+    expect(finishedDependents(waiting, waiting.slots[1])).toEqual([]);
+    const done = group('succeeded', 'succeeded');
+    expect(pendingSources(done, done.slots[2])).toEqual([]);
+    expect(finishedDependents(done, done.slots[1]).map((slot) => slot.key)).toEqual(['perspective']);
+    // A server that does not say the sources is read as before.
+    const old = parse([['succeeded', {}], ['not_started', {}]]);
+    expect(old.slots[1]).toMatchObject({ displayOnly: false, sources: [] });
+    expect(pendingSources(old, old.slots[1])).toEqual([]);
   });
 });
 

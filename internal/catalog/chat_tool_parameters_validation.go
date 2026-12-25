@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/schema/toolschema"
 )
@@ -115,10 +116,13 @@ func validateThreeViewToolParameters(schema ChatSchema) error {
 			return fmt.Errorf("%s.purpose 的 enum %v 必须与 three_view.purposes %v 一致", tool.Name, got, want)
 		}
 	}
-	// include_right (the four-view switch) is optional, so a Catalog written
-	// before the four-view Skill still loads; declared, it is a boolean.
-	if right, declared := parsed.Properties["include_right"]; declared && !slices.Equal(right.Types, []string{"boolean"}) {
-		return fmt.Errorf("%s.include_right（四视图）必须是布尔参数", tool.Name)
+	// The switches of the optional views (include_right, include_perspective) are
+	// optional, so a Catalog written before one still loads; declared, each is a
+	// boolean.
+	for name, property := range parsed.Properties {
+		if strings.HasPrefix(name, ThreeViewIncludePrefix) && !slices.Equal(property.Types, []string{"boolean"}) {
+			return fmt.Errorf("%s.%s（可选视角）必须是布尔参数", tool.Name, name)
+		}
 	}
 	for _, name := range []string{"reference_image_indices", "reference_handles"} {
 		if reference, declared := parsed.Properties[name]; declared &&

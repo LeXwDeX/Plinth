@@ -36,12 +36,12 @@ func (s *Server) rerollTask(writer http.ResponseWriter, request *http.Request, o
 	if result.Waiting != nil {
 		// A person still has to decide: the client finishes with the ordinary
 		// grant decision and task submit, using the key given here.
-		writeJSON(writer, http.StatusAccepted, map[string]any{
+		writeJSON(writer, http.StatusAccepted, awaitedPriceWire(map[string]any{
 			"status":            "awaiting_decision",
 			"prepared_input_id": result.Waiting.PreparedInputID,
 			"request_id":        result.Waiting.RequestID,
 			"idempotency_key":   result.Waiting.IdempotencyKey,
-		})
+		}, result.Waiting.Price, result.Waiting.PriceChanged))
 		return
 	}
 	writer.Header().Set("Location", s.taskItemRoute.Render(result.TaskID))
@@ -66,6 +66,8 @@ func (s *Server) writeTaskRerollError(writer http.ResponseWriter, err error) {
 		writeProblem(writer, http.StatusConflict, "reroll_in_progress", messages.InProgress)
 	case errors.Is(err, taskreroll.ErrDeclined):
 		writeProblem(writer, http.StatusConflict, "reroll_declined", messages.Declined)
+	case errors.Is(err, taskreroll.ErrTaskDeleted):
+		s.writeMessageProblem(writer, http.StatusConflict, "reroll_task_deleted", "error.conflict")
 	case errors.Is(err, taskreroll.ErrUnavailable):
 		writeProblem(writer, http.StatusConflict, "reroll_unavailable", messages.Unavailable)
 	case errors.Is(err, taskreroll.ErrInvalid):

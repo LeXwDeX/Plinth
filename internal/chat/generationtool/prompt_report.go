@@ -257,6 +257,14 @@ type promptSkillApplication struct {
 	Overrides map[generation.ParameterSemantic]json.RawMessage
 }
 
+// styled is the prompt with the Skill's template around it.
+func (application promptSkillApplication) styled(prompt string) string {
+	return strings.NewReplacer(
+		application.Fields.UserInput, prompt,
+		application.Fields.SkillPrompt, application.Prompt,
+	).Replace(application.Template)
+}
+
 // promptSkillApplication resolves the prompt layer of the selected Skill. A
 // tool-binding Skill has no template to apply, and a Skill the Offering does
 // not feature is never applied. It repeats no refusal: the caller owns the
@@ -281,10 +289,7 @@ func (executor *Executor) promptSkillApplication(
 	if !exists || !slices.Contains(offering.Features, executor.chat.Skills.Feature) {
 		return promptSkillApplication{}, false
 	}
-	template := skillExecution.PromptTemplates[capability]
-	if capability == generation.ImageToImage && skill.ImageToImageTemplate != "" {
-		template = skill.ImageToImageTemplate
-	}
+	template := catalog.StylePromptTemplate(skill, skillExecution, capability)
 	if template == "" {
 		return promptSkillApplication{}, false
 	}
@@ -427,10 +432,7 @@ func (executor *Executor) replayPromptTrace(
 		}
 		skills, skillExecution := executor.promptSkills(command)
 		if application, applied := executor.promptSkillApplication(command, offering, capability, skills, skillExecution); applied {
-			prompt = strings.NewReplacer(
-				application.Fields.UserInput, prompt,
-				application.Fields.SkillPrompt, application.Prompt,
-			).Replace(application.Template)
+			prompt = application.styled(prompt)
 			trace.add(promptLayerSkillTemplate, application.Template)
 		}
 		beforeStyleLock := prompt
@@ -584,12 +586,7 @@ func frozenReferenceCount(input []byte, offering generation.Offering) (int, bool
 // promptLengthLimit returns the Offering's prompt max_length, if it declares
 // one.
 func promptLengthLimit(offering generation.Offering) int {
-	for _, parameter := range offering.Parameters {
-		if parameter.Semantic == generation.SemanticPrompt && parameter.MaxLength > 0 {
-			return parameter.MaxLength
-		}
-	}
-	return 0
+	return catalog.PromptMaxLength(offering)
 }
 
 // applyPromptLength applies the Schema's over-limit policy. It returns the

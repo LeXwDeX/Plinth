@@ -72,6 +72,7 @@ function renderDialog(offerings: OfferingWire[], modelId: string | null, size = 
       modelId={modelId}
       uploadBlob={vi.fn(async () => '/api/v1/assets/new')}
       onClose={vi.fn()}
+      onSwitchModel={vi.fn()}
     />,
   );
 }
@@ -224,6 +225,42 @@ it('refuses a ratio whose Schema pixels are not the canvas pixels', () => {
   expect(html).toMatch(/\sdisabled=""/);
 });
 
+// #1336: the same rule as a selection sent from the chat. The result is composed back onto the canvas, so what comes back
+// has the canvas size although the model is asked for a legal size covering it.
+const gptSize = { min_pixels: 655360, max_pixels: 8294400, max_edge: 3840, multiple: 16, max_ratio: 3 };
+
+it('accepts a canvas a composing model covers with a legal size', () => {
+  const html = renderDialog([{ ...sizedOffering(['2048x2048'], gptSize), mask_composite: true }], 'model-a', { width: 2048, height: 1365 });
+  expect(html).toContain('模型按 2064×1376 出图，结果与画板同为 2048×1365');
+  expect(html).not.toContain('这个模型不能输出画布尺寸');
+});
+
+it('says the size a small canvas is drawn at, which is larger than the canvas', () => {
+  const offering = { ...sizedOffering(['2048x2048'], gptSize), mask_composite: true };
+  expect(renderDialog([offering], 'model-a', { width: 256, height: 192 })).toContain('模型按 960×720 出图，结果与画板同为 256×192');
+  expect(renderDialog([offering], 'model-a', { width: 2048, height: 1536 })).toContain('将按 2048×1536 输出，与画布和蒙版一致。');
+});
+
+it('still refuses that canvas for a model whose result is not composed', () => {
+  const html = renderDialog([sizedOffering(['2048x2048'], gptSize)], 'model-a', { width: 2048, height: 1365 });
+  expect(html).toContain('这个模型不能输出画布尺寸 2048×1365（最接近的合法尺寸是 2048×1360）');
+});
+
+it('still refuses a canvas no legal size covers', () => {
+  const html = renderDialog([{ ...sizedOffering(['2048x2048'], gptSize), mask_composite: true }], 'model-a', { width: 4096, height: 4096 });
+  expect(html).toContain('这个模型不能输出画布尺寸 4096×4096（最接近的合法尺寸是 2048×2048）');
+  expect(html).toMatch(/\sdisabled=""/);
+});
+
+it('refuses a composing model whose own forced size replaces the covering one', () => {
+  const offering = { ...sizedOffering(['2048x2048'], gptSize), mask_composite: true };
+  offering.parameters = offering.parameters.map((parameter) => parameter.name === 'size'
+    ? { ...parameter, forced_when: [{ when: { parameter: 'size', operator: 'equals', value: '2064x1376' }, value: '2048x2048' }] }
+    : parameter);
+  const html = renderDialog([offering], 'model-a', { width: 2048, height: 1365 });
+  expect(html).toContain('这个模型不能输出画布尺寸 2048×1365（最接近的合法尺寸是 2048×2048）');
+});
+
 // #687: what the model receives is shown before submitting. The board picture is laid over the Schema colour
 // that matches the Offering's alpha_flatten background, with a Schema label.
 it('shows the picture that will be sent over the Schema preview colour', () => {
@@ -247,4 +284,12 @@ it('explains the mask in one sentence without opaque / transparent wording', () 
   expect(html).not.toContain('不透明');
   expect(html).not.toContain('透明区域');
   expect(html).toContain(catalogMessages?.['ui.canvas.inpaint.prompt_placeholder']);
+});
+
+// #1437: jsdom does no layout, so these two hold the classes that let the row wrap; the widths were measured in a browser.
+it('lets the mask sentence wrap below the pictures instead of leaving the grey box', () => {
+  const html = renderDialog([offeringWire({ model_id: 'model-a' })], 'model-a');
+  const scope = html.match(/<div class="([^"]*)"><figure/)?.[1] ?? '';
+  expect(scope.split(' ')).toContain('flex-wrap');
+  expect(html.match(/<p class="([^"]*)" data-testid="inpaint-mask-scope"/)?.[1].split(' ')).toContain('min-w-16');
 });

@@ -53,6 +53,46 @@ func (m *Module) stoppedCharge(ctx context.Context, aggregate Aggregate) Cancele
 	return CanceledMayBeCharged
 }
 
+// canceledReason is the reason of a Task the person stops now (#1413): that
+// judgment decides whether its text says the provider may still charge. An
+// Offering that declares no cost, or a price of zero from a metered provider
+// (rig check, printability), has nothing to warn about, nor has a free
+// refetch, which only reads the job of its source, nor a Task whose file was
+// uploaded but whose job was not requested yet (#1302). Only the text follows
+// these: the judgment that the billing rules read stays as it is.
+func (m *Module) canceledReason(ctx context.Context, aggregate Aggregate) string {
+	task, attempt := aggregate.Task, aggregate.CurrentAttempt
+	if FreeOffering(task.Offering) || m.stoppedCharge(ctx, aggregate) == CanceledUncharged {
+		return FailureReasonCanceledByUser
+	}
+	if _, refetch, err := m.upstreamRefetchOf(ctx, task.ID); err != nil {
+		m.logger.Warn("读取任务是否为免费取回失败，取消说明按可能计费处理", "task_id", task.ID, "error", err)
+	} else if refetch {
+		return FailureReasonCanceledByUser
+	}
+	// The job request takes its permit under the Task version that the
+	// cancellation commits against, so it cannot be sent after this read.
+	if attempt.State == AttemptRunning && attempt.LastObservationPhase == UpstreamPreparing && attempt.UpstreamJob == nil &&
+		!m.upstreamAccepted(ctx, task.ID) {
+		return FailureReasonCanceledByUser
+	}
+	return FailureReasonCanceledByUserMayCharge
+}
+
+// userCancellation is the failure of a Task the person stops now: that reason,
+// with the judgment behind it for the Agent (#1444).
+func (m *Module) userCancellation(ctx context.Context, aggregate Aggregate, detail string) *Failure {
+	failure := &Failure{Class: FailureRejected, SafeDetail: detail, Reason: m.canceledReason(ctx, aggregate),
+		UserCancellation: UserCanceledUncharged}
+	if failure.Reason == FailureReasonCanceledByUserMayCharge {
+		failure.UserCancellation = UserCanceledMayBeCharged
+		if m.stoppedCharge(ctx, aggregate) == CanceledCharged {
+			failure.UserCancellation = UserCanceledCharged
+		}
+	}
+	return failure
+}
+
 // DeletedTaskReader is the optional repository read of a session's deleted
 // Tasks of the given Offerings. Deleting hides a Task from every other read;
 // its record and Attempts stay.
@@ -134,7 +174,8 @@ func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, er
 	task.State = TaskCanceled
 	// The person stopped it (#1242): the reason keeps the public text from
 	// reading as an upstream refusal; the class and its rules stay rejected.
-	task.Failure = &Failure{Class: FailureRejected, SafeDetail: detail, Reason: FailureReasonCanceledByUser}
+	stopped := m.userCancellation(ctx, aggregate, detail)
+	task.Failure = stopped
 	task.UpdatedAt = now
 	task.FinishedAt = &now
 	task.NextActionAt = time.Time{}
@@ -175,7 +216,9 @@ func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, er
 			detail = policy.Unsupported
 		}
 	}
-	task.Failure = &Failure{Class: FailureRejected, SafeDetail: detail, Reason: FailureReasonCanceledByUser}
+	recorded := *stopped
+	recorded.SafeDetail = detail
+	task.Failure = &recorded
 	task.Version++
 	task.UpdatedAt = m.clock.Now()
 	resultCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Duration(policy.TimeoutSeconds)*time.Second)

@@ -79,6 +79,9 @@ func (executor *Executor) ReviseProcessingPlan(ctx context.Context, command chat
 			approvedPlan = &summary.Plan
 		}
 	}
+	if result, held, err := executor.planHold(ctx, command, stepsAfterRevision(plan, arguments, contingency)); held {
+		return result, err
+	}
 	revised, err := executor.plans.Revise(ctx, processing.ReviseCommand{
 		ApprovedPlan:        approvedPlan,
 		Harness:             turnHarnessBinding(command),
@@ -203,11 +206,12 @@ func (executor *Executor) approvalRequiredRefusal(command chat.ToolCommand, conf
 	return chat.ToolResult{AgentContent: string(content), Error: text, NoSubmission: true, NotFailure: true}, nil
 }
 
-// revisedPlanResult is the ordinary plan result plus the revision note.
+// revisedPlanResult is the ordinary plan result plus the revision note. A retry
+// whose price moved waits for the person and keeps the waiting text (#1358).
 func (executor *Executor) revisedPlanResult(ctx context.Context, command chat.ToolCommand,
 	config *catalog.ChatToolProcessingSchema, plan processing.Plan) (chat.ToolResult, error) {
 	result, err := executor.processingPlanResult(ctx, command, config, plan)
-	if err != nil {
+	if err != nil || plan.Failure == processing.ReasonOfferingChanged {
 		return result, err
 	}
 	var payload map[string]any

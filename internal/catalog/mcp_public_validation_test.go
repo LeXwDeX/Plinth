@@ -114,6 +114,15 @@ func TestDefaultMCPGenerateImageMaskDeclaration(t *testing.T) {
 	if strings.TrimSpace(service.Messages.MaskNotSupported) == "" {
 		t.Fatal("mcp_public.messages.mask_not_supported is empty")
 	}
+	// #1328: an output size the result cannot be composed at is told.
+	for _, holder := range []string{"{size}", "{image_width}", "{image_height}"} {
+		if !strings.Contains(service.Messages.MaskedSizeNote, holder) {
+			t.Fatalf("masked_size_note = %q lacks %s", service.Messages.MaskedSizeNote, holder)
+		}
+	}
+	if !strings.Contains(tool.Description, "size_note") || !strings.Contains(string(tool.OutputSchema), `"size_note"`) {
+		t.Fatal("generate_image does not declare size_note")
+	}
 }
 
 // #332 step 7b: the default Catalog declares inspect_image right after

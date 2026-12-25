@@ -78,9 +78,29 @@ func sessionParameterDisplay(parameter schema.Parameter, value json.RawMessage) 
 }
 
 // configureParameterStore applies the per-session bounds the Product Schema
-// declares (#759); an undeclared bound keeps the store's default.
-func configureParameterStore(store *agentparams.Store, config catalog.ChatSessionParametersSchema) {
+// declares (#759; an undeclared bound keeps the store's default) and its
+// retired models: a value the person saved for a retired model's Offering is
+// read as one for the successor Offering when the successor still lets the
+// person set that parameter to that value (#1430). A Catalog that declares no
+// retired model carries nothing.
+func configureParameterStore(store *agentparams.Store, config catalog.ChatSessionParametersSchema, product *catalog.Catalog) {
 	store.SetLimits(config.StoreMaxRows, config.StoreMaxBytes)
+	var links []agentparams.OfferingSuccession
+	for _, entry := range product.RetiredModelSuccessors() {
+		for _, retired := range entry.OfferingIDs {
+			if successor := entry.SuccessorOfferingIDs[retired]; successor != "" {
+				links = append(links, agentparams.OfferingSuccession{Retired: retired, Successor: successor})
+			}
+		}
+	}
+	store.CarryUserValues(links, func(offeringID, name string, value json.RawMessage) (json.RawMessage, bool) {
+		offering, ok := product.Get(generation.OfferingID(offeringID))
+		if !ok {
+			return nil, false
+		}
+		valid, err := catalog.ValidateParameterPatch(offering, map[string]json.RawMessage{name: value}, false, nil)
+		return valid[name], err == nil
+	})
 }
 
 // userPinRetired names the parameters of an Offering the person may no longer

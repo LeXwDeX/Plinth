@@ -271,6 +271,10 @@ type RetryCommand struct {
 	PlanID                   string             `json:"-"`
 	ExpectedPlanVersion      int64              `json:"expected_plan_version"`
 	ExpectedOfferingRevision string             `json:"expected_offering_revision"`
+	// ExpectedPrice is the price on the button: a read shows a retryable step at
+	// today's price (#1434). Without it the stored price stands for what the person
+	// saw, so a caller that names no price still waits once at a changed one.
+	ExpectedPrice *Price `json:"expected_price,omitempty"`
 }
 
 type ResumeCommand struct {
@@ -279,6 +283,10 @@ type ResumeCommand struct {
 	ExpectedPlanVersion      int64              `json:"expected_plan_version"`
 	ExpectedOfferingRevision string             `json:"expected_offering_revision"`
 	AuthorizationRef         string             `json:"authorization_request_id"`
+	// ExpectedPrice is the price the person saw on the paused step, which a read
+	// shows at today's price without storing it. Without it the stored price
+	// stands for what they saw (#1358).
+	ExpectedPrice *Price `json:"expected_price,omitempty"`
 }
 
 type Gateway interface {
@@ -651,6 +659,9 @@ func (s *Service) assess(ctx context.Context, plan Plan) Plan {
 			plan.Steps = slices.Clone(plan.Steps)
 			shown := &plan.Steps[index]
 			shown.Retryable = retryable
+			if retryable {
+				s.showTodaysPrice(shown)
+			}
 			if reason != "" {
 				shown.Failure, plan.Failure = reason, reason
 			}
@@ -665,12 +676,20 @@ func (s *Service) assess(ctx context.Context, plan Plan) Plan {
 				return plan
 			}
 			reason, resumable, known := s.resumeOutlook(ctx, plan, index)
-			if !known || reason == "" {
+			// The first consent click only prepares the frozen input; every other
+			// continue runs at today's price, so that is the one to show.
+			priced := reason != "" || plan.Steps[index].Failure != ReasonConsentRequired
+			if !known || reason == "" && !priced {
 				return plan
 			}
 			plan.Steps = slices.Clone(plan.Steps)
 			shown := &plan.Steps[index]
-			shown.Failure, plan.Failure = reason, reason
+			if priced && resumable {
+				s.showTodaysPrice(shown)
+			}
+			if reason != "" {
+				shown.Failure, plan.Failure = reason, reason
+			}
 			if !resumable {
 				shown.State, shown.Resumable, shown.Retryable = Failed, false, false
 				plan.State = Failed
@@ -750,9 +769,10 @@ func (s *Service) retryOutlook(ctx context.Context, plan Plan, index int) (reaso
 func (s *Service) resumeOutlook(ctx context.Context, plan Plan, index int) (reason string, resumable bool, known bool) {
 	step := plan.Steps[index]
 	var frozen json.RawMessage
+	stale := false
 	if step.PreparedInputID != "" {
 		if prepared, err := s.gateway.GetPreparedInput(ctx, plan.OwnerID, step.PreparedInputID); err == nil {
-			frozen = prepared.NormalizedInput
+			frozen, stale = prepared.NormalizedInput, s.staleInput(prepared)
 		}
 	}
 	judgment, known := s.sourceOutlook(ctx, plan, index, frozen)
@@ -767,6 +787,10 @@ func (s *Service) resumeOutlook(ctx context.Context, plan Plan, index int) (reas
 		return ReasonResumeFrozenExpired, false, true
 	case judgment == generation.SourceRetrySavedFile:
 		return ReasonResumeSavedFile, true, true
+	case stale && step.Failure == ReasonConsentRequired:
+		// #1358: no approval of this input can run any more. The person sees
+		// today's price first, then the step waits for a new decision.
+		return ReasonOfferingChanged, true, true
 	}
 	return "", true, true
 }
@@ -827,15 +851,16 @@ func (s *Service) Retry(ctx context.Context, command RetryCommand) (Plan, error)
 		if step.State != Failed {
 			continue
 		}
-		return s.retryStep(ctx, &plan, index, command.ExpectedOfferingRevision)
+		return s.retryStep(ctx, &plan, index, command.ExpectedOfferingRevision, seenPrice(*step, command.ExpectedPrice))
 	}
 	return Plan{}, ErrConflict
 }
 
 // retryStep turns one failed step back into a fresh paid attempt (#326). It
 // is shared by the person's Retry and the Agent's revise operation retry, so
-// both judge a certain failure and reset the frozen identity the same way.
-func (s *Service) retryStep(ctx context.Context, plan *Plan, index int, expectedOfferingRevision string) (Plan, error) {
+// both judge a certain failure and reset the frozen identity the same way. seen
+// is the price the person knows; at any other one the step waits for them.
+func (s *Service) retryStep(ctx context.Context, plan *Plan, index int, expectedOfferingRevision string, seen Price) (Plan, error) {
 	step := &plan.Steps[index]
 	if step.TaskID == "" {
 		return Plan{}, ErrConflict
@@ -879,9 +904,15 @@ func (s *Service) retryStep(ctx context.Context, plan *Plan, index int, expected
 	if priceErr != nil {
 		return Plan{}, ErrConflict
 	}
+	repriced := !seen.same(Price{credits, quote})
 	step.Input = input
 	step.Revision, step.EstimatedCredits, step.NativeQuote = offering.Revision, credits, quote
 	step.Retry++
+	if repriced {
+		// Whoever asked for the retry has not shown the person this price (#1358).
+		err := s.stop(ctx, plan, step, Paused, ReasonOfferingChanged)
+		return *plan, err
+	}
 	plan.State, plan.Failure, plan.UpdatedAt = Pending, "", time.Now().UTC()
 	if err := s.savePlan(ctx, plan); err != nil {
 		return Plan{}, err
@@ -929,7 +960,9 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 			if reason, resumable, known := s.resumeOutlook(ctx, plan, index); known && !resumable {
 				return Plan{}, ErrConflict
 			} else if known && reason == ReasonResumeSavedFile {
-				return s.freezeAgain(ctx, plan, index, command.ExpectedOfferingRevision)
+				return s.freezeAgain(ctx, plan, index, command.ExpectedOfferingRevision, s.sawTodaysPrice(command, *step))
+			} else if known && reason == ReasonOfferingChanged {
+				return s.continueOutdated(ctx, plan, index, command.ExpectedOfferingRevision, s.sawTodaysPrice(command, *step))
 			}
 		}
 		if step.Failure == ReasonConsentRequired {
@@ -1003,12 +1036,25 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 		// that frozen identity while the offering revision and price are
 		// unchanged; the key cannot be rebound to a replacement input.
 		preserveFrozenInput := preservesFrozenInput(*step)
-		if preserveFrozenInput && !step.SubmissionUncertain && (offering.Revision != step.Revision || stepCredits != step.EstimatedCredits || !schema.SameNativeQuote(quote, step.NativeQuote)) {
-			// The current cost differs from the frozen one. The approved grant
-			// stays executable for the old key, and a point-in-time lookup cannot
-			// retire it, so a new key could admit a second paid Task. Refuse until
-			// the original cost returns; the user may create a new plan instead.
-			return Plan{}, ErrReconcileFrozenChanged
+		shown := s.sawTodaysPrice(command, *step)
+		if preserveFrozenInput || step.SubmissionUncertain {
+			outdated, err := s.outdated(ctx, plan.OwnerID, step, offering)
+			if err != nil {
+				return Plan{}, ErrConflict
+			}
+			if outdated {
+				// Today's Catalog refuses the frozen input. The approved grant
+				// stays executable for the old key, and a point-in-time lookup
+				// cannot retire it, so a new key could admit a second paid Task:
+				// the grant is retired first, and without that proof the plan is
+				// refused as it was (#1358). An unknown submission that cannot be
+				// proved absent stays with advance, which never submits it at
+				// another price.
+				continued, err := s.continueOutdated(ctx, plan, index, command.ExpectedOfferingRevision, shown)
+				if !step.SubmissionUncertain || !errors.Is(err, ErrReconcileFrozenChanged) {
+					return continued, err
+				}
+			}
 		}
 		if step.Failure == ReasonTaskCanceled {
 			step.TaskID = ""
@@ -1030,6 +1076,12 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 			step.Revision, step.EstimatedCredits, step.NativeQuote = offering.Revision, stepCredits, quote
 		}
 		personContinues(plan, step)
+		if !shown && !step.SubmissionUncertain && (!preserveFrozenInput || step.AuthorizationRef != "") {
+			// The step has today's price now; the person's next continue pays it
+			// (#1358). An approved input is kept for that continue.
+			err := s.stop(ctx, &plan, step, Paused, ReasonOfferingChanged)
+			return plan, err
+		}
 		step.State, step.Failure, step.Retryable, step.Resumable = Pending, "", false, false
 		plan.State, plan.Failure, plan.UpdatedAt = Pending, "", time.Now().UTC()
 		if err := s.savePlan(ctx, &plan); err != nil {
@@ -1068,8 +1120,9 @@ func (s *Service) continuePastCheckpoint(ctx context.Context, plan *Plan) (Plan,
 // the Provider no longer keeps, so the step is prepared again under today's
 // rules (the saved model file) and waits for consent at the current price
 // (#326 P). It is a new attempt with a new key: a grant someone approved for
-// the old input can never run it.
-func (s *Service) freezeAgain(ctx context.Context, plan Plan, index int, expectedRevision string) (Plan, error) {
+// the old input can never run it. When the person has not been shown today's
+// price, the step stops at plan_offering_changed with it instead (#1358).
+func (s *Service) freezeAgain(ctx context.Context, plan Plan, index int, expectedRevision string, shown bool) (Plan, error) {
 	step := &plan.Steps[index]
 	offering, ok := s.catalog.Get(step.OfferingID)
 	if !ok || !offering.Enabled || !s.catalog.OfferingAvailable(step.OfferingID) ||
@@ -1086,10 +1139,12 @@ func (s *Service) freezeAgain(ctx context.Context, plan Plan, index int, expecte
 		return Plan{}, ErrConflict
 	}
 	step.Input = input
-	step.TaskID, step.PreparedInputID, step.PreparedInputHash, step.AuthorizationRef = "", "", "", ""
-	step.OperationID, step.PlanStepID, step.IdempotencyKey = "", "", ""
-	step.Retry++
+	unfreeze(step)
 	step.Revision, step.EstimatedCredits, step.NativeQuote = offering.Revision, credits, quote
+	if !shown {
+		err := s.stop(ctx, &plan, step, Paused, ReasonOfferingChanged)
+		return plan, err
+	}
 	step.State, step.Failure, step.Retryable, step.Resumable = Pending, "", false, false
 	plan.State, plan.Failure, plan.UpdatedAt = Pending, "", time.Now().UTC()
 	if err := s.savePlan(ctx, &plan); err != nil {
@@ -1324,8 +1379,11 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 		if settled, err := s.checkDelivery(ctx, plan, step); settled || err != nil {
 			return err
 		}
-		accepted, err := s.gateway.SubmitPrepared(ctx, generation.SubmitPreparedCommand{Harness: plan.Harness, OwnerID: plan.OwnerID, SessionID: plan.SessionID, PreparedInputID: step.PreparedInputID, IdempotencyKey: stepKey, OperationID: step.OperationID, PlanStepID: step.PlanStepID, AuthorizationRef: step.AuthorizationRef})
+		accepted, err := s.gateway.SubmitPrepared(ctx, generation.SubmitPreparedCommand{Harness: plan.Harness, OwnerID: plan.OwnerID, SessionID: plan.SessionID, PreparedInputID: step.PreparedInputID, IdempotencyKey: stepKey, OperationID: step.OperationID, PlanStepID: step.PlanStepID, AuthorizationRef: step.AuthorizationRef, RetryOf: attempts(*step)})
 		if err != nil {
+			if errors.Is(err, generation.ErrResultRefetched) {
+				return s.holdRefusedRetry(ctx, plan, step)
+			}
 			if errors.Is(err, generation.ErrConversionInProgress) {
 				// Another active run of this exact conversion (a direct Agent
 				// run or another step) owns the source and formats. Nothing
@@ -1358,6 +1416,9 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 				step.QueuedUntil = &until
 				plan.UpdatedAt = time.Now().UTC()
 				return s.savePlan(ctx, plan)
+			}
+			if errors.Is(err, generation.ErrNotSubmitted) {
+				return s.submissionRefused(ctx, plan, index)
 			}
 			return s.stop(ctx, plan, step, Paused, ReasonSubmitUnknown)
 		}

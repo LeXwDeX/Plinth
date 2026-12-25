@@ -41,7 +41,7 @@ func (f *continuationFixture) holdLeftByGuard(t *testing.T, held *bool) (frontTa
 		}
 		return "", nil
 	}
-	result, err := f.views.ContinueWith(context.Background(), "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+	result, err := f.views.ContinueWith(context.Background(), "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestHeldViewIsContinuedByOneClickOnItsCard(t *testing.T) {
 		t.Fatalf("continuation = %+v, want the left view held unstarted", result)
 	}
 	grants, prepares, submits := f.grantCount(t), f.gateway.prepares, f.gateway.submits
-	again, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+	again, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 	if err != nil || again.Reason != threeview.ReasonViewNotStartedContinue || again.View != "left" ||
 		f.grantCount(t) != grants || f.gateway.prepares != prepares || f.gateway.submits != submits {
 		t.Fatalf("replay = %+v err=%v grants %d->%d prepares %d->%d", again, err, grants, f.grantCount(t), prepares, f.gateway.prepares)
@@ -154,7 +154,7 @@ func TestPreparedViewIsContinuedWhenTheSessionWouldNowApproveIt(t *testing.T) {
 	}
 	held = false
 	submits := f.gateway.submits
-	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 	if err != nil || result.Paused || result.View != "left" || result.TaskID == "" || f.gateway.submits != submits+1 {
 		t.Fatalf("after the guard cleared = %+v err=%v", result, err)
 	}
@@ -175,7 +175,7 @@ func TestApproveModeClickIsNotPaidByThePlanAndStartsTheHeldView(t *testing.T) {
 	frontTask := f.startFront(t)
 	f.finish(t, frontTask, "asset-front-905")
 	f.gateway.unpriced = true
-	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 	if err != nil || !result.Paused || result.Reason != threeview.ReasonViewNotStartedContinue || result.View != "left" {
 		t.Fatalf("continuation = %+v err=%v, want the unpriced left view held", result, err)
 	}
@@ -257,7 +257,7 @@ func TestGrantLeftPendingAfterAnApprovingPredictionIsStillReportedAsWaiting(t *t
 		return "task-charged-unstored", nil // the request reads one
 	}
 	submits := f.gateway.submits
-	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 	if err != nil || !result.Paused || result.Reason != threeview.ReasonViewApprovalMayLapse || result.View != "left" ||
 		f.gateway.submits != submits {
 		t.Fatalf("continuation = %+v err=%v, want waiting without a submit", result, err)
@@ -336,7 +336,7 @@ func TestReplacementKeepsTheRechargeHint(t *testing.T) {
 func TestRechargeHintCoversAGroupWhoseOnlyStartableViewIsTheRightOne(t *testing.T) {
 	ctx := context.Background()
 	f := newContinuationFixtureWithMode(t, false, "auto")
-	if _, last := f.continueAll(t, false, f.startFrontByPolicy(t)); last.Paused || !last.Group.Complete {
+	if _, last := f.continueAll(t, nil, f.startFrontByPolicy(t)); last.Paused || !last.Group.Complete {
 		t.Fatalf("the required views did not finish: %+v", last)
 	}
 	f.runtime.Grants.Recharge = func(context.Context, string, string, string, string) (string, error) {

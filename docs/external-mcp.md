@@ -406,6 +406,8 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 }
 ```
 
+`generate_image` 另有 `size_note`：带 `mask` 而结果不会合成回第一张图时的说明，否则为 `null`（§4.3.6）。
+
 #### 4.3.1 公共参数
 
 | 参数 | 工具 | 说明 |
@@ -419,7 +421,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 
 规则：
 
-- **服务选择不回落。** 指定的服务不存在、未启用或能力不对是 `service_mismatch`；当前不可用是 `service_unavailable`；没有可用服务是 `no_service`。都不会自动换成别的模型。
+- **服务选择不回落。** 指定的服务不存在、未启用或能力不对是 `service_mismatch`；当前不可用是 `service_unavailable`；没有可用服务是 `no_service`。都不会自动换成别的模型。指定的服务属于已停用、有后继的模型时仍是 `service_mismatch`，说明里写出接替它的服务 ID，接替的服务当前不可用时不写（#1430）。
 - **参数由内核统一校验。** 固定的、隐藏的、只读的、图片与来源类的、提示词类的参数按名字拒绝；值的类型、范围与组合由内核归一化冻结输入时检查，拒绝是 `input_refused`。
 - **额外积分同意由服务端冻结。** 声明了「额外积分同意」参数的服务（隐藏参数，调用方设不了），服务端把同意冻结进输入并按步数模式判定授权；调用方不需要、也不能自己传这个参数。
 - **`reference_views`。** 多视图生 3D 时，视图标注放在 `parameters.reference_views`，具体取值与服务是否接受见 `list_services`。
@@ -515,7 +517,10 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 - 与 `images` 的**第一张图**同尺寸。
 - 与 `images` 的**第一张图**同格式（#582，图片编辑接口的规则“要编辑的图与蒙版必须同格式同尺寸”）：蒙版只能是 PNG，所以第一张图也必须是 PNG；两者的格式都按文件内容判断，不看文件名或声明的类型。不一致时返回 `mask_format_mismatch`，文案写明两者的格式，并请先把第一张图转成同尺寸的 PNG 重新上传；服务端不静默转码，也不发到上游才失败。
 - 至少有一块透明区域；透明区域就是要重绘的区域。
-- 输出尺寸与第一张图相同时，结果按蒙版合成回第一张图：不透明区域逐像素保持原图（含透明）；尺寸不同时交付模型原样输出（#1107）。要保持选区外不变，请把服务的输出尺寸参数设成第一张图的尺寸；该尺寸不合服务的规则时，设成缩小后恰为原尺寸的最小合法尺寸（2048×1365 用 2064×1376），结果会缩回原尺寸。
+- 结果按蒙版合成回第一张图：不透明区域逐像素保持原图（含透明），交付尺寸等于第一张图（#1107）。
+- 想保持选区外不变，就不要传输出尺寸参数：服务端按第一张图取尺寸；该尺寸不合服务的规则时，取缩小后恰为原尺寸的最小合法尺寸（2048×1365 取 2064×1376），再缩回原尺寸（#1328）。例外：这件资产的制作简报选了 2D 用途、且该用途给这个服务定了尺寸时，按用途的尺寸出图，等同于传了尺寸。
+- 传了输出尺寸就照传的出图，尺寸不同时不合成，交付模型原样输出，选区外可能也有变化。没有合法尺寸能覆盖第一张图时（超过模型上限或长宽比超限），按服务的默认尺寸出图，同样不合成。
+- 不合成时照常建任务，不拒绝也不要求确认，结果里的 `size_note` 写明本次尺寸、第一张图的尺寸与选区外可能变化；同一个 `idempotency_key` 重试时也会给（#1328）。
 - 只有 `list_services` 里 `inputs` 含 `mask` 的服务支持。不传 `service` 时，服务端会选一个支持蒙版的图生图服务；指定的服务不支持时返回 `mask_not_supported`。
 - 校验在准备、授权与建任务之前完成；失败不建任务、不计费。
 
@@ -640,7 +645,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 
 取消是协作式的：
 
-- 成功请求取消（任务已变为 `cancelled`）：结果 `{"resultType": "complete"}`，细节在 `_meta` 的扩展键下：`{taskId, status: "cancelled", alreadyTerminal: false, statusMessage}`。
+- 成功请求取消（任务已变为 `cancelled`）：结果 `{"resultType": "complete"}`，细节在 `_meta` 的扩展键下：`{taskId, status: "cancelled", alreadyTerminal: false, statusMessage}`。`statusMessage` 一般是状态名称；任务已提交、供应商可能仍会计费时，写明这一点（与 `get_task` 的 `failure.detail` 相同）。
 - 任务还在取消中（尚未进入终态）：`_meta` 里 `status` 可能是 `working`；继续用 `tasks/get` 轮询。
 - 任务已经是终态：返回 `alreadyTerminal: true` 与当前 `status`，**不改变任何状态**；`statusMessage` 说明「这次取消没有改变任何状态」。
 - 别人的任务与不存在的任务：`404` 与 `-32004`。
@@ -706,7 +711,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 | `failure` | 本次调用涉及的任务失败时的归因：`task_id`、`category`、`next_action`、`retryable`、`user_decision_required`、`advice`；否则 `null` |
 | `inspection` | 平台对这条已完成 3D 任务的最后一次自检结论；无记录为 `null`，见 §6.3 |
 
-失败归因的五类 `category`：`input_invalid`、`parameter_invalid`、`upstream_capacity`、`upstream_refused`、`internal`。建议动作 `next_action`：`retry`、`retry_later`、`fix_input`、`fix_parameters`、`ask_user`、`contact_admin`。`user_decision_required: true` 时可能已经扣费，必须由用户决定，**不要自动重试**；此时 `retryable` 恒为 `false`、`next_action` 恒为 `ask_user`。归因与平台内 Agent 的任务视图同源（`generationtool.TaskFailureReport`，#517）：上游可能已运行并计费的歧义失败，以及按积分计费的服务在 Schema 声明了「不自动重试」文案的失败类别（如完整性校验失败），都按此处理。`get_task`、`get_task_assets`、`list_tasks` 读取的任务摘要投影也带冻结服务的计费标记（迁移 0113），与生成类工具的结果一致。
+失败归因的五类 `category`：`input_invalid`、`parameter_invalid`、`upstream_capacity`、`upstream_refused`、`internal`；用户自己取消的任务另为 `canceled_by_user`（#1444），`advice` 写明不是供应商拒绝以及没有扣费、可能已扣费或已扣费。建议动作 `next_action`：`retry`、`retry_later`、`fix_input`、`fix_parameters`、`ask_user`、`contact_admin`。`user_decision_required: true` 时可能已经扣费，必须由用户决定，**不要自动重试**；此时 `retryable` 恒为 `false`、`next_action` 恒为 `ask_user`。归因与平台内 Agent 的任务视图同源（`generationtool.TaskFailureReport`，#517）：上游可能已运行并计费的歧义失败，以及按积分计费的服务在 Schema 声明了「不自动重试」文案的失败类别（如完整性校验失败），都按此处理。`get_task`、`get_task_assets`、`list_tasks` 读取的任务摘要投影也带冻结服务的计费标记（迁移 0113），与生成类工具的结果一致。
 
 读取状态块不计步、不扣费、不建授权或任务。
 

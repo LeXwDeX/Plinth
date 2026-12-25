@@ -155,7 +155,7 @@ func TestSkillRunWithoutAUsableIdempotencyKeyNamesTheHeader(t *testing.T) {
 	_, handler, cookie, session := grantTestBrowserWithApplication(t, nil, []string{"user"})
 	asset := uploadSkillSource(t, handler, cookie)
 	body := `{"session_id":"` + session + `","recipe_id":"image-three-view",` +
-		`"recipe_revision":"2026-11-10.243.1","offering_id":"openai/gpt-image-2/image-to-image",` +
+		`"recipe_revision":"2026-12-25.1429.1","offering_id":"openai/gpt-image-2/image-to-image",` +
 		`"source_asset_id":"` + asset + `"}`
 	for name, key := range map[string]string{"no header": "", "blank": "   "} {
 		t.Run(name, func(t *testing.T) {

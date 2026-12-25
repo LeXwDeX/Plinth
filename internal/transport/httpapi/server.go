@@ -1013,6 +1013,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET "+routes.Tasks, s.withPrincipal(s.listTasks))
 	if s.processing != nil && routes.ProcessingPlans != "" {
 		s.mux.HandleFunc("POST "+routes.ProcessingPlans, s.withIdentity(s.createProcessingPlan))
+		s.mux.HandleFunc("POST "+routes.ProcessingPlans+"/quote", s.withIdentity(s.quoteProcessingPlan))
 		s.mux.HandleFunc("GET "+routes.ProcessingPlans, s.withIdentity(s.listProcessingPlans))
 		s.mux.HandleFunc("GET "+routes.ProcessingPlanItem, s.withIdentity(s.getProcessingPlan))
 		s.mux.HandleFunc("POST "+routes.ProcessingPlanRetry, s.withIdentity(s.retryProcessingPlan))
@@ -1316,7 +1317,7 @@ func (s *Server) skillCatalogSchema(
 			skill.DefaultMessage = s.textIn(locale, skill.DefaultMessage)
 			skill.Description = s.textIn(locale, skill.Description)
 		}
-		projected := map[string]any{
+		projected := withSkillType(fields.Apply, skill, map[string]any{
 			fields.ID:              skill.ID,
 			fields.Name:            skill.Name,
 			fields.Category:        skill.Category,
@@ -1324,7 +1325,7 @@ func (s *Server) skillCatalogSchema(
 			fields.ThumbnailPath:   skill.ThumbnailPath,
 			fields.RawImageURL:     skill.RawImageURL,
 			fields.Prompt:          skill.Prompt,
-		}
+		})
 		if skill.NameZH != "" {
 			projected[fields.NameZH] = skill.NameZH
 		}
@@ -3075,7 +3076,7 @@ func (s *Server) submitTask(
 		AuthorizationRef: body.AuthorizationRequestID,
 	})
 	if err != nil {
-		s.writeDomainError(writer, err)
+		s.writeSubmitError(writer, request, owner, prepared.SessionID, idempotencyKey, err)
 		return
 	}
 	taskAudit := s.application.Runtime.TaskAudit
@@ -3135,9 +3136,7 @@ func (s *Server) listTasks(
 		}
 		query.Limit = parsed
 	}
-	for _, raw := range request.URL.Query()["state"] {
-		query.States = append(query.States, generation.TaskState(raw))
-	}
+	query.States = s.taskListStates(request)
 	page, err := s.generation.List(
 		request.Context(),
 		scope,
@@ -3184,6 +3183,7 @@ func (s *Server) getTask(
 		} else {
 			s.logger.Warn("read task input derivations", "task_id", full.ID, "error", err)
 		}
+		s.withPersonStart(request.Context(), &response, full)
 	}
 	writeJSON(writer, http.StatusOK, response)
 }
@@ -3483,7 +3483,8 @@ type taskResponse struct {
 	InputDerivations []generation.InputDerivationView `json:"input_derivations,omitempty"`
 	// CreditsCharged 同样只给所有者：已成功且 credits_metered 的 Offering 按其声明的
 	// 预计口径（EstimateTotalCredits）给出本次消耗积分；其余不输出。
-	CreditsCharged *int `json:"credits_charged,omitempty"`
+	CreditsCharged  *int `json:"credits_charged,omitempty"`
+	StartedByPerson bool `json:"started_by_person,omitempty"` // see withPersonStart
 	// resources[]/resources_pending 是 W6 加性资源完成度投影（§6.2 触点 9、
 	// §8.1 白名单）：仅 0022 资源态存在时输出；reason 只投影文案键解析后
 	// 的安全文本，不泄漏调度内部。

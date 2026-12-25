@@ -86,6 +86,8 @@ func (s *Server) writeThreeViewError(writer http.ResponseWriter, err error) {
 		s.writeThreeViewHeld(writer, "three_view_refetching", "ui.workspace.processing.plan_retry_refetching")
 	case errors.Is(err, skillrun.ErrRefetched):
 		s.writeThreeViewHeld(writer, "three_view_refetched", "ui.studio.three_view.refetch_delivered")
+	case errors.Is(err, threeview.ErrSourceNotReady):
+		s.writeThreeViewHeld(writer, "three_view_source_not_ready", "ui.studio.three_view.source_not_ready")
 	case errors.Is(err, threeview.ErrConflict):
 		s.writeMessageProblem(writer, http.StatusConflict, "three_view_conflict", "error.three_view_conflict")
 	case errors.Is(err, threeview.ErrInvalid):
@@ -97,8 +99,9 @@ func (s *Server) writeThreeViewError(writer http.ResponseWriter, err error) {
 	}
 }
 
-// writeThreeViewHeld answers a paid attempt a free refetch holds (#1421). An
-// older custom Catalog may lack the optional texts.
+// writeThreeViewHeld answers a start that is held for a reason of its own: a
+// free refetch (#1421) or a source view that is not accepted (#1429). An older
+// custom Catalog may lack the optional texts.
 func (s *Server) writeThreeViewHeld(writer http.ResponseWriter, code, key string) {
 	if s.message(key) == "" {
 		key = "error.three_view_conflict"

@@ -357,6 +357,17 @@ func (c *Catalog) RetiredModelSuccessors() []RetiredModelSuccessor {
 	return result
 }
 
+// SuccessorOffering is the enabled Offering that replaces a retired model's
+// Offering for the same capability, or false when the Schema names none.
+func (c *Catalog) SuccessorOffering(id schemacontract.OfferingID) (schemacontract.OfferingID, bool) {
+	for _, entry := range c.RetiredModelSuccessors() {
+		if successor := entry.SuccessorOfferingIDs[string(id)]; successor != "" {
+			return schemacontract.OfferingID(successor), true
+		}
+	}
+	return "", false
+}
+
 // successorOfferingIDs maps each Offering id of the retired model to the
 // first (by id) enabled Offering of the successor model with the same
 // capability; Catalog loading has checked that one exists.

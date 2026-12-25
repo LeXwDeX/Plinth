@@ -747,6 +747,9 @@ func validateChat(schema ChatSchema, content ContentSchema, runtime RuntimeSchem
 			return errors.New("skills.creation.item_route 必须是 route 后接 /{skillID}")
 		}
 	}
+	if err := validateSkillAvailability(schema.Skills); err != nil {
+		return err
+	}
 	if err := validateSkillAuthoring(schema.Skills); err != nil {
 		return err
 	}
@@ -1899,11 +1902,11 @@ func validateSelectionMask(context ChatContextSchema) error {
 		strings.TrimSpace(context.SelectionMaskPreviewLabel) == "" {
 		return errors.New("context 的选区蒙版文案缺少占位符或为空（selection_mask_item_template 需要 {handle} {bbox} {coverage}，selection_mask_note 与 selection_mask_preview_label 不能为空）")
 	}
-	// Optional (#1107): a Catalog written before it existed still loads, and a
-	// masked turn then has no size note.
-	if masked := context.CanvasOutputSizeMaskedTemplate; strings.TrimSpace(masked) != "" &&
-		(!strings.Contains(masked, "{canvas}") || !strings.Contains(masked, "{size}")) {
-		return errors.New("context.canvas_output_size_masked_template 需要 {canvas} {size}")
+	// Optional (#1107, #1328): without them a Catalog still loads and a masked turn has no such note.
+	for name, note := range map[string]string{"masked": context.CanvasOutputSizeMaskedTemplate, "uncomposed": context.CanvasOutputSizeUncomposedTemplate} {
+		if strings.TrimSpace(note) != "" && (!strings.Contains(note, "{canvas}") || !strings.Contains(note, "{size}")) {
+			return fmt.Errorf("context.canvas_output_size_%s_template 需要 {canvas} {size}", name)
+		}
 	}
 	if preview.MaxPixels <= 0 || strings.TrimSpace(preview.MediaType) == "" ||
 		preview.DimOpacity < 0 || preview.DimOpacity > 1 ||
@@ -2318,6 +2321,9 @@ func validateThreeView(schema ChatThreeViewSchema, recipes []ChatSkillRecipeSche
 	if err := validateThreeViewReview(schema, *recipe); err != nil {
 		return err
 	}
+	if len(schema.Multiview.ExcludedViews) > 0 && !strings.Contains(messages.ViewExcluded, "{view}") {
+		return errors.New("three_view.messages.view_excluded 在声明 multiview.excluded_views 时必须包含 {view}")
+	}
 	return validateThreeViewMultiview(schema.Multiview, *recipe, tools)
 }
 
@@ -2330,8 +2336,7 @@ func validateThreeViewSubjectTypes(schema ChatThreeViewSchema, recipe ChatSkillR
 		// A historical declaration without subject templates keeps working;
 		// prompts then carry no subject placeholder.
 		for index, step := range recipe.Steps {
-			if strings.Contains(step.PromptTemplate, "{subject_front_constraints}") ||
-				strings.Contains(step.PromptTemplate, "{subject_view_constraints}") {
+			if usesSubjectPlaceholder(step.PromptTemplate) {
 				return fmt.Errorf("three_view 没有声明 subject_types，步骤 %q 不能使用主体占位符", step.Key)
 			}
 			if index == 0 && strings.Contains(step.PromptTemplate, "{subject_view_constraints}") {
@@ -2410,21 +2415,11 @@ func validateThreeViewSubjectTypes(schema ChatThreeViewSchema, recipe ChatSkillR
 			}
 			continue
 		}
-		if !strings.Contains(step.PromptTemplate, "{subject_view_constraints}") {
-			return fmt.Errorf("three_view 的视图 %q 提示词必须包含 {subject_view_constraints}", step.Key)
+		if err := validateThreeViewLaterSubject(schema.SubjectTypes, step); err != nil {
+			return err
 		}
 	}
 	return nil
-}
-
-func recipeUsesSubjectPlaceholders(recipe ChatSkillRecipeSchema) bool {
-	for _, step := range recipe.Steps {
-		if strings.Contains(step.PromptTemplate, "{subject_front_constraints}") ||
-			strings.Contains(step.PromptTemplate, "{subject_view_constraints}") {
-			return true
-		}
-	}
-	return false
 }
 
 func recipeUsesSourceChain(recipe ChatSkillRecipeSchema) bool {
@@ -2493,6 +2488,9 @@ func validateThreeViewMultiview(multiview ChatThreeViewMultiviewSchema, recipe C
 			}
 			seenViews[view] = true
 		}
+	}
+	if err := validateThreeViewExcludedViews(multiview, recipe); err != nil {
+		return err
 	}
 	for field, text := range map[string]string{
 		"{tool}": multiview.GroupDirective, "{group}": multiview.GroupDirective, "{model}": multiview.GroupDirective,

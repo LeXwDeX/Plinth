@@ -58,6 +58,7 @@ import { beginSessionCanvasCreate, enqueueSessionCanvasSave, finishSessionCanvas
 import { canRestoreFirstCanvasImage, firstCanvasImage } from '@/lib/canvas/first-open';
 import { triggerBlobDownload } from '@/lib/canvas/compliant-export';
 import { ImageUploadError, imageUploadAccept, prepareImageUploadBlob } from '@/lib/image-upload';
+import { reportClientError } from '@/lib/client-error-report';
 import { schemaMessage, schemaText } from '@/lib/product-schema';
 import { mergedObjectId } from '@/lib/workspace/merge-version';
 import { reconcileObjectWithNodes } from '@/lib/workspace/object-sync';
@@ -110,7 +111,13 @@ function loadImageSize(url: string): Promise<{ width: number; height: number }> 
   });
 }
 
-const trackedTaskOf = (taskId: string) => useWorkspaceStore.getState().trackedTasks.find((task) => task.taskId === taskId);
+/**
+ * #1430: whether the person started this task, as the server says: the version chain, or the task detail when the
+ * chain does not list the result yet or could not read who started it.
+ */
+const startedByPerson = (tiles: readonly VersionTile[], taskId: string): boolean =>
+  tiles.some((tile) => tile.startedByPerson === true && tile.taskIds.includes(taskId))
+  || useWorkspaceStore.getState().trackedTasks.some((task) => task.taskId === taskId && task.startedByPerson === true);
 
 export function WorkspaceCanvasBoard() {
   const { schema } = useProductSchema();
@@ -562,7 +569,8 @@ export function WorkspaceCanvasBoard() {
           captureId: selection.captureId,
           x: placement.x, y: placement.y,
           width: placement.width, height: placement.height,
-          ...(joinsByItself(selection, trackedTaskOf(selection.taskId)) ? { autoJoined: true } : {}),
+          // The picture a first opening restores may be old whoever made it, so it is never a new one of theirs.
+          ...(firstRestore || joinsByItself(selection, startedByPerson(sessionVersions.tiles, selection.taskId)) ? { autoJoined: true } : {}),
         })) return;
         registerReceipt();
       }
@@ -621,7 +629,7 @@ export function WorkspaceCanvasBoard() {
           if (!latest.addNode(sessionID, {
             id: generateId(), type: 'image', taskId: result.taskId, imageUrl: url,
             x: placement.x, y: placement.y, width: placement.width, height: placement.height,
-            ...(joinsByItself({}, trackedTaskOf(result.taskId)) ? { autoJoined: true } : {}),
+            ...(joinsByItself({}, result.startedByPerson === true || startedByPerson(sessionVersions.tiles, result.taskId)) ? { autoJoined: true } : {}),
           })) return;
         }
         register(result.key);
@@ -1133,8 +1141,17 @@ export function WorkspaceCanvasBoard() {
       const scope = captureSessionScope();
       void (async () => {
         try {
-          const [result, mask] = await Promise.all([loadImageElement(resultUrl), loadImageElement(safeAssetURL(job.maskUrl))]);
-          const blob = await renderInpaintLayer(result, mask, job.size);
+          const sourceUrl = safeAssetURL(job.sourceUrl ?? '');
+          const [result, mask, source] = await Promise.all([
+            loadImageElement(resultUrl),
+            loadImageElement(safeAssetURL(job.maskUrl)),
+            // Without the submitted picture the whole patch lands, as before #1339.
+            sourceUrl ? loadImageElement(sourceUrl).catch((error: unknown) => {
+              reportClientError('canvas-inpaint-source', error);
+              return null;
+            }) : null,
+          ]);
+          const blob = await renderInpaintLayer(result, mask, job.size, source);
           const url = await uploadBlob(blob, `${schema.canvas.frontend.export_filename_fallback}-inpaint-layer.png`);
           if (!isCurrentSessionScope(scope) || scope.sessionId !== job.sessionId) {
             // The board that started this attempt is hidden; its job must be retried when it returns.
@@ -1317,6 +1334,7 @@ export function WorkspaceCanvasBoard() {
           modelId={modelByDomain.image ?? null}
           uploadBlob={uploadBlob}
           onClose={() => setInpaintRequest(null)}
+          onSwitchModel={(modelId) => setModel('image', modelId)}
         />
       ) : null}
       {bgTarget ? (

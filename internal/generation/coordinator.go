@@ -433,6 +433,13 @@ func (m *Module) applyObservation(
 			NotDispatched: obs.Dispatch.Result == DispatchResultNotDispatched,
 		}
 		checkpoints.markSettled()
+		// The permit overwrote attempt.Opaque with the dispatch intent. A dropped
+		// observation below still commits this Attempt, so it must carry the
+		// Provider state that goes with the settled receipt; otherwise a refused
+		// dispatch keeps reading as one without an answer (#1436).
+		if len(obs.Opaque) > 0 {
+			attempt.Opaque = obs.Opaque
+		}
 	}
 	if staleObservation(lease.Task, attempt, obs) {
 		if validPrivateCheckpointUpdate(lease, attempt, obs, eventType) {
@@ -1365,6 +1372,7 @@ func (m *Module) materialize(ctx context.Context, lease Lease) error {
 		task.Resources = initialResourceStates(task, costSelectionItems)
 		failOversizeResources(task.Resources, task.Offering.Outputs, skippedFormats)
 		events = append(events, resourceUpdateEvents(task.ID, applyResourceUpdates(task.Resources, task.Offering.Outputs, rejectedOptional, task.Assets), now)...)
+		stampSettled(nil, task.Resources, now)
 		persistResources = task.Resources != nil
 		if len(pendingResourceKeys(task.Resources)) > 0 {
 			task.NextActionAt = now.Add(PostSuccessInterval(task))
@@ -1736,7 +1744,8 @@ func (m *Module) upstreamAccepted(ctx context.Context, taskID TaskID) bool {
 }
 
 // declaredFree reports whether the frozen Offering says that it charges
-// nothing: a declared cost of zero (the local conversions), or an asset
+// nothing: a declared cost of zero (the local conversions, the self-hosted
+// background removal), or an asset
 // recovery, whose contract forbids any cost. Credits that are merely not
 // metered or not declared prove nothing: such an upstream may still bill.
 func declaredFree(offering Offering) bool {

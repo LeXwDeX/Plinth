@@ -80,6 +80,27 @@ func (a *PriceAccumulator) Totals() ([]NativeAmount, error) {
 	sort.Slice(out, func(i, j int) bool { return out[i].Unit < out[j].Unit })
 	return out, nil
 }
+
+// SameNativePrice reports that two quotes charge the same amounts for the same
+// items in the same unit. Unlike SameNativeQuote it leaves the labels out: a
+// release that only renames one has not changed the price.
+func SameNativePrice(a, b *NativeQuote) bool {
+	return SameNativeQuote(a.withoutLabels(), b.withoutLabels())
+}
+
+func (q *NativeQuote) withoutLabels() *NativeQuote {
+	if q == nil {
+		return nil
+	}
+	bare := *q
+	bare.UnitLabel, bare.Components = "", nil
+	for _, component := range q.Components {
+		component.Label = ""
+		bare.Components = append(bare.Components, component)
+	}
+	return &bare
+}
+
 func SameNativeQuote(a, b *NativeQuote) bool {
 	x, e := json.Marshal(a)
 	y, f := json.Marshal(b)

@@ -311,6 +311,9 @@ func (r *AssetListRepository) Decide(ctx context.Context, decision assetlist.Dec
 			}
 			return &commitError{err: assetlist.ErrExpired}
 		}
+		if !decidesSeenVersion(current, decision) {
+			return assetlist.ErrConflict
+		}
 		// Repeating the same decision is a no-op: a double click confirms or
 		// rejects once. Every other terminal or foreign status is a conflict.
 		if repeatedDecision(current, decision.Action) {
@@ -372,6 +375,16 @@ func (r *AssetListRepository) Decide(ctx context.Context, decision assetlist.Dec
 		return assetlist.List{}, err
 	}
 	return stored, nil
+}
+
+// decidesSeenVersion reports whether the decision is about the version the
+// person saw (#1437). The decision itself raises the version by one, so its
+// repetition (a double click, a retry after a lost answer) still matches.
+func decidesSeenVersion(current assetlist.List, decision assetlist.Decision) bool {
+	if decision.ExpectedVersion == nil || *decision.ExpectedVersion == current.Version {
+		return true
+	}
+	return repeatedDecision(current, decision.Action) && *decision.ExpectedVersion+1 == current.Version
 }
 
 func repeatedDecision(list assetlist.List, action string) bool {

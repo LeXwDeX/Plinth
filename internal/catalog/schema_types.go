@@ -479,6 +479,8 @@ type TaskHistoryQuerySchema struct {
 	Search       string `json:"search"`
 	Status       string `json:"status"`
 	HideFailures string `json:"hide_failures"`
+	// Optional (#1401): GET /api/v1/tasks lists the Tasks at work only, with values.enabled.
+	Unfinished string `json:"unfinished,omitempty"`
 }
 
 type TaskHistoryFieldSchema struct {
@@ -4202,12 +4204,16 @@ type ChatThreeViewPurpose struct {
 
 // ChatThreeViewSubjectType is one subject class of the three-view recipe. The
 // strings are substituted into the step prompts: FrontConstraints for the
-// front view and ViewConstraints for every later view.
+// front view and ViewConstraints (or PerspectiveConstraints) for a later view.
 type ChatThreeViewSubjectType struct {
 	ID               string `json:"id"`
 	Label            string `json:"label"`
 	FrontConstraints string `json:"front_constraints"`
 	ViewConstraints  string `json:"view_constraints"`
+	// PerspectiveConstraints replaces ViewConstraints in a view that is not an
+	// orthographic one ({subject_perspective_constraints}, #1429). Required for
+	// every type once a step uses that placeholder.
+	PerspectiveConstraints string `json:"perspective_constraints,omitempty"`
 	// FrameMinimumRatio and FrameMaximumRatio bound the frame's width over
 	// height for this class (#283). The pose the front view is asked for can be
 	// wider than the source (a humanoid asked for an A-pose from a picture with
@@ -4229,7 +4235,11 @@ type ChatThreeViewConsistencySchema struct {
 	SubjectSizeViews    []string `json:"subject_size_views,omitempty"`
 	MaxBackgroundSpread float64  `json:"max_background_spread"`
 	MaxBBoxHeightDelta  float64  `json:"max_bbox_height_delta"`
-	MaxAttemptsPerView  int      `json:"max_attempts_per_view"`
+	// SilhouetteHeightViews: the later views whose outline height is compared with
+	// the front's. A perspective view's height follows its camera, not the subject,
+	// so it is left out (#1429). Empty compares every later view.
+	SilhouetteHeightViews []string `json:"silhouette_height_views,omitempty"`
+	MaxAttemptsPerView    int      `json:"max_attempts_per_view"`
 	// Front is how the front view, which has no earlier view to be compared
 	// with, is accepted (#283).
 	Front ChatThreeViewFrontSchema `json:"front,omitzero"`
@@ -4399,6 +4409,10 @@ type ChatThreeViewMultiviewSchema struct {
 	// pictures. An ordered Offering reads the first picture as the RequiredView
 	// (#752) and may take further named views, such as top and bottom (#1391).
 	ViewOrder []string `json:"view_order,omitempty"`
+	// ExcludedViews are optional recipe views that are only shown (the perspective
+	// view, #1429): a group's multiview step leaves them out, and a call that names
+	// such a picture itself is refused with messages.view_excluded.
+	ExcludedViews []string `json:"excluded_views,omitempty"`
 	// GroupDirective is the turn's system block when the person pressed the
 	// group's button: {tool}, {group}, {model}, {views}. UploadDirective is the
 	// block for uploads the person labelled: {tool}, {model}, {views}.
@@ -4514,6 +4528,10 @@ type ChatThreeViewMessages struct {
 	// Offering would read it as the front. A Catalog without this copy words
 	// the refusal as ViewsInvalid.
 	FrontNotFirst string `json:"front_not_first,omitempty"`
+	// ViewExcluded refuses a multiview step whose call names a picture that is
+	// one of multiview.excluded_views (#1429): {view} is that view's label.
+	// Required once excluded_views is declared.
+	ViewExcluded string `json:"view_excluded,omitempty"`
 	// ViewsUnsupported refuses a multiview step whose chosen Offering takes no
 	// several views at all, such as the single-image shape of a locked model
 	// (#433): {model} is the Offering's public name. Nothing runs, so a call
@@ -5690,6 +5708,8 @@ type ChatAgentSchema struct {
 	// unknown or the platform stopped waiting for the accepted job. It must not
 	// say the upstream finished. Optional; consent_waiting_content stands in.
 	ConsentRechargeUnconfirmedContent string `json:"consent_recharge_unconfirmed_content,omitempty"`
+	// UserCanceled words a Task the person stopped (#1444); optional.
+	UserCanceled *ChatUserCanceledSchema `json:"user_canceled,omitempty"`
 	// RefetchStartedContent answers recover_task_result when a refetch of the
 	// failed Task's accepted upstream result started or already exists (#295);
 	// {task_id} is the refetch Task. RefetchUnavailableContent maps each
@@ -5959,19 +5979,19 @@ type ChatContextSchema struct {
 	// The artboard snapshot of a canvas turn (#272). CanvasLayoutTemplate
 	// names the layout ({width} {height} {layers}); CanvasLayersTemplate
 	// fills {layers} when the layer count is known ({layers}), else {layers}
-	// is empty. SelectionCanvasTemplate is the snapshot's selection detail
-	// ({layout}); SelectionCanvasNote follows the selection block and tells the
-	// Agent to compose from the layout. MaximumCanvasLayers bounds the layer
+	// is empty. SelectionCanvasTemplate is the snapshot's selection detail ({layout}); SelectionCanvasNote
+	// follows the selection block and tells the Agent to compose from the layout. MaximumCanvasLayers bounds the layer
 	// count a client may claim. The output-size templates are a canvas turn's tool-result note: the size follows the
-	// canvas ratio, the nearest ratio was used ({ratio} {size}), or a selection keeps the canvas size (#1107, {canvas} {size}).
-	CanvasLayoutTemplate            string `json:"canvas_layout_template"`
-	CanvasLayersTemplate            string `json:"canvas_layers_template"`
-	SelectionCanvasTemplate         string `json:"selection_canvas_template"`
-	SelectionCanvasNote             string `json:"selection_canvas_note"`
-	MaximumCanvasLayers             int    `json:"maximum_canvas_layers"`
-	CanvasOutputSizeTemplate        string `json:"canvas_output_size_template"`
-	CanvasOutputSizeNearestTemplate string `json:"canvas_output_size_nearest_template"`
-	CanvasOutputSizeMaskedTemplate  string `json:"canvas_output_size_masked_template,omitempty"`
+	// canvas ratio, the nearest ratio was used ({ratio} {size}), a selection keeps the canvas size (#1107), or its result could not be composed back (#1328; both {canvas} {size}).
+	CanvasLayoutTemplate               string `json:"canvas_layout_template"`
+	CanvasLayersTemplate               string `json:"canvas_layers_template"`
+	SelectionCanvasTemplate            string `json:"selection_canvas_template"`
+	SelectionCanvasNote                string `json:"selection_canvas_note"`
+	MaximumCanvasLayers                int    `json:"maximum_canvas_layers"`
+	CanvasOutputSizeTemplate           string `json:"canvas_output_size_template"`
+	CanvasOutputSizeNearestTemplate    string `json:"canvas_output_size_nearest_template"`
+	CanvasOutputSizeMaskedTemplate     string `json:"canvas_output_size_masked_template,omitempty"`
+	CanvasOutputSizeUncomposedTemplate string `json:"canvas_output_size_uncomposed_template,omitempty"`
 	// The tool-result note when the one reference picture set the output size
 	// (#296, tools with reference_size "single"): the size kept the picture's
 	// shape, or the model could not produce that shape and the nearest legal
@@ -6737,6 +6757,8 @@ type ChatSkillsSchema struct {
 	// StyleSummaryMaxCharacters bounds {summary}: the Skill prompt's first
 	// sentence, cut to this many characters.
 	StyleSummaryMaxCharacters int `json:"style_summary_max_characters,omitempty"`
+	// Skill availability and the picked instruction Skill (#1447, skill_availability.go).
+	ChatSkillAvailabilitySchema
 	// Directory is the Agent's Skill directory and use_skill contract (#548).
 	Directory ChatSkillDirectorySchema `json:"directory,omitempty"`
 	// Authoring is the server-only prompt that drafts a personal Skill from a
@@ -6757,30 +6779,6 @@ type ChatSkillCreationSchema struct {
 	DraftRoute string `json:"draft_route,omitempty"`
 	// MaxRequirementCharacters bounds the requirement a draft is made from.
 	MaxRequirementCharacters int `json:"max_requirement_characters,omitempty"`
-}
-
-// ChatSkillRecipeSchema is an executable, versioned Skill definition.
-// Offering-specific parameter names are resolved from their semantic roles.
-type ChatSkillRecipeSchema struct {
-	ID       string                      `json:"id"`
-	Revision string                      `json:"revision"`
-	Steps    []ChatSkillRecipeStepSchema `json:"steps"`
-}
-
-type ChatSkillRecipeStepSchema struct {
-	Key            string                     `json:"key"`
-	Label          string                     `json:"label"`
-	Capability     schemacontract.Capability  `json:"capability"`
-	PromptTemplate string                     `json:"prompt_template"`
-	OutputRole     string                     `json:"output_role"`
-	SourceStepKey  string                     `json:"source_step_key,omitempty"`
-	StaticInput    map[string]json.RawMessage `json:"static_input,omitempty"`
-	// IncludeSourceAsset sends the run's original picture as this step's second
-	// reference, after the SourceStepKey view (#409). It needs a SourceStepKey;
-	// a step without one already takes the original picture.
-	IncludeSourceAsset bool `json:"include_source_asset,omitempty"`
-	// Optional: the run is complete without this step (#65).
-	Optional bool `json:"optional,omitempty"`
 }
 
 type ChatSkillExecutionSchema struct {
@@ -6818,6 +6816,7 @@ type ChatSkillCatalogFields struct {
 	Slug               string `json:"slug,omitempty"`
 	Description        string `json:"description,omitempty"`
 	DescriptionDerived string `json:"description_derived,omitempty"`
+	Apply              string `json:"apply,omitempty"` // generation-prompt or instruction (#1447); empty leaves it out
 }
 
 type ChatSkillCategorySchema struct {

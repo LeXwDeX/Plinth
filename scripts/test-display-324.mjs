@@ -194,13 +194,15 @@ async function checks(engine, browser, [width, height]) {
     await panel.getByRole('checkbox', { name: label('mesh-segmentation') }).check({ timeout: 20000 });
     const service = panel.locator('[data-testid=processing-offering-mesh-segmentation], [data-testid=processing-provider-mesh-segmentation]').first();
     await service.waitFor();
+    // #1449: the server prices the values in the form, so the amount arrives a moment after the step.
+    await panel.locator('[data-testid=processing-quote-mesh-segmentation]').getByText(segmentAmount).waitFor({ timeout: 10000 });
     const quote = await panel.locator('[data-testid=processing-quote-mesh-segmentation]').innerText();
-    // A natively priced step is listed with its default estimate; there is no legacy credit total.
+    // A natively priced step is listed with its price; there is no legacy credit total.
     const total = await panel.locator('[data-testid=processing-cost-native]').innerText();
     const chosen = await service.innerText();
     assert(chosen.includes(offeringName(TRIPO_SEGMENT)), `default service ${chosen}`);
-    assert(quote.includes(segmentDefault) && !RANGE.test(quote), `step quote ${quote}`);
-    assert(total.includes(nativeLine('mesh-segmentation', segmentDefault)), `native total ${total}`);
+    assert(quote.includes(segmentAmount) && !RANGE.test(quote), `step quote ${quote}`);
+    assert(total.includes(nativeLine('mesh-segmentation', segmentAmount)), `native total ${total}`);
     assert.equal(await panel.locator('[data-testid=processing-cost]').count(), 0, 'a legacy credit total beside the native price');
     assert(!RANGE.test(chosen), `service line ${chosen}`);
     // The service list states each choice's quote; none is a range.
@@ -212,7 +214,7 @@ async function checks(engine, browser, [width, height]) {
       await page.keyboard.press('Escape');
       await page.getByRole('listbox').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
       assert(options.length > 0 && options.every((option) => !RANGE.test(option)), `options ${options.join(' | ')}`);
-      assert(options.some((option) => option.includes(offeringName(TRIPO_SEGMENT)) && option.includes(segmentDefault)), `options ${options.join(' | ')}`);
+      assert(options.some((option) => option.includes(offeringName(TRIPO_SEGMENT)) && option.includes(segmentAmount)), `options ${options.join(' | ')}`);
       assert(options.some((option) => option.includes(offeringName(TRIPO_SMART)) && option.includes(smartDefault)), `options ${options.join(' | ')}`);
     }
     await shot('1-process');
@@ -376,9 +378,9 @@ async function checks(engine, browser, [width, height]) {
     // Retexture after segmentation works on the segmented result, so it is priced again then; alone it is not.
     await panel.getByRole('checkbox', { name: label('retexture') }).uncheck();
     await panel.getByRole('checkbox', { name: label('mesh-segmentation') }).check();
-    // Segmentation is priced natively (#626): it is listed with its default estimate and no legacy total remains.
+    // Segmentation is priced natively (#626): it is listed with its price and no legacy total remains.
     const native = panel.locator('[data-testid=processing-cost-native]');
-    await waitFor(async () => (await native.count()) > 0 && (await native.innerText()).includes(nativeLine('mesh-segmentation', segmentDefault)) || null,
+    await waitFor(async () => (await native.count()) > 0 && (await native.innerText()).includes(nativeLine('mesh-segmentation', segmentAmount)) || null,
       'segmentation not priced', 10000);
     const total = (await native.innerText()).replace(/\s+/g, ' ').trim();
     assert.equal(await none.count(), 0, `a legacy credit line beside the native price: ${total}`);

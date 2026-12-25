@@ -56,7 +56,9 @@ GRANDFATHERED = {
     # +69 bytes: the project panel reads each part on its own, a pointer to 04 (#1385), a frontend data flow change.
     # +366 bytes: when an image-to-3D call goes back for a new board picture, a pointer to 07 (#753), an execution contract.
     # +486 bytes: the single slot of large USDC checks and the 2 GiB work budget (#1395), pointers to 12.
-    "docs/architecture.md": (161888, 1518, 27),
+    # +301 bytes: the unfinished-only query of the public Task list and its fallback (#1401), an interface contract.
+    # +259 bytes: when an outdated frozen input is prepared again, a pointer to 07 (#1358), an execution contract.
+    "docs/architecture.md": (162384, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -73,7 +75,17 @@ GRANDFATHERED = {
     # +1307 bytes: which views each model takes, and changing the model on the panel (#1392), a product rule.
     # +65 bytes: a timeout the provider does not say was free asks the person first too (#1360), a product rule.
     # +512 bytes: what a format too large to save means for the person (#1395), a product rule.
-    "docs/product.md": (357894, 3238, 74),
+    # +1068 bytes: what the optional perspective view is, when it is made and what it is not used for (#1429), a product rule.
+    # +206 bytes: the inpaint dialog accepts a canvas a legal size covers (#1336), a product rule.
+    # +229 bytes: a masked redraw from the external MCP follows the first picture, and a size that does not fit is told
+    # (#1328), a product rule.
+    # +95 bytes: a possible charge at the 3D step cap pauses the production list at once (#1430), a product rule.
+    # +405 bytes: unsent words and pictures come back in one step, and an unsent message is not said to be back (#1334), a product rule.
+    # +235 bytes: an unsent message is offered again on the next visit, and a double click confirms no price (#1441), a product rule.
+    # +181 bytes: the price shown before processing starts is the one charged (#1449), a product rule.
+    # +1255 bytes: which Skills can be picked, why not, and what a queued message or a branch keeps (#1447), product rules.
+    # +430 bytes: what a turn after a choice card or an approved plan does with the Skill (#1447), product rules.
+    "docs/product.md": (362028, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -107,7 +119,26 @@ GRANDFATHERED = {
     # +375 bytes: the upgrade note of #1421 (two optional texts).
     # +1107 bytes: one pull request per version, and the release of a version branch (#1423).
     # +837 bytes: the upgrade note of #1395 (an optional field, new messages, the larger GLB limit).
-    "docs/deployment.md": (185790, 1752, 39),
+    # +802 bytes: the upgrade note of #1429 (what a custom Catalog copies to get the perspective view, and rolling back).
+    # +357 bytes: the upgrade and rollback note of #1401 (an optional Catalog key).
+    # +529 bytes: the upgrade note of #1358 and #1355, and what the check before a stop still needs.
+    # +659 bytes: the upgrade note of #1328 (two optional texts).
+    # +323 bytes: the upgrade note of #1428 (two texts).
+    # +499 bytes: the upgrade and rollback note of #1413 (an optional message).
+    # +415 bytes: the upgrade note of #1430 (one optional text).
+    # +390 bytes: the upgrade note of #1334 (one optional text, two reworded ones).
+    # +518 bytes: the upgrade note of #1430 (a retired model's panel values apply to its successor).
+    # +380 bytes: the upgrade note of #964 (four texts a custom Catalog copies).
+    # +432 bytes: the upgrade note of #1437 (the declared cost of zero a custom Catalog copies).
+    # +367 bytes: the upgrade note of deciding a list by the version on screen (#1437).
+    # +319 bytes: the upgrade note of #1434 (one optional text).
+    # +778 bytes: how to go back from v1.10.2 to v1.10.0 without losing paid Tasks.
+    # +1059 bytes: the upgrade and rollback note of #1447 (optional keys, and the models a custom Catalog opens).
+    # +541 bytes: the upgrade note of #1444 (two optional groups of texts, how to roll back).
+    # +158 bytes: the external MCP enum a custom Catalog has to extend for #1444.
+    # +569 bytes: that rollback, corrected by the drill on v1.10.0 data.
+    # +219 bytes: a canceled, waiting production list is paused before that rollback, and the note a carried Skill gives (#1447).
+    "docs/deployment.md": (195186, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -130,10 +161,28 @@ GRANDFATHERED = {
     # +715 bytes: free steps do not answer a possible charge in an asset list, nor does the round limit (#1347, #1360),
     # same contract.
     # +191 bytes: the storage reason of an archive that expands too far (#1395).
-    "docs/architecture/03-backend-modules.md": (377849, 3488, 138),
+    # +386 bytes: the reason of a person's stop that may still be charged (#1413), an execution contract change.
+    # +1236 bytes: the order of the pause and the item, a charge at the step cap, deleted references and how the cards
+    # refresh (#1430), an execution contract and a frontend data flow change.
+    # +610 bytes: when a card reads a list that changed elsewhere (#1437), a frontend data flow change.
+    # +657 bytes: a list decision names the version the person saw (#1437), an execution contract change.
+    # +698 bytes: how a Task the person canceled reaches the Agent (#1444), an execution contract change.
+    # +154 bytes: a list also pauses when the Agent reports a canceled item itself, and a presence pause does not
+    # hide the stop (#1444), an execution contract change.
+    # +139 bytes: the same pause for a failure found beside a canceled Task, and what answers the stop (#1444).
+    # +176 bytes: a blocked item with a canceled Task starts no other item (#1444), an execution contract change.
+    "docs/architecture/03-backend-modules.md": (381905, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
-    "docs/architecture/04-frontend.md": (208068, 9008, 56),
+    # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.
+    # +81 bytes: the size rule of a masked redraw in the dialog (#1336), a frontend data flow change.
+    # +192 bytes: a canceled task is no failure in the filter and on the cards (#1256), a rule of the task state display.
+    # +390 bytes: what replaces the box, puts an unsent message back and leaves it alone (#1334), a frontend data flow change.
+    # +435 bytes: who says that the person started a task (#1430), a data contract change.
+    # +35 bytes: the line of an ended task wraps (#1437).
+    # +541 bytes: the pause of a button that became a confirmation, and where an unsent message is kept (#1441), a frontend data flow change.
+    # +683 bytes: where the processing panel gets its price and shows a refusal (#1449), a frontend data flow change.
+    "docs/architecture/04-frontend.md": (210945, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -162,10 +211,35 @@ GRANDFATHERED = {
     # +393 bytes: a timeout whose charge is open in the retry budgets (#1360), same rule.
     # +98 bytes: a plan continuation of a production-list item stays the item's (#1360), same rule.
     # +117 bytes: such a result is never a picture the person just put there (#1427), same rule.
-    "docs/architecture/07-generation-processing.md": (1020981, 7256, 388),
+    # +3159 bytes: steps drawn from several views, and a view that is only shown (#1429), a data and execution contract
+    # change.
+    # +2750 bytes: an outdated frozen input is prepared again under a new key (#1358), an execution contract change.
+    # +230 bytes: which size the inpaint dialog sends and how it is checked (#1336), same rule.
+    # +427 bytes: where the size of a masked edit from the external MCP is set, and how a size that cannot be
+    # composed is told (#1328), an execution contract change.
+    # +287 bytes: the self-checks a branch shows for the models it inherited (#1400), a data contract change.
+    # +834 bytes: what the Agent reads when a tool cannot read an argument (#1428), an execution contract change.
+    # +1097 bytes: which edge pixels of a masked result get their transparency back (#1339, #1352), a data contract change.
+    # +626 bytes: what the patch layer leaves to the layers below it (#1339), same rule.
+    # +446 bytes: a card that mentions another brand, and a correction that breaks off (#1430), execution contract changes.
+    # +440 bytes: how the server knows that the person started a task, and where it says so (#1430), a data
+    # contract change.
+    # +1307 bytes: what a refused private dispatch leaves behind, how each failed conversion submission ends, and why
+    # an unknown one has no free refetch (#1436), execution contract changes.
+    # +1711 bytes: a paid retry and a free refetch exclude each other in the Task transaction (#1430), the price on a
+    # plan's paid buttons and a lost answer of 再来一个 (#1434), execution contract changes.
+    # +697 bytes: what the declared cost of zero of the background removal changes, and the switch the inpaint dialog
+    # offers (#1437), an execution contract and a frontend data flow change.
+    # +1036 bytes: what holds the paid steps of a turn after the person canceled (#1444), an execution contract change.
+    # +81 bytes: a production plan the person approved ends that hold, and its steps are held too (#1444).
+    # +446 bytes: the read-only quote of a processing plan (#1449), an interface contract.
+    # +139 bytes: refused sketches take no place in the concept count (#1447), an execution contract change.
+    "docs/architecture/07-generation-processing.md": (1036698, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
-    "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
+    # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).
+    # +973 bytes: the Skill of a turn that continues from a card or a plan (#1447), an execution contract change.
+    "docs/architecture/08-product-interaction.md": (77200, 3097, 32),
     # +872 bytes: the recharge guard for failures that may have been charged (#1321), an execution contract change.
     # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
     # +986 bytes: what a charged, undelivered conversion of an earlier Offering revision keeps (#1337), same rule.
@@ -182,9 +256,11 @@ GRANDFATHERED = {
     # +563 bytes: the timeout whose charge the provider leaves open (#1360), same rule.
     # +788 bytes: the same rule for the views of a three-view group (#1421), an execution contract.
     # +1693 bytes: which oversized formats a succeeded Task may lack, and why (#1395), a data contract change.
-    "docs/architecture/12-three-party-3d.md": (155218, 3323, 58),
+    # +284 bytes: the time each file of a Task was settled (#1358), a data contract change.
+    "docs/architecture/12-three-party-3d.md": (155502, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
-    "docs/architecture/13-provider-task-flow.md": (59087, 5024, 22),
+    # +600 bytes: a retired model's panel values apply to its successor on read (#1430), a data contract change.
+    "docs/architecture/13-provider-task-flow.md": (59687, 5024, 22),
 }
 
 THIS_FILE = "scripts/tests/test_doc_budget.py"

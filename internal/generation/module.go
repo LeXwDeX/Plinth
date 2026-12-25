@@ -1267,6 +1267,15 @@ func (m *Module) Offering(id OfferingID) (Offering, bool) {
 	return m.catalog.Get(id)
 }
 
+// SuccessorOffering is the Offering the Schema declares in place of a retired
+// model's Offering, for the same capability.
+func (m *Module) SuccessorOffering(id OfferingID) (OfferingID, bool) {
+	if catalog, ok := m.catalog.(successorCatalog); ok {
+		return catalog.SuccessorOffering(id)
+	}
+	return "", false
+}
+
 func (m *Module) OpenAsset(
 	ctx context.Context,
 	owner OwnerID,
@@ -1345,6 +1354,9 @@ var (
 	// session already runs the same exact model source into an overlapping
 	// target format. Nothing was written.
 	RepositoryConversionConflict = errors.New("repository: active conversion already runs for this source and format")
+	// RepositoryResultRefetched: a free refetch of a Task the new one would pay
+	// for again runs or delivered. Nothing was written.
+	RepositoryResultRefetched = errors.New("repository: the result to pay for again is refetched")
 	// RepositoryUpstreamJobConflict: the upstream job an Attempt tried to
 	// record is already recorded for another Attempt (one job belongs to one
 	// Attempt). The coordinator ends that Task; it is never a global fault.
@@ -1355,6 +1367,11 @@ var (
 // format conversion. The caller did not create or charge a second Task; it may
 // retry after that Task reaches a terminal state.
 var ErrConversionInProgress = errors.New("active format conversion overlaps")
+
+// ErrResultRefetched marks the refusal of a paid retry whose result is being, or
+// was, fetched again for free (#1430). Nothing was created or charged and the
+// approval is kept; the caller reads the refetch to say which of the two it is.
+var ErrResultRefetched = errors.New("the result is fetched again for free")
 
 // ConversionRetryAfter is how long a caller that queues a refused conversion
 // (a processing plan step, shown as queued) waits before submitting it again
@@ -1382,6 +1399,13 @@ func mapRepositoryError(operation string, err error) error {
 			Operation: operation,
 			Detail:    "同一来源的格式转换正在进行，请等待完成后再试",
 			Cause:     errors.Join(ErrConversionInProgress, err),
+		}
+	case errors.Is(err, RepositoryResultRefetched):
+		return &Error{
+			Code:      ErrConflict,
+			Operation: operation,
+			Detail:    "这个结果正在免费取回或已经取回，没有重新提交",
+			Cause:     errors.Join(ErrResultRefetched, err),
 		}
 	case errors.Is(err, RepositoryIdempotencyConflict):
 		return &Error{

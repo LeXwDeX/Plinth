@@ -103,11 +103,11 @@ export function checkpointStopsPlan(plan: ProcessingPlan | null | undefined): bo
 }
 
 /**
- * Pauses that only wait for the person to confirm one step at its price: nothing was submitted and no approved
- * grant holds the step (the server freezes a step again on the saved file before asking, #326). A free refetch of the
+ * Pauses that only wait for the person to confirm one step at its price: nothing was submitted, and the server freezes
+ * the step again on the saved file (#326) or at today's price (#1358) before anything runs. A free refetch of the
  * step's earlier attempt may hold the confirmation back for a while (#1356); it holds the model no more than that.
  */
-const WAITING_FOR_PERSON = new Set(['plan_consent_required', 'plan_resume_saved_file', 'plan_retry_refetching']);
+const WAITING_FOR_PERSON = new Set(['plan_consent_required', 'plan_offering_changed', 'plan_resume_saved_file', 'plan_retry_refetching']);
 
 /**
  * Whether a plan holds its model in the 加工 panel, so no other plan can be started there: while it is queued
@@ -120,6 +120,12 @@ export function planHoldsModel(plan: ProcessingPlan | null | undefined): boolean
   if (plan.state === 'PENDING' || plan.state === 'RUNNING') return true;
   if (plan.state !== 'PAUSED') return false;
   return !plan.steps.some((step) => step.state === 'PAUSED' && WAITING_FOR_PERSON.has(step.failure ?? ''));
+}
+
+/** Whether a stopped plan only waits: for the person to continue, retry or check a step, or for a free refetch to end. */
+export function planCanGoOn(plan: ProcessingPlan | null | undefined): boolean {
+  return Boolean(pausedResumableStep(plan) ?? retryableFailedStep(plan) ?? unreconciledStep(plan) ?? failedCheckpointStep(plan))
+    || plan?.failure === 'plan_retry_refetching';
 }
 
 /** A locked submission can only be resolved through the read-only reconcile endpoint. */
@@ -203,32 +209,58 @@ export interface PendingStepGrant {
   approvedByPolicy?: boolean;
 }
 
+/** The price a plan step carries: what its button names and what its paid click sends back as `expected_price`. */
+export interface StepPrice {
+  estimated_credits?: number;
+  native_quote?: NativeQuote;
+}
+
 /**
- * What a retry, resume or confirm button names for the step's credits: the current Offering estimate (a
- * resume or retry is priced again against it), or, when `step` is given, the price that step froze (the
- * consent being confirmed approves exactly that input, #324); nothing for a provider that does not bill in
- * credits.
+ * The price of a failed or paused step, extras included: the server shows such a step at the price a click would
+ * freeze now, or, while it waits for consent, at the price it froze (#324). The server checks a retry or a continue
+ * against the same object, so a button cannot name another price than the one that is checked (#1434).
  */
-export function stepCreditSuffix(schema: ProductSchema, offering: OfferingWire | undefined, step?: ProcessingPlanStep): string {
-  if (offering?.price_mode === 'native') {
-    const quote = parseNativeQuote(offering.default_native_quote);
-    return ` · ${quote ? `${schemaText(schema, 'ui.pricing.default_estimate').replace('{amount}', formatNativePrice(quote.total_amount, quote.unit_label) ?? schemaText(schema, 'ui.pricing.unknown'))}` : schemaText(schema, 'ui.pricing.unknown')}`;
+export function stepPrice(step: ProcessingPlanStep): StepPrice | undefined {
+  if (step.native_quote) return { native_quote: step.native_quote };
+  return step.native_quote === undefined && step.estimated_credits !== undefined ? { estimated_credits: step.estimated_credits } : undefined;
+}
+
+/**
+ * What a retry, resume or confirm button names for the step: its own price, never the Offering's default estimate,
+ * which leaves the step's extras out (#1434). Nothing for a provider that does not bill in credits.
+ */
+export function stepPriceSuffix(schema: ProductSchema, offering: OfferingWire | undefined, step: ProcessingPlanStep): string {
+  if (Object.hasOwn(step, 'native_quote') || offering?.price_mode === 'native') {
+    const quote = parseNativeQuote(step.native_quote);
+    const amount = quote ? formatNativePrice(quote.total_amount, quote.unit_label) : undefined;
+    if (!amount) return ` · ${schemaText(schema, 'ui.pricing.unknown')}`;
+    return ` · ${needsStepConsent(step) ? schemaText(schema, 'ui.pricing.frozen_estimate').replace('{amount}', amount) : amount}`;
   }
-  return offering && !offeringShowsCredits(offering)
-    ? ''
-    : ` · ${(offering ? step?.estimated_credits : undefined) ?? offering?.estimated_credits ?? schemaText(schema, 'ui.workspace.processing.plan_credits_unknown')}`;
+  if (offering && !offeringShowsCredits(offering)) return '';
+  return ` · ${(offering ? step.estimated_credits : undefined) ?? schemaText(schema, 'ui.workspace.processing.plan_credits_unknown')}`;
+}
+
+/** What a button that names no price shows as its price; a price that takes its place has not been seen. */
+export const NO_SHOWN_PRICE = 'none';
+
+/**
+ * The price the retry, continue or confirm button of a step shows, to tell whether it changed (#1449): the amount and
+ * its unit, however the button words it; an unknown price is one of its own.
+ */
+export function shownStepPrice(offering: OfferingWire | undefined, step: ProcessingPlanStep): string {
+  if (isSubmissionUnknown(step)) return NO_SHOWN_PRICE;
+  if (Object.hasOwn(step, 'native_quote') || offering?.price_mode === 'native') {
+    const quote = parseNativeQuote(step.native_quote);
+    return quote ? `${quote.total_amount} ${quote.unit}` : 'unknown';
+  }
+  if (offering && !offeringShowsCredits(offering)) return 'unmetered';
+  return offering && step.estimated_credits !== undefined ? `${step.estimated_credits}` : 'unknown';
 }
 
 /** The words on the resume button for a paused step; `confirming` is true once its consent grant exists. */
 export function resumeButtonLabel(schema: ProductSchema, step: ProcessingPlanStep, confirming: boolean, offering: OfferingWire | undefined): string {
   if (isSubmissionUnknown(step)) return schemaText(schema, 'ui.workspace.processing.plan_reconcile');
-  const hasNativeQuote = Object.hasOwn(step, 'native_quote');
-  const quote = parseNativeQuote(step.native_quote);
-  const suffix = hasNativeQuote
-    ? ` · ${quote
-      ? schemaText(schema, 'ui.pricing.frozen_estimate').replace('{amount}', formatNativePrice(quote.total_amount, quote.unit_label) ?? schemaText(schema, 'ui.pricing.unknown'))
-      : schemaText(schema, 'ui.pricing.unknown')}`
-    : stepCreditSuffix(schema, offering, needsStepConsent(step) && confirming ? step : undefined);
+  const suffix = stepPriceSuffix(schema, offering, step);
   // A step that waits for consent names its price on both clicks, so the confirmation shows what it approves (#324).
   if (needsStepConsent(step)) {
     return `${schemaText(schema, confirming ? 'ui.workspace.processing.plan_confirm_step' : 'ui.workspace.processing.plan_prepare_step')}${suffix}`;
@@ -333,6 +365,9 @@ export async function resumeProcessingPlan(request: ResumeRequest): Promise<Resu
       expected_plan_version: plan.version,
       expected_offering_revision: offering?.revision ?? step.revision,
       authorization_request_id: consentStep ? grant?.requestId : undefined,
+      // This step is shown at today's price: the server takes the continue only for that price (#1358). A consent
+      // approves its frozen input, and an unknown submission may only be found again at the price it had.
+      expected_price: consentStep || submissionUnknown ? undefined : stepPrice(step),
     }),
   });
   if (!response.ok) throw await problem(response);
@@ -344,9 +379,13 @@ export function processingPlanRoute(schema: ProductSchema, planId: string): stri
   return schema.runtime.http.routes.processing_plan_item.replace('{planID}', encodeURIComponent(planId));
 }
 
+/** The plan does not exist (any more); every other failed read may succeed later. */
+export class PlanMissingError extends Error {}
+
 /** Reads one plan by id; the item route returns the plan itself. */
 export async function fetchProcessingPlan(schema: ProductSchema, planId: string, fetcher: typeof fetch = (input, init) => fetch(input, init)): Promise<ProcessingPlan> {
   const response = await fetcher(processingPlanRoute(schema, planId));
+  if (response.status === 404) throw new PlanMissingError('plan 404');
   if (!response.ok) throw new Error(`plan ${response.status}`);
   const plan: unknown = await response.json();
   if (plan === null || typeof plan !== 'object' || typeof (plan as { id?: unknown }).id !== 'string' || !Array.isArray((plan as { steps?: unknown }).steps)) {

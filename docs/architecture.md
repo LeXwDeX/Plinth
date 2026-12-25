@@ -710,6 +710,7 @@ Catalog revision `2026-11-21.407-380-433-330-445-410-432-456.1`。验证（本�
 
 - Task ID 由平台生成且稳定，上游 Job ID 只属于 Attempt。公开状态为 `QUEUED → RUNNING → MATERIALIZING → SUCCEEDED`，或 `FAILED`/`CANCELED`；领取租约并开始提交时即可进入 `RUNNING`。唯一例外是上文“失败转换的本地交付完成”的显式验证事务：普通状态机和旧执行路径仍不允许终态复活。上游宣称完成后，必需资源仍须落盘并验证；`MATERIALIZING` 不能显示可下载的成功版本。可选资源单独呈现状态，不把已成功 Task 回退成失败。
 - 报价、输入 hash 或创建待决请求都不是付费同意。ExecutionGrant 按会话批准模式签发（规则见 `docs/product.md`，机制见第 7 节）：自动模式自动授权；手工模式下，文生 3D、图生 3D、换贴图须由真实用户对该冻结输入作出决定，其余步骤自动授权。无论来源，Grant 都精确绑定冻结输入和幂等身份，自动批准的 Grant 在 `decided_by` 与审计中标明 `policy:<模式>`。测试环境中 Agent 代用户操作的授权仅是测试操作。非幂等提交结果不明时先按原幂等身份只读核对，不能盲目重发或换键；无法安全核对的计划保持暂停。历史查看不得自动创建付费 Task。
+- Catalog 换版使冻结输入失效时（#1358），先作废旧 Grant 并确认没有 Task，才按现价换新键重新准备；证明不了就不提交。细则见 `docs/architecture/07-generation-processing.md`「冻结输入过期后重新准备」。
 - Processing Plan 已能按所选步骤和 Offering 版本计算顺序与估价，逐步准备输入、等待同意、提交并观察 Task；成功的上游步骤保留。处理面板现包含换贴图（提示词/风格图）步骤；格式转换步骤随三个窄 Offering 登记重新参与发现，旧 `tripo/tripo-v3.1/format-conversion` 保持停用。面板按 `/api/v1/offerings` 的 `available` 过滤能力并校验来源，不按 Provider 名硬编码显示。来源绑定与 Agent 处理工具共用 `generation.BindModelSource`。处理面板的来源、可用 Offering、Schema 参数和动作选择应对应当前已落盘资产与目标输入契约，不因打开面板自动执行。加工标签的每个步骤按 `/api/v1/offerings` 列表顺序（Schema 的 `priority`、`recommended` 和 ID，`catalog.List`）默认取第一个可用且来源兼容的 Offering；同一能力启用多个 Provider 且兼容项不少于两个时，用户可改选（#321；本机 mock 验收）。用户仍确认步骤、参数与费用，提交时仍复核所选 Offering 的版本。
 - 跨 Provider 输入以**目标 Capability、所选 Offering 及其 Schema 输入契约**为准。`source_task` 依赖须满足 Capability、owner 和 `same_provider` 限制；跨 Provider 走目标 Offering 接受且通过所有权/格式校验的本地 `source_asset`。当前新付费提交拒绝无法冻结字节的远程 `source_url`。没有兼容入口时说明不可执行，不静默改选或透传别家 remote ID。
 - 任务、版本、进度、错误与下载都须由真实 Task/Asset/Event 支撑。前端不暴露 Provider 私有 remote ID、Opaque 或原始上游错误；会话中的不同公开步骤各自保留 Offering 修订、输入来源和资产证据。
@@ -918,6 +919,7 @@ Chat/Agent/SkillRun、Processing、Scene/RenderManifest/Capture、Canvas 及持�
 **用户端任务列表只返回本人任务（#154）。**
 
 - `GET /api/v1/tasks` 对所有角色（含持有 `tasks.read.any` 的管理员）固定为 `OwnTasks(调用者)`，不得因管理员权限跨 owner 列出任务；`session_id` 过滤先核验会话归属，非本人会话 404。
+- 该列表可只取未结束的任务（#1401）：参数名是可选的 `task_history.api.query.unfinished`，值是 `task_history.values.enabled`，传了就取代 `state`；查询按状态索引取行。页面加载时恢复未结束的任务用它；自定义 Catalog 没有声明时仍翻完全部任务。
 - 管理员查看他人任务的入口是管理接口 `/api/admin/generations`，其读取按 Schema 写 `admin_read_generations` 审计。
 - 按任务 ID 的详情、事件、资产与格式使用 `taskReadScope`（`tasks.read.any` 持有者可跨 owner，资产下载写 `download_asset` 审计）。旧兼容路由 `/api/tasks` 的列表范围与此一致（#158）。
 - `TestNativeTaskListIsOwnTasksOnlyForEveryRole` 验证。

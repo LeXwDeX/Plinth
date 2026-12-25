@@ -21,12 +21,12 @@ func (f *continuationFixture) rejectBackByGuard(t *testing.T, held *bool) (backT
 	ctx := context.Background()
 	frontTask := f.startFrontByPolicy(t)
 	f.finish(t, frontTask, "asset-front-976")
-	left, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+	left, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 	if err != nil || left.TaskID == "" {
 		t.Fatalf("left submit: %+v err=%v", left, err)
 	}
 	f.finish(t, left.TaskID, "asset-left-976")
-	back, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, left.TaskID, "turn-a", false)
+	back, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, left.TaskID, "turn-a", nil)
 	if err != nil || back.TaskID == "" {
 		t.Fatalf("back submit: %+v err=%v", back, err)
 	}
@@ -39,7 +39,7 @@ func (f *continuationFixture) rejectBackByGuard(t *testing.T, held *bool) (backT
 		}
 		return "", nil
 	}
-	result, err = f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", false)
+	result, err = f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestRejectedViewHeldForThePersonKeepsItsPictureAndReasons(t *testing.T) {
 		}
 	}
 	// A replay stops at the same place and asks for nothing.
-	again, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", false)
+	again, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", nil)
 	if err != nil || again.Reason != threeview.ReasonViewRejectedContinue || again.View != "back" ||
 		f.grantCount(t) != grants || f.gateway.prepares != prepares || f.gateway.submits != submits {
 		t.Fatalf("replay = %+v err=%v", again, err)

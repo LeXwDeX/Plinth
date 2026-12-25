@@ -418,6 +418,8 @@ type ServiceConfig struct {
 	// WorkLedger is application.chat.work_ledger (#248). A zero value leaves
 	// the ledger and the get_production_step tool unavailable.
 	WorkLedger catalog.ChatWorkLedgerSchema
+	// UserCanceled words a Task the person stopped in that ledger (#1444).
+	UserCanceled catalog.ChatUserCanceledSchema
 	// VisualAnchors is application.chat.visual_anchors (#250): the bounds,
 	// declared kinds and Agent-facing copy of the session anchor settings. A
 	// zero value leaves the anchor tool unavailable.
@@ -558,6 +560,7 @@ type Service struct {
 	// existing parameter store's last-writer state. All are set during
 	// application assembly.
 	workLedger          catalog.ChatWorkLedgerSchema
+	userCanceled        catalog.ChatUserCanceledSchema
 	workLedgerTasks     SessionTaskSource
 	workLedgerDetail    SessionTaskDetail
 	workDecisions       WorkDecisionReader
@@ -686,6 +689,7 @@ func NewService(config ServiceConfig) (*Service, error) {
 		visualAnchors:              config.VisualAnchors,
 		visualAnchorKind:           choiceKindOf(config.ChoiceKinds, "agent_proposal"),
 		workLedger:                 config.WorkLedger,
+		userCanceled:               config.UserCanceled,
 		visionBudget:               config.VisionBudget,
 		visionTokenBudget:          config.VisionTokenBudget,
 		projects:                   config.Projects,
@@ -1406,6 +1410,7 @@ func (service *Service) startTurnOnce(
 	command.Options.AssetListItemID = ""
 	command.Options.AssetListReferences = nil
 	command.Options.PlanContinuation = planContinuation
+	command.Options.SkillCarried = planContinuation != "" && command.Options.SkillID != ""
 	if serverOptions != nil {
 		if serverOptions.Continuation != "" {
 			command.Content = serverOptions.Continuation
@@ -1549,6 +1554,7 @@ func (service *Service) startTurnOnce(
 	// A card answer carries no attachment of its own: continue on the pictures
 	// and the multiview group the card was opened on (#381).
 	service.carryChoiceTurnAttachments(ctx, &command)
+	service.carryChoiceTurnSkill(ctx, &command)
 	// After the carry, so a request from before its model was retired moves too.
 	service.moveRetiredMultiview(&command.Options)
 	if command.Options.Multiview != nil && !command.Options.Multiview.Valid() {
@@ -1584,8 +1590,12 @@ func (service *Service) startTurnOnce(
 		}
 	}
 	verified := service.verifyTurnAttachments(ctx, command)
-	if err := service.applyItemTurnReferences(ctx, command.OwnerID, serverOptions, &verified); err != nil {
+	note, err := service.applyItemTurnReferences(ctx, command.OwnerID, command.Options.Locale, serverOptions, &verified)
+	if err != nil {
 		return Message{}, err
+	}
+	if note != "" {
+		command.Content += "\n\n" + note
 	}
 	for _, purpose := range command.AttachmentPurposes {
 		if purpose.ImageSlot > len(verified.imageVerified) || !verified.imageVerified[purpose.ImageSlot-1] {
@@ -1766,6 +1776,23 @@ func (service *Service) ListSelfChecks(ctx context.Context, ownerID, sessionID s
 		return nil, ErrSessionNotFound
 	}
 	return service.selfChecks.List(ctx, ownerID, sessionID)
+}
+
+// SessionSelfCheckView returns what the owner's session shows about its 3D
+// results' self-checks, including the models a branch inherited (#1400). A
+// missing or foreign session is ErrSessionNotFound.
+func (service *Service) SessionSelfCheckView(ctx context.Context, ownerID, sessionID string) ([]SessionSelfCheck, error) {
+	if service.selfChecks == nil {
+		return nil, nil
+	}
+	owned, err := service.repository.OwnsSession(ctx, ownerID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if !owned {
+		return nil, ErrSessionNotFound
+	}
+	return service.selfChecks.SessionView(ctx, ownerID, sessionID)
 }
 
 // selfCheckTurnPage is how many messages SelfCheckTurnStart reads per page,

@@ -375,7 +375,16 @@ func (r *mcpRuntime) CancelTask(ctx context.Context, taskID string) (mcphttp.Pub
 		return mcphttp.PublicTaskCancel{Status: mcpTaskStatus(task), StatusMessage: view.StateLabel}, nil
 	}
 	view, _ = r.server.mcpTaskView(locale, task)
-	return mcphttp.PublicTaskCancel{Status: mcpTaskStatus(task), StatusMessage: view.StateLabel}, nil
+	message := view.StateLabel
+	if task.Failure != nil && task.Failure.Reason == generation.FailureReasonCanceledByUserMayCharge &&
+		r.server.messageIn(locale, generation.FailureReasonCanceledByUserMayCharge) != "" {
+		// A client reads nothing else after it canceled: say here that the
+		// provider may still charge (#1413). A custom Catalog may lack the text;
+		// the detail then falls back to one that can read as an upstream
+		// refusal, so the state label stays.
+		message = view.Failure.Detail
+	}
+	return mcphttp.PublicTaskCancel{Status: mcpTaskStatus(task), StatusMessage: message}, nil
 }
 
 // terminalCancel answers a cancellation of a Task that already ended: the
@@ -500,6 +509,9 @@ func (s *Server) mcpTaskView(locale string, task generation.Task) (mcpTaskView, 
 		advice := s.application.Chat.Processing.Failures.Advice[string(report.Category)]
 		if advice == "" {
 			advice = s.application.Chat.Processing.Failures.Actions[string(report.Action)]
+		}
+		if report.Canceled != "" {
+			advice = s.application.Chat.Agent.UserCanceledTexts().For(string(report.Canceled)) // #1444
 		}
 		advice = s.mcpText(locale, advice)
 		detail := ""

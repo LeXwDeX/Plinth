@@ -258,13 +258,16 @@ type EditInput struct {
 }
 
 // DecideInput is one person's confirm, reject or replace answer. Reason is
-// stored with the decision (required nowhere by the server).
+// stored with the decision (required nowhere by the server). ExpectedVersion
+// is the version the person saw (#1437); a list that changed since is
+// ErrConflict. Nil decides whatever is stored, as callers without it always did.
 type DecideInput struct {
-	Owner     string `json:"owner"`
-	ProjectID string `json:"project_id"`
-	ListID    string `json:"list_id"`
-	Decision  string `json:"decision"`
-	Reason    string `json:"reason,omitempty"`
+	Owner           string `json:"owner"`
+	ProjectID       string `json:"project_id"`
+	ListID          string `json:"list_id"`
+	Decision        string `json:"decision"`
+	Reason          string `json:"reason,omitempty"`
+	ExpectedVersion *int64 `json:"expected_version,omitempty"`
 }
 
 // Decision is the repository port's parameter: the service fixes the time and
@@ -276,6 +279,8 @@ type Decision struct {
 	Action    string
 	Reason    string
 	At        time.Time
+	// ExpectedVersion is DecideInput's; the adapter compares it in the write transaction.
+	ExpectedVersion *int64
 }
 
 // Repository is the owner-scoped persistence port. Every read filters the
@@ -290,7 +295,7 @@ type Decision struct {
 //     old drafts reach a terminal status they stop consuming the quota.
 //   - EditList applies the expected_version CAS and replaces all items; only a
 //     draft may be edited.
-//   - Decide checks the status, TTL, the project's confirmed list and the
+//   - Decide checks the status, TTL, the optional expected version, the project's confirmed list and the
 //     replace guard atomically: a confirmed list with working items refuses a
 //     replace. The called errors are the typed errors of this package.
 type Repository interface {

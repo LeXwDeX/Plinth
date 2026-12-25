@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cancelQueuedTurn, claimStoredTurn, drainAwaitsRead, drainWait, enqueueTurn, foreignHold, holdDrainForRead, holdsToRelease,
   MAX_QUEUE_PROBE_TOTAL, MAX_QUEUE_PROBES, MAX_TURN_LOCK_REFUSALS, MAX_TURN_LOCK_RETRY_MS, MIN_DRAIN_WAIT_MS, turnLockRetryDelay, nextDrainStep, parseQueue, parseSendHold, pruneQueuedSessions,
-  queueMayDrain, queuedFor, readCompleted, SEND_HOLD_MS, SEND_QUEUE_KEY, sendHoldKey, sessionGone, takeQueuedTurn, writeQueue,
+  queueMayDrain, queuedFor, readCompleted, sendAndSettle, sendSkillId, SEND_HOLD_MS, SEND_QUEUE_KEY, sendHoldKey, sessionGone, skillToSend, takeQueuedTurn, waitsForSkillCatalog, writeQueue,
   type DrainGate, type QueuedTurn,
 } from '@/lib/chat/send-queue';
 import type { ChatMessage } from '@/store/chat-store';
@@ -21,6 +21,39 @@ describe('send queue', () => {
     expect(queuedFor(queue, 'c')).toEqual([]);
   });
 
+  it('sends a queued message with the Skill it was queued with, whatever is picked meanwhile (#1447)', () => {
+    const stored = { setItem: (_: string, value: string) => { raw = value; }, removeItem: () => { raw = ''; } };
+    let raw = '';
+    writeQueue(stored, enqueueTurn(enqueueTurn(enqueueTurn({}, 'a', { ...turn('1'), skillId: 'howto' }), 'a', { ...turn('2'), skillId: null }), 'a', turn('old')));
+    const [first, none, old] = queuedFor(parseQueue(raw), 'a');
+    expect(sendSkillId({ queued: true, skillId: first.skillId }, 'other')).toBe('howto');
+    expect(sendSkillId({ queued: true, skillId: none.skillId }, 'other')).toBeNull();
+    // Stored before the field existed, or not from the queue: the session's pick.
+    expect(sendSkillId({ queued: true, skillId: old.skillId }, 'other')).toBe('other');
+    expect(sendSkillId(undefined, 'other')).toBe('other');
+  });
+
+  it('waits for the Skill catalog only while it is read, and only for a message with a Skill (#1447)', () => {
+    const howto = { ...turn('1'), skillId: 'howto' };
+    expect(waitsForSkillCatalog(howto, null, true)).toBe(true);
+    // Read, or the read failed: nothing to wait for.
+    expect(waitsForSkillCatalog(howto, null, false)).toBe(false);
+    expect(waitsForSkillCatalog({ ...turn('2'), skillId: null }, 'other', true)).toBe(false);
+    // Stored before the field existed: it goes out with the session's pick.
+    expect(waitsForSkillCatalog(turn('old'), 'other', true)).toBe(true);
+    expect(waitsForSkillCatalog(turn('old'), null, true)).toBe(false);
+  });
+
+  it('goes by the server for a queued Skill when the catalog could not be read (#1447)', () => {
+    const offered = [{ id: 'howto', name: 'From the server' }];
+    expect(skillToSend('howto', { id: 'howto', name: 'Listed' }, offered, false)).toEqual({ id: 'howto', name: 'Listed' });
+    expect(skillToSend('howto', undefined, offered, true)).toEqual({ id: 'howto', name: 'From the server' });
+    expect(skillToSend('style', undefined, offered, true)).toBeNull();
+    // A pick of the session needs the catalog: only it says whether the pick is spent by this send.
+    expect(skillToSend('howto', undefined, offered, false)).toBeNull();
+    expect(skillToSend('style', { id: 'style', name: 'Listed' }, offered, false)).toBeNull();
+  });
+
   it('sends the oldest first and forgets an empty session', () => {
     const queue = enqueueTurn(enqueueTurn({}, 'a', turn('1')), 'a', turn('2'));
     const first = takeQueuedTurn(queue, 'a');
@@ -29,6 +62,20 @@ describe('send queue', () => {
     expect(second.turn?.id).toBe('2');
     expect(second.queue).toEqual({});
     expect(takeQueuedTurn(second.queue, 'a').turn).toBeNull();
+  });
+
+  it('judges a send by itself when two sessions send at once (#1441)', async () => {
+    const settled: Array<[string, boolean]> = [];
+    let refuse = () => {};
+    // The queued message of session a waits in its checks while session b starts its turn, and is then refused.
+    const a = sendAndSettle(() => new Promise<void>((resolve) => { refuse = resolve; }), (taken) => settled.push(['a', taken]));
+    await sendAndSettle(async (onTaken) => onTaken(), (taken) => settled.push(['b', taken]));
+    refuse();
+    await a;
+    expect(settled).toEqual([['b', true], ['a', false]]);
+    // A send that breaks off before it took the message puts it back as well.
+    await expect(sendAndSettle(async () => { throw new Error('broken'); }, (taken) => settled.push(['c', taken]))).rejects.toThrow('broken');
+    expect(settled[2]).toEqual(['c', false]);
   });
 
   it('cancels one waiting message without touching the rest', () => {

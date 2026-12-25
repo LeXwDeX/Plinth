@@ -22,6 +22,11 @@ const (
 	// CategoryInternal: the platform could not complete the job or cannot prove
 	// whether it was charged; support or the person must decide.
 	CategoryInternal FailureCategory = "internal"
+	// CategoryCanceledByUser: the person stopped the Task; nothing refused it
+	// and nothing is to be changed or tried again until the person says so
+	// (#1444). It is no failure class, so FailureCategories does not list it and
+	// the Schema declares no advice for it.
+	CategoryCanceledByUser FailureCategory = "canceled_by_user"
 )
 
 type FailureAction string
@@ -60,6 +65,14 @@ type FailureReport struct {
 	// retry that may already have been charged and must be the person's call.
 	Retryable            bool `json:"retryable"`
 	UserDecisionRequired bool `json:"user_decision_required,omitempty"`
+	// Canceled is set for a Task the person stopped (#1444): its text replaces
+	// any advice.
+	Canceled UserCancellation `json:"-"`
+}
+
+// UserCanceledReport is the report of a Task the person stopped.
+func UserCanceledReport(charge UserCancellation) FailureReport {
+	return FailureReport{Category: CategoryCanceledByUser, Action: ActionAskUser, UserDecisionRequired: true, Canceled: charge}
 }
 
 // VendorFailure says whether a failure is the provider's own: it was busy,

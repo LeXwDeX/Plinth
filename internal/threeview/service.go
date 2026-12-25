@@ -23,6 +23,7 @@ import (
 	"errors"
 	"hash/fnv"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,9 @@ var (
 	// ErrConflict: the view cannot take this action now (it is already
 	// running or done, or its failure may not be retried).
 	ErrConflict = errors.New("threeview: view cannot take this action")
+	// ErrSourceNotReady comes with ErrConflict when a view that this one is drawn
+	// from is not finished, or was refused by the check (#1429).
+	ErrSourceNotReady = errors.New("threeview: a source view is not accepted")
 	// ErrInvalid: the request or the wiring is incomplete.
 	ErrInvalid = errors.New("threeview: invalid request")
 )
@@ -97,8 +101,16 @@ type Slot struct {
 	ReviewReasons string `json:"review_reasons,omitempty"`
 	// Optional: the group is complete without this view.
 	Optional bool `json:"optional,omitempty"`
+	// Sources are the views this one is drawn from, in the order they are sent
+	// (#1429): the view starts only once each of them is finished and accepted, so
+	// the card can name the one it waits for.
+	Sources []string `json:"sources,omitempty"`
+	// DisplayOnly: the view is only shown and never goes into a 3D step
+	// (multiview.excluded_views, the perspective view, #1429). It makes no
+	// four-view either.
+	DisplayOnly bool `json:"display_only,omitempty"`
 	// Requested: the group is asked for this view (#808): every required view,
-	// and the optional right view once it is past its approval and not given
+	// and an optional view once it is past its approval and not given
 	// up. The card and the version strip count with it.
 	Requested bool `json:"requested"`
 	// Replaced: OutputAssetID is an input asset the person put in place of
@@ -145,6 +157,10 @@ type ModelSource struct {
 	AssetID string `json:"asset_id,omitempty"`
 	// Note is the Schema's statement that only this view is used.
 	Note string `json:"note"`
+	// View and ViewLabel name the view the Task given to SourceOf made; they are
+	// not part of the group's projection.
+	View      string `json:"-"`
+	ViewLabel string `json:"-"`
 }
 
 // Group is the projection of one three-view run.
@@ -159,10 +175,9 @@ type Group struct {
 	Slots         []Slot      `json:"slots"`
 	ModelSource   ModelSource `json:"model_source"`
 	// RequestedViews is how many views the group is asked for (#808): every
-	// required view, and the optional right view once it was asked for (a
-	// four-view request starts it), so a three-view group reads 3 and a
-	// four-view group reads 4. The card and the version strip read it instead
-	// of counting slots themselves.
+	// required view, and an optional view once it was asked for, so a three-view
+	// group reads 3, and a four-view group or one with a perspective view 4. The
+	// card and the version strip read it instead of counting slots themselves.
 	RequestedViews int `json:"requested_views"`
 	// Continuing says the server is carrying this group on by itself (#808): a
 	// view is in flight, the turn that started the group still runs, and the
@@ -183,8 +198,8 @@ type Group struct {
 	// RechargeUnconfirmed comes with RechargeHint when that Task only may have
 	// been charged (#1321): the line says so instead of saying it was.
 	RechargeUnconfirmed bool `json:"recharge_unconfirmed,omitempty"`
-	// startCapability is the capability of the first view (the optional right
-	// view too: the card offers its own start button) the person can start or
+	// startCapability is the capability of the first view (an optional view
+	// too: the card offers its own start button) the person can start or
 	// retry now, the one RechargeHint is asked for.
 	startCapability string
 }
@@ -458,8 +473,8 @@ func (s *Service) markRechargeHints(ctx context.Context, owner, session string, 
 }
 
 // viewRequested is whether a group is asked for a view (#633, #691, #808): a
-// required view always, the optional right view once it is starting, running,
-// finished or refused by the check. A right view nobody started, or one waiting
+// required view always, an optional view once it is starting, running,
+// finished or refused by the check. An optional view nobody started, or one waiting
 // for approval, denied, failed or canceled, is not asked for, so a three-view
 // group reads 3.
 func viewRequested(slot Slot) bool {
@@ -480,9 +495,9 @@ func markRequested(slots []Slot) int {
 	return count
 }
 
-// applyViewDependencies hides start and retry of a view whose source view is
-// not finally usable yet (#243). A source that finished with an unreviewed Task
-// still counts: starting the dependent view settles and reviews it first, and
+// applyViewDependencies hides start and retry of a view one of whose source
+// views is not finally usable yet (#243, #1429). A source that finished with an
+// unreviewed Task still counts: starting the dependent view settles and reviews it first, and
 // refuses if the check rejects it. A rejected, failed, denied or canceled
 // source keeps every dependent view closed, unless the person replaced it with
 // an upload: a replacement stands for the view whatever the rejected attempt
@@ -494,18 +509,17 @@ func applyViewDependencies(run skillrun.Run, slots []Slot) {
 		byKey[slots[index].Key] = &slots[index]
 	}
 	for index, step := range run.Steps {
-		if step.Spec.SourceStepKey == "" || index >= len(slots) {
-			continue
+		if index >= len(slots) {
+			break
 		}
-		source, found := byKey[step.Spec.SourceStepKey]
-		if !found {
-			continue
+		for _, key := range step.Spec.SourceStepKeys() {
+			source, found := byKey[key]
+			if !found || (source.Status == Succeeded && (source.Replaced || source.Review != string(skillrun.Rejected))) {
+				continue
+			}
+			slots[index].Startable = false
+			slots[index].Retryable = false
 		}
-		if source.Status == Succeeded && (source.Replaced || source.Review != string(skillrun.Rejected)) {
-			continue
-		}
-		slots[index].Startable = false
-		slots[index].Retryable = false
 	}
 }
 
@@ -569,6 +583,7 @@ func inFlight(status Status) bool {
 
 func (s *Service) generatedSlot(ctx context.Context, run skillrun.Run, step skillrun.Step) (Slot, error) {
 	slot := Slot{Key: step.Spec.Key, Label: step.Spec.Label, Optional: step.Spec.Optional, Attempt: step.Attempt,
+		Sources: step.Spec.SourceStepKeys(), DisplayOnly: slices.Contains(s.schema.Multiview.ExcludedViews, step.Spec.Key),
 		Status: NotStarted, Startable: true}
 	if step.Review != skillrun.Unreviewed {
 		slot.Review = string(step.Review)
@@ -725,8 +740,10 @@ func (s *Service) Replace(ctx context.Context, principal executiongrant.Principa
 	if err := s.releaseRefetchedApproval(ctx, principal, runID, viewKey); err != nil {
 		return Group{}, translate(err)
 	}
+	starting, release := s.holdDependents(run, viewKey)
+	defer release()
 	if _, err := s.runtime.Runs.ReplaceStepOutput(ctx, skillrun.ReplaceCommand{
-		OwnerID: owner, RunID: runID, StepKey: viewKey, AssetID: generation.AssetID(assetID),
+		OwnerID: owner, RunID: runID, StepKey: viewKey, AssetID: generation.AssetID(assetID), KeepInputs: starting,
 	}); err != nil {
 		return Group{}, translate(err)
 	}
@@ -743,6 +760,33 @@ func (s *Service) Replace(ctx context.Context, principal executiongrant.Principa
 	hinted := []Group{group}
 	s.markRechargeHints(ctx, principal.OwnerID, session, hinted)
 	return hinted[0], nil
+}
+
+// holdDependents takes the guards of the views drawn from viewKey, whose own guard
+// the caller holds, so none of them starts while the replacement drops their
+// frozen inputs. It never waits: a view whose guard is taken is being started, and
+// is returned so that its input stays (#1429).
+func (s *Service) holdDependents(run skillrun.Run, viewKey string) (starting []string, release func()) {
+	own := s.guard(string(run.OwnerID), run.ID, viewKey)
+	var held []*sync.Mutex
+	for _, step := range run.Steps {
+		if !slices.Contains(step.Spec.SourceStepKeys(), viewKey) {
+			continue
+		}
+		guard := s.guard(string(run.OwnerID), run.ID, step.Spec.Key)
+		switch {
+		case guard == own || slices.Contains(held, guard):
+		case guard.TryLock():
+			held = append(held, guard)
+		default:
+			starting = append(starting, step.Spec.Key)
+		}
+	}
+	return starting, func() {
+		for _, guard := range held {
+			guard.Unlock()
+		}
+	}
 }
 
 func (s *Service) guard(owner, runID, viewKey string) *sync.Mutex {
@@ -880,6 +924,8 @@ func translate(err error) error {
 	switch {
 	case errors.Is(err, skillrun.ErrMissing):
 		return ErrNotFound
+	case errors.Is(err, ErrSourceNotReady):
+		return errors.Join(ErrConflict, err)
 	case skillrun.RefetchHeld(err):
 		return errors.Join(ErrConflict, err)
 	case errors.Is(err, skillrun.ErrConflict), errors.Is(err, executiongrant.ErrConflict),
@@ -938,7 +984,9 @@ func (s *Service) SourceOf(ctx context.Context, owner, session, taskID string) (
 	}
 	for _, slot := range group.Slots {
 		if slot.TaskID == taskID {
-			return group.ModelSource, true, nil
+			source := group.ModelSource
+			source.View, source.ViewLabel = slot.Key, slot.Label
+			return source, true, nil
 		}
 	}
 	return ModelSource{}, false, nil
@@ -962,7 +1010,7 @@ func (s *Service) AgentGroups(ctx context.Context, owner, session string) ([]cha
 		fact := chat.ThreeViewGroupFact{RunID: group.RunID, Views: make([]chat.ThreeViewViewFact, 0, len(group.Slots))}
 		for _, slot := range group.Slots {
 			fact.Views = append(fact.Views, chat.ThreeViewViewFact{
-				View: slot.Key, Status: string(slot.Status), TaskID: slot.TaskID, AssetID: slot.OutputAssetID,
+				View: slot.Key, Label: slot.Label, Status: string(slot.Status), TaskID: slot.TaskID, AssetID: slot.OutputAssetID,
 			})
 		}
 		facts = append(facts, fact)
@@ -979,7 +1027,8 @@ func (a ForGeneration) ModelSource(ctx context.Context, owner, session, taskID s
 	if err != nil || !member {
 		return generationtool.ModelSource{}, false, err
 	}
-	return generationtool.ModelSource{Available: source.Available, TaskID: source.TaskID, AssetID: source.AssetID}, true, nil
+	return generationtool.ModelSource{Available: source.Available, TaskID: source.TaskID, AssetID: source.AssetID,
+		View: source.View, Label: source.ViewLabel}, true, nil
 }
 
 // GroupViews implements generationtool.ThreeViews.

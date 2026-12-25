@@ -1,4 +1,5 @@
-import type { ProductSchema } from '@/lib/product-schema';
+import { formatNativePrice, parseNativeQuote, type NativeQuote } from '@/lib/pricing';
+import { formatSchemaText, schemaText, type ProductSchema } from '@/lib/product-schema';
 import type { TrackedTaskFailure } from '@/lib/workspace/task-projection';
 import { withRequestReference } from '@/lib/problem-reference';
 
@@ -7,9 +8,12 @@ import { withRequestReference } from '@/lib/problem-reference';
  * 这里只判断入口是否出现，并解析服务端的两种答复：已提交，或还需要人确认。
  */
 
+/** #1358：等待确认的重试或再次生成此刻的价格；changed 表示它与用户上次知道的价格不同。 */
+export interface AwaitedPrice { nativeQuote?: NativeQuote; credits?: number; changed?: boolean }
+
 export type RetryOutcome =
-  | { status: 'submitted'; taskId: string }
-  | { status: 'awaiting_decision'; preparedInputId: string; requestId: string; key: string };
+  | { status: 'submitted'; taskId: string; replayed?: boolean }
+  | { status: 'awaiting_decision'; preparedInputId: string; requestId: string; key: string; price?: AwaitedPrice };
 
 /** 服务端把"上游账户余额不足"归为这个失败类别：同一个模型再试一次还是同样的结果。 */
 export const INSUFFICIENT_BALANCE_CLASS = 'insufficient_balance';
@@ -66,11 +70,33 @@ function text(value: unknown): string {
 export function parseRetryOutcome(payload: unknown): RetryOutcome | null {
   if (!payload || typeof payload !== 'object') return null;
   const body = payload as Record<string, unknown>;
-  if (body.status === 'submitted' && text(body.task_id)) return { status: 'submitted', taskId: text(body.task_id) };
+  if (body.status === 'submitted' && text(body.task_id)) return { status: 'submitted', taskId: text(body.task_id), ...(body.replayed === true ? { replayed: true } : {}) };
   if (body.status === 'awaiting_decision' && text(body.prepared_input_id) && text(body.request_id) && text(body.idempotency_key)) {
-    return { status: 'awaiting_decision', preparedInputId: text(body.prepared_input_id), requestId: text(body.request_id), key: text(body.idempotency_key) };
+    const nativeQuote = parseNativeQuote(body.native_quote) ?? undefined;
+    const credits = typeof body.estimated_credits === 'number' && body.estimated_credits > 0 ? body.estimated_credits : undefined;
+    const changed = body.price_changed === true;
+    return {
+      status: 'awaiting_decision', preparedInputId: text(body.prepared_input_id), requestId: text(body.request_id), key: text(body.idempotency_key),
+      ...(nativeQuote || credits || changed ? { price: { ...(nativeQuote ? { nativeQuote } : {}), ...(credits ? { credits } : {}), ...(changed ? { changed } : {}) } } : {}),
+    };
   }
   return null;
+}
+
+/** 确认按钮上的价格；没有标价时为空，价格变了却读不出时写“报价未知”。 */
+export function awaitedPriceAmount(schema: ProductSchema, price: AwaitedPrice | undefined): string {
+  if (!price) return '';
+  if (price.nativeQuote) return formatNativePrice(price.nativeQuote.total_amount, price.nativeQuote.unit_label) ?? schemaText(schema, 'ui.pricing.unknown');
+  if (price.credits) return formatSchemaText(schemaText(schema, 'ui.workspace.tasks.price_credits'), { credits: price.credits }) || String(price.credits);
+  return price.changed ? schemaText(schema, 'ui.pricing.unknown') : '';
+}
+
+/** 等待确认时的说明：原有文案，加上现价；价格变了就写明。自定义 Catalog 没有新文案时仍写出价格。 */
+export function awaitingPriceText(schema: ProductSchema, awaitingKey: string, price: AwaitedPrice | undefined): string {
+  const amount = awaitedPriceAmount(schema, price);
+  if (!amount) return schemaText(schema, awaitingKey);
+  const named = formatSchemaText(schemaText(schema, price?.changed ? 'ui.workspace.tasks.price_changed' : 'ui.workspace.tasks.price_current'), { price: amount });
+  return `${named || amount} ${schemaText(schema, awaitingKey)}`;
 }
 
 /** 服务端对重试给出的拒绝文案（已是 Schema 文本）；没有就用兜底文案。 */

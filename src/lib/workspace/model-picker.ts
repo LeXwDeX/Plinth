@@ -2,7 +2,7 @@ import type { OfferingWire } from '@/lib/agent-offerings';
 import { formatNativeAmount, parseNativeQuote } from '@/lib/pricing';
 import { formatSchemaText, parameterConditionMatches } from '@/lib/product-schema';
 import type { CanvasPixels } from '@/lib/canvas/artboard';
-import { canvasSizeChoice, canvasSizeParameters } from '@/lib/workspace/canvas-size';
+import { canvasSizeParameters, pictureSizeValues } from '@/lib/workspace/canvas-size';
 import { effectiveOfferingValues } from '@/lib/workspace/generation-params';
 import type { WorkspaceDomain } from '@/store/workspace-store';
 
@@ -29,9 +29,9 @@ export function inpaintParameters(offering: OfferingWire) {
 /**
  * The inpaint inputs plus the explicit output size when the canvas has one (#308). Without a size the
  * Offering falls back to its own default (GPT Image is 2880x2880 since #816), which cannot be put back on a
- * differently shaped canvas without stretching. The rule is the same one a canvas turn uses: every
- * output-size parameter a person may choose gets the value closest to the canvas, then the Offering's
- * own forced size applies. A ratio-only model sends the ratio; its pixels are read from the Schema tables.
+ * differently shaped canvas without stretching. An Offering that composes the result back onto the canvas is asked
+ * for the size covering it, like a selection sent from the chat (#1336); for any other, every output-size parameter
+ * a person may choose gets the value closest to the canvas. Then the Offering's own forced size applies. A ratio-only model sends the ratio; its pixels are read from the Schema tables.
  */
 export function buildInpaintInput(
   offering: OfferingWire,
@@ -48,12 +48,8 @@ export function buildInpaintInput(
     [parameters.mask.name]: maskId,
   };
   if (!canvas || canvas.width <= 0 || canvas.height <= 0) return input;
-  const sizeParameters = canvasSizeParameters(offering);
-  for (const parameter of sizeParameters) {
-    const choice = canvasSizeChoice(parameter, canvas);
-    if (choice !== null) input[parameter.name] = choice;
-  }
-  const sizeNames = new Set(sizeParameters.map((parameter) => parameter.name));
+  Object.assign(input, pictureSizeValues(offering, canvas, true).values);
+  const sizeNames = new Set(canvasSizeParameters(offering).map((parameter) => parameter.name));
   // The Offering's defaults decide conditions the same way the server's normalization does; the size
   // chosen for the canvas above still wins over its default.
   const conditions = { ...effectiveOfferingValues(offering, {}), ...input };

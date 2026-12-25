@@ -2,7 +2,8 @@
  * 刷新回灌：工作区挂载后从服务端任务列表把仍在运行的任务重新注册进
  * 跟踪集合，使托盘/轮询在刷新后自动恢复，不依赖丢失的 SSE 现场。
  *
- * 沿 v1 任务列表的 next_cursor 翻页直到结束，客户端仅注册 Product Schema
+ * 请求带上 Schema 声明的「只取未结束」参数（#1401），一般一次就读完；自定义
+ * Catalog 没有声明时不带，仍沿 next_cursor 翻完全部任务。客户端仅注册 Product Schema
  * `task_states[]` 明确认识的非终态任务——不向服务端传 state 词汇，避免
  * Schema 里并存的两套状态词汇（internal/public）与 API 校验漂移；
  * 响应消费 v1 任务列表投影（tasks[]，next_cursor 游标），注册走
@@ -24,6 +25,8 @@ export interface HydrateRunningTasksOptions {
   tasksRoute: string;
   taskStates: Array<{ internal_state: string; terminal: boolean }>;
   progressMaximum: number;
+  /** The Schema's query of the unfinished tasks (`task_history.api.query.unfinished`); no name, no filter. */
+  unfinished?: { name: string | undefined; value: string };
   register: (input: RunningTaskHydrationInput) => void;
   fetchFn?: typeof fetch;
   signal?: AbortSignal;
@@ -64,6 +67,7 @@ export async function hydrateRunningTasks(
     const baseRoute = queryIndex < 0 ? routeWithoutHash : routeWithoutHash.slice(0, queryIndex);
     const params = new URLSearchParams(queryIndex < 0 ? '' : routeWithoutHash.slice(queryIndex + 1));
     params.set('limit', HYDRATION_PAGE_LIMIT);
+    if (options.unfinished?.name) params.set(options.unfinished.name, options.unfinished.value);
     if (cursor) params.set('cursor', cursor);
     else params.delete('cursor');
     const route = `${baseRoute}?${params.toString()}${hash}`;

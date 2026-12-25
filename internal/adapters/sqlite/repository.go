@@ -956,6 +956,9 @@ func (r *Repository) createTask(
 			return stored, true, err
 		}
 	}
+	if err := refuseRefetched(ctx, conn, task); err != nil {
+		return generation.Task{}, false, err
+	}
 	if conversionGuard != nil && task.Conversion != nil {
 		if err := r.admitConversion(ctx, conn, task, conversionGuard); err != nil {
 			return generation.Task{}, false, err
@@ -1406,7 +1409,7 @@ func (r *Repository) List(
 		WHERE tombstone.task_id = generation_tasks.id
 	)`}
 	if !scope.AllOwners() {
-		clauses = append(clauses, "owner_id = ?")
+		clauses = append(clauses, taskListOwnerClause(query))
 		args = append(args, scope.OwnerID())
 	}
 	if query.SessionID != "" {

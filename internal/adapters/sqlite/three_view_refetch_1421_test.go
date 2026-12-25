@@ -27,7 +27,7 @@ func TestContinuationPaysNothingWhileARefetchHoldsTheView1421(t *testing.T) {
 			f.gateway.refetches = map[generation.TaskID]generation.RefetchEligibility{generation.TaskID(backTask): refetch}
 			submits := f.gateway.submits
 			next := func() (threeview.ContinuationResult, error) {
-				return f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", false)
+				return f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", nil)
 			}
 			result, err := next()
 			if back := f.step(t, "back"); err != nil || !result.Paused || result.Reason != threeview.ReasonViewRefetchHeld ||
@@ -64,7 +64,7 @@ func TestDroppedRightViewSaysItsRefetchHoldsIt1421(t *testing.T) {
 	task := f.startFrontByPolicy(t)
 	for _, want := range []string{"left", "back"} {
 		f.finish(t, task, "asset-1421-"+want)
-		result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", false)
+		result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", nil)
 		if err != nil || result.TaskID == "" || result.View != want {
 			t.Fatalf("continue = %+v err=%v, want %s submitted", result, err, want)
 		}
@@ -78,7 +78,7 @@ func TestDroppedRightViewSaysItsRefetchHoldsIt1421(t *testing.T) {
 	f.gateway.refetches = map[generation.TaskID]generation.RefetchEligibility{
 		generation.TaskID(right): {Eligible: true, RefetchTaskID: "refetch", RefetchState: generation.TaskRunning}}
 	modes.mode = "manual"
-	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", true)
+	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", []string{"right"})
 	if err != nil || !result.Paused || result.View != "right" || result.Reason != threeview.ReasonViewRefetchHeld {
 		t.Fatalf("result = %+v err=%v, want the right view held by its refetch", result, err)
 	}

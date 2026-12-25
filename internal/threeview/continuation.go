@@ -3,6 +3,7 @@ package threeview
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
@@ -61,6 +62,13 @@ const (
 	// (max_generation_calls_per_turn, #693). The name stays from #694; the
 	// session's approval window (#702) does not stop a series: it only counts it.
 	ReasonGenerationCheckpoint = "generation_checkpoint"
+	// ReasonViewCanceledByUser stops at a view whose Task the person stopped
+	// (#1444): ContinuationResult.CanceledTask says what it cost. ReasonTurnCanceled
+	// stops before a view because the person stopped some Task of this turn:
+	// nothing was submitted. Their texts are chat.agent.user_canceled, so the
+	// Schema's continuation reasons do not list them.
+	ReasonViewCanceledByUser = "view_canceled_by_user"
+	ReasonTurnCanceled       = "turn_canceled"
 )
 
 // ContinuationResult is what one continuation step did (#243): it either
@@ -82,6 +90,8 @@ type ContinuationResult struct {
 	Reason          string
 	View            string
 	FailedReasons   string
+	// CanceledTask is the Task of ReasonViewCanceledByUser.
+	CanceledTask *generation.Task
 }
 
 // ContinuationEnabled reports whether this Schema lets the server finish a
@@ -161,17 +171,19 @@ func (s *Service) continuing(ctx context.Context, run skillrun.Run, slots []Slot
 // submits the next required view only on the basis the session's approval mode
 // declares (seriesBasis, #808). It never touches an accepted view.
 func (s *Service) Continue(ctx context.Context, owner, session, runID, taskID, turnID string) (ContinuationResult, error) {
-	return s.ContinueWith(ctx, owner, session, runID, taskID, turnID, false)
+	return s.ContinueWith(ctx, owner, session, runID, taskID, turnID, nil)
 }
 
-// ContinueWith is Continue for a four-view request: with includeRight, the
-// optional right view is also made in sequence on the same basis as the other
-// views (#808): every approval mode the Schema lets continue makes it, the
-// strict mode once a person approved the front view.
+// ContinueWith is Continue for a request that asks for optional views too
+// (#808, #1429): each view optional names (the step key: right, perspective) is
+// also made in sequence on the same basis as the other views: every approval
+// mode the Schema lets continue makes it, the strict mode once a person
+// approved the front view. A key the run has no optional view for (a run made
+// before that view existed) is passed over.
 func (s *Service) ContinueWith(ctx context.Context, owner, session, runID, taskID, turnID string,
-	includeRight bool,
+	optional []string,
 ) (ContinuationResult, error) {
-	return s.ContinueWithin(ctx, owner, session, runID, taskID, turnID, includeRight, -1)
+	return s.ContinueWithin(ctx, owner, session, runID, taskID, turnID, optional, -1)
 }
 
 // ContinueWithin is ContinueWith inside the turn's generation checkpoint
@@ -181,7 +193,40 @@ func (s *Service) ContinueWith(ctx context.Context, owner, session, runID, taskI
 // not, a redraw of a view the consistency check rejected stays within
 // consistency.max_attempts_per_view (#808, #1242).
 func (s *Service) ContinueWithin(ctx context.Context, owner, session, runID, taskID, turnID string,
-	includeRight bool, remaining int,
+	optional []string, remaining int,
+) (ContinuationResult, error) {
+	result, err := s.continueWithin(ctx, owner, session, runID, taskID, turnID, optional, remaining)
+	if err != nil || !result.Paused || result.Reason != ReasonViewNotFinished {
+		return result, err
+	}
+	return s.nameCanceledView(ctx, generation.OwnerID(owner), runID, result)
+}
+
+// nameCanceledView tells a view the person stopped (#1444) from one that did
+// not succeed.
+func (s *Service) nameCanceledView(ctx context.Context, owner generation.OwnerID, runID string, result ContinuationResult) (ContinuationResult, error) {
+	run, err := s.runtime.Get(ctx, owner, runID)
+	if err != nil {
+		return result, translate(err)
+	}
+	for _, step := range run.Steps {
+		if step.TaskID == "" || step.ReplacementAssetID != "" || result.View != "" && step.Spec.Key != result.View {
+			continue
+		}
+		task, err := s.runtime.Generation.Get(ctx, owner, step.TaskID)
+		if err != nil {
+			return result, err
+		}
+		if _, stopped := generation.UserCanceled(task); stopped {
+			result.Reason, result.View, result.CanceledTask = ReasonViewCanceledByUser, step.Spec.Key, &task
+			return result, nil
+		}
+	}
+	return result, nil
+}
+
+func (s *Service) continueWithin(ctx context.Context, owner, session, runID, taskID, turnID string,
+	optional []string, remaining int,
 ) (ContinuationResult, error) {
 	if !s.schema.Continuation.Enabled {
 		return ContinuationResult{}, ErrInvalid
@@ -210,32 +255,36 @@ func (s *Service) ContinueWithin(ctx context.Context, owner, session, runID, tas
 		return ContinuationResult{}, err
 	}
 	steps := s.requiredSteps(settled)
-	rightDropped := false
-	if includeRight && len(steps) > 0 {
-		basis, err := s.seriesBasis(ctx, settled, steps[0], steps)
+	asked := s.optionalSteps(settled, optional)
+	dropped := false
+	if len(asked) > 0 && len(steps) > 0 {
+		required := steps
+		basis, err := s.seriesBasis(ctx, settled, required[0], required)
 		if err != nil {
 			return ContinuationResult{}, err
 		}
 		if basis != executiongrant.ContinuationNone {
-			// A group an approved plan pays for does not grow past the plan: the
-			// right view the plan does not reserve is left out and the group
-			// reports complete (the person can still make it on the card).
-			limited := false
-			if basis == executiongrant.ContinuationBudget {
-				limited, err = s.runtime.Grants.PlanLimitsSeries(ctx, owner, session, string(steps[0].Spec.Capability),
-					string(steps[0].Spec.OfferingID), len(steps)+1)
-				if err != nil {
-					return ContinuationResult{}, err
+			for _, step := range asked {
+				// A group an approved plan pays for does not grow past the plan: an
+				// optional view the plan does not reserve is left out and the group
+				// reports complete (the person can still make it on the card).
+				if basis == executiongrant.ContinuationBudget {
+					limited, err := s.runtime.Grants.PlanLimitsSeries(ctx, owner, session, string(required[0].Spec.Capability),
+						string(required[0].Spec.OfferingID), len(steps)+1)
+					if err != nil {
+						return ContinuationResult{}, err
+					}
+					if limited {
+						break
+					}
 				}
-			}
-			if !limited {
-				steps = s.stepsWithOptional(settled, steps)
+				steps = append(steps, step)
 			}
 		} else {
 			// The group started on a basis the session no longer gives (the
-			// person switched the approval mode, #665): the right view does not
-			// continue by itself, and the group says so below.
-			rightDropped, err = s.firstViewApproved(ctx, settled, steps)
+			// person switched the approval mode, #665): the optional views do not
+			// continue by themselves, and the group says so below.
+			dropped, err = s.firstViewApproved(ctx, settled, steps)
 			if err != nil {
 				return ContinuationResult{}, err
 			}
@@ -243,13 +292,13 @@ func (s *Service) ContinueWithin(ctx context.Context, owner, session, runID, tas
 	}
 	result, err := s.advanceRequired(ctx, settled, turnID, steps, remaining)
 	sayRefetchHold(&result)
-	if err != nil || !rightDropped || result.Paused || result.TaskID != "" {
+	if err != nil || !dropped || result.Paused || result.TaskID != "" {
 		return result, err
 	}
-	// The required views are done but the four-view request is not: say so
-	// instead of reporting the group complete, so the Agent tells the person
-	// the right view waits for them on the card (#665).
-	for _, step := range s.stepsWithOptional(settled, nil) {
+	// The required views are done but the request is not: say so instead of
+	// reporting the group complete, so the Agent tells the person the optional
+	// view waits for them on the card (#665).
+	for _, step := range asked {
 		if step.ReplacementAssetID == "" && !(step.Phase == skillrun.OutputReady && step.Review == skillrun.Accepted) {
 			result.Paused, result.Reason, result.View = true, ReasonBudgetNotCovered, step.Spec.Key
 			result.Completed = nil
@@ -376,23 +425,27 @@ func (s *Service) firstViewApproved(ctx context.Context, run skillrun.Run, requi
 		grant.Status == executiongrant.Bound, nil
 }
 
-// stepsWithOptional is the required views followed by the run's optional views
-// in the multiview order (the right view).
-func (s *Service) stepsWithOptional(run skillrun.Run, required []skillrun.Step) []skillrun.Step {
-	steps := append([]skillrun.Step(nil), required...)
-	for _, key := range s.schema.Multiview.ViewOrder {
-		for _, step := range run.Steps {
-			if step.Spec.Key == key && step.Spec.Optional {
-				steps = append(steps, step)
-				break
-			}
+// optionalSteps are the run's optional views the request asks for, in the
+// multiview order (the right view), then in the recipe's order (the perspective
+// view, which is in no multiview order, #1429).
+func (s *Service) optionalSteps(run skillrun.Run, asked []string) []skillrun.Step {
+	order := append([]string(nil), s.schema.Multiview.ViewOrder...)
+	for _, step := range run.Steps {
+		if !slices.Contains(order, step.Spec.Key) {
+			order = append(order, step.Spec.Key)
+		}
+	}
+	var steps []skillrun.Step
+	for _, key := range order {
+		if index := stepIndexByKey(run, key); index >= 0 && run.Steps[index].Spec.Optional && slices.Contains(asked, key) {
+			steps = append(steps, run.Steps[index])
 		}
 	}
 	return steps
 }
 
-// advanceRequired walks the given views (the required ones, and with the auto
-// mode's four-view request the right view) in order: it pauses on a view that
+// advanceRequired walks the given views (the required ones, then the optional
+// ones the request asks for) in order: it pauses on a view that
 // did not finish, redraws the first rejected view within the attempt limit,
 // submits the first planned view the active plan covers, waits for a view
 // that is already running, and reports the group complete when every
@@ -591,10 +644,10 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 	// approve (one extra click on 「重试」); both are rare and neither spends
 	// anything.
 	if step.PreparedInputID != "" {
-		prediction, err := s.predictSeriesStep(ctx, run, step.PreparedInputID, basis)
+		prediction, err := s.predictSeriesStep(ctx, run, step.PreparedInputID, basis, turnID)
 		switch {
 		case err == nil && !prediction.AutoApproved:
-			result.Paused, result.Reason = true, ReasonViewRejectedContinue
+			result.Paused, result.Reason = true, heldReason(prediction, ReasonViewRejectedContinue)
 			result.Group, _ = s.project(ctx, run)
 			return result, nil
 		case err != nil && !errors.Is(err, ErrConflict):
@@ -636,13 +689,21 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 // would approve a frozen input as the next view of this run's series (#905),
 // on the basis the series continues on.
 func (s *Service) predictSeriesStep(ctx context.Context, run skillrun.Run, prepared generation.PreparedInputID,
-	basis executiongrant.ContinuationBasis,
+	basis executiongrant.ContinuationBasis, turnID string,
 ) (executiongrant.SeriesStepPrediction, error) {
 	prediction, err := s.runtime.Grants.PredictSeriesStep(ctx, executiongrant.SeriesStepQuery{
 		OwnerID: string(run.OwnerID), SessionID: run.SessionID, PreparedInputID: string(prepared),
-		Consented: basis == executiongrant.ContinuationConsent,
+		Consented: basis == executiongrant.ContinuationConsent, TurnID: turnID,
 	})
 	return prediction, translate(err)
+}
+
+// heldReason is why a view the session would not approve by itself stops here.
+func heldReason(prediction executiongrant.SeriesStepPrediction, other string) string {
+	if prediction.Reason == executiongrant.PredictCanceledTurn {
+		return ReasonTurnCanceled
+	}
+	return other
 }
 
 type submission struct {
@@ -753,12 +814,12 @@ func (s *Service) submitView(ctx context.Context, owner generation.OwnerID, run 
 	// consent card follows its turn). The step stays prepared, with no grant, and
 	// the person starts it with 「继续生成」 on its card (#905).
 	consented := basis == executiongrant.ContinuationConsent
-	prediction, err := s.predictSeriesStep(ctx, run, prepared.ID, basis)
+	prediction, err := s.predictSeriesStep(ctx, run, prepared.ID, basis, turnID)
 	if err != nil {
 		return submission{}, translate(err)
 	}
 	if !prediction.AutoApproved {
-		return submission{Reason: ReasonViewNotStartedContinue}, nil
+		return submission{Reason: heldReason(prediction, ReasonViewNotStartedContinue)}, nil
 	}
 	// The group is a bounded 2D series the person already let run: the approval
 	// window counts its views but does not stop one (#702). In the strict mode
@@ -851,10 +912,10 @@ func (s *Service) requiredSteps(run skillrun.Run) []skillrun.Step {
 	return steps
 }
 
-// settleSource settles the chain of views the named view depends on and
-// proves its immediate source is finally usable (#243). A source whose
-// consistency check rejected it, or whose Task did not succeed, refuses the
-// dependent view.
+// settleSource settles the views the named view depends on, each after its own
+// sources, and proves every direct source is finally usable (#243, #1429). A
+// source whose consistency check rejected it, or whose Task did not succeed,
+// refuses the dependent view (ErrSourceNotReady).
 func (s *Service) settleSource(ctx context.Context, owner generation.OwnerID, run skillrun.Run,
 	viewKey string,
 ) (skillrun.Run, error) {
@@ -862,29 +923,30 @@ func (s *Service) settleSource(ctx context.Context, owner generation.OwnerID, ru
 	if index < 0 {
 		return run, skillrun.ErrMissing
 	}
-	step := run.Steps[index]
-	for step.Spec.SourceStepKey != "" {
-		sourceIndex := stepIndexByKey(run, step.Spec.SourceStepKey)
+	for _, key := range run.Steps[index].Spec.SourceStepKeys() {
+		sourceIndex := stepIndexByKey(run, key)
 		if sourceIndex < 0 {
 			return run, skillrun.ErrConflict
 		}
-		source := run.Steps[sourceIndex]
-		if source.ReplacementAssetID == "" {
-			updated, err := s.settleStep(ctx, owner, run, source.Spec.Key)
-			if errors.Is(err, errViewNotFinished) {
-				return run, skillrun.ErrConflict
-			}
-			if err != nil {
-				return run, err
-			}
-			run = updated
-			source = run.Steps[sourceIndex]
+		// A picture the person put in place is usable whatever its own sources did.
+		if run.Steps[sourceIndex].ReplacementAssetID != "" {
+			continue
 		}
-		if source.ReplacementAssetID == "" &&
-			(source.Phase != skillrun.OutputReady || source.Review != skillrun.Accepted) {
-			return run, skillrun.ErrConflict
+		var err error
+		if run, err = s.settleSource(ctx, owner, run, key); err != nil {
+			return run, err
 		}
-		step = source
+		updated, err := s.settleStep(ctx, owner, run, key)
+		if errors.Is(err, errViewNotFinished) {
+			return run, ErrSourceNotReady
+		}
+		if err != nil {
+			return run, err
+		}
+		run = updated
+		if source := run.Steps[sourceIndex]; source.Phase != skillrun.OutputReady || source.Review != skillrun.Accepted {
+			return run, ErrSourceNotReady
+		}
 	}
 	return run, nil
 }

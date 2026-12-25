@@ -207,6 +207,17 @@ type ChatSkillDirectoryMessages struct {
 	// did not choose it, so the reply calls it the Skill used this turn, never
 	// the person's pick.
 	AgentRead string `json:"agent_read"`
+	// TooLong answers a generation call whose prompt with the style Skill is
+	// over the model's limit (#1447), with {name}, {model}, {length},
+	// {maximum} and {excess}; TooLongModels, with {models}, follows it when
+	// other models hold the Skill. Both are optional: without them the
+	// call gets prompt_report's own refusal.
+	TooLong       string `json:"too_long,omitempty"`
+	TooLongModels string `json:"too_long_models,omitempty"`
+	// CarriedNotApplied, with {name} and {model}, goes with a step that ran
+	// without the style Skill its turn carried from the one before it (#1447).
+	// Optional: without it the note is the built-in English one.
+	CarriedNotApplied string `json:"carried_not_applied,omitempty"`
 }
 
 // StyleModelsText is the line naming the models that can apply a style Skill

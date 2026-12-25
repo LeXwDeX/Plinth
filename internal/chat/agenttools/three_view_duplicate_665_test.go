@@ -3,6 +3,7 @@ package agenttools
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -126,10 +127,18 @@ func TestThreeViewIncludeRightMustBeABoolean(t *testing.T) {
 	if err != nil || !result.NoSubmission || !strings.Contains(result.Error, "include_right must be a JSON boolean") {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
-	for raw, want := range map[string]bool{``: false, `null`: false, `true`: true, `false`: false} {
-		if got, err := threeViewIncludeRight([]byte(raw)); err != nil || got != want {
-			t.Fatalf("%q: %v %v", raw, got, err)
+	// #1429: every optional view is asked for the same way, by its step key.
+	for raw, want := range map[string][]string{
+		`{}`: nil, `{"include_right":null}`: nil, `{"include_right":false,"include_perspective":false}`: nil,
+		`{"include_right":true}`: {"right"}, `{"include_perspective":true}`: {"perspective"},
+		`{"include_right":true,"include_perspective":true,"purpose":"model_input"}`: {"perspective", "right"},
+	} {
+		if got, err := threeViewIncluded([]byte(raw)); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("%s: %v %v, want %v", raw, got, err, want)
 		}
+	}
+	if _, err := threeViewIncluded([]byte(`{"include_perspective":"yes"}`)); err == nil || !strings.Contains(err.Error(), "include_perspective must be a JSON boolean") {
+		t.Fatalf("string include_perspective: %v", err)
 	}
 }
 

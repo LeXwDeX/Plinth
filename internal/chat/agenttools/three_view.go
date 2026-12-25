@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -123,18 +125,17 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 			return chat.ToolResult{Error: "three-view skill unavailable", NoSubmission: true}, nil
 		}
 		var args struct {
-			ReferenceImageIndices []int           `json:"reference_image_indices"`
-			ReferenceHandles      []string        `json:"reference_handles"`
-			SubjectType           string          `json:"subject_type"`
-			Purpose               string          `json:"purpose"`
-			IncludeRight          json.RawMessage `json:"include_right"`
+			ReferenceImageIndices []int    `json:"reference_image_indices"`
+			ReferenceHandles      []string `json:"reference_handles"`
+			SubjectType           string   `json:"subject_type"`
+			Purpose               string   `json:"purpose"`
 		}
 		if err := json.Unmarshal(command.Call.Arguments, &args); err != nil {
 			return chat.ToolResult{AgentContent: e.threeView.Messages.ArgumentsInvalid, NoSubmission: true}, nil
 		}
-		// A four-view request must say so with a JSON boolean: a string "true"
-		// silently made three views before (#665).
-		if _, err := threeViewIncludeRight(args.IncludeRight); err != nil {
+		// A request for an optional view must say so with a JSON boolean: a string
+		// "true" silently made three views before (#665).
+		if _, err := threeViewIncluded(command.Call.Arguments); err != nil {
 			return chat.ToolResult{Error: err.Error(), NoSubmission: true}, nil
 		}
 		// The use decides the recipe: a design sheet keeps the source's shape
@@ -196,6 +197,13 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 		} else if moved != "" {
 			return chat.ToolResult{AgentContent: strings.ReplaceAll(e.threeView.Messages.DuplicateRun, "{run}", moved),
 				NoSubmission: true}, nil
+		}
+		if e.cancellations != nil {
+			if text, err := e.cancellations.CanceledStart(ctx, command, selected.Capability, selected.ID); err != nil {
+				return chat.ToolResult{NoSubmission: true}, err
+			} else if text != "" {
+				return chat.ToolResult{AgentContent: text, NoSubmission: true}, nil
+			}
 		}
 		// A new run is one paid generation of the turn, counted against
 		// max_generation_calls_per_turn like generateWithParams (#563); the
@@ -296,6 +304,9 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 	default:
 		return chat.ToolResult{NoSubmission: true}, fmt.Errorf("unexpected skill grant state %q", grant.Status)
 	}
+	if result, held, err := e.holdThreeView(ctx, command, execution.Step.Spec.OfferingID, &grant); held {
+		return result, err
+	}
 	stopped, err = e.skillTurnStopped(ctx, command.OwnerID, command.SessionID, command.AssistantMessageID)
 	if err != nil {
 		return chat.ToolResult{NoSubmission: true}, err
@@ -342,19 +353,31 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 	return result, nil
 }
 
-// threeViewIncludeRight reads the include_right argument strictly: absent or
-// null is false, a JSON boolean is its value, and anything else (a string
-// "true", a number) is an error naming the expected type (#665).
-func threeViewIncludeRight(raw json.RawMessage) (bool, error) {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" || trimmed == "null" {
-		return false, nil
+// threeViewIncluded lists the optional views the call asks for: the step key of
+// every include_<step key> argument that is true (include_right,
+// include_perspective, #1429). Each is read strictly: absent, null or false asks
+// for nothing, and anything but a JSON boolean (a string "true", a number) is an
+// error naming the expected type (#665).
+func threeViewIncluded(arguments json.RawMessage) ([]string, error) {
+	var values map[string]json.RawMessage
+	if err := json.Unmarshal(arguments, &values); err != nil {
+		return nil, err
 	}
-	var value bool
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return false, fmt.Errorf("include_right must be a JSON boolean (true or false), got %s", trimmed)
+	var views []string
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		view, optional := strings.CutPrefix(name, catalog.ThreeViewIncludePrefix)
+		if !optional || view == "" {
+			continue
+		}
+		wanted := false
+		if err := json.Unmarshal(values[name], &wanted); err != nil {
+			return nil, fmt.Errorf("%s must be a JSON boolean (true or false), got %s", name, strings.TrimSpace(string(values[name])))
+		}
+		if wanted {
+			views = append(views, view)
+		}
 	}
-	return value, nil
+	return views, nil
 }
 
 // threeViewLocks is a keyed lock with reference counts: an entry lives only
@@ -1026,20 +1049,16 @@ func (e *Executor) threeViewSubjectType(requested string) (string, string) {
 func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolCommand, run skillrun.Run,
 	observe func(chat.ToolObservation) error,
 ) (chat.ToolResult, error) {
-	// The call replays with the arguments it was made with: a four-view request
-	// (include_right) also makes the right view when the session approves every
-	// paid step (#663).
-	// The value was checked when the group was created (threeViewIncludeRight).
-	var args struct {
-		IncludeRight json.RawMessage `json:"include_right"`
-	}
-	_ = json.Unmarshal(command.Call.Arguments, &args)
-	includeRight, _ := threeViewIncludeRight(args.IncludeRight)
+	// The call replays with the arguments it was made with: the optional views it
+	// asks for (include_right, include_perspective) are made too when the session
+	// approves every paid step (#663, #1429).
+	// The values were checked when the group was created (threeViewIncluded).
+	optional, _ := threeViewIncluded(command.Call.Arguments)
 	scope, turn := e.scopeKey(command), command.AssistantMessageID
 	remaining := e.generationRemaining(scope, turn, command.Call.ID, command.PriorGenerationCalls,
 		command.OwnGenerationUnits, e.maxGeneration)
 	result, err := e.threeViewService.ContinueWithin(ctx, command.OwnerID, command.SessionID, run.ID,
-		command.BoundTaskID, turn, includeRight, remaining)
+		command.BoundTaskID, turn, optional, remaining)
 	if err != nil {
 		return chat.ToolResult{TaskID: command.BoundTaskID}, err
 	}
@@ -1080,13 +1099,20 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 			content = strings.NewReplacer("{view}", e.threeViewSlotLabel(result, result.View),
 				"{reasons}", result.FailedReasons).Replace(messages.ConsistencyFailed)
 		} else {
-			reason := e.threeView.Continuation.Reasons[result.Reason]
+			reason, err := e.canceledContinuationReason(ctx, command, run.Steps[0].Spec.OfferingID, result)
+			if err != nil {
+				return chat.ToolResult{TaskID: command.BoundTaskID}, err
+			}
+			canceled := reason != ""
+			if !canceled {
+				reason = e.threeView.Continuation.Reasons[result.Reason]
+			}
 			if reason == "" {
 				reason = result.Reason
 			}
 			reason = fillThreeViewReasons(reason, result.FailedReasons)
 			template := messages.AgentPaused
-			if (result.Reason == threeview.ReasonViewAlreadyStarted ||
+			if (canceled || result.Reason == threeview.ReasonViewAlreadyStarted ||
 				result.Reason == threeview.ReasonViewAwaitingApproval ||
 				result.Reason == threeview.ReasonViewApprovalMayLapse ||
 				result.Reason == threeview.ReasonViewNotStartedContinue ||

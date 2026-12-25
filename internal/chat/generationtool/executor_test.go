@@ -367,7 +367,7 @@ func TestExecutorKeepsCatalogAppliedPromptWithinOfferingLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = executor.Execute(
+	result, err := executor.Execute(
 		context.Background(),
 		chat.ToolCommand{
 			OwnerID:   "owner-a",
@@ -388,12 +388,10 @@ func TestExecutorKeepsCatalogAppliedPromptWithinOfferingLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var submitted map[string]any
-	if err := json.Unmarshal(gateway.submitted.Input, &submitted); err != nil {
-		t.Fatal(err)
-	}
-	if submitted["configured-prompt"] != "intent\n\n12345" {
-		t.Fatalf("submitted = %#v", submitted)
+	// #1447: the Skill stands at the end, so cutting the prompt would drop its
+	// text: the call is refused even where the Catalog truncates.
+	if gateway.submitted.Input != nil || !result.NoSubmission || !strings.Contains(result.Error+result.AgentContent, "Skill") {
+		t.Fatalf("submitted = %s, result = %+v", gateway.submitted.Input, result)
 	}
 }
 
@@ -1310,7 +1308,6 @@ func TestCustomSkillCompositionKeepsExplicitSubjectAndPriorityBeforeSceneReferen
 				t.Fatal(err)
 			}
 			app := product.Application()
-			// This test pins the historical truncation behavior (#249).
 			app.Chat.Agent.PromptReport.OverLimit = "truncate"
 			skill := catalog.SkillSchema{
 				ID:              "custom-scene-reference",
@@ -1330,9 +1327,16 @@ func TestCustomSkillCompositionKeepsExplicitSubjectAndPriorityBeforeSceneReferen
 			}
 			const intent = "An orange cat sleeping on a cushion."
 			args, _ := json.Marshal(map[string]string{app.Chat.Context.ToolPromptArgument: intent})
-			_, err = executor.Execute(context.Background(), chat.ToolCommand{OwnerID: "owner", SessionID: "session", Call: agents.ToolCall{ID: "call", Name: tool.Name, Arguments: args}, Tool: tool, Options: chat.TurnOptions{AIModel: "configured-model", SkillID: skill.ID}}, nil)
+			result, err := executor.Execute(context.Background(), chat.ToolCommand{OwnerID: "owner", SessionID: "session", Call: agents.ToolCall{ID: "call", Name: tool.Name, Arguments: args}, Tool: tool, Options: chat.TurnOptions{AIModel: "configured-model", SkillID: skill.ID}}, nil)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if limit > 0 {
+				// #1447: a prompt over the limit is refused, never cut into the Skill.
+				if gateway.submitted.Input != nil || !result.NoSubmission || !strings.Contains(result.Error+result.AgentContent, skill.Name) {
+					t.Fatalf("submitted = %s, result = %+v", gateway.submitted.Input, result)
+				}
+				return
 			}
 			var input map[string]any
 			if err := json.Unmarshal(gateway.submitted.Input, &input); err != nil {
@@ -1347,11 +1351,8 @@ func TestCustomSkillCompositionKeepsExplicitSubjectAndPriorityBeforeSceneReferen
 			if rule < 0 || reference < 0 || rule >= reference || !strings.Contains(prompt, "only when the user explicitly requests that scene") {
 				t.Fatal("priority policy was omitted or moved after preset scene")
 			}
-			if limit == 0 && !strings.Contains(prompt, skill.Prompt) {
+			if !strings.Contains(prompt, skill.Prompt) {
 				t.Fatal("selected Skill content was rewritten")
-			}
-			if limit > 0 && len([]rune(prompt)) != limit {
-				t.Fatal("Offering prompt limit was bypassed")
 			}
 		})
 	}

@@ -12,7 +12,7 @@ const loader = readFileSync(new URL('./asset-list-card-loader.tsx', import.meta.
 describe('chat asset list wiring', () => {
   it('reads the session lists and builds the client from the Schema', () => {
     expect(chatColumn).toMatch(/import \{ useSessionAssetLists \} from '@\/hooks\/use-session-asset-lists';/);
-    expect(chatColumn).toContain('const sessionAssetLists = useSessionAssetLists(activeSessionId ?? null);');
+    expect(chatColumn).toContain('const sessionAssetLists = useSessionAssetLists(activeSessionId ?? null, activeTurnRunning);');
     expect(chatColumn).toContain('const assetListsClient = useMemo(() => assetListClient(schema), [schema]);');
   });
 

@@ -2,7 +2,6 @@ package generationtool
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
@@ -24,15 +23,11 @@ func (e *Executor) parameterReasons(command chat.ToolCommand, o generation.Offer
 			}
 		}
 	}
-	var args struct {
-		Reasons map[string]string `json:"parameter_reasons"`
+	given, err := callParameterReasons(command.Call.Arguments)
+	if err != nil {
+		return nil, nil, err
 	}
-	if len(command.Call.Arguments) > 0 {
-		if err := json.Unmarshal(command.Call.Arguments, &args); err != nil {
-			return nil, nil, fmt.Errorf("invalid parameter reasons: %w", err)
-		}
-	}
-	for k, v := range args.Reasons {
+	for k, v := range given {
 		reasons[k] = v
 	}
 	// #103: the session production purpose explains the values it contributed,
@@ -97,6 +92,34 @@ func (e *Executor) parameterReasons(command chat.ToolCommand, o generation.Offer
 		}
 	}
 	return reasons, sources, nil
+}
+
+// callParameterReasons are the reasons the Agent gave in the call. A model
+// also writes the object as a JSON string holding it; that reads the same
+// (#1428). Anything else is an argument the Agent has to write again.
+func callParameterReasons(arguments json.RawMessage) (map[string]string, error) {
+	var args struct {
+		Reasons json.RawMessage `json:"parameter_reasons"`
+	}
+	if len(arguments) > 0 {
+		if err := json.Unmarshal(arguments, &args); err != nil {
+			return nil, &chat.ToolArgumentsError{Reason: "the arguments must be an object"}
+		}
+	}
+	raw := args.Reasons
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var text string
+	if raw[0] == '"' && json.Unmarshal(raw, &text) == nil && strings.HasPrefix(strings.TrimSpace(text), "{") {
+		raw = json.RawMessage(text)
+	}
+	var reasons map[string]string
+	if json.Unmarshal(raw, &reasons) != nil {
+		return nil, &chat.ToolArgumentsError{
+			Reason: "parameter_reasons must be an object of parameter names, each with its reason as a string"}
+	}
+	return reasons, nil
 }
 
 // advisedParameter reports whether the Offering freezes this parameter's

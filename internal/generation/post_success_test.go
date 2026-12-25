@@ -131,8 +131,10 @@ type postSuccessAdapter struct {
 	convertSends       int
 	redeliveries       int
 	childRunningRounds int
-	childFails         bool
-	crashAfterSend     bool
+	// pollAfter 替换成功后观察的等待时长（0 = 默认 10ms，#1436）。
+	pollAfter      time.Duration
+	childFails     bool
+	crashAfterSend bool
 	// thumbnail 替换常规路径交付的缩略图字节；omitThumbnail 让常规路径
 	// 不交付缩略图，lateThumbnail 非空时由成功后完成观察迟到交付（#576）。
 	thumbnail     []byte
@@ -258,6 +260,9 @@ func (a *postSuccessAdapter) observePostSuccessLocked(
 		state.Conversions = map[string]postSuccessFixtureItem{}
 	}
 	base := generation.Observation{Job: &request.Job, PollAfter: 10 * time.Millisecond}
+	if a.pollAfter > 0 {
+		base.PollAfter = a.pollAfter
+	}
 	encode := func() json.RawMessage {
 		encoded, _ := json.Marshal(state)
 		return encoded

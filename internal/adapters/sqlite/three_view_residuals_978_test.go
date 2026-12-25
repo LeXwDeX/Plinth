@@ -43,7 +43,7 @@ func TestContinuationHoldsTheViewsGuardWhileAPersonClicksTheSameView(t *testing.
 		case <-time.After(300 * time.Millisecond):
 		}
 	}
-	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 	if err != nil || result.Paused || result.View != "left" || result.TaskID == "" {
 		t.Fatalf("continuation = %+v err=%v, want the left view submitted", result, err)
 	}
@@ -94,7 +94,7 @@ func TestContinuationReadsTheViewAgainAfterAPersonsClickFinished(t *testing.T) {
 	}
 	continued := make(chan outcome, 1)
 	go func() {
-		result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+		result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 		continued <- outcome{result, err}
 	}()
 	time.Sleep(200 * time.Millisecond)
@@ -152,7 +152,7 @@ func TestRejectedViewIsNotRestartedWhenItsPredictionFailsForAnotherReason(t *tes
 	busy := errors.New("database is locked")
 	reader := f.runtime.Grants.Prepared
 	f.runtime.Grants.Prepared = snapshotFailures{PreparedReader: reader, all: busy}
-	_, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", false)
+	_, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", nil)
 	if !errors.Is(err, busy) {
 		t.Fatalf("continuation err = %v, want the prediction's own error", err)
 	}
@@ -163,7 +163,7 @@ func TestRejectedViewIsNotRestartedWhenItsPredictionFailsForAnotherReason(t *tes
 	}
 	// Once the read works again the same call redraws the view.
 	f.runtime.Grants.Prepared = reader
-	again, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", false)
+	again, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", nil)
 	if err != nil || !again.Retried || again.Attempt != 1 || again.TaskID == "" {
 		t.Fatalf("replay = %+v err=%v, want the back view redrawn as attempt 1", again, err)
 	}
@@ -185,7 +185,7 @@ func TestRejectedViewWithoutAReadableFrozenInputIsStillRedrawn(t *testing.T) {
 	rejected := string(f.step(t, "back").PreparedInputID)
 	f.runtime.Grants.Prepared = snapshotFailures{PreparedReader: f.runtime.Grants.Prepared,
 		failures: map[string]error{rejected: executiongrant.ErrConflict}}
-	again, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", false)
+	again, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, backTask, "turn-a", nil)
 	if err != nil || !again.Retried || again.Attempt != 1 || again.TaskID == "" {
 		t.Fatalf("continuation = %+v err=%v, want the back view redrawn as attempt 1", again, err)
 	}
@@ -240,12 +240,12 @@ func TestPendingGrantOfTheFallbackHasItsOwnReason(t *testing.T) {
 		}
 		return "task-charged-unstored", nil
 	}
-	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+	result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 	if err != nil || !result.Paused || result.Reason != threeview.ReasonViewApprovalMayLapse || result.View != "left" {
 		t.Fatalf("continuation = %+v err=%v, want the lapsing-approval reason", result, err)
 	}
 	// A replay of the same turn finds the same pending grant and says the same.
-	again, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", false)
+	again, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, frontTask, "turn-a", nil)
 	if err != nil || again.Reason != threeview.ReasonViewApprovalMayLapse || again.View != "left" {
 		t.Fatalf("replay = %+v err=%v", again, err)
 	}

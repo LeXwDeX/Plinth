@@ -28,12 +28,12 @@ func (s *Server) retryTask(writer http.ResponseWriter, request *http.Request, ow
 	if result.Waiting != nil {
 		// A person still has to decide: the client finishes with the ordinary
 		// grant decision and task submit, using the key given here.
-		writeJSON(writer, http.StatusAccepted, map[string]any{
+		writeJSON(writer, http.StatusAccepted, awaitedPriceWire(map[string]any{
 			"status":            "awaiting_decision",
 			"prepared_input_id": result.Waiting.PreparedInputID,
 			"request_id":        result.Waiting.RequestID,
 			"idempotency_key":   result.Waiting.IdempotencyKey,
-		})
+		}, result.Waiting.Price, result.Waiting.PriceChanged))
 		return
 	}
 	writer.Header().Set("Location", s.taskItemRoute.Render(result.TaskID))
@@ -55,6 +55,16 @@ func (s *Server) retrySubmittable(writer http.ResponseWriter, request *http.Requ
 		return false
 	}
 	return true
+}
+
+// writeSubmitError answers a refused submission. A paid retry whose free refetch
+// started after retrySubmittable gets the same answer as from there (#1430).
+func (s *Server) writeSubmitError(writer http.ResponseWriter, request *http.Request, owner generation.OwnerID, session, key string, err error) {
+	if s.retry != nil && errors.Is(err, generation.ErrResultRefetched) {
+		s.writeTaskRetryError(writer, s.retry.RefetchRefusal(request.Context(), owner, session, key, err))
+		return
+	}
+	s.writeDomainError(writer, err)
 }
 
 func (s *Server) writeTaskRetryError(writer http.ResponseWriter, err error) {

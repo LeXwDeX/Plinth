@@ -131,6 +131,54 @@ it('recovers active tasks beyond the former 20-page limit', async () => {
   }]);
 });
 
+const unfinished = { name: appSchema.task_history.api.query.unfinished, value: appSchema.task_history.values.enabled };
+
+/** A server with `ended` finished tasks, newest first, and one older task at work; it pages like the real list. */
+function taskServer(ended: number) {
+  const all = [
+    ...Array.from({ length: ended }, (_, index) => ({ id: `ended_${index}`, state: 'SUCCEEDED', session_id: 's1' })),
+    { id: 'at_work', state: 'RUNNING', session_id: 's2', capability: 'text-to-3d' },
+  ];
+  const urls: URL[] = [];
+  const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), 'http://localhost');
+    urls.push(url);
+    const limit = Number(url.searchParams.get('limit'));
+    const start = Number(url.searchParams.get('cursor') ?? 0);
+    const listed = url.searchParams.get(unfinished.name) === unfinished.value
+      ? all.filter((task) => task.state === 'RUNNING') : all;
+    return new Response(JSON.stringify({
+      tasks: listed.slice(start, start + limit), next_cursor: start + limit < listed.length ? String(start + limit) : '',
+    }), { status: 200 });
+  });
+  return { urls, fetchFn: fetchFn as unknown as typeof fetch };
+}
+
+it('restores the one running task behind hundreds of ended ones with a single request (#1401)', async () => {
+  const server = taskServer(400);
+  const registered: RunningTaskHydrationInput[] = [];
+  await hydrateRunningTasks({
+    tasksRoute: appSchema.runtime.http.routes.tasks, taskStates, progressMaximum: 100, unfinished,
+    register: (input) => registered.push(input), fetchFn: server.fetchFn,
+  });
+  expect(registered.map((task) => task.taskId)).toEqual(['at_work']);
+  expect(server.urls).toHaveLength(1);
+  expect(server.urls[0].searchParams.get(unfinished.name)).toBe(unfinished.value);
+});
+
+it('pages the whole history as before when a custom Catalog does not declare the query (#1401)', async () => {
+  const server = taskServer(400);
+  const registered: RunningTaskHydrationInput[] = [];
+  await hydrateRunningTasks({
+    tasksRoute: appSchema.runtime.http.routes.tasks, taskStates, progressMaximum: 100,
+    unfinished: { name: undefined, value: unfinished.value },
+    register: (input) => registered.push(input), fetchFn: server.fetchFn,
+  });
+  expect(registered.map((task) => task.taskId)).toEqual(['at_work']);
+  expect(server.urls).toHaveLength(9);
+  expect(server.urls.every((url) => !url.searchParams.has(unfinished.name))).toBe(true);
+});
+
 it('passes AbortSignal and stops before requesting another page after cancellation', async () => {
   const controller = new AbortController();
   const registered: RunningTaskHydrationInput[] = [];

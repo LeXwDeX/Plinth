@@ -69,8 +69,11 @@ var (
 	formatWordPattern    = regexp.MustCompile(`(?i)(gltf|glb|fbx|obj|usdz|stl|3mf)`)
 	// 3D 制作开工的说法：还没有制作简报时，mock 先用选择卡问用途（#103）。
 	startMakingPattern = regexp.MustCompile(`开始制作|开始做|开工`)
-	// #239: 2D 绘制意图与已经说清的规格。2D 引导更轻：需求已说清（画幅、尺寸、透明背景等）时不出卡。
-	drawingIntentPattern     = regexp.MustCompile(`画一|画个|画张|绘制|立绘|插画|图标|贴图|概念图|海报|封面|出图|生成.*(图|插画|立绘|图标)`)
+	// 2D 绘制意图与已经说清的规格（画幅、尺寸、透明背景等）：没有制作简报时也直接出图，不先问用途（#964）；
+	// 规格已说清时连数量卡也不开。
+	drawingIntentPattern = regexp.MustCompile(`画一|画个|画张|绘制|立绘|插画|图标|贴图|概念图|海报|封面|出图|生成.*(图|插画|立绘|图标)`)
+	// “画一张/一幅…”要的是图：句里再提 3D 只是以后的用途或画风（#964）。
+	drawPicturePattern       = regexp.MustCompile(`(画|绘制)[^，。,；]{0,3}[张幅]`)
 	explicitImageSpecPattern = regexp.MustCompile(`\d+\s*[:：]\s*\d+|\d+\s*[x×]\s*\d+|透明背景|背景透明|纯色背景|白色背景|尺寸|像素|竖版|横版|方形`)
 	// #242：开放需求先发散。只匹配测试用的开放说法；明确规格或参考图
 	// 不走这里，直接 refine_image。
@@ -364,8 +367,9 @@ func splitVariants(list string) []string {
 }
 
 // conceptDirectionCalls answers an open 2D request with the shipped flow
-// (#242, #360, #873): the first reply draws 1 image with refine_image and then
-// offers the quantity card, which blocks nothing; once the person answers it,
+// (#242, #360, #873), with or without a production brief (#964): the first
+// reply draws 1 image with refine_image and then offers the quantity card,
+// which blocks nothing; once the person answers it,
 // the reply after the answer draws exactly that many sketches and, for two or
 // more, opens one concept direction card whose options carry the sketch
 // handles and the exact refine_image arguments. The sketch handles follow the
@@ -377,12 +381,12 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 	if !adapter.wants(request, toolCreateConceptSketch) || !adapter.wants(request, toolAskChoice) {
 		return nil
 	}
-	if workspaceDomain(request.Messages) != "image" || briefMissing(request.Messages) {
+	if workspaceDomain(request.Messages) != "image" {
 		return nil
 	}
 	match := conceptQuantityAnswerPattern.FindStringSubmatch(text)
 	if match == nil {
-		if !openConceptPattern.MatchString(text) || explicitImageSpecPattern.MatchString(text) {
+		if !openConceptPattern.MatchString(text) || explicitImageSpecPattern.MatchString(text) || startsModelJob(request, text) {
 			return nil
 		}
 		card := plannedCall{name: toolAskChoice, arguments: map[string]any{"kind": "concept_quantity"}}
@@ -439,6 +443,25 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 		"options":  options,
 	}})
 	return calls
+}
+
+// startsModelJob reports whether the message starts a 3D job that has no
+// production brief yet (#103). In the 2D workspace a drawing request or an open
+// concept request ("开始制作森林守卫，先给几个方向") is not one (#964), unless it
+// asks for a 3D result ("把这张立绘做成 3D 模型").
+func startsModelJob(request agents.Request, text string) bool {
+	if !briefMissing(request.Messages) || !startMakingPattern.MatchString(text) {
+		return false
+	}
+	drawing := drawingIntentPattern.MatchString(text) || openConceptPattern.MatchString(text)
+	return workspaceDomain(request.Messages) != "image" || !drawing ||
+		(viewsTo3DPattern.MatchString(text) && !drawsPicture(request, text))
+}
+
+// drawsPicture reports a 2D workspace request for a picture ("画一张立绘，以后要做
+// 3D"): naming 3D beside it does not make it a 3D step.
+func drawsPicture(request agents.Request, text string) bool {
+	return workspaceDomain(request.Messages) == "image" && drawPicturePattern.MatchString(text)
 }
 
 // highestImageHandle is the largest @img number the picture labels of the
@@ -554,16 +577,10 @@ func (adapter *Adapter) route(request agents.Request, text string) (string, map[
 		}
 		return toolUpdateSessionNotes, map[string]any{"notes": notes}
 
-	case adapter.wants(request, toolAskChoice) && briefMissing(request.Messages) &&
-		workspaceDomain(request.Messages) == "image" && drawingIntentPattern.MatchString(text) &&
-		!explicitImageSpecPattern.MatchString(text):
-		// #239: a 2D drawing request without a brief asks the 2D purpose, but
-		// only when the request still leaves the delivery requirements open.
-		return toolAskChoice, map[string]any{"kind": "image_usage_profile"}
-
-	case adapter.wants(request, toolAskChoice) && briefMissing(request.Messages) && startMakingPattern.MatchString(text):
+	case adapter.wants(request, toolAskChoice) && startsModelJob(request, text):
 		// #103: a new 3D job has no production brief yet; the mock asks the
-		// purpose on the generic card, whose options the server builds.
+		// purpose on the generic card, whose options the server builds. A 2D
+		// drawing request asks no purpose before its first picture (#964).
 		return toolAskChoice, map[string]any{"kind": "usage_profile"}
 
 	case adapter.wants(request, toolModelFromViews) && directedMultiview(request) != nil:
@@ -611,7 +628,11 @@ func (adapter *Adapter) route(request agents.Request, text string) (string, map[
 		// #611: with a view Skill picked by hand, a four-view request goes to
 		// the same tool; the picked Skill's text says how.
 		handle := firstOr(imageHandle, firstOr(imageFromSelection, selectedAlias))
-		return toolCreateThreeView, map[string]any{"reference_handles": []string{handle}}
+		args := map[string]any{"reference_handles": []string{handle}}
+		if strings.Contains(text, "透视图") { // #1429: only a request that says so
+			args["include_perspective"] = true
+		}
+		return toolCreateThreeView, args
 
 	case adapter.wants(request, toolRetextureModel) &&
 		(strings.Contains(text, "换贴图") || strings.Contains(text, "重贴图") || strings.Contains(lower, "retexture")):
@@ -712,7 +733,8 @@ func (adapter *Adapter) route(request agents.Request, text string) (string, map[
 			"format":         formatWordPattern.FindString(lower),
 		}
 
-	case strings.Contains(lower, "3d") || strings.Contains(text, "模型") || strings.Contains(text, "建模"):
+	case !drawsPicture(request, text) &&
+		(strings.Contains(lower, "3d") || strings.Contains(text, "模型") || strings.Contains(text, "建模")):
 		reference := firstOr(imageHandle, imageFromSelection)
 		if adapter.wants(request, toolCreateModelFromImg) &&
 			(reference != "" || hasImagePart(request.Messages, adapter.userRole)) {

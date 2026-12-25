@@ -25,8 +25,14 @@ func ClassifyStepFailure(reason string, task *generation.Task, attribute TaskFai
 	case ReasonSubmitRejected:
 		return generation.FailureReport{Category: generation.CategoryParameterInvalid, Action: generation.ActionFixParameters}
 	case ReasonTaskCanceled:
+		if task != nil {
+			// Who canceled it is the Task's to say (#1444).
+			if charge, stopped := generation.UserCanceled(*task); stopped {
+				return generation.UserCanceledReport(charge)
+			}
+		}
 		return generation.FailureReport{Category: generation.CategoryUpstreamRefused, Action: generation.ActionAskUser}
-	case ReasonOfferingChanged, ReasonOfferingUnavailable, ReasonPrepareUnavailable:
+	case ReasonOfferingUnavailable, ReasonPrepareUnavailable:
 		return generation.FailureReport{Category: generation.CategoryUpstreamCapacity, Action: generation.ActionRetryLater}
 	case ReasonSubmitUnknown, ReasonSubmitUnreconciled, ReasonReconciledAbsent, ReasonReconciledMismatch:
 		return generation.FailureReport{Category: generation.CategoryInternal, Action: generation.ActionContactAdmin,
@@ -45,9 +51,10 @@ func ClassifyStepFailure(reason string, task *generation.Task, attribute TaskFai
 		// The platform left its own format conversion to the person.
 		return generation.FailureReport{Category: generation.CategoryUpstreamCapacity, Action: generation.ActionAskUser,
 			UserDecisionRequired: true}
-	case ReasonConsentRequired:
+	case ReasonConsentRequired, ReasonOfferingChanged:
 		// A manual-mode step waiting in the processing panel is a normal user
-		// decision, not an internal error.
+		// decision, not an internal error. So is one whose version or price
+		// changed: it goes on only when the person continues it (#1358).
 		return generation.FailureReport{Category: generation.CategoryUpstreamCapacity, Action: generation.ActionAskUser,
 			UserDecisionRequired: true}
 	case ReasonTaskFailed, "":

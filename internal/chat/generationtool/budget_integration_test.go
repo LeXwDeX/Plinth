@@ -128,6 +128,11 @@ func TestBudgetModeRunsPlannedStepsInsideTheLimitWithoutCards(t *testing.T) {
 		if grant.DecidedBy != executiongrant.BudgetActorPrefix+"pb-run" || !grant.BudgetEligible {
 			t.Fatalf("%s grant = %+v", callID, grant)
 		}
+		// #1430: the person approved the plan, yet the step stays the Agent's (see sqlite personGrant). A turn of a
+		// production list item runs its steps through this same tool.
+		if grant.Source != executiongrant.AgentPending {
+			t.Fatalf("%s says the person started it: %+v", callID, grant)
+		}
 	}
 }
 

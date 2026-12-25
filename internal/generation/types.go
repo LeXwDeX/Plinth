@@ -130,6 +130,10 @@ const FailureReasonAdapterUnavailableAfterSubmit = schema.FailureReasonAdapterUn
 // Task the person stopped (#1242).
 const FailureReasonCanceledByUser = schema.FailureReasonCanceledByUser
 
+// FailureReasonCanceledByUserMayCharge is the same stop of a Task the provider
+// may still charge for (#1413).
+const FailureReasonCanceledByUserMayCharge = schema.FailureReasonCanceledByUserMayCharge
+
 // FailureReasonModelTooLarge is the Schema message key of the reason of a Task
 // whose required model file is larger than its limit (#1395).
 const FailureReasonModelTooLarge = schema.FailureReasonModelTooLarge
@@ -167,6 +171,9 @@ type Failure struct {
 	// never taken from an upstream response.
 	Reason    string `json:"reason,omitempty"`
 	ReasonArg string `json:"reason_arg,omitempty"`
+	// UserCancellation is what a person's own stop of the Task cost, as the
+	// kernel could prove it then (#1444); read it with UserCanceled.
+	UserCancellation UserCancellation `json:"user_cancellation,omitempty"`
 	// RateLimitQueued 标记这次失败是被上游明确限流拒绝、任务排队等待而不是
 	// 消耗重试次数的尝试（attempt.rate_limit_queued）。只落库在 Attempt 的
 	// failure_json 里，用来把"排队"与"已计入 max_attempts 的限流重试"区分开。
@@ -325,6 +332,8 @@ type ResourceState struct {
 	State    ResourceStateCode `json:"state"`
 	Reason   string            `json:"reason,omitempty"`
 	Deadline time.Time         `json:"deadline,omitempty"`
+	// SettledAt 是该槽位离开 pending 的时间（#1358）；升级前已结束的槽位没有。
+	SettledAt time.Time `json:"settled_at,omitzero"`
 }
 
 // ResourceUpdate 是 Provider 对非必需资源槽位的通用状态断言（有限枚举，
@@ -782,6 +791,10 @@ type ExecutionAdmission struct {
 	PreparedInputHash string
 	OperationID       string
 	PlanStepID        string
+	// RetryOf are the failed Tasks this Task pays for again. The store refuses it
+	// with RepositoryResultRefetched, in the transaction that consumes the grant,
+	// while a free refetch of one of them runs or once one delivered (#1430).
+	RetryOf []TaskID
 }
 
 type TaskDeletionPolicy struct {
@@ -1181,6 +1194,12 @@ type Catalog interface {
 // working through List.
 type sharedOfferingCatalog interface {
 	ListShared(Capability) []Offering
+}
+
+// successorCatalog is a Catalog that names what replaces a retired model's
+// Offering (#1430). The running Catalog implements it; a test Catalog may not.
+type successorCatalog interface {
+	SuccessorOffering(OfferingID) (OfferingID, bool)
 }
 
 type AssetWrite struct {

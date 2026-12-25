@@ -121,6 +121,8 @@ export interface ChatSkill {
   slug?: string;
   description?: string;
   descriptionDerived?: boolean;
+  /** #1447: how a Skill without a tool takes effect, `generation-prompt` (style) or `instruction`; absent from an older Catalog. */
+  apply?: string;
 }
 
 export interface ChatSkillCatalog {
@@ -1132,6 +1134,7 @@ export function createChatBrowserClient(
           ...(description
             ? { description, descriptionDerived: contract.description_derived ? source[contract.description_derived] === true : false }
             : {}),
+          ...(contract.apply && typeof source[contract.apply] === 'string' ? { apply: source[contract.apply] as string } : {}),
           ...(tool
             ? {
                 tool,

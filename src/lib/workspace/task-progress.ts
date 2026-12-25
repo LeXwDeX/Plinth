@@ -1,7 +1,7 @@
 /**
  * What the chat shows about tasks in flight: a progress card per running task
  * (percentage and time used) and, for a task that was seen running and then
- * failed, a failure notice. Pure selection and arithmetic; the wording is the
+ * failed or was canceled, a notice. Pure selection and arithmetic; the wording is the
  * Schema's and the card component reads it.
  */
 
@@ -43,6 +43,7 @@ export function formatElapsed(seconds: number): string {
 
 export interface ChatTaskCards {
   running: TrackedTask[];
+  /** Ended with an explanation. A canceled task is one of them; its card is neutral (`isCanceledTask`, #1256). */
   failed: TrackedTask[];
 }
 

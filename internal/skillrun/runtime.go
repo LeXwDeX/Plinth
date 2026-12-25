@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -115,7 +116,7 @@ func (r *Runtime) ResolveAgentStepAt(ctx context.Context, owner generation.Owner
 	if err != nil {
 		return Run{}, Execution{}, executiongrant.Grant{}, err
 	}
-	matches, err := MatchesFittedPreparedInput(step.Spec, execution.SourceAssetID, execution.SecondSourceAssetID,
+	matches, err := MatchesFittedPreparedInput(step.Spec, frozenSources(run, execution, prepared.NormalizedInput),
 		prepared.NormalizedInput, r.fittedSource(ctx, owner))
 	if err != nil {
 		return Run{}, Execution{}, executiongrant.Grant{}, err
@@ -129,6 +130,30 @@ func (r *Runtime) ResolveAgentStepAt(ctx context.Context, owner generation.Owner
 		return Run{}, Execution{}, executiongrant.Grant{}, ErrConflict
 	}
 	return run, execution, grant, nil
+}
+
+// frozenSources are the pictures the frozen input of a step with an approval must
+// hold: the step's sources now, except at the place of a view the person has
+// replaced. The replacement may be newer than the frozen input, which keeps the
+// picture it was approved with (#1429). AttachPrepared proved that picture when it
+// was frozen, and the grant names exactly that input.
+func frozenSources(run Run, execution Execution, normalized json.RawMessage) []generation.AssetID {
+	spec, sources := execution.Step.Spec, execution.sources()
+	var input map[string]json.RawMessage
+	var frozen []generation.AssetID
+	if json.Unmarshal(normalized, &input) != nil || json.Unmarshal(input[spec.SourceParameter], &frozen) != nil ||
+		len(frozen) != len(sources) {
+		return sources
+	}
+	for index, key := range spec.SourceStepKeys() {
+		replaced := slices.ContainsFunc(run.Steps, func(step Step) bool {
+			return step.Spec.Key == key && step.ReplacementAssetID != ""
+		})
+		if replaced && frozen[index] != "" {
+			sources[index] = frozen[index]
+		}
+	}
+	return sources
 }
 
 // ResolveAgentCurrentStep finds the run step whose Task is still in flight, so
@@ -186,7 +211,7 @@ func (r *Runtime) PrepareStep(ctx context.Context, owner generation.OwnerID, run
 	if execution.Step.Phase != Planned {
 		return Run{}, generation.PreparedInput{}, ErrConflict
 	}
-	input, err := stepInput(execution.Step.Spec, execution.SourceAssetID, execution.SecondSourceAssetID)
+	input, err := stepInput(execution.Step.Spec, execution.sources())
 	if err != nil {
 		return Run{}, generation.PreparedInput{}, err
 	}
@@ -211,14 +236,18 @@ func (r *Runtime) PrepareStep(ctx context.Context, owner generation.OwnerID, run
 	return run, prepared, nil
 }
 
-// stepInput freezes one step's provider input: the recipe prompt, the source
-// asset and, for a recipe that declares IncludeSourceAsset, the run's original
-// picture as the second reference (#409). A second asset equal to the first is
-// refused, so a recipe cannot silently send the same picture twice.
-func stepInput(spec StepSpec, source, second generation.AssetID) (json.RawMessage, error) {
+// stepInput freezes one step's provider input: the recipe prompt and the
+// step's pictures in their order (StepSources). The same picture twice is
+// refused, so a recipe cannot silently send one again.
+func stepInput(spec StepSpec, sources []generation.AssetID) (json.RawMessage, error) {
 	if spec.PromptParameter == "" || spec.SourceParameter == "" ||
-		spec.PromptParameter == spec.SourceParameter || source == "" || second == source {
+		spec.PromptParameter == spec.SourceParameter || len(sources) == 0 {
 		return nil, ErrInvalid
+	}
+	for index, source := range sources {
+		if source == "" || slices.Contains(sources[:index], source) {
+			return nil, ErrInvalid
+		}
 	}
 	input := make(map[string]json.RawMessage, len(spec.StaticInput)+2)
 	for key, value := range spec.StaticInput {
@@ -228,12 +257,7 @@ func stepInput(spec StepSpec, source, second generation.AssetID) (json.RawMessag
 		input[key] = append(json.RawMessage(nil), value...)
 	}
 	prompt, _ := json.Marshal(spec.PromptTemplate)
-	assets := make([]generation.AssetID, 0, 2)
-	assets = append(assets, source)
-	if second != "" {
-		assets = append(assets, second)
-	}
-	encodedAssets, _ := json.Marshal(assets)
+	encodedAssets, _ := json.Marshal(sources)
 	input[spec.PromptParameter] = prompt
 	input[spec.SourceParameter] = encodedAssets
 	encoded, err := json.Marshal(input)
@@ -246,8 +270,8 @@ func stepInput(spec StepSpec, source, second generation.AssetID) (json.RawMessag
 // MatchesPreparedInput checks the recipe-owned fields after Catalog
 // normalization. Offering defaults may add fields, but no caller can replace
 // the prompt or the source assets while retaining the Skill checkpoint.
-func MatchesPreparedInput(spec StepSpec, source, second generation.AssetID, normalized json.RawMessage) bool {
-	matches, _ := MatchesFittedPreparedInput(spec, source, second, normalized, nil)
+func MatchesPreparedInput(spec StepSpec, sources []generation.AssetID, normalized json.RawMessage) bool {
+	matches, _ := MatchesFittedPreparedInput(spec, sources, normalized, nil)
 	return matches
 }
 
@@ -261,7 +285,7 @@ type FittedSource func(generation.AssetID) (source generation.AssetID, found boo
 // before freezing it (#629): a source position holds either the expected
 // asset or a copy the derivation record proves was made from it. Any other
 // asset is still a mismatch. A nil fitted accepts only the exact assets.
-func MatchesFittedPreparedInput(spec StepSpec, source, second generation.AssetID, normalized json.RawMessage,
+func MatchesFittedPreparedInput(spec StepSpec, sources []generation.AssetID, normalized json.RawMessage,
 	fitted FittedSource,
 ) (bool, error) {
 	if spec.PromptParameter == "" || spec.SourceParameter == "" {
@@ -280,16 +304,11 @@ func MatchesFittedPreparedInput(spec StepSpec, source, second generation.AssetID
 	if err := json.Unmarshal(input[spec.SourceParameter], &assets); err != nil {
 		return false, nil
 	}
-	expected := make([]generation.AssetID, 0, 2)
-	expected = append(expected, source)
-	if second != "" {
-		expected = append(expected, second)
-	}
-	if len(assets) != len(expected) {
+	if len(assets) != len(sources) {
 		return false, nil
 	}
 	for index, asset := range assets {
-		if asset == expected[index] {
+		if asset == sources[index] {
 			continue
 		}
 		if fitted == nil || asset == "" {
@@ -299,7 +318,7 @@ func MatchesFittedPreparedInput(spec StepSpec, source, second generation.AssetID
 		if err != nil {
 			return false, err
 		}
-		if !found || origin != expected[index] {
+		if !found || origin != sources[index] {
 			return false, nil
 		}
 	}
@@ -471,11 +490,12 @@ func (r *Runtime) SubmitStep(ctx context.Context, owner generation.OwnerID, runI
 	// A retry accepted before a free refetch started is not paid for (#1421). Its
 	// approval stays while the refetch runs and is given back once that delivered.
 	// A bound grant already has its Task.
+	var attempts []generation.TaskID
 	if grant.Status == executiongrant.Approved {
-		if _, err := r.RefetchHold(ctx, owner, execution.SessionID, runID, execution.Step); err != nil {
-			if errors.Is(err, ErrRefetched) {
-				_ = r.Grants.AbandonRefusedGrant(context.WithoutCancel(ctx), string(owner), grant.RequestID)
-			}
+		if err := r.holdSubmit(ctx, owner, execution, runID, grant.RequestID); err != nil {
+			return Run{}, generation.Accepted{}, err
+		}
+		if attempts, err = r.attemptTasks(ctx, owner, execution.SessionID, runID, execution.Step); err != nil {
 			return Run{}, generation.Accepted{}, err
 		}
 	}
@@ -484,8 +504,15 @@ func (r *Runtime) SubmitStep(ctx context.Context, owner generation.OwnerID, runI
 		OwnerID: owner, SessionID: execution.SessionID,
 		PreparedInputID: execution.Step.PreparedInputID,
 		IdempotencyKey:  execution.IdempotencyKey, OperationID: execution.OperationID,
-		PlanStepID: execution.PlanStepID, AuthorizationRef: grant.RequestID,
+		PlanStepID: execution.PlanStepID, AuthorizationRef: grant.RequestID, RetryOf: attempts,
 	})
+	if errors.Is(err, generation.ErrResultRefetched) {
+		// The refetch started after it was asked for above (#1430).
+		if held := r.holdSubmit(ctx, owner, execution, runID, grant.RequestID); held != nil {
+			return Run{}, generation.Accepted{}, held
+		}
+		return Run{}, generation.Accepted{}, ErrRefetching
+	}
 	if err != nil {
 		if generation.RefusedPermanently(err) || errors.Is(err, harness.ErrStale) {
 			// The kernel refused this authorization for good before writing a

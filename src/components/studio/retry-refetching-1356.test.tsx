@@ -55,7 +55,13 @@ async function open() {
   for (const place of places) await waitFor(() => expect(screen.getByTestId(`${place}-retry-actions`)).toBeTruthy());
 }
 
+/** The clock of the page runs ahead of the real one: a retry just asked for takes no press for a moment (#1441). */
+const realNow = Date.now;
+let ahead = 0;
+
 beforeEach(() => {
+  ahead += 1000;
+  vi.spyOn(Date, 'now').mockImplementation(() => realNow() + ahead);
   requests.length = 0;
   useWorkspaceStore.setState({ trackedTasks: [] as TrackedTask[] });
   useTaskRetryStore.setState({ retrying: {}, awaiting: {}, retried: {}, refetched: {} });
@@ -68,7 +74,7 @@ beforeEach(() => {
     return String(input) === '/api/v1/tasks/source-1' ? json(source) : json({ tasks: [] });
   });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('the source card while its free refetch runs, after a reload (#1356)', () => {
   it('says that the result is being fetched and offers no paid retry', async () => {
@@ -120,6 +126,7 @@ describe('the source card while its free refetch runs, after a reload (#1356)', 
     posted = () => json({ status: 'awaiting_decision', prepared_input_id: 'p1', request_id: 'g1', idempotency_key: 'retry-1' });
     await act(async () => { fireEvent.click(screen.getByTestId('chat-task-retry')); });
     await waitFor(() => expect(screen.getByTestId('chat-task-retry').textContent).toContain(text('ui.workspace.tasks.retry_confirm')));
+    ahead += 1000; // the person has read the confirmation (#1441)
     source = refetching;
     posted = () => new Response(JSON.stringify({ code: 'task_not_retryable', detail: text('ui.task.refetch.in_progress') }), { status: 409 });
     await act(async () => { fireEvent.click(screen.getByTestId('chat-task-retry')); });
@@ -156,9 +163,10 @@ describe('the source card while its free refetch runs, after a reload (#1356)', 
     source = failed({ retry: 'allowed', charges_again: true });
     await open();
     await waitFor(() => expect(screen.getByTestId('chat-task-retry')).toBeTruthy());
-    posted = () => json({ status: 'awaiting_decision', prepared_input_id: 'p1', request_id: 'g1', idempotency_key: 'retry-1' });
+    posted = () => json({ status: 'awaiting_decision', prepared_input_id: 'p1', request_id: 'g1', idempotency_key: 'retry-1', price_changed: true, estimated_credits: 9 });
     await act(async () => { fireEvent.click(screen.getByTestId('chat-task-retry')); });
     await waitFor(() => expect(screen.getByTestId('chat-task-retry-actions').textContent).toContain(text('ui.workspace.tasks.retry_awaiting')));
+    expect(screen.getByTestId('chat-task-retry-actions').textContent).toContain('价格已变，现价：9 积分。'); // #1358
     source = failed({ retry: 'delivered', refetchable: false, result_task_id: 'refetch-1' });
     posted = () => json({ task_id: 'refetch-1', refetch: { source_task_id: 'source-1', eligible: false, reason: 'delivered', refetch_task_id: 'refetch-1' } });
     await act(async () => { await startRefetch(schema, 'source-1'); });

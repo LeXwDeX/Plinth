@@ -79,6 +79,50 @@ func (orchestrator *Orchestrator) styleSkillDirective(ctx context.Context, optio
 	return ""
 }
 
+// instructionSkillDirective puts the body of the instruction Skill the person
+// picked into the turn (#1447), under the same preamble and bound use_skill
+// gives one the Agent reads itself. It is read from the turn's frozen
+// configuration on every request, so later rounds and a resumed turn carry the
+// same text. It says nothing for a tool-binding or style Skill.
+func (orchestrator *Orchestrator) instructionSkillDirective(ctx context.Context, options TurnOptions) string {
+	snapshot := configurationFromContext(ctx)
+	if options.SkillID == "" || snapshot == nil {
+		return ""
+	}
+	for _, skill := range snapshot.Skills {
+		if skill.ID == options.SkillID && skill.Kind() == catalog.SkillKindInstruction {
+			return orchestrator.schema.Skills.InstructionDirective(skill)
+		}
+	}
+	return ""
+}
+
+// copyFrozenSkill takes the Skill from the stored turn: a card answer runs with
+// the one of the turn that opened the card, which its request does not name (#1447).
+func copyFrozenSkill(options *TurnOptions, stored TurnOptions) {
+	options.SkillID, options.SkillName, options.SkillCarried = stored.SkillID, stored.SkillName, stored.SkillCarried
+}
+
+// carriedSkillOptions settles the Skill a turn carried from the one before it
+// (#1447) against the turn's own frozen configuration. An instruction or style
+// Skill goes on. A tool-binding one was the earlier turn's single request
+// (#321) and must not start its tool again; one that is deleted or out of reach
+// leaves the turn without a Skill instead of refusing its steps.
+func carriedSkillOptions(options TurnOptions, snapshot *AgentConfigurationSnapshot) TurnOptions {
+	if !options.SkillCarried {
+		return options
+	}
+	if snapshot != nil {
+		for _, skill := range snapshot.Skills {
+			if skill.ID == options.SkillID && skill.Kind() != catalog.SkillKindTool {
+				return options
+			}
+		}
+	}
+	options.SkillID, options.SkillName, options.SkillCarried = "", "", false
+	return options
+}
+
 // skillSummary is the first sentence of a Skill prompt, at most maximum
 // characters: enough to know the style without repeating the prompt the
 // server applies itself.

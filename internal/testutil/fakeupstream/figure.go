@@ -259,6 +259,8 @@ func viewTransform(view string) (squeeze float64, mirror bool) {
 		return 0.66, true
 	case ViewBack:
 		return 1, true
+	case ViewPerspective:
+		return 0.85, false
 	}
 	return 1, false
 }

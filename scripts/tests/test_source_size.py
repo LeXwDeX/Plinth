@@ -44,6 +44,7 @@ OVERSIZE = {
     "scripts/smoke/smoke-fake-stack.py": 11206,
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
+    # +2: the optional query of #1401 and its comment in the existing query type.
     # +16: four optional texts of existing structs (#1405).
     # +4: two optional texts of an existing struct (#1356).
     # +5: one optional message field of an existing struct (#1395).
@@ -52,21 +53,30 @@ OVERSIZE = {
     # +3: the call of the echo spellings' check, which has its own file (#1405).
     "internal/catalog/chat_validation.go": 4892,
     # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
-    "internal/chat/orchestrator.go": 4631,
+    # +6: a correction that breaks off or says nothing ends the reply as it was before it (#1430).
+    # +5: the calls that settle a turn's Skill, which are in skill_tool.go, and one field of an existing struct (#1447).
+    "internal/chat/orchestrator.go": 4638,
     # +3: the call of the check of a confirmed paid retry, which is in task_retry.go (#1356).
     # +2: the formats of a task notice, one field of an existing struct (#1395).
-    "internal/transport/httpapi/server.go": 4375,
+    # +1: the route of the processing quote, whose handler is in processing_plans.go (#1449).
+    "internal/transport/httpapi/server.go": 4376,
     # +7: the registration of migration 0122 (#1081).
-    "internal/adapters/sqlite/repository.go": 3317,
+    # +3: the call of the free refetch check in the Task transaction, which is in upstream_refetch.go (#1430).
+    "internal/adapters/sqlite/repository.go": 3320,
     "scripts/acceptance/release-1-9-0-browser.mjs": 3255,
     # +1: wiring the choice card's step parameters (#1378).
-    "internal/app/app.go": 3115,
+    # +2: wiring the hold after a person's cancellation into the grants and the three-view tools (#1444).
+    # +3: wiring the same fact into the item completion tool and the list runner (#1444).
+    "internal/app/app.go": 3120,
     "src/components/studio/chat-column.tsx": 2924,
     # +1: the route of #1300 in the existing route type.
-    "src/lib/product-schema.ts": 2853,
+    # +2: the optional query of #1401 and its comment in the existing query type.
+    # +2: the optional field of #1447 and its comment in the existing Skill field type.
+    "src/lib/product-schema.ts": 2857,
     "internal/adapters/sqlite/chat_repository.go": 2683,
     # +3: the call of the new-board-picture check, which has its own file (#753).
-    "internal/chat/generationtool/executor.go": 2549,
+    # +1: the calls of the rules of a carried style Skill, which are in skill_carry.go (#1447).
+    "internal/chat/generationtool/executor.go": 2550,
 }
 
 AGENTS = "internal/AGENTS.md"

@@ -109,6 +109,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 		// prefer the Schema's saved model variants (GLB in the shipped schema).
 		asset = preferredModelAsset(source, config.SourceVariantPreference)
 	}
+	var paid []processing.Step
 	create := processing.CreateCommand{Harness: turnHarnessBinding(command), OwnerID: owner, IdempotencyKey: key, SessionID: command.SessionID,
 		SourceTaskID: source.ID, SourceAssetID: asset, Origin: processing.OriginAgent}
 	// #251: the checkpoints and contingencies were approved in the session's
@@ -314,6 +315,9 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 			}
 		}
 		parameters, _ := json.Marshal(input)
+		quote, _ := chosen.offering.EvaluateNativeQuote(normalized)
+		paid = append(paid, processing.Step{Capability: step.Capability, OfferingID: chosen.offering.ID,
+			EstimatedCredits: chosen.offering.EstimatedCredits, NativeQuote: quote})
 		// Only the first step converts the source itself; one after a Remesh works
 		// on a smaller model (#1395). Defaults are applied by now, so a step that
 		// names no format is checked for all it would convert.
@@ -334,6 +338,9 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 		previous = previewProcessingOutput(chosen.offering, owner, command.SessionID)
 		provider = chat.SourceProvider(chosen.offering.ProviderID, allOfferings)
 		chosenAsset = ""
+	}
+	if result, held, err := executor.planHold(ctx, command, paid); held {
+		return result, err
 	}
 	plan, err := executor.plans.Create(ctx, create)
 	if refusal := generation.UserFacingError(err); refusal != nil && errors.Is(err, processing.ErrInvalid) {
@@ -442,7 +449,7 @@ func (executor *Executor) processingPlanResult(ctx context.Context, command chat
 		if step.State == processing.Failed || step.State == processing.Paused || step.Failure != "" {
 			report := executor.stepFailureReport(ctx, command, step)
 			view.FailureCategory, view.NextAction = string(report.Category), string(report.Action)
-			view.FailureAdvice = executor.processingFailureAdvice(report)
+			view.FailureAdvice = executor.processingFailureAdvice(command, report)
 		}
 		steps = append(steps, view)
 		if e := prices.Add(step.EstimatedCredits, step.NativeQuote); e != nil {
@@ -463,7 +470,7 @@ func (executor *Executor) processingPlanResult(ctx context.Context, command chat
 	}
 	total := prices.Legacy
 	note := config.Plan.CreatedContent
-	if plan.Failure == processing.ReasonConsentRequired {
+	if plan.Failure == processing.ReasonConsentRequired || plan.Failure == processing.ReasonOfferingChanged {
 		note = config.Plan.WaitingContent
 	}
 	// The plan goes on only after, or from, the free refetch (#1356).
@@ -495,7 +502,7 @@ func (executor *Executor) processingPlanResult(ctx context.Context, command chat
 		detail := map[string]any{
 			"code": plan.Failure, "step_index": index,
 			"category": string(report.Category), "next_action": string(report.Action),
-			"advice": executor.processingFailureAdvice(report), "retryable": report.Retryable,
+			"advice": executor.processingFailureAdvice(command, report), "retryable": report.Retryable,
 			"user_decision_required": report.UserDecisionRequired,
 		}
 		if failed.Checkpoint != nil {
@@ -596,7 +603,10 @@ func (executor *Executor) stepFailureReport(ctx context.Context, command chat.To
 	})
 }
 
-func (executor *Executor) processingFailureAdvice(report generation.FailureReport) string {
+func (executor *Executor) processingFailureAdvice(command chat.ToolCommand, report generation.FailureReport) string {
+	if report.Canceled != "" {
+		return executor.localized(command, executor.chat.Agent.UserCanceledTexts().For(string(report.Canceled)))
+	}
 	advice := executor.chat.Processing.Failures.Advice[string(report.Category)]
 	if advice == "" {
 		advice = string(report.Action)

@@ -28,6 +28,11 @@ export interface QueuedTurn {
   /** #154: the one-turn style-lock exemption the turn was queued with. */
   styleLockSkipped?: boolean;
   /**
+   * #1447: the Skill picked when the message was queued (null: none), so a pick made while it waits changes the next
+   * message only. A message stored before this field existed takes the session's pick when it goes out.
+   */
+  skillId?: string | null;
+  /**
    * #665: the send's Idempotency-Key, chosen when the message is queued and stored with it, so whichever tab or page
    * load finally sends it sends it under the same key. A message stored before keys existed goes out under its `id`.
    */
@@ -35,6 +40,35 @@ export interface QueuedTurn {
 }
 
 export type QueueBySession = Readonly<Record<string, readonly QueuedTurn[]>>;
+
+/** #1447: the Skill a send uses: the one its queued message froze, or the session's pick (a new or an older queued message). */
+export function sendSkillId(sent: { queued?: boolean; skillId?: string | null } | undefined, picked: string | null): string | null {
+  return sent?.queued && sent.skillId !== undefined ? sent.skillId : picked;
+}
+
+/**
+ * #1447: after a reload a queued message with a Skill waits until the Skill catalog is read, or it would be put back as
+ * unavailable. A read that failed ends the wait: the server says whether the Skill can go (skillToSend).
+ */
+export function waitsForSkillCatalog(turn: Pick<QueuedTurn, 'skillId'>, picked: string | null, catalogLoading: boolean): boolean {
+  return catalogLoading && sendSkillId({ queued: true, skillId: turn.skillId }, picked) !== null;
+}
+
+/**
+ * #1447: the Skill a send names, or null when it cannot go. `offered` is what the server lets this turn use. The catalog
+ * must know a picked Skill (it says whether the pick is spent by the send); a queued message froze its own, so the
+ * server's list alone decides when the catalog could not be read.
+ */
+export function skillToSend(
+  skillId: string,
+  listed: { id: string; name: string } | undefined,
+  offered: ReadonlyArray<{ id: string; name: string }>,
+  frozen: boolean,
+): { id: string; name: string } | null {
+  const allowed = offered.find((skill) => skill.id === skillId);
+  if (!allowed || (!listed && !frozen)) return null;
+  return { id: skillId, name: (listed ?? allowed).name };
+}
 
 /** Queued turns of one session, oldest first. */
 export function queuedFor(queue: QueueBySession, sessionId: string | null): readonly QueuedTurn[] {
@@ -50,6 +84,15 @@ export function cancelQueuedTurn(queue: QueueBySession, sessionId: string, id: s
   const rest = (queue[sessionId] ?? []).filter((turn) => turn.id !== id);
   const { [sessionId]: _removed, ...others } = queue;
   return rest.length === 0 ? others : { ...others, [sessionId]: rest };
+}
+
+/**
+ * Runs one send and says, once it is over, whether that very send took its message (`onTaken`). A turn another send
+ * started meanwhile is not taken for it: a message that neither went out nor waits again is put back (#1441).
+ */
+export function sendAndSettle(send: (onTaken: () => void) => Promise<unknown>, settled: (taken: boolean) => void): Promise<unknown> {
+  let taken = false;
+  return send(() => { taken = true; }).finally(() => settled(taken));
 }
 
 /** Takes the oldest queued turn of the session; `turn` is null when none waits. */

@@ -3,6 +3,7 @@ package catalog
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -176,7 +177,12 @@ func validateThreeViewConsistency(schema ChatThreeViewSchema, recipe ChatSkillRe
 	if schema.Continuation.Enabled && consistency.MaxAttemptsPerView < 1 {
 		return errors.New("three_view.consistency.max_attempts_per_view 必须为正")
 	}
-	if err := validateThreeViewSubjectSizeViews(consistency, recipe); err != nil {
+	if err := validateThreeViewComparedViews("subject_size_views", consistency.SubjectSizeViews,
+		"max_subject_ratio_delta", consistency.MaxSubjectRatioDelta, recipe); err != nil {
+		return err
+	}
+	if err := validateThreeViewComparedViews("silhouette_height_views", consistency.SilhouetteHeightViews,
+		"max_bbox_height_delta", consistency.MaxBBoxHeightDelta, recipe); err != nil {
 		return err
 	}
 	front := consistency.Front
@@ -189,18 +195,17 @@ func validateThreeViewConsistency(schema ChatThreeViewSchema, recipe ChatSkillRe
 	return validateThreeViewReasons(consistency)
 }
 
-// validateThreeViewSubjectSizeViews checks the views the subject share is
-// compared on (#1242): only with a bound, each a distinct view of the recipe
-// other than its first (the front, the reference itself), so a misspelt key
+// validateThreeViewComparedViews checks the views a measurement is compared on
+// (the subject share, #1242; the outline height, #1429): only with a bound, each
+// a distinct view of the recipe other than its first (the front, the reference itself), so a misspelt key
 // cannot silently switch the comparison off. A recipe from before the
 // front-source chain (#243) still names its views; they are not compared.
-func validateThreeViewSubjectSizeViews(consistency ChatThreeViewConsistencySchema, recipe ChatSkillRecipeSchema) error {
-	views := consistency.SubjectSizeViews
+func validateThreeViewComparedViews(name string, views []string, boundName string, bound float64, recipe ChatSkillRecipeSchema) error {
 	if len(views) == 0 {
 		return nil
 	}
-	if consistency.MaxSubjectRatioDelta == 0 {
-		return errors.New("three_view.consistency.subject_size_views 只在 max_subject_ratio_delta 大于 0 时声明")
+	if bound == 0 {
+		return fmt.Errorf("three_view.consistency.%s 只在 %s 大于 0 时声明", name, boundName)
 	}
 	later := map[string]bool{}
 	for index, step := range recipe.Steps {
@@ -211,7 +216,7 @@ func validateThreeViewSubjectSizeViews(consistency ChatThreeViewConsistencySchem
 	seen := map[string]bool{}
 	for _, view := range views {
 		if !later[view] || seen[view] {
-			return fmt.Errorf("three_view.consistency.subject_size_views 必须是该 recipe 中第一个视图以外、互不相同的视图，现为 %v", views)
+			return fmt.Errorf("three_view.consistency.%s 必须是该 recipe 中第一个视图以外、互不相同的视图，现为 %v", name, views)
 		}
 		seen[view] = true
 	}
@@ -374,4 +379,86 @@ func validateThreeViewReview(schema ChatThreeViewSchema, recipe ChatSkillRecipeS
 		}
 	}
 	return nil
+}
+
+// The subject placeholders of a step prompt: a later view takes the
+// orthographic or the perspective one (#1429), never both.
+const (
+	subjectFrontPlaceholder       = "{subject_front_constraints}"
+	subjectViewPlaceholder        = "{subject_view_constraints}"
+	subjectPerspectivePlaceholder = "{subject_perspective_constraints}"
+)
+
+func usesSubjectPlaceholder(prompt string) bool {
+	return strings.Contains(prompt, subjectFrontPlaceholder) || strings.Contains(prompt, subjectViewPlaceholder) ||
+		strings.Contains(prompt, subjectPerspectivePlaceholder)
+}
+
+// UsesSubjectPlaceholders reports whether a recipe's prompts need the
+// constraints of a declared subject type (#243).
+func (recipe ChatSkillRecipeSchema) UsesSubjectPlaceholders() bool {
+	return recipeUsesSubjectPlaceholders(recipe)
+}
+
+// SubjectPrompt fills a step prompt with the constraints of this subject type.
+func (subject ChatThreeViewSubjectType) SubjectPrompt(template string) string {
+	return strings.NewReplacer(
+		subjectFrontPlaceholder, subject.FrontConstraints,
+		subjectViewPlaceholder, subject.ViewConstraints,
+		subjectPerspectivePlaceholder, subject.PerspectiveConstraints,
+	).Replace(template)
+}
+
+// validateThreeViewLaterSubject checks the subject placeholder of a view after
+// the first.
+func validateThreeViewLaterSubject(subjects []ChatThreeViewSubjectType, step ChatSkillRecipeStepSchema) error {
+	orthographic := strings.Contains(step.PromptTemplate, subjectViewPlaceholder)
+	perspective := strings.Contains(step.PromptTemplate, subjectPerspectivePlaceholder)
+	if orthographic == perspective {
+		return fmt.Errorf("three_view 的视图 %q 提示词必须包含 %s 或 %s 之一", step.Key, subjectViewPlaceholder, subjectPerspectivePlaceholder)
+	}
+	if !perspective {
+		return nil
+	}
+	return validatePerspectiveSubjects(subjects, step.Key)
+}
+
+// validatePerspectiveSubjects requires the perspective constraints of every
+// subject type, so no prompt is sent with an empty place in it.
+func validatePerspectiveSubjects(subjects []ChatThreeViewSubjectType, step string) error {
+	for _, subject := range subjects {
+		if strings.TrimSpace(subject.PerspectiveConstraints) == "" {
+			return fmt.Errorf("three_view.subject_types %q 缺少 perspective_constraints，视图 %q 的提示词要用它", subject.ID, step)
+		}
+	}
+	return nil
+}
+
+// validateThreeViewExcludedViews checks the views that are only shown (#1429):
+// optional steps of the recipe outside the multiview order, so leaving them out
+// never takes a view a 3D step needs.
+func validateThreeViewExcludedViews(multiview ChatThreeViewMultiviewSchema, recipe ChatSkillRecipeSchema) error {
+	seen := map[string]bool{}
+	for _, view := range multiview.ExcludedViews {
+		optional := slices.ContainsFunc(recipe.Steps, func(step ChatSkillRecipeStepSchema) bool { return step.Key == view && step.Optional })
+		if !optional || seen[view] || slices.Contains(multiview.ViewOrder, view) {
+			return fmt.Errorf("three_view.multiview.excluded_views 必须是 view_order 以外、互不相同的可选视图，现为 %q", view)
+		}
+		seen[view] = true
+	}
+	return nil
+}
+
+// ThreeViewIncludePrefix starts the name of a create_three_view argument that
+// asks for one optional view: include_right, include_perspective (#1429). The
+// rest is the recipe's step key, so an optional step needs no list in code.
+const ThreeViewIncludePrefix = "include_"
+
+func recipeUsesSubjectPlaceholders(recipe ChatSkillRecipeSchema) bool {
+	for _, step := range recipe.Steps {
+		if usesSubjectPlaceholder(step.PromptTemplate) {
+			return true
+		}
+	}
+	return false
 }

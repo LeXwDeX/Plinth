@@ -257,6 +257,11 @@ func validateMCPPublic(schema ApplicationSchema, capabilities map[schemacontract
 			return fmt.Errorf("mcp_public.messages.mask_size_mismatch 必须含 %s", holder)
 		}
 	}
+	for _, holder := range []string{"{size}", "{image_width}", "{image_height}"} {
+		if messages.MaskedSizeNote != "" && !strings.Contains(messages.MaskedSizeNote, holder) {
+			return fmt.Errorf("mcp_public.messages.masked_size_note 必须含 %s", holder)
+		}
+	}
 	for _, holder := range []string{"{mask_format}", "{image_format}"} {
 		if !strings.Contains(messages.MaskFormatMismatch, holder) {
 			return fmt.Errorf("mcp_public.messages.mask_format_mismatch 必须含 %s", holder)
