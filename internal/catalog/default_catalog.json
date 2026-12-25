@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-25.1328.2",
+    "revision": "2026-12-25.1428.2",
     "terminology": {
       "user_facing": [
         {
@@ -11478,8 +11478,8 @@
           "chat_model_invalid": "所选的对话模型当前不可用，请重新选择",
           "agent_busy": "对话任务较多，请稍后重试",
           "turn_stopped": "已按要求停止本轮生成",
-          "tool_arguments_invalid": "工具参数不是合法的 JSON，该工具没有执行。请按工具定义重新生成参数后再调用。",
-          "tool_arguments_schema_invalid": "工具 {tool} 的参数不符合工具定义：{reason}。该工具没有执行。请只改这一项，按工具定义重新生成参数后再调用。",
+          "tool_arguments_invalid": "工具参数不是合法的 JSON，该工具没有执行，没有提交，也没有扣费。请按工具定义重新生成参数后再调用。",
+          "tool_arguments_schema_invalid": "工具 {tool} 的参数不符合工具定义：{reason}。该工具没有执行，没有提交，也没有扣费。请只改这一项，按工具定义重新生成参数后再调用。",
           "tool_argument_not_allowed": "{field} 只能取以下值之一：{choices}",
           "tool_unavailable": "工具 {tool} 本回合不可用，没有执行。请改用当前可用的工具，或不用工具直接回答。",
           "input_gap_missing": "缺少必填输入「{name}」（{type}）{options}：{supply}",
@@ -23163,8 +23163,8 @@
             "chat.choice.mock_summary": "Several services can do this step. Please choose one on the card below.",
             "chat.presentation.messages.agent_busy": "The chat is busy. Please try again later",
             "chat.presentation.messages.turn_stopped": "Generation for this turn was stopped as requested",
-            "chat.presentation.messages.tool_arguments_invalid": "The tool arguments are not valid JSON, so the tool did not run. Write the arguments again as the tool definition says, then call it again.",
-            "chat.presentation.messages.tool_arguments_schema_invalid": "The arguments of tool {tool} do not match its declaration: {reason}. The tool did not run. Fix that field and call it again with arguments that follow the declaration.",
+            "chat.presentation.messages.tool_arguments_invalid": "The tool arguments are not valid JSON, so the tool did not run: nothing was submitted and nothing was charged. Write the arguments again as the tool definition says, then call it again.",
+            "chat.presentation.messages.tool_arguments_schema_invalid": "The arguments of tool {tool} do not match its declaration: {reason}. The tool did not run: nothing was submitted and nothing was charged. Fix that field and call it again with arguments that follow the declaration.",
             "chat.presentation.messages.tool_argument_not_allowed": "{field} must be one of: {choices}",
             "chat.presentation.messages.tool_unavailable": "The tool {tool} is not available in this turn and did not run. Use a tool you are offered now, or answer without a tool.",
             "chat.presentation.messages.input_gap_missing": "missing required input \"{name}\" ({type}){options}: {supply}",

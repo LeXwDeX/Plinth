@@ -115,7 +115,8 @@ GRANDFATHERED = {
     # +802 bytes: the upgrade note of #1429 (what a custom Catalog copies to get the perspective view, and rolling back).
     # +357 bytes: the upgrade and rollback note of #1401 (an optional Catalog key).
     # +659 bytes: the upgrade note of #1328 (two optional texts).
-    "docs/deployment.md": (187690, 1752, 39),
+    # +323 bytes: the upgrade note of #1428 (two texts).
+    "docs/deployment.md": (188013, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -178,7 +179,8 @@ GRANDFATHERED = {
     # +427 bytes: where the size of a masked edit from the external MCP is set, and how a size that cannot be
     # composed is told (#1328), an execution contract change.
     # +287 bytes: the self-checks a branch shows for the models it inherited (#1400), a data contract change.
-    "docs/architecture/07-generation-processing.md": (1025090, 7256, 388),
+    # +834 bytes: what the Agent reads when a tool cannot read an argument (#1428), an execution contract change.
+    "docs/architecture/07-generation-processing.md": (1025924, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

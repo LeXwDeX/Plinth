@@ -481,6 +481,7 @@
 | R-1256 | 被取消的任务不算失败（#1256）：用户取消或供应商取消的任务，在对话卡、任务中心和任务详情里用中性样式，标签读 Schema `task_states` 的「已取消」，不进任务中心的「失败」筛选；服务端给的取消说明（供应商报告已扣费时含扣费说明）照常显示；任务详情也不再写「没有生成成功」；真正失败的任务仍是红色失败卡 | #1256 | unit | `pnpm exec vitest run src/lib/workspace/task-filter.test.ts src/components/studio/task-status-cards.test.tsx src/__tests__/task-center-cancel.test.tsx src/components/result/result-detail.test.tsx` | 全部通过 | OK | — | — | 状态只指单测；浏览器里取消一个 fake 任务的端到端核对未做 |
 | R-1328 | 外部 MCP 带蒙版改图、没指定输出尺寸时，按第一张参考图取尺寸（不合规则时取覆盖它的最小合法尺寸再缩回），结果合成回原图：选区外逐像素相同，交付尺寸等于原图，另带参考图时也一样；调用方指定的尺寸、会话 2D 用途给的尺寸不被改；没有合法尺寸能覆盖原图、或读不到原图尺寸时，行为与以前相同；尺寸合成不回原图时照常建任务，返回的 `size_note` 写明尺寸与选区外可能变化，同键重试也给，能合成时为 `null`；对话圈选（`refine_image`）尺寸合成不回原图时，`size_note` 只给这一条说明，没带蒙版或 Offering 不合成时不出现；Catalog revision 2026-12-25.1328.2（#1328） | #1328、#1107 | unit | `go test -count=1 -run 1328 ./internal/app/ ./internal/transport/httpapi/`；`go test -count=1 -run ApplyMaskedOutputSize ./internal/chat/generationtool/`；`go test -count=1 -run CanvasTurnWithASelection ./internal/chat/generationtool/`；`go test -count=1 -run MaskedEditOutside ./internal/chat/generationtool/`；`go test -count=1 -run GenerateImageMaskDeclaration ./internal/catalog/`；`go test -count=1 -run MaskedSizeNote ./internal/catalog/` | 全部通过；前者从 MCP 监听经真实 Provider 适配器走到 fake 上游，改前冻结尺寸为 2880x2880、产物不合成 | OK | — | — | 状态只指本机单测与进程内 fake 上游；没有在 dev-test 验证；声明 Tasks 扩展的客户端收到的是任务引用，不含 `size_note`，规则写在工具描述与 `docs/external-mcp.md` 4.3.6 |
 | R-1400 | 分支会话里继承的 3D 模型显示本人在祖先等其他会话写下的最新自检结论（#1400）：自检接口返回继承模型的结论与证据，与 Agent 提示词同一口径，分支的分支同样；轮次、渲染与修正次数只算本会话；分支自己又查过但没写结论时，两边证据都列出；分支里付费修正过的回到未自检（分支自己没先查过也一样），再从它开的分支同样，兄弟分支不受影响；分支之后父会话新建的模型、其他会话的模型与他人的记录不返回，他人的分支返回 404 | #1400、#512 | unit | `go test -count=1 -run SelfCheck ./internal/transport/httpapi/ ./internal/chat/ ./internal/adapters/sqlite/` | 全部通过 | OK | — | — | 状态只指单测；前端没有改动，没有在浏览器里核对；未在 dev-test 核对 |
+| R-1428 | 工具参数读不懂时 Agent 得知原因（#1428）：`parameter_reasons` 写成内容为对象的 JSON 字符串时照常执行；写成其他形状时不准备、不提交，Agent 读到哪项参数不对、没有提交、没有扣费（中英文），同一回复里改对重试，回合不算失败；日志不含模型写的内容；证明不了没有提交的付费调用不说没扣费，仍按未确认处理；其他工具错误不再给 Agent 空结果；Catalog revision 2026-12-25.1428.2 | #1428、#378 | unit | `go test -count=1 -run 1428 ./internal/chat/ ./internal/chat/generationtool/` | 全部通过 | OK | — | — | 状态只指单测；真实对话模型未复测（原反例见 R-1149-1） |
 
 ### prod 发布后回归
 
@@ -528,12 +529,13 @@
 | 三视图卡片只给带 `reference-views` 参数的模型，Meshy 7.1 多视图在卡片上置灰而 Agent 入口可用；Meshy 多图改为公开 Schema 声明（方案 B） | #752 | 2026-11-30 | v1.9.8（里程碑 `v1.9.8`） |
 | 画板兜底 S6：对话里有历史图、画板新放一张且用户只说「这张」时，默认对话模型 qwen3.8-flash 多数不先看画板，直接用历史图出建模批准卡（R-709-4；62f826c9 采样 1/5，b78b194c 0/4，9578d51f 1/9，qwen-max 时代 8/9） | #753 | 2026-12-04 | v1.9.9 的 #823 只改了画板一行文案，没有明显改善；v1.10.0 起服务端在同一回复里把「没看画板就用旧图建模」退回一次（R-753c），看过画板仍认错图的拦不住，自动方式下仍可能用历史图付费建 3D，审批与严格方式在批准卡上可见并可拒绝；自动方式自 #1214 起在进度卡、结果卡、版本条与详情显示用到的图（R-1214），能看出用错了图，但不能在扣费前拦下；v1.9.16 把画板检查写到更早被调用的工具说明里（R-753b），87370e00 采样 S6 9/10，剩余 1 次仍用了历史图；v1.9.18 的 c761c3bb 采样 S6 9/10，v1.10.0 的 f330a779 采样 S6 10/10（E55）、旧候选 12359b5b 采样 9/10（E60）；加上服务端退回之后，bc6739a0 采样 S6 49/50（E62），剩余 1 次看了画板却把新图认成旧图，停在批准卡，S8、S9 各 10/10，S1–S5、S7 没有重采 |
 | 画板图层「由用户发起」的标记在少见时机丢失：结果进画板前切走会话或清掉任务、点「取回」登记的新任务、刷新页面或第二个标签页、提交响应丢失后再次确认；之后用户只说「做成 3D」、没指明图片时，Agent 可能用旧图建模，默认自动批准下可能产生一次付费 3D | #1427 | 2026-12-25 | v1.10.0 发布轮 code-review 发现（E64），没有修，等用户在上线确认时决定是否接受；要根治需要保存任务来源 |
-| Agent 把建模参数的理由（`parameter_reasons`）写成字符串时解析失败，没有建任务、没有扣费，但原因没有返回给 Agent，它会原样重试并误说可能已计费 | #1428 | 2026-12-25 | bc6739a0 采样反例 C3 发现（E62，R-1149-1），v1.9.17 就有同样的代码；排在 v1.10.2 |
 | 1–2 GiB 的 GLB 能交付（上限已提到 2 GiB），但不能走离线资产恢复（Schema 只登记了一个旧版 Tripo 来源，单个文件上限 512 MiB，Meshy 7.5 的结果不论大小都不能走；登记的来源与上限和 v1.9.17 相同），Agent 的模型检查（`inspect_model`）也会拒绝（上限 256 MiB，v1.9.17 就是这个值） | #1395 | 2026-12-25 | v1.10.0 发布轮 code-review 发现（E64，模型检查上限在 E64 里写成 1 GiB，`inspect_model` 实际是 256 MiB），没有修；没有真实的 Meshy 7.5 大文件样本（R-1395） |
 
 （原 R-705-1、R-705-3、R-705-4、R-704g 已由 #719–#722 修复或处理，见主表。）
 
 （#1376、#1405、#1398 已在 v1.10.0 修好并写回主表，见 R-1376、R-1378、R-1367、R-1405、R-1398。）
+
+（#1428 已在 v1.10.2 修好并写回主表，见 R-1428。）
 
 ## 6. 维护规则
 
