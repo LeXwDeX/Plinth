@@ -43,3 +43,15 @@ func frozenQuoteWire(m map[string]any, q *generation.NativeQuote) map[string]any
 	}
 	return m
 }
+
+// awaitedPriceWire adds the price a retry or reroll waits at (#1358): a native
+// quote with its unit, or credits; neither when the step names no price.
+func awaitedPriceWire(m map[string]any, price generation.StepPrice, changed bool) map[string]any {
+	if price.Quote == nil && price.Credits > 0 {
+		m["estimated_credits"] = price.Credits
+	}
+	if changed {
+		m["price_changed"] = true
+	}
+	return frozenQuoteWire(m, price.Quote)
+}

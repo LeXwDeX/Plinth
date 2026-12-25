@@ -176,7 +176,8 @@ describe('where a failed refetch, step or charged task goes on, in the chat and 
     });
     await act(async () => { fireEvent.click(screen.getByTestId('chat-task-refetch-open')); });
     await waitFor(() => expect(useWorkspaceStore.getState().currentObject).toMatchObject({ taskId: 'model-1', assetId: 'asset-1', kind: 'model' }));
-    expect(useStudioStore.getState()).toMatchObject({ panelTab3d: 'process', taskDrawerOpen: false, resultDetail: null });
+    // #1355: the panel opens on the plan of this step, not on the newest one of the model.
+    expect(useStudioStore.getState()).toMatchObject({ panelTab3d: 'process', processPlan: { id: 'plan-1', taskId: 'model-1', assetId: 'asset-1' }, taskDrawerOpen: false, resultDetail: null });
   });
 
   it('opens the processing tab for a conversion that other steps of its plan follow: the formats list no such plan', async () => {

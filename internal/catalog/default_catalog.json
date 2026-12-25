@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-25.964.2",
+    "revision": "2026-12-25.1355.3",
     "terminology": {
       "user_facing": [
         {
@@ -4257,6 +4257,8 @@
         "ui.workspace.processing.plan_resume_source_incompatible": "按现在的规则，这个模型不能用于这一步（不满足该服务的输入条件），继续不会成功，所以不再提供继续。可以换一个服务或模型重新发起加工。",
         "ui.workspace.processing.plan_resume_frozen_expired": "这一步已确认的输入引用的是服务商处的原任务，它已超过保留期，继续不会成功，所以不再提供继续。重新发起加工时，平台会改用已保存的模型文件。",
         "ui.workspace.processing.plan_resume_saved_file": "暂停时准备的输入引用的是服务商处的原任务，它已超过保留期。继续时会改用已保存的模型文件重新准备这一步，并按新的报价请你再确认一次。",
+        "ui.workspace.processing.plan_superseded": "这份计划已不能继续，之后又为该模型建了新的计划。",
+        "ui.workspace.processing.plan_show_latest": "查看最新计划",
         "ui.workspace.processing.plan_waiting_alternative": "不想继续也可以：在下面重新选择步骤，另起一个计划。",
         "ui.workspace.processing.plan_submit_rejected": "处理步骤未能提交，请检查参数或服务。",
         "ui.workspace.processing.plan_delivery_skipped": "平台没有执行这次自动格式转换，也没有计费：格式可能已经有了、之前可能已扣过费、已有计划在等你处理、转换服务或价格已变化，或已超过等待时限。需要时可在该模型的「格式」页手动转换。",
@@ -4306,6 +4308,9 @@
         "ui.workspace.tasks.retry": "重试",
         "ui.workspace.tasks.retry_confirm": "确认重试",
         "ui.workspace.tasks.retry_awaiting": "重试需要你确认才会提交，再点一次重试即可确认，可能产生费用。",
+        "ui.workspace.tasks.price_current": "现价：{price}。",
+        "ui.workspace.tasks.price_changed": "价格已变，现价：{price}。",
+        "ui.workspace.tasks.price_credits": "{credits} 积分",
         "ui.workspace.tasks.retry_vendor_note": "这是供应商出错，不是你的输入问题。重试会重新提交这一步，可能再次计费。",
         "ui.workspace.tasks.retry_started": "已重新提交",
         "ui.workspace.tasks.retry_failed": "重试失败，请稍后再试",
@@ -19699,6 +19704,8 @@
             "ui.workspace.processing.plan_resume_source_incompatible": "Under the current rules this model cannot go into this step (it does not meet the service's input conditions), so continuing would fail and is no longer offered. Start the processing again with another service or model.",
             "ui.workspace.processing.plan_resume_frozen_expired": "The confirmed input of this step refers to the provider's original task, which is past its retention, so continuing would fail and is no longer offered. Start the processing again: the saved model file is used instead.",
             "ui.workspace.processing.plan_resume_saved_file": "The input prepared before the pause refers to the provider's original task, which is past its retention. Continuing prepares this step again with the saved model file and asks you to confirm the new price.",
+            "ui.workspace.processing.plan_superseded": "This plan can no longer continue; a later plan was made for this model.",
+            "ui.workspace.processing.plan_show_latest": "Show the latest plan",
             "ui.workspace.processing.plan_waiting_alternative": "If you would rather not continue, choose steps below to start another plan.",
             "ui.workspace.processing.plan_submit_rejected": "The processing step could not be submitted. Check the parameters or the service.",
             "ui.workspace.processing.plan_delivery_skipped": "The platform did not start this format conversion and nothing was charged: the formats may already be there, may already have been charged for, or belong to a plan that waits for you, the conversion service or its price changed, or the wait took too long. You can convert them from the model's Formats tab.",
@@ -19748,6 +19755,9 @@
             "ui.workspace.tasks.retry": "Retry",
             "ui.workspace.tasks.retry_confirm": "Confirm retry",
             "ui.workspace.tasks.retry_awaiting": "The retry is submitted only after you confirm. Click Retry again to confirm; it may incur charges.",
+            "ui.workspace.tasks.price_current": "Price now: {price}.",
+            "ui.workspace.tasks.price_changed": "The price has changed. Price now: {price}.",
+            "ui.workspace.tasks.price_credits": "{credits} credits",
             "ui.workspace.tasks.retry_vendor_note": "The provider failed; this is not a problem with your input. Retrying submits this step again and may be charged again.",
             "ui.workspace.tasks.retry_started": "Resubmitted",
             "ui.workspace.tasks.retry_failed": "Retry failed, please try again later",

@@ -38,6 +38,7 @@ import { useStyleLock } from '@/hooks/use-style-lock';
 import { createChatBrowserClient } from '@/lib/chat/browser-client';
 import { styleLockCapability } from '@/lib/workspace/style-lock-capability';
 import { selectionForSession } from '@/lib/workspace/session-scope';
+import type { AwaitedPrice } from '@/lib/workspace/task-retry';
 
 /** The whole artboard rasterised into one uploaded picture, and the mask of the same pixel size and origin. */
 export interface InpaintRequest {
@@ -119,6 +120,8 @@ export type PendingDirectTask = {
   approvedByPolicy?: boolean;
   nativeQuote?: NativeQuote | null;
   priceMode?: 'native';
+  /** A retry or reroll that waits for confirmation: the price that click pays (#1358). */
+  price?: AwaitedPrice;
   /** The server reports an already-approved grant; no further grant decision is needed. */
   grantApproved?: boolean;
   /** Inpaint only: what the finished result needs to land on the board as a layer (X8). */

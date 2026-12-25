@@ -1,6 +1,6 @@
-import type { ProductSchema } from '@/lib/product-schema';
+import { schemaText, type ProductSchema } from '@/lib/product-schema';
 import { withRequestReference } from '@/lib/problem-reference';
-import { parseRetryOutcome, type RetryOutcome } from '@/lib/workspace/task-retry';
+import { awaitedPriceAmount, parseRetryOutcome, type AwaitedPrice, type RetryOutcome } from '@/lib/workspace/task-retry';
 
 /**
  * 「再来一个」(#242): the server replays the succeeded task's frozen input with
@@ -18,8 +18,17 @@ export function rerollRoute(schema: ProductSchema, taskId: string): string | nul
   return template ? template.replace('{taskID}', encodeURIComponent(taskId)) : null;
 }
 
+/** The confirm button names the price its click pays (#1358). */
+export function confirmRerollLabel(schema: ProductSchema, price: AwaitedPrice | undefined): string {
+  const amount = awaitedPriceAmount(schema, price);
+  return `${schemaText(schema, 'ui.workspace.tasks.reroll_confirm')}${amount ? ` · ${amount}` : ''}`;
+}
+
 /** The server refuses a reroll (its detail is already Schema text). */
-export class RerollRefused extends Error {}
+export class RerollRefused extends Error {
+  /** The person declined this very request: it never ran and never will, so one more needs a new key (#1358). */
+  constructor(message: string, readonly declined = false) { super(message); }
+}
 
 /** Request one more of a succeeded task; `key` is reused when a decision is pending. */
 export async function requestReroll(
@@ -32,12 +41,12 @@ export async function requestReroll(
   if (!route) throw new Error('reroll route unavailable');
   const response = await fetch(route, { method: 'POST', headers: { 'Idempotency-Key': key } });
   if (!response.ok) {
-    const problem: { detail?: unknown } = await response.json().catch(() => ({}));
+    const problem: { detail?: unknown; code?: unknown } = await response.json().catch(() => ({}));
     const detail = withRequestReference(
       typeof problem.detail === 'string' && problem.detail !== '' ? problem.detail : fallback,
       problem,
     );
-    if (response.status === 409 || response.status === 404 || response.status === 400) throw new RerollRefused(detail);
+    if (response.status === 409 || response.status === 404 || response.status === 400) throw new RerollRefused(detail, problem.code === 'reroll_declined');
     throw new Error(`reroll ${response.status}`);
   }
   const outcome = parseRetryOutcome(await response.json().catch(() => null));

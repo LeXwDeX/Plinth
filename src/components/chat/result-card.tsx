@@ -39,6 +39,7 @@ import { canCreateGaussianSplat, gaussianSplatAvailableCount, gaussianSplatTool 
 import type { ImageGroupPresentation } from '@/lib/workspace/image-result-group';
 import { RejectCandidateDialog } from '@/components/chat/reject-candidate-dialog';
 import { preferencesAvailable, preferenceReasonPresetIds } from '@/lib/chat/preferences';
+import { confirmRerollLabel } from '@/lib/workspace/task-reroll';
 import { uploadObjectId } from '@/lib/workspace/versions';
 
 /** The stage object of an Agent crop (#587): no Task, addressed by its upload object id. */
@@ -350,7 +351,7 @@ export function ImageResultCard({
               onClick={() => void rerollTask(activeTask)}
               data-testid="chat-result-reroll"
             >
-              <RefreshCw />{awaiting[activeTask.taskId] ? schemaText(schema, 'ui.workspace.tasks.reroll_confirm') : schemaText(schema, 'ui.workspace.tasks.reroll')}
+              <RefreshCw />{awaiting[activeTask.taskId] ? confirmRerollLabel(schema, awaiting[activeTask.taskId].price) : schemaText(schema, 'ui.workspace.tasks.reroll')}
             </Action>
           ) : null}
           {downloadURL ? (
@@ -580,7 +581,7 @@ export function ModelResultCard({ taskId, result, cover, handle, sessionId, self
               onClick={() => void rerollTask(trackedTask)}
               data-testid="chat-result-reroll"
             >
-              <RefreshCw />{awaiting[trackedTask.taskId] ? schemaText(schema, 'ui.workspace.tasks.reroll_confirm') : schemaText(schema, 'ui.workspace.tasks.reroll')}
+              <RefreshCw />{awaiting[trackedTask.taskId] ? confirmRerollLabel(schema, awaiting[trackedTask.taskId].price) : schemaText(schema, 'ui.workspace.tasks.reroll')}
             </Action>
           ) : null}
           {detail ? (

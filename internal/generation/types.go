@@ -329,6 +329,8 @@ type ResourceState struct {
 	State    ResourceStateCode `json:"state"`
 	Reason   string            `json:"reason,omitempty"`
 	Deadline time.Time         `json:"deadline,omitempty"`
+	// SettledAt 是该槽位离开 pending 的时间（#1358）；升级前已结束的槽位没有。
+	SettledAt time.Time `json:"settled_at,omitzero"`
 }
 
 // ResourceUpdate 是 Provider 对非必需资源槽位的通用状态断言（有限枚举，

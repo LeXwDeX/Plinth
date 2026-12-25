@@ -110,6 +110,10 @@
 
 **任务状态来自 Schema。** 加工面板（`model-processing-panel.tsx`）判断来源任务是否成功、步骤先决条件与拒绝原因时，把 `schema.task_states` 传给 `processing-source` 的各函数，`useMemo`/`useCallback` 依赖里也包含它；前端不另建任务状态枚举。
 
+**从旧计划的失败卡进入「加工」（#1355）。** `retry-outlook-actions.tsx` 把计划 ID 与它的模型写入 `studio-store.processPlan`，该模型的面板读到后清掉，
+显示那一份计划并可直接重试；列表没有它时按 ID 读取。那份计划已不能继续而后面又有新计划时，显示 `plan_superseded` 与「查看最新计划」。
+其他入口、离开标签或提交新计划后，仍显示该模型最新的计划；最新计划在运行时照旧不能另建。
+
 **验证范围。** `src/lib/chat/send-queue.test.ts`（双标签页认领、持有过期、损坏持有、等待时长界限、`nextDrainStep`、`holdsToRelease`、无锁竞态、闸门、清理的 404 判定、探测计数与中止）、`src/store/send-queue-store-665.test.ts`（Web Locks 下认领与回合锁、他人回合锁下拒绝认领、被拒等待递增与降级为只看存储持有、计数随取得锁/删除会话/清空归零、按会话持有与随会话释放、心跳与可见时续期且不覆盖他人持有、加载时清扫、持有写入失败时消息只发一次、跨标签计数）、`src/lib/chat/session-recovery.test.ts`（`onRead` 与读取开始序号）、`src/lib/chat/browser-client-session-models.test.ts`（会话不存在的响应形状）、`src/lib/chat/pending-approvals.test.ts`（时钟偏移）。浏览器多标签页验收由 `scripts/regression/multi-tab-queue.mjs`（#765，同一 BrowserContext 两页，chromium 与 webkit，覆盖认领、跨页取消、刷新、持有者崩溃、无 Web Locks 回退）承担，运行状态见 `docs/regression-matrix.md` 的 R-765-5；后台降频一项由人工做。
 
 

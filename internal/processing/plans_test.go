@@ -100,6 +100,7 @@ func (catalog memoryCatalog) Normalize(_ generation.Capability, id generation.Of
 }
 
 type gatewayFake struct {
+	quote        func(generation.PrepareInputCommand) *generation.NativeQuote
 	tasks        map[generation.TaskID]generation.Task
 	commands     []generation.SubmitCommand
 	byKey        map[string]generation.TaskID
@@ -110,6 +111,13 @@ type gatewayFake struct {
 	lookupError  error
 	refetches    map[generation.TaskID]generation.RefetchEligibility
 	refetchError error
+	// stale marks inputs frozen under an older Catalog (#1358): the kernel
+	// refuses to submit them before it writes anything.
+	stale map[generation.PreparedInputID]bool
+}
+
+func (gateway *gatewayFake) PreparedStale(prepared generation.PreparedInput) bool {
+	return gateway.stale[prepared.ID]
 }
 
 func (gateway *gatewayFake) AttemptRefetch(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
@@ -150,6 +158,9 @@ func (gateway *gatewayFake) PrepareInput(_ context.Context, command generation.P
 	prepared := generation.PreparedInput{ID: id, OwnerID: command.OwnerID, SessionID: command.SessionID,
 		Capability: command.Capability, OfferingID: command.OfferingID, OfferingRevision: "v1",
 		NormalizedInput: command.Input, InputHash: string(id) + "-hash"}
+	if gateway.quote != nil {
+		prepared.NativeQuote = gateway.quote(command)
+	}
 	gateway.prepared[id] = prepared
 	return prepared, nil
 }
@@ -158,6 +169,9 @@ func (gateway *gatewayFake) SubmitPrepared(ctx context.Context, command generati
 	prepared, ok := gateway.prepared[command.PreparedInputID]
 	if !ok || prepared.OwnerID != command.OwnerID || prepared.SessionID != command.SessionID || command.AuthorizationRef == "" {
 		return generation.Accepted{}, &generation.Error{Code: generation.ErrForbidden, Operation: "submit_prepared"}
+	}
+	if gateway.stale[command.PreparedInputID] {
+		return generation.Accepted{}, &generation.Error{Code: generation.ErrConflict, Operation: "submit_prepared", Cause: generation.ErrNotSubmitted}
 	}
 	return gateway.Submit(ctx, generation.SubmitCommand{OwnerID: command.OwnerID, SessionID: command.SessionID,
 		Capability: prepared.Capability, OfferingID: prepared.OfferingID, Input: prepared.NormalizedInput,
@@ -721,7 +735,7 @@ func TestOfferingChangePausesUntilNewCostIsConfirmed(t *testing.T) {
 	if _, err := service.Resume(ctx, ResumeCommand{OwnerID: "owner", PlanID: plan.ID, ExpectedPlanVersion: paused.Version, ExpectedOfferingRevision: "v1"}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("resume with stale offering revision = %v", err)
 	}
-	resumed, err := service.Resume(ctx, ResumeCommand{OwnerID: "owner", PlanID: plan.ID, ExpectedPlanVersion: paused.Version, ExpectedOfferingRevision: "v2"})
+	resumed, err := service.Resume(ctx, ResumeCommand{OwnerID: "owner", PlanID: plan.ID, ExpectedPlanVersion: paused.Version, ExpectedOfferingRevision: "v2", ExpectedPrice: priceShown(paused)})
 	if err != nil || resumed.Steps[0].EstimatedCredits != 7 || resumed.Steps[0].Revision != "v2" {
 		t.Fatalf("resumed = %#v, %v", resumed, err)
 	}
@@ -810,7 +824,7 @@ func TestUnitPricedResumeUsesCurrentOfferingRevisionAndEstimate(t *testing.T) {
 			if tc.reprice {
 				currentRevision = "v2"
 			}
-			resumed, err := service.Resume(ctx, ResumeCommand{OwnerID: "owner", PlanID: plan.ID, ExpectedPlanVersion: paused.Version, ExpectedOfferingRevision: currentRevision})
+			resumed, err := service.Resume(ctx, ResumeCommand{OwnerID: "owner", PlanID: plan.ID, ExpectedPlanVersion: paused.Version, ExpectedOfferingRevision: currentRevision, ExpectedPrice: priceShown(paused)})
 			if err != nil || resumed.State != Pending || resumed.Steps[0].EstimatedCredits != tc.want {
 				t.Fatalf("resume with current total: plan=%#v err=%v", resumed, err)
 			}

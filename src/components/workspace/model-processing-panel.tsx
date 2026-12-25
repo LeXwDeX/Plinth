@@ -17,7 +17,7 @@ import { processingUnavailableNotice } from '@/lib/workspace/processing-refusals
 import { offeringQuoteText } from '@/lib/workspace/processing-cost';
 import { inputRuleViolations, missingRequiredParameters, parameterDefaults, uploadAssetInputs } from '@/lib/workspace/processing-inputs';
 import { uploadWorkspaceInputAssetResult } from '@/lib/workspace/input-asset-upload';
-import { continuePastCheckpoint, failedCheckpointStep, planHoldsModel, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, stepCreditSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
+import { continuePastCheckpoint, failedCheckpointStep, fetchProcessingPlan, planHoldsModel, PlanMissingError, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, stepCreditSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
 import { projectNativeTaskDetail } from '@/lib/workspace/task-projection';
 import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
@@ -94,17 +94,37 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   const asset = useMemo<ProcessingSourceAsset | null>(() => (tracked && measuredTriangles
     ? { ...tracked, triangles: measuredTriangles } : tracked), [tracked, measuredTriangles]);
   const ownedSession = Boolean(sessionID && source?.session_id === sessionID);
+  // #1355: the plan a card asked for; every other way into this tab shows the model's newest plan.
+  const [openedPlan, setOpenedPlan] = useState('');
+  const lastOpened = useRef<ProcessingPlan | null>(null);
+  const processPlan = useStudioStore((state) => state.processPlan);
   const plansRoute = sessionID ? `${schema.runtime.http.routes.processing_plans}?session_id=${encodeURIComponent(sessionID)}` : null;
   const { data: plans, mutate: reload } = useSWR<ProcessingPlan[]>(ownedSession ? plansRoute : null, async (route: string) => {
     const response = await fetch(route);
     if (!response.ok) throw new Error(`plans ${response.status}`);
     const body: { plans?: ProcessingPlan[] } = await response.json();
-    return body.plans ?? [];
+    const listed = body.plans ?? [];
+    if (!openedPlan || listed.some((plan) => plan.id === openedPlan)) return listed;
+    // The list is bounded; an old plan is read by itself. One that is gone leaves the newest plan. After any other
+    // failed read the plan stays as last read, so the buttons do not move to another plan under the pointer.
+    const opened = await fetchProcessingPlan(schema, openedPlan)
+      .catch((cause: unknown) => (!(cause instanceof PlanMissingError) && lastOpened.current?.id === openedPlan ? lastOpened.current : null));
+    lastOpened.current = opened;
+    return opened ? [...listed, opened] : listed;
   }, { refreshInterval: 2000, revalidateOnFocus: false });
-  const currentPlan = plans?.find((plan) => plan.source_task_id === selection.taskId && plan.source_asset_id === selection.assetId);
+  useEffect(() => {
+    if (processPlan?.taskId !== selection.taskId || processPlan.assetId !== selection.assetId) return;
+    setOpenedPlan(processPlan.id);
+    setError('');
+    useStudioStore.getState().clearProcessPlan();
+  }, [processPlan, selection.taskId, selection.assetId]);
+  useEffect(() => { if (openedPlan) void reload(); }, [openedPlan, reload]);
+  const modelPlans = plans?.filter((plan) => plan.source_task_id === selection.taskId && plan.source_asset_id === selection.assetId);
+  const latestPlan = modelPlans?.[0];
+  const currentPlan = modelPlans?.find((plan) => plan.id === openedPlan) ?? latestPlan;
   // A plan that only waits for the person to confirm a step does not hold the model (#326 P): they may start
   // another plan instead of continuing it.
-  const activePlan = planHoldsModel(currentPlan);
+  const activePlan = planHoldsModel(currentPlan) || planHoldsModel(latestPlan);
   // Continuing a paused step is shared with the 格式 tab (consent grant, revision checks, request body).
   const resume = useProcessingPlanResume(currentPlan, { onResumed: reload });
   const working = busy || resume.busy;
@@ -212,6 +232,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
       lastSubmit.current = { body, key };
       const response = await fetch(schema.runtime.http.routes.processing_plans, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body });
       if (!response.ok) { const problem: { detail?: string } = await response.json().catch(() => ({})); throw new Error(problem.detail || schemaText(schema, 'ui.workspace.processing.submit_failed')); }
+      setOpenedPlan('');
       await reload();
     } catch (cause) { setError(cause instanceof Error ? cause.message : schemaText(schema, 'ui.workspace.processing.submit_failed')); }
     finally { setBusy(false); }
@@ -222,6 +243,9 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   // #251: a failed checkpoint pauses the plan before the next step. The person
   // can continue (the check is recorded as waived) or let the Agent revise it.
   const checkpointStep = failedCheckpointStep(currentPlan);
+  // An earlier plan that ended with nothing to go on with: the person went on in a later one (#1355).
+  const superseded = currentPlan !== latestPlan && (currentPlan?.state === 'FAILED' || currentPlan?.state === 'PAUSED')
+    && !failedStep && !needsReconciliation && !checkpointStep && !resume.step;
   // 只对本面板核对出的那个原任务提示“已关联原任务”，它结束后或换成别的步骤任务时不再显示。
   const [linkedTaskID, setLinkedTaskID] = useState('');
   const reconcile = async () => {
@@ -354,6 +378,12 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
               {resume.label}
             </Action>
           </ReasonHint>}
+          {superseded && <p className="mt-2 text-muted-foreground" data-testid="processing-plan-superseded">
+            {schemaText(schema, 'ui.workspace.processing.plan_superseded')}
+          </p>}
+          {currentPlan !== latestPlan && schemaText(schema, 'ui.workspace.processing.plan_show_latest') && <Action type="button" variant="outline" size="xs" className="mt-2" onClick={() => { setOpenedPlan(''); setError(''); }}>
+            {schemaText(schema, 'ui.workspace.processing.plan_show_latest')}
+          </Action>}
           {currentPlan.state === 'PAUSED' && !activePlan && <p className="mt-2 text-muted-foreground" data-testid="processing-plan-alternative">
             {schemaText(schema, 'ui.workspace.processing.plan_waiting_alternative')}
           </p>}

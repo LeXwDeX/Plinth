@@ -281,14 +281,15 @@ func (r *Repository) DecideProductionBudget(ctx context.Context, ownerID, budget
 // back. Other grants without a reservation, claimed
 // grants (a submit is in flight) and decided grants are left untouched.
 func abandonUnboundGrantOnConn(ctx context.Context, conn *sql.Conn, owner, requestID string, now time.Time) error {
-	return abandonApprovedGrantOnConn(ctx, conn, owner, requestID, now, false)
+	return abandonApprovedGrantOnConn(ctx, conn, owner, requestID, now, false, false)
 }
 
 // abandonApprovedGrantOnConn is abandonUnboundGrantOnConn; with anyApproval
 // it denies the approved grant whoever approved it, with or without a
 // reservation (#665): the kernel refused it for good, so no later submit can
-// use it, and a step holding it must become restartable.
-func abandonApprovedGrantOnConn(ctx context.Context, conn *sql.Conn, owner, requestID string, now time.Time, anyApproval bool) error {
+// use it, and a step holding it must become restartable. With undecided it also
+// denies a grant that still waits for a decision (#1358).
+func abandonApprovedGrantOnConn(ctx context.Context, conn *sql.Conn, owner, requestID string, now time.Time, anyApproval, undecided bool) error {
 	if owner == "" || requestID == "" {
 		return nil
 	}
@@ -296,14 +297,18 @@ func abandonApprovedGrantOnConn(ctx context.Context, conn *sql.Conn, owner, requ
 	if anyApproval {
 		anyFlag = 1
 	}
+	waiting := executiongrant.Approved
+	if undecided {
+		waiting = executiongrant.Pending
+	}
 	stamp := formatTime(now)
 	result, err := conn.ExecContext(ctx, `UPDATE execution_grants
  SET status = 'denied', decided_by = ?, decided_at = ?, updated_at = ?
- WHERE request_id = ? AND owner_id = ? AND status = 'approved'
+ WHERE request_id = ? AND owner_id = ? AND status IN ('approved', ?)
  AND (? = 1 OR decided_by IN (?, ?) OR EXISTS (SELECT 1 FROM budget_reservations
   WHERE budget_reservations.grant_request_id = execution_grants.request_id
   AND budget_reservations.state = 'reserved' AND budget_reservations.task_id = ''))`,
-		executiongrant.AbandonedActor, stamp, stamp, requestID, owner, anyFlag, executiongrant.StepsActor, executiongrant.AccessKeyActor)
+		executiongrant.AbandonedActor, stamp, stamp, requestID, owner, string(waiting), anyFlag, executiongrant.StepsActor, executiongrant.AccessKeyActor)
 	if err != nil {
 		return err
 	}
@@ -348,7 +353,7 @@ func (r *Repository) AbandonRefusedExecutionGrant(ctx context.Context, owner, re
 			rollbackGrantConn(conn)
 		}
 	}()
-	if err := abandonApprovedGrantOnConn(ctx, conn, owner, requestID, time.Now().UTC(), true); err != nil {
+	if err := abandonApprovedGrantOnConn(ctx, conn, owner, requestID, time.Now().UTC(), true, false); err != nil {
 		return err
 	}
 	if err := commitGrantConn(ctx, conn); err != nil {
@@ -356,6 +361,44 @@ func (r *Repository) AbandonRefusedExecutionGrant(ctx context.Context, owner, re
 	}
 	committed = true
 	return nil
+}
+
+// RetireExecutionGrantKey is the data-layer side of
+// executiongrant.Service.RetireKey (#1358). Reading the grant and denying it is
+// one write transaction, as claiming it for a Task is, so exactly one of them
+// happens.
+func (r *Repository) RetireExecutionGrantKey(ctx context.Context, owner, key string) (executiongrant.Status, error) {
+	if owner == "" || key == "" {
+		return "", executiongrant.ErrInvalid
+	}
+	conn, err := r.grantWriteConn(ctx)
+	if err != nil {
+		return "", err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			rollbackGrantConn(conn)
+		}
+	}()
+	grant, err := scanGrant(conn.QueryRowContext(ctx, grantSelect+` WHERE owner_id = ? AND idempotency_key = ?`, owner, key))
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := abandonApprovedGrantOnConn(ctx, conn, owner, grant.RequestID, time.Now().UTC(), true, true); err != nil {
+		return "", err
+	}
+	if grant, err = grantByRequest(ctx, conn, owner, grant.RequestID); err != nil {
+		return "", err
+	}
+	if err := commitGrantConn(ctx, conn); err != nil {
+		return "", err
+	}
+	committed = true
+	return grant.Status, nil
 }
 
 // ReleaseUnboundBudgetReservation is the data-layer side of

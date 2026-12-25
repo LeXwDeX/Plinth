@@ -97,8 +97,13 @@ func TestReconcileAbsentRequiresCurrentCostResumeAndNewAuthorizationOnSameKey(t 
 	if _, err := s.Resume(ctx, ResumeCommand{OwnerID: plan.OwnerID, PlanID: plan.ID, ExpectedPlanVersion: cleared.Version, ExpectedOfferingRevision: "v1"}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("old cost allowed: %v", err)
 	}
-	resumed, err := s.Resume(ctx, ResumeCommand{OwnerID: plan.OwnerID, PlanID: plan.ID, ExpectedPlanVersion: cleared.Version, ExpectedOfferingRevision: "v2"})
-	if err != nil || resumed.Steps[0].EstimatedCredits != 11 {
+	// The new cost is shown first; the next continue takes it (#1358).
+	asked, err := s.Resume(ctx, ResumeCommand{OwnerID: plan.OwnerID, PlanID: plan.ID, ExpectedPlanVersion: cleared.Version, ExpectedOfferingRevision: "v2"})
+	if err != nil || asked.Failure != ReasonOfferingChanged || asked.Steps[0].EstimatedCredits != 11 {
+		t.Fatalf("asked=%+v err=%v", asked, err)
+	}
+	resumed, err := s.Resume(ctx, ResumeCommand{OwnerID: plan.OwnerID, PlanID: plan.ID, ExpectedPlanVersion: asked.Version, ExpectedOfferingRevision: "v2"})
+	if err != nil || resumed.State != Pending || resumed.Steps[0].EstimatedCredits != 11 {
 		t.Fatalf("resume=%+v err=%v", resumed, err)
 	}
 	if err := s.advanceAll(ctx); err != nil {
