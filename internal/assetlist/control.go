@@ -83,6 +83,18 @@ func (service *Service) ControlRun(
 // reason, because presence and step_cap pauses end without the person. A list
 // without a run, or one that opens no turns, has nothing to pause.
 func (service *Service) PauseForFailure(ctx context.Context, ownerID, projectID, listID string) error {
+	return service.pauseFromItem(ctx, ownerID, projectID, listID, PauseFailure)
+}
+
+// PauseForCancellation is PauseForFailure for an item whose Task the person
+// stopped (#1444): the list waits as if they had paused it. Only a presence
+// pause changes its reason: user and failure wait for the person anyway, and a
+// list paused at the step cap has no other item left to start.
+func (service *Service) PauseForCancellation(ctx context.Context, ownerID, projectID, listID string) error {
+	return service.pauseFromItem(ctx, ownerID, projectID, listID, PauseUser)
+}
+
+func (service *Service) pauseFromItem(ctx context.Context, ownerID, projectID, listID, reason string) error {
 	const attempts = 3
 	var err error
 	for range attempts {
@@ -97,8 +109,11 @@ func (service *Service) PauseForFailure(ctx context.Context, ownerID, projectID,
 		if run.Status != RunRunning && run.Status != RunPaused {
 			return nil
 		}
+		if reason == PauseUser && run.Status == RunPaused && run.PauseReason != PausePresence {
+			return nil
+		}
 		_, err = service.runs.TransitionRun(ctx, run.OwnerID, run.ListID, run.Status, RunPaused,
-			PauseFailure, run.UpdatedAt, service.clock())
+			reason, run.UpdatedAt, service.clock())
 		if !errors.Is(err, ErrConflict) {
 			return err
 		}

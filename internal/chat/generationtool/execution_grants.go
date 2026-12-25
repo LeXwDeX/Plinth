@@ -189,6 +189,13 @@ func (executor *Executor) prepareAgentOperation(
 	if result, refused := executor.cardPriceRefusal(ctx, command, capability, offering, prepared, awaitsApproval); refused {
 		return result, nil
 	}
+	if !awaitsApproval && !prepared.NativeQuote.Zero() {
+		if text, err := executor.CanceledHold(ctx, command, offering.ID); err != nil {
+			return chat.ToolResult{NoSubmission: true}, err
+		} else if text != "" {
+			return canceledHoldResult(command, text), nil
+		}
+	}
 	if awaitsApproval {
 		// A step that gets an approval card: when the same thing is already
 		// waiting on a card, point the agent at that card instead of creating a
@@ -537,6 +544,16 @@ func (executor *Executor) resumeAgentOperation(
 	if err != nil {
 		executor.abandonBudgetReservation(ctx, op)
 		return executor.harnessRefusal(command, err)
+	}
+	if (grant.ApprovedByPolicy() || grant.ApprovedByBudget()) && !prepared.NativeQuote.Zero() {
+		// The policy approved it before the person stopped a Task of this turn (a
+		// call that waited for admission, or that a restart replays, #1444).
+		if text, err := executor.CanceledHold(ctx, command, prepared.OfferingID); err != nil {
+			return chat.ToolResult{NoSubmission: true}, err
+		} else if text != "" {
+			executor.abandonBudgetReservation(ctx, op)
+			return canceledHoldResult(command, text), nil
+		}
 	}
 	accepted, err := preparedGateway.SubmitPrepared(context.WithoutCancel(ctx), generation.SubmitPreparedCommand{
 		OwnerID: generation.OwnerID(op.OwnerID), SessionID: op.SessionID,

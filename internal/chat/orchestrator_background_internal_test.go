@@ -13,6 +13,7 @@ func TestBackgroundTaskVisible(t *testing.T) {
 	later := now.Add(time.Minute)
 	failure := &generation.Failure{Class: generation.FailureRejected}
 	finished := func(at time.Time) *time.Time { return &at }
+	stopped := &generation.Failure{Class: generation.FailureRejected, Reason: generation.FailureReasonCanceledByUser}
 	cases := []struct {
 		name      string
 		task      generation.Task
@@ -22,6 +23,9 @@ func TestBackgroundTaskVisible(t *testing.T) {
 		{name: "running", task: generation.Task{State: generation.TaskRunning}, lastReply: now, want: true},
 		{name: "succeeded", task: generation.Task{State: generation.TaskSucceeded}, lastReply: earlier, want: false},
 		{name: "cancelled", task: generation.Task{State: generation.TaskCanceled}, lastReply: earlier, want: false},
+		{name: "the person canceled after the reply", task: generation.Task{State: generation.TaskCanceled, Failure: stopped, FinishedAt: finished(later)}, lastReply: now, want: true},
+		{name: "the person canceled before the reply", task: generation.Task{State: generation.TaskCanceled, Failure: stopped, FinishedAt: finished(earlier)}, lastReply: now, want: false},
+		{name: "the provider canceled after the reply", task: generation.Task{State: generation.TaskCanceled, Failure: failure, FinishedAt: finished(later)}, lastReply: now, want: false},
 		{name: "failed after the reply", task: generation.Task{State: generation.TaskFailed, Failure: failure, FinishedAt: finished(later)}, lastReply: now, want: true},
 		{name: "failed before the reply", task: generation.Task{State: generation.TaskFailed, Failure: failure, FinishedAt: finished(earlier)}, lastReply: now, want: false},
 		{name: "failed with no finish time", task: generation.Task{State: generation.TaskFailed, Failure: failure}, lastReply: now, want: true},

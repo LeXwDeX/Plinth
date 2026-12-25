@@ -46,7 +46,7 @@ func assetListTaskSource(reader assetListTaskReader) chat.AssetListTaskSource {
 			generation.ListQuery{
 				SessionID: sessionID,
 				States: []generation.TaskState{
-					generation.TaskSucceeded, generation.TaskFailed,
+					generation.TaskSucceeded, generation.TaskFailed, generation.TaskCanceled,
 				},
 				Limit: 100,
 			})

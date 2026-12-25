@@ -247,6 +247,9 @@ type Config struct {
 	// Texts gives both consent texts in the turn's locale (#632); nil keeps
 	// the default-locale copy.
 	Texts *catalog.TextLocalizer
+	// Cancellations answers for Tasks the person stopped (#1444); nil holds
+	// nothing.
+	Cancellations Cancellations
 	// ParameterOverridden tells the Agent that a set_params value does not
 	// apply because the person set the parameter on the panel (#759; Product
 	// Schema chat.session_parameters.agent_value_overridden, {parameter} and
@@ -268,6 +271,7 @@ type Executor struct {
 	threeViewService      *threeview.Service
 	params                *agentparams.Store
 	parameterOverridden   string
+	cancellations         Cancellations
 	generate              chat.ToolExecutor
 	preflight             func(command chat.ToolCommand) string
 	submissionGate        func(ctx context.Context, command chat.ToolCommand) string
@@ -448,6 +452,7 @@ func New(config Config) (*Executor, error) {
 		context:                config.Context,
 		params:                 config.Params,
 		parameterOverridden:    config.ParameterOverridden,
+		cancellations:          config.Cancellations,
 		generate:               config.Generate,
 		projection:             config.Projection,
 		historyLookup:          config.HistoryLookup,

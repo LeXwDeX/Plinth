@@ -89,13 +89,13 @@ func (runs *submitRuns) RunSummaries(_ context.Context, _, _ string) (map[string
 }
 
 func newAssetListSubmitService(t *testing.T, runs *submitRuns,
-	tasks chat.AssetListTaskSource) *chat.Service {
+	tasks chat.AssetListTaskSource, mutate ...func(*chat.AssetListPolicy)) *chat.Service {
 	t.Helper()
-	return newAssetListSubmitServiceWithSchema(t, runs, defaultAssetListSchema(t), tasks)
+	return newAssetListSubmitServiceWithSchema(t, runs, defaultAssetListSchema(t), tasks, mutate...)
 }
 
 func newAssetListSubmitServiceWithSchema(t *testing.T, runs *submitRuns,
-	schema catalog.AssetListSchema, tasks chat.AssetListTaskSource) *chat.Service {
+	schema catalog.AssetListSchema, tasks chat.AssetListTaskSource, mutate ...func(*chat.AssetListPolicy)) *chat.Service {
 	t.Helper()
 	listService, err := assetlist.New(assetlist.Config{
 		Repository:      newAssetListRepo(),
@@ -113,10 +113,14 @@ func newAssetListSubmitServiceWithSchema(t *testing.T, runs *submitRuns,
 	if err != nil {
 		t.Fatal(err)
 	}
-	service.SetAssetLists(chat.AssetListPolicy{
+	policy := chat.AssetListPolicy{
 		Service: listService, Schema: schema, Tasks: tasks,
 		Delivery: product.Application().ModelDelivery,
-	})
+	}
+	for _, change := range mutate {
+		change(&policy)
+	}
+	service.SetAssetLists(policy)
 	return service
 }
 

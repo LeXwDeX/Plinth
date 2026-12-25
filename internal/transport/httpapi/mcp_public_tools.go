@@ -510,6 +510,9 @@ func (s *Server) mcpTaskView(locale string, task generation.Task) (mcpTaskView, 
 		if advice == "" {
 			advice = s.application.Chat.Processing.Failures.Actions[string(report.Action)]
 		}
+		if report.Canceled != "" {
+			advice = s.application.Chat.Agent.UserCanceledTexts().For(string(report.Canceled)) // #1444
+		}
 		advice = s.mcpText(locale, advice)
 		detail := ""
 		upstream := false

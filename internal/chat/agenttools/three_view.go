@@ -198,6 +198,13 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 			return chat.ToolResult{AgentContent: strings.ReplaceAll(e.threeView.Messages.DuplicateRun, "{run}", moved),
 				NoSubmission: true}, nil
 		}
+		if e.cancellations != nil {
+			if text, err := e.cancellations.CanceledStart(ctx, command, selected.Capability, selected.ID); err != nil {
+				return chat.ToolResult{NoSubmission: true}, err
+			} else if text != "" {
+				return chat.ToolResult{AgentContent: text, NoSubmission: true}, nil
+			}
+		}
 		// A new run is one paid generation of the turn, counted against
 		// max_generation_calls_per_turn like generateWithParams (#563); the
 		// same call back on its own run (recovery, observation) does not
@@ -296,6 +303,9 @@ func (e *Executor) createThreeView(ctx context.Context, command chat.ToolCommand
 	case executiongrant.Approved:
 	default:
 		return chat.ToolResult{NoSubmission: true}, fmt.Errorf("unexpected skill grant state %q", grant.Status)
+	}
+	if result, held, err := e.holdThreeView(ctx, command, execution.Step.Spec.OfferingID, &grant); held {
+		return result, err
 	}
 	stopped, err = e.skillTurnStopped(ctx, command.OwnerID, command.SessionID, command.AssistantMessageID)
 	if err != nil {
@@ -1089,13 +1099,20 @@ func (e *Executor) continueThreeView(ctx context.Context, command chat.ToolComma
 			content = strings.NewReplacer("{view}", e.threeViewSlotLabel(result, result.View),
 				"{reasons}", result.FailedReasons).Replace(messages.ConsistencyFailed)
 		} else {
-			reason := e.threeView.Continuation.Reasons[result.Reason]
+			reason, err := e.canceledContinuationReason(ctx, command, run.Steps[0].Spec.OfferingID, result)
+			if err != nil {
+				return chat.ToolResult{TaskID: command.BoundTaskID}, err
+			}
+			canceled := reason != ""
+			if !canceled {
+				reason = e.threeView.Continuation.Reasons[result.Reason]
+			}
 			if reason == "" {
 				reason = result.Reason
 			}
 			reason = fillThreeViewReasons(reason, result.FailedReasons)
 			template := messages.AgentPaused
-			if (result.Reason == threeview.ReasonViewAlreadyStarted ||
+			if (canceled || result.Reason == threeview.ReasonViewAlreadyStarted ||
 				result.Reason == threeview.ReasonViewAwaitingApproval ||
 				result.Reason == threeview.ReasonViewApprovalMayLapse ||
 				result.Reason == threeview.ReasonViewNotStartedContinue ||

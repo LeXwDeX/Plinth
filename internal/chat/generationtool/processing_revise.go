@@ -79,6 +79,9 @@ func (executor *Executor) ReviseProcessingPlan(ctx context.Context, command chat
 			approvedPlan = &summary.Plan
 		}
 	}
+	if result, held, err := executor.planHold(ctx, command, stepsAfterRevision(plan, arguments, contingency)); held {
+		return result, err
+	}
 	revised, err := executor.plans.Revise(ctx, processing.ReviseCommand{
 		ApprovedPlan:        approvedPlan,
 		Harness:             turnHarnessBinding(command),

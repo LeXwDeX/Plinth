@@ -185,12 +185,27 @@ func (service *Service) SubmitAssetListItem(ctx context.Context, command ToolCom
 				stateReason = string(AssetListFailureReport(task).Category)
 			}
 		}
+		if stopped, ok := AssetListUserCanceled(tasks); ok {
+			taskID, stateReason = string(stopped.ID), string(generation.CategoryCanceledByUser)
+		}
 		// The item is terminal after this report, so the runner never judges
 		// its turn: a charge that is possible pauses the list here (#1343). The
 		// pause comes first, or the runner could claim the next item between
 		// the two writes; without it the item stays working for the runner.
+		waits, err := AssetListWaitsAfterCancel(ctx, policy.TurnCanceled, command.OwnerID, command.SessionID,
+			command.AssistantMessageID, tasks, run.UpdatedAt)
+		if err != nil {
+			return assetListRefusal(reportFailed), nil
+		}
 		if _, possible := AssetListPossibleCharge(tasks); possible {
 			if err := policy.Service.PauseForFailure(ctx, command.OwnerID,
+				strings.TrimSpace(command.Options.ProjectID), item.ListID); err != nil {
+				return assetListRefusal(reportFailed), nil
+			}
+		} else if waits {
+			// The person stopped the item's Task: the list waits for them here
+			// too, instead of paying for the next item (#1444).
+			if err := policy.Service.PauseForCancellation(ctx, command.OwnerID,
 				strings.TrimSpace(command.Options.ProjectID), item.ListID); err != nil {
 				return assetListRefusal(reportFailed), nil
 			}
@@ -464,6 +479,49 @@ func latestAssetListTask(tasks []generation.Task, state generation.TaskState) (g
 		}
 	}
 	return latest, found
+}
+
+// AssetListUserCanceled returns the item's Task that the person stopped (#1444),
+// when nothing ended after it: the newest thing that happened to the item is
+// their own decision, not a failure.
+func AssetListUserCanceled(tasks []generation.Task) (generation.Task, bool) {
+	ended := func(task generation.Task) time.Time {
+		if task.FinishedAt != nil {
+			return *task.FinishedAt
+		}
+		return task.CreatedAt
+	}
+	var latest generation.Task
+	for index, task := range tasks {
+		if index == 0 || ended(task).After(ended(latest)) {
+			latest = task
+		}
+	}
+	_, stopped := generation.UserCanceled(latest)
+	return latest, stopped
+}
+
+// TurnCanceledReader reports whether the person stopped a Task of the session
+// after the turn began and has approved nothing there since: the fact that keeps
+// the turn from paying by itself (#1444).
+type TurnCanceledReader func(ctx context.Context, ownerID, sessionID, turnID string) (bool, error)
+
+// AssetListWaitsAfterCancel reports whether the list waits for the person who
+// stopped a Task of the item after since, when they last moved the list (#1444).
+// canceled decides whether they answered that stop: what the platform submits by
+// itself, such as the next step of a processing plan, does not. Without it every
+// such stop waits.
+func AssetListWaitsAfterCancel(ctx context.Context, canceled TurnCanceledReader, ownerID, sessionID, turnID string,
+	tasks []generation.Task, since time.Time) (bool, error) {
+	for _, task := range tasks {
+		if _, stopped := generation.UserCanceled(task); stopped && task.FinishedAt != nil && task.FinishedAt.After(since) {
+			if canceled == nil {
+				return true, nil
+			}
+			return canceled(ctx, ownerID, sessionID, turnID)
+		}
+	}
+	return false, nil
 }
 
 // AssetListFailureReport classifies the failed Task that ends a list item, for
