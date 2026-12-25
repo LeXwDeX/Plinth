@@ -585,6 +585,9 @@ type postSuccessState struct {
 	SubmissionKey string                    `json:"submission_key,omitempty"`
 	Format        string                    `json:"format,omitempty"`
 	Conversions   map[string]conversionItem `json:"conversions"`
+	// Unsent counts the conversion POSTs in a row that never got a connection
+	// after the Task succeeded; it only spaces the next ones out.
+	Unsent int `json:"unsent,omitempty"`
 }
 
 // observePostSuccessConversion 是成功后观察的 Tripo 私有编排：
@@ -816,6 +819,29 @@ func (a *Adapter) observePostSuccessConversion(
 			}
 			remoteID, err := a.convertModel(ctx, options.ConvertEndpoint, request.Job.RemoteID, format, submissionKey, extras)
 			if err != nil {
+				logConversionFailure(ctx, request, format, err)
+				// No connection was made: nothing reached the upstream, so the
+				// format is sent again on a later poll (#1436). No status GET
+				// comes before this POST, and the run may last a day: the wait
+				// doubles, or an outage would repeat the POST every poll.
+				if permit != nil && conversionNeverSent(err) {
+					permit.Result = generation.DispatchResultNotDispatched
+					restoreConversionItem(state.Conversions, format, previous, existed)
+					slot.Release()
+					state.Unsent++
+					if inflight == 0 {
+						base.PollAfter = max(base.PollAfter, conversionUnsentWait(state.Unsent))
+					}
+					base.Phase = generation.UpstreamRunning
+					base.Progress = 50
+					base.DedupeKey = privateDedupeKey("convert", format, "not-sent", strconv.Itoa(len(state.Conversions)))
+					base.Opaque = encodePostSuccessState(state)
+					base.Dispatch = permit
+					return base, nil
+				}
+				// The upstream was reached, so the run of missing connections is
+				// over even when it refuses the POST below.
+				state.Unsent = 0
 				// The account pool is full (code 2000) and this path is gated by
 				// the pool: restore the entry, release the slot and queue again
 				// without spending the retry budget (C4). Without a pool the
@@ -866,6 +892,7 @@ func (a *Adapter) observePostSuccessConversion(
 				RetryAttempts:    attempts,
 				Attempts:         previous.Attempts,
 			}
+			state.Unsent = 0
 			state.Stage = "models/convert"
 			state.SubmissionKey = submissionKey
 			state.Format = format
@@ -964,8 +991,12 @@ func (a *Adapter) postSuccessCompletion(
 	state postSuccessState,
 	plan conversionPlan,
 ) generation.Observation {
-	// The post-success run is over: free the attempt's upstream slot.
-	a.releasePool(request.Offering, request.AttemptID)
+	// Free the attempt's upstream slot, unless a child still runs upstream: a
+	// round that only waits for it ends here too, and a slot given back early
+	// lets the pool admit more jobs than the upstream takes (#1436).
+	if len(submittedFormats(plan.selections, state.Conversions)) == 0 {
+		a.releasePool(request.Offering, request.AttemptID)
+	}
 	base.Phase = generation.UpstreamCompleted
 	base.Progress = 100
 	base.DedupeKey = "post-success:" + string(request.AttemptID) + ":" + strconv.Itoa(len(state.Conversions))

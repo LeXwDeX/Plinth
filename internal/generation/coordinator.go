@@ -433,6 +433,13 @@ func (m *Module) applyObservation(
 			NotDispatched: obs.Dispatch.Result == DispatchResultNotDispatched,
 		}
 		checkpoints.markSettled()
+		// The permit overwrote attempt.Opaque with the dispatch intent. A dropped
+		// observation below still commits this Attempt, so it must carry the
+		// Provider state that goes with the settled receipt; otherwise a refused
+		// dispatch keeps reading as one without an answer (#1436).
+		if len(obs.Opaque) > 0 {
+			attempt.Opaque = obs.Opaque
+		}
 	}
 	if staleObservation(lease.Task, attempt, obs) {
 		if validPrivateCheckpointUpdate(lease, attempt, obs, eventType) {

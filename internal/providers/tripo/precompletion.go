@@ -346,6 +346,21 @@ func (a *Adapter) observePreCompletionFormats(ctx context.Context, request gener
 			}
 			remoteID, err := a.convertModel(ctx, options.ConvertEndpoint, request.Job.RemoteID, format, submissionKey, extras)
 			if err != nil {
+				logConversionFailure(ctx, request, format, err)
+				// No connection was made: nothing reached the upstream, so the
+				// format goes back to what it was and is sent again on a later
+				// poll, under a new permit (#1436). The job timeout bounds it.
+				// It needs no doubling wait of its own: the status GET above
+				// fails first in an outage and the kernel backs that off, while
+				// a longer wait here could cross the job timeout of a paid base.
+				if permit != nil && conversionNeverSent(err) {
+					permit.Result = generation.DispatchResultNotDispatched
+					restoreConversionItem(state.Conversions, format, previous, existed)
+					slot.Release()
+					observation := preCompletionRunning(base, state)
+					observation.Dispatch = permit
+					return observation, nil
+				}
 				// The account pool is full (code 2000) and this path is gated by
 				// the pool: this is not a per-format rate limit. Restore the
 				// entry, release the slot and queue again without spending the
