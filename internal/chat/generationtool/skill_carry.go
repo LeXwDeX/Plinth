@@ -28,25 +28,55 @@ func carriesStyleSkill(command chat.ToolCommand, skill callSkill) bool {
 // carriedStepDecided reports whether the person already decided the steps of
 // this turn with their model and price: a plan's continuation, the answer of a
 // card option that names its step, or a turn beside an active approved plan that
-// has a step this tool runs. A plan of other steps (3D only) decides no picture.
-func (executor *Executor) carriedStepDecided(ctx context.Context, command chat.ToolCommand) bool {
+// has a step of one of the capabilities: the tool's, then the one the call
+// resolved to, because a plan of edits only does not decide a new picture; none
+// given asks about the turn alone. A plan of 3D steps decides no picture.
+func (executor *Executor) carriedStepDecided(ctx context.Context, command chat.ToolCommand, capabilities ...generation.Capability) bool {
 	if command.Options.PlanContinuation != "" || command.ChoiceScope != nil && command.ChoiceScope.Step != nil {
 		return true
 	}
 	summary, active := executor.activeBudgetPlan(ctx, command)
-	return active && slices.ContainsFunc(command.Tool.Execution.Capabilities, func(capability generation.Capability) bool {
+	return active && slices.ContainsFunc(capabilities, func(capability generation.Capability) bool {
 		return summary.Plan.Allows(string(capability), "") || len(summary.Plan.PinnedOfferings(string(capability))) > 0
 	})
 }
 
 // carriedSkillGivesWay reports whether the step runs without the carried Skill:
 // its model cannot take it, and that model is the person's, by the decided step
-// or the session's lock. On a model the Agent chose the call is refused for free
-// instead, and the Agent names another one in the same reply.
-func (executor *Executor) carriedSkillGivesWay(command chat.ToolCommand, skill callSkill, offering generation.Offering, capability generation.Capability, prompt string) bool {
+// the session's lock or the arguments of the card option they picked. An active
+// plan decides only the models it allows. On a model the Agent chose the call is refused for free instead, and the Agent
+// names another one in the same reply.
+func (executor *Executor) carriedSkillGivesWay(ctx context.Context, command chat.ToolCommand, skill callSkill, offering generation.Offering, capability generation.Capability, prompt string) bool {
 	return carriesStyleSkill(command, skill) &&
-		(command.CarriedStepDecided || executor.planModelLock(command, capability) != "") &&
-		!executor.carriedSkillFits(command, offering, capability, prompt)
+		!executor.carriedSkillFits(command, offering, capability, prompt) &&
+		(executor.planModelLock(command, capability) != "" || executor.carriedStepDecided(ctx, command) ||
+			executor.planAllowsStep(ctx, command, capability, offering) ||
+			executor.answeredOptionNames(ctx, command, offering))
+}
+
+// answeredOptionNames reports whether the turn answers a card, on the card,
+// whose picked option carries the arguments of a call of this tool that name
+// the Offering's model (a concept direction). Such a card names no step, so
+// ChoiceScope does not tell.
+func (executor *Executor) answeredOptionNames(ctx context.Context, command chat.ToolCommand, offering generation.Offering) bool {
+	latest := executor.latestUserIndex(command.History, len(command.History))
+	if executor.choices == nil || latest < 0 || command.History[latest].ID == "" || command.Tool.ModelArgument == "" {
+		return false
+	}
+	cards, err := executor.choices.ListChoices(ctx, command.OwnerID, command.SessionID, executor.chat.Choice.ListLimit)
+	return err == nil && slices.ContainsFunc(cards, func(card chat.Choice) bool {
+		if card.State != chat.ChoiceAnswered || card.AnswerSource != chat.ChoiceAnsweredOnCard ||
+			card.AnswerMessageID != command.History[latest].ID || card.ToolName != command.Tool.Name {
+			return false
+		}
+		option, found := card.Option(card.AnswerOptionID)
+		var arguments map[string]json.RawMessage
+		if !found || json.Unmarshal(option.Arguments, &arguments) != nil {
+			return false
+		}
+		model := strings.TrimSpace(rawString(arguments[command.Tool.ModelArgument]))
+		return model != "" && modelMatches(offering, model)
+	})
 }
 
 // carriedSkillFits reports whether the Offering applies the carried Skill and
@@ -63,7 +93,8 @@ func (executor *Executor) carriedSkillFits(command chat.ToolCommand, offering ge
 
 // leaveCarriedSkill records that the step runs without the carried Skill: no
 // Skill on the approval card or in the reply, and a note that tells the Agent
-// to say so.
+// to say so. The command keeps the Skill's ID, which its fingerprint names on a
+// resume.
 func (executor *Executor) leaveCarriedSkill(command chat.ToolCommand, skill *callSkill, offering generation.Offering) {
 	template := executor.chat.Skills.Directory.Messages.CarriedNotApplied
 	if strings.TrimSpace(template) == "" {

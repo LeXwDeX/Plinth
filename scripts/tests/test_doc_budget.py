@@ -233,12 +233,13 @@ GRANDFATHERED = {
     # +1036 bytes: what holds the paid steps of a turn after the person canceled (#1444), an execution contract change.
     # +81 bytes: a production plan the person approved ends that hold, and its steps are held too (#1444).
     # +446 bytes: the read-only quote of a processing plan (#1449), an interface contract.
-    "docs/architecture/07-generation-processing.md": (1036559, 7256, 388),
+    # +139 bytes: refused sketches take no place in the concept count (#1447), an execution contract change.
+    "docs/architecture/07-generation-processing.md": (1036698, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).
-    # +940 bytes: the Skill of a turn that continues from a card or a plan (#1447), an execution contract change.
-    "docs/architecture/08-product-interaction.md": (77167, 3097, 32),
+    # +973 bytes: the Skill of a turn that continues from a card or a plan (#1447), an execution contract change.
+    "docs/architecture/08-product-interaction.md": (77200, 3097, 32),
     # +872 bytes: the recharge guard for failures that may have been charged (#1321), an execution contract change.
     # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
     # +986 bytes: what a charged, undelivered conversion of an earlier Offering revision keeps (#1337), same rule.

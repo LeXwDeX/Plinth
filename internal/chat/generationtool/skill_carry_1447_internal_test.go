@@ -41,7 +41,7 @@ func TestCarriedStyleSkillKeepsTheDecidedModel1447(t *testing.T) {
 	} {
 		command := carriedCommand1447(refine, configuration)
 		test.edit(&command)
-		command.CarriedStepDecided = executor.carriedStepDecided(context.Background(), command)
+		command.CarriedStepDecided = executor.carriedStepDecided(context.Background(), command, command.Tool.Execution.Capabilities...)
 		if got := modelIDs1447(executor.callParameterOfferings(command, all, modelInput{})); got != test.want {
 			t.Errorf("%s: candidates = %q, want %q", name, got, test.want)
 		}
@@ -77,7 +77,7 @@ func TestActivePlanDecidesOnlyTheStepsItHas1447(t *testing.T) {
 		"picture, a model": {budget.PlanStep{Capability: string(generation.TextToImage), OfferingID: "plain"}, true},
 	} {
 		executor.grants = &executiongrant.Service{Modes: budgetMode1447{}, Budgets: activePlan1447{plan: budget.Plan{Steps: []budget.PlanStep{test.step}}}}
-		if got := executor.carriedStepDecided(context.Background(), command); got != test.decided {
+		if got := executor.carriedStepDecided(context.Background(), command, command.Tool.Execution.Capabilities...); got != test.decided {
 			t.Errorf("%s: decided = %v", name, got)
 		}
 	}
@@ -212,6 +212,106 @@ func TestCarriedStyleSkillRefusesAModelOnlyTheAgentNamed1447(t *testing.T) {
 			t.Errorf("%s: refused for the Skill = %v: %+v", name, refused, result)
 		}
 	}
+}
+
+// #1447: a plan beside the turn decides the models it allows. The Agent's own
+// model outside its pins is refused, and a plan with only the tool's other
+// capability leaves the choice to the models that take the Skill.
+func TestActivePlanDecidesOnlyTheModelsItAllows1447(t *testing.T) {
+	for name, test := range map[string]struct {
+		step      budget.PlanStep
+		named     string
+		submitted string
+	}{
+		"the plan's model":             {budget.PlanStep{Capability: string(generation.TextToImage), OfferingID: "fake/plain"}, "plain", "fake/plain"},
+		"a model outside the plan":     {budget.PlanStep{Capability: string(generation.TextToImage), OfferingID: "fake/large"}, "plain", ""},
+		"an edit planned, a new image": {budget.PlanStep{Capability: string(generation.ImageToImage), OfferingID: "fake/plain"}, "", "fake/large"},
+	} {
+		executor, refine, configuration := skillChoiceRig(t)
+		gateway := &planGateway1447{offerings: []generation.Offering{textModel1447("plain", 0), textModel1447("large", 5000, executor.chat.Skills.Feature)}}
+		withGrants1447(executor, gateway, noOperation1447{})
+		executor.grants.Modes, executor.grants.Budgets = budgetMode1447{}, activePlan1447{plan: budget.Plan{Steps: []budget.PlanStep{test.step}}}
+		command := carriedCommand1447(refine, configuration)
+		if test.named != "" {
+			command.Call.Arguments = json.RawMessage(`{"prompt":"a cat","model":"` + test.named + `"}`)
+		}
+		result, _ := executor.Execute(context.Background(), command, func(chat.ToolObservation) error { return nil })
+		got := ""
+		for _, submitted := range gateway.submitted {
+			got += string(submitted.OfferingID)
+		}
+		if got != test.submitted {
+			t.Errorf("%s: submitted on %q, want %q: %+v", name, got, test.submitted, result)
+		}
+	}
+}
+
+type answeredCards1447 struct {
+	chat.ChoiceStore
+	cards []chat.Choice
+}
+
+func (store answeredCards1447) ListChoices(context.Context, string, string, int) ([]chat.Choice, error) {
+	return store.cards, nil
+}
+
+// #1447: a direction card names no step, but the arguments of the option the
+// person picked may name the model. That model is theirs: the step runs on it
+// without the Skill. Another model the Agent names is still refused.
+func TestCarriedStyleSkillKeepsTheModelOfTheAnsweredOption1447(t *testing.T) {
+	for named, want := range map[string]int{"plain": 1, "other": 0} {
+		executor, refine, configuration := skillChoiceRig(t)
+		gateway := &planGateway1447{offerings: []generation.Offering{textModel1447("plain", 0), textModel1447("other", 0), textModel1447("large", 5000, executor.chat.Skills.Feature)}}
+		withGrants1447(executor, gateway, noOperation1447{})
+		executor.SetChoices(answeredCards1447{cards: []chat.Choice{{ID: "card", Kind: "concept_direction", ToolName: refine.Name, State: chat.ChoiceAnswered,
+			AnswerSource: chat.ChoiceAnsweredOnCard, AnswerMessageID: "answer", AnswerOptionID: "a",
+			Options: []chat.ChoiceOption{{ID: "a", Arguments: json.RawMessage(`{"prompt":"a cat","model":"plain"}`)}}}}})
+		command := carriedCommand1447(refine, configuration)
+		command.History = []chat.Message{{ID: "answer", Role: executor.chat.Roles.User, Content: "a"}}
+		command.Call.Arguments = json.RawMessage(`{"prompt":"a cat","model":"` + named + `"}`)
+		result, _ := executor.Execute(context.Background(), command, func(chat.ToolObservation) error { return nil })
+		if len(gateway.submitted) != want {
+			t.Errorf("%s: %d submissions, want %d: %+v", named, len(gateway.submitted), want, result)
+		}
+	}
+}
+
+type preparedCalls1447 struct {
+	OperationStore
+	prepared map[string]bool
+}
+
+func (store preparedCalls1447) LoadAgentOperation(_ context.Context, _, _, _, call string) (Operation, error) {
+	if store.prepared[call] {
+		return Operation{}, nil
+	}
+	return Operation{}, ErrOperationNotFound
+}
+
+// #1447: a sketch refused before it was prepared (the carried Skill does not
+// fit the model the Agent named) drew nothing, so the Agent can still draw it
+// on another model in the same reply. One the person declined keeps its place.
+func TestARefusedSketchTakesNoPlaceInTheCount1447(t *testing.T) {
+	executor, _, _ := skillChoiceRig(t)
+	withGrants1447(executor, &submitGateway1447{}, preparedCalls1447{prepared: map[string]bool{"declined": true}})
+	concept := &executor.chat.ConceptDirections
+	concept.Enabled, concept.SketchTool, concept.MaxCount = true, "create_concept_sketch", 1
+	for call, limited := range map[string]bool{"refused": false, "declined": true} {
+		command := chat.ToolCommand{Tool: catalog.ChatToolSchema{Name: concept.SketchTool}, EarlierCalls: []chat.ToolCall{{ID: call, Name: concept.SketchTool}}}
+		if got := executor.conceptSketchLimit(context.Background(), command) != ""; got != limited {
+			t.Errorf("%s: limited = %v", call, got)
+		}
+	}
+}
+
+// planGateway1447 lists several models.
+type planGateway1447 struct {
+	submitGateway1447
+	offerings []generation.Offering
+}
+
+func (gateway *planGateway1447) Offerings(generation.Capability) []generation.Offering {
+	return gateway.offerings
 }
 
 func pricedByQuality1447(executor *Executor) generation.Offering {

@@ -434,7 +434,7 @@ func (executor *Executor) Execute(
 		// command as the first preparation.
 		command, *skill = executor.resolveCallSkill(command)
 		if carriesStyleSkill(command, *skill) {
-			command.CarriedStepDecided = executor.carriedStepDecided(ctx, command)
+			command.CarriedStepDecided = executor.carriedStepDecided(ctx, command, command.Tool.Execution.Capabilities...)
 			executor.restoreCarriedSkill(ctx, command, skill)
 		}
 	}
@@ -621,6 +621,7 @@ func (executor *Executor) execute(
 	if len(referenceURLs) > 0 {
 		capability = command.Tool.Capability
 	}
+	command.CarriedStepDecided = command.CarriedStepDecided && executor.carriedStepDecided(ctx, command, capability)
 	var offering generation.Offering
 	if selectsOfferingByArgument(command.Tool) {
 		// #189: the Agent names the Offering (a template, or the source Task
@@ -826,8 +827,7 @@ func (executor *Executor) execute(
 	// apply; resolveCallSkill already cleared it from the command.
 	skills, skillExecution := executor.promptSkills(command)
 	styled := command.Options.SkillID != ""
-	if skill := callSkillFrom(ctx); executor.carriedSkillGivesWay(command, *skill, offering, capability, prompt) {
-		// #1447: the command keeps the Skill's ID, which its fingerprint names on a resume.
+	if skill := callSkillFrom(ctx); executor.carriedSkillGivesWay(ctx, command, *skill, offering, capability, prompt) {
 		executor.leaveCarriedSkill(command, skill, offering)
 		styled = false
 	}
