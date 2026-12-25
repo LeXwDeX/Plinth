@@ -8,6 +8,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // upgrade makes every input frozen so far one of an older Catalog.
@@ -107,6 +108,42 @@ func TestARefusedOldInputWithANewPriceAsksOnce1358(t *testing.T) {
 	}
 	if advanced(t, service, plan.ID); len(gateway.commands) != 1 {
 		t.Fatalf("commands = %+v", gateway.commands)
+	}
+}
+
+// Whatever pause an approved step is in, a new price is shown before it is paid,
+// and the plan read then names today's price, not the frozen one.
+func TestAnApprovedStepWithANewNativePriceShowsItFirst1358(t *testing.T) {
+	service, gateway, _, plan := policyPlanFixture(t, "remesh", "budget")
+	gateway.submitError = errors.New("connection lost")
+	advanced(t, service, plan.ID)
+	gateway.submitError = nil
+	store := service.store.(*memoryStore)
+	paused := frozenAt(store.plans[plan.ID])
+	step := &paused.Steps[0]
+	paused.Failure, step.Failure, step.SubmissionUncertain = ReasonOfferingUnavailable, ReasonOfferingUnavailable, false
+	store.plans[plan.ID] = paused
+	setOffering(service, func(o *generation.Offering) {
+		o.NativePricing = &schema.NativePricing{Version: 1, Unit: "credit", UnitLabel: "credits", BaseAmount: "9"}
+	})
+	asked, err := resumeNow(t, service, paused, "")
+	if err != nil || asked.State != Paused || asked.Failure != ReasonOfferingChanged {
+		t.Fatalf("asked = %+v, %v", asked, err)
+	}
+	if advanced(t, service, plan.ID); len(gateway.commands) != 0 {
+		t.Fatal("paid the new price without an answer")
+	}
+	shown, err := service.Get(context.Background(), "owner", plan.ID)
+	if err != nil || shown.Failure != ReasonOfferingChanged || !shown.Steps[0].Resumable ||
+		shown.Steps[0].NativeQuote == nil || shown.Steps[0].NativeQuote.TotalAmount != "9" {
+		t.Fatalf("shown = %+v, %v", shown, err)
+	}
+	if store.plans[plan.ID].Steps[0].NativeQuote != nil {
+		t.Fatal("reading the plan changed the stored one")
+	}
+	confirmed, err := resumeNow(t, service, asked, "")
+	if err != nil || confirmed.State != Pending || !schema.SameNativeQuote(confirmed.Steps[0].NativeQuote, shown.Steps[0].NativeQuote) {
+		t.Fatalf("confirmed = %+v, %v", confirmed, err)
 	}
 }
 

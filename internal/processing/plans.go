@@ -665,12 +665,18 @@ func (s *Service) assess(ctx context.Context, plan Plan) Plan {
 				return plan
 			}
 			reason, resumable, known := s.resumeOutlook(ctx, plan, index)
-			if !known || reason == "" {
+			changed := reason == ReasonOfferingChanged || reason == "" && plan.Steps[index].Failure == ReasonOfferingChanged
+			if !known || reason == "" && !changed {
 				return plan
 			}
 			plan.Steps = slices.Clone(plan.Steps)
 			shown := &plan.Steps[index]
-			shown.Failure, plan.Failure = reason, reason
+			if changed {
+				s.showTodaysPrice(shown)
+			}
+			if reason != "" {
+				shown.Failure, plan.Failure = reason, reason
+			}
 			if !resumable {
 				shown.State, shown.Resumable, shown.Retryable = Failed, false, false
 				plan.State = Failed
@@ -1020,11 +1026,12 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 				// stays executable for the old key, and a point-in-time lookup
 				// cannot retire it, so a new key could admit a second paid Task:
 				// the grant is retired first, and without that proof the plan is
-				// refused as it was (#1358). An unknown submission is continued
-				// without a price, so a new one is shown before it is paid; one
-				// that cannot be proved absent stays with advance, which never
-				// submits it at another price.
-				continued, err := s.continueOutdated(ctx, plan, index, command.ExpectedOfferingRevision, !step.SubmissionUncertain || !repriced)
+				// refused as it was (#1358). Only plan_offering_changed shows
+				// today's price (assess), so from any other pause a new price is
+				// shown before it is paid. An unknown submission that cannot be
+				// proved absent stays with advance, which never submits it at
+				// another price.
+				continued, err := s.continueOutdated(ctx, plan, index, command.ExpectedOfferingRevision, !repriced || step.Failure == ReasonOfferingChanged)
 				if !step.SubmissionUncertain || !errors.Is(err, ErrReconcileFrozenChanged) {
 					return continued, err
 				}

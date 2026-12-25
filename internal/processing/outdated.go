@@ -38,6 +38,24 @@ func (s *Service) outdated(ctx context.Context, owner generation.OwnerID, step *
 	return err == nil && s.staleInput(prepared), false, nil
 }
 
+// showTodaysPrice puts the price a continue would freeze on a step shown as
+// plan_offering_changed, in place of the one it was frozen at. Its revision
+// stays the frozen one and the stored step is not changed; a price that cannot
+// be worked out now leaves the old one.
+func (s *Service) showTodaysPrice(step *Step) {
+	offering, ok := s.catalog.Get(step.OfferingID)
+	if !ok {
+		return
+	}
+	input, err := refrozenStepInput(offering, step.Input)
+	if err != nil {
+		return
+	}
+	if credits, quote, err := processingPrice(offering, input); err == nil {
+		step.EstimatedCredits, step.NativeQuote = credits, quote
+	}
+}
+
 // neverSubmitted proves that the step's key has no Task and can never get one,
 // the only ground on which a step may be prepared again under a new key: its
 // grant is denied for good first, in the transaction a submission would have to

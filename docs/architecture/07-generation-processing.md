@@ -391,7 +391,7 @@ Catalog 换版后，内核在写入前拒绝旧的冻结输入（`generation.Err
   Grant 已认领或已绑定、应有却找不到、读取失败，都不算证明，不重新提交。
 - **加工计划**（`internal/processing/outdated.go`）。等待确认的步骤读出为 `plan_offering_changed`，用户点继续后按现价重新冻结、换新键，
   再按批准方式确认。后台提交时被拒的，价格未变就直接重新准备；其他写入前的拒绝停在 `plan_prepare_unavailable`。
-  提交结果不明的步骤，继续时价格已变就先停在 `plan_offering_changed`。旧批准不沿用到新输入。
+  其他暂停继续时价格已变，先停在 `plan_offering_changed` 并显示现价。旧批准不沿用到新输入。
 - **平台补格式的计划。** 平台自己批准、没人接手的步骤，证明从未提交后以 `plan_delivery_skipped` 结束并让出格式，不付费。
 - **重试与再次生成。** 旧请求作废后换下一个键（原键加 `#1`、`#2`…，`executiongrant.CurrentKey` 逐个找到现用的键）；
   免费取回的拦截按原键识别。用户本人拒绝的不重新准备。
