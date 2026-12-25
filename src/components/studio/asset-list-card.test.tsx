@@ -322,11 +322,54 @@ describe('AssetListCard (#327)', () => {
     // The second click of a double click: the person has not seen the new content yet.
     fireEvent.click(button(), { detail: 2 });
     expect(decide).toHaveBeenCalledTimes(sent);
-    fireEvent.click(button(), { detail: 1 });
+    // Enter pressed again right away has no click count, and holding it does not get through later either.
+    const refused = Date.now();
+    const now = vi.spyOn(Date, 'now');
+    try {
+      for (const elapsed of [100, 500, 900]) {
+        now.mockReturnValue(refused + elapsed);
+        fireEvent.click(button(), { detail: 0 });
+      }
+      expect(decide).toHaveBeenCalledTimes(sent);
+      now.mockReturnValue(refused + 2000);
+      fireEvent.click(button(), { detail: 1 });
+    } finally {
+      now.mockRestore();
+    }
     await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
     expect(decide).toHaveBeenCalledTimes(sent + 1);
     expect(decide).toHaveBeenLastCalledWith('proj', 'listid', decision, 2);
     expect(screen.queryByTestId('asset-list-error')).toBeNull();
+  });
+
+  it('does not decide on content that a re-read replaced just before the click (#1437)', async () => {
+    const decide = vi.fn().mockResolvedValue(detail({ status: 'confirmed', effective_status: 'confirmed' }));
+    const { onDecided, rerender } = renderCard({ decide, detail: detail({ version: 0 }) });
+    // The click that brings the window to the front starts a read; its answer lands before the click does.
+    rerender(detail({ version: 1 }));
+    fireEvent.click(screen.getByTestId('asset-list-confirm'), { detail: 1 });
+    expect(decide).not.toHaveBeenCalled();
+    expect(screen.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.decide_stale']);
+
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
+    // A read that finds the same version costs no extra click.
+    rerender(detail({ version: 1 }));
+    fireEvent.click(screen.getByTestId('asset-list-confirm'), { detail: 1 });
+    now.mockRestore();
+    await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
+    expect(decide.mock.calls).toEqual([['proj', 'listid', 'confirm', 1]]);
+  });
+
+  it('confirms with one click right after its own save (#1437)', async () => {
+    const saved = detail({ version: 2 });
+    const decide = vi.fn().mockResolvedValue(detail({ status: 'confirmed', effective_status: 'confirmed' }));
+    const { onEdited, rerender } = renderCard({ decide, edit: vi.fn().mockResolvedValue(saved) });
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.click(screen.getByTestId('asset-list-save'));
+    await waitFor(() => expect(onEdited).toHaveBeenCalledTimes(1));
+    rerender(saved);
+    fireEvent.click(screen.getByTestId('asset-list-confirm'), { detail: 1 });
+    await waitFor(() => expect(decide).toHaveBeenCalledWith('proj', 'listid', 'confirm', 2));
   });
 
   it('withdraws the replace offer once the list was decided elsewhere (#1437)', async () => {

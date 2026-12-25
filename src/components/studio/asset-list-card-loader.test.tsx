@@ -421,7 +421,10 @@ describe('asset list card loader', () => {
       expect((panel.getByTestId('asset-list-item-name-0') as HTMLInputElement).value).toBe('Local role');
       expect(panel.getByTestId('asset-list-edit-stale')).toBeTruthy();
 
+      // The person reads the new content before the next click.
+      const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
       fireEvent.click(chat.getByTestId('asset-list-confirm'));
+      now.mockRestore();
       await waitFor(() => expect(chat.queryByTestId('asset-list-confirm')).toBeNull());
       expect(decide.mock.calls.map((call) => call[3])).toEqual([1, 2]);
       expect(chat.queryByTestId('asset-list-error')).toBeNull();

@@ -155,8 +155,8 @@ GRANDFATHERED = {
     # +1236 bytes: the order of the pause and the item, a charge at the step cap, deleted references and how the cards
     # refresh (#1430), an execution contract and a frontend data flow change.
     # +610 bytes: when a card reads a list that changed elsewhere (#1437), a frontend data flow change.
-    # +552 bytes: a list decision names the version the person saw (#1437), an execution contract change.
-    "docs/architecture/03-backend-modules.md": (380633, 3488, 138),
+    # +657 bytes: a list decision names the version the person saw (#1437), an execution contract change.
+    "docs/architecture/03-backend-modules.md": (380738, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.
