@@ -85,6 +85,12 @@ func (runs *fakeRuns) TransitionRun(
 	if run := runs.run(ownerID, listID); run != nil && run.Status != to && !run.UpdatedAt.Equal(expectedUpdatedAt) {
 		return assetlist.Run{}, assetlist.ErrConflict
 	}
+	// As the store does, a presence pause can become the person's.
+	if run := runs.run(ownerID, listID); run != nil && to == assetlist.RunPaused && run.Status == to &&
+		run.PauseReason == assetlist.PausePresence && pauseReason == assetlist.PauseUser && run.UpdatedAt.Equal(expectedUpdatedAt) {
+		run.PauseReason, run.UpdatedAt = pauseReason, at
+		return *run, nil
+	}
 	return runs.UpdateRunStatus(ctx, ownerID, listID, from, to, pauseReason, at)
 }
 

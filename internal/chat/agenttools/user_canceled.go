@@ -33,7 +33,17 @@ func (e *Executor) holdThreeView(ctx context.Context, command chat.ToolCommand, 
 	if err != nil {
 		return chat.ToolResult{NoSubmission: true}, true, err
 	}
-	return chat.ToolResult{AgentContent: text, NoSubmission: true}, text != "", nil
+	if text == "" {
+		return chat.ToolResult{}, false, nil
+	}
+	if grant != nil {
+		// The view will not submit this approval: give back what it holds of the
+		// approved plan, as the generation tools do. The release is idempotent.
+		if err := e.skillRuntime.Grants.AbandonBudgetReservation(context.WithoutCancel(ctx), grant.OwnerID, grant.RequestID); err != nil {
+			return chat.ToolResult{NoSubmission: true}, true, err
+		}
+	}
+	return chat.ToolResult{AgentContent: text, NoSubmission: true}, true, nil
 }
 
 // canceledContinuationReason words the two stops of a continuation that follow

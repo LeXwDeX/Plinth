@@ -6,14 +6,16 @@ import (
 	"errors"
 	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
 // TurnUserCanceled reports whether the person stopped a Task of the session
 // since the Agent turn began, or since they last approved a step of the Agent
-// there, whichever is later (#1444): a message, an answered choice card (both
-// start a turn) and an approved card are each a new decision. It reads only
+// or a production plan there, whichever is later (#1444): a message, an answered
+// choice card (both start a turn) and an approved card are each a new decision.
+// A plan approved while the turn runs starts no turn; this one goes on with it. It reads only
 // stored facts, so a turn resumed after a restart gets the same answer, and a
 // deleted Task still counts. A Task the provider ended as canceled does not. A
 // turn that does not exist has nothing to hold.
@@ -50,7 +52,13 @@ func (r *Repository) TurnUserCanceled(ctx context.Context, owner, session, turnI
  AND (source = ? OR budget_eligible = 1)
  AND decided_by NOT LIKE '`+executiongrant.PolicyActorPrefix+`%' AND decided_by NOT LIKE '`+executiongrant.BudgetActorPrefix+`%' AND decided_by NOT LIKE 'system%'`,
 		owner, session, executiongrant.Approved, executiongrant.Claimed, executiongrant.Bound, executiongrant.AgentPending)
-	return stopped.After(approved), err
+	if err != nil || !stopped.After(approved) {
+		return false, err
+	}
+	planned, err := r.latestTime(ctx, `SELECT decided_at FROM production_budgets
+ WHERE owner_id = ? AND session_id = ? AND state IN (?, ?, ?) AND decided_at IS NOT NULL`,
+		owner, session, budget.StateActive, budget.StateExhausted, budget.StateCompleted)
+	return err == nil && stopped.After(planned), err
 }
 
 // latestTime is the latest instant of a one-column query, zero when it has none.

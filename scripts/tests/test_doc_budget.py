@@ -131,7 +131,8 @@ GRANDFATHERED = {
     # +319 bytes: the upgrade note of #1434 (one optional text).
     # +778 bytes: how to go back from v1.10.2 to v1.10.0 without losing paid Tasks.
     # +541 bytes: the upgrade note of #1444 (two optional groups of texts, how to roll back).
-    "docs/deployment.md": (193181, 1752, 39),
+    # +158 bytes: the external MCP enum a custom Catalog has to extend for #1444.
+    "docs/deployment.md": (193339, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -160,7 +161,9 @@ GRANDFATHERED = {
     # +610 bytes: when a card reads a list that changed elsewhere (#1437), a frontend data flow change.
     # +657 bytes: a list decision names the version the person saw (#1437), an execution contract change.
     # +698 bytes: how a Task the person canceled reaches the Agent (#1444), an execution contract change.
-    "docs/architecture/03-backend-modules.md": (381436, 3488, 138),
+    # +154 bytes: a list also pauses when the Agent reports a canceled item itself, and a presence pause does not
+    # hide the stop (#1444), an execution contract change.
+    "docs/architecture/03-backend-modules.md": (381590, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.
@@ -219,7 +222,8 @@ GRANDFATHERED = {
     # +697 bytes: what the declared cost of zero of the background removal changes, and the switch the inpaint dialog
     # offers (#1437), an execution contract and a frontend data flow change.
     # +1036 bytes: what holds the paid steps of a turn after the person canceled (#1444), an execution contract change.
-    "docs/architecture/07-generation-processing.md": (1036032, 7256, 388),
+    # +81 bytes: a production plan the person approved ends that hold, and its steps are held too (#1444).
+    "docs/architecture/07-generation-processing.md": (1036113, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

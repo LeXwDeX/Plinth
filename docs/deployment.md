@@ -711,7 +711,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：取消自建抠图不再写可能计费（#1437）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-25.1437.3`。自定义 `CATALOG_FILE` 不改照常启动，取消说明仍写可能计费；抠图服务确实不收费时，给 `matting/default/background-removal` 加 `"cost": {"base_credits": 0}`。升级前提交的抠图任务沿用冻结的旧声明，取消时仍写可能计费。
 
-**升级说明：取消后先等用户决定（#1444）。** 没有数据库迁移，Catalog revision `2026-12-25.1444.1`。新增可选 `application.chat.agent.user_canceled`（`uncharged`、`may_charge`、`charged`、`hold`）与 `asset_list.messages.run_summary_reason_canceled_by_user`（中英文）；自定义 `CATALOG_FILE` 不补照常启动，拦截照样生效，前者用内建中文文案。升级前取消的付费任务对 Agent 说「可能已扣费」。旧镜像不认识这些键，回滚时换回升级前的 Catalog。
+**升级说明：取消后先等用户决定（#1444）。** 没有数据库迁移，Catalog revision `2026-12-25.1444.1`。新增可选 `application.chat.agent.user_canceled`（`uncharged`、`may_charge`、`charged`、`hold`）与 `asset_list.messages.run_summary_reason_canceled_by_user`（中英文）；自定义 `CATALOG_FILE` 不补照常启动，拦截照样生效，前者用内建中文文案；开了外部 MCP 的，`mcp_public.status_block.schema` 里 `failure.category` 的枚举要补 `canceled_by_user`，否则校验结果的客户端会报错。升级前取消的付费任务对 Agent 说「可能已扣费」。旧镜像不认识这些键，回滚时换回升级前的 Catalog。
 
 **升级说明：制作清单按看到的版本确认（#1437）。** 没有数据库迁移。清单决定接口新增可选的 `expected_version`，不带的旧页面与脚本照旧。可选文案 `ui.asset_list.decide_stale`（中英文）缺了就用 `ui.asset_list.edit_stale`。回滚到旧镜像后，没刷新的页面点确认会得到 400，刷新即可。
 

@@ -197,6 +197,13 @@ func (service *Service) SubmitAssetListItem(ctx context.Context, command ToolCom
 				strings.TrimSpace(command.Options.ProjectID), item.ListID); err != nil {
 				return assetListRefusal(reportFailed), nil
 			}
+		} else if AssetListWaitsAfterCancel(tasks, run.UpdatedAt) {
+			// The person stopped the item's Task: the list waits for them here
+			// too, instead of paying for the next item (#1444).
+			if err := policy.Service.PauseForCancellation(ctx, command.OwnerID,
+				strings.TrimSpace(command.Options.ProjectID), item.ListID); err != nil {
+				return assetListRefusal(reportFailed), nil
+			}
 		}
 		finished, err := policy.Service.FinishItem(ctx, assetlist.FinishItemInput{
 			OwnerID:     command.OwnerID,
@@ -487,6 +494,30 @@ func AssetListUserCanceled(tasks []generation.Task) (generation.Task, bool) {
 	}
 	_, stopped := generation.UserCanceled(latest)
 	return latest, stopped
+}
+
+// AssetListWaitsAfterCancel reports whether the list waits for the person who
+// stopped a Task of the item after since (#1444). A Task that was already
+// running and ended later, or a free step, does not answer that stop: the turn
+// submits nothing paid by itself after it, so only a paid Task created since,
+// which the person approved, does. Paid is what that hold reads as paid, an
+// Offering that is not metered in credits included.
+func AssetListWaitsAfterCancel(tasks []generation.Task, since time.Time) bool {
+	var stopped time.Time
+	for _, task := range tasks {
+		if _, canceled := generation.UserCanceled(task); canceled && task.FinishedAt != nil && task.FinishedAt.After(stopped) {
+			stopped = *task.FinishedAt
+		}
+	}
+	if !stopped.After(since) {
+		return false
+	}
+	for _, task := range tasks {
+		if task.CreatedAt.After(stopped) && !generation.FreeOffering(task.Offering) && !task.NativeQuote.Zero() {
+			return false
+		}
+	}
+	return true
 }
 
 // AssetListFailureReport classifies the failed Task that ends a list item, for

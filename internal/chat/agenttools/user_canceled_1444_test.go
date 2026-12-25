@@ -6,6 +6,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
@@ -28,6 +29,17 @@ func (s stoppedTurn1444) CanceledStart(context.Context, chat.ToolCommand, genera
 }
 func (stoppedTurn1444) CanceledTaskText(chat.ToolCommand, generation.Task) string { return "stopped" }
 
+// releasedPlan1444 counts the approvals whose plan reservation was given back.
+type releasedPlan1444 struct {
+	executiongrant.ProductionBudgetStore
+	released int
+}
+
+func (p *releasedPlan1444) ReleaseUnboundBudgetReservation(context.Context, string, string) error {
+	p.released++
+	return nil
+}
+
 // #1444: a three-view group the session would start by itself submits no view
 // after the person canceled, whether that was before the call or between the
 // policy's approval and the submission.
@@ -45,10 +57,16 @@ func TestThreeViewSubmitsNothingAfterThePersonCanceled1444(t *testing.T) {
 			executor.skillRuntime.Grants.Modes = autoMode1444{}
 			executor.skillRuntime.Grants.Policy = approvalpolicy.New("auto", []string{"manual", "budget", "auto"}, nil, []string{string(generation.ImageToImage)})
 			executor.cancellations = tc.cancellations
+			plan := &releasedPlan1444{}
+			executor.skillRuntime.Grants.Budgets = plan
 			result, err := executor.Execute(context.Background(), command, nil)
 			if err != nil || gateway.prepares != tc.prepares || gateway.submits != tc.submits ||
 				(tc.submits == 0) != (result.NoSubmission && result.AgentContent == "held") {
 				t.Fatalf("result = %+v, %v; %d prepares, %d submits", result, err, gateway.prepares, gateway.submits)
+			}
+			// An approval that is not used gives back what it holds of the plan.
+			if want := tc.prepares - tc.submits; plan.released != want {
+				t.Fatalf("released = %d, want %d", plan.released, want)
 			}
 		})
 	}

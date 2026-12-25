@@ -54,6 +54,17 @@ func TestTurnUserCanceled1444(t *testing.T) {
 	if _, err := f.repo.db.Exec(`UPDATE execution_grants SET decided_by='policy:auto'`); err != nil {
 		t.Fatal(err)
 	}
+	// So is a production plan approved while the turn runs, not one that waits.
+	if _, err := f.repo.db.Exec(`INSERT INTO production_budgets
+ (id, owner_id, session_id, plan_json, limits_json, state, created_at, decided_by)
+ VALUES ('pb-1444', 'owner-a', 'session-a', '{}', '[{"unit":"u","unit_label":"U","amount":"1"}]', 'pending', '2026-01-01T00:00:08Z', '')`); err != nil {
+		t.Fatal(err)
+	}
+	check("a plan that waits", "turn-a", true)
+	if _, err := f.repo.db.Exec(`UPDATE production_budgets SET state='active', decided_by='person', decided_at='2026-01-01T00:00:09Z'`); err != nil {
+		t.Fatal(err)
+	}
+	check("after an approved plan", "turn-a", false)
 	insertGrantTurn(t, f.repo, "turn-b", "owner-a", "session-a")
 	if _, err := f.repo.db.Exec(`UPDATE go_chat_turns SET created_at='2026-01-01T00:01:00Z' WHERE assistant_message_id='turn-b'`); err != nil {
 		t.Fatal(err)

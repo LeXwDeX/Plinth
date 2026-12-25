@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
@@ -90,7 +91,9 @@ func canceledHoldResult(command chat.ToolCommand, text string) chat.ToolResult {
 
 // planHold holds a processing plan whose steps the platform would then submit
 // by itself: any step that costs something and that the session does not leave
-// to a person.
+// to a person. A step the approved production plan names is not left to one,
+// whatever the capability list says; its grant names no turn, so no later check
+// would hold it.
 func (executor *Executor) planHold(ctx context.Context, command chat.ToolCommand, steps []processing.Step) (chat.ToolResult, bool, error) {
 	for _, step := range steps {
 		if step.State == processing.Succeeded || step.State == processing.Skipped || step.NativeQuote.Zero() {
@@ -101,7 +104,13 @@ func (executor *Executor) planHold(ctx context.Context, command chat.ToolCommand
 			extra = false
 		}
 		if executor.approvalNeedsHuman(ctx, command.OwnerID, command.SessionID, step.Capability, step.EstimatedCredits, extra) {
-			continue
+			planned, err := executor.productionPlanAllows(ctx, command, step)
+			if err != nil {
+				return chat.ToolResult{NoSubmission: true}, true, err
+			}
+			if !planned {
+				continue
+			}
 		}
 		text, err := executor.CanceledHold(ctx, command, step.OfferingID)
 		if err != nil {
@@ -112,6 +121,22 @@ func (executor *Executor) planHold(ctx context.Context, command chat.ToolCommand
 		}
 	}
 	return chat.ToolResult{}, false, nil
+}
+
+// productionPlanAllows reports whether the session's approved production plan
+// may approve the step without a person, as the approve mode does before its
+// capability list.
+func (executor *Executor) productionPlanAllows(ctx context.Context, command chat.ToolCommand, step processing.Step) (bool, error) {
+	if executor.grants == nil || executor.grants.Modes == nil {
+		return false, nil
+	}
+	mode, err := executor.grants.Modes.SessionApprovalMode(ctx, command.OwnerID, command.SessionID)
+	if err != nil || executor.grants.Policy.NormalizeMode(mode) != approvalpolicy.ModeBudget {
+		return false, err
+	}
+	summary, found, err := executor.grants.BudgetSummary(ctx, command.OwnerID, command.SessionID)
+	return err == nil && found && summary.State == budget.StateActive &&
+		summary.Plan.Allows(string(step.Capability), string(step.OfferingID)), err
 }
 
 // stepsAfterRevision lists the steps the platform would submit because of this

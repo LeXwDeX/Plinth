@@ -347,8 +347,18 @@ func (runner *Runner) resumePresencePauses(ctx context.Context, now time.Time) e
 		if !present {
 			continue
 		}
+		// Coming back is no answer to a Task the person stopped meanwhile (#1444).
+		stopped, err := runner.canceledInRun(ctx, run)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("read canceled tasks of asset list run %s: %w", run.ID, err))
+			continue
+		}
+		to, reason := assetlist.RunRunning, ""
+		if stopped {
+			to, reason = assetlist.RunPaused, assetlist.PauseUser
+		}
 		if _, err := runner.runs.TransitionRun(ctx, run.OwnerID, run.ListID,
-			assetlist.RunPaused, assetlist.RunRunning, "", run.UpdatedAt, now); err != nil &&
+			assetlist.RunPaused, to, reason, run.UpdatedAt, now); err != nil &&
 			!errors.Is(err, assetlist.ErrConflict) {
 			errs = append(errs, fmt.Errorf("resume asset list run %s: %w", run.ID, err))
 		}
@@ -405,6 +415,15 @@ func (runner *Runner) advanceRun(ctx context.Context, run assetlist.Run, now tim
 		return err
 	}
 	if !present {
+		// A presence pause ends by itself, and both changes move the time that a
+		// cancellation is measured against, so one from before is judged here (#1444).
+		stopped, err := runner.canceledInRun(ctx, run)
+		if err != nil {
+			return err
+		}
+		if stopped {
+			return runner.pauseRun(ctx, run, assetlist.PauseUser, now)
+		}
 		return runner.pauseRun(ctx, run, assetlist.PausePresence, now)
 	}
 	list, err := runner.lists.Get(ctx, run.OwnerID, run.ProjectID, run.ListID)
@@ -849,38 +868,72 @@ func (runner *Runner) failureReport(
 	return generation.FailureReport{}, false, nil
 }
 
-// canceledByUser reports whether the last thing that happened to the item is
-// the person stopping its Task, after the turn began and the run last changed.
+// canceledByUser reports whether the item waits for the person who stopped one
+// of its Tasks after the turn began and the run last changed.
 func (runner *Runner) canceledByUser(ctx context.Context, run assetlist.Run, sessionID string, turn chat.Turn) (bool, error) {
 	tasks, err := runner.sessionTasks(ctx, run.OwnerID, sessionID)
 	if err != nil {
 		return false, err
 	}
-	task, stopped := chat.AssetListUserCanceled(tasks)
-	return stopped && task.FinishedAt != nil && task.FinishedAt.After(turn.CreatedAt) && task.FinishedAt.After(run.UpdatedAt), nil
+	since := turn.CreatedAt
+	if run.UpdatedAt.After(since) {
+		since = run.UpdatedAt
+	}
+	return chat.AssetListWaitsAfterCancel(tasks, since), nil
+}
+
+// canceledInRun is canceledByUser over the working items the next tick would
+// judge: a blocked item waits for the person already, and one that was reported
+// done waits for its delivery.
+func (runner *Runner) canceledInRun(ctx context.Context, run assetlist.Run) (bool, error) {
+	list, err := runner.lists.Get(ctx, run.OwnerID, run.ProjectID, run.ListID)
+	if errors.Is(err, assetlist.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, item := range list.Items {
+		if item.State != assetlist.StateWorking || item.Block != assetlist.BlockNone || item.DeliveryDeferred || item.SessionID == "" {
+			continue
+		}
+		turn, found, err := runner.chat.LatestTurn(ctx, run.OwnerID, item.SessionID)
+		if err != nil {
+			return false, err
+		}
+		if !found {
+			continue
+		}
+		if stopped, err := runner.canceledByUser(ctx, run, item.SessionID, turn); err != nil || stopped {
+			return stopped, err
+		}
+	}
+	return false, nil
 }
 
 // failedTaskInTurn returns the newest failed Task created by this turn, unless
-// a later successful Task in the same turn shows the Agent recovered.
+// a later Task in the same turn shows the Agent recovered: one that succeeded,
+// or one the person stopped, whose decision it then is (#1444).
 func failedTaskInTurn(tasks []generation.Task, turn chat.Turn) (generation.Task, bool) {
-	var failed, succeeded generation.Task
-	var hasFailed, hasSucceeded bool
+	var failed, later generation.Task
+	var hasFailed, hasLater bool
 	for _, task := range tasks {
 		if task.CreatedAt.Before(turn.CreatedAt) {
 			continue
 		}
-		switch task.State {
-		case generation.TaskFailed:
+		_, stopped := generation.UserCanceled(task)
+		switch {
+		case task.State == generation.TaskFailed:
 			if !hasFailed || newerTask(task, failed) {
 				failed, hasFailed = task, true
 			}
-		case generation.TaskSucceeded:
-			if !hasSucceeded || newerTask(task, succeeded) {
-				succeeded, hasSucceeded = task, true
+		case task.State == generation.TaskSucceeded || stopped:
+			if !hasLater || newerTask(task, later) {
+				later, hasLater = task, true
 			}
 		}
 	}
-	if !hasFailed || hasSucceeded && newerTask(succeeded, failed) {
+	if !hasFailed || hasLater && newerTask(later, failed) {
 		return generation.Task{}, false
 	}
 	return failed, true

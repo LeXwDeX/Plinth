@@ -255,3 +255,32 @@ func TestProcessingPlanAfterThePersonCanceled1444(t *testing.T) {
 		t.Fatalf("without the cancellation = %+v, %v", result, err)
 	}
 }
+
+// In the approve mode a step the capability list leaves to a person runs without
+// a card once the approved production plan names it, so it is held too; without
+// such a plan it keeps its card.
+func TestProcessingPlanCoveredByTheProductionPlanIsHeld1444(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mode    string
+		planned bool
+		held    bool
+	}{
+		"planned":     {"budget", true, true},
+		"no plan":     {"budget", false, false},
+		"strict mode": {"manual", true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newAgentPlanHarness(t, tc.mode, true)
+			repo := h.processingHarness.gateway.repo
+			h.grants.Budgets = repo
+			if tc.planned {
+				createActiveBudgetPlan(t, repo, "pb-1444", 100, "remesh", "rigging", "animation")
+			}
+			h.grants.CanceledTurn = func(context.Context, string, string, string, string) (bool, error) { return true, nil }
+			result, err := h.executor.Execute(context.Background(), h.command(agentPlanArguments), nil)
+			if held := result.Error == h.app.Chat.Agent.UserCanceledTexts().Hold; err != nil || held != tc.held || !held && result.Error != "" {
+				t.Fatalf("result = %+v, %v", result, err)
+			}
+		})
+	}
+}

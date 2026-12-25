@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,6 +38,23 @@ func TestCanceledAfterSubmitSaysItMayBeCharged1413(t *testing.T) {
 			func(text string) string { return server.localizedText(locale, text) }); text != detail {
 			t.Errorf("%q conversation text = %q, want %q", locale, text, detail)
 		}
+	}
+	// The status block declares every category a result can carry (#1444): a client
+	// that validates structured results refuses any other.
+	var block struct {
+		Properties struct {
+			Failure struct {
+				Properties struct {
+					Category struct{ Enum []string }
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(application.MCPPublic.StatusBlock.Schema, &block); err != nil {
+		t.Fatal(err)
+	}
+	if _, attribution := server.mcpTaskView("", stopped); !slices.Contains(block.Properties.Failure.Properties.Category.Enum, attribution.Category) {
+		t.Errorf("category %q is not in %v", attribution.Category, block.Properties.Failure.Properties.Category.Enum)
 	}
 	// A custom Catalog without the new text keeps the plain sentence instead of
 	// reading as an upstream refusal.

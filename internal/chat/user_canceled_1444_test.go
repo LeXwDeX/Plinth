@@ -126,3 +126,37 @@ func TestSubmitAssetListItemNamesThePersonsCancellation1444(t *testing.T) {
 		}
 	}
 }
+
+// The Agent's own failed report after the person canceled pauses the list as
+// theirs, so the next item is not paid for; a stop they already continued after,
+// and a pause that waits for them anyway, change nothing.
+func TestSubmitAssetListItemPausesAfterThePersonCanceled1444(t *testing.T) {
+	at := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+	finished := at.Add(time.Minute)
+	stopped := generation.Task{ID: "task-stopped", State: generation.TaskCanceled, CreatedAt: at, FinishedAt: &finished,
+		Failure: &generation.Failure{Class: generation.FailureRejected, Reason: generation.FailureReasonCanceledByUser}}
+	provider := stopped
+	provider.Failure = &generation.Failure{Class: generation.FailureRejected}
+	for name, tc := range map[string]struct {
+		task           generation.Task
+		status, reason string
+		changed        time.Time
+		want           string
+	}{
+		"person":            {stopped, assetlist.RunRunning, "", at, assetlist.RunPaused + "/" + assetlist.PauseUser},
+		"provider":          {provider, assetlist.RunRunning, "", at, assetlist.RunRunning + "/"},
+		"continued since":   {stopped, assetlist.RunRunning, "", finished.Add(time.Minute), assetlist.RunRunning + "/"},
+		"presence pause":    {stopped, assetlist.RunPaused, assetlist.PausePresence, at, assetlist.RunPaused + "/" + assetlist.PauseUser},
+		"already a failure": {stopped, assetlist.RunPaused, assetlist.PauseFailure, at, assetlist.RunPaused + "/" + assetlist.PauseFailure},
+	} {
+		runs := workingSubmitRuns()
+		runs.run.Status, runs.run.PauseReason, runs.run.UpdatedAt = tc.status, tc.reason, tc.changed
+		service := newAssetListSubmitService(t, runs, func(context.Context, string, string, generation.TaskID) ([]generation.Task, error) {
+			return []generation.Task{tc.task}, nil
+		})
+		result, err := service.SubmitAssetListItem(context.Background(), itemSubmitCommand(`{"status":"failed","reason":"stopped"}`))
+		if got := runs.run.Status + "/" + runs.run.PauseReason; err != nil || result.Error != "" || runs.finish.State != assetlist.StateFailed || got != tc.want {
+			t.Errorf("%s = %s, %+v, %v", name, got, result, err)
+		}
+	}
+}
