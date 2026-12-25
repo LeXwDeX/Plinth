@@ -180,7 +180,7 @@ export function TaskStatusCards({ part }: { part: 'running' | 'failed' }) {
                   variant="outline"
                   size="xs"
                   disabled={retrying[task.taskId] === true}
-                  onClick={() => void retryTask(task)}
+                  onClick={(event) => void retryTask(task, event.detail)}
                   data-testid="chat-task-retry"
                 >
                   <RotateCw aria-hidden />{awaiting[task.taskId] ? text('ui.workspace.tasks.retry_confirm') : text('ui.workspace.tasks.retry')}

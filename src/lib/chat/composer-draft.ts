@@ -110,28 +110,80 @@ export function loadDraft(sessionId: string, storage: DraftStorage | null = defa
   try {
     const raw = storage.getItem(draftKey(sessionId));
     if (!raw) return null;
-    const value = JSON.parse(raw) as Partial<ComposerDraft> | null;
-    if (!value || typeof value !== 'object') return null;
-    const images = Array.isArray(value.images) ? value.images.filter((url): url is string => typeof url === 'string' && url !== '' && !isLocalOnlyImage(url)) : [];
-    const sources: Record<string, ComposerDraftSource> = {};
-    for (const url of images) {
-      const source = value.sources?.[url];
-      if (!source || typeof source !== 'object') continue;
-      const entry: ComposerDraftSource = {};
-      if (typeof source.assetId === 'string') entry.assetId = source.assetId;
-      if (typeof source.taskId === 'string') entry.taskId = source.taskId;
-      if (typeof source.captureId === 'string') entry.captureId = source.captureId;
-      sources[url] = entry;
-    }
-    // An older draft's `purpose`/`purposes` (#697) are left unread.
-    const draft: ComposerDraft = {
-      text: typeof value.text === 'string' ? value.text : '',
-      images,
-      sources,
-      dropped: typeof value.dropped === 'number' && value.dropped > 0 ? Math.floor(value.dropped) : 0,
-    };
-    return isEmptyDraft(draft) ? null : draft;
+    return parseDraft(JSON.parse(raw));
   } catch {
     return null;
   }
+}
+
+function parseDraft(stored: unknown): ComposerDraft | null {
+  if (!stored || typeof stored !== 'object') return null;
+  const value = stored as Partial<ComposerDraft>;
+  const images = Array.isArray(value.images) ? value.images.filter((url): url is string => typeof url === 'string' && url !== '' && !isLocalOnlyImage(url)) : [];
+  const sources: Record<string, ComposerDraftSource> = {};
+  for (const url of images) {
+    const source = value.sources?.[url];
+    if (!source || typeof source !== 'object') continue;
+    const entry: ComposerDraftSource = {};
+    if (typeof source.assetId === 'string') entry.assetId = source.assetId;
+    if (typeof source.taskId === 'string') entry.taskId = source.taskId;
+    if (typeof source.captureId === 'string') entry.captureId = source.captureId;
+    sources[url] = entry;
+  }
+  // An older draft's `purpose`/`purposes` (#697) are left unread.
+  const draft: ComposerDraft = {
+    text: typeof value.text === 'string' ? value.text : '',
+    images,
+    sources,
+    dropped: typeof value.dropped === 'number' && value.dropped > 0 ? Math.floor(value.dropped) : 0,
+  };
+  return isEmptyDraft(draft) ? null : draft;
+}
+
+/** A message that was not sent and not put back, because the box held something else (#1441). */
+export interface HeldMessage extends ComposerDraft {
+  id: string;
+}
+
+/** Beside the draft, which is rewritten with every key typed; under its prefix, so signing out clears both. */
+export function heldKey(sessionId: string): string {
+  return `${DRAFT_KEY_PREFIX}held.${sessionId}`;
+}
+
+export function heldMessages(sessionId: string, storage: DraftStorage | null = defaultStorage()): HeldMessage[] {
+  if (!storage || !sessionId) return [];
+  try {
+    const stored: unknown = JSON.parse(storage.getItem(heldKey(sessionId)) ?? '[]');
+    if (!Array.isArray(stored)) return [];
+    return stored.flatMap((entry: unknown) => {
+      const draft = parseDraft(entry);
+      const id = (entry as { id?: unknown } | null)?.id;
+      return draft && typeof id === 'string' ? [{ ...draft, id }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+function saveHeld(sessionId: string, messages: HeldMessage[], storage: DraftStorage | null): void {
+  if (!storage || !sessionId) return;
+  try {
+    if (messages.length === 0) storage.removeItem(heldKey(sessionId));
+    else storage.setItem(heldKey(sessionId), JSON.stringify(messages));
+  } catch { /* see saveDraft */ }
+}
+
+/** Keeps the message until it is brought back or its notice is closed; returns the id to release it by. */
+export function holdMessage(sessionId: string, draft: ComposerDraft, storage: DraftStorage | null = defaultStorage()): string {
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  saveHeld(sessionId, [...heldMessages(sessionId, storage), { ...draft, id }], storage);
+  return id;
+}
+
+export function releaseHeldMessage(sessionId: string, id: string, storage: DraftStorage | null = defaultStorage()): void {
+  saveHeld(sessionId, heldMessages(sessionId, storage).filter((message) => message.id !== id), storage);
+}
+
+export function clearHeldMessages(sessionId: string, storage: DraftStorage | null = defaultStorage()): void {
+  saveHeld(sessionId, [], storage);
 }

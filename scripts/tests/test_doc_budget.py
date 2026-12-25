@@ -81,7 +81,8 @@ GRANDFATHERED = {
     # (#1328), a product rule.
     # +95 bytes: a possible charge at the 3D step cap pauses the production list at once (#1430), a product rule.
     # +405 bytes: unsent words and pictures come back in one step, and an unsent message is not said to be back (#1334), a product rule.
-    "docs/product.md": (359927, 3238, 74),
+    # +235 bytes: an unsent message is offered again on the next visit, and a double click confirms no price (#1441), a product rule.
+    "docs/product.md": (360162, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -165,7 +166,8 @@ GRANDFATHERED = {
     # +390 bytes: what replaces the box, puts an unsent message back and leaves it alone (#1334), a frontend data flow change.
     # +435 bytes: who says that the person started a task (#1430), a data contract change.
     # +35 bytes: the line of an ended task wraps (#1437).
-    "docs/architecture/04-frontend.md": (209724, 9008, 56),
+    # +541 bytes: the pause of a button that became a confirmation, and where an unsent message is kept (#1441), a frontend data flow change.
+    "docs/architecture/04-frontend.md": (210265, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an

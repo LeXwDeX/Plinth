@@ -297,6 +297,12 @@ describe('the expanded editor closes once the send is accepted (#188)', () => {
 
   it('says a queued message was put back only when it was (#1334)', () => {
     const drain = agentDialog.slice(agentDialog.indexOf('const sendRef = useRef(send);'));
+    // #1441: whether it went out is judged by this very send (sendAndSettle), not by a count the whole page shares. A
+    // message that waits in the queue again is taken too: put back as well, it would be sent twice.
+    expect(drain).toMatch(/await sendAndSettle\(\(onTaken\) => sendRef\.current\([^\n]*queued: true, onTaken,[^\n]*\(taken\) => \{\s*drainingRef\.current = null;\s*if \(!taken\) \{\s*const back = putBack\(/);
+    expect(agentDialog.split('extra?.onTaken?.();')).toHaveLength(3);
+    expect(agentDialog).toMatch(/extra\?\.onTaken\?\.\(\);\s*const starting = /);
+    expect(agentDialog.slice(agentDialog.indexOf('setQueue((current) => enqueueTurn('), agentDialog.indexOf('const skillId = choiceAnswer'))).toContain('extra?.onTaken?.();');
     expect(drain).toMatch(/const back = putBack\(sessionId, \{ text: turn\.text, images: restoreAttachments\(turn\.images, turn\.claims\) \}\);/);
     expect(drain).toContain("if (back) toast.error(schemaText(schema, 'ui.studio.chat.queued_restored'));");
     expect(agentDialog).toContain('const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims) });');

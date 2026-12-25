@@ -103,7 +103,7 @@ import { PendingApprovalError, type PendingApprovalInput } from '@/lib/chat/pend
 import { continuePlanOnce } from '@/lib/chat/plan-continue';
 import {
   cancelQueuedTurn, enqueueTurn, holdDrainForRead, holdsToRelease, nextDrainStep, pruneQueuedSessions, queueMayDrain, queuedFor,
-  readCompleted, takeQueuedTurn, type DrainGate, type QueueBySession,
+  readCompleted, sendAndSettle, takeQueuedTurn, type DrainGate, type QueueBySession,
 } from '@/lib/chat/send-queue';
 import { chatErrorToastId, requestTurnStop, sendStageRequest, stageRequestStep } from '@/lib/chat/turn-signals';
 import { createCoalescer } from '@/lib/chat/coalesce';
@@ -534,7 +534,6 @@ export function ChatColumn() {
   useEffect(() => { setStyleLockSkipped(false); }, [activeSessionId]);
   // #665: the session whose queued turn this page is claiming or sending, or null.
   const drainingRef = useRef<string | null>(null);
-  const startedTurnsRef = useRef(0);
   // #665: per session, the last send whose answer never came, until a send of another request or an answered one
   // replaces it; kept in the tab's sessionStorage so a reload keeps it.
   const [uncertainSends] = useState(() => createUncertainSendStore(() => (typeof window === 'undefined' ? undefined : window.sessionStorage)));
@@ -1107,7 +1106,9 @@ export function ChatColumn() {
       queuedMentions?: ChatMentionClaim[],
       queuedInputSource?: string,
       // `onSent` runs once the turn left the box: queued, or taken by the server. A refused or failed send never calls it.
-      extra?: { choiceAnswer?: ChatTurnOptions['choiceAnswer']; onSent?: () => void; queued?: boolean; multiview?: MultiviewTurnRequest; multiviewViews?: string[]; styleLockSkipped?: boolean; selectionMask?: { maskAssetId: string }; idempotencyKey?: string; queuedId?: string; canvasTurn?: boolean },
+      // `onTaken` runs once this send has the message: it goes to the server, or it waits in the queue (again). From then
+      // on a failure is handled here, not by the caller.
+      extra?: { choiceAnswer?: ChatTurnOptions['choiceAnswer']; onSent?: () => void; onTaken?: () => void; queued?: boolean; multiview?: MultiviewTurnRequest; multiviewViews?: string[]; styleLockSkipped?: boolean; selectionMask?: { maskAssetId: string }; idempotencyKey?: string; queuedId?: string; canvasTurn?: boolean },
     ) => {
       const scope = captureSessionScope();
       // #321: a choice-card answer is a plain turn of its own: no Skill, no draft, never queued.
@@ -1309,6 +1310,7 @@ export function ChatColumn() {
           ...(multiview ? { multiview } : {}),
           ...(styleLockSkipped ? { styleLockSkipped: true } : {}),
         }));
+        extra?.onTaken?.();
         useWorkspaceStore.getState().forgetAttachmentSources(images);
         // #244: the queued turn froze the uploaded mask; the stage draft is spent with it.
         if (withMask && maskDraftNow && sameMaskDraft(useMaskStore.getState().draft, maskDraftNow)) {
@@ -1427,7 +1429,7 @@ export function ChatColumn() {
             setEditing(null);
             replaced = true;
           }
-          startedTurnsRef.current += 1;
+          extra?.onTaken?.();
           const starting = { text, box: fromBox ? { text: content, images: attachedImages } : null };
           startingRef.current.set(sessionId, starting);
           setPreparingSession(null);
@@ -1746,10 +1748,9 @@ export function ChatColumn() {
         setDrainTick((tick) => tick + 1);
         return;
       }
-      const started = startedTurnsRef.current;
-      await sendRef.current(turn.text, turn.images, turn.claims, undefined, turn.selection, turn.mentions, turn.inputSource, { queued: true, idempotencyKey: turn.idempotencyKey ?? turn.id, queuedId: turn.id, ...(turn.multiview ? { multiview: turn.multiview } : {}), ...(turn.styleLockSkipped ? { styleLockSkipped: true } : {}), ...(turn.selectionMask ? { selectionMask: turn.selectionMask } : {}) }).finally(() => {
+      await sendAndSettle((onTaken) => sendRef.current(turn.text, turn.images, turn.claims, undefined, turn.selection, turn.mentions, turn.inputSource, { queued: true, onTaken, idempotencyKey: turn.idempotencyKey ?? turn.id, queuedId: turn.id, ...(turn.multiview ? { multiview: turn.multiview } : {}), ...(turn.styleLockSkipped ? { styleLockSkipped: true } : {}), ...(turn.selectionMask ? { selectionMask: turn.selectionMask } : {}) }), (taken) => {
         drainingRef.current = null;
-        if (startedTurnsRef.current === started) {
+        if (!taken) {
           const back = putBack(sessionId, { text: turn.text, images: restoreAttachments(turn.images, turn.claims) });
           if (back && useChatStore.getState().activeSessionId === sessionId) setStyleLockSkipped(turn.styleLockSkipped === true);
           if (back) toast.error(schemaText(schema, 'ui.studio.chat.queued_restored'));

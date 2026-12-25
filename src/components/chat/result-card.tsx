@@ -348,7 +348,7 @@ export function ImageResultCard({
               variant="outline"
               size="xs"
               disabled={rerolling[activeTask.taskId] === true}
-              onClick={() => void rerollTask(activeTask)}
+              onClick={(event) => void rerollTask(activeTask, event.detail)}
               data-testid="chat-result-reroll"
             >
               <RefreshCw />{awaiting[activeTask.taskId] ? confirmRerollLabel(schema, awaiting[activeTask.taskId].price) : schemaText(schema, 'ui.workspace.tasks.reroll')}
@@ -578,7 +578,7 @@ export function ModelResultCard({ taskId, result, cover, handle, sessionId, self
               variant="outline"
               size="xs"
               disabled={rerolling[trackedTask.taskId] === true}
-              onClick={() => void rerollTask(trackedTask)}
+              onClick={(event) => void rerollTask(trackedTask, event.detail)}
               data-testid="chat-result-reroll"
             >
               <RefreshCw />{awaiting[trackedTask.taskId] ? confirmRerollLabel(schema, awaiting[trackedTask.taskId].price) : schemaText(schema, 'ui.workspace.tasks.reroll')}
