@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cancelQueuedTurn, claimStoredTurn, drainAwaitsRead, drainWait, enqueueTurn, foreignHold, holdDrainForRead, holdsToRelease,
   MAX_QUEUE_PROBE_TOTAL, MAX_QUEUE_PROBES, MAX_TURN_LOCK_REFUSALS, MAX_TURN_LOCK_RETRY_MS, MIN_DRAIN_WAIT_MS, turnLockRetryDelay, nextDrainStep, parseQueue, parseSendHold, pruneQueuedSessions,
-  queueMayDrain, queuedFor, readCompleted, SEND_HOLD_MS, SEND_QUEUE_KEY, sendHoldKey, sessionGone, takeQueuedTurn, writeQueue,
+  queueMayDrain, queuedFor, readCompleted, sendAndSettle, SEND_HOLD_MS, SEND_QUEUE_KEY, sendHoldKey, sessionGone, takeQueuedTurn, writeQueue,
   type DrainGate, type QueuedTurn,
 } from '@/lib/chat/send-queue';
 import type { ChatMessage } from '@/store/chat-store';
@@ -29,6 +29,20 @@ describe('send queue', () => {
     expect(second.turn?.id).toBe('2');
     expect(second.queue).toEqual({});
     expect(takeQueuedTurn(second.queue, 'a').turn).toBeNull();
+  });
+
+  it('judges a send by itself when two sessions send at once (#1441)', async () => {
+    const settled: Array<[string, boolean]> = [];
+    let refuse = () => {};
+    // The queued message of session a waits in its checks while session b starts its turn, and is then refused.
+    const a = sendAndSettle(() => new Promise<void>((resolve) => { refuse = resolve; }), (taken) => settled.push(['a', taken]));
+    await sendAndSettle(async (onTaken) => onTaken(), (taken) => settled.push(['b', taken]));
+    refuse();
+    await a;
+    expect(settled).toEqual([['b', true], ['a', false]]);
+    // A send that breaks off before it took the message puts it back as well.
+    await expect(sendAndSettle(async () => { throw new Error('broken'); }, (taken) => settled.push(['c', taken]))).rejects.toThrow('broken');
+    expect(settled[2]).toEqual(['c', false]);
   });
 
   it('cancels one waiting message without touching the rest', () => {

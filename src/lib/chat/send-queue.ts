@@ -52,6 +52,15 @@ export function cancelQueuedTurn(queue: QueueBySession, sessionId: string, id: s
   return rest.length === 0 ? others : { ...others, [sessionId]: rest };
 }
 
+/**
+ * Runs one send and says, once it is over, whether that very send took its message (`onTaken`). A turn another send
+ * started meanwhile is not taken for it: a message that neither went out nor waits again is put back (#1441).
+ */
+export function sendAndSettle(send: (onTaken: () => void) => Promise<unknown>, settled: (taken: boolean) => void): Promise<unknown> {
+  let taken = false;
+  return send(() => { taken = true; }).finally(() => settled(taken));
+}
+
 /** Takes the oldest queued turn of the session; `turn` is null when none waits. */
 export function takeQueuedTurn(queue: QueueBySession, sessionId: string): { turn: QueuedTurn | null; queue: QueueBySession } {
   const [turn, ...rest] = queue[sessionId] ?? [];

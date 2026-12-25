@@ -184,7 +184,7 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
           </Action>
         ) : null}
         {retryable ? (
-          <Action type="button" variant="outline" size="xs" className={className} disabled={busy || retrying[task.taskId] === true} onClick={() => void retryTask(task)} data-testid={`${testId}-retry`}>
+          <Action type="button" variant="outline" size="xs" className={className} disabled={busy || retrying[task.taskId] === true} onClick={(event) => void retryTask(task, event.detail)} data-testid={`${testId}-retry`}>
             {text(retryLabel)}
           </Action>
         ) : null}

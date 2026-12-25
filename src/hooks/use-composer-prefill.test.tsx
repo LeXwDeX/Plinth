@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { draftKey } from '@/lib/chat/composer-draft';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DRAFT_KEY_PREFIX, draftKey, heldKey, heldMessages } from '@/lib/chat/composer-draft';
 import { useChatStore, type ChatSession } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
@@ -12,7 +12,7 @@ import { useSessionState } from './use-session-state';
 const { toast } = vi.hoisted(() => ({ toast: { message: vi.fn(), dismiss: vi.fn() } }));
 vi.mock('sonner', () => ({ toast }));
 
-type Notice = { id: string; action: { label: string; onClick: () => void } };
+type Notice = { id: string; onDismiss?: () => void; action: { label: string; onClick: () => void } };
 const notices = () => toast.message.mock.calls.map((call) => call[1] as Notice);
 const restore = (notice: Notice) => act(() => notice.action.onClick());
 const onFill = vi.fn();
@@ -350,4 +350,87 @@ it('puts a message of a session that is not open into the draft of that session,
   expect([box().value, pictures()]).toEqual(['', '']);
   expect(JSON.parse(window.localStorage.getItem(draftKey('s2'))!)).toMatchObject({ text: 'queued words\nstored', images: ['/queued', '/stored'],
     sources: { '/queued': { assetId: 'asset:/queued' }, '/stored': { taskId: 't1' } } });
+});
+
+// #1441: a message that was not put back is kept with its session, not only in the notice.
+describe('a message that was not put back', () => {
+  const visit = (id: string, revision: number) => act(() => useChatStore.setState({ activeSessionId: id, activeSessionRevision: revision }));
+  /** Sonner calls `onDismiss` for a closed notice, and also for one dismissed by the page. */
+  const close = (notice: Notice) => act(() => notice.onDismiss?.());
+  const hold = (...texts: string[]) => {
+    type('newer words');
+    texts.forEach((text) => expect(putBack('s1', text, `/${text}`)).toBe(false));
+    const shown = notices();
+    toast.message.mockClear();
+    return shown;
+  };
+
+  it('is offered again after a visit to another session, each of several, with its picture and its source', () => {
+    render(<Box />);
+    const first = hold('one', 'two');
+    visit('s2', 2);
+    first.forEach(close); // the page took the notices away, the person did not
+    expect([box().value, toast.message.mock.calls.length]).toEqual(['', 0]);
+    visit('s1', 3);
+    type('newer words');
+    expect([pictures(), toast.message.mock.calls.map(([text]) => text)]).toEqual(['', ['not sent, not put back', 'not sent, not put back']]);
+    const again = notices();
+    expect(again.map(({ id }) => id)).not.toEqual(first.map(({ id }) => id));
+    restore(again[0]);
+    restore(again[1]);
+    expect([box().value, pictures()]).toEqual(['two\none\nnewer words', '/one /two']);
+    expect(useWorkspaceStore.getState().attachmentSources['/one']).toEqual({ assetId: 'asset:/one' });
+    toast.message.mockClear();
+    visit('s2', 4);
+    visit('s1', 5);
+    expect(toast.message).not.toHaveBeenCalled(); // taken back once, not offered twice
+  });
+
+  it('is offered again after a reload, beside the draft of the box', () => {
+    const { unmount } = render(<Box />);
+    hold('one');
+    unmount();
+    // The box keeps writing its own draft: neither erases the other.
+    window.localStorage.setItem(draftKey('s1'), JSON.stringify({ text: 'newer words', images: [] }));
+    render(<Box />);
+    type('newer words');
+    restore(notices()[0]);
+    expect([box().value, pictures()]).toEqual(['one\nnewer words', '/one']);
+    expect(window.localStorage.getItem(heldKey('s1'))).toBeNull();
+  });
+
+  it('is gone once its notice is closed, and only that one', () => {
+    render(<Box />);
+    const [first] = hold('one', 'two');
+    close(first);
+    expect(heldMessages('s1').map(({ text }) => text)).toEqual(['two']);
+  });
+
+  it('is not offered here any more once another tab brought it back or closed it, and only that one', () => {
+    render(<Box />);
+    const [first, second] = hold('one', 'two');
+    const oldValue = window.localStorage.getItem(heldKey('s1'));
+    const newValue = JSON.stringify(heldMessages('s1').filter(({ text }) => text !== 'one'));
+    window.localStorage.setItem(heldKey('s1'), newValue);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: heldKey('s1'), oldValue, newValue })); });
+    expect(toast.dismiss.mock.calls).toEqual([[first.id]]);
+    restore(second);
+    expect(box().value).toBe('two\nnewer words');
+  });
+
+  it('goes with its session, and lies under the key that signing out clears', () => {
+    render(<Box />);
+    hold('one');
+    expect(heldKey('s1').startsWith(DRAFT_KEY_PREFIX)).toBe(true);
+    act(() => useChatStore.getState().removeSession('s1'));
+    expect(window.localStorage.getItem(heldKey('s1'))).toBeNull();
+  });
+
+  it('is still offered in this visit when the browser takes no storage', () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('full'); }, removeItem: () => undefined });
+    render(<Box />);
+    const [notice] = hold('one');
+    restore(notice);
+    expect(box().value).toBe('one\nnewer words');
+  });
 });

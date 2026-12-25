@@ -24,12 +24,13 @@ import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { UnavailableNotice } from '@/components/ui/unavailable-notice';
 import { unavailableLabel } from '@/lib/unavailable';
 import { useModelFormatCoverage } from '@/hooks/use-model-format-coverage';
+import { usePressPause } from '@/hooks/use-press-pause';
 import { useProcessingPlanResume } from '@/hooks/use-processing-plan-resume';
 import { safeAssetURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { schemaCountMessage, schemaMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { chargeAgainLabel, chargedText, earlierRunText, repeatedCharge, type EarlierRun } from '@/lib/workspace/charged-text';
 import { saveArchive } from '@/lib/workspace/batch-export';
-import { fetchProcessingPlan, type ProcessingPlan } from '@/lib/workspace/processing-plan';
+import { fetchProcessingPlan, stepPriceSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
 import {
   archiveFailureText,
   completionIsFree,
@@ -608,6 +609,8 @@ export function ModelFormatsPanel({ taskId, sessionId, collapsible = false, pinn
     void mutate();
   }, [mutate, mutatePlan]);
   const resume = useProcessingPlanResume(pausedPlan, { onResumed: reloadAll, onFailed: reloadAfterFailure });
+  // #1441: a press right after the price on 继续 changed in place answers the old one, as in the 加工 tab.
+  const resumePause = usePressPause(resume.step ? stepPriceSuffix(schema, resume.offering, resume.step) : undefined);
 
   // 补齐产生的新任务进入任务列表，用户能看到进度与结果。已经结束的转换按历史任务登记：打开格式页
   // 不把很早以前的失败当成刚失败来提醒（#1398）。这个页面见过它在进行的计划除外：很快的转换在两次读取之间
@@ -735,7 +738,7 @@ export function ModelFormatsPanel({ taskId, sessionId, collapsible = false, pinn
         layout={pinned ? 'pinned' : 'flow'}
         header={header}
         resume={resume.step
-          ? { label: resume.label, disabled: !resume.available, busy: resume.busy, onResume: () => { setError(''); void resume.resume(); } }
+          ? { label: resume.label, disabled: !resume.available, busy: resume.busy, onResume: () => { if (resumePause.tooSoon()) return; setError(''); void resume.resume(); } }
           : null}
         pausedReason={pausedPlan?.failure ? schemaText(schema, `ui.workspace.processing.${pausedPlan.failure}`) : ''}
       />

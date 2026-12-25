@@ -6,6 +6,7 @@ import { ListChecks } from 'lucide-react';
 import { Action } from '@/components/ui/button';
 import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
+import { usePressPause } from '@/hooks/use-press-pause';
 import {
   AssetListError,
   type AssetListClient,
@@ -59,9 +60,6 @@ type Conflict = { id: string; title: string };
  * `asset_list_region_too_small`, so the editor refuses it first.
  */
 export const MIN_CROP_SHORT_EDGE = 64;
-
-/** #1437: how long after the list changed on screen, or was refused as stale, a press is still about the old content. */
-const STALE_DECISION_PAUSE_MS = 500;
 
 /** #331: one item while the card is editing. */
 interface DraftItem {
@@ -202,14 +200,8 @@ export function AssetListCard({
   const overlay = useRef<HTMLDivElement | null>(null);
   // #1437: when the content last changed under the person: a stale refusal, or a re-read that shows another version. The
   // click that brings the window to the front starts such a read, and its answer can land before that click does.
-  const changedAt = useRef(Number.NEGATIVE_INFINITY);
-  // The version the person has seen; this card's own save is not a change to them.
-  const seenVersion = useRef(detail.version);
-  useEffect(() => {
-    if (seenVersion.current === detail.version) return;
-    seenVersion.current = detail.version;
-    changedAt.current = Date.now();
-  }, [detail.version]);
+  // This card's own save is not a change to the person.
+  const decisionPause = usePressPause(detail.version);
   const newItemKey = useRef(0);
   const run = detail.run ?? null;
   const text = (key: string) => schemaText(schema, key);
@@ -678,7 +670,7 @@ export function AssetListCard({
         })),
       };
       const updated = await client.edit(projectId, baseline.id, payload);
-      seenVersion.current = updated.version;
+      decisionPause.seen(updated.version);
       setDraft(null);
       setBaseline(null);
       setMergeSelection([]);
@@ -718,8 +710,7 @@ export function AssetListCard({
     // #1437: the second click of a double click is no answer to the content the first one's 409 may just have loaded.
     if (busy || clicks > 1) return;
     // Enter pressed twice or held, and a double tap, may carry no click count; each such press starts the pause again.
-    if (Date.now() - changedAt.current < STALE_DECISION_PAUSE_MS) {
-      changedAt.current = Date.now();
+    if (decisionPause.tooSoon()) {
       setError((current) => current ?? decideStaleText());
       return;
     }
@@ -738,7 +729,7 @@ export function AssetListCard({
       const code = failure instanceof AssetListError && failure.status === 409 ? failure.code : '';
       if (code === 'conflict' || code === 'asset_list_expired') {
         // #1437: nothing was decided. The parent re-reads the list, and the next click is about what it then shows.
-        changedAt.current = Date.now();
+        decisionPause.changed();
         setError(code === 'conflict' ? decideStaleText() : editFailureMessage(failure));
         onStale?.();
         return;

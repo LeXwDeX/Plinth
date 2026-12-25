@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import { toast } from 'sonner';
 
-import { draftFromState, loadDraft, saveDraft, withoutSending } from '@/lib/chat/composer-draft';
+import { draftFromState, heldMessages, holdMessage, loadDraft, releasedElsewhere, releaseHeldMessage, saveDraft, withoutSending } from '@/lib/chat/composer-draft';
 import { captureSessionScope, isCurrentSessionScope } from '@/lib/workspace/session-scope';
 import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
@@ -44,6 +44,8 @@ interface Offer<Editing> {
   draft: { text: string; images?: QueuedChatAttachment[]; editing?: Editing };
   /** What took the draft's place; absent for a message that was never put into the box. */
   filled: { text?: string; images?: string[] };
+  /** Runs once the person took the draft back or closed the notice, not when the notice goes with the visit. */
+  settled?: () => void;
 }
 
 const sameImages = (left: readonly string[], right: readonly string[]) => left.length === right.length && left.every((url, index) => url === right[index]);
@@ -60,7 +62,8 @@ function withSources(images: readonly string[]): QueuedChatAttachment[] {
  * #1331/#1334: what the person had not sent is replaced, so a notice that stays until it is used or closed offers it
  * back in one step. A fill nobody touched is not a draft: another one still offers what was there before it.
  * `putBack` returns a message that was not sent: false means the box holds other words and the notice offers it, or
- * that its session was deleted.
+ * that its session was deleted. An offered message is also stored with its session until it is used or closed, and
+ * offered again on every visit (#1441).
  */
 export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>): {
   replaceDraft: (next: ComposerContent) => void;
@@ -72,12 +75,15 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
   box.current = state;
   const last = useRef<Offer<Editing> | null>(null);
   const offered = useRef(new Set<string>());
+  /** The notice of each held message offered in this visit, by the id the message is stored under. */
+  const heldNotices = useRef(new Map<string, string>());
   const mounted = useRef(false);
 
-  const offer = useCallback((text: string, { id, draft, filled }: Offer<Editing>) => {
+  const offer = useCallback((text: string, { id, draft, filled, settled }: Offer<Editing>) => {
     const scope = captureSessionScope();
     const bringBack = () => {
       if (!isCurrentSessionScope(scope)) return;
+      settled?.();
       const now = box.current;
       const untouched = now.text === filled.text;
       const emptied = now.text.trim() === '';
@@ -93,8 +99,16 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
       if (draft.editing !== undefined && (untouched || (emptied && !draft.editing))) now.setEditing(draft.editing);
     };
     offered.current.add(id);
-    toast.message(text, { id, closeButton: true, duration: Number.POSITIVE_INFINITY, action: { label: box.current.restore, onClick: bringBack } });
+    toast.message(text, { id, closeButton: true, duration: Number.POSITIVE_INFINITY, action: { label: box.current.restore, onClick: bringBack },
+      // Sonner also calls this for the `dismiss` at the end of the visit; the id is no longer offered then.
+      ...(settled ? { onDismiss: () => { if (offered.current.has(id)) settled(); } } : {}) });
   }, []);
+
+  const offerHeld = useCallback((sessionId: string, heldId: string, draft: ComposerContent) => {
+    const id = `composer-message-held:${(offerCount += 1)}`;
+    heldNotices.current.set(heldId, id);
+    offer(box.current.held, { id, draft, filled: {}, settled: () => releaseHeldMessage(sessionId, heldId) });
+  }, [offer]);
 
   const fill = useCallback((next: { text: string; images?: QueuedChatAttachment[] }) => {
     const { sessionId, text, images, editing, notice, restore, setText, setImages, sending, onFill } = box.current;
@@ -151,14 +165,16 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
     // The same words are the message itself (a column opened since restored them from the draft): it is back already.
     const there = text === content.text;
     if (((text.trim() !== '' && !there) || editing) && held && restore) {
-      offer(held, { id: `composer-message-held:${(offerCount += 1)}`, draft: content, filled: {} });
+      const stored = draftFromState({ text: content.text, images: content.images.map((image) => image.url),
+        sources: Object.fromEntries(content.images.map(({ url, ...source }) => [url, source])) });
+      offerHeld(sessionId, holdMessage(sessionId, stored), content);
       return false;
     }
     if (!there) setText(joined(content.text, text));
     // A picture attached again meanwhile is there once.
     useWorkspaceStore.getState().queueChatAttachments(content.images.filter((image) => !images.includes(image.url)));
     return true;
-  }, [offer]);
+  }, [offerHeld]);
 
   useEffect(() => {
     mounted.current = true;
@@ -173,12 +189,34 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
   const { setText } = state;
   useEffect(() => {
     const ids = offered.current;
+    const notices = heldNotices.current;
+    const { sessionId, held, restore } = box.current;
+    // Messages an earlier visit (or page) did not put back are offered again; the box is left as it is.
+    if (sessionId && held && restore) {
+      for (const { id, text, images, sources } of heldMessages(sessionId)) {
+        offerHeld(sessionId, id, { text, images: images.map((url) => ({ url, ...sources[url] })) });
+      }
+    }
+    // Brought back or closed in another tab: it may be sent there already, so it is not offered here any more.
+    const onStorage = (event: StorageEvent) => {
+      for (const heldId of releasedElsewhere(sessionId ?? '', event)) {
+        const id = notices.get(heldId);
+        if (!id) continue;
+        notices.delete(heldId);
+        ids.delete(id);
+        toast.dismiss(id);
+      }
+    };
+    window.addEventListener('storage', onStorage);
     return () => {
-      ids.forEach((id) => toast.dismiss(id));
+      window.removeEventListener('storage', onStorage);
+      const gone = [...ids];
       ids.clear();
+      notices.clear();
+      gone.forEach((id) => toast.dismiss(id));
       last.current = null;
     };
-  }, [setText]);
+  }, [setText, offerHeld]);
 
   return { replaceDraft: fill, putBack };
 }
