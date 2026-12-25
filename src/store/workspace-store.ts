@@ -106,7 +106,7 @@ export interface TrackedTask {
   restored?: boolean;
   /**
    * The person started it themselves (a board tool, another try, a retry), so its picture is theirs although it joins
-   * the board by itself (#1427).
+   * the board by itself (#1427). Only the server's task detail says so (#1430); this page never works it out.
    */
   startedByPerson?: boolean;
 }
@@ -128,8 +128,6 @@ export interface RegisterTaskInput {
    * stays cleared, but unlike `restored` it counts as seen running, so its end is still announced.
    */
   listed?: boolean;
-  /** See TrackedTask.startedByPerson. */
-  startedByPerson?: boolean;
 }
 
 export interface TaskLivePatch {
@@ -221,7 +219,6 @@ function emptyTask(
     updatedAt: Date.now(),
     ...(input.formatOf ? { formatOf: input.formatOf } : {}),
     ...(input.restored ? { restored: true } : {}),
-    ...(input.startedByPerson ? { startedByPerson: true } : {}),
   };
 }
 
@@ -374,15 +371,11 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         // restore registered without one (its list named none) is listed under no session,
         // so the Agent stream's later registration completes it; a session already set
         // is never replaced.
-        // The person's own registration also says who started the task, however late it comes (#1427).
-        const sessionId = known.sessionId || input.sessionId;
-        const startedByPerson = known.startedByPerson || input.startedByPerson;
-        if (sessionId === known.sessionId && startedByPerson === known.startedByPerson) return state;
+        if (known.sessionId || !input.sessionId) return state;
         return {
           trackedTasks: patchTask(state.trackedTasks, input.taskId, (task) => ({
             ...task,
-            sessionId,
-            ...(startedByPerson ? { startedByPerson: true } : {}),
+            sessionId: input.sessionId,
           })),
         };
       }
@@ -438,6 +431,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         queueNotice: projection.queueNotice,
         notices: projection.notices,
         retryNotice: projection.retryNotice,
+        startedByPerson: projection.startedByPerson || task.startedByPerson,
         startedAt: projection.createdAt ?? task.startedAt,
         offeringId: projection.offeringId || task.offeringId,
         modelId: projection.modelId || task.modelId,

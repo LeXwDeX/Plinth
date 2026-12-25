@@ -111,7 +111,13 @@ function loadImageSize(url: string): Promise<{ width: number; height: number }> 
   });
 }
 
-const trackedTaskOf = (taskId: string) => useWorkspaceStore.getState().trackedTasks.find((task) => task.taskId === taskId);
+/**
+ * #1430: whether the person started this task, as the server says: the version chain, or for a result that takes the
+ * stage before the chain lists it, the task detail that brought it.
+ */
+const startedByPerson = (tiles: readonly VersionTile[], taskId: string): boolean =>
+  tiles.some((tile) => tile.startedByPerson === true && tile.taskIds.includes(taskId))
+  || useWorkspaceStore.getState().trackedTasks.some((task) => task.taskId === taskId && task.startedByPerson === true);
 
 export function WorkspaceCanvasBoard() {
   const { schema } = useProductSchema();
@@ -563,7 +569,8 @@ export function WorkspaceCanvasBoard() {
           captureId: selection.captureId,
           x: placement.x, y: placement.y,
           width: placement.width, height: placement.height,
-          ...(joinsByItself(selection, trackedTaskOf(selection.taskId)) ? { autoJoined: true } : {}),
+          // The picture a first opening restores may be old whoever made it, so it is never a new one of theirs.
+          ...(firstRestore || joinsByItself(selection, startedByPerson(sessionVersions.tiles, selection.taskId)) ? { autoJoined: true } : {}),
         })) return;
         registerReceipt();
       }
@@ -622,7 +629,7 @@ export function WorkspaceCanvasBoard() {
           if (!latest.addNode(sessionID, {
             id: generateId(), type: 'image', taskId: result.taskId, imageUrl: url,
             x: placement.x, y: placement.y, width: placement.width, height: placement.height,
-            ...(joinsByItself({}, trackedTaskOf(result.taskId)) ? { autoJoined: true } : {}),
+            ...(joinsByItself({}, result.startedByPerson === true) ? { autoJoined: true } : {}),
           })) return;
         }
         register(result.key);

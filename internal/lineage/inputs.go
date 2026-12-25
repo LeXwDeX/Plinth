@@ -60,12 +60,34 @@ func (s *Service) loadBoardAssets(ctx context.Context, owner string, tasks []gen
 	return result, nil
 }
 
-// addBoardMarks puts the board marks of tasks on b. A mark only words where a
-// picture came from, so a failed read (failed) leaves the chain without marks
-// instead of without an answer (#1264). A read that ended because the request
-// did is returned as err, like every other read.
+// loadPersonTasks reads which of tasks the person started themselves (#1430).
+// A Tasks source that does not know, and an older task, mark nothing.
+func (s *Service) loadPersonTasks(ctx context.Context, owner string, tasks []generation.Task) (map[generation.TaskID]bool, error) {
+	reader, ok := s.tasks.(generation.PersonTasksReader)
+	if !ok || len(tasks) == 0 {
+		return nil, nil
+	}
+	ids := make([]generation.TaskID, 0, len(tasks))
+	for _, task := range tasks {
+		ids = append(ids, task.ID)
+	}
+	found, err := reader.PersonTasks(ctx, generation.OwnerID(owner), ids)
+	if err != nil {
+		return nil, err
+	}
+	return found, nil
+}
+
+// addBoardMarks puts the board marks of tasks on b, and who started them
+// (#1430). A mark only words where a picture came from, so a failed read
+// (failed) leaves the chain without that mark instead of without an answer
+// (#1264). A read that ended because the request did is returned as err, like
+// every other read.
 func (s *Service) addBoardMarks(ctx context.Context, owner string, b *builder, tasks []generation.Task) (failed, err error) {
-	b.boardAssets, failed = s.loadBoardAssets(ctx, owner, tasks)
+	var boardFailed, personFailed error
+	b.boardAssets, boardFailed = s.loadBoardAssets(ctx, owner, tasks)
+	b.personTasks, personFailed = s.loadPersonTasks(ctx, owner, tasks)
+	failed = errors.Join(boardFailed, personFailed)
 	if failed == nil {
 		return nil, nil
 	}
