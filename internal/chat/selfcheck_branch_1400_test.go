@@ -123,3 +123,37 @@ func TestSelfCheckViewUndatedCorrection1400(t *testing.T) {
 		})
 	}
 }
+
+// TestSelfCheckViewUndatedThenDatedCorrection1400: an undated correction is
+// earlier than the dated one after it, so a conclusion the ancestor wrote after
+// the dated one stays when the branch only looks at the model again.
+func TestSelfCheckViewUndatedThenDatedCorrection1400(t *testing.T) {
+	past := time.Now().UTC().Add(-time.Hour)
+	looked := past.Add(2 * time.Minute)
+	for _, test := range []struct {
+		name      string
+		concluded time.Time
+		passed    bool
+	}{
+		{"conclusion before the dated correction", past.Add(-time.Minute), false},
+		{"conclusion after the dated correction", past.Add(time.Minute), true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			memory := newMemorySelfCheckStore()
+			memory.records[selfCheckKey("owner-a", "branch", "task-a")] = chat.SelfCheckRecord{TaskID: "task-a",
+				CorrectionsUsed: 2, CorrectionTimes: []time.Time{past}, CreatedAt: past.Add(-time.Hour), UpdatedAt: looked,
+				Checks: []chat.SelfCheckCheck{{Round: 1, Kind: chat.SelfCheckKindInspect, Tool: "inspect_model", OK: true, At: looked}}}
+			memory.records[selfCheckKey("owner-a", "parent", "task-a")] = chat.SelfCheckRecord{TaskID: "task-a",
+				CreatedAt: past, UpdatedAt: test.concluded,
+				Conclusion: &chat.SelfCheckConclusion{Status: "passed", Summary: "parent", At: test.concluded}}
+			store := &racingSelfCheckStore{memorySelfCheckStore: memory}
+			views, err := chat.NewSelfCheckService(store, testSelfCheckSchema(t)).SessionView(context.Background(), "owner-a", "branch")
+			if err != nil || len(views) != 1 {
+				t.Fatalf("views = %+v err=%v", views, err)
+			}
+			if passed := views[0].Record.Conclusion != nil; passed != test.passed {
+				t.Fatalf("conclusion = %+v; want passed %v", views[0].Record.Conclusion, test.passed)
+			}
+		})
+	}
+}

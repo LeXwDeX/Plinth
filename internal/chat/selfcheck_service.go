@@ -213,9 +213,10 @@ func (service *SelfCheckService) ancestorRecords(ctx context.Context, owner, ses
 // correctedAfter reports whether the record counts a paid correction made after
 // at. One from before the times were kept (#873) is not dated: while the record
 // has no conclusion since, its last change stands for it, so that the result is
-// rather called unchecked than passed on an older conclusion.
+// rather called unchecked than passed on an older conclusion. Once a dated one
+// follows, it was earlier than that, and the dated ones decide alone.
 func correctedAfter(record SelfCheckRecord, at time.Time) bool {
-	if record.Conclusion == nil && record.CorrectionsUsed > len(record.CorrectionTimes) && record.UpdatedAt.After(at) {
+	if record.Conclusion == nil && record.CorrectionsUsed > 0 && len(record.CorrectionTimes) == 0 && record.UpdatedAt.After(at) {
 		return true
 	}
 	return slices.ContainsFunc(record.CorrectionTimes, func(corrected time.Time) bool { return corrected.After(at) })
