@@ -3,7 +3,7 @@ import React from 'react';
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useComposerDraft } from './use-composer-draft';
-import { draftKey, spendDraft } from '@/lib/chat/composer-draft';
+import { draftHolds, draftKey, spendDraft } from '@/lib/chat/composer-draft';
 import { useChatStore } from '@/store/chat-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
@@ -53,8 +53,27 @@ it('brings back other words while a send is on its way, and the accepted send do
   renderHook((props) => useComposerDraft(props), { initialProps: { sessionId: 'draft-test', text: '', setText, images: [], sources: {}, droppedNote: () => '',
     sending: () => ({ text: 'hi', images: [] }) } });
   expect(setText).toHaveBeenCalledWith('newer');
-  spendDraft('draft-test', 'hi');
+  spendDraft('draft-test', 'hi', []);
   expect(window.localStorage.getItem(draftKey('draft-test'))).not.toBeNull();
-  spendDraft('draft-test', 'newer');
+  spendDraft('draft-test', 'newer', []);
   expect(window.localStorage.getItem(draftKey('draft-test'))).toBeNull();
+});
+
+it('an accepted send leaves the pictures a later visit added in the stored draft', () => {
+  window.localStorage.setItem(draftKey('draft-test'), JSON.stringify({ text: '', images: ['/new'], sources: { '/new': { assetId: 'a1' } } }));
+  spendDraft('draft-test', 'hi', ['/sent']);
+  expect(JSON.parse(window.localStorage.getItem(draftKey('draft-test'))!)).toMatchObject({ text: '', images: ['/new'], sources: { '/new': { assetId: 'a1' } } });
+  window.localStorage.setItem(draftKey('draft-test'), JSON.stringify({ text: 'hi', images: ['/sent'], dropped: 1 }));
+  spendDraft('draft-test', 'hi', ['/sent', 'data:image/png;base64,AA==']);
+  expect(window.localStorage.getItem(draftKey('draft-test'))).toBeNull();
+});
+
+it('knows when a later visit overwrote the stored words or pictures of a message', () => {
+  window.localStorage.setItem(draftKey('draft-test'), JSON.stringify({ text: 'hi', images: ['/sent'], dropped: 1 }));
+  expect(draftHolds('draft-test', { text: 'hi', images: ['/sent', 'data:image/png;base64,AA=='] })).toBe(true);
+  expect(draftHolds('draft-test', { text: 'hi', images: ['/other'] })).toBe(false);
+  window.localStorage.setItem(draftKey('draft-test'), JSON.stringify({ text: 'x', images: [] }));
+  expect(draftHolds('draft-test', { text: 'hi', images: [] })).toBe(false);
+  window.localStorage.removeItem(draftKey('draft-test'));
+  expect(draftHolds('draft-test', { text: 'hi', images: [] })).toBe(false);
 });

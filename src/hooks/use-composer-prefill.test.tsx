@@ -3,7 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { draftKey } from '@/lib/chat/composer-draft';
-import { useChatStore } from '@/store/chat-store';
+import { useChatStore, type ChatSession } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 import { useComposerPrefill } from './use-composer-prefill';
@@ -17,6 +17,8 @@ const notices = () => toast.message.mock.calls.map((call) => call[1] as Notice);
 const restore = (notice: Notice) => act(() => notice.action.onClick());
 const onFill = vi.fn();
 
+let restoreLabel = 'bring back';
+let sending: { text: string; images: string[] } | null = null;
 let composer: ReturnType<typeof useComposerPrefill>;
 let setPictures: (images: string[]) => void;
 let setEditing: (editing: { deleteIds: string[] } | null) => void;
@@ -32,7 +34,7 @@ function Box() {
     if (pending.length > 0) setImages([...images, ...useWorkspaceStore.getState().consumeChatAttachments()]);
   }, [pending, images, setImages]);
   composer = useComposerPrefill({ sessionId, text, setText, images, setImages, editing, setEditing: updateEditing,
-    notice: 'replaced', restore: 'bring back', held: 'not sent, not put back', onFill });
+    notice: 'replaced', restore: restoreLabel, held: 'not sent, not put back', sending: () => sending, onFill });
   setPictures = setImages;
   setEditing = updateEditing;
   return <><textarea aria-label="box" value={text} onChange={(event) => setText(event.target.value)} />
@@ -55,9 +57,12 @@ beforeEach(() => {
   const data = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => data.set(key, value), removeItem: (key: string) => data.delete(key), clear: () => data.clear() });
+  sending = null;
+  restoreLabel = 'bring back';
   useStudioStore.setState({ composerPrefill: null });
   useWorkspaceStore.setState({ pendingChatAttachments: [], attachmentSources: {} });
-  useChatStore.setState({ activeSessionId: 's1', activeSessionRevision: 1 });
+  useChatStore.setState({ activeSessionId: 's1', activeSessionRevision: 1,
+    sessions: ['s1', 's2'].map((id) => ({ id, title: id }) as ChatSession) });
   vi.clearAllMocks();
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -208,6 +213,42 @@ it('puts back the editing state the draft had', () => {
   expect(editingIds()).toBe('');
 });
 
+it('is no longer an edit of the last round when the draft comes back into an emptied box', () => {
+  render(<Box />);
+  type('mine');
+  act(() => { composer.replaceDraft({ text: 'sent before', images: [{ url: '/old' }] }); setEditing({ deleteIds: ['m1'] }); });
+  type('');
+  restore(notices()[0]);
+  expect([box().value, pictures(), editingIds()]).toEqual(['mine', '', '']);
+});
+
+it('keeps the pictures of an edit whose words were changed', () => {
+  render(<Box />);
+  type('mine');
+  attach('/mine');
+  replace('sent before', '/old');
+  type('sent before, edited');
+  restore(notices()[0]);
+  expect([box().value, pictures()]).toEqual(['mine\nsent before, edited', '/old /mine']);
+});
+
+it('does not offer the words of a send still on its way as unsent ones', () => {
+  sending = { text: 'on its way', images: [] };
+  window.localStorage.setItem(draftKey('s1'), JSON.stringify({ text: 'on its way', images: [] }));
+  render(<Box />);
+  prefill('again: a cat');
+  expect(box().value).toBe('again: a cat');
+  expect(toast.message).not.toHaveBeenCalled();
+});
+
+it('puts a message back into the stored draft when the column is gone', () => {
+  const { unmount } = render(<Box />);
+  unmount();
+  expect(composer.putBack('s1', { text: 'queued words', images: [{ url: '/queued' }] })).toBe(true);
+  expect(JSON.parse(window.localStorage.getItem(draftKey('s1'))!)).toMatchObject({ text: 'queued words', images: ['/queued'] });
+  expect(useWorkspaceStore.getState().pendingChatAttachments).toEqual([]);
+});
+
 it('puts an unsent message back into an empty box and says it did', () => {
   render(<Box />);
   attach('/new');
@@ -226,6 +267,23 @@ it('does not claim to have put back a message when the box holds other words, an
   restore(notices()[0]);
   expect([box().value, pictures()]).toEqual(['queued words\nnewer words', '/new /queued']);
   expect(useWorkspaceStore.getState().attachmentSources['/queued']).toEqual({ assetId: 'asset:/queued' });
+});
+
+it('writes no draft for a session deleted meanwhile and does not say the message is back', () => {
+  render(<Box />);
+  act(() => useChatStore.getState().removeSession('s2'));
+  expect(putBack('s2', 'queued words', '/queued')).toBe(false);
+  expect(window.localStorage.getItem(draftKey('s2'))).toBeNull();
+  expect(toast.message).not.toHaveBeenCalled();
+});
+
+it('joins an unsent message to the words in the box when the Catalog has no restore button', () => {
+  restoreLabel = '';
+  render(<Box />);
+  type('newer words');
+  expect(putBack('s1', 'queued words', '/queued')).toBe(true);
+  expect([box().value, pictures()]).toEqual(['queued words\nnewer words', '/queued']);
+  expect(toast.message).not.toHaveBeenCalled();
 });
 
 it('puts a message of a session that is not open into the draft of that session, before what it holds', () => {

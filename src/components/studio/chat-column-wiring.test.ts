@@ -284,7 +284,7 @@ describe('the expanded editor closes once the send is accepted (#188)', () => {
     const accepted = send.slice(send.indexOf('sent = true;'), send.indexOf('followed = await followTurnStream('));
     const box = accepted.indexOf('} else if (!queued) {');
     expect(box).toBeGreaterThan(0);
-    for (const spent of ['forgetAttachmentSources(images)', 'draftEpoch.current += 1', 'spendDraft(sessionId, content)', 'setInput(', 'setAttachedImages(', 'setCanvasReference(null)']) {
+    for (const spent of ['forgetAttachmentSources(images)', 'draftEpoch.current += 1', 'spendDraft(sessionId, content, sentPictures)', 'setInput(', 'setAttachedImages(', 'setCanvasReference(null)']) {
       expect(accepted.indexOf(spent)).toBeGreaterThan(box);
     }
   });

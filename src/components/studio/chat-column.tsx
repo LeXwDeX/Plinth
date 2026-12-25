@@ -86,7 +86,7 @@ import { handleReferences } from '@/lib/chat/composer-reference';
 import { boardMentionCandidate, buildMentionCandidates, mentionsBoard, mentionsForTurn, overridingHandle, mentionCandidates, withBoardMention, type MentionCandidate } from '@/lib/chat/mentions';
 import { useComposerDraft } from '@/hooks/use-composer-draft';
 import { useComposerPrefill } from '@/hooks/use-composer-prefill';
-import { clearDraft, spendDraft } from '@/lib/chat/composer-draft';
+import { clearDraft, draftHolds, spendDraft } from '@/lib/chat/composer-draft';
 import { useChatScrollFollow } from '@/hooks/use-chat-scroll-follow';
 import { useConnectivityStore } from '@/store/connectivity-store';
 import { createChatBrowserClient, paidStepFromTaskRegistered, type ChatSemanticEvent, type ChatTurnOptions, type MultiviewTurnRequest } from '@/lib/chat/browser-client';
@@ -501,10 +501,11 @@ export function ChatColumn() {
   const draftSources = useWorkspaceStore((state) => state.attachmentSources);
   // The turn whose start the server has not answered yet: the box still holds its words. `box` is what the box sent, if it did.
   const startingRef = useRef<{ sessionId: string; text: string; box: { text: string; images: string[] } | null } | null>(null);
+  const sendingFromBox = useCallback((sessionId: string) => (startingRef.current?.sessionId === sessionId ? startingRef.current.box : null), []);
   useComposerDraft({
     sessionId: activeSessionId, text: input, setText: setInput, images: attachedImages, sources: draftSources,
     droppedNote: useCallback((count: number) => schemaCountMessage(schema, 'ui.studio.composer.draft.local_dropped', count, { count }), [schema]),
-    sending: useCallback((sessionId: string) => (startingRef.current?.sessionId === sessionId ? startingRef.current.box : null), []),
+    sending: sendingFromBox,
   });
   // Back from offline: the event stream of the open session is joined again.
   const reconnectTick = useConnectivityStore((state) => state.reconnectTick);
@@ -1087,6 +1088,7 @@ export function ChatColumn() {
     sessionId: activeSessionId, text: input, setText: setInput, images: attachedImages, setImages: setAttachedImages, editing, setEditing,
     notice: schemaText(schema, 'ui.studio.composer.draft.replaced'), restore: schemaText(schema, 'ui.studio.composer.draft.restore'),
     held: schemaText(schema, 'ui.studio.chat.unsent_held') || schemaText(schema, 'ui.workspace.agent.send_failed'),
+    sending: sendingFromBox,
     onFill: useCallback(() => {
       draftEpoch.current += 1;
       if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
@@ -1493,7 +1495,7 @@ export function ChatColumn() {
               if (withMask && maskDraftNow && sameMaskDraft(useMaskStore.getState().draft, maskDraftNow)) {
                 useMaskStore.getState().clearDraft();
               }
-              spendDraft(sessionId, content);
+              spendDraft(sessionId, content, sentPictures);
               if (isCurrentSessionScope(scope)) {
                 draftEpoch.current += 1;
                 setInput((current) => (current === content ? '' : current));
@@ -1523,9 +1525,10 @@ export function ChatColumn() {
           } catch (error) {
             // The turn never left: the words were already out of the box (the old round was replaced,
             // or the message had waited in the queue), so they go back, not lost. Words sent from the box are
-            // still in it, unless the person left and came back meanwhile: that visit did not show them (#1334).
-            const lost = !sent && (fromBox
-              ? !isCurrentSessionScope(scope) && useChatStore.getState().activeSessionId === sessionId
+            // still in it, or in the stored draft once the person left; a visit since then did not show them and may
+            // have overwritten that draft (#1334).
+            const lost = !sent && (starting.box
+              ? !isCurrentSessionScope(scope) && (useChatStore.getState().activeSessionId === sessionId || !draftHolds(sessionId, starting.box))
               : (replaced || queued) && !controller.signal.aborted);
             const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims) });
             if ((error as Error).name !== 'AbortError') {

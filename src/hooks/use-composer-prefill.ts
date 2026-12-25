@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import { toast } from 'sonner';
 
-import { draftFromState, loadDraft, saveDraft } from '@/lib/chat/composer-draft';
+import { draftFromState, loadDraft, saveDraft, withoutSending } from '@/lib/chat/composer-draft';
 import { captureSessionScope, isCurrentSessionScope } from '@/lib/workspace/session-scope';
+import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
 import { useWorkspaceStore, type QueuedChatAttachment } from '@/store/workspace-store';
 
@@ -29,6 +30,8 @@ interface ComposerPrefillState<Editing> {
   restore: string;
   /** Schema text of the notice that a message was not sent and not put back, because the box holds other words. */
   held: string;
+  /** The message of this session that the server has not taken yet: its words in the stored draft are not unsent ones. */
+  sending: (sessionId: string) => { text: string; images: readonly string[] } | null;
   onFill: () => void;
 }
 
@@ -53,7 +56,8 @@ function withSources(images: readonly string[]): QueuedChatAttachment[] {
  * 起步卡片、「再次生成」和「重新发起」只把文字放进输入框，让用户确认后自己发送；「编辑」和「复制到输入框」连附图一起放（`replaceDraft`）。
  * #1331/#1334: what the person had not sent is replaced, so a notice that stays until it is used or closed offers it
  * back in one step. A fill nobody touched is not a draft: another one still offers what was there before it.
- * `putBack` returns a message that was not sent: false means the box holds other words and the notice offers it.
+ * `putBack` returns a message that was not sent: false means the box holds other words and the notice offers it, or
+ * that its session was deleted.
  */
 export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>): {
   replaceDraft: (next: ComposerContent) => void;
@@ -65,6 +69,11 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
   box.current = state;
   const last = useRef<Offer<Editing> | null>(null);
   const offered = useRef(new Set<string>());
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const offer = useCallback((text: string, { id, draft, filled }: Offer<Editing>) => {
     const scope = captureSessionScope();
@@ -72,25 +81,28 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
       if (!isCurrentSessionScope(scope)) return;
       const now = box.current;
       const untouched = now.text === filled.text;
+      const emptied = now.text.trim() === '';
       // Words written since stay too, after the restored ones; so do pictures added since.
       now.setText(untouched ? draft.text : joined(draft.text, now.text));
       if (!draft.images) return;
-      const kept = filled.images && sameImages(now.images, filled.images) ? [] : now.images;
+      // The pictures that came with the fill go only when its words go too.
+      const kept = (untouched || emptied) && filled.images && sameImages(now.images, filled.images) ? [] : now.images;
       now.setImages(kept);
       useWorkspaceStore.getState().queueChatAttachments(draft.images.filter((image) => !kept.includes(image.url)));
-      if (untouched && draft.editing !== undefined) now.setEditing(draft.editing);
+      // Only the draft is in the box then. An edit it had is not taken up again once the fill is gone: its round may be replaced already.
+      if (draft.editing !== undefined && (untouched || (emptied && !draft.editing))) now.setEditing(draft.editing);
     };
     offered.current.add(id);
     toast.message(text, { id, closeButton: true, duration: Number.POSITIVE_INFINITY, action: { label: box.current.restore, onClick: bringBack } });
   }, []);
 
   const fill = useCallback((next: { text: string; images?: QueuedChatAttachment[] }) => {
-    const { sessionId, text, images, editing, notice, restore, setText, setImages, onFill } = box.current;
+    const { sessionId, text, images, editing, notice, restore, setText, setImages, sending, onFill } = box.current;
     const previous = last.current;
     const untouched = previous && text === previous.filled.text
       && (!next.images || !previous.filled.images || sameImages(images, previous.filled.images)) ? previous : null;
     // A prefill that waited for the column (asked for on another page) runs before the stored draft is in the box.
-    const draft = untouched ? { ...untouched.draft } : { text: text || (sessionId ? loadDraft(sessionId)?.text ?? '' : '') } as Offer<Editing>['draft'];
+    const draft = untouched ? { ...untouched.draft } : { text: text || (sessionId ? withoutSending(loadDraft(sessionId), sending(sessionId))?.text ?? '' : '') } as Offer<Editing>['draft'];
     if (next.images && !draft.images) Object.assign(draft, { images: withSources(images), editing });
     const nextImages = next.images?.map((image) => image.url);
     const current: Offer<Editing> = {
@@ -117,9 +129,11 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
   }, [prefill, clearPrefill, fill]);
 
   const putBack = useCallback((sessionId: string, content: ComposerContent) => {
-    const { sessionId: open, text, setText, held } = box.current;
-    if (open !== sessionId) {
-      // The person is in another session: the message waits in the draft of its own.
+    const { sessionId: open, text, setText, held, restore } = box.current;
+    if (open !== sessionId || !mounted.current) {
+      // A deleted session took its draft with it: nothing is written for it again.
+      if (!useChatStore.getState().sessions.some((session) => session.id === sessionId)) return false;
+      // The person is in another session or on another page: the message waits in the draft of its own.
       const stored = loadDraft(sessionId);
       saveDraft(sessionId, draftFromState({
         text: joined(content.text, stored?.text ?? ''),
@@ -128,11 +142,12 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
       }));
       return true;
     }
-    if (text.trim() !== '') {
+    // Without the texts of the notice (a custom Catalog) nobody could bring it back: it joins the words in the box.
+    if (text.trim() !== '' && held && restore) {
       offer(held, { id: `composer-message-held:${(offerCount += 1)}`, draft: content, filled: {} });
       return false;
     }
-    setText(content.text);
+    setText(joined(content.text, text));
     useWorkspaceStore.getState().queueChatAttachments(content.images);
     return true;
   }, [offer]);
