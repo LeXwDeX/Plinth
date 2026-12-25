@@ -506,7 +506,8 @@ func (o Offering) DefaultTotalCredits(input json.RawMessage) (int, error) {
 }
 
 // pricePreviewInput fills a partial input with the defaults and forced values
-// its submission gets.
+// its submission gets. A fixed parameter always has its default there, whatever
+// the input says (#1434).
 func (o Offering) pricePreviewInput(input json.RawMessage) (json.RawMessage, error) {
 	values := map[string]json.RawMessage{}
 	if len(input) > 0 {
@@ -515,7 +516,7 @@ func (o Offering) pricePreviewInput(input json.RawMessage) (json.RawMessage, err
 		}
 	}
 	for _, p := range o.Parameters {
-		if _, ok := values[p.Name]; !ok && len(p.Default) > 0 {
+		if _, ok := values[p.Name]; (!ok || p.Fixed) && len(p.Default) > 0 {
 			values[p.Name] = p.Default
 		}
 	}
