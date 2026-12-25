@@ -252,6 +252,17 @@ describe('output strip navigation and details', () => {
     state.compare = null; state.buttons = []; renderToStaticMarkup(<VersionStrip />);
     primary().props.onDragStart({}); primary().props.onDoubleClick({}); expect(state.stage).not.toHaveBeenCalled();
   });
+  it('draws smaller pips for five views, so the count of a group with a perspective view is not cut (#1429)', () => {
+    const view = (key: string) => ({ key, label: key, taskId: key, assetId: key, status: 'ready' as const, optional: false, requested: true, attempt: 0 });
+    const pips = (keys: string[]) => {
+      state.tiles = [tile({ views: keys.map(view) as unknown as VersionTile['views'], requestedViews: 3 })];
+      const markup = renderToStaticMarkup(<VersionStrip />);
+      return { small: markup.match(/class="size-1 rounded-full/g)?.length ?? 0, regular: markup.match(/class="size-1\.5 rounded-full/g)?.length ?? 0 };
+    };
+    expect(pips(['front', 'left', 'back', 'right'])).toEqual({ small: 0, regular: 4 });
+    expect(pips(['front', 'left', 'back', 'right', 'perspective'])).toEqual({ small: 5, regular: 0 });
+  });
+
   it('makes 「详情」 an outline button as wide as its tile, for a task and for an upload alike (#593)', () => {
     renderToStaticMarkup(<VersionStrip />);
     expect(detail().props).toMatchObject({ variant: 'outline', size: 'xs' });
