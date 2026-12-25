@@ -406,6 +406,18 @@ describe('a message that was not put back', () => {
     expect(heldMessages('s1').map(({ text }) => text)).toEqual(['two']);
   });
 
+  it('is not offered here any more once another tab brought it back or closed it, and only that one', () => {
+    render(<Box />);
+    const [first, second] = hold('one', 'two');
+    const oldValue = window.localStorage.getItem(heldKey('s1'));
+    const newValue = JSON.stringify(heldMessages('s1').filter(({ text }) => text !== 'one'));
+    window.localStorage.setItem(heldKey('s1'), newValue);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: heldKey('s1'), oldValue, newValue })); });
+    expect(toast.dismiss.mock.calls).toEqual([[first.id]]);
+    restore(second);
+    expect(box().value).toBe('two\nnewer words');
+  });
+
   it('goes with its session, and lies under the key that signing out clears', () => {
     render(<Box />);
     hold('one');

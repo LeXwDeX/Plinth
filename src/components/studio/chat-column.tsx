@@ -1308,9 +1308,11 @@ export function ChatColumn() {
           ...(inputSource ? { inputSource } : {}),
           ...(selectionMask ? { selectionMask } : {}),
           ...(multiview ? { multiview } : {}),
-          ...(styleLockSkipped ? { styleLockSkipped: true } : {}),
+          ...((extra?.queued ? extra.styleLockSkipped : styleLockSkipped) ? { styleLockSkipped: true } : {}),
         }));
         extra?.onTaken?.();
+        // A queued turn that waits again never was in the box: the box, its draft and its exemption stay (#1441).
+        if (extra?.queued) return;
         useWorkspaceStore.getState().forgetAttachmentSources(images);
         // #244: the queued turn froze the uploaded mask; the stage draft is spent with it.
         if (withMask && maskDraftNow && sameMaskDraft(useMaskStore.getState().draft, maskDraftNow)) {

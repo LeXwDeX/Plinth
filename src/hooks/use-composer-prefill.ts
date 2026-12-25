@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import { toast } from 'sonner';
 
-import { draftFromState, heldMessages, holdMessage, loadDraft, releaseHeldMessage, saveDraft, withoutSending } from '@/lib/chat/composer-draft';
+import { draftFromState, heldMessages, holdMessage, loadDraft, releasedElsewhere, releaseHeldMessage, saveDraft, withoutSending } from '@/lib/chat/composer-draft';
 import { captureSessionScope, isCurrentSessionScope } from '@/lib/workspace/session-scope';
 import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
@@ -75,6 +75,8 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
   box.current = state;
   const last = useRef<Offer<Editing> | null>(null);
   const offered = useRef(new Set<string>());
+  /** The notice of each held message offered in this visit, by the id the message is stored under. */
+  const heldNotices = useRef(new Map<string, string>());
   const mounted = useRef(false);
 
   const offer = useCallback((text: string, { id, draft, filled, settled }: Offer<Editing>) => {
@@ -102,9 +104,11 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
       ...(settled ? { onDismiss: () => { if (offered.current.has(id)) settled(); } } : {}) });
   }, []);
 
-  const offerHeld = useCallback((sessionId: string, heldId: string, draft: ComposerContent) => offer(box.current.held, {
-    id: `composer-message-held:${(offerCount += 1)}`, draft, filled: {}, settled: () => releaseHeldMessage(sessionId, heldId),
-  }), [offer]);
+  const offerHeld = useCallback((sessionId: string, heldId: string, draft: ComposerContent) => {
+    const id = `composer-message-held:${(offerCount += 1)}`;
+    heldNotices.current.set(heldId, id);
+    offer(box.current.held, { id, draft, filled: {}, settled: () => releaseHeldMessage(sessionId, heldId) });
+  }, [offer]);
 
   const fill = useCallback((next: { text: string; images?: QueuedChatAttachment[] }) => {
     const { sessionId, text, images, editing, notice, restore, setText, setImages, sending, onFill } = box.current;
@@ -185,6 +189,7 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
   const { setText } = state;
   useEffect(() => {
     const ids = offered.current;
+    const notices = heldNotices.current;
     const { sessionId, held, restore } = box.current;
     // Messages an earlier visit (or page) did not put back are offered again; the box is left as it is.
     if (sessionId && held && restore) {
@@ -192,9 +197,22 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
         offerHeld(sessionId, id, { text, images: images.map((url) => ({ url, ...sources[url] })) });
       }
     }
+    // Brought back or closed in another tab: it may be sent there already, so it is not offered here any more.
+    const onStorage = (event: StorageEvent) => {
+      for (const heldId of releasedElsewhere(sessionId ?? '', event)) {
+        const id = notices.get(heldId);
+        if (!id) continue;
+        notices.delete(heldId);
+        ids.delete(id);
+        toast.dismiss(id);
+      }
+    };
+    window.addEventListener('storage', onStorage);
     return () => {
+      window.removeEventListener('storage', onStorage);
       const gone = [...ids];
       ids.clear();
+      notices.clear();
       gone.forEach((id) => toast.dismiss(id));
       last.current = null;
     };

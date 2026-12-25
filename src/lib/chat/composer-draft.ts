@@ -153,7 +153,22 @@ export function heldKey(sessionId: string): string {
 export function heldMessages(sessionId: string, storage: DraftStorage | null = defaultStorage()): HeldMessage[] {
   if (!storage || !sessionId) return [];
   try {
-    const stored: unknown = JSON.parse(storage.getItem(heldKey(sessionId)) ?? '[]');
+    return parseHeld(storage.getItem(heldKey(sessionId)));
+  } catch {
+    return [];
+  }
+}
+
+/** The ids another tab released with this change of the stored messages: they were brought back or closed there. */
+export function releasedElsewhere(sessionId: string, change: Pick<StorageEvent, 'key' | 'oldValue' | 'newValue'>): string[] {
+  if (!sessionId || change.key !== heldKey(sessionId)) return [];
+  const left = new Set(parseHeld(change.newValue).map(({ id }) => id));
+  return parseHeld(change.oldValue).map(({ id }) => id).filter((id) => !left.has(id));
+}
+
+function parseHeld(raw: string | null): HeldMessage[] {
+  try {
+    const stored: unknown = JSON.parse(raw ?? '[]');
     if (!Array.isArray(stored)) return [];
     return stored.flatMap((entry: unknown) => {
       const draft = parseDraft(entry);

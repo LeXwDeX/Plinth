@@ -274,7 +274,7 @@ describe('the expanded editor closes once the send is accepted (#188)', () => {
     expect(send).not.toContain("setInput('')");
     expect(queued.indexOf(spend)).toBeGreaterThan(0);
     expect(queued.indexOf('extra?.onSent?.()')).toBeGreaterThan(queued.indexOf(spend));
-    expect(queued.indexOf('extra?.onSent?.()')).toBeLessThan(queued.indexOf('return;'));
+    expect(queued.indexOf('extra?.onSent?.()')).toBeLessThan(queued.lastIndexOf('return;'));
   });
 
   it('spends only the pictures that went out, and a message from the queue leaves the box alone (#1334)', () => {
@@ -303,6 +303,9 @@ describe('the expanded editor closes once the send is accepted (#188)', () => {
     expect(agentDialog.split('extra?.onTaken?.();')).toHaveLength(3);
     expect(agentDialog).toMatch(/extra\?\.onTaken\?\.\(\);\s*const starting = /);
     expect(agentDialog.slice(agentDialog.indexOf('setQueue((current) => enqueueTurn('), agentDialog.indexOf('const skillId = choiceAnswer'))).toContain('extra?.onTaken?.();');
+    // Waiting again it keeps its own style lock exemption and leaves the box alone.
+    expect(agentDialog).toContain('...((extra?.queued ? extra.styleLockSkipped : styleLockSkipped) ? { styleLockSkipped: true } : {}),');
+    expect(agentDialog).toMatch(/extra\?\.onTaken\?\.\(\);\s*\/\/[^\n]*\s*if \(extra\?\.queued\) return;\s*useWorkspaceStore/);
     expect(drain).toMatch(/const back = putBack\(sessionId, \{ text: turn\.text, images: restoreAttachments\(turn\.images, turn\.claims\) \}\);/);
     expect(drain).toContain("if (back) toast.error(schemaText(schema, 'ui.studio.chat.queued_restored'));");
     expect(agentDialog).toContain('const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims) });');
