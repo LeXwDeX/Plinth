@@ -128,7 +128,8 @@ GRANDFATHERED = {
     # +432 bytes: the upgrade note of #1437 (the declared cost of zero a custom Catalog copies).
     # +367 bytes: the upgrade note of deciding a list by the version on screen (#1437).
     # +319 bytes: the upgrade note of #1434 (one optional text).
-    "docs/deployment.md": (191862, 1752, 39),
+    # +778 bytes: how to go back from v1.10.2 to v1.10.0 without losing paid Tasks.
+    "docs/deployment.md": (192640, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
