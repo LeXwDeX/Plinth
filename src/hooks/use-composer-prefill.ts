@@ -135,7 +135,8 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
       // A deleted session took its draft with it: nothing is written for it again.
       if (!useChatStore.getState().sessions.some((session) => session.id === sessionId)) return false;
       // The person is in another session or on another page: the message waits in the draft of its own.
-      const stored = loadDraft(sessionId);
+      // A draft that still has the message (the person came back and left again before the send failed) has it once.
+      const stored = withoutSending(loadDraft(sessionId), { text: content.text, images: content.images.map((image) => image.url) });
       const next = draftFromState({
         text: joined(content.text, stored?.text ?? ''),
         images: [...new Set([...content.images.map((image) => image.url), ...(stored?.images ?? [])])],
@@ -147,11 +148,13 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
     }
     // Without the texts of the notice (a custom Catalog) nobody could bring it back: it joins the words in the box.
     // A box that edits the last round is taken too, also without words: the message sent from there would replace that round.
-    if ((text.trim() !== '' || editing) && held && restore) {
+    // The same words are the message itself (a column opened since restored them from the draft): it is back already.
+    const there = text === content.text;
+    if (((text.trim() !== '' && !there) || editing) && held && restore) {
       offer(held, { id: `composer-message-held:${(offerCount += 1)}`, draft: content, filled: {} });
       return false;
     }
-    setText(joined(content.text, text));
+    if (!there) setText(joined(content.text, text));
     // A picture attached again meanwhile is there once.
     useWorkspaceStore.getState().queueChatAttachments(content.images.filter((image) => !images.includes(image.url)));
     return true;

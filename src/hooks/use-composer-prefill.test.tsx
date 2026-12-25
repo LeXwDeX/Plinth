@@ -275,6 +275,21 @@ it('puts a message back into the box of the column that is open now', () => {
   expect([box().value, pictures()]).toEqual(['queued words', '/queued']);
 });
 
+it('puts a message back once when the stored draft or the box of a new column still has it', () => {
+  window.localStorage.setItem(draftKey('s1'), JSON.stringify({ text: 'my words', images: ['/sent'] }));
+  const { unmount } = render(<Box />);
+  const earlier = composer;
+  unmount();
+  expect(earlier.putBack('s1', { text: 'my words', images: [{ url: '/sent' }] })).toBe(true);
+  expect(JSON.parse(window.localStorage.getItem(draftKey('s1'))!)).toMatchObject({ text: 'my words', images: ['/sent'] });
+  render(<Box />);
+  type('my words');
+  attach('/sent');
+  act(() => { expect(earlier.putBack('s1', { text: 'my words', images: [{ url: '/sent' }, { url: '/uploaded' }] })).toBe(true); });
+  expect([box().value, pictures()]).toEqual(['my words', '/sent /uploaded']);
+  expect(toast.message).not.toHaveBeenCalled();
+});
+
 it('puts back a picture that is attached again only once', () => {
   render(<Box />);
   attach('/same');
