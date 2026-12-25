@@ -3663,6 +3663,7 @@ func (orchestrator *Orchestrator) executeTools(
 				)
 			},
 		)
+		result, err = orchestrator.answerArgumentsError(ctx, command, call, boundTaskID, result, err)
 		// Before any branch below: a suspended, queued or discarded result
 		// still counted against the turn (#665).
 		if result.GenerationUnitsTakenBack {
@@ -3705,11 +3706,6 @@ func (orchestrator *Orchestrator) executeTools(
 					RetryAt: retryAt, QueuedSince: since})
 				// 准入已满时后面的提交多半同样被拒，留到重试时再试。
 				break
-			}
-			if result.AgentContent == "" && result.Error == "" {
-				// 排队超限后这就是最终回执：工具没给文案时也不能交给模型空回执，
-				// 退回通用生成失败文案（与生成工具的 executionFailure 一致）。
-				result.AgentContent = orchestrator.schema.Presentation.Messages.GenerationError
 			}
 		}
 		if result.Suspend {
@@ -3796,6 +3792,10 @@ func (orchestrator *Orchestrator) executeTools(
 		content := result.AgentContent
 		if content == "" {
 			content = result.Error
+		}
+		if content == "" && err != nil {
+			// 工具失败却没给文案（含排队超限）：不能交给模型空回执；通用文案不说明是否扣费（#1428）。
+			content = orchestrator.text(ctx, orchestrator.schema.Presentation.Messages.GenerationError)
 		}
 		// The reply had this many pictures before this call. recordTurnResult
 		// appends the call's pictures after them, so each picture's attachment

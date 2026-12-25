@@ -59,7 +59,7 @@ func TestDSMLSpellingsAndToolTextsAreValidated(t *testing.T) {
 		"no elements":       {elements, `"tool_calls_elements": []`, "dsml.tool_calls_elements"},
 		"tag in element":    {elements, `"tool_calls_elements": ["calls>"]`, "dsml.tool_calls_elements"},
 		"duplicate element": {elements, `"tool_calls_elements": ["calls", "calls"]`, "重复"},
-		"no invalid-arguments text": {`"tool_arguments_invalid": "工具参数不是合法的 JSON，该工具没有执行。请按工具定义重新生成参数后再调用。"`,
+		"no invalid-arguments text": {`"tool_arguments_invalid": "工具参数不是合法的 JSON，该工具没有执行，没有提交，也没有扣费。请按工具定义重新生成参数后再调用。"`,
 			`"tool_arguments_invalid": ""`, "tool_arguments_invalid"},
 		"unavailable text without the tool name": {`"tool_unavailable": "工具 {tool} 本回合不可用，没有执行。请改用当前可用的工具，或不用工具直接回答。"`,
 			`"tool_unavailable": "本回合不可用"`, "tool_unavailable"},

@@ -111,7 +111,8 @@ GRANDFATHERED = {
     # +837 bytes: the upgrade note of #1395 (an optional field, new messages, the larger GLB limit).
     # +802 bytes: the upgrade note of #1429 (what a custom Catalog copies to get the perspective view, and rolling back).
     # +357 bytes: the upgrade and rollback note of #1401 (an optional Catalog key).
-    "docs/deployment.md": (186962, 1752, 39),
+    # +323 bytes: the upgrade note of #1428 (two texts).
+    "docs/deployment.md": (187285, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -168,7 +169,8 @@ GRANDFATHERED = {
     # +117 bytes: such a result is never a picture the person just put there (#1427), same rule.
     # +3159 bytes: steps drawn from several views, and a view that is only shown (#1429), a data and execution contract
     # change.
-    "docs/architecture/07-generation-processing.md": (1024140, 7256, 388),
+    # +789 bytes: what the Agent reads when a tool cannot read an argument (#1428), an execution contract change.
+    "docs/architecture/07-generation-processing.md": (1024929, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

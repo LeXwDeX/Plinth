@@ -207,7 +207,7 @@ func openObjects(schema *toolschema.Schema) {
 // declaration, naming the field.
 func (orchestrator *Orchestrator) toolArgumentsInvalidText(ctx context.Context, call agents.ToolCall, invalidJSON bool) string {
 	messages := orchestrator.schema.Presentation.Messages
-	if template := messages.ToolArgumentsSchemaInvalid; !invalidJSON && strings.TrimSpace(template) != "" {
+	if !invalidJSON && strings.TrimSpace(messages.ToolArgumentsSchemaInvalid) != "" {
 		if violation := agentToolArgumentsError(orchestrator.turnRegistry(ctx), call); violation != nil {
 			reason := violationField(violation) + " " + violation.Message
 			// #665: a value outside an enum names the allowed ones in the
@@ -216,11 +216,47 @@ func (orchestrator *Orchestrator) toolArgumentsInvalidText(ctx context.Context, 
 				reason = strings.NewReplacer("{field}", violationField(violation),
 					"{choices}", toolschema.EnumChoices(violation.Allowed)).Replace(orchestrator.text(ctx, choices))
 			}
-			return strings.NewReplacer("{tool}", call.Name, "{reason}", reason).
-				Replace(orchestrator.text(ctx, template))
+			return orchestrator.toolArgumentsReasonText(ctx, call.Name, reason)
 		}
 	}
 	return orchestrator.text(ctx, messages.ToolArgumentsInvalid)
+}
+
+// toolArgumentsReasonText says which argument is wrong. A Catalog without the
+// optional text gets the required one, followed by the reason.
+func (orchestrator *Orchestrator) toolArgumentsReasonText(ctx context.Context, tool, reason string) string {
+	messages := orchestrator.schema.Presentation.Messages
+	if template := messages.ToolArgumentsSchemaInvalid; strings.TrimSpace(template) != "" {
+		return strings.NewReplacer("{tool}", tool, "{reason}", reason).Replace(orchestrator.text(ctx, template))
+	}
+	return orchestrator.text(ctx, messages.ToolArgumentsInvalid) + " (" + reason + ")"
+}
+
+// ToolArgumentsError is returned by a tool that cannot read an argument of the
+// call it was given (#1428). Reason names the argument and what it must be; it
+// is shown to the Agent and logged, so it never repeats what the model wrote.
+type ToolArgumentsError struct{ Reason string }
+
+func (e *ToolArgumentsError) Error() string { return "invalid tool arguments: " + e.Reason }
+
+// answerArgumentsError turns a tool's ToolArgumentsError into an ordinary tool
+// result, like the calls vetToolArguments refuses: the Agent reads the reason
+// and that nothing was submitted or charged, and writes the call again (#1428).
+// It does so only when the tool itself proves that it stopped before
+// submitting; a call that has a Task, or whose submission is not known, keeps
+// its error.
+func (orchestrator *Orchestrator) answerArgumentsError(ctx context.Context, command ProcessTurn, call agents.ToolCall,
+	boundTaskID string, result ToolResult, err error) (ToolResult, error) {
+	var invalid *ToolArgumentsError
+	if !errors.As(err, &invalid) || !result.NoSubmission || result.TaskID != "" || boundTaskID != "" {
+		return result, err
+	}
+	orchestrator.logger.Warn("工具无法解析模型给的参数，没有提交，已把原因交还模型",
+		"session_id", command.SessionID, "assistant_message_id", command.AssistantMessageID,
+		"call_id", call.ID, "tool", call.Name, "reason", invalid.Reason)
+	result.Error, result.Failed = "", true
+	result.AgentContent = orchestrator.toolArgumentsReasonText(ctx, call.Name, invalid.Reason)
+	return result, nil
 }
 
 // toolUnavailableText is the tool result of a call to a tool this reply

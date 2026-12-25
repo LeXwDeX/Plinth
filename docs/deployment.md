@@ -684,6 +684,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：只取未结束的任务（#1401）。** 没有数据库迁移，Catalog revision `2026-12-25.1401.1`。新增可选 `application.task_history.api.query.unfinished`（默认 `unfinished`）；自定义 `CATALOG_FILE` 不补照常启动，打开页面时仍逐页翻完任务历史。旧镜像不认识这个键，回滚时换回升级前的 Catalog。
 
+**升级说明：工具参数错误写明没有扣费（#1428）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-25.1428.1`。自定义 `CATALOG_FILE` 不改照常启动；要写明没有提交、没有扣费，照抄 `tool_arguments_invalid` 与 `tool_arguments_schema_invalid`（中英文）。
+
 **升级说明：画板新放了图时建模先退回一次（#753）。** 没有数据库迁移，Catalog revision `2026-12-24.753.3`。`application.chat.canvas_layers.new_picture_correction` 可选（须含 `{tool}`，译文放各 bundle 的 `fields`）：自定义 `CATALOG_FILE` 不写时照常启动，也不退回；要关闭时把它留空并删掉译文。同一版改了 `refine_image`（#871）与 `update_production_brief`（#971）的说明，自定义文档可照抄。回滚见本节末「从 v1.10.0 回滚」。
 
 **升级说明：免费取回期间不付费重做（#1356）。** 没有数据库迁移，Catalog revision `2026-12-24.1356.2`。自定义 `CATALOG_FILE` 不改也会拦下付费重试，只是面板没有原因文字。
