@@ -204,7 +204,15 @@ func TestAnAutomaticTurnSubmitsNothingAfterThePersonCanceled1444(t *testing.T) {
 			if restart {
 				a.stopChat()
 			}
-			a.do(http.MethodPost, "/api/v1/tasks/"+task+"/cancel", "", http.StatusOK)
+			// The fast poll of this test may write the Task between the read and the
+			// write of the cancellation, which then answers 409: click again.
+			waitForChat(t, "the Task to be canceled", func() (bool, string) {
+				response := appChatRequest(a.application.server.Handler, http.MethodPost, "/api/v1/tasks/"+task+"/cancel", "")
+				if response.Code != http.StatusOK && response.Code != http.StatusConflict {
+					t.Fatalf("cancel = %d %s", response.Code, response.Body)
+				}
+				return response.Code == http.StatusOK, response.Body.String()
+			})
 			if restart {
 				a.stop()
 				a.open()

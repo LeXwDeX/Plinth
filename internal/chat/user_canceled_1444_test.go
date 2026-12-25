@@ -141,18 +141,27 @@ func TestSubmitAssetListItemPausesAfterThePersonCanceled1444(t *testing.T) {
 		task           generation.Task
 		status, reason string
 		changed        time.Time
+		answered       bool
 		want           string
 	}{
-		"person":            {stopped, assetlist.RunRunning, "", at, assetlist.RunPaused + "/" + assetlist.PauseUser},
-		"provider":          {provider, assetlist.RunRunning, "", at, assetlist.RunRunning + "/"},
-		"continued since":   {stopped, assetlist.RunRunning, "", finished.Add(time.Minute), assetlist.RunRunning + "/"},
-		"presence pause":    {stopped, assetlist.RunPaused, assetlist.PausePresence, at, assetlist.RunPaused + "/" + assetlist.PauseUser},
-		"already a failure": {stopped, assetlist.RunPaused, assetlist.PauseFailure, at, assetlist.RunPaused + "/" + assetlist.PauseFailure},
+		"person":            {stopped, assetlist.RunRunning, "", at, false, assetlist.RunPaused + "/" + assetlist.PauseUser},
+		"provider":          {provider, assetlist.RunRunning, "", at, false, assetlist.RunRunning + "/"},
+		"approved since":    {stopped, assetlist.RunRunning, "", at, true, assetlist.RunRunning + "/"},
+		"continued since":   {stopped, assetlist.RunRunning, "", finished.Add(time.Minute), false, assetlist.RunRunning + "/"},
+		"presence pause":    {stopped, assetlist.RunPaused, assetlist.PausePresence, at, false, assetlist.RunPaused + "/" + assetlist.PauseUser},
+		"already a failure": {stopped, assetlist.RunPaused, assetlist.PauseFailure, at, false, assetlist.RunPaused + "/" + assetlist.PauseFailure},
 	} {
 		runs := workingSubmitRuns()
 		runs.run.Status, runs.run.PauseReason, runs.run.UpdatedAt = tc.status, tc.reason, tc.changed
 		service := newAssetListSubmitService(t, runs, func(context.Context, string, string, generation.TaskID) ([]generation.Task, error) {
 			return []generation.Task{tc.task}, nil
+		}, func(policy *chat.AssetListPolicy) {
+			policy.TurnCanceled = func(_ context.Context, owner, session, turn string) (bool, error) {
+				if owner != "owner-a" || session != "session-item" || turn != "turn-a" {
+					t.Errorf("asked for %s/%s/%s", owner, session, turn)
+				}
+				return !tc.answered, nil
+			}
 		})
 		result, err := service.SubmitAssetListItem(context.Background(), itemSubmitCommand(`{"status":"failed","reason":"stopped"}`))
 		if got := runs.run.Status + "/" + runs.run.PauseReason; err != nil || result.Error != "" || runs.finish.State != assetlist.StateFailed || got != tc.want {

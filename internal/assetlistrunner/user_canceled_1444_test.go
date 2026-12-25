@@ -1,12 +1,13 @@
 package assetlistrunner_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/assetlist"
+	"github.com/LeXwDeX/Plinth/internal/assetlistrunner"
 	"github.com/LeXwDeX/Plinth/internal/generation"
-	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // #1444: the list opens no further paid turn for an item whose Task the person
@@ -53,24 +54,24 @@ func TestTheListWaitsAfterThePersonCanceledAnItemsTask1444(t *testing.T) {
 	}
 }
 
-// The stop also holds when a Task that was already running ended after it, or
-// when an earlier attempt of the turn had failed; a paid step approved since
-// answers it.
+// The stop also holds when a Task that was already running ended after it, when
+// an earlier attempt of the turn had failed, or when the platform went on by
+// itself, as a processing plan does; what the person approved since answers it.
 func TestTheListWaitsWhateverRanBesideTheCanceledTask1444(t *testing.T) {
 	refused := &generation.Failure{Class: generation.FailureInvalidInput}
-	metered, free := generation.Offering{CreditsMetered: true}, generation.Offering{Cost: &schema.CostDeclaration{}}
+	metered := generation.Offering{CreditsMetered: true}
 	for name, tc := range map[string]struct {
 		state          generation.TaskState
 		failure        *generation.Failure
 		offering       generation.Offering
 		created, ended time.Duration
+		approved       bool
 		paused         bool
 	}{
-		"parallel success ended later": {generation.TaskSucceeded, nil, metered, 1, 90, true},
-		"free step after":              {generation.TaskSucceeded, nil, free, 70, 90, true},
-		"failed attempt before":        {generation.TaskFailed, refused, metered, 1, 2, true},
-		"paid step approved after":     {generation.TaskSucceeded, nil, metered, 70, 90, false},
-		"paid picture approved after":  {generation.TaskSucceeded, nil, generation.Offering{EstimatedCredits: 6}, 70, 90, false},
+		"parallel success ended later": {generation.TaskSucceeded, nil, metered, 1, 90, false, true},
+		"failed attempt before":        {generation.TaskFailed, refused, metered, 1, 2, false, true},
+		"plan step after":              {generation.TaskSucceeded, nil, metered, 70, 90, false, true},
+		"approved after":               {generation.TaskSucceeded, nil, metered, 70, 90, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t, 1, 3)
@@ -83,6 +84,14 @@ func TestTheListWaitsWhateverRanBesideTheCanceledTask1444(t *testing.T) {
 				return &value
 			}
 			f.now = *at(120)
+			f.buildRunner(func(config *assetlistrunner.Config) {
+				config.TurnCanceled = func(_ context.Context, owner, session, id string) (bool, error) {
+					if owner != testOwner || session != item.SessionID || id != turn.AssistantMessageID {
+						t.Errorf("asked for %s/%s/%s", owner, session, id)
+					}
+					return !tc.approved, nil
+				}
+			})
 			f.chat.tasks[item.SessionID] = []generation.Task{
 				{ID: "task-stopped", State: generation.TaskCanceled, CreatedAt: *at(5), FinishedAt: at(60), Offering: generation.Offering{CreditsMetered: true},
 					Failure: &generation.Failure{Class: generation.FailureRejected, Reason: generation.FailureReasonCanceledByUser}},
@@ -139,6 +148,112 @@ func TestLeavingDoesNotHideTheCanceledTask1444(t *testing.T) {
 				turns = 2
 			}
 			if run := f.runState(t); run.PauseReason != tc.reason || len(f.scheduler.calls) != turns {
+				t.Fatalf("run = %s/%s with %d turns", run.Status, run.PauseReason, len(f.scheduler.calls))
+			}
+		})
+	}
+}
+
+// A Task that ran beside the canceled one and failed ends the item, but the next
+// item is not paid for before the person continues.
+func TestAFailureBesideTheCanceledTaskStartsNoOtherItem1444(t *testing.T) {
+	for name, tc := range map[string]struct {
+		canceledBy string
+		reason     string
+		turns      int
+	}{
+		"person":   {generation.FailureReasonCanceledByUser, assetlist.PauseUser, 1},
+		"provider": {"", "", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 1, 3)
+			f.seedRun(assetlist.RunRunning, newItem("aitem_1", "角色"), newItem("aitem_2", "道具"))
+			f.advance(t)
+			item := f.item(t, "aitem_1")
+			turn, _ := f.chat.latest(item.SessionID)
+			at := func(second time.Duration) *time.Time {
+				value := turn.CreatedAt.Add(second * time.Second)
+				return &value
+			}
+			f.now = *at(120)
+			f.chat.tasks[item.SessionID] = []generation.Task{
+				{ID: "task-stopped", State: generation.TaskCanceled, CreatedAt: *at(5), FinishedAt: at(60),
+					Failure: &generation.Failure{Class: generation.FailureRejected, Reason: tc.canceledBy}},
+				{ID: "task-failed", State: generation.TaskFailed, CreatedAt: *at(10), FinishedAt: at(20),
+					Failure: &generation.Failure{Class: generation.FailureInvalidInput}},
+			}
+			f.chat.finishTurn(item.SessionID, turnDone)
+			f.advance(t)
+			f.advance(t)
+			run := f.runState(t)
+			if run.PauseReason != tc.reason || f.item(t, "aitem_1").State != assetlist.StateFailed || len(f.scheduler.calls) != tc.turns {
+				t.Fatalf("run = %s/%s, item = %s, %d turns", run.Status, run.PauseReason, f.item(t, "aitem_1").State, len(f.scheduler.calls))
+			}
+		})
+	}
+}
+
+// Leaving while a card waits beside the canceled Task does not hide the stop:
+// once the card is refused the list waits for the person, and one continue is
+// enough. An approved card, or a continue of theirs meanwhile, answers it.
+func TestLeavingWithACardOpenDoesNotHideTheCanceledTask1444(t *testing.T) {
+	for name, tc := range map[string]struct{ approved, continued, paused bool }{
+		"card refused":              {paused: true},
+		"card approved":             {approved: true},
+		"continued by them earlier": {continued: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 1, 5)
+			approvals := &fakeApprovals{pending: map[string]bool{}}
+			f.buildRunner(func(config *assetlistrunner.Config) {
+				config.Approvals = approvals
+				config.TurnCanceled = func(context.Context, string, string, string) (bool, error) { return !tc.approved, nil }
+			})
+			f.seedRun(assetlist.RunRunning, newItem("aitem_1", "角色"))
+			f.advance(t)
+			item := f.item(t, "aitem_1")
+			step := func() { f.now = f.now.Add(time.Minute); f.advance(t) }
+			present := func(value bool) { f.presence.states[testOwner+"|"+testProject] = value }
+			byPerson := func(status, reason string) {
+				f.now = f.now.Add(time.Minute)
+				stored := f.runs.run(testOwner, testList)
+				stored.Status, stored.PauseReason, stored.UpdatedAt = status, reason, f.now
+			}
+
+			approvals.pending[item.SessionID] = true
+			f.chat.finishTurn(item.SessionID, turnDone)
+			turns := f.chat.turns[item.SessionID]
+			turns[len(turns)-1].EndReason = turnAwaitingApproval
+			step()
+			finished := f.now.Add(time.Second)
+			f.chat.tasks[item.SessionID] = []generation.Task{{ID: "task-1", State: generation.TaskCanceled, CreatedAt: testNow, FinishedAt: &finished,
+				Failure: &generation.Failure{Class: generation.FailureRejected, Reason: generation.FailureReasonCanceledByUser}}}
+			for range 2 {
+				present(false)
+				step()
+				if run := f.runState(t); run.PauseReason != assetlist.PausePresence {
+					t.Fatalf("away: run = %s/%s", run.Status, run.PauseReason)
+				}
+				present(true)
+				step()
+			}
+			if tc.continued {
+				byPerson(assetlist.RunPaused, assetlist.PauseUser)
+				byPerson(assetlist.RunRunning, "")
+			}
+			approvals.pending[item.SessionID] = false
+			step()
+			step()
+			run := f.runState(t)
+			if tc.paused {
+				if run.PauseReason != assetlist.PauseUser || len(f.scheduler.calls) != 1 {
+					t.Fatalf("run = %s/%s with %d turns", run.Status, run.PauseReason, len(f.scheduler.calls))
+				}
+				byPerson(assetlist.RunRunning, "")
+				step()
+				run = f.runState(t)
+			}
+			if run.Status != assetlist.RunRunning || len(f.scheduler.calls) != 2 {
 				t.Fatalf("run = %s/%s with %d turns", run.Status, run.PauseReason, len(f.scheduler.calls))
 			}
 		})

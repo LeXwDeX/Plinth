@@ -145,15 +145,18 @@ type Backfill interface {
 // defaults above; the application only starts the runner when execution is
 // declared and enabled.
 type Config struct {
-	Runs      Runs
-	Lists     Lists
-	Chat      Chat
-	Tasks     chat.AssetListTaskSource
-	Scheduler Scheduler
-	Presence  Presence
-	StepCaps  StepCaps
-	Backfill  Backfill
-	Approvals Approvals
+	Runs  Runs
+	Lists Lists
+	Chat  Chat
+	Tasks chat.AssetListTaskSource
+	// TurnCanceled tells whether the person answered the Task they stopped
+	// (#1444). Nil keeps every such stop waiting for them.
+	TurnCanceled chat.TurnCanceledReader
+	Scheduler    Scheduler
+	Presence     Presence
+	StepCaps     StepCaps
+	Backfill     Backfill
+	Approvals    Approvals
 	// Steps reads how many steps one item's asset actually used (#330): the
 	// list-end summary reports it per item. nil leaves the summary without a
 	// per-item number rather than guessing one.
@@ -189,6 +192,7 @@ type Runner struct {
 	lists        Lists
 	chat         Chat
 	tasks        chat.AssetListTaskSource
+	turnCanceled chat.TurnCanceledReader
 	scheduler    Scheduler
 	presence     Presence
 	stepCaps     StepCaps
@@ -215,7 +219,14 @@ type Runner struct {
 	// reported (#1430), so the same one does not stop the list again after the
 	// person continued. Only a restart forgets it, at the cost of one more pause.
 	capCharges map[string]generation.TaskID
+	// presenceMoves is each run's last presence pause or its automatic end,
+	// neither of which the person decided (#1444).
+	presenceMoves map[string]presenceMove
 }
+
+// presenceMove is one write of a run by the presence gate at the instant at;
+// since is when something else last moved the run.
+type presenceMove struct{ since, at time.Time }
 
 // New builds the loop. Callers must not run two instances over one database.
 func New(config Config) *Runner {
@@ -224,6 +235,7 @@ func New(config Config) *Runner {
 		lists:        config.Lists,
 		chat:         config.Chat,
 		tasks:        config.Tasks,
+		turnCanceled: config.TurnCanceled,
 		scheduler:    config.Scheduler,
 		presence:     config.Presence,
 		stepCaps:     config.StepCaps,
@@ -243,6 +255,8 @@ func New(config Config) *Runner {
 		streaks:      map[string]failureStreak{},
 		deferred:     map[string]deferredTurn{},
 		capCharges:   map[string]generation.TaskID{},
+
+		presenceMoves: map[string]presenceMove{},
 	}
 	if runner.clock == nil {
 		runner.clock = time.Now
@@ -358,10 +372,13 @@ func (runner *Runner) resumePresencePauses(ctx context.Context, now time.Time) e
 			to, reason = assetlist.RunPaused, assetlist.PauseUser
 		}
 		if _, err := runner.runs.TransitionRun(ctx, run.OwnerID, run.ListID,
-			assetlist.RunPaused, to, reason, run.UpdatedAt, now); err != nil &&
-			!errors.Is(err, assetlist.ErrConflict) {
-			errs = append(errs, fmt.Errorf("resume asset list run %s: %w", run.ID, err))
+			assetlist.RunPaused, to, reason, run.UpdatedAt, now); err != nil {
+			if !errors.Is(err, assetlist.ErrConflict) {
+				errs = append(errs, fmt.Errorf("resume asset list run %s: %w", run.ID, err))
+			}
+			continue
 		}
+		runner.presenceMoves[run.ID] = presenceMove{since: runner.movedAt(run), at: now}
 	}
 	return errors.Join(errs...)
 }
@@ -424,7 +441,11 @@ func (runner *Runner) advanceRun(ctx context.Context, run assetlist.Run, now tim
 		if stopped {
 			return runner.pauseRun(ctx, run, assetlist.PauseUser, now)
 		}
-		return runner.pauseRun(ctx, run, assetlist.PausePresence, now)
+		if err := runner.pauseRun(ctx, run, assetlist.PausePresence, now); err != nil {
+			return err
+		}
+		runner.presenceMoves[run.ID] = presenceMove{since: runner.movedAt(run), at: now}
+		return nil
 	}
 	list, err := runner.lists.Get(ctx, run.OwnerID, run.ProjectID, run.ListID)
 	if errors.Is(err, assetlist.ErrNotFound) {
@@ -626,7 +647,12 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 			return false, err
 		}
 		if failed {
-			return runner.failItem(ctx, run, item, report, now)
+			// The failure may stand beside a Task the person stopped (#1444).
+			stopped, err := runner.canceledByUser(ctx, run, sessionID, turn)
+			if err != nil {
+				return false, err
+			}
+			return runner.failItem(ctx, run, item, report, stopped, now)
 		}
 		// A working item that already reported done waits for its delivery to
 		// settle (#459): the report is stored on the item, so the loop neither
@@ -869,17 +895,28 @@ func (runner *Runner) failureReport(
 }
 
 // canceledByUser reports whether the item waits for the person who stopped one
-// of its Tasks after the turn began and the run last changed.
+// of its Tasks after the turn began and the run last changed. A presence pause
+// and its end do not count as a change: an item that waited on a card all along
+// is judged only once the card is decided.
 func (runner *Runner) canceledByUser(ctx context.Context, run assetlist.Run, sessionID string, turn chat.Turn) (bool, error) {
 	tasks, err := runner.sessionTasks(ctx, run.OwnerID, sessionID)
 	if err != nil {
 		return false, err
 	}
 	since := turn.CreatedAt
-	if run.UpdatedAt.After(since) {
-		since = run.UpdatedAt
+	if moved := runner.movedAt(run); moved.After(since) {
+		since = moved
 	}
-	return chat.AssetListWaitsAfterCancel(tasks, since), nil
+	return chat.AssetListWaitsAfterCancel(ctx, runner.turnCanceled, run.OwnerID, sessionID, turn.AssistantMessageID, tasks, since)
+}
+
+// movedAt is when the run last changed other than by the presence gate. Only a
+// restart forgets the gate's writes; canceledInRun judges most items before them.
+func (runner *Runner) movedAt(run assetlist.Run) time.Time {
+	if move, found := runner.presenceMoves[run.ID]; found && move.at.Equal(run.UpdatedAt) {
+		return move.since
+	}
+	return run.UpdatedAt
 }
 
 // canceledInRun is canceledByUser over the working items the next tick would
@@ -959,7 +996,9 @@ func newerTask(candidate, current generation.Task) bool {
 // refused/internal failure or an operation whose outcome the person must
 // decide pauses the run. Input/parameter failures continue with the next item,
 // but two items in a row with the same cause pause the run. Capacity failures
-// never count towards that streak.
+// never count towards that streak. stopped says that the person also stopped a
+// Task of the item: a failure that would go on with the next item then pauses
+// the run as theirs, as the completion tool does (#1444).
 //
 // The pause is written before the item (#1430): a tick interrupted between the
 // two leaves a paused list whose item is still working, so nothing is paid for,
@@ -970,6 +1009,7 @@ func (runner *Runner) failItem(
 	run assetlist.Run,
 	item assetlist.Item,
 	report generation.FailureReport,
+	stopped bool,
 	now time.Time,
 ) (bool, error) {
 	category := string(report.Category)
@@ -981,8 +1021,12 @@ func (runner *Runner) failItem(
 		streak.category == category && streak.itemID != item.ID {
 		pause = true
 	}
+	reason := assetlist.PauseFailure
+	if !pause && stopped {
+		pause, reason = true, assetlist.PauseUser
+	}
 	if pause {
-		if err := runner.pauseRun(ctx, run, assetlist.PauseFailure, now); err != nil {
+		if err := runner.pauseRun(ctx, run, reason, now); err != nil {
 			return false, err
 		}
 	}
