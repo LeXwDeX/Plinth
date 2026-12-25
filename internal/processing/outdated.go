@@ -41,8 +41,15 @@ func (s *Service) outdated(ctx context.Context, owner generation.OwnerID, step *
 // Price is one step's price as a plan read shows it: credits, or the quote of an
 // Offering priced in its provider's own unit.
 type Price struct {
-	EstimatedCredits int                 `json:"estimated_credits,omitempty"`
+	EstimatedCredits int                 `json:"estimated_credits"`
 	NativeQuote      *schema.NativeQuote `json:"native_quote,omitempty"`
+}
+
+// MarshalJSON names a price of zero credits, as Step does: without the field it
+// would read as unknown.
+func (p Price) MarshalJSON() ([]byte, error) {
+	type plain Price
+	return schema.MarshalPriceProjection(plain(p), p.NativeQuote != nil, "estimated_credits")
 }
 
 func stepPrice(step Step) Price { return Price{step.EstimatedCredits, step.NativeQuote} }

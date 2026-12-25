@@ -301,8 +301,9 @@ async function checks(engine, browser, [width, height]) {
     assert(!before.includes(CONVERT.model_name), `the default became Meshy Convert: ${before}`);
     await page.getByRole('option').filter({ hasText: CONVERT.model_name }).click();
     await page.getByRole('option').first().waitFor({ state: 'detached', timeout: 5000 });
-    const quote = (await panel.locator('[data-testid=processing-quote-format-conversion]').innerText()).trim();
-    assert.equal(quote, convertEstimate());
+    const quote = panel.locator('[data-testid=processing-quote-format-conversion]');
+    await quote.getByText(CONVERT_PRICE).waitFor({ timeout: 10000 }); // #1449: priced by the server for the values in the form
+    assert.equal((await quote.innerText()).trim(), `${text('ui.workspace.harness.credits')}: ${CONVERT_PRICE}`);
     const route = (await panel.locator('[data-testid=processing-route-format-conversion]').innerText()).trim();
     assert(route.includes(text('ui.workspace.processing.asset_route')), `route ${route}`);
     // The fixed target formats are not a field the person edits.

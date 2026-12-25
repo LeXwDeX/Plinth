@@ -7,6 +7,7 @@ import { useProductSchema } from '@/components/product-schema-provider';
 import { SchemaParameters, schemaParameterValues } from '@/components/form/schema-parameters';
 import { useModelProcessingCapabilities } from '@/hooks/use-model-processing-capabilities';
 import { usePressPause } from '@/hooks/use-press-pause';
+import { useProcessingQuotes } from '@/hooks/use-processing-quotes';
 import { useProcessingPlanResume } from '@/hooks/use-processing-plan-resume';
 import { usePurposeParameters } from '@/hooks/use-purpose-parameters';
 import { offeringFixedValues } from '@/lib/agent-offerings';
@@ -15,10 +16,10 @@ import { unavailableLabel } from '@/lib/unavailable';
 import { faceBudgetDefaults, prerequisiteRefusal, processingPrerequisite, processingSourceLabel, processingSourceSteps, oversizeConversions, oversizeFormats, actionParameter, actionValue, panelFields, sourceRefusals, type ProcessingSourceAsset, type ProcessingSourceTask } from '@/lib/workspace/processing-source';
 import { partsKeyOf } from '@/lib/workspace/model-parts';
 import { processingUnavailableNotice } from '@/lib/workspace/processing-refusals';
-import { offeringQuoteText } from '@/lib/workspace/processing-cost';
+import { stepQuoteText } from '@/lib/workspace/processing-cost';
 import { inputRuleViolations, missingRequiredParameters, parameterDefaults, uploadAssetInputs } from '@/lib/workspace/processing-inputs';
 import { uploadWorkspaceInputAssetResult } from '@/lib/workspace/input-asset-upload';
-import { continuePastCheckpoint, failedCheckpointStep, fetchProcessingPlan, planHoldsModel, PlanMissingError, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, stepPrice, stepPriceSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
+import { continuePastCheckpoint, failedCheckpointStep, fetchProcessingPlan, NO_SHOWN_PRICE, planCanGoOn, planHoldsModel, PlanMissingError, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, shownStepPrice, stepPrice, stepPriceSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
 import { projectNativeTaskDetail } from '@/lib/workspace/task-projection';
 import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
@@ -68,6 +69,8 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // The steps whose extra cost was not agreed to when the server refused the plan: their option is shown beside that refusal, and goes with it.
+  const [askConsent, setAskConsent] = useState<{ refusal: string; capabilities: string[] } | null>(null);
   const lastSubmit = useRef<{ body: string; key: string } | null>(null);
   // 同一张风格图重试时复用已上传的输入资产，计划请求体与幂等键保持不变。
   const uploadedInputs = useRef(new Map<string, string>());
@@ -162,6 +165,12 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
     if (action && actions[key]) input[action.name] = actionValue(action, actions[key]);
     return [step.capability, input];
   })), [steps, values, actions, budgets]);
+  // What the forms, as they are now, would cost (#1449): the price the plan freezes, not the Offering's default estimate.
+  const quotes = useProcessingQuotes(source?.session_id ?? null,
+    steps.map((step) => ({ offering: step.offering, input: stepInputs[step.capability] ?? {} })), purposeValues);
+  const pricedSteps = steps.map((step, index) => ({ ...step, quote: quotes[index] }));
+  // The person confirms a price they can see: confirm waits the moment it takes to read it. An unknown one does not hold it.
+  const quoting = quotes.includes(undefined);
   // Required inputs still empty (a reference image, say): confirm stays disabled and the step names them (#321).
   const missingFields = useMemo(() => Object.fromEntries(steps.map((step) => {
     const parameters = panelFields(step.offering);
@@ -171,9 +180,20 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   const ruleViolations = useMemo(() => Object.fromEntries(steps.map((step) => [
     step.capability, inputRuleViolations(step.offering, stepInputs[step.capability] ?? {}),
   ])), [steps, stepInputs]);
-  const valid = ownedSession && asset && steps.length > 0 && steps.length === selected.length && !working && !activePlan
+  const valid = ownedSession && asset && steps.length > 0 && steps.length === selected.length && !working && !quoting && !activePlan
     && steps.every((step) => step.route && step.offering.available && (!actionParameter(step.offering) || Boolean(actions[formKey(step.capability, step.offering.id)]))
       && (ruleViolations[step.capability] ?? []).length === 0 && (missingFields[step.capability] ?? []).length === 0);
+  const formValues = (step: (typeof steps)[number]) => ({ ...parameterDefaults(panelFields(step.offering)), ...budgets[step.capability],
+    ...values[formKey(step.capability, step.offering.id)] });
+  const setValue = (step: (typeof steps)[number], name: string, value: unknown) => {
+    const key = formKey(step.capability, step.offering.id);
+    setValues((current) => ({ ...current, [key]: { ...current[key], [name]: value } }));
+  };
+  const consentOf = (offering: (typeof steps)[number]['offering']) => panelFields(offering).filter((field) => field.name === offering.extra_credit_consent_parameter);
+  const mayNeedConsent = (step: (typeof pricedSteps)[number]) => consentOf(step.offering).length > 0 && step.quote?.native_quote?.extra_amount !== '0';
+  // Another service or other values may have nothing extra to agree to.
+  const consentSteps = askConsent && askConsent.refusal === error
+    ? pricedSteps.filter((step) => askConsent.capabilities.includes(step.capability) && mayNeedConsent(step)) : [];
   const missingSummary = steps.filter((step) => (missingFields[step.capability] ?? []).length > 0).map((step) =>
     `${schema.capabilities.find((item) => item.id === step.capability)?.label_cn ?? step.capability}: ${(missingFields[step.capability] ?? []).map((field) => field.label).join(' / ')}`);
 
@@ -181,7 +201,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   const oversize = oversizeConversions(source, steps[0], stepInputs[steps[0]?.capability ?? '']);
 
   // Why confirm is greyed, in a few words (#94); a request under way is not a reason.
-  const submitReason = working || valid ? undefined
+  const submitReason = working || quoting || valid ? undefined
     : !ownedSession ? reasonText('session_mismatch')
       : !asset ? reasonText('asset_unavailable')
         : activePlan ? reasonText('plan_running')
@@ -218,7 +238,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
 
   const submit = async () => {
     if (!valid || !sessionID) return;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setAskConsent(null);
     try {
       const currentOfferings = await refreshOfferings();
       if (steps.some((step) => !currentOfferings?.[step.capability]?.some((offering) =>
@@ -236,7 +256,13 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
       const key = lastSubmit.current?.body === body ? lastSubmit.current.key : randomKey();
       lastSubmit.current = { body, key };
       const response = await fetch(schema.runtime.http.routes.processing_plans, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body });
-      if (!response.ok) { const problem: { detail?: string } = await response.json().catch(() => ({})); throw new Error(problem.detail || schemaText(schema, 'ui.workspace.processing.submit_failed')); }
+      if (!response.ok) {
+        const problem: { detail?: string } = await response.json().catch(() => ({}));
+        const refusal = problem.detail || schemaText(schema, 'ui.workspace.processing.submit_failed');
+        if (response.status === 400) setAskConsent({ refusal, capabilities: pricedSteps.filter((step) => mayNeedConsent(step)
+          && consentOf(step.offering).some((field) => stepInputs[step.capability]?.[field.name] !== true)).map((step) => step.capability) });
+        throw new Error(refusal);
+      }
       setOpenedPlan('');
       await reload();
     } catch (cause) { setError(cause instanceof Error ? cause.message : schemaText(schema, 'ui.workspace.processing.submit_failed')); }
@@ -271,9 +297,16 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
     : undefined;
 
   // #1441: 重试 and 继续 stand in the same place and name a price; a press right after either changed answers the old one.
-  // Preparing a step and confirming it name the same price: nothing unseen there.
-  const retryPrice = failedStep ? stepPriceSuffix(schema, failedOffering, failedStep) : '';
-  const paidPause = usePressPause(failedStep ? `retry${retryPrice}` : resume.step && `resume${stepPriceSuffix(schema, resume.offering, resume.step)}`);
+  // Only another price counts (#1449), not other words for the same one; the buttons there without a price have shown none.
+  const paidStep = failedStep ?? resume.step;
+  const paidPause = usePressPause(paidStep ? shownStepPrice(failedStep ? failedOffering : resume.offering, paidStep)
+    : needsReconciliation || checkpointStep ? NO_SHOWN_PRICE : undefined);
+
+  // A plan that waits for the person says what it waits for (#1449). It is unavailable when it cannot go on, when its step's
+  // service cannot run now, or when the Schema words its reason as one.
+  const serviceGone = Boolean(offerings) && (failedStep ? !failedOffering : resume.step !== undefined && !resume.available);
+  const planUnavailable = currentPlan?.failure && (reasonText(currentPlan.failure)
+    || (!planCanGoOn(currentPlan) || serviceGone ? schemaText(schema, 'ui.workspace.processing.unavailable_reason.unavailable') : ''));
 
   const continueCheckpoint = async () => {
     if (!currentPlan || !checkpointStep || working) return;
@@ -359,8 +392,9 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
               </p> : null}
             </li>)}
           </ol>
-          {currentPlan.failure && <div className="mt-2" data-testid="processing-plan-failure">
-            {notice(reasonText(currentPlan.failure) || schemaText(schema, 'ui.workspace.processing.unavailable_reason.unavailable'), schemaText(schema, `ui.workspace.processing.${currentPlan.failure}`))}
+          {currentPlan.failure && <div className="mt-2 mb-2" data-testid="processing-plan-failure">
+            {planUnavailable ? notice(planUnavailable, schemaText(schema, `ui.workspace.processing.${currentPlan.failure}`))
+              : <p role="status">{schemaText(schema, `ui.workspace.processing.${currentPlan.failure}`)}</p>}
           </div>}
           {linkedTaskID && currentPlan.state === 'RUNNING' && currentPlan.steps.some((step) => step.state === 'RUNNING' && step.task_id === linkedTaskID)
             && !currentPlan.failure && <p role="status" className="mt-2 text-muted-foreground">
@@ -368,7 +402,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
             </p>}
           {needsReconciliation && <ReasonHint name={schemaText(schema, 'ui.workspace.processing.plan_reconcile_action')} className="mt-3"
             reason={!working && !schema.runtime.http.routes.processing_plan_reconcile ? reasonText('reconcile_unavailable') : undefined}>
-            <Action type="button"
+            <Action type="button" wrap
               loading={working} disabled={working || !schema.runtime.http.routes.processing_plan_reconcile} onClick={() => void reconcile()}>
               {schemaText(schema, 'ui.workspace.processing.plan_reconcile_action')}
             </Action>
@@ -376,14 +410,14 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
           {currentPlan.state === 'FAILED' && currentPlan.steps.some((step) => step.state === 'FAILED' && step.retryable)
             && <ReasonHint name={schemaText(schema, 'ui.workspace.processing.plan_retry')} className="mt-3"
               reason={!working && !failedOffering ? schemaText(schema, 'ui.workspace.processing.unavailable_reason.unavailable') : undefined}>
-              <Action type="button"
+              <Action type="button" wrap
                 loading={working} disabled={!failedOffering} onClick={() => { if (!paidPause.tooSoon()) void retry(); }}>
-                {schemaText(schema, 'ui.workspace.processing.plan_retry')}{retryPrice}
+                {schemaText(schema, 'ui.workspace.processing.plan_retry')}{stepPriceSuffix(schema, failedOffering, failedStep!)}
               </Action>
             </ReasonHint>}
           {resume.step && <ReasonHint name={resume.label} className="mt-3"
             reason={!working && !resume.available ? schemaText(schema, 'ui.workspace.processing.unavailable_reason.unavailable') : undefined}>
-            <Action type="button"
+            <Action type="button" wrap
               loading={working} disabled={!resume.available} onClick={() => { if (paidPause.tooSoon()) return; setError(''); void resume.resume(); }}>
               {resume.label}
             </Action>
@@ -399,7 +433,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
           </p>}
           {checkpointStep && <ReasonHint name={schemaText(schema, 'ui.workspace.processing.plan_continue_checkpoint')} className="mt-3"
             reason={!working && !schema.runtime.http.routes.processing_plan_resume ? schemaText(schema, 'ui.workspace.processing.unavailable_reason.unavailable') : undefined}>
-            <Action type="button"
+            <Action type="button" wrap
               loading={working} disabled={working || !schema.runtime.http.routes.processing_plan_resume} onClick={() => void continueCheckpoint()}>
               {schemaText(schema, 'ui.workspace.processing.plan_continue_checkpoint')}
             </Action>
@@ -410,7 +444,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
         </Surface>}
         <h3 className="font-medium">{schemaText(schema, 'ui.workspace.processing.plan_steps')}</h3>
         {availableCapabilities.map((capability) => {
-          const step = steps.find((entry) => entry.capability === capability.id);
+          const step = pricedSteps.find((entry) => entry.capability === capability.id);
           const offering = step?.offering;
           const parameters = offering ? panelFields(offering) : [];
           const action = offering ? actionParameter(offering) : undefined;
@@ -423,7 +457,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
               </ReasonHint>}
             </Field>
             {step && <div className="mt-3 space-y-3">
-              <ProcessingStepService step={step} fieldId={`${fieldPrefix}-${capability.id}-offering`}
+              <ProcessingStepService step={step} quote={step.quote} fieldId={`${fieldPrefix}-${capability.id}-offering`}
                 disabled={working || Boolean(activePlan)} disabledReason={lockReason}
                 onChoose={(offeringID) => setChosen((current) => ({ ...current, [capability.id]: offeringID }))} />
               {step.route ? <p className="text-muted-foreground" data-testid={`processing-route-${capability.id}`}>
@@ -441,16 +475,10 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
                   // #326: the step that would come first cannot run on the model either: say why and what works.
                   prerequisite: prerequisiteRefusal(schema.task_states, capability.id, availableCapabilities, offerings, source, asset),
                 })} />}
-              <p data-testid={`processing-quote-${capability.id}`}>{offering ? offeringQuoteText(schema, offering) : schemaText(schema, 'ui.workspace.harness.credits_unknown')}</p>
+              <p data-testid={`processing-quote-${capability.id}`}>{stepQuoteText(schema, step.offering, step.quote)}</p>
               {offering && <ReasonHint name={capability.label_cn} reason={lockReason} className="flex w-full flex-col"><SchemaParameters parameters={parameters}
-                values={{
-                  ...parameterDefaults(parameters),
-                  ...budgets[capability.id],
-                  ...values[key],
-                }}
-                onChange={(name, value) => setValues((current) => ({
-                  ...current, [key]: { ...current[key], [name]: value },
-                }))}
+                values={formValues(step)}
+                onChange={(name, value) => setValue(step, name, value)}
                 purposeValues={purposeValues[offering.id]}
                 disabled={working || Boolean(activePlan)} /></ReasonHint>}
               {(ruleViolations[capability.id] ?? []).filter((names) => names.some((name) => parameters.some((parameter) => parameter.name === name))).map((names) => <div key={names.join('|')}>
@@ -474,18 +502,22 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
         })}
         {selected.length > 0 && steps.some((step) => !step.route)
           && notice(reasonText('plan_incompatible'), schemaText(schema, 'ui.workspace.processing.plan_incompatible'), 'processing-plan-incompatible')}
-        {(error || resume.error) && <p role="alert" className="text-destructive">{error || resume.error}</p>}
       </div>
       <footer className="border-t border-border p-3">
         {oversize.length > 0 && <p role="note" className="mb-3 text-xs text-muted-foreground" data-testid="processing-format-oversize">
           {formatSchemaText(schemaText(schema, 'ui.workspace.processing.format_oversize'), { formats: oversize.map((format) => format.toUpperCase()).join(' · ') })}
         </p>}
-        <ProcessingCostSummary steps={steps} />
+        <ProcessingCostSummary steps={pricedSteps} />
         {missingSummary.length > 0 && <div className="mb-3 text-xs">
           {notice(reasonText('required_missing'), formatSchemaText(schemaText(schema, 'ui.workspace.processing.required_missing'), { fields: missingSummary.join(' · ') }), 'processing-missing')}
         </div>}
+        {(error || resume.error) && <p role="alert" className="mb-3 text-sm text-destructive">{error || resume.error}</p>}
+        {consentSteps.map((step) => <div key={step.capability} className="mb-3 [&_label]:min-w-0 [&_label]:flex-1 [&_label]:whitespace-normal" data-testid={`processing-consent-${step.capability}`}>
+          <p className="mb-1 text-xs text-muted-foreground">{schema.capabilities.find((item) => item.id === step.capability)?.label_cn ?? step.capability}</p>
+          <SchemaParameters parameters={consentOf(step.offering)} values={formValues(step)} onChange={(name, value) => setValue(step, name, value)} disabled={working || activePlan} />
+        </div>)}
         <ReasonHint name={schemaText(schema, 'ui.workspace.processing.plan_confirm')} reason={submitReason} className="w-full">
-          <Action type="button" size="lg" className="w-full"
+          <Action type="button" size="lg" wrap className="w-full"
             loading={working} disabled={!valid} onClick={() => void submit()}>
             {working ? schemaText(schema, 'ui.workspace.processing.submitting') : schemaText(schema, 'ui.workspace.processing.plan_confirm')}
           </Action>

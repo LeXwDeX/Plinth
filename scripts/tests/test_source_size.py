@@ -58,7 +58,8 @@ OVERSIZE = {
     "internal/chat/orchestrator.go": 4638,
     # +3: the call of the check of a confirmed paid retry, which is in task_retry.go (#1356).
     # +2: the formats of a task notice, one field of an existing struct (#1395).
-    "internal/transport/httpapi/server.go": 4375,
+    # +1: the route of the processing quote, whose handler is in processing_plans.go (#1449).
+    "internal/transport/httpapi/server.go": 4376,
     # +7: the registration of migration 0122 (#1081).
     # +3: the call of the free refetch check in the Task transaction, which is in upstream_refetch.go (#1430).
     "internal/adapters/sqlite/repository.go": 3320,

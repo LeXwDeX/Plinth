@@ -15,7 +15,7 @@ const bang = { id: 'hyper3d/bang/local-model', capability: 'mesh-segmentation', 
 const meshyRemesh = { id: 'meshy/processing/remesh', capability: 'remesh', available: true, credits_metered: true, estimated_credits: 5 } as unknown as OfferingWire;
 const meshyRigging = { id: 'meshy/processing/rigging', capability: 'rigging', available: true, credits_metered: true, estimated_credits: 5, maximum_estimated_credits: 15 } as unknown as OfferingWire;
 const runs = { kind: 'task' };
-const estimate = (amount: string) => messages['ui.pricing.default_estimate'].replace('{amount}', amount);
+const native = (total: string) => ({ native_quote: { ...quote, version: 1 as const, base_amount: total, total_amount: total } });
 const render = (steps: Parameters<typeof ProcessingCostSummary>[0]['steps']) => renderToStaticMarkup(<ProcessingCostSummary steps={steps} />)
   .replace(/<!-- -->/g, '');
 
@@ -23,27 +23,26 @@ const render = (steps: Parameters<typeof ProcessingCostSummary>[0]['steps']) => 
 // credit total, and steps that cannot run were listed among the native estimates.
 describe('ProcessingCostSummary (#335)', () => {
   it('shows the Hyper3D estimate and the Meshy credit total together', () => {
-    const html = render([{ capability: 'retexture', offering: hyper3dTexture, route: runs }, { capability: 'remesh', offering: meshyRemesh, route: runs }]);
+    const html = render([{ capability: 'retexture', offering: hyper3dTexture, route: runs, quote: native('2') }, { capability: 'remesh', offering: meshyRemesh, route: runs, quote: { estimated_credits: 5 } }]);
     expect(html).toContain('data-testid="processing-cost-native"');
     expect(html).toContain(messages['ui.pricing.totals_heading']);
-    expect(html).toContain(`${label('retexture')}: ${estimate('2 Hyper3D credits')}`);
+    expect(html).toContain(`${label('retexture')}: 2 Hyper3D credits`);
     expect(html).not.toContain(`${label('remesh')}: `);
     expect(html).toMatch(/data-testid="processing-cost" data-kind="total"/);
     expect(html).toContain(messages['ui.studio.processing.cost_total'].replace('{credits}', '5'));
   });
 
-  it('keeps the credit range and its note beside the native estimates', () => {
-    const html = render([{ capability: 'mesh-segmentation', offering: bang, route: runs }, { capability: 'rigging', offering: meshyRigging, route: runs }]);
-    expect(html).toContain(`${label('mesh-segmentation')}: ${estimate('0.5 Hyper3D credits')}`);
-    expect(html).toContain(messages['ui.studio.processing.cost_range'].replace('{low}', '5').replace('{high}', '15'));
-    expect(html).toContain(messages['ui.workspace.processing.plan_cost_extra']);
+  it('shows the credit price of the chosen extras, not a range, beside the native prices', () => {
+    const html = render([{ capability: 'mesh-segmentation', offering: bang, route: runs, quote: native('0.5') }, { capability: 'rigging', offering: meshyRigging, route: runs, quote: { estimated_credits: 15 } }]);
+    expect(html).toContain(`${label('mesh-segmentation')}: 0.5 Hyper3D credits`);
+    expect(html).toContain(messages['ui.studio.processing.cost_total'].replace('{credits}', '15'));
   });
 
   it('lists no native estimate for a step that cannot run, and totals the rest', () => {
     const html = render([
-      { capability: 'retexture', offering: hyper3dTexture, route: null },
-      { capability: 'mesh-segmentation', offering: bang, route: null, blocked: true },
-      { capability: 'remesh', offering: meshyRemesh, route: runs },
+      { capability: 'retexture', offering: hyper3dTexture, route: null, quote: native('2') },
+      { capability: 'mesh-segmentation', offering: bang, route: null, quote: native('0.5'), blocked: true },
+      { capability: 'remesh', offering: meshyRemesh, route: runs, quote: { estimated_credits: 5 } },
     ]);
     expect(html).not.toContain('data-testid="processing-cost-native"');
     expect(html).not.toContain(label('retexture'));
@@ -51,7 +50,7 @@ describe('ProcessingCostSummary (#335)', () => {
   });
 
   it('says nothing is priced when no chosen step can run, even a native one', () => {
-    const html = render([{ capability: 'retexture', offering: hyper3dTexture, route: null }, { capability: 'remesh', offering: meshyRemesh, route: null }]);
+    const html = render([{ capability: 'retexture', offering: hyper3dTexture, route: null, quote: native('2') }, { capability: 'remesh', offering: meshyRemesh, route: null, quote: { estimated_credits: 5 } }]);
     expect(html).not.toContain('data-testid="processing-cost-native"');
     expect(html).toMatch(/data-testid="processing-cost" data-kind="none"/);
     expect(html).toContain(messages['ui.studio.processing.cost_none']);
@@ -61,13 +60,13 @@ describe('ProcessingCostSummary (#335)', () => {
   });
 
   it('shows no unavailable notice while some chosen step can run', () => {
-    const html = render([{ capability: 'remesh', offering: meshyRemesh, route: runs }]);
+    const html = render([{ capability: 'remesh', offering: meshyRemesh, route: runs, quote: { estimated_credits: 5 } }]);
     expect(html).not.toContain('unavailable-icon');
   });
 
   it('shows only the native estimates when every step that can run is native-priced', () => {
-    const html = render([{ capability: 'retexture', offering: hyper3dTexture, route: runs }]);
-    expect(html).toContain(`${label('retexture')}: ${estimate('2 Hyper3D credits')}`);
+    const html = render([{ capability: 'retexture', offering: hyper3dTexture, route: runs, quote: native('2') }]);
+    expect(html).toContain(`${label('retexture')}: 2 Hyper3D credits`);
     expect(html).not.toContain('data-testid="processing-cost"');
   });
 
@@ -79,7 +78,7 @@ describe('ProcessingCostSummary (#335)', () => {
     const { readFileSync } = await import('node:fs');
     const panel = readFileSync(new URL('./model-processing-panel.tsx', import.meta.url), 'utf8');
     const footer = panel.slice(panel.indexOf('<footer'), panel.indexOf('</footer>'));
-    expect(footer).toContain('<ProcessingCostSummary steps={steps} />');
+    expect(footer).toContain('<ProcessingCostSummary steps={pricedSteps} />');
     expect(footer).not.toContain('price_mode');
     expect(footer).not.toContain('processing-cost');
   });
