@@ -109,12 +109,12 @@ func callSkillFrom(ctx context.Context) *callSkill {
 	return &callSkill{}
 }
 
-// skillUnsupported is the readable refusal of an Agent style Skill on an
-// Offering without the Skill feature, followed by the models of the call's
-// capability that can apply it (#620), or the Schema's answer that none can.
-// The person's own pick keeps its existing answer.
-func (executor *Executor) skillUnsupported(skill callSkill, capability generation.Capability) string {
-	if skill.Used == nil || skill.Used.Source != "agent" {
+// skillUnsupported is the readable refusal of a style Skill on an Offering
+// without the Skill feature, followed by the Schema's reason for that model
+// (#1447) and the models of the call's capability that can apply it (#620), or
+// the Schema's answer that none can. It is empty for a Skill that is gone.
+func (executor *Executor) skillUnsupported(skill callSkill, offering generation.Offering, capability generation.Capability) string {
+	if skill.Used == nil {
 		return ""
 	}
 	directory := executor.chat.Skills.Directory
@@ -123,6 +123,9 @@ func (executor *Executor) skillUnsupported(skill callSkill, capability generatio
 		models = chat.StyleSkillModels(executor.availableOfferings(capability), executor.chat.Skills.Feature, nil)
 	}
 	refusal := strings.ReplaceAll(directory.Messages.Unsupported, "{name}", skill.Used.DisplayName)
+	if reason := executor.chat.Skills.StyleModelReason(offering.ModelID); reason != "" {
+		refusal += " " + offering.ModelID + ": " + reason
+	}
 	if line := directory.StyleModelsText(models); line != "" {
 		refusal += " " + line
 	}

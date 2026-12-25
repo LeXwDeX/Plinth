@@ -23,8 +23,17 @@ describe('workspace chat message wiring', () => {
     const settings = readFileSync(new URL('./composer-settings.tsx', import.meta.url), 'utf8');
     expect(settings).toContain('<ModelPicker image={image} model={model3d} />');
     expect(settings).toContain('<ParamsPanel {...params} disabled={locked} />');
-    expect(settings).toContain('<SkillPicker {...skill} />');
+    expect(settings).toContain('<SkillPicker {...skill} onSwitchModel={(id) => image.section.onPick(id)} />');
     expect(settings).toContain('<ChatModelPicker settings={chat} />');
+  });
+
+  it('keeps the picked Skill with a queued message, a message put back and a branch, and says why a send stopped (#1447)', () => {
+    expect(agentDialog).toContain('sendSkillId(extra, sessionSkillId(skillBySession, activeSessionId))');
+    expect(agentDialog).toMatch(/enqueueTurn\(current, sessionId, \{[\s\S]{0,900}?skillId: turnSkillId,/);
+    expect(agentDialog).toContain('...(turn.skillId !== undefined ? { skillId: turn.skillId } : {})');
+    expect(agentDialog).toMatch(/if \(back && turn\.skillId && !sessionSkillId\([^\n]*selectSkill\(sessionId, turn\.skillId\);/);
+    expect(agentDialog).toMatch(/inherit: \(branch\) => \{[^\n]*selectSkill\(branch\.id, picked\);/);
+    expect(agentDialog).toMatch(/skillUnavailableReason\(schema, selectedSkill, current\)[\s\S]{0,200}?openComposerSettings\('skills'\)/);
   });
 
   it('refreshes after editing a personal Skill without changing the selection (#152)', () => {
@@ -265,7 +274,7 @@ describe('the expanded editor closes once the send is accepted (#188)', () => {
     const send = agentDialog.slice(agentDialog.indexOf('const send = useCallback('), agentDialog.indexOf('const sendRef = useRef(send);'));
     // The server taking the turn is acceptance.
     expect(send).toMatch(/sent = true;\s*extra\?\.onSent\?\.\(\);/);
-    const queued = send.slice(send.indexOf('if (turnRunning) {'), send.indexOf('const skillId = choiceAnswer'));
+    const queued = send.slice(send.indexOf('if (turnRunning) {'), send.indexOf('const skillId = turnSkillId'));
     // The queue spends the box and the draft before it reports acceptance; a refused or failed send never does.
     expect(queued.indexOf('clearDraft(sessionId)')).toBeGreaterThan(0);
     // Only the words that were sent leave the box: a draft restored while the send or a queued turn was on its way stays (#1331).
@@ -302,7 +311,7 @@ describe('the expanded editor closes once the send is accepted (#188)', () => {
     expect(drain).toMatch(/await sendAndSettle\(\(onTaken\) => sendRef\.current\([^\n]*queued: true, onTaken,[^\n]*\(taken\) => \{\s*drainingRef\.current = null;\s*if \(!taken\) \{\s*const back = putBack\(/);
     expect(agentDialog.split('extra?.onTaken?.();')).toHaveLength(3);
     expect(agentDialog).toMatch(/extra\?\.onTaken\?\.\(\);\s*const starting = /);
-    expect(agentDialog.slice(agentDialog.indexOf('setQueue((current) => enqueueTurn('), agentDialog.indexOf('const skillId = choiceAnswer'))).toContain('extra?.onTaken?.();');
+    expect(agentDialog.slice(agentDialog.indexOf('setQueue((current) => enqueueTurn('), agentDialog.indexOf('const skillId = turnSkillId'))).toContain('extra?.onTaken?.();');
     // Waiting again it keeps its own style lock exemption and leaves the box alone.
     expect(agentDialog).toContain('...((extra?.queued ? extra.styleLockSkipped : styleLockSkipped) ? { styleLockSkipped: true } : {}),');
     expect(agentDialog).toMatch(/extra\?\.onTaken\?\.\(\);\s*\/\/[^\n]*\s*if \(extra\?\.queued\) return;\s*useWorkspaceStore/);

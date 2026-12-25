@@ -79,6 +79,24 @@ func (orchestrator *Orchestrator) styleSkillDirective(ctx context.Context, optio
 	return ""
 }
 
+// instructionSkillDirective puts the body of the instruction Skill the person
+// picked into the turn (#1447), under the same preamble and bound use_skill
+// gives one the Agent reads itself. It is read from the turn's frozen
+// configuration on every request, so later rounds and a resumed turn carry the
+// same text. It says nothing for a tool-binding or style Skill.
+func (orchestrator *Orchestrator) instructionSkillDirective(ctx context.Context, options TurnOptions) string {
+	snapshot := configurationFromContext(ctx)
+	if options.SkillID == "" || snapshot == nil {
+		return ""
+	}
+	for _, skill := range snapshot.Skills {
+		if skill.ID == options.SkillID && skill.Kind() == catalog.SkillKindInstruction {
+			return orchestrator.schema.Skills.InstructionDirective(skill)
+		}
+	}
+	return ""
+}
+
 // skillSummary is the first sentence of a Skill prompt, at most maximum
 // characters: enough to know the style without repeating the prompt the
 // server applies itself.

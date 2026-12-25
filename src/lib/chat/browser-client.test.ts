@@ -444,6 +444,7 @@ describe('ChatBrowserClient', () => {
     fields.requires_image = 'configured-needs-image';
     fields.default_message = 'configured-default-text';
     fields.one_shot = 'configured-one-shot';
+    fields.apply = 'configured-apply';
 
     let requestedURL = '';
     const client = createChatBrowserClient(schema, {
@@ -463,6 +464,7 @@ describe('ChatBrowserClient', () => {
               'configured-prompt': 'configured prompt',
               'configured-i2i-template': 'configured template',
               'configured-tags': ['configured-tag'],
+              'configured-apply': 'instruction',
             },
             {
               'configured-id': 'system-three-view',
@@ -500,6 +502,7 @@ describe('ChatBrowserClient', () => {
           prompt: 'configured prompt',
           imageToImageTemplate: 'configured template',
           tags: ['configured-tag'],
+          apply: 'instruction',
         },
         {
           id: 'system-three-view',

@@ -6755,6 +6755,8 @@ type ChatSkillsSchema struct {
 	// StyleSummaryMaxCharacters bounds {summary}: the Skill prompt's first
 	// sentence, cut to this many characters.
 	StyleSummaryMaxCharacters int `json:"style_summary_max_characters,omitempty"`
+	// Skill availability and the picked instruction Skill (#1447, skill_availability.go).
+	ChatSkillAvailabilitySchema
 	// Directory is the Agent's Skill directory and use_skill contract (#548).
 	Directory ChatSkillDirectorySchema `json:"directory,omitempty"`
 	// Authoring is the server-only prompt that drafts a personal Skill from a
@@ -6812,6 +6814,7 @@ type ChatSkillCatalogFields struct {
 	Slug               string `json:"slug,omitempty"`
 	Description        string `json:"description,omitempty"`
 	DescriptionDerived string `json:"description_derived,omitempty"`
+	Apply              string `json:"apply,omitempty"` // generation-prompt or instruction (#1447); empty leaves it out
 }
 
 type ChatSkillCategorySchema struct {

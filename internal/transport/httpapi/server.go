@@ -1316,7 +1316,7 @@ func (s *Server) skillCatalogSchema(
 			skill.DefaultMessage = s.textIn(locale, skill.DefaultMessage)
 			skill.Description = s.textIn(locale, skill.Description)
 		}
-		projected := map[string]any{
+		projected := withSkillType(fields.Apply, skill, map[string]any{
 			fields.ID:              skill.ID,
 			fields.Name:            skill.Name,
 			fields.Category:        skill.Category,
@@ -1324,7 +1324,7 @@ func (s *Server) skillCatalogSchema(
 			fields.ThumbnailPath:   skill.ThumbnailPath,
 			fields.RawImageURL:     skill.RawImageURL,
 			fields.Prompt:          skill.Prompt,
-		}
+		})
 		if skill.NameZH != "" {
 			projected[fields.NameZH] = skill.NameZH
 		}
