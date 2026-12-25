@@ -203,32 +203,41 @@ export interface PendingStepGrant {
   approvedByPolicy?: boolean;
 }
 
+/** The price a plan step carries: what its button names and what its paid click sends back as `expected_price`. */
+export interface StepPrice {
+  estimated_credits?: number;
+  native_quote?: NativeQuote;
+}
+
 /**
- * What a retry, resume or confirm button names for the step's credits: the current Offering estimate (a
- * resume or retry is priced again against it), or, when `step` is given, the price that step froze (the
- * consent being confirmed approves exactly that input, #324); nothing for a provider that does not bill in
- * credits.
+ * The price of a failed or paused step, extras included: the server shows such a step at the price a click would
+ * freeze now, or, while it waits for consent, at the price it froze (#324). The server checks a retry or a continue
+ * against the same object, so a button cannot name another price than the one that is checked (#1434).
  */
-export function stepCreditSuffix(schema: ProductSchema, offering: OfferingWire | undefined, step?: ProcessingPlanStep): string {
-  if (offering?.price_mode === 'native') {
-    const quote = parseNativeQuote(offering.default_native_quote);
-    return ` · ${quote ? `${schemaText(schema, 'ui.pricing.default_estimate').replace('{amount}', formatNativePrice(quote.total_amount, quote.unit_label) ?? schemaText(schema, 'ui.pricing.unknown'))}` : schemaText(schema, 'ui.pricing.unknown')}`;
+export function stepPrice(step: ProcessingPlanStep): StepPrice | undefined {
+  if (step.native_quote) return { native_quote: step.native_quote };
+  return step.native_quote === undefined && step.estimated_credits !== undefined ? { estimated_credits: step.estimated_credits } : undefined;
+}
+
+/**
+ * What a retry, resume or confirm button names for the step: its own price, never the Offering's default estimate,
+ * which leaves the step's extras out (#1434). Nothing for a provider that does not bill in credits.
+ */
+export function stepPriceSuffix(schema: ProductSchema, offering: OfferingWire | undefined, step: ProcessingPlanStep): string {
+  if (Object.hasOwn(step, 'native_quote') || offering?.price_mode === 'native') {
+    const quote = parseNativeQuote(step.native_quote);
+    const amount = quote ? formatNativePrice(quote.total_amount, quote.unit_label) : undefined;
+    if (!amount) return ` · ${schemaText(schema, 'ui.pricing.unknown')}`;
+    return ` · ${needsStepConsent(step) ? schemaText(schema, 'ui.pricing.frozen_estimate').replace('{amount}', amount) : amount}`;
   }
-  return offering && !offeringShowsCredits(offering)
-    ? ''
-    : ` · ${(offering ? step?.estimated_credits : undefined) ?? offering?.estimated_credits ?? schemaText(schema, 'ui.workspace.processing.plan_credits_unknown')}`;
+  if (offering && !offeringShowsCredits(offering)) return '';
+  return ` · ${(offering ? step.estimated_credits : undefined) ?? schemaText(schema, 'ui.workspace.processing.plan_credits_unknown')}`;
 }
 
 /** The words on the resume button for a paused step; `confirming` is true once its consent grant exists. */
 export function resumeButtonLabel(schema: ProductSchema, step: ProcessingPlanStep, confirming: boolean, offering: OfferingWire | undefined): string {
   if (isSubmissionUnknown(step)) return schemaText(schema, 'ui.workspace.processing.plan_reconcile');
-  const hasNativeQuote = Object.hasOwn(step, 'native_quote');
-  const quote = parseNativeQuote(step.native_quote);
-  const suffix = hasNativeQuote
-    ? ` · ${quote
-      ? schemaText(schema, 'ui.pricing.frozen_estimate').replace('{amount}', formatNativePrice(quote.total_amount, quote.unit_label) ?? schemaText(schema, 'ui.pricing.unknown'))
-      : schemaText(schema, 'ui.pricing.unknown')}`
-    : stepCreditSuffix(schema, offering, (needsStepConsent(step) && confirming) || step.failure === 'plan_offering_changed' ? step : undefined);
+  const suffix = stepPriceSuffix(schema, offering, step);
   // A step that waits for consent names its price on both clicks, so the confirmation shows what it approves (#324).
   if (needsStepConsent(step)) {
     return `${schemaText(schema, confirming ? 'ui.workspace.processing.plan_confirm_step' : 'ui.workspace.processing.plan_prepare_step')}${suffix}`;
@@ -333,9 +342,9 @@ export async function resumeProcessingPlan(request: ResumeRequest): Promise<Resu
       expected_plan_version: plan.version,
       expected_offering_revision: offering?.revision ?? step.revision,
       authorization_request_id: consentStep ? grant?.requestId : undefined,
-      // This step is shown at today's price: the server takes the continue only for that price (#1358).
-      expected_price: step.failure === 'plan_offering_changed'
-        ? { estimated_credits: step.estimated_credits, native_quote: step.native_quote ?? undefined } : undefined,
+      // This step is shown at today's price: the server takes the continue only for that price (#1358). A consent
+      // approves its frozen input, and an unknown submission may only be found again at the price it had.
+      expected_price: consentStep || submissionUnknown ? undefined : stepPrice(step),
     }),
   });
   if (!response.ok) throw await problem(response);

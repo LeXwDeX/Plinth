@@ -788,6 +788,10 @@ type ExecutionAdmission struct {
 	PreparedInputHash string
 	OperationID       string
 	PlanStepID        string
+	// RetryOf are the failed Tasks this Task pays for again. The store refuses it
+	// with RepositoryResultRefetched, in the transaction that consumes the grant,
+	// while a free refetch of one of them runs or once one delivered (#1430).
+	RetryOf []TaskID
 }
 
 type TaskDeletionPolicy struct {

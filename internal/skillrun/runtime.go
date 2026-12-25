@@ -490,11 +490,12 @@ func (r *Runtime) SubmitStep(ctx context.Context, owner generation.OwnerID, runI
 	// A retry accepted before a free refetch started is not paid for (#1421). Its
 	// approval stays while the refetch runs and is given back once that delivered.
 	// A bound grant already has its Task.
+	var attempts []generation.TaskID
 	if grant.Status == executiongrant.Approved {
-		if _, err := r.RefetchHold(ctx, owner, execution.SessionID, runID, execution.Step); err != nil {
-			if errors.Is(err, ErrRefetched) {
-				_ = r.Grants.AbandonRefusedGrant(context.WithoutCancel(ctx), string(owner), grant.RequestID)
-			}
+		if err := r.holdSubmit(ctx, owner, execution, runID, grant.RequestID); err != nil {
+			return Run{}, generation.Accepted{}, err
+		}
+		if attempts, err = r.attemptTasks(ctx, owner, execution.SessionID, runID, execution.Step); err != nil {
 			return Run{}, generation.Accepted{}, err
 		}
 	}
@@ -503,8 +504,15 @@ func (r *Runtime) SubmitStep(ctx context.Context, owner generation.OwnerID, runI
 		OwnerID: owner, SessionID: execution.SessionID,
 		PreparedInputID: execution.Step.PreparedInputID,
 		IdempotencyKey:  execution.IdempotencyKey, OperationID: execution.OperationID,
-		PlanStepID: execution.PlanStepID, AuthorizationRef: grant.RequestID,
+		PlanStepID: execution.PlanStepID, AuthorizationRef: grant.RequestID, RetryOf: attempts,
 	})
+	if errors.Is(err, generation.ErrResultRefetched) {
+		// The refetch started after it was asked for above (#1430).
+		if held := r.holdSubmit(ctx, owner, execution, runID, grant.RequestID); held != nil {
+			return Run{}, generation.Accepted{}, held
+		}
+		return Run{}, generation.Accepted{}, ErrRefetching
+	}
 	if err != nil {
 		if generation.RefusedPermanently(err) || errors.Is(err, harness.ErrStale) {
 			// The kernel refused this authorization for good before writing a

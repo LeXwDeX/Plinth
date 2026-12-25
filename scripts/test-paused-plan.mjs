@@ -71,12 +71,13 @@ const offering = (id) => offerings.find((entry) => entry.id === id);
 const maxAge = offering(RETEXTURE).parameters.find((parameter) => parameter.name === 'source_task').upstream_job_max_age_seconds;
 assert(maxAge > 0, 'retexture source_task declares no upstream_job_max_age_seconds');
 // #1025: retexture is priced natively; the waiting step froze its default 8K quote (base plus the 8K surcharge),
-// which the panel's buttons name as the frozen estimate.
+// which the consent buttons name as the frozen estimate. 继续 names the bare amount: it is today's price, not frozen yet (#1434).
 const retexturePricing = offering(RETEXTURE).native_pricing;
 assert(retexturePricing, 'retexture is not natively priced');
 const retextureDefault = Number(retexturePricing.base_amount) + retexturePricing.components
   .filter((component) => component.id === 'texture_8k').reduce((sum, component) => sum + Number(component.amount), 0);
-const credits = text('ui.pricing.frozen_estimate').replace('{amount}', `${retextureDefault} ${retexturePricing.unit_label}`);
+const price = `${retextureDefault} ${retexturePricing.unit_label}`;
+const credits = text('ui.pricing.frozen_estimate').replace('{amount}', price);
 
 async function api(context, method, route, data, headers = {}) {
   let response = await context.request.fetch(`${BASE}${route}`, { method, data, headers: { Origin: BASE, ...headers } });
@@ -262,7 +263,7 @@ async function checks(engine, browser, [width, height]) {
     await panel.getByText(text('ui.workspace.processing.plan_resume_saved_file')).waitFor({ timeout: 15000 });
     await panel.getByText(text('ui.workspace.processing.plan_waiting_alternative')).waitFor({ timeout: 5000 });
     assert.equal(await panel.getByRole('button', { name: new RegExp(text('ui.workspace.processing.plan_prepare_step')) }).count(), 0, 'consent is asked for the old input');
-    const resume = panel.getByRole('button', { name: `${text('ui.workspace.processing.plan_resume')} · ${credits}` });
+    const resume = panel.getByRole('button', { name: `${text('ui.workspace.processing.plan_resume')} · ${price}` });
     assert(await resume.isEnabled(), 'no continue offered');
     assert(await panel.getByRole('checkbox', { name: label('retexture') }).isEnabled(), 'the panel is locked');
     await shot('P1-saved-file');
@@ -270,7 +271,7 @@ async function checks(engine, browser, [width, height]) {
 
   await step('P1: 继续 freezes the saved file and asks for consent again; confirming runs it on the saved file', async () => {
     const panel = page.locator('[data-testid=model-processing-panel]');
-    await panel.getByRole('button', { name: `${text('ui.workspace.processing.plan_resume')} · ${credits}` }).click();
+    await panel.getByRole('button', { name: `${text('ui.workspace.processing.plan_resume')} · ${price}` }).click();
     const prepare = panel.getByRole('button', { name: `${text('ui.workspace.processing.plan_prepare_step')} · ${credits}` });
     await prepare.waitFor({ timeout: 30000 });
     const refrozen = await planOf(context, plan.id);

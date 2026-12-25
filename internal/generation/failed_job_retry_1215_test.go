@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"testing"
 	"time"
 
@@ -173,7 +174,7 @@ func TestFailedTripoJobIsSentAgainOnceInTheSameTask(t *testing.T) {
 		task.SystemRetry.LastFailure.Class != generation.FailureUpstreamUnavailable || task.SystemRetry.LastFailure.UpstreamCode != "1001" {
 		t.Fatalf("system retry = %+v, last failure = %#v", task.SystemRetry, task.SystemRetry.LastFailure)
 	}
-	if (task.Admission == nil) != (approved == nil) || approved != nil && *task.Admission != *approved {
+	if (task.Admission == nil) != (approved == nil) || approved != nil && !reflect.DeepEqual(*task.Admission, *approved) {
 		t.Fatalf("the retry changed the approval: %+v, was %+v", task.Admission, approved)
 	}
 	page, err := h.module.List(context.Background(), generation.OwnTasks("owner-a"), generation.ListQuery{Limit: 10})

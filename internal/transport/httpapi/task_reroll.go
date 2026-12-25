@@ -66,6 +66,8 @@ func (s *Server) writeTaskRerollError(writer http.ResponseWriter, err error) {
 		writeProblem(writer, http.StatusConflict, "reroll_in_progress", messages.InProgress)
 	case errors.Is(err, taskreroll.ErrDeclined):
 		writeProblem(writer, http.StatusConflict, "reroll_declined", messages.Declined)
+	case errors.Is(err, taskreroll.ErrTaskDeleted):
+		s.writeMessageProblem(writer, http.StatusConflict, "reroll_task_deleted", "error.conflict")
 	case errors.Is(err, taskreroll.ErrUnavailable):
 		writeProblem(writer, http.StatusConflict, "reroll_unavailable", messages.Unavailable)
 	case errors.Is(err, taskreroll.ErrInvalid):
