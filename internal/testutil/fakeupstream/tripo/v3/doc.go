@@ -42,7 +42,10 @@
 //     pool (creation only) is the distinct 429/code 2000 with Retry-After. The
 //     pools are independent by task category (3D generation H/P, image generation,
 //     animation, model processing, mesh operations), so one category filling up
-//     never blocks another.
+//     never blocks another. A job leaves its pool when a poll answers its terminal
+//     status, or once nobody has polled it for two minutes (abandoned.go, #1436):
+//     a real job ends by itself, and the platform stops polling a cancelled one.
+//     The two minutes are constructed.
 //
 // Rig and retarget requests (#277). The samples hold one request of each (rig_type
 // biped, spec tripo, preset:walk). The fake also checks the values the official

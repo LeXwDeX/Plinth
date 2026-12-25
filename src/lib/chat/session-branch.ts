@@ -27,12 +27,14 @@ export async function branchConversation(
   branch: (sessionId: string, messageId: string) => Promise<{ session: ChatSession } & BranchCopyResult>,
   sessionId: string,
   messageId: string,
-  actions: { flush: () => Promise<boolean>; isCurrent: () => boolean; clear: () => void; select: (session: ChatSession) => void; remember: (session: ChatSession) => void; done: (result: BranchCopyResult) => void; failed: (error: unknown) => void },
+  actions: { flush: () => Promise<boolean>; isCurrent: () => boolean; clear: () => void; inherit?: (session: ChatSession) => void; select: (session: ChatSession) => void; remember: (session: ChatSession) => void; done: (result: BranchCopyResult) => void; failed: (error: unknown) => void },
 ): Promise<void> {
   try {
     if (!await actions.flush()) throw new Error('');
     if (!actions.isCurrent()) return;
     const result = await branch(sessionId, messageId);
+    // #1447: before it is opened, the branch takes what this browser keeps for the source session (its picked Skill).
+    actions.inherit?.(result.session);
     if (actions.isCurrent()) {
       actions.clear();
       actions.select(result.session);

@@ -28,6 +28,11 @@ export interface QueuedTurn {
   /** #154: the one-turn style-lock exemption the turn was queued with. */
   styleLockSkipped?: boolean;
   /**
+   * #1447: the Skill picked when the message was queued (null: none), so a pick made while it waits changes the next
+   * message only. A message stored before this field existed takes the session's pick when it goes out.
+   */
+  skillId?: string | null;
+  /**
    * #665: the send's Idempotency-Key, chosen when the message is queued and stored with it, so whichever tab or page
    * load finally sends it sends it under the same key. A message stored before keys existed goes out under its `id`.
    */
@@ -35,6 +40,11 @@ export interface QueuedTurn {
 }
 
 export type QueueBySession = Readonly<Record<string, readonly QueuedTurn[]>>;
+
+/** #1447: the Skill a send uses: the one its queued message froze, or the session's pick (a new or an older queued message). */
+export function sendSkillId(sent: { queued?: boolean; skillId?: string | null } | undefined, picked: string | null): string | null {
+  return sent?.queued && sent.skillId !== undefined ? sent.skillId : picked;
+}
 
 /** Queued turns of one session, oldest first. */
 export function queuedFor(queue: QueueBySession, sessionId: string | null): readonly QueuedTurn[] {

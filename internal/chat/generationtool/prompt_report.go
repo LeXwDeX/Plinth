@@ -281,10 +281,7 @@ func (executor *Executor) promptSkillApplication(
 	if !exists || !slices.Contains(offering.Features, executor.chat.Skills.Feature) {
 		return promptSkillApplication{}, false
 	}
-	template := skillExecution.PromptTemplates[capability]
-	if capability == generation.ImageToImage && skill.ImageToImageTemplate != "" {
-		template = skill.ImageToImageTemplate
-	}
+	template := catalog.StylePromptTemplate(skill, skillExecution, capability)
 	if template == "" {
 		return promptSkillApplication{}, false
 	}
@@ -584,12 +581,7 @@ func frozenReferenceCount(input []byte, offering generation.Offering) (int, bool
 // promptLengthLimit returns the Offering's prompt max_length, if it declares
 // one.
 func promptLengthLimit(offering generation.Offering) int {
-	for _, parameter := range offering.Parameters {
-		if parameter.Semantic == generation.SemanticPrompt && parameter.MaxLength > 0 {
-			return parameter.MaxLength
-		}
-	}
-	return 0
+	return catalog.PromptMaxLength(offering)
 }
 
 // applyPromptLength applies the Schema's over-limit policy. It returns the

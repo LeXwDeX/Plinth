@@ -50,8 +50,8 @@ async function partAuto() {
       const card = document.querySelector('[data-testid=three-view-card]');
       if (!card) return;
       window.__tvSamples.push({ later: card.querySelectorAll('[data-testid=three-view-auto-later]').length,
-        // 可选的右侧视角自带安静的「生成」按钮（#691），不属于要被自动续跑取代的手动按钮：只数必需视角槽位里的。
-        start: card.querySelectorAll('li[data-slot]:not([data-slot=right]) [data-testid=three-view-start]').length,
+        // 可选视角（右侧 #691、透视 #1429）自带安静的「生成」按钮，带 data-optional 标记，不属于要被自动续跑取代的手动按钮：只数必需视角的。
+        start: card.querySelectorAll('[data-testid=three-view-start]:not([data-optional=true])').length,
         rest: card.querySelectorAll('[data-testid=three-view-start-remaining]').length,
         stop: document.querySelectorAll('[data-testid=composer-stop]').length });
     }, 40);
@@ -83,7 +83,7 @@ async function partBudget() {
   rec(['front', 'left', 'back'].every((k) => st[k] === 'succeeded') && await pendingCount(sid) === 0 && await h.tid('studio-approval-card').count() === 0, 'BUDGET 审批方式：三个视角自己出齐、无卡', `${JSON.stringify(st)} pending=${await pendingCount(sid)}`);
   rec(g.requested_views === 3 && g.continuing === false, 'BUDGET 投影给出要出 3 个视角且已不在续跑', `requested_views=${g.requested_views} continuing=${g.continuing}`);
   const card = h.tid('three-view-card').last();
-  rec(await card.locator('[data-testid=three-view-auto-later]').count() === 0 && await card.locator('li[data-slot]:not([data-slot=right]) [data-testid=three-view-start]').count() === 0 && await card.locator('[data-testid=three-view-start-remaining]').count() === 0, 'BUDGET 做完后卡片没有「稍后自动生成」「继续生成」「生成剩余视图」');
+  rec(await card.locator('[data-testid=three-view-auto-later]').count() === 0 && await card.locator('[data-testid=three-view-start]:not([data-optional=true])').count() === 0 && await card.locator('[data-testid=three-view-start-remaining]').count() === 0, 'BUDGET 做完后卡片没有「稍后自动生成」「继续生成」「生成剩余视图」');
   await h.shot('budget-card');
 }
 

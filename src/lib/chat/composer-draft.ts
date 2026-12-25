@@ -143,6 +143,8 @@ function parseDraft(stored: unknown): ComposerDraft | null {
 /** A message that was not sent and not put back, because the box held something else (#1441). */
 export interface HeldMessage extends ComposerDraft {
   id: string;
+  /** The Skill the message was queued with (#1447). */
+  skillId?: string;
 }
 
 /** Beside the draft, which is rewritten with every key typed; under its prefix, so signing out clears both. */
@@ -172,8 +174,8 @@ function parseHeld(raw: string | null): HeldMessage[] {
     if (!Array.isArray(stored)) return [];
     return stored.flatMap((entry: unknown) => {
       const draft = parseDraft(entry);
-      const id = (entry as { id?: unknown } | null)?.id;
-      return draft && typeof id === 'string' ? [{ ...draft, id }] : [];
+      const { id, skillId } = (entry ?? {}) as { id?: unknown; skillId?: unknown };
+      return draft && typeof id === 'string' ? [{ ...draft, id, ...(typeof skillId === 'string' ? { skillId } : {}) }] : [];
     });
   } catch {
     return [];
@@ -189,7 +191,7 @@ function saveHeld(sessionId: string, messages: HeldMessage[], storage: DraftStor
 }
 
 /** Keeps the message until it is brought back or its notice is closed; returns the id to release it by. */
-export function holdMessage(sessionId: string, draft: ComposerDraft, storage: DraftStorage | null = defaultStorage()): string {
+export function holdMessage(sessionId: string, draft: Omit<HeldMessage, 'id'>, storage: DraftStorage | null = defaultStorage()): string {
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   saveHeld(sessionId, [...heldMessages(sessionId, storage), { ...draft, id }], storage);
   return id;

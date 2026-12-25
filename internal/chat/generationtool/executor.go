@@ -824,7 +824,7 @@ func (executor *Executor) execute(
 	if command.Options.SkillID != "" {
 		if _, exists := skills[command.Options.SkillID]; !exists || !slices.Contains(offering.Features, executor.chat.Skills.Feature) {
 			skill := callSkillFrom(ctx)
-			if refusal := executor.skillUnsupported(*skill, capability); refusal != "" {
+			if refusal := executor.skillUnsupported(command, *skill, offering, capability); refusal != "" {
 				skill.Refusal = refusal
 				return executor.refusal(command, refusalSkill, refusal), nil
 			}
@@ -848,6 +848,10 @@ func (executor *Executor) execute(
 	}
 	if value, applied := defaultNegativePromptValue(command, offering); applied {
 		trace.add(promptLayerNegativePrompt, value)
+	}
+	if refusal := executor.styleSkillTooLong(command, offering, capability, prompt); refusal != "" {
+		callSkillFrom(ctx).Refusal = refusal
+		return executor.refusal(command, refusalPromptTooLong, refusal), nil
 	}
 	prompt, truncated, maximum, refusalResult, refused := executor.applyPromptLength(command, offering, prompt)
 	trace.Truncated = truncated

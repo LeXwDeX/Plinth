@@ -717,6 +717,13 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：「再来一个」没收到答复（#1434）。** 没有数据库迁移，Catalog revision `2026-12-25.1434.1`。新增可选文案（中英文）`ui.workspace.tasks.reroll_found`：自定义 `CATALOG_FILE` 不补照常启动，找回上次已提交的任务时显示原来的「已提交」文案。
 
+**升级说明：Skill 可用范围（#1447）。** 没有数据库迁移，Catalog revision `2026-12-25.1447.2`。自定义 `CATALOG_FILE` 不改照常启动：做法 Skill 随时能选（用内置引导文字），画风 Skill 仍只在声明了 `skills` 的模型上可用，不能用时显示通用说明。
+
+- 要让 Nano Banana 支持画风 Skill，给它的六个生图 Offering 加 `"features": ["skills"]`。
+- 其余可照抄：`chat.skills` 的 `style_directive_template`、`instruction_*_template`、`style_model_reasons`、`fields.apply`，`directory.messages` 的 `too_long`、`too_long_models`，以及 `ui.workspace.skills` 的 `unavailable_*`、`switch_model`、`scope.*`、`kind.*`（中英文）。`execution_unavailable` 不再使用，可删。
+- 提示词超长策略设为 `truncate` 的，带画风 Skill 的调用改为拒绝。
+- 旧镜像不认识这些字段，回到 v1.10.0 须一并换回升级前的自定义 Catalog；只加了 `features` 的，旧镜像会因缺 `quality` 参数拒绝启动，也要换回。
+
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql

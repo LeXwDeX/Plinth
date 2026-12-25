@@ -16,6 +16,8 @@ let openPutBack: ((sessionId: string, content: ComposerContent) => boolean) | nu
 export interface ComposerContent {
   text: string;
   images: QueuedChatAttachment[];
+  /** The Skill a queued message was frozen with (#1447): picked again with the message, at once or when a held one is brought back. */
+  skillId?: string;
 }
 
 interface ComposerPrefillState<Editing> {
@@ -36,6 +38,8 @@ interface ComposerPrefillState<Editing> {
   /** The message of this session that the server has not taken yet: its words in the stored draft are not unsent ones. */
   sending: (sessionId: string) => { text: string; images: readonly string[] } | null;
   onFill: () => void;
+  /** Picks the Skill of a message again once the message is back; always asked of the column that took it back. */
+  onSkill?: (sessionId: string, skillId: string) => void;
 }
 
 interface Offer<Editing> {
@@ -46,6 +50,8 @@ interface Offer<Editing> {
   filled: { text?: string; images?: string[] };
   /** Runs once the person took the draft back or closed the notice, not when the notice goes with the visit. */
   settled?: () => void;
+  /** Runs only when the person took it back. */
+  taken?: () => void;
 }
 
 const sameImages = (left: readonly string[], right: readonly string[]) => left.length === right.length && left.every((url, index) => url === right[index]);
@@ -79,11 +85,12 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
   const heldNotices = useRef(new Map<string, string>());
   const mounted = useRef(false);
 
-  const offer = useCallback((text: string, { id, draft, filled, settled }: Offer<Editing>) => {
+  const offer = useCallback((text: string, { id, draft, filled, settled, taken }: Offer<Editing>) => {
     const scope = captureSessionScope();
     const bringBack = () => {
       if (!isCurrentSessionScope(scope)) return;
       settled?.();
+      taken?.();
       const now = box.current;
       const untouched = now.text === filled.text;
       const emptied = now.text.trim() === '';
@@ -107,7 +114,8 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
   const offerHeld = useCallback((sessionId: string, heldId: string, draft: ComposerContent) => {
     const id = `composer-message-held:${(offerCount += 1)}`;
     heldNotices.current.set(heldId, id);
-    offer(box.current.held, { id, draft, filled: {}, settled: () => releaseHeldMessage(sessionId, heldId) });
+    offer(box.current.held, { id, draft, filled: {}, settled: () => releaseHeldMessage(sessionId, heldId),
+      taken: () => { if (draft.skillId) box.current.onSkill?.(sessionId, draft.skillId); } });
   }, [offer]);
 
   const fill = useCallback((next: { text: string; images?: QueuedChatAttachment[] }) => {
@@ -158,6 +166,7 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
       });
       // The local pictures that draft could not keep are still to be said on the next visit.
       saveDraft(sessionId, { ...next, dropped: next.dropped + (stored?.dropped ?? 0) });
+      if (content.skillId) box.current.onSkill?.(sessionId, content.skillId);
       return true;
     }
     // Without the texts of the notice (a custom Catalog) nobody could bring it back: it joins the words in the box.
@@ -167,12 +176,13 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
     if (((text.trim() !== '' && !there) || editing) && held && restore) {
       const stored = draftFromState({ text: content.text, images: content.images.map((image) => image.url),
         sources: Object.fromEntries(content.images.map(({ url, ...source }) => [url, source])) });
-      offerHeld(sessionId, holdMessage(sessionId, stored), content);
+      offerHeld(sessionId, holdMessage(sessionId, { ...stored, ...(content.skillId ? { skillId: content.skillId } : {}) }), content);
       return false;
     }
     if (!there) setText(joined(content.text, text));
     // A picture attached again meanwhile is there once.
     useWorkspaceStore.getState().queueChatAttachments(content.images.filter((image) => !images.includes(image.url)));
+    if (content.skillId) box.current.onSkill?.(sessionId, content.skillId);
     return true;
   }, [offerHeld]);
 
@@ -193,8 +203,8 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
     const { sessionId, held, restore } = box.current;
     // Messages an earlier visit (or page) did not put back are offered again; the box is left as it is.
     if (sessionId && held && restore) {
-      for (const { id, text, images, sources } of heldMessages(sessionId)) {
-        offerHeld(sessionId, id, { text, images: images.map((url) => ({ url, ...sources[url] })) });
+      for (const { id, text, images, sources, skillId } of heldMessages(sessionId)) {
+        offerHeld(sessionId, id, { text, images: images.map((url) => ({ url, ...sources[url] })), skillId });
       }
     }
     // Brought back or closed in another tab: it may be sent there already, so it is not offered here any more.

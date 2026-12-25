@@ -40,7 +40,10 @@ func TestAgentOfferingsProjectionMarksStyleSkillOfferings(t *testing.T) {
 				}
 			}
 		}
-		if !slices.Contains(marked, "openai/gpt-image-2/text-to-image") || !slices.Contains(unmarked, "meshy/nano-banana-pro/text-to-image") {
+		if !slices.Contains(marked, "openai/gpt-image-2/text-to-image") ||
+			!slices.Contains(marked, "meshy/nano-banana-pro/text-to-image") || !slices.Contains(marked, "meshy/nano-banana-2/text-to-image") ||
+			!slices.Contains(marked, "gemini/gemini-nano-banana-3/text-to-image") ||
+			!slices.Contains(unmarked, "jimeng/seedream-5-5/text-to-image") {
 			t.Fatalf("detail=%v marked=%v unmarked=%v", detail, marked, unmarked)
 		}
 	}

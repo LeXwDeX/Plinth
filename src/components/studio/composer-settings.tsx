@@ -197,7 +197,7 @@ export function ComposerSettings({ skill, params, locked }: ComposerSettingsProp
                 ) : null}
                 <ModelPicker image={image} model={model3d} />
               </TabsContent>
-              <TabsContent value="skills"><SkillPicker {...skill} /></TabsContent>
+              <TabsContent value="skills"><SkillPicker {...skill} onSwitchModel={(id) => image.section.onPick(id)} /></TabsContent>
               <TabsContent value="params"><ParamsPanel {...params} disabled={locked} /></TabsContent>
               {chat.offered ? <TabsContent value="chat"><ChatModelPicker settings={chat} /></TabsContent> : null}
             </div>

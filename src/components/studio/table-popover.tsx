@@ -3,6 +3,7 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Check, Pencil, Trash2 } from 'lucide-react';
 
+import { Action } from '@/components/ui/button';
 import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { UnavailableNotice } from '@/components/ui/unavailable-notice';
 import { cn } from '@/lib/utils';
@@ -54,6 +55,10 @@ export interface TableRow {
   action?: TableRowAction;
   /** 行尾的多个独立操作（如编辑 + 删除）；给出时覆盖 action。 */
   actions?: TableRowAction[];
+  /**
+   * #1447：写在行下面、不用悬停就能看到的说明，可带一个按钮。停用行给出它时不再另弹悬停提示。
+   */
+  note?: { text: string; action?: { label: string; onClick: () => void; testId?: string } };
 }
 
 /** 设置页里的一张小表格：一组单选行。模型选择把 2D 和 3D 两张并排放，Skill 和对话模型各占一页。 */
@@ -211,6 +216,7 @@ function Section({ section, index, onCross }: {
               ref={(node) => { items.current[index] = node; }}
               type="button"
               role="menuitemradio"
+              data-row-key={row.key}
               aria-checked={selected}
               aria-disabled={row.disabled && row.focusableDisabled ? true : undefined}
               aria-label={row.disabled && row.focusableDisabled ? `${row.cells[0]?.text ?? ''}: ${row.disabledReason ?? ''}` : undefined}
@@ -244,8 +250,9 @@ function Section({ section, index, onCross }: {
           );
           const actions = actionsOf(row);
           return (
-            <div key={row.key} className="relative">
-            {row.disabled && row.disabledReason && !off ? (
+            <div key={row.key}>
+            <div className="relative">
+            {row.disabled && row.disabledReason && !row.note && !off ? (
               <HintTooltip name={row.cells[0]?.text ?? ''} reason={row.disabledReason} className="w-full min-w-0">{rowButton}</HintTooltip>
             ) : rowButton}
             {actions.length ? (
@@ -264,6 +271,17 @@ function Section({ section, index, onCross }: {
                     </button>
                   </HintTooltip>
                 ))}
+              </div>
+            ) : null}
+            </div>
+            {row.note ? (
+              <div data-testid={`${testId ?? 'table'}-note`} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pb-1.5 text-[11px] leading-4 text-muted-foreground">
+                <span className="min-w-0 flex-1 basis-48 break-words">{row.note.text}</span>
+                {row.note.action ? (
+                  <Action type="button" variant="outline" size="xs" disabled={off} onClick={row.note.action.onClick} data-testid={row.note.action.testId} className="h-auto min-h-6 max-w-full whitespace-normal text-left">
+                    {row.note.action.label}
+                  </Action>
+                ) : null}
               </div>
             ) : null}
             </div>

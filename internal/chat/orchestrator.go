@@ -2723,7 +2723,7 @@ func (orchestrator *Orchestrator) agentRequest(
 		ctx, options, registry, registryErr, scope, indexedByMessage, lastUserMessage))
 	if registryErr == nil {
 		sections.add("skill", orchestrator.skillToolDirective(ctx, registry, options)+
-			orchestrator.styleSkillDirective(ctx, options))
+			orchestrator.styleSkillDirective(ctx, options)+orchestrator.instructionSkillDirective(ctx, options))
 		sections.add("multiview", orchestrator.multiviewDirective(registry, options))
 		sections.add("three_view_groups", orchestrator.threeViewGroupsPrompt(ctx, registry, options, ownerID, sessionID))
 	}
