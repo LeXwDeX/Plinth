@@ -88,9 +88,23 @@ func (s *Service) holdRetry(ctx context.Context, plan *Plan, step *Step) (held b
 		step.SubmissionUncertain, step.Retryable = false, true
 		return true, s.stop(ctx, plan, step, Failed, ReasonTaskFailed)
 	case errors.Is(err, ErrRetryRefetching):
-		until := time.Now().UTC().Add(generation.ConversionRetryAfter)
-		step.QueuedUntil, plan.UpdatedAt = &until, time.Now().UTC()
-		return true, s.savePlan(ctx, plan)
+		return true, s.queueRetry(ctx, plan, step)
 	}
 	return false, err
+}
+
+func (s *Service) queueRetry(ctx context.Context, plan *Plan, step *Step) error {
+	until := time.Now().UTC().Add(generation.ConversionRetryAfter)
+	step.QueuedUntil, plan.UpdatedAt = &until, time.Now().UTC()
+	return s.savePlan(ctx, plan)
+}
+
+// holdRefusedRetry is holdRetry for a refetch that started after it was asked:
+// the kernel refused the paid Task in the transaction that would have created it
+// (#1430). When that refetch ended meanwhile, the step is submitted again later.
+func (s *Service) holdRefusedRetry(ctx context.Context, plan *Plan, step *Step) error {
+	if held, err := s.holdRetry(ctx, plan, step); held || err != nil {
+		return err
+	}
+	return s.queueRetry(ctx, plan, step)
 }

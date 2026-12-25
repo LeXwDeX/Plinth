@@ -26,8 +26,8 @@ export function confirmRerollLabel(schema: ProductSchema, price: AwaitedPrice | 
 
 /** The server refuses a reroll (its detail is already Schema text). */
 export class RerollRefused extends Error {
-  /** The person declined this very request: it never ran and never will, so one more needs a new key (#1358). */
-  constructor(message: string, readonly declined = false) { super(message); }
+  /** This very request is over, declined (#1358) or its task deleted since (#1434): one more needs a new key. */
+  constructor(message: string, readonly over = false) { super(message); }
 }
 
 /** Request one more of a succeeded task; `key` is reused when a decision is pending. */
@@ -46,7 +46,7 @@ export async function requestReroll(
       typeof problem.detail === 'string' && problem.detail !== '' ? problem.detail : fallback,
       problem,
     );
-    if (response.status === 409 || response.status === 404 || response.status === 400) throw new RerollRefused(detail, problem.code === 'reroll_declined');
+    if (response.status === 409 || response.status === 404 || response.status === 400) throw new RerollRefused(detail, problem.code === 'reroll_declined' || problem.code === 'reroll_task_deleted');
     throw new Error(`reroll ${response.status}`);
   }
   const outcome = parseRetryOutcome(await response.json().catch(() => null));

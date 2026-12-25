@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-25.1437.2",
+    "revision": "2026-12-25.1437.3",
     "terminology": {
       "user_facing": [
         {
@@ -4319,6 +4319,7 @@
         "ui.workspace.tasks.reroll_confirm": "确认再来一个",
         "ui.workspace.tasks.reroll_awaiting": "再来一个需要你确认才会提交，再点一次即可确认，可能产生费用。",
         "ui.workspace.tasks.reroll_started": "已提交新的候选",
+        "ui.workspace.tasks.reroll_found": "上次点的那一个已经提交，没有再次提交。还想再来一个，请再点一次。",
         "ui.workspace.tasks.reroll_failed": "再来一个失败，请稍后再试",
         "ui.workspace.notice.done": "任务已完成",
         "ui.workspace.notice.failed": "任务失败",
@@ -19767,6 +19768,7 @@
             "ui.workspace.tasks.reroll_confirm": "Confirm one more",
             "ui.workspace.tasks.reroll_awaiting": "One more is submitted only after you confirm. Click it again to confirm; it may incur charges.",
             "ui.workspace.tasks.reroll_started": "A new candidate was submitted",
+            "ui.workspace.tasks.reroll_found": "The one you asked for before was already submitted, so nothing was submitted again. For one more, click again.",
             "ui.workspace.tasks.reroll_failed": "One more failed, please try again later",
             "ui.workspace.notice.done": "Task completed",
             "ui.workspace.notice.failed": "Task failed",

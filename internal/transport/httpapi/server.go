@@ -3075,7 +3075,7 @@ func (s *Server) submitTask(
 		AuthorizationRef: body.AuthorizationRequestID,
 	})
 	if err != nil {
-		s.writeDomainError(writer, err)
+		s.writeSubmitError(writer, request, owner, prepared.SessionID, idempotencyKey, err)
 		return
 	}
 	taskAudit := s.application.Runtime.TaskAudit

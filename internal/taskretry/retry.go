@@ -202,7 +202,7 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 		return Result{}, ErrRefetching
 	}
 
-	prepared, grant, err := s.admission(ctx, principal, original, origin, &key)
+	prepared, grant, err := s.admission(ctx, principal, original, source, origin, &key)
 	if err != nil {
 		return Result{}, err
 	}
@@ -229,9 +229,10 @@ func (s *Service) Retry(ctx context.Context, principal executiongrant.Principal,
 	accepted, err := s.config.Kernel.SubmitPrepared(ctx, generation.SubmitPreparedCommand{
 		OwnerID: owner, SessionID: prepared.SessionID, PreparedInputID: prepared.ID,
 		IdempotencyKey: key, OperationID: operation, AuthorizationRef: grant.RequestID,
+		RetryOf: []generation.TaskID{source},
 	})
 	if err != nil {
-		return Result{}, s.refused(ctx, principal.OwnerID, key, err)
+		return Result{}, s.refused(ctx, owner, prepared.SessionID, key, err)
 	}
 	return Result{TaskID: string(accepted.TaskID), Replayed: accepted.Replayed}, nil
 }
@@ -352,20 +353,35 @@ func (s *Service) currentKey(ctx context.Context, owner generation.OwnerID, key 
 }
 
 // refused retires the key of a submission the kernel refused before it wrote
-// anything, so the next request prepares the retry again (#1358).
-func (s *Service) refused(ctx context.Context, owner, key string, err error) error {
+// anything, so the next request prepares the retry again (#1358). A refusal for a
+// free refetch keeps the request, as the check before the submission does.
+func (s *Service) refused(ctx context.Context, owner generation.OwnerID, session, key string, err error) error {
 	if errors.Is(err, generation.ErrNotSubmitted) {
-		_, retireErr := s.config.Grants.RetireKey(ctx, owner, key)
+		_, retireErr := s.config.Grants.RetireKey(ctx, string(owner), key)
 		return errors.Join(err, retireErr)
 	}
-	return err
+	return s.RefetchRefusal(ctx, owner, session, key, err)
+}
+
+// RefetchRefusal names the refusal of a retry whose refetch started after
+// CheckSubmit was asked, which the kernel found while it created the Task
+// (#1430). Any other error is returned as it is.
+func (s *Service) RefetchRefusal(ctx context.Context, owner generation.OwnerID, session, key string, err error) error {
+	if !errors.Is(err, generation.ErrResultRefetched) {
+		return err
+	}
+	if held := s.CheckSubmit(ctx, owner, session, key); held != nil {
+		return held
+	}
+	// It ended meanwhile: the person can ask again.
+	return ErrRefetching
 }
 
 // admission returns the frozen input and grant of this failure's retry: the
 // ones an earlier request already made, or fresh ones. An input frozen before
 // today's Catalog is refused by the kernel, so its request is retired and made
 // again under the next key (#1358).
-func (s *Service) admission(ctx context.Context, principal executiongrant.Principal, original generation.Task, origin Origin, key *string) (generation.PreparedInput, executiongrant.Grant, error) {
+func (s *Service) admission(ctx context.Context, principal executiongrant.Principal, original generation.Task, source generation.TaskID, origin Origin, key *string) (generation.PreparedInput, executiongrant.Grant, error) {
 	owner := generation.OwnerID(principal.OwnerID)
 	if s.config.Origins != nil {
 		earlier, found, err := s.config.Origins.GrantByKey(ctx, principal.OwnerID, *key)
@@ -398,6 +414,7 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 	command := generation.PrepareInputCommand{
 		OwnerID: owner, SessionID: original.SessionID, Capability: original.Capability,
 		OfferingID: original.Offering.ID, Input: original.Input,
+		RetryOf: source, PriceTold: true,
 	}
 	if origin.PreparedInputID != "" {
 		frozen, err := s.config.Kernel.GetPreparedInput(ctx, owner, generation.PreparedInputID(origin.PreparedInputID))
