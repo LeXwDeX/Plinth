@@ -691,6 +691,16 @@ func TestImageDrawingWithoutABriefDrawsWithoutAskingThePurpose(t *testing.T) {
 			args: map[string]any{"prompt": "开始制作，画一张海报"},
 		},
 		{
+			name: "a 3D job that mentions a picture still asks in the 2D workspace", system: system(missing, image),
+			text: "开始制作，把这张立绘做成 3D 模型", tool: "ask_choice",
+			args: map[string]any{"kind": "usage_profile"},
+		},
+		{
+			name: "a 3D job of an open subject still asks in the 2D workspace", system: system(missing, image),
+			text: "开始制作森林守卫的 3D 模型", tool: "ask_choice",
+			args: map[string]any{"kind": "usage_profile"},
+		},
+		{
 			name: "starting a 3D job still asks the 3D purpose", system: system(missing, threeD),
 			text: "开始制作", tool: "ask_choice",
 			args: map[string]any{"kind": "usage_profile"},

@@ -253,6 +253,9 @@ func TestShippedBriefAsksNo2DPurposeBeforeTheFirstPicture964(t *testing.T) {
 		"record what the result is for: ask briefly when the request leaves it open",
 		"kind usage_profile or image_usage_profile when the person should pick a purpose",
 	})
+	requireAll873(t, "ask_choice description", askChoiceDescription(t, app), []string{
+		"Use kind image_usage_profile only when the person wants to choose the 2D purpose themselves, not because the request leaves it open",
+	}, []string{"Use kind image_usage_profile to ask what a 2D image is for"})
 	// The mock Agent reads the opening words as "no brief yet".
 	requireAll873(t, "empty brief text", app.Chat.Model3DUsage.Brief.EmptyText, []string{
 		"尚未建立制作简报", "3D 用途推不出来时问用途", "2D 用途推不出来时按默认用途直接出图，并说明可以在简报里改", "第一张图之前不为用途提问或开卡",
@@ -297,7 +300,7 @@ func TestShippedCharacterDefaultsToAnAPoseWithoutAskingAboutRigging971(t *testin
 		"Do not mention rigging for anything that is not a character",
 	}, nil)
 	requireAll873(t, "system prompt", app.Chat.Agent.SystemPrompt,
-		[]string{"目标引擎与平台、是否绑骨）照办", "只问只有用户知道的事（用途、给谁用、目标引擎与平台）"}, nil)
+		[]string{"目标引擎与平台、是否绑骨）照办", "只问用户才知道的事（3D 用途、给谁用、目标引擎与平台）"}, nil)
 	for _, prompt := range app.Chat.Agent.CraftPrompts {
 		if prompt.ID == "model3d" {
 			requireAll873(t, "3D craft", prompt.Text, []string{

@@ -384,7 +384,7 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 	}
 	match := conceptQuantityAnswerPattern.FindStringSubmatch(text)
 	if match == nil {
-		if !openConceptPattern.MatchString(text) || explicitImageSpecPattern.MatchString(text) {
+		if !openConceptPattern.MatchString(text) || explicitImageSpecPattern.MatchString(text) || startsModelJob(request, text) {
 			return nil
 		}
 		card := plannedCall{name: toolAskChoice, arguments: map[string]any{"kind": "concept_quantity"}}
@@ -441,6 +441,18 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 		"options":  options,
 	}})
 	return calls
+}
+
+// startsModelJob reports whether the message starts a 3D job that has no
+// production brief yet (#103). In the 2D workspace a drawing request is not one
+// (#964), unless it names 3D ("把这张立绘做成 3D 模型"), which the mock routes to
+// a 3D tool.
+func startsModelJob(request agents.Request, text string) bool {
+	if !briefMissing(request.Messages) || !startMakingPattern.MatchString(text) {
+		return false
+	}
+	return workspaceDomain(request.Messages) != "image" || !drawingIntentPattern.MatchString(text) ||
+		viewsTo3DPattern.MatchString(text)
 }
 
 // highestImageHandle is the largest @img number the picture labels of the
@@ -556,8 +568,7 @@ func (adapter *Adapter) route(request agents.Request, text string) (string, map[
 		}
 		return toolUpdateSessionNotes, map[string]any{"notes": notes}
 
-	case adapter.wants(request, toolAskChoice) && briefMissing(request.Messages) && startMakingPattern.MatchString(text) &&
-		!(workspaceDomain(request.Messages) == "image" && drawingIntentPattern.MatchString(text)):
+	case adapter.wants(request, toolAskChoice) && startsModelJob(request, text):
 		// #103: a new 3D job has no production brief yet; the mock asks the
 		// purpose on the generic card, whose options the server builds. A 2D
 		// drawing request asks no purpose before its first picture (#964).
