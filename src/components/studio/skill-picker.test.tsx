@@ -27,7 +27,6 @@ const schema = {
     'ui.unavailable.reason.picker.no_session': '没有会话',
     'ui.unavailable.reason.picker.turn_busy': '本轮进行中',
     'ui.unavailable.label': '无法使用，{reason}',
-    'ui.workspace.skills.execution_unavailable': '模型和配置不支持，请检查：{models}',
     'ui.workspace.skills.create': '新建 Skill',
   } },
 } as unknown as ProductSchema;
@@ -109,12 +108,13 @@ describe('SkillPicker as the Skills tab', () => {
 
 // #238: only the owner's personal Skills carry a delete action.
 describe('skillPickerRows', () => {
-  it('uses the Schema execution reason only when supporting models are known, and preserves other reasons', () => {
+  it('uses the reason the server gives for the Skill, and the general ones without it', () => {
     const plain = { id: 'personal', prompt: '' } as never;
     const tool = { id: 'tool', tool: 'some-tool', prompt: '' } as never;
-    expect(skillUnavailableReason(schema, plain, ['Alpha', 'Beta'])).toBe('模型和配置不支持，请检查：Alpha, Beta');
-    expect(skillUnavailableReason(schema, plain, [])).toBe('当前不可用');
-    expect(skillUnavailableReason(schema, tool, ['Alpha'])).toBe('未启用');
+    const told = { skills: [], unavailable_skills: [{ id: 'personal', message: 'Alpha 不支持', switch_models: [] }] } as never;
+    expect(skillUnavailableReason(schema, plain, told)).toBe('Alpha 不支持');
+    expect(skillUnavailableReason(schema, plain, null)).toBe('当前不可用');
+    expect(skillUnavailableReason(schema, tool, told)).toBe('未启用');
   });
 
   it('exposes per-row reasons for keyboard access', () => {

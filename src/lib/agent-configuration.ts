@@ -46,9 +46,14 @@ export interface AgentEffectiveConfiguration {
   revision: string;
   tools: AgentToolSummary[];
   skills: Array<Pick<AgentSkillConfiguration, 'id' | 'name' | 'name_zh' | 'category'>>;
+  /** #1447: why each other Skill cannot be picked now (in the reader's language), and the models that would take it. */
+  unavailable_skills?: UnavailableSkill[];
+  /** #1447: every enabled image model and whether it takes style Skills, from the Offerings' declarations. */
+  style_models?: Array<{ model_id: string; name: string; supported: boolean; reason?: string }>;
   model: { label: string };
   parameter_source: string;
 }
+export interface UnavailableSkill { id: string; message: string; switch_models: Array<{ model_id: string; name: string }> }
 export class AgentConfigurationError extends Error {
   constructor(public readonly detail: string, public readonly status: number) {
     super(detail); this.name = 'AgentConfigurationError';

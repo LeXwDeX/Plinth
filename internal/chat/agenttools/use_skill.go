@@ -3,7 +3,6 @@ package agenttools
 import (
 	"encoding/json"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
@@ -49,6 +48,8 @@ func (e *Executor) useSkill(command chat.ToolCommand) chat.ToolResult {
 			).Replace(directory.Messages.Picked), NoSubmission: true}
 		}
 		source = "user"
+	} else if skill.ID == command.Options.SkillID && skill.Kind() == catalog.SkillKindInstruction {
+		source = "user" // #1447: the person's instruction Skill read again
 	}
 	body := skill.Prompt
 	if skill.Kind() == catalog.SkillKindStyle {
@@ -67,8 +68,8 @@ func (e *Executor) useSkill(command chat.ToolCommand) chat.ToolResult {
 		if line := directory.StyleModelsText(models); line != "" {
 			body += "\n" + line
 		}
-	} else if utf8.RuneCountInString(body) > directory.MaxInstructionCharacters {
-		body = string([]rune(body)[:directory.MaxInstructionCharacters])
+	} else {
+		body, _ = directory.InstructionBody(body)
 	}
 	fields := map[string]string{
 		"skill_id":     skill.ID,

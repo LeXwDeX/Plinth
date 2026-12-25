@@ -69,7 +69,8 @@ OVERSIZE = {
     "src/components/studio/chat-column.tsx": 2924,
     # +1: the route of #1300 in the existing route type.
     # +2: the optional query of #1401 and its comment in the existing query type.
-    "src/lib/product-schema.ts": 2855,
+    # +2: the optional field of #1447 and its comment in the existing Skill field type.
+    "src/lib/product-schema.ts": 2857,
     "internal/adapters/sqlite/chat_repository.go": 2683,
     # +3: the call of the new-board-picture check, which has its own file (#753).
     "internal/chat/generationtool/executor.go": 2549,

@@ -2294,6 +2294,8 @@ export interface ChatSkillCatalogFieldsSchema {
   slug?: string;
   description?: string;
   description_derived?: string;
+  /** #1447：生效方式（画风或做法）；缺省时页面不标类型。 */
+  apply?: string;
 }
 
 export interface NavigationItemSchema {

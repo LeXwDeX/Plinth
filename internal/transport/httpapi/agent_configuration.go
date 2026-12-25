@@ -7,7 +7,6 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/administration"
 	"github.com/LeXwDeX/Plinth/internal/agentconfiguration"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
-	"github.com/LeXwDeX/Plinth/internal/generation"
 	"io"
 	"net/http"
 	"slices"
@@ -167,43 +166,17 @@ func (s *Server) effectiveAgentConfiguration(w http.ResponseWriter, r *http.Requ
 			}
 		}
 	}
-	compatible := false
-	model := r.URL.Query().Get("model_id")
-	offerings := []generation.Offering{}
-	if s.generation != nil {
-		offerings = s.generation.Offerings("")
-	}
-	for _, offering := range offerings {
-		if model != "" && string(offering.ModelID) != model {
-			continue
-		}
-		if !s.generation.OfferingAvailable(offering.ID) || !slices.Contains(offering.Features, s.application.Chat.Skills.Feature) {
-			continue
-		}
-		for _, tool := range s.application.Chat.Tools {
-			if slices.Contains(tool.Execution.Domains, domain) && slices.Contains(tool.Execution.Capabilities, offering.Capability) && slices.Contains(snap.Configuration.EnabledToolNames, tool.Name) {
-				compatible = true
-			}
-		}
-
-	}
-	skills := []map[string]any{}
+	availability := s.skillAvailability(r, domain, r.URL.Query().Get("model_id"), snap.Configuration.EnabledToolNames)
+	skills, unavailable := []map[string]any{}, []unavailableSkill{}
 	for _, skill := range snap.Configuration.Skills {
-		if skill.Tool != "" {
-			// A tool-binding Skill is available when its tool is enabled for this domain.
-			if !slices.Contains(snap.Configuration.EnabledToolNames, skill.Tool) || !s.toolServesDomain(skill.Tool, domain) {
-				continue
-			}
-			skills = append(skills, map[string]any{"id": skill.ID, "name": skill.Name, "name_zh": s.systemSkillText(r, skill, skill.NameZH), "category": skill.Category, "thumbnail_path": skill.ThumbnailPath, "recommended_size": skill.RecommendedSize, "tags": skill.Tags})
+		if reason := availability.refuse(skill); reason != nil {
+			unavailable = append(unavailable, *reason)
 			continue
 		}
-		if !compatible {
-			continue
-		}
-		skills = append(skills, map[string]any{"id": skill.ID, "name": skill.Name, "name_zh": skill.NameZH, "category": skill.Category, "thumbnail_path": skill.ThumbnailPath, "recommended_size": skill.RecommendedSize, "tags": skill.Tags})
+		skills = append(skills, map[string]any{"id": skill.ID, "name": skill.Name, "name_zh": s.systemSkillText(r, skill, skill.NameZH), "category": skill.Category, "thumbnail_path": skill.ThumbnailPath, "recommended_size": skill.RecommendedSize, "tags": skill.Tags})
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"revision": snap.Revision, "tools": tools, "skills": skills, "model": map[string]string{"label": s.textIn(requestLocale(r), s.application.AgentConfiguration.ModelLabel)}, "parameter_source": s.textIn(requestLocale(r), s.application.AgentConfiguration.ParameterSource)})
+	writeJSON(w, 200, map[string]any{"revision": snap.Revision, "tools": tools, "skills": skills, "unavailable_skills": unavailable, "style_models": availability.wireModels(), "model": map[string]string{"label": s.textIn(requestLocale(r), s.application.AgentConfiguration.ModelLabel)}, "parameter_source": s.textIn(requestLocale(r), s.application.AgentConfiguration.ParameterSource)})
 }
 
 // Keep SkillCatalog wire fields driven by Catalog while reading the latest content.

@@ -43,6 +43,20 @@ describe('session branch', () => {
     expect(failed).toHaveBeenCalledWith(expect.objectContaining({ message: 'server refusal' }));
   });
 
+  it('hands the branch what the browser keeps for the source session before it is opened (#1447)', async () => {
+    const steps: string[] = [];
+    const deps = {
+      flush: async () => true, isCurrent: () => true, clear: vi.fn(), remember: vi.fn(), done: vi.fn(), failed: vi.fn(),
+      inherit: (session: { id: string }) => { steps.push(`inherit ${session.id}`); }, select: (session: { id: string }) => { steps.push(`select ${session.id}`); },
+    };
+    await branchConversation(async () => ({
+      session: { id: 'new', title: '', createdAt: '', updatedAt: '' }, canvasCopied: false, sceneCopied: false, capturesCopied: false,
+    }), 'source', 'message', deps);
+    expect(steps).toEqual(['inherit new', 'select new']);
+    await branchConversation(async () => { throw new Error('refused'); }, 'source', 'message', deps);
+    expect(steps).toHaveLength(2);
+  });
+
   it('keeps following the running tasks of other sessions after branching (#1205)', async () => {
     const task = (taskId: string, sessionId: string, terminal: boolean) => ({ taskId, sessionId, terminal, notFound: false }) as unknown as TrackedTask;
     useChatStore.setState({ sessions: [{ id: 'source', title: 'Source', createdAt: '', updatedAt: '' }], activeSessionId: 'source' });

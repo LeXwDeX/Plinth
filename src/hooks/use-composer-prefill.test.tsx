@@ -16,6 +16,7 @@ type Notice = { id: string; onDismiss?: () => void; action: { label: string; onC
 const notices = () => toast.message.mock.calls.map((call) => call[1] as Notice);
 const restore = (notice: Notice) => act(() => notice.action.onClick());
 const onFill = vi.fn();
+const onSkill = vi.fn();
 
 let restoreLabel = 'bring back';
 let sending: { text: string; images: string[] } | null = null;
@@ -23,7 +24,7 @@ let composer: ReturnType<typeof useComposerPrefill>;
 let setPictures: (images: string[]) => void;
 let setEditing: (editing: { deleteIds: string[] } | null) => void;
 
-function Box() {
+function Box({ pick = onSkill }: { pick?: typeof onSkill }) {
   const sessionId = useChatStore((state) => state.activeSessionId);
   const [text, setText] = useSessionState('');
   const [images, setImages] = useSessionState<string[]>([]);
@@ -34,7 +35,7 @@ function Box() {
     if (pending.length > 0) setImages([...images, ...useWorkspaceStore.getState().consumeChatAttachments()]);
   }, [pending, images, setImages]);
   composer = useComposerPrefill({ sessionId, text, setText, images, setImages, editing, setEditing: updateEditing,
-    notice: 'replaced', restore: restoreLabel, held: 'not sent, not put back', sending: () => sending, onFill });
+    notice: 'replaced', restore: restoreLabel, held: 'not sent, not put back', sending: () => sending, onFill, onSkill: pick });
   setPictures = setImages;
   setEditing = updateEditing;
   return <><textarea aria-label="box" value={text} onChange={(event) => setText(event.target.value)} />
@@ -341,6 +342,50 @@ it('joins an unsent message to the words in the box when the Catalog has no rest
   expect(putBack('s1', 'queued words', '/queued')).toBe(true);
   expect([box().value, pictures()]).toEqual(['queued words\nnewer words', '/queued']);
   expect(toast.message).not.toHaveBeenCalled();
+});
+
+it('keeps the Skill of a held message and picks it only when the message is brought back (#1447)', () => {
+  const first = render(<Box />);
+  type('other words');
+  act(() => { composer.putBack('s1', { text: 'three views', images: [], skillId: 'system-three-view' }); });
+  expect(heldMessages('s1')[0]?.skillId).toBe('system-three-view');
+  // Offered again on a later visit, from storage.
+  first.unmount();
+  vi.clearAllMocks();
+  render(<Box />);
+  expect(onSkill).not.toHaveBeenCalled();
+  restore(notices()[0]!);
+  expect(onSkill).toHaveBeenCalledExactlyOnceWith('s1', 'system-three-view');
+  expect(heldMessages('s1')).toEqual([]);
+
+  // Closing the notice picks nothing.
+  onSkill.mockClear();
+  type('other words');
+  act(() => { composer.putBack('s1', { text: 'closed', images: [], skillId: 'system-three-view' }); });
+  act(() => notices().at(-1)!.onDismiss?.());
+  expect(heldMessages('s1')).toEqual([]);
+  expect(onSkill).not.toHaveBeenCalled();
+});
+
+it('picks the Skill of a message that goes back at once, in the box or in the draft of its session (#1447)', () => {
+  render(<Box />);
+  act(() => { expect(composer.putBack('s1', { text: 'three views', images: [], skillId: 'system-three-view' })).toBe(true); });
+  expect(onSkill).toHaveBeenLastCalledWith('s1', 'system-three-view');
+  act(() => { expect(composer.putBack('s2', { text: 'four views', images: [], skillId: 'system-four-view' })).toBe(true); });
+  expect(onSkill).toHaveBeenLastCalledWith('s2', 'system-four-view');
+  act(() => { composer.putBack('s2', { text: 'no Skill', images: [] }); });
+  expect(onSkill).toHaveBeenCalledTimes(2);
+});
+
+it('asks the column that is open now to pick the Skill of a message an earlier column puts back (#1447)', () => {
+  const { unmount } = render(<Box />);
+  const earlier = composer;
+  unmount();
+  const now = vi.fn();
+  render(<Box pick={now} />);
+  act(() => { expect(earlier.putBack('s1', { text: 'three views', images: [], skillId: 'system-three-view' })).toBe(true); });
+  expect(now).toHaveBeenCalledExactlyOnceWith('s1', 'system-three-view');
+  expect(onSkill).not.toHaveBeenCalled();
 });
 
 it('puts a message of a session that is not open into the draft of that session, before what it holds', () => {

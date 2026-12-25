@@ -4082,7 +4082,7 @@ def scenario_style_skill(work, api):
     if not skill.get("id"):
         return
     supported = IMAGE_OFFERINGS["openai"][0]
-    other = IMAGE_OFFERINGS["meshy"][0]
+    other = IMAGE_OFFERINGS["jimeng"][0]
     session = new_session(api)
     marks, model_id = {}, ""
     if not _image_message(api, session, '看看文生图模型 [[fake:tool:list_offerings {"capability":"text-to-image"}]]'):

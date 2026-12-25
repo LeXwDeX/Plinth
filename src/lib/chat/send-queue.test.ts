@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cancelQueuedTurn, claimStoredTurn, drainAwaitsRead, drainWait, enqueueTurn, foreignHold, holdDrainForRead, holdsToRelease,
   MAX_QUEUE_PROBE_TOTAL, MAX_QUEUE_PROBES, MAX_TURN_LOCK_REFUSALS, MAX_TURN_LOCK_RETRY_MS, MIN_DRAIN_WAIT_MS, turnLockRetryDelay, nextDrainStep, parseQueue, parseSendHold, pruneQueuedSessions,
-  queueMayDrain, queuedFor, readCompleted, sendAndSettle, SEND_HOLD_MS, SEND_QUEUE_KEY, sendHoldKey, sessionGone, takeQueuedTurn, writeQueue,
+  queueMayDrain, queuedFor, readCompleted, sendAndSettle, sendSkillId, SEND_HOLD_MS, SEND_QUEUE_KEY, sendHoldKey, sessionGone, takeQueuedTurn, writeQueue,
   type DrainGate, type QueuedTurn,
 } from '@/lib/chat/send-queue';
 import type { ChatMessage } from '@/store/chat-store';
@@ -19,6 +19,18 @@ describe('send queue', () => {
     expect(queuedFor(queue, 'b').map((item) => item.id)).toEqual(['3']);
     expect(queuedFor(queue, null)).toEqual([]);
     expect(queuedFor(queue, 'c')).toEqual([]);
+  });
+
+  it('sends a queued message with the Skill it was queued with, whatever is picked meanwhile (#1447)', () => {
+    const stored = { setItem: (_: string, value: string) => { raw = value; }, removeItem: () => { raw = ''; } };
+    let raw = '';
+    writeQueue(stored, enqueueTurn(enqueueTurn(enqueueTurn({}, 'a', { ...turn('1'), skillId: 'howto' }), 'a', { ...turn('2'), skillId: null }), 'a', turn('old')));
+    const [first, none, old] = queuedFor(parseQueue(raw), 'a');
+    expect(sendSkillId({ queued: true, skillId: first.skillId }, 'other')).toBe('howto');
+    expect(sendSkillId({ queued: true, skillId: none.skillId }, 'other')).toBeNull();
+    // Stored before the field existed, or not from the queue: the session's pick.
+    expect(sendSkillId({ queued: true, skillId: old.skillId }, 'other')).toBe('other');
+    expect(sendSkillId(undefined, 'other')).toBe('other');
   });
 
   it('sends the oldest first and forgets an empty session', () => {

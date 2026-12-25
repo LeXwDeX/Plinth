@@ -12,7 +12,6 @@ import {
 } from 'react';
 import { ArrowDown, Bot, ChevronsLeft, ChevronsRight, ImagePlus } from 'lucide-react';
 import { toast } from 'sonner';
-import useSWR from 'swr';
 
 import {
   ChatMessage,
@@ -37,6 +36,8 @@ import { useAgentEffectiveConfiguration } from '@/hooks/use-agent-effective-conf
 import { useAgentSkillCatalog } from '@/hooks/use-agent-skill-catalog';
 import { useAuth } from '@/hooks/use-auth';
 import { useSessionSkillSelection } from '@/hooks/use-session-skill-selection';
+import { openComposerSettings } from '@/store/composer-settings-store';
+import { skillUnavailableReason } from '@/components/studio/skill-picker';
 import { useGenerationParams } from '@/hooks/use-generation-params';
 import { useAssetURLRewriter } from '@/hooks/use-asset-url-rewriter';
 import { stageDomainOf } from '@/hooks/use-stage-domain';
@@ -103,7 +104,7 @@ import { PendingApprovalError, type PendingApprovalInput } from '@/lib/chat/pend
 import { continuePlanOnce } from '@/lib/chat/plan-continue';
 import {
   cancelQueuedTurn, enqueueTurn, holdDrainForRead, holdsToRelease, nextDrainStep, pruneQueuedSessions, queueMayDrain, queuedFor,
-  readCompleted, sendAndSettle, takeQueuedTurn, type DrainGate, type QueueBySession,
+  readCompleted, sendAndSettle, sendSkillId, takeQueuedTurn, type DrainGate, type QueueBySession,
 } from '@/lib/chat/send-queue';
 import { chatErrorToastId, requestTurnStop, sendStageRequest, stageRequestStep } from '@/lib/chat/turn-signals';
 import { createCoalescer } from '@/lib/chat/coalesce';
@@ -433,27 +434,7 @@ export function ChatColumn() {
   const sessionHarness = useSessionHarness(activeSessionId, user?.id ?? '');
   const sessionHarnessRef = useRef(sessionHarness);
   sessionHarnessRef.current = sessionHarness;
-  const { data: supportingModels, error: supportingModelsError } = useSWR(
-    user?.id && activeSessionId && modelChoices.length
-      ? ['skill-supporting-models', schema.revision, user.id, activeSessionId, stageDomain, skillRefreshVersion,
-        effective.data?.revision, modelChoices.map((model) => [model.model_id, model.model_name])] : null,
-    async () => {
-      const results = await Promise.all(modelChoices.map(async (model) => ({
-        name: model.model_name,
-        configuration: await configurationClient.effective(stageDomain, model.model_id, activeSessionId),
-      })));
-      const models: Record<string, string[]> = {};
-      for (const result of results) {
-        for (const skill of result.configuration.skills) {
-          const names = models[skill.id] ??= [];
-          if (result.name && !names.includes(result.name)) names.push(result.name);
-        }
-      }
-      return models;
-    },
-    { revalidateOnFocus: false, shouldRetryOnError: false },
-  );
-  const { selection: skillBySession, selectionRef: skillBySessionRef, select: selectSkill } = useSessionSkillSelection(
+  const { selection: skillBySession, selectionRef: skillBySessionRef, select: selectSkill, restore: restoreSkill } = useSessionSkillSelection(
     user?.id ?? null, activeSessionId,
     !skillCatalog.loading && !skillCatalog.failed ? skillCatalog.catalog?.skills ?? null : null,
   );
@@ -1088,7 +1069,7 @@ export function ChatColumn() {
     sessionId: activeSessionId, text: input, setText: setInput, images: attachedImages, setImages: setAttachedImages, editing, setEditing,
     notice: schemaText(schema, 'ui.studio.composer.draft.replaced'), restore: schemaText(schema, 'ui.studio.composer.draft.restore'),
     held: schemaText(schema, 'ui.studio.chat.unsent_held') || schemaText(schema, 'ui.workspace.agent.send_failed'),
-    sending: sendingFromBox,
+    sending: sendingFromBox, onSkill: restoreSkill,
     onFill: useCallback(() => {
       draftEpoch.current += 1;
       if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
@@ -1108,7 +1089,7 @@ export function ChatColumn() {
       // `onSent` runs once the turn left the box: queued, or taken by the server. A refused or failed send never calls it.
       // `onTaken` runs once this send has the message: it goes to the server, or it waits in the queue (again). From then
       // on a failure is handled here, not by the caller.
-      extra?: { choiceAnswer?: ChatTurnOptions['choiceAnswer']; onSent?: () => void; onTaken?: () => void; queued?: boolean; multiview?: MultiviewTurnRequest; multiviewViews?: string[]; styleLockSkipped?: boolean; selectionMask?: { maskAssetId: string }; idempotencyKey?: string; queuedId?: string; canvasTurn?: boolean },
+      extra?: { choiceAnswer?: ChatTurnOptions['choiceAnswer']; onSent?: () => void; onTaken?: () => void; queued?: boolean; multiview?: MultiviewTurnRequest; multiviewViews?: string[]; styleLockSkipped?: boolean; selectionMask?: { maskAssetId: string }; idempotencyKey?: string; queuedId?: string; skillId?: string | null; canvasTurn?: boolean },
     ) => {
       const scope = captureSessionScope();
       // #321: a choice-card answer is a plain turn of its own: no Skill, no draft, never queued.
@@ -1116,9 +1097,12 @@ export function ChatColumn() {
       if (scope.sessionId !== activeSessionId) return;
       // Without Agent settings no turn can be answered; the composer shows why (#253).
       if (agentUnavailableReason(schema) !== null) return;
+      // #1447: a queued message goes out with the Skill it was queued with, any other with the session's pick.
+      const queuedSkill = extra?.queued && extra.skillId !== undefined;
+      const turnSkillId = choiceAnswer ? null : sendSkillId(extra, sessionSkillId(skillBySession, activeSessionId));
       // A Schema system Skill that binds an Agent tool (three-view) stands in for an empty message.
       const toolSkill = choiceAnswer ? null : skillCatalog.catalog?.skills.find(
-        (item) => item.id === sessionSkillId(skillBySession, activeSessionId) && item.tool,
+        (item) => item.id === turnSkillId && item.tool,
       ) ?? null;
       const written = content.trim() || (reuseImages === undefined ? toolSkill?.defaultMessage ?? '' : '');
       // What leaves the box with this message; pictures added later stay (#1334).
@@ -1309,11 +1293,14 @@ export function ChatColumn() {
           ...(selectionMask ? { selectionMask } : {}),
           ...(multiview ? { multiview } : {}),
           ...((extra?.queued ? extra.styleLockSkipped : styleLockSkipped) ? { styleLockSkipped: true } : {}),
+          skillId: turnSkillId,
         }));
         extra?.onTaken?.();
         // A queued turn that waits again never was in the box: the box, its draft and its exemption stay (#1441).
         if (extra?.queued) return;
         useWorkspaceStore.getState().forgetAttachmentSources(images);
+        // #1447: the queued message holds its one-shot Skill; the next message starts without it.
+        if (skillCatalog.catalog?.skills.find((item) => item.id === turnSkillId)?.oneShot) selectSkill(sessionId, null);
         // #244: the queued turn froze the uploaded mask; the stage draft is spent with it.
         if (withMask && maskDraftNow && sameMaskDraft(useMaskStore.getState().draft, maskDraftNow)) {
           useMaskStore.getState().clearDraft();
@@ -1337,7 +1324,7 @@ export function ChatColumn() {
         extra?.onSent?.();
         return;
       }
-      const skillId = choiceAnswer ? null : sessionSkillId(skillBySession, sessionId);
+      const skillId = turnSkillId;
       const selectedSkill = skillCatalog.catalog?.skills.find(item => item.id === skillId);
       if (skillId) {
         if (preflightRef.current?.sessionId === sessionId) return;
@@ -1346,7 +1333,10 @@ export function ChatColumn() {
         try {
           const current = await configurationClient.effective(domain, turnModel, sessionId, request.controller.signal);
           if (!selectedSkill || !current.skills.some(item => item.id === skillId)) {
-            toast.error(schemaText(schema, 'ui.workspace.skills.unavailable')); return;
+            // #1447: the reason of this Skill, and one step to where it is put right.
+            const reason = selectedSkill ? skillUnavailableReason(schema, selectedSkill, current) : schemaText(schema, 'ui.workspace.skills.unavailable');
+            toast.error(reason, { action: { label: schemaText(schema, 'ui.studio.composer.settings.title'), onClick: () => openComposerSettings('skills') } });
+            return;
           }
         } catch { if (!request.controller.signal.aborted) toast.error(schemaText(schema, 'ui.workspace.skills.load_failed')); return; }
         finally { if (preflightRef.current === request) { preflightRef.current = null; setPreparingSession(null); } }
@@ -1355,7 +1345,7 @@ export function ChatColumn() {
         if (useChatStore.getState().activeSessionId !== sessionId || useChatStore.getState().streamingBuffers[sessionId] ||
           stageDomainOf(selectionForSession(currentWorkspace.currentObject, sessionId)) !== domain ||
           currentWorkspace.modelByDomain[domain] !== selectedModel ||
-          sessionSkillId(skillBySessionRef.current, sessionId) !== skillId) return;
+          (!queuedSkill && sessionSkillId(skillBySessionRef.current, sessionId) !== skillId)) return;
       }
       // The lock is released only after the turn's own cleanup: a queued message that came due meanwhile waits for
       // the release (the drain below re-checks on it) instead of being refused by the lock and put back.
@@ -1481,7 +1471,7 @@ export function ChatColumn() {
             sent = true;
             extra?.onSent?.();
             // A one-shot Skill (declared in the Schema) is spent once the server has the turn; a failed send keeps it.
-            if (selectedSkill?.oneShot && sessionSkillId(skillBySessionRef.current, sessionId) === selectedSkill.id) {
+            if (selectedSkill?.oneShot && !queuedSkill && sessionSkillId(skillBySessionRef.current, sessionId) === selectedSkill.id) {
               selectSkill(sessionId, null);
             }
             // The exemption belongs to the turn that just went out.
@@ -1535,7 +1525,7 @@ export function ChatColumn() {
             const lost = !sent && (starting.box
               ? !isCurrentSessionScope(scope) && (useChatStore.getState().activeSessionId === sessionId || !draftHolds(sessionId, starting.box))
               : (replaced || queued) && !controller.signal.aborted);
-            const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims) });
+            const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims), ...(queuedSkill && turnSkillId ? { skillId: turnSkillId } : {}) });
             if ((error as Error).name !== 'AbortError') {
               if (lost && queued && turnActiveRefusal(error)) {
                 // #665: another tab's turn of the session runs (it sent first): nothing failed, the words wait in the box.
@@ -1750,10 +1740,10 @@ export function ChatColumn() {
         setDrainTick((tick) => tick + 1);
         return;
       }
-      await sendAndSettle((onTaken) => sendRef.current(turn.text, turn.images, turn.claims, undefined, turn.selection, turn.mentions, turn.inputSource, { queued: true, onTaken, idempotencyKey: turn.idempotencyKey ?? turn.id, queuedId: turn.id, ...(turn.multiview ? { multiview: turn.multiview } : {}), ...(turn.styleLockSkipped ? { styleLockSkipped: true } : {}), ...(turn.selectionMask ? { selectionMask: turn.selectionMask } : {}) }), (taken) => {
+      await sendAndSettle((onTaken) => sendRef.current(turn.text, turn.images, turn.claims, undefined, turn.selection, turn.mentions, turn.inputSource, { queued: true, onTaken, idempotencyKey: turn.idempotencyKey ?? turn.id, queuedId: turn.id, ...(turn.multiview ? { multiview: turn.multiview } : {}), ...(turn.styleLockSkipped ? { styleLockSkipped: true } : {}), ...(turn.selectionMask ? { selectionMask: turn.selectionMask } : {}), ...(turn.skillId !== undefined ? { skillId: turn.skillId } : {}) }), (taken) => {
         drainingRef.current = null;
         if (!taken) {
-          const back = putBack(sessionId, { text: turn.text, images: restoreAttachments(turn.images, turn.claims) });
+          const back = putBack(sessionId, { text: turn.text, images: restoreAttachments(turn.images, turn.claims), ...(turn.skillId ? { skillId: turn.skillId } : {}) });
           if (back && useChatStore.getState().activeSessionId === sessionId) setStyleLockSkipped(turn.styleLockSkipped === true);
           if (back) toast.error(schemaText(schema, 'ui.studio.chat.queued_restored'));
         }
@@ -2274,6 +2264,7 @@ export function ChatColumn() {
     try {
       await branchConversation(chatClient.branchSession, sessionId, message.id, {
         flush: () => flushPendingEdits(sessionId), isCurrent: () => useChatStore.getState().activeSessionId === sessionId,
+        inherit: (branch) => { const picked = sessionSkillId(skillBySessionRef.current, sessionId); if (picked) selectSkill(branch.id, picked); },
         clear: forgetEndedTasks, select: addSession, remember: useChatStore.getState().rememberSession,
         done: (copied) => toast.success(schemaText(schema, 'ui.studio.message.branch_done'), branchCopiedCurrentState(copied) ? { description: schemaText(schema, 'ui.chat.branch_canvas_current') } : undefined),
         failed: (error) => toast.error(turnFailureText(error, [], schemaText(schema, 'ui.studio.message.branch_failed'))),
@@ -2282,7 +2273,7 @@ export function ChatColumn() {
       branchBusyRef.current = false;
       setBranchBusy(false);
     }
-  }, [activeSessionId, addSession, branchReasonKey, chatClient, forgetEndedTasks, schema]);
+  }, [activeSessionId, addSession, branchReasonKey, chatClient, forgetEndedTasks, schema, selectSkill, skillBySessionRef]);
   for (const task of sessionTasks) if (!task.terminal) watchedTasksRef.current.add(task.taskId);
   const settledWatchedKey = sessionTasks
     .filter((task) => task.terminal && watchedTasksRef.current.has(task.taskId))
@@ -2835,14 +2826,13 @@ export function ChatColumn() {
               catalog: skillCatalog.catalog,
               effective: effective.data,
               selectedId: selectedSkillId,
-              supportingModels: supportingModelsError ? undefined : supportingModels,
               unavailable: skillSelection.unavailable,
               loading: skillCatalog.loading || effective.loading,
               failed: skillCatalog.failed || effective.failed,
               disabled: isStreaming || preparing,
               onSelect: (id) => {
                 if (!activeSessionId) return;
-                selectSkill(activeSessionId, id);
+                selectSkill(activeSessionId, id, id === null);
                 // A Skill's recommended size becomes the size default when the model offers it.
                 const chosen = skillCatalog.catalog?.skills.find((item) => item.id === id);
                 if (chosen) applySkillSize(generation.nextTurn, chosen.recommendedSize);

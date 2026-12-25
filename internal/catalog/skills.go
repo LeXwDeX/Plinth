@@ -7,7 +7,6 @@ import (
 	"fmt"
 	schemacontract "github.com/LeXwDeX/Plinth/internal/schema"
 	"io"
-	"slices"
 	"strings"
 )
 
@@ -159,7 +158,7 @@ func ValidateSkillCatalogAgainstProductSchema(
 	}
 	skillOfferings := make([]schemacontract.Offering, 0, len(offerings))
 	for _, offering := range offerings {
-		if slices.Contains(offering.Features, product.Chat.Skills.Feature) {
+		if product.Chat.Skills.TakesStyleSkill(offering) {
 			skillOfferings = append(skillOfferings, offering)
 		}
 	}
@@ -184,54 +183,46 @@ func ValidateSkillCatalogAgainstProductSchema(
 			)
 		}
 	}
-	for _, offering := range skillOfferings {
-		parameters := make(
-			map[schemacontract.ParameterSemantic]schemacontract.Parameter,
-			len(offering.Parameters),
-		)
+	// #1447: a model that takes the Skill feature need not have every parameter
+	// a Skill sets. The execution sets an override where the Offering has the
+	// parameter and skips it elsewhere (generationtool buildInput), so a
+	// missing one is no fault here.
+	for semantic := range product.Chat.Skills.Execution.ParameterOverrides {
+		if !semantic.SkillSettable() {
+			return fmt.Errorf(
+				"Skill parameter_overrides 的 semantic %q 不属于 skill 可覆盖闭包（来源与动作由规划器和用户决定）",
+				semantic,
+			)
+		}
+	}
+	return validateRecommendedSizes(document.Skills, skillOfferings)
+}
+
+// validateRecommendedSizes refuses a recommended size no Skill Offering offers.
+// One that some of them lack is fine: a pixel size means nothing to a model
+// that takes aspect ratios, and the size default is only applied where the
+// chosen model offers it (#1447).
+func validateRecommendedSizes(skills []SkillSchema, offerings []schemacontract.Offering) error {
+	offered := map[string]bool{}
+	sized := false
+	for _, offering := range offerings {
 		for _, parameter := range offering.Parameters {
-			if parameter.Semantic != "" {
-				parameters[parameter.Semantic] = parameter
-			}
-		}
-		for semantic := range product.Chat.Skills.Execution.ParameterOverrides {
-			if !semantic.SkillSettable() {
-				return fmt.Errorf(
-					"Skill parameter_overrides 的 semantic %q 不属于 skill 可覆盖闭包（来源与动作由规划器和用户决定）",
-					semantic,
-				)
-			}
-			if _, exists := parameters[semantic]; !exists {
-				return fmt.Errorf(
-					"Skill Offering %q 缺少 override semantic %q",
-					offering.ID,
-					semantic,
-				)
-			}
-		}
-		sizeParameter, hasSize := parameters[schemacontract.SemanticOutputSize]
-		if !hasSize {
-			continue
-		}
-		for _, skill := range document.Skills {
-			if skill.RecommendedSize == "" {
+			if parameter.Semantic != schemacontract.SemanticOutputSize {
 				continue
 			}
-			allowed := false
-			for _, option := range sizeParameter.Options {
-				if option.Value == skill.RecommendedSize {
-					allowed = true
-					break
-				}
+			sized = true
+			for _, option := range parameter.Options {
+				offered[option.Value] = true
 			}
-			if !allowed {
-				return fmt.Errorf(
-					"Skill %q 的 recommended_size %q 不在 Offering %q 的 output-size Schema 中",
-					skill.ID,
-					skill.RecommendedSize,
-					offering.ID,
-				)
-			}
+		}
+	}
+	for _, skill := range skills {
+		if sized && skill.RecommendedSize != "" && !offered[skill.RecommendedSize] {
+			return fmt.Errorf(
+				"Skill %q 的 recommended_size %q 不在任何支持 Skill 的 Offering 的 output-size Schema 中",
+				skill.ID,
+				skill.RecommendedSize,
+			)
 		}
 	}
 	return nil

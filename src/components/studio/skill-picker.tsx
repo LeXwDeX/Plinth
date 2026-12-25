@@ -20,11 +20,16 @@ import { withErrorReference } from '@/lib/problem-reference';
 /** The row id of "use no Skill"; it cannot collide with a catalog skill id. */
 const NO_SKILL = '';
 
-export function skillUnavailableReason(schema: ProductSchema, skill: ChatSkill, models: string[]): string {
-  if (skill.tool) return schemaText(schema, 'ui.unavailable.reason.picker.skill_not_enabled');
-  return models.length
-    ? formatSchemaText(schemaText(schema, 'ui.workspace.skills.execution_unavailable'), { models: models.join(', ') })
-    : schemaText(schema, 'ui.workspace.skills.unavailable');
+/** 服务端给出的原因（#1447）；没有时退回通用说明。 */
+export function skillUnavailableReason(schema: ProductSchema, skill: ChatSkill, effective: AgentEffectiveConfiguration | null): string {
+  return effective?.unavailable_skills?.find((item) => item.id === skill.id)?.message
+    || schemaText(schema, skill.tool ? 'ui.unavailable.reason.picker.skill_not_enabled' : 'ui.workspace.skills.unavailable');
+}
+
+/** #1447：自建与共享 Skill 的类型（画风或做法）；绑定工具的系统 Skill 没有。 */
+export function skillKindLabel(schema: ProductSchema, skill: ChatSkill): string {
+  if (skill.tool || !skill.apply) return '';
+  return schemaText(schema, skill.apply === 'instruction' ? 'ui.workspace.skills.kind.instruction' : 'ui.workspace.skills.kind.style');
 }
 
 /**
@@ -32,7 +37,7 @@ export function skillUnavailableReason(schema: ProductSchema, skill: ChatSkill, 
  * 只有本人的个人 Skill 带删除操作（#238）；“不使用”与系统/共享 Skill 都没有。
  */
 export function skillPickerRows({
-  catalog, effective, personalIds, noneLabel, noneHint, editLabel, deleteLabel, deleting, onEdit, onDelete, notEnabledReason, reasonForSkill, derivedLabel,
+  catalog, effective, personalIds, noneLabel, noneHint, editLabel, deleteLabel, deleting, onEdit, onDelete, notEnabledReason, reasonForSkill, derivedLabel, kindLabel, switchFor,
 }: {
   catalog: ChatSkillCatalog | null;
   effective: AgentEffectiveConfiguration | null;
@@ -49,17 +54,24 @@ export function skillPickerRows({
   reasonForSkill?: (skill: ChatSkill) => string;
   /** #548：本人 Skill 的说明是派生的时，在说明后面加这句提示。 */
   derivedLabel?: string;
+  /** #1447：写在说明前面的类型。 */
+  kindLabel?: (skill: ChatSkill) => string;
+  /** #1447：停用行下的「换用某模型」按钮；没有可换的模型时为空。 */
+  switchFor?: (skill: ChatSkill) => { label: string; onClick: () => void; testId?: string } | undefined;
 }): TableRow[] {
   return [
     ...(catalog?.skills ?? []).map((skill) => ({
       key: skill.id,
       disabled: !effective?.skills.some((item) => item.id === skill.id),
       ...(!effective?.skills.some((item) => item.id === skill.id) && (reasonForSkill || notEnabledReason)
-        ? { disabledReason: reasonForSkill?.(skill) ?? notEnabledReason, focusableDisabled: Boolean(reasonForSkill) } : {}),
+        ? { disabledReason: reasonForSkill?.(skill) ?? notEnabledReason, focusableDisabled: Boolean(reasonForSkill),
+          // Only a reason the server gave is written out: without a configuration (no session) nothing is known of the Skill.
+          ...(reasonForSkill && effective?.unavailable_skills?.some((item) => item.id === skill.id)
+            ? { note: { text: reasonForSkill(skill), action: switchFor?.(skill) } } : {}) } : {}),
       cells: [
         { text: skill.displayName, strong: true, kind: 'name' as const },
         // #548：列出说明（description）；没有时退回正文。本人 Skill 的派生说明标出“建议补写”。
-        { text: [ (skill.description ?? skill.prompt).replace(/\s+/g, ' '),
+        { text: [ kindLabel?.(skill) ?? '', (skill.description ?? skill.prompt).replace(/\s+/g, ' '),
           skill.descriptionDerived && derivedLabel && personalIds.has(skill.id) ? derivedLabel : '' ].filter(Boolean).join(' · '), muted: true },
         { text: skill.recommendedSize || '—', muted: true },
       ],
@@ -88,7 +100,8 @@ export interface SkillPickerProps {
   onCreated: (skill: AgentSkillConfiguration) => void;
   /** 个人 Skill 编辑成功或已不可访问：刷新目录与有效配置，不改变当前选择。 */
   onUpdated?: (id: string) => void;
-  supportingModels?: Record<string, string[]>;
+  /** #1447：一步换到能用这条 Skill 的生图模型；走设置页选模型的同一条路径（会话锁）。 */
+  onSwitchModel?: (modelId: string) => void;
   /** 本人删除了一个个人 Skill（#238）；调用方刷新目录并把指向它的选择改为“不使用”。 */
   onDeleted?: (id: string) => void;
 }
@@ -99,7 +112,7 @@ export interface SkillPickerProps {
  * 关闭后回到设置页。
  */
 export function SkillPicker({
-  sessionId, catalog, effective, selectedId, unavailable, loading, failed, disabled, onSelect, onCreated, onUpdated, onDeleted, supportingModels,
+  sessionId, catalog, effective, selectedId, unavailable, loading, failed, disabled, onSelect, onCreated, onUpdated, onDeleted, onSwitchModel,
 }: SkillPickerProps) {
   const { schema } = useProductSchema();
   const [creating, setCreating] = useState(false);
@@ -153,7 +166,7 @@ export function SkillPicker({
   const selected = catalog?.skills.find((skill) => skill.id === selectedId);
   const selectedReason = selectedId && !loading && (failed || unavailable)
     ? failed ? schemaText(schema, 'ui.workspace.skills.load_failed')
-      : selected ? skillUnavailableReason(schema, selected, supportingModels?.[selected.id] ?? [])
+      : selected ? skillUnavailableReason(schema, selected, effective)
         : schemaText(schema, 'ui.workspace.skills.unavailable')
     : undefined;
   const visibleCatalog = catalog && removed.size > 0
@@ -169,6 +182,26 @@ export function SkillPicker({
     });
     setEditingOpen(true);
   };
+  // #1447: after a switch the table reloads and its button is gone: the keyboard goes back to the Skill's row.
+  const switched = useRef<string | null>(null);
+  useEffect(() => {
+    if (loading || !effective || !switched.current) return;
+    const panel = document.querySelector<HTMLElement>('[data-testid="workspace-skill-picker-panel"]');
+    const row = Array.from(panel?.querySelectorAll<HTMLElement>('[data-row-key]') ?? []).find((item) => item.dataset.rowKey === switched.current);
+    switched.current = null;
+    const active = document.activeElement;
+    if (panel && (focusWasLost(active, panel) || active?.getAttribute('role') === 'dialog')) row?.focus();
+  }, [loading, effective]);
+  const switchFor = (skill: ChatSkill) => {
+    const model = effective?.unavailable_skills?.find((item) => item.id === skill.id)?.switch_models[0];
+    const label = model ? formatSchemaText(schemaText(schema, 'ui.workspace.skills.switch_model'), { model: model.name }) : '';
+    if (!model || !label || !onSwitchModel) return undefined;
+    return { label, onClick: () => { switched.current = skill.id; onSwitchModel(model.model_id); }, testId: 'skill-switch-model' };
+  };
+  // The list of models does not depend on the picked one: it stays while a switch reloads the configuration.
+  const lastModels = useRef(effective?.style_models);
+  if (effective) lastModels.current = effective.style_models;
+  const scope = skillScopeLines(schema, lastModels.current ?? []);
   const rows = skillPickerRows({
     catalog: visibleCatalog, effective, personalIds: canManagePersonal ? personalIds : new Set(),
     noneLabel: schemaText(schema, 'ui.studio.skill.none'),
@@ -176,7 +209,9 @@ export function SkillPicker({
     editLabel: (name) => formatSchemaText(schemaText(schema, 'ui.workspace.skills.edit_label'), { name }),
     deleteLabel: (name) => formatSchemaText(schemaText(schema, 'ui.workspace.skills.delete_label'), { name }),
     deleting, onEdit: edit, onDelete: (id) => { void remove(id); },
-    reasonForSkill: (skill) => skillUnavailableReason(schema, skill, supportingModels?.[skill.id] ?? []),
+    reasonForSkill: (skill) => skillUnavailableReason(schema, skill, effective),
+    kindLabel: (skill) => skillKindLabel(schema, skill),
+    switchFor,
     derivedLabel: schemaText(schema, 'ui.workspace.skills.description_derived'),
   });
 
@@ -187,6 +222,11 @@ export function SkillPicker({
 
   return (
     <>
+      {scope.length > 0 ? (
+        <div data-testid="skill-scope" className="mb-3 flex flex-col gap-1 px-2 text-xs leading-5 text-muted-foreground">
+          {scope.map((line) => <p key={line} className="break-words">{line}</p>)}
+        </div>
+      ) : null}
       <TableSections
         testId="workspace-skill-picker-panel"
         sections={[{
@@ -210,12 +250,10 @@ export function SkillPicker({
                   <UnavailableNotice
                     testId="skill-picker-unavailable"
                     label={unavailableLabel(schema, schemaText(schema, failed ? 'ui.unavailable.reason.picker.skill_load_failed' : 'ui.unavailable.reason.picker.skill_unavailable'))}
-                    detail={schemaText(schema, failed ? 'ui.workspace.skills.load_failed' : 'ui.workspace.skills.unavailable')}
+                    detail={selectedReason}
                   />
                 )
                 : null}
-              {selectedReason && !failed && selectedReason !== schemaText(schema, 'ui.workspace.skills.unavailable')
-                ? <p>{selectedReason}</p> : null}
               <button
                 type="button"
                 disabled={offReason !== ''}
@@ -245,6 +283,24 @@ export function SkillPicker({
       />
     </>
   );
+}
+
+/**
+ * #1447：表格上方直接写清画风 Skill 哪些模型能用、哪些不能用及原因，以及做法 Skill 不受模型限制。
+ * 名单与原因都来自服务端按 Product Schema 声明给出的 style_models，这里不认识任何模型名。
+ */
+export function skillScopeLines(schema: ProductSchema, models: NonNullable<AgentEffectiveConfiguration['style_models']>): string[] {
+  const usable = models.filter((model) => model.supported);
+  const separator = schemaText(schema, 'ui.studio.list_separator');
+  return [
+    usable.length > 0
+      ? formatSchemaText(schemaText(schema, 'ui.workspace.skills.scope.style'), { models: usable.map((model) => model.name).join(separator) })
+      : models.length > 0 ? schemaText(schema, 'ui.workspace.skills.unavailable_no_model') : '',
+    ...models.filter((model) => !model.supported).map((model) => (
+      formatSchemaText(schemaText(schema, 'ui.workspace.skills.scope.style_unsupported'), { model: model.name, reason: model.reason ?? '' })
+    )),
+    schemaText(schema, 'ui.workspace.skills.scope.instruction'),
+  ].filter(Boolean);
 }
 
 /** Focus that no control holds: nothing, the page body or root, or the picker panel's own container. */

@@ -30,8 +30,9 @@ type callSkill struct {
 //
 //	effective = the person's style Skill for the turn ?? the call's skill argument
 //
-// A tool-binding or instruction Skill the person picked styles nothing, so it
-// is cleared here. The person's pick always wins; a different Skill the Agent named is
+// A tool-binding or instruction Skill the person picked styles nothing, and a
+// style Skill styles no 3D or background-removal step, so it is cleared here
+// instead of refusing the step (#1447). The person's pick always wins; a different Skill the Agent named is
 // ignored and the result says so. An Agent Skill is applied to this call only
 // and is written into command.Options.SkillID, so the Grant fingerprint names
 // a stable Skill ID next to the argument itself. It reads only the turn's
@@ -39,8 +40,8 @@ type callSkill struct {
 // and a resume after an approval resolve the same command and the same
 // fingerprint. Nothing here applies the Skill's recommended size.
 func (executor *Executor) resolveCallSkill(command chat.ToolCommand) (chat.ToolCommand, callSkill) {
-	skills, _ := executor.promptSkills(command)
-	if bound, exists := skills[command.Options.SkillID]; exists && bound.Kind() != catalog.SkillKindStyle {
+	skills, execution := executor.promptSkills(command)
+	if bound, exists := skills[command.Options.SkillID]; exists && (bound.Kind() != catalog.SkillKindStyle || !writesStyledPrompt(command.Tool, execution)) {
 		command.Options.SkillID = ""
 	}
 	directory := executor.chat.Skills.Directory
@@ -92,6 +93,20 @@ func (executor *Executor) resolveCallSkill(command chat.ToolCommand) (chat.ToolC
 	}}
 }
 
+// writesStyledPrompt reports whether the tool submits a capability style Skills
+// have a template for. A tool that declares no capability, or a Catalog without
+// templates, keeps the Skill and its refusal.
+func writesStyledPrompt(tool catalog.ChatToolSchema, execution catalog.ChatSkillExecutionSchema) bool {
+	declared := false
+	for _, capability := range append([]generation.Capability{tool.Capability, tool.FallbackCapability}, tool.Execution.Capabilities...) {
+		if _, styled := execution.PromptTemplates[capability]; styled {
+			return true
+		}
+		declared = declared || capability != ""
+	}
+	return !declared || len(execution.PromptTemplates) == 0
+}
+
 type callSkillKey struct{}
 
 // withCallSkill carries the call's resolved Skill to the steps of one Execute:
@@ -109,12 +124,14 @@ func callSkillFrom(ctx context.Context) *callSkill {
 	return &callSkill{}
 }
 
-// skillUnsupported is the readable refusal of an Agent style Skill on an
-// Offering without the Skill feature, followed by the models of the call's
-// capability that can apply it (#620), or the Schema's answer that none can.
-// The person's own pick keeps its existing answer.
-func (executor *Executor) skillUnsupported(skill callSkill, capability generation.Capability) string {
-	if skill.Used == nil || skill.Used.Source != "agent" {
+// skillUnsupported is the readable refusal of a style Skill on an Offering
+// without the Skill feature, followed by the Schema's reason for that model
+// (#1447) and the models of the call's capability that can apply it (#620), or
+// the Schema's answer that none can. Each text is translated before they are
+// joined: the joined one is no Schema text the refusal could look up. It is
+// empty for a Skill that is gone.
+func (executor *Executor) skillUnsupported(command chat.ToolCommand, skill callSkill, offering generation.Offering, capability generation.Capability) string {
+	if skill.Used == nil {
 		return ""
 	}
 	directory := executor.chat.Skills.Directory
@@ -122,7 +139,12 @@ func (executor *Executor) skillUnsupported(skill callSkill, capability generatio
 	if executor.gateway != nil {
 		models = chat.StyleSkillModels(executor.availableOfferings(capability), executor.chat.Skills.Feature, nil)
 	}
-	refusal := strings.ReplaceAll(directory.Messages.Unsupported, "{name}", skill.Used.DisplayName)
+	directory.StyleModelsTemplate = executor.localized(command, directory.StyleModelsTemplate)
+	directory.Messages.NoStyleModel = executor.localized(command, directory.Messages.NoStyleModel)
+	refusal := strings.ReplaceAll(executor.localized(command, directory.Messages.Unsupported), "{name}", skill.Used.DisplayName)
+	if reason := executor.chat.Skills.StyleModelReason(offering.ModelID); reason != "" {
+		refusal += " " + offering.ModelID + ": " + executor.localized(command, reason)
+	}
 	if line := directory.StyleModelsText(models); line != "" {
 		refusal += " " + line
 	}

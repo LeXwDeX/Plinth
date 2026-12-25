@@ -145,8 +145,9 @@ func callDefaultParameter(callDefaults map[string]json.RawMessage, parameter gen
 // background does not land on a model that cannot draw one. An Offering's
 // default value needs no such model. Candidates stay as they are when none of
 // them takes the value and the rest of the input: the call is never refused
-// for it.
+// for it. The call's style Skill narrows them the same way first (#1447).
 func (executor *Executor) callParameterOfferings(command chat.ToolCommand, candidates []generation.Offering, input modelInput) []generation.Offering {
+	candidates = executor.styleSkillOfferings(command, candidates, input)
 	if len(command.Tool.PanelFirstArguments) == 0 || len(command.Call.Arguments) == 0 {
 		return candidates
 	}
