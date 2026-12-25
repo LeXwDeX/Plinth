@@ -17,7 +17,7 @@ import { processingUnavailableNotice } from '@/lib/workspace/processing-refusals
 import { offeringQuoteText } from '@/lib/workspace/processing-cost';
 import { inputRuleViolations, missingRequiredParameters, parameterDefaults, uploadAssetInputs } from '@/lib/workspace/processing-inputs';
 import { uploadWorkspaceInputAssetResult } from '@/lib/workspace/input-asset-upload';
-import { continuePastCheckpoint, failedCheckpointStep, fetchProcessingPlan, planHoldsModel, PlanMissingError, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, stepCreditSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
+import { continuePastCheckpoint, failedCheckpointStep, fetchProcessingPlan, planHoldsModel, PlanMissingError, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, stepPrice, stepPriceSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
 import { projectNativeTaskDetail } from '@/lib/workspace/task-projection';
 import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
@@ -289,7 +289,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
       }
       const route = schema.runtime.http.routes.processing_plan_retry.replace('{planID}', encodeURIComponent(currentPlan.id));
       const response = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ expected_plan_version: currentPlan.version, expected_offering_revision: failedOffering.revision }) });
+        body: JSON.stringify({ expected_plan_version: currentPlan.version, expected_offering_revision: failedOffering.revision, expected_price: stepPrice(failedStep) }) });
       if (!response.ok) { const problem: { detail?: string } = await response.json().catch(() => ({})); throw new Error(problem.detail || schemaText(schema, 'ui.workspace.processing.submit_failed')); }
       await reload();
     } catch (cause) { setError(cause instanceof Error ? cause.message : schemaText(schema, 'ui.workspace.processing.submit_failed')); }
@@ -368,7 +368,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
               reason={!working && !failedOffering ? schemaText(schema, 'ui.workspace.processing.unavailable_reason.unavailable') : undefined}>
               <Action type="button"
                 loading={working} disabled={!failedOffering} onClick={() => void retry()}>
-                {schemaText(schema, 'ui.workspace.processing.plan_retry')}{stepCreditSuffix(schema, failedOffering)}
+                {schemaText(schema, 'ui.workspace.processing.plan_retry')}{failedStep ? stepPriceSuffix(schema, failedOffering, failedStep) : ''}
               </Action>
             </ReasonHint>}
           {resume.step && <ReasonHint name={resume.label} className="mt-3"

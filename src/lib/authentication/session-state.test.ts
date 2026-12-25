@@ -45,9 +45,11 @@ describe('clearAccountClientStateWithoutSecureContext (#134)', () => {
     const { localStorage } = stubBrowser(false);
     localStorage.setItem('plinth.queuedTurns', '{"s1":[]}');
     localStorage.setItem('plinth.dismissedTasks', '["t1"]');
+    localStorage.setItem('plinth.rerollRequests', '[["t1","key"]]');
     clearAccountClientStateWithoutSecureContext();
     expect(localStorage.getItem('plinth.queuedTurns')).toBeNull();
     expect(localStorage.getItem('plinth.dismissedTasks')).toBeNull();
+    expect(localStorage.getItem('plinth.rerollRequests')).toBeNull();
   });
 
   it('leaves state alone in a secure context, where Clear-Site-Data applies', () => {

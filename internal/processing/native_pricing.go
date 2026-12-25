@@ -12,7 +12,10 @@ func processingPrice(o generation.Offering, input json.RawMessage) (int, *schema
 		q, e := o.DefaultNativeQuote(input)
 		return 0, q, e
 	}
-	return o.EstimateTotalCredits(input), nil, nil
+	// With the defaults and forced values its submission gets, as the quote above:
+	// a plan's buttons name this price (#1434).
+	credits, e := o.DefaultTotalCredits(input)
+	return credits, nil, e
 }
 
 // invalidStepInput is the refusal of a plan step whose input the Catalog

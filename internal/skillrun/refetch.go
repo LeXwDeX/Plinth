@@ -43,6 +43,16 @@ func (r *Runtime) RefetchHold(ctx context.Context, owner generation.OwnerID, ses
 	return "", nil
 }
 
+// holdSubmit is RefetchHold for an approved attempt about to be paid for: its
+// approval is given back once the result was delivered.
+func (r *Runtime) holdSubmit(ctx context.Context, owner generation.OwnerID, execution Execution, runID, request string) error {
+	_, err := r.RefetchHold(ctx, owner, execution.SessionID, runID, execution.Step)
+	if errors.Is(err, ErrRefetched) {
+		_ = r.Grants.AbandonRefusedGrant(context.WithoutCancel(ctx), string(owner), request)
+	}
+	return err
+}
+
 // attemptTasks lists the Tasks of the step's attempts, oldest first. A restart
 // clears the step's Task, so an earlier attempt's is read from its own grant.
 func (r *Runtime) attemptTasks(ctx context.Context, owner generation.OwnerID, session, runID string, step Step) ([]generation.TaskID, error) {

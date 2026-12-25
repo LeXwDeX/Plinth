@@ -125,7 +125,8 @@ GRANDFATHERED = {
     # +390 bytes: the upgrade note of #1334 (one optional text, two reworded ones).
     # +518 bytes: the upgrade note of #1430 (a retired model's panel values apply to its successor).
     # +380 bytes: the upgrade note of #964 (four texts a custom Catalog copies).
-    "docs/deployment.md": (190744, 1752, 39),
+    # +319 bytes: the upgrade note of #1434 (one optional text).
+    "docs/deployment.md": (191063, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -203,7 +204,9 @@ GRANDFATHERED = {
     # contract change.
     # +1307 bytes: what a refused private dispatch leaves behind, how each failed conversion submission ends, and why
     # an unknown one has no free refetch (#1436), execution contract changes.
-    "docs/architecture/07-generation-processing.md": (1032588, 7256, 388),
+    # +1711 bytes: a paid retry and a free refetch exclude each other in the Task transaction (#1430), the price on a
+    # plan's paid buttons and a lost answer of 再来一个 (#1434), execution contract changes.
+    "docs/architecture/07-generation-processing.md": (1034299, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

@@ -57,6 +57,16 @@ func (s *Server) retrySubmittable(writer http.ResponseWriter, request *http.Requ
 	return true
 }
 
+// writeSubmitError answers a refused submission. A paid retry whose free refetch
+// started after retrySubmittable gets the same answer as from there (#1430).
+func (s *Server) writeSubmitError(writer http.ResponseWriter, request *http.Request, owner generation.OwnerID, session, key string, err error) {
+	if s.retry != nil && errors.Is(err, generation.ErrResultRefetched) {
+		s.writeTaskRetryError(writer, s.retry.RefetchRefusal(request.Context(), owner, session, key, err))
+		return
+	}
+	s.writeDomainError(writer, err)
+}
+
 func (s *Server) writeTaskRetryError(writer http.ResponseWriter, err error) {
 	noteCause(writer, err)
 	switch {

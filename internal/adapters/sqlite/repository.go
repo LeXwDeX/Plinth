@@ -956,6 +956,9 @@ func (r *Repository) createTask(
 			return stored, true, err
 		}
 	}
+	if err := refuseRefetched(ctx, conn, task); err != nil {
+		return generation.Task{}, false, err
+	}
 	if conversionGuard != nil && task.Conversion != nil {
 		if err := r.admitConversion(ctx, conn, task, conversionGuard); err != nil {
 			return generation.Task{}, false, err

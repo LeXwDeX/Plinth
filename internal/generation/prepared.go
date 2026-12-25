@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -117,6 +118,8 @@ func (m *Module) PrepareInput(ctx context.Context, cmd PrepareInputCommand) (Pre
 		ModelChoice:          cmd.ModelChoice,
 		SkillChoice:          cmd.SkillChoice,
 		BoardAssets:          append([]AssetID(nil), cmd.BoardAssets...),
+		RetryOf:              cmd.RetryOf,
+		PriceTold:            cmd.PriceTold,
 		ID:                   PreparedInputID("prepared_" + m.ids.Token()), OwnerID: cmd.OwnerID,
 		SessionID: cmd.SessionID, Capability: cmd.Capability, OfferingID: offering.ID,
 		OfferingRevision: offering.Revision, SchemaVersion: m.schemaVersion,
@@ -257,7 +260,7 @@ var ErrNotSubmitted = errors.New("generation: prepared input refused before any 
 // grant gives its reservation back on such an error (#665); one with an
 // admission RetryAfter is retried instead (AdmissionRetryAfter).
 func RefusedBeforeSubmission(err error) bool {
-	if errors.Is(err, ErrConversionInProgress) || errors.Is(err, ErrNotSubmitted) {
+	if errors.Is(err, ErrConversionInProgress) || errors.Is(err, ErrResultRefetched) || errors.Is(err, ErrNotSubmitted) {
 		return true
 	}
 	for _, code := range []ErrorCode{
@@ -273,13 +276,14 @@ func RefusedBeforeSubmission(err error) bool {
 
 // RefusedPermanently is the part of RefusedBeforeSubmission that a replay of
 // the same authorization can never overcome: it excludes an overlapping
-// conversion (ErrConversionInProgress ends when the other run ends) and every
+// conversion (ErrConversionInProgress ends when the other run ends), a free
+// refetch (ErrResultRefetched, which may end without the result) and every
 // admission refusal (ErrTooManyRequests, with or without a RetryAfter), which
 // are transient. Only such a refusal may deny an approved grant: denying it on
 // a transient refusal would throw away a person's approval that a later submit
 // could still use (#665).
 func RefusedPermanently(err error) bool {
-	if errors.Is(err, ErrConversionInProgress) || IsCode(err, ErrTooManyRequests) {
+	if errors.Is(err, ErrConversionInProgress) || errors.Is(err, ErrResultRefetched) || IsCode(err, ErrTooManyRequests) {
 		return false
 	}
 	return RefusedBeforeSubmission(err)
@@ -409,6 +413,10 @@ func (m *Module) SubmitPrepared(ctx context.Context, cmd SubmitPreparedCommand) 
 	if !reflect.DeepEqual(snapshotPreparedDependencies(dependencies), prepared.Dependencies) {
 		return Accepted{}, refusedBeforeWrite(ErrConflict, "任务依赖已变化，请重新准备输入", nil)
 	}
+	retryOf := slices.Clone(cmd.RetryOf)
+	if prepared.RetryOf != "" {
+		retryOf = append(retryOf, prepared.RetryOf)
+	}
 	// Create atomically checks the separate human decision against this exact
 	// frozen input and binds its single-use grant to the accepted Task.
 	return m.Submit(ctx, SubmitCommand{OwnerID: prepared.OwnerID, SessionID: prepared.SessionID,
@@ -416,7 +424,7 @@ func (m *Module) SubmitPrepared(ctx context.Context, cmd SubmitPreparedCommand) 
 		Input: prepared.NormalizedInput, IdempotencyKey: cmd.IdempotencyKey,
 		Admission: &ExecutionAdmission{RequestID: cmd.AuthorizationRef,
 			PreparedInputID: prepared.ID, PreparedInputHash: prepared.InputHash,
-			OperationID: cmd.OperationID, PlanStepID: cmd.PlanStepID, Harness: cmd.Harness}})
+			OperationID: cmd.OperationID, PlanStepID: cmd.PlanStepID, Harness: cmd.Harness, RetryOf: retryOf}})
 }
 
 // A remote source URL is only a mutable address. Until it is imported as an

@@ -29,6 +29,33 @@ func insertUpstreamRefetch(ctx context.Context, conn *sql.Conn, binding generati
 	return err
 }
 
+// refuseRefetched refuses a paid Task that runs a failed one again while a free
+// refetch of that one is active or delivered (#1430). It reads inside the write
+// transaction that consumes the grant and creates the Task, and a refetch is
+// created in one of its own, so of the two that start together the later one
+// sees the earlier one. What holds is what generation.HoldingRefetch says: a
+// refetch that failed, was canceled or was deleted holds nothing.
+func refuseRefetched(ctx context.Context, conn *sql.Conn, task generation.Task) error {
+	if task.Admission == nil {
+		return nil
+	}
+	for _, source := range task.Admission.RetryOf {
+		var held bool
+		if err := conn.QueryRowContext(ctx, `SELECT EXISTS (
+			SELECT 1 FROM generation_upstream_refetches binding
+			JOIN generation_tasks refetch ON refetch.id = binding.task_id
+			WHERE binding.owner_id = ? AND binding.source_task_id = ? AND refetch.state NOT IN (?, ?)
+			AND NOT EXISTS (SELECT 1 FROM generation_task_tombstones tombstone WHERE tombstone.task_id = refetch.id)
+		)`, task.OwnerID, source, generation.TaskFailed, generation.TaskCanceled).Scan(&held); err != nil {
+			return err
+		}
+		if held {
+			return generation.RepositoryResultRefetched
+		}
+	}
+	return nil
+}
+
 const upstreamRefetchSelect = `SELECT task_id, owner_id, session_id, source_task_id, source_attempt_id, ordinal, requested_by, created_at FROM generation_upstream_refetches`
 
 func scanUpstreamRefetch(row interface{ Scan(...any) error }) (generation.UpstreamRefetch, error) {

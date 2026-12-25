@@ -12,7 +12,7 @@ import { withRequestReference } from '@/lib/problem-reference';
 export interface AwaitedPrice { nativeQuote?: NativeQuote; credits?: number; changed?: boolean }
 
 export type RetryOutcome =
-  | { status: 'submitted'; taskId: string }
+  | { status: 'submitted'; taskId: string; replayed?: boolean }
   | { status: 'awaiting_decision'; preparedInputId: string; requestId: string; key: string; price?: AwaitedPrice };
 
 /** 服务端把"上游账户余额不足"归为这个失败类别：同一个模型再试一次还是同样的结果。 */
@@ -70,7 +70,7 @@ function text(value: unknown): string {
 export function parseRetryOutcome(payload: unknown): RetryOutcome | null {
   if (!payload || typeof payload !== 'object') return null;
   const body = payload as Record<string, unknown>;
-  if (body.status === 'submitted' && text(body.task_id)) return { status: 'submitted', taskId: text(body.task_id) };
+  if (body.status === 'submitted' && text(body.task_id)) return { status: 'submitted', taskId: text(body.task_id), ...(body.replayed === true ? { replayed: true } : {}) };
   if (body.status === 'awaiting_decision' && text(body.prepared_input_id) && text(body.request_id) && text(body.idempotency_key)) {
     const nativeQuote = parseNativeQuote(body.native_quote) ?? undefined;
     const credits = typeof body.estimated_credits === 'number' && body.estimated_credits > 0 ? body.estimated_credits : undefined;
