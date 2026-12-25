@@ -160,8 +160,9 @@ function Thumb({ tile, size, handle }: { tile: VersionTile; size: 'regular' | 'c
       ) : null}
       {tile.views.length > 1 && size === 'regular' ? (
         <span className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-panel/85 px-1 py-0.5" data-testid="version-view-pips">
+          {/* #1429: five views (the perspective view included) need smaller pips, or the count is cut at the tile's edge. */}
           <span className="flex items-center gap-0.5" aria-hidden>
-            {tile.views.map((view) => <span key={view.key} className={cn('size-1.5 rounded-full', VIEW_PIP[view.status] ?? 'bg-muted-foreground/40')} />)}
+            {tile.views.map((view) => <span key={view.key} className={cn(tile.views.length > 4 ? 'size-1' : 'size-1.5', 'rounded-full', VIEW_PIP[view.status] ?? 'bg-muted-foreground/40')} />)}
           </span>
           <span className="text-[9px] font-semibold leading-3" data-testid="version-group-count">
             {formatSchemaText(text('group_progress'), progress)}
