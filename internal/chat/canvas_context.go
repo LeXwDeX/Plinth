@@ -47,6 +47,10 @@ type CanvasBoardLayer struct {
 	CaptureID string
 	// CreatedAt is when the server first stored the node (kept across saves).
 	CreatedAt time.Time
+	// AutoJoined is the browser's note that it put a finished result on the
+	// board by itself (#1427). It only corrects AddedAfterLastTurn and grants
+	// nothing; a layer saved without it counts as the person's.
+	AutoJoined bool
 	// Transformed says the node data carries a crop, a rotation or an
 	// opacity other than 1; nil when the data says nothing about it.
 	Transformed *bool
@@ -103,8 +107,9 @@ type CanvasLayerContext struct {
 	// InConversation marks a picture that is already an attachment or a
 	// selection of this session.
 	InConversation bool `json:"in_conversation,omitempty"`
-	// AddedAfterLastTurn marks a layer stored after the session's previous
-	// user message (every layer of a session without one).
+	// AddedAfterLastTurn marks a layer the person put on the board after the
+	// session's previous user message (every such layer of a session without
+	// one). A result that joined the board by itself is never one (#1427).
 	AddedAfterLastTurn bool `json:"added_after_last_turn,omitempty"`
 	// InFrame says whether the layer meets the canvas frame; nil when the
 	// board has no frame size yet. Transformed is the node's own claim.
@@ -233,7 +238,7 @@ func (service *Service) freezeCanvasContext(ctx context.Context, command StartTu
 			Name:               boundedRunes(layer.Name, schema.TextCharacters),
 			Text:               boundedRunes(layer.Text, schema.TextCharacters),
 			ShapeType:          boundedRunes(layer.ShapeType, 32),
-			AddedAfterLastTurn: since.IsZero() || layer.CreatedAt.After(since),
+			AddedAfterLastTurn: !layer.AutoJoined && (since.IsZero() || layer.CreatedAt.After(since)),
 			Transformed:        layer.Transformed,
 		}
 		if board.Width > 0 && board.Height > 0 {

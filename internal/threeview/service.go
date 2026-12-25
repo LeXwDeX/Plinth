@@ -119,6 +119,11 @@ type Slot struct {
 	// RetryMayChargeAgain is true when the failed attempt may have been charged:
 	// the system does not resend it, only the person does (#1212).
 	RetryMayChargeAgain bool `json:"retry_may_charge_again,omitempty"`
+	// Refetch is set while a free refetch of a failed attempt holds the paid
+	// retry (#1421): RefetchRunning, or RefetchDelivered with the fetched picture.
+	Refetch          string `json:"refetch,omitempty"`
+	RefetchTaskID    string `json:"refetch_task_id,omitempty"`
+	RefetchedAssetID string `json:"refetched_asset_id,omitempty"`
 	// EstimatedCredits is what one view of the group costs: read from a view
 	// that has a Task, since every view runs the same Offering. It is shown on
 	// the button that would start or retry a view. Zero when no view has
@@ -550,6 +555,10 @@ func (s *Service) slot(ctx context.Context, run skillrun.Run, step skillrun.Step
 	if err == nil && step.ReplacementAssetID != "" && !inFlight(slot.Status) {
 		slot.Status, slot.OutputAssetID, slot.Replaced = Succeeded, string(step.ReplacementAssetID), true
 		slot.Startable, slot.Retryable = false, false
+		return slot, nil
+	}
+	if err == nil {
+		err = s.showRefetchHold(ctx, run, step, &slot)
 	}
 	return slot, err
 }
@@ -604,12 +613,7 @@ func (s *Service) generatedSlot(ctx context.Context, run skillrun.Run, step skil
 	switch task.State {
 	case generation.TaskSucceeded:
 		slot.Status = Succeeded
-		for _, asset := range task.Assets {
-			if asset.Role == step.Spec.OutputRole && asset.StorageKey != "" {
-				slot.OutputAssetID = string(asset.ID)
-				break
-			}
-		}
+		slot.OutputAssetID = outputAsset(task, step.Spec.OutputRole)
 		if step.OutputAssetID != "" {
 			slot.OutputAssetID = string(step.OutputAssetID)
 		}
@@ -718,6 +722,9 @@ func (s *Service) Replace(ctx context.Context, principal executiongrant.Principa
 	guard := s.guard(principal.OwnerID, runID, viewKey)
 	guard.Lock()
 	defer guard.Unlock()
+	if err := s.releaseRefetchedApproval(ctx, principal, runID, viewKey); err != nil {
+		return Group{}, translate(err)
+	}
 	if _, err := s.runtime.Runs.ReplaceStepOutput(ctx, skillrun.ReplaceCommand{
 		OwnerID: owner, RunID: runID, StepKey: viewKey, AssetID: generation.AssetID(assetID),
 	}); err != nil {
@@ -820,6 +827,13 @@ func (s *Service) drive(ctx context.Context, principal executiongrant.Principal,
 				step = candidate
 			}
 		}
+		// A retry left before its approval asks for none while a free refetch
+		// holds it (#1421); SubmitStep checks an approved one.
+		if step.Phase == skillrun.Planned || step.Phase == skillrun.Prepared {
+			if _, err := s.runtime.RefetchHold(ctx, owner, run.SessionID, runID, step); err != nil {
+				return err
+			}
+		}
 		switch {
 		case step.TaskID != "" || step.Phase == skillrun.TaskBound || step.Phase == skillrun.OutputReady:
 			return nil
@@ -866,6 +880,8 @@ func translate(err error) error {
 	switch {
 	case errors.Is(err, skillrun.ErrMissing):
 		return ErrNotFound
+	case skillrun.RefetchHeld(err):
+		return errors.Join(ErrConflict, err)
 	case errors.Is(err, skillrun.ErrConflict), errors.Is(err, executiongrant.ErrConflict),
 		errors.Is(err, executiongrant.ErrState):
 		return ErrConflict

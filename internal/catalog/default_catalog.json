@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-24.1360.3",
+    "revision": "2026-12-24.1395.8",
     "terminology": {
       "user_facing": [
         {
@@ -4121,6 +4121,7 @@
         "ui.workspace.processing.plan_step_paused": "已暂停",
         "ui.workspace.processing.plan_step_queued": "排队等待提交",
         "ui.workspace.processing.plan_auto_rigging": "动作需要先绑骨，已加入绑骨步骤。",
+        "ui.workspace.processing.format_oversize": "这个模型的 {formats} 文件过大，没有保存。直接转换很可能仍然过大而失败，但会照常扣费；可以先加上重拓扑减面。",
         "ui.workspace.processing.plan_incompatible": "所选步骤没有可用的输入路径，请调整步骤或模型。",
         "ui.workspace.processing.source_refused": "当前模型（{size}）不能直接做这一步：{reasons}。可以先勾选「重拓扑」，把模型减面、缩小后再接着做这一步（它的结果按任务 ID 交给下一步，不再上传文件）；或换一个符合这些条件的模型。",
         "ui.workspace.processing.source_refused_face_limit": "{service} 最多接受 {limit} 个三角面，当前模型约 {faces} 个",
@@ -4810,6 +4811,8 @@
         "task.notice.partial_inputs_named": "{inputs}没有处理成功，其余已完成。",
         "task.notice.input": "第 {ordinal} 张",
         "task.notice.input_separator": "、",
+        "task.notice.formats_oversize": "部分格式文件过大，没有保存；其余格式可正常下载。需要这些格式时，可先重拓扑减面（另计费）。",
+        "task.notice.formats_oversize_named": "{formats} 文件过大，没有保存；其余格式可正常下载。需要这些格式时，可先重拓扑减面（另计费）。",
         "failure.reason.import_unsupported_format": "无法导入：暂不支持这种格式的文件。目前可以导入 GLB、glTF（自包含）、OBJ、STL、PLY、FBX。本次没有生成模型，请换一个文件。",
         "failure.reason.import_truncated": "无法导入：文件太短，不是完整的 {detail} 文件。本次没有生成模型，请换一个文件。",
         "failure.reason.import_format_mismatch": "无法导入：文件内容不是 {detail}（文件头不符），请确认扩展名与实际格式一致。本次没有生成模型，请换一个文件。",
@@ -4835,6 +4838,7 @@
         "failure.reason.adapter_unavailable": "这个模型的服务当前不可用，任务没有完成。请联系管理员，或换用其他模型。",
         "failure.reason.adapter_unavailable_after_submit": "这项任务已经提交，但这个模型的服务现在不可用，结果没有取回。可能已产生费用，请联系管理员核对。",
         "failure.reason.canceled_by_user": "这项任务已按你的操作停止。",
+        "failure.reason.model_too_large": "模型文件过大，没有保存。供应商已完成生成并扣费；重新取回会得到同样大小的文件，结果相同。用同样设置重试很可能仍然过大，可以改用 2K 几何（模型提供该选项时）；两者都会再次计费。",
         "task.notice.import_ignored_motion": "已忽略骨骼与动画，模型按文件里保存的姿态导入为静态模型。",
         "task.notice.import_ignored_features": "文件里的相机、灯光、变形目标等不属于静态模型的内容已忽略。",
         "task.notice.import_simplified_appearance": "部分材质或贴图用到了无法保留的特性，已简化为基础颜色与贴图。",
@@ -5735,6 +5739,8 @@
         "ui.studio.three_view.start_optional_with_cost": "加做{view}（可选，约 {credits} 积分）",
         "ui.studio.three_view.optional_hint": "做三视图不需要；加做后会成为四视图",
         "ui.studio.three_view.auto_later": "稍后自动生成",
+        "ui.studio.three_view.refetch_delivered": "这一张的图已经免费取回，不需要再付费重做。点「用取回的图」放进这组图；想用别的图，点「替换」。",
+        "ui.studio.three_view.use_refetched": "用取回的图",
         "ui.studio.three_view.replaced": "已替换",
         "ui.studio.three_view.replace": "替换",
         "ui.studio.three_view.replace_hint": "拖入或上传图片，替换这一张",
@@ -9581,6 +9587,7 @@
             "task_id": "task_id",
             "image_urls": "image_urls",
             "parameters": "parameters",
+            "notices": "notices",
             "error": "error",
             "warning": "warning",
             "estimated_credits": "estimated_credits",
@@ -9707,6 +9714,7 @@
             "task_id": "task_id",
             "image_urls": "image_urls",
             "parameters": "parameters",
+            "notices": "notices",
             "error": "error",
             "warning": "warning",
             "estimated_credits": "estimated_credits",
@@ -9807,7 +9815,7 @@
           "prompt_with_reference_template": "{prompt}",
           "prompt_with_previous_template": "{previous_prompt} {prompt}",
           "idempotency_key_template": "chat:{session_id}:{call_id}",
-          "result_fields": {"success":"success","task_id":"task_id","image_urls":"image_urls","parameters":"parameters","error":"error","warning":"warning","estimated_credits":"estimated_credits","extra_credits":"extra_credits","approval":"approval","model":"model","model_fallback":"model_fallback","model_note":"model_note","model_choice":"model_choice","reference_note":"reference_note","budget":"budget","reason":"reason","purpose_budget_note":"purpose_budget_note","final_prompt":"final_prompt","prompt_note":"prompt_note","steps":"steps"}
+          "result_fields": {"success":"success","task_id":"task_id","image_urls":"image_urls","parameters":"parameters","notices":"notices","error":"error","warning":"warning","estimated_credits":"estimated_credits","extra_credits":"extra_credits","approval":"approval","model":"model","model_fallback":"model_fallback","model_note":"model_note","model_choice":"model_choice","reference_note":"reference_note","budget":"budget","reason":"reason","purpose_budget_note":"purpose_budget_note","final_prompt":"final_prompt","prompt_note":"prompt_note","steps":"steps"}
         },
         {
           "name": "retexture_model",
@@ -9911,6 +9919,7 @@
             "task_id": "task_id",
             "image_urls": "image_urls",
             "parameters": "parameters",
+            "notices": "notices",
             "error": "error",
             "warning": "warning",
             "estimated_credits": "estimated_credits",
@@ -10408,6 +10417,7 @@
               "source_required": "请提供本会话已完成的模型任务 ID 或 @model 句柄，可先用 list_session_models 查看。",
               "source_not_found": "本会话没有该模型任务或模型文件，请用 list_session_models 选择来源。",
               "source_not_ready": "来源模型尚未完成或文件未就绪，请等待完成后再建立计划。",
+              "format_oversize": "The {format} file of this model was too large, so the platform did not save it. Nothing was submitted: converting again would be charged and give a file of the same size. Tell the person so; if they need {format}, offer to reduce the polygon count with a remesh first, which is charged separately.",
               "source_incompatible": "没有可用的 {step} 供给项接受上一步的模型。请检查 list_offerings 的来源合同；动画须以绑骨结果为来源。",
               "source_expired": "{step} 只能引用服务商的原任务，而这个模型在服务商处的原任务已超过保留期，可用的服务又都不接受模型文件。尚未提交任何任务。请告诉用户原因：需要先重新生成来源模型（或对动画先重新绑骨）。",
               "step_unknown": "未知加工步骤 {step}，请使用声明的能力。",
@@ -10490,6 +10500,7 @@
               "invalid_input": "The request was rejected before submission: {detail}",
               "unavailable": "Model processing is not available in this deployment.",
               "format_converting": "The platform is already converting this model to {format} in the background; nothing was submitted. Do not run it again: the file arrives on its own when that conversion finishes, so tell the person it is on its way.",
+              "format_oversize": "The {format} file of this model was too large, so the platform did not save it. Nothing was submitted: converting again would be charged and give a file of the same size. Tell the person so; if they need {format}, offer to reduce the polygon count with a remesh first, which is charged separately.",
               "format_unavailable": "Nothing was submitted. No available service can convert this model to {format} right now: the services that deliver {format} do not accept this model (for example it is over their size limit or they take only their own provider's results) or are not available, and the converters that do accept it deliver a fixed different format: {formats}. Tell the person this in one or two sentences, without saying the model itself is broken, and offer one of those formats, or another model that a service can convert to {format} (see list_offerings). Do not call again with the same format on this model.",
               "source_confirmation": "Nothing was submitted. The person has {selected} selected{reason}, but this call would run {step} on another model, {source}, which costs credits. Do not switch models on your own: in one or two sentences tell the person why the selected model cannot be used (when it cannot) and ask whether to use {source} instead{options}. Offer only these options; never offer a service on a model it cannot take. Call again with {source} only after the person agrees in their reply.",
               "selected_source_incompatible": ", and no available service accepts it for this step",
@@ -12661,6 +12672,7 @@
             "view_not_started_continue": "这个视角当前的批准方式不会让它自动开始（例如再扣费保护、额外费用、费用无法估算，或需要用户先确认），本回合先出到这里，其余视角留在三视图卡片上，用户点卡片上的「继续生成」就接着出；不是失败",
             "view_rejected_continue": "这个视角被一致性检查打回（{reasons}），需要重画，但当前的批准方式不会让它自动重画（例如再扣费保护、额外费用、费用无法估算，或需要用户先确认），本回合先出到这里；被打回的图和原因仍留在三视图卡片上，用户点卡片上的「重试」就只重画这一张，其余视角不会因此自动开始；不是失败",
             "view_approval_may_lapse": "这个视角的批准请求已经发出，但它是本回合自己的请求，回合结束后会失效：请用户在本回合内就在聊天里的批准卡上确认；没来得及的话，三视图卡片上这一张会显示「已拒绝」，用户点「重试」就重新开始；其余视角留在卡片上；不是失败",
+            "view_refetch_held": "这个视角之前失败的那一张正在免费取回，或已经免费取回，所以没有再付费重做；三视图卡片上写明了是哪一种：还在取回就等它结束，已经取回就请用户点「用取回的图」；不是失败",
             "consistency_retries_exhausted": "自动重做次数已用完，这一张仍与正面图不一致",
             "generation_checkpoint": "这一轮的生成次数已达上限"
           }
@@ -17691,7 +17703,8 @@
       "conversion_failed": "上次转换没有完成；可在平台该模型的「格式」页重新获取。",
       "conversion_canceled": "上次转换已取消；可在平台该模型的「格式」页重新获取。",
       "source_expired": "来源模型在服务商处的原任务已超过保留期，可用的转换服务又不接受本地模型文件，因此无法转换。",
-      "source_too_large": "已保存的模型文件超过转换服务接受的上限（Meshy Convert 内联上限 70 MiB），因此无法转换。"
+      "source_too_large": "已保存的模型文件超过转换服务接受的上限（Meshy Convert 内联上限 70 MiB），因此无法转换。",
+      "format_oversize": "文件过大，没有保存；再次转换会得到同样大小的文件。需要该格式时，可先重拓扑减面（另计费）。"
       },
       "archive": {
         "filename_template": "model-{task_id}.zip",
@@ -19491,6 +19504,7 @@
             "ui.workspace.processing.plan_step_paused": "Paused",
             "ui.workspace.processing.plan_step_queued": "Queued to submit",
             "ui.workspace.processing.plan_auto_rigging": "The animation requires rigging first; a rigging step has been added.",
+            "ui.workspace.processing.format_oversize": "The {formats} file of this model was too large to save. Converting it directly will most likely be too large again, and is still charged; you can add a remesh to fewer polygons first.",
             "ui.workspace.processing.plan_incompatible": "The selected steps have no usable input path. Adjust the steps or the model.",
             "ui.workspace.processing.source_refused": "The current model ({size}) cannot go into this step directly: {reasons}. Tick Remesh first to reduce the model's faces and size, then do this step on its result (passed on by task ID, with no file upload); or pick a model that meets these conditions.",
             "ui.workspace.processing.source_refused_face_limit": "{service} accepts at most {limit} triangles, and the current model has about {faces}",
@@ -20184,6 +20198,8 @@
             "task.notice.partial_inputs_named": "Not processed: {inputs}. The rest are done.",
             "task.notice.input": "picture {ordinal}",
             "task.notice.input_separator": ", ",
+            "task.notice.formats_oversize": "Some formats were too large and were not saved; the other formats can be downloaded. If you need them, remesh to fewer polygons first (charged separately).",
+            "task.notice.formats_oversize_named": "Too large and not saved: {formats}. The other formats can be downloaded. If you need these, remesh to fewer polygons first (charged separately).",
             "failure.reason.import_unsupported_format": "Cannot import: this file format is not supported. You can import GLB, glTF (self-contained), OBJ, STL, PLY and FBX. No model was created; please choose another file.",
             "failure.reason.import_truncated": "Cannot import: the file is too short to be a complete {detail} file. No model was created; please choose another file.",
             "failure.reason.import_format_mismatch": "Cannot import: the file content is not {detail} (the file header does not match). Check that the extension matches the real format. No model was created; please choose another file.",
@@ -20209,6 +20225,7 @@
             "failure.reason.adapter_unavailable": "The service for this model is currently unavailable, so the task did not finish. Please contact an administrator or choose another model.",
             "failure.reason.adapter_unavailable_after_submit": "This task was already submitted, but the service for this model is now unavailable, so the result was not retrieved. You may already have been charged; please contact an administrator to check.",
             "failure.reason.canceled_by_user": "This task was stopped at your request.",
+            "failure.reason.model_too_large": "The model file is too large and was not saved. The provider finished and charged for it; fetching it again returns the same size, so the result would be the same. Retrying with the same settings will most likely be too large again; you can use 2K geometry (where the model offers it). Both are charged again.",
             "task.notice.import_ignored_motion": "Skeletons and animations were ignored; the model was imported as a static model in the pose stored in the file.",
             "task.notice.import_ignored_features": "Cameras, lights, morph targets and other content that is not part of a static model were ignored.",
             "task.notice.import_simplified_appearance": "Some materials or textures used features that cannot be kept and were simplified to base color and texture.",
@@ -21109,6 +21126,8 @@
             "ui.studio.three_view.start_optional_with_cost": "Add {view} (optional, about {credits} credits)",
             "ui.studio.three_view.optional_hint": "A three-view doesn't need it; adding it makes a four-view",
             "ui.studio.three_view.auto_later": "Generated automatically next",
+            "ui.studio.three_view.refetch_delivered": "This view's picture has been fetched again for free, so there is nothing to pay for again. Press Use fetched picture to put it in this group, or Replace to use another one.",
+            "ui.studio.three_view.use_refetched": "Use fetched picture",
             "ui.studio.three_view.replaced": "Replaced",
             "ui.studio.three_view.replace": "Replace",
             "ui.studio.three_view.replace_hint": "Drop or upload a picture to replace this one",
@@ -23374,6 +23393,7 @@
             "model_delivery.reasons.conversion_canceled": "The last conversion was canceled; get it again from this model's Formats tab on the platform.",
             "model_delivery.reasons.source_expired": "The source model's original task at the provider has passed its retention period, and the available conversion services do not accept a local model file, so it cannot be converted.",
             "model_delivery.reasons.source_too_large": "The saved model file is larger than the conversion service accepts (Meshy Convert inlines at most 70 MiB), so it cannot be converted.",
+            "model_delivery.reasons.format_oversize": "The file is too large and was not saved; converting it again gives a file of the same size. If you need this format, remesh to fewer polygons first (charged separately).",
             "model_delivery.archive.readme.title": "3D model package",
             "model_delivery.archive.readme.task_line": "Task: {task_id}",
             "model_delivery.archive.readme.included_heading": "Included formats:",
@@ -28924,7 +28944,7 @@
     },
     {
       "id": "meshy/meshy-7.5/text-to-3d",
-      "revision": "2026-12-24.1391.1",
+      "revision": "2026-12-24.1395.8",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -29343,37 +29363,42 @@
           "role": "model",
           "variant": "glb",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 2147483648
         },
         {
           "role": "model",
           "variant": "obj",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
           "variant": "fbx",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
           "variant": "stl",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
           "variant": "usdz",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
           "variant": "3mf",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
@@ -30634,7 +30659,7 @@
     },
     {
       "id": "meshy/meshy-7.5/image-to-3d",
-      "revision": "2026-12-24.1391.1",
+      "revision": "2026-12-24.1395.8",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -31087,37 +31112,42 @@
           "role": "model",
           "variant": "glb",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 2147483648
         },
         {
           "role": "model",
           "variant": "obj",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
           "variant": "fbx",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
           "variant": "stl",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
           "variant": "usdz",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
           "variant": "3mf",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
@@ -38436,7 +38466,7 @@
     },
     {
       "id": "meshy/processing/retexture",
-      "revision": "2026-12-24.1391.1",
+      "revision": "2026-12-24.1395.8",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -38702,19 +38732,21 @@
           "role": "model",
           "variant": "glb",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 2147483648
         },
         {
           "role": "model",
           "variant": "obj",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
           "variant": "fbx",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
@@ -38727,7 +38759,8 @@
           "role": "model",
           "variant": "usdz",
           "minimum": 1,
-          "max_bytes": 1073741824
+          "max_bytes": 1073741824,
+          "on_oversize": "skip"
         },
         {
           "role": "model",
@@ -50763,7 +50796,7 @@
     },
     {
       "id": "meshy/meshy-7.5-multiview/image-to-3d",
-      "revision": "2026-12-24.1391.1",
+      "revision": "2026-12-24.1395.8",
       "provider_id": "meshy",
       "provider_name": "Meshy AI",
       "provider_short_label": "MESHY",
@@ -51178,7 +51211,7 @@
           "role": "model",
           "variant": "glb",
           "minimum": 1,
-          "max_bytes": 1073741824,
+          "max_bytes": 2147483648,
           "delivery": "required",
           "media_types": [
             "model/gltf-binary"
@@ -51189,6 +51222,7 @@
           "variant": "obj",
           "minimum": 1,
           "max_bytes": 1073741824,
+          "on_oversize": "skip",
           "delivery": "required",
           "media_types": [
             "model/obj"
@@ -51199,6 +51233,7 @@
           "variant": "fbx",
           "minimum": 1,
           "max_bytes": 1073741824,
+          "on_oversize": "skip",
           "delivery": "required",
           "media_types": [
             "model/fbx"
@@ -51210,6 +51245,7 @@
           "variant": "stl",
           "minimum": 1,
           "max_bytes": 1073741824,
+          "on_oversize": "skip",
           "delivery": "required",
           "media_types": [
             "model/stl"
@@ -51220,6 +51256,7 @@
           "variant": "usdz",
           "minimum": 1,
           "max_bytes": 1073741824,
+          "on_oversize": "skip",
           "delivery": "required",
           "media_types": [
             "model/vnd.usdz+zip"
@@ -51230,6 +51267,7 @@
           "variant": "3mf",
           "minimum": 1,
           "max_bytes": 1073741824,
+          "on_oversize": "skip",
           "delivery": "required",
           "media_types": [
             "model/3mf"

@@ -92,6 +92,12 @@ export interface CanvasNode {
   blank?: boolean;
   /** 合并发生的时间（ISO），版本条按它排序。 */
   mergedAt?: string;
+  /**
+   * #1427: this picture joined the board by itself (a finished result of the session), so the server does not
+   * take it for one the person put there after their last message. A hint only: a layer without it counts as the
+   * person's. Copies never carry it, and it goes once the person paints on the picture or inserts it themselves.
+   */
+  autoJoined?: boolean;
   /** A local inpaint patch keeps the exact mask asset it was made with (viewable after reload). */
   inpaint?: InpaintSource;
 }
@@ -198,6 +204,11 @@ interface CanvasStore {
     /** Brush strokes drawn before the layer was locked still land on it; nothing else sets this. */
     ignoreLock?: boolean;
   }) => void;
+  /**
+   * #1427: the person inserted a picture that had joined the board by itself, so it is theirs from now on. No undo
+   * step; the recorded steps lose the mark too, or undoing an earlier edit would bring it back.
+   */
+  claimJoinedNode: (sessionId: string, nodeId: string) => void;
   updateNodeStyle: (sessionId: string, nodeId: string, style: Partial<Pick<CanvasNode, 'strokeWidth' | 'strokeColor' | 'fillColor'>>) => void;
   /** `recordHistory: false` skips the undo snapshot (a drag already pushed its own); repeated nudges within the throttle window share one step. */
   updateNodes: (sessionId: string, updates: Array<{ id: string; x: number; y: number }>, options?: { recordHistory?: boolean }) => void;
@@ -747,12 +758,27 @@ export const useCanvasStore = create<CanvasStore>()(
       const target = existing.find((n) => n.id === nodeId);
       if (!target || (target.locked && !options?.ignoreLock)) return s;
       // A picture arriving on an unpainted initial layer (#246) makes it an ordinary picture layer.
+      // New pixels are the person's work, whoever put the layer there (#1427).
       const nodes = existing.map((n) => (n.id !== nodeId ? n
-        : update.imageUrl && n.blank ? { ...n, ...update, blank: undefined, fillColor: undefined } : { ...n, ...update }));
+        : update.imageUrl && n.blank ? { ...n, ...update, blank: undefined, fillColor: undefined }
+          : update.imageUrl && n.autoJoined ? { ...n, ...update, autoJoined: undefined } : { ...n, ...update }));
       if (options?.recordHistory === false) {
         return { nodesBySession: { ...s.nodesBySession, [sessionId]: nodes } };
       }
       return { nodesBySession: { ...s.nodesBySession, [sessionId]: nodes }, ...recordCoalesced(s, sessionId, existing, 'history.move') };
+    }),
+
+  claimJoinedNode: (sessionId, nodeId) =>
+    set((s) => {
+      const claim = (nodes: CanvasNode[]) => nodes.map((n) => (n.id === nodeId && n.autoJoined ? { ...n, autoJoined: undefined } : n));
+      const claimSteps = (stack: UndoEntry[] | undefined) => (stack ?? []).map((entry) => ({ ...entry, nodes: claim(entry.nodes) }));
+      return {
+        nodesBySession: { ...s.nodesBySession, [sessionId]: claim(s.nodesBySession[sessionId] ?? []) },
+        _undoStackBySession: { ...s._undoStackBySession, [sessionId]: claimSteps(s._undoStackBySession[sessionId]) },
+        _redoStackBySession: { ...s._redoStackBySession, [sessionId]: claimSteps(s._redoStackBySession[sessionId]) },
+        // The entries were replaced, so the next quick edit starts a step of its own.
+        _coalesceEntry: { ...s._coalesceEntry, [sessionId]: undefined },
+      };
     }),
 
   updateNodeStyle: (sessionId, nodeId, style) =>
@@ -1120,7 +1146,7 @@ export const useCanvasStore = create<CanvasStore>()(
       for (const node of [...existing].sort((a, b) => a.zIndex - b.zIndex)) {
         stacked.push(node);
         if (!selected.has(node.id)) continue;
-        const copy: CanvasNode = { ...structuredClone(node), id: generateId(), locked: false };
+        const copy: CanvasNode = { ...structuredClone(node), id: generateId(), locked: false, autoJoined: undefined };
         if (node.groupId) {
           if (!groups.has(node.groupId)) groups.set(node.groupId, generateId());
           copy.groupId = groups.get(node.groupId);
@@ -1450,6 +1476,7 @@ export const useCanvasStore = create<CanvasStore>()(
         ...n,
         id: generateId(),
         locked: false, // a pasted copy is a new, editable layer (Photoshop behaviour)
+        autoJoined: undefined, // the person put the copy there (#1427)
         x: n.x + dx,
         y: n.y + dy,
         zIndex: ++currentMaxZ,

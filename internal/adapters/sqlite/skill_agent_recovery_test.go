@@ -119,6 +119,10 @@ func (g *skillRecoveryGateway) Get(ctx context.Context, owner generation.OwnerID
 	return g.repo.Get(ctx, owner, task)
 }
 
+func (*skillRecoveryGateway) AttemptRefetch(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error) {
+	return generation.RefetchEligibility{}, nil
+}
+
 type skillRecoveryReferences struct {
 	calls int
 	fail  bool

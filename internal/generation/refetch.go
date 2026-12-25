@@ -55,6 +55,10 @@ const (
 	// another one would fail again and is not offered. FailureClass names the
 	// cause.
 	RefetchRepeatedFailure RefetchReason = "repeated_failure"
+	// RefetchTooLarge: a required file is over its limit (#1395). A refetch
+	// reads the same file under the same frozen limit, so even the first one
+	// would only download it again. The text is the failure's own reason.
+	RefetchTooLarge RefetchReason = "too_large"
 	// RefetchDelivered: a refetch of this Task already succeeded
 	// (RefetchTaskID), so there is nothing left to fetch (#330). Asking again
 	// returns that Task; clients read Eligible alone and open it instead.
@@ -244,6 +248,33 @@ func (m *Module) AttemptRefetch(ctx context.Context, owner OwnerID, taskID TaskI
 	return m.refetchView(Aggregate{Task: Task{ID: taskID, OwnerID: owner}}, existing), nil
 }
 
+// AttemptRefetchReader reads AttemptRefetch; Module implements it.
+type AttemptRefetchReader interface {
+	AttemptRefetch(context.Context, OwnerID, TaskID) (RefetchEligibility, error)
+}
+
+// HoldingRefetch is the refetch that forbids paying again for a step with these
+// attempts: one that delivered, else one that runs (RefetchTaskID is set). An
+// error is a failed read, on which nothing may be paid either. A deleted attempt
+// holds as long as its refetch exists.
+func HoldingRefetch(ctx context.Context, reader AttemptRefetchReader, owner OwnerID, attempts []TaskID) (RefetchEligibility, error) {
+	var running RefetchEligibility
+	for _, id := range attempts {
+		view, err := reader.AttemptRefetch(ctx, owner, id)
+		switch {
+		case IsCode(err, ErrNotFound):
+		case err != nil:
+			return RefetchEligibility{}, err
+		case view.Reason == RefetchDelivered:
+			view.SourceTaskID = id
+			return view, nil
+		case view.RefetchTaskID != "":
+			running = view
+		}
+	}
+	return running, nil
+}
+
 // existingRefetches lists the owner's refetches of one source, and the Tasks of
 // those that were not deleted, oldest first.
 func (m *Module) existingRefetches(ctx context.Context, store UpstreamRefetchStore, owner OwnerID, source TaskID) ([]UpstreamRefetch, []Task, error) {
@@ -309,7 +340,7 @@ func (m *Module) refetchView(source Aggregate, refetches []Task) RefetchEligibil
 	// SUCCEEDED through a local delivery completion (#330 third follow-ups).
 	// The source Task and every refetch keep their own history.
 	var repeated *Failure
-	upstreamExpired := false
+	upstreamExpired, tooLarge := false, task.Failure != nil && task.Failure.Reason == FailureReasonModelTooLarge
 	for index := len(refetches) - 1; index >= 0; index-- {
 		existing := refetches[index]
 		if existing.State == TaskFailed || existing.State == TaskCanceled {
@@ -317,6 +348,8 @@ func (m *Module) refetchView(source Aggregate, refetches []Task) RefetchEligibil
 			// The upstream itself said the files are gone (#836): no refetch can
 			// bring them back.
 			upstreamExpired = upstreamExpired || isResultExpiredFailure(existing.Failure)
+			// A source that failed on the network learns the size from its refetch (#1395).
+			tooLarge = tooLarge || existing.Failure != nil && existing.Failure.Reason == FailureReasonModelTooLarge
 			if repeated == nil && existing.State == TaskFailed && task.Failure != nil && repeatsSourceFailure(task.Failure, existing.Failure) {
 				repeated = existing.Failure
 			}
@@ -345,6 +378,10 @@ func (m *Module) refetchView(source Aggregate, refetches []Task) RefetchEligibil
 		if deadline, reported := upstreamRetentionDeadline(source.Claims); reported && !m.clock.Now().Before(deadline) {
 			view.AvailableUntil = &deadline
 		}
+		return view
+	}
+	if tooLarge {
+		view.Reason = RefetchTooLarge
 		return view
 	}
 	if repeated != nil {

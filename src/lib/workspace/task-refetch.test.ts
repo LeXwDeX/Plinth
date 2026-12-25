@@ -27,6 +27,11 @@ describe('task refetch client', () => {
       .toEqual({ sourceTaskId: 't', eligible: false, reason: 'repeated_failure' });
   });
 
+  it('reads a file over its limit as a reason (#1395)', () => {
+    expect(parseRefetchEligibility({ source_task_id: 't', eligible: false, reason: 'too_large' }, 't'))
+      .toEqual({ sourceTaskId: 't', eligible: false, reason: 'too_large' });
+  });
+
   it('names the cause of a repeated failure with the Schema text of its class', () => {
     const text = refetchUnavailableText(schema, { sourceTaskId: 't', eligible: false, reason: 'repeated_failure', failureClass: 'integrity_failure' });
     expect(text).toContain(schema.content.messages['failure.integrity_failure']);

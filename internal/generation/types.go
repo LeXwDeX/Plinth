@@ -130,6 +130,10 @@ const FailureReasonAdapterUnavailableAfterSubmit = schema.FailureReasonAdapterUn
 // Task the person stopped (#1242).
 const FailureReasonCanceledByUser = schema.FailureReasonCanceledByUser
 
+// FailureReasonModelTooLarge is the Schema message key of the reason of a Task
+// whose required model file is larger than its limit (#1395).
+const FailureReasonModelTooLarge = schema.FailureReasonModelTooLarge
+
 type Failure struct {
 	Class      FailureClass `json:"class"`
 	Retryable  bool         `json:"retryable"`
@@ -457,6 +461,9 @@ const NoticePartialInputs = "partial_inputs"
 type TaskNotice struct {
 	Code   string `json:"code"`
 	Inputs []int  `json:"inputs,omitempty"`
+	// Formats are the output variants a formats_oversize notice names (#1395).
+	// Only the kernel writes them; a Provider's notice never carries any.
+	Formats []string `json:"formats,omitempty"`
 }
 
 const (

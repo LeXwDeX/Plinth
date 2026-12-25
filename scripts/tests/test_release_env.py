@@ -654,6 +654,30 @@ class ReleaseVersionTest(unittest.TestCase):
                 self.assertEqual(release_env.release(document, "alone", args), 1)
                 self.assertIn(f"RELEASE_VERSION={expected}", seen[-1])
 
+    def test_a_version_or_p0_branch_releases_its_pushed_tip(self):
+        """#1423: a version is accepted on dev-test before its only pull request is merged."""
+        for branch in ("release/v1.10.0", "hotfix/login"):
+            calls = []
+
+            def fake_run(*args, **kwargs):
+                calls.append(args)
+                return f"{'d' * 40}\trefs/heads/{branch}\n" if args[1] == "ls-remote" else ""
+
+            with self.subTest(branch=branch), mock.patch.object(release_env, "run", fake_run):
+                self.assertEqual(release_env.branch_revision(branch), "d" * 40)
+                self.assertEqual(calls, [("git", "ls-remote", "origin", f"refs/heads/{branch}"),
+                                         ("git", "fetch", "-q", "origin", f"refs/heads/{branch}")])
+
+    def test_other_or_unpushed_branches_are_refused(self):
+        with mock.patch.object(release_env, "run") as run:
+            for branch in ("", "main", "fix/1-x", "release/v1.10", "release/v1.10.0-rc", "release/v1.10.0;x", "hotfix/", "hotfix/a/b"):
+                with self.subTest(branch=branch), self.assertRaisesRegex(release_env.EnvironmentError_, "--branch"):
+                    release_env.branch_revision(branch)
+            run.assert_not_called()
+            run.return_value = ""
+            with self.assertRaisesRegex(release_env.EnvironmentError_, "push it first"):
+                release_env.branch_revision("release/v1.10.0")
+
     def test_main_accepts_release_version(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "environments.json"

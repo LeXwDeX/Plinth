@@ -19,11 +19,22 @@ func inspectionReasonOf(err error) string {
 // only named the wire family. Each now names the failing check; acceptance is
 // unchanged.
 func TestInspectionCapsAndNumericRejectionsCarryTypedReasons(t *testing.T) {
-	if got := inspectionReasonOf(scanArchiveXML(bytes.NewReader(nil), maxArchiveXMLBytes+1, archiveXMLLimit(0))); got != "xml_size_limit" {
+	if got := inspectionReasonOf(scanArchiveXML(bytes.NewReader(nil), maxArchiveBytes+1, archiveXMLLimit(maxArchiveBytes))); got != "xml_size_limit" {
 		t.Fatalf("xml cap reason=%q", got)
 	}
-	if got := inspectionReasonOf(inspectUSDC(bytes.NewReader(nil), maxUSDCBytes+1, nil, "", nil)); got != "usdc_size_limit" {
+	if got := inspectionReasonOf(inspectUSDC(bytes.NewReader(nil), maxArchiveBytes+1, nil, "", newInspectionWorkBudgetForSize(maxArchiveBytes))); got != "usdc_size_limit" {
 		t.Fatalf("usdc cap reason=%q", got)
+	}
+	// Below the scaled ceiling the same refusal is about the expansion ratio, and
+	// a crate too short to be one is damaged, not large (#1395).
+	if got := inspectionReasonOf(scanArchiveXML(bytes.NewReader(nil), maxArchiveXMLBytes+1, archiveXMLLimit(0))); got != "archive_expansion_limit" {
+		t.Fatalf("small file xml cap reason=%q", got)
+	}
+	if got := inspectionReasonOf(inspectUSDC(bytes.NewReader(nil), maxUSDCBytes+1, nil, "", nil)); got != "archive_expansion_limit" {
+		t.Fatalf("small file usdc cap reason=%q", got)
+	}
+	if got := inspectionReasonOf(inspectUSDC(bytes.NewReader(nil), 87, nil, "", newInspectionWorkBudgetForSize(maxArchiveBytes))); got != "usdc_rejected" {
+		t.Fatalf("truncated usdc reason=%q", got)
 	}
 	if got := inspectionReasonOf(inspectionWorkError()); got != "inspection_work_limit" {
 		t.Fatalf("work budget reason=%q", got)

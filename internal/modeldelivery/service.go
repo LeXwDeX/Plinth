@@ -348,6 +348,11 @@ func (s *Service) reasonText(code string) string {
 		return reasons.SourceExpired
 	case reasonSourceTooLarge:
 		return reasons.SourceTooLarge
+	case reasonFormatOversize:
+		if reasons.FormatOversize == "" {
+			return reasons.ConversionIncomplete
+		}
+		return reasons.FormatOversize
 	}
 	return ""
 }
@@ -367,6 +372,7 @@ const (
 	reasonConversionCanceled   = "conversion_canceled"
 	reasonSourceExpired        = "source_expired"
 	reasonSourceTooLarge       = "source_too_large"
+	reasonFormatOversize       = "format_oversize"
 )
 
 func wrap(operation string, err error) error {

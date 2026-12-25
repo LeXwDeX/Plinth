@@ -133,6 +133,11 @@ type AssetRequirement struct {
 	RequestedWhen *ParameterCondition `json:"requested_when,omitempty"`
 	MediaTypes    []string            `json:"media_types,omitempty"`
 	MaxBytes      int64               `json:"max_bytes,omitempty"`
+	// OnOversize says what a success-blocking exact slot does when its file is
+	// refused for its size alone (#1395): "skip" leaves the slot empty, the Task
+	// still succeeds with its other files and names the format in a notice.
+	// Empty keeps the slot required; every other refusal is unaffected.
+	OnOversize string `json:"on_oversize,omitempty"`
 	// Fidelity is a structural delivery gate; animation also requires a skeleton.
 	Fidelity string `json:"fidelity,omitempty"`
 	// VariantFrom 指向驱动逐项展开的多选参数名（string-array + options）。
@@ -148,6 +153,9 @@ type AssetRequirement struct {
 	// the inspected file is reported beside it, never as a pass.
 	TextureSizeParameter string `json:"texture_size_parameter,omitempty"`
 }
+
+// AssetOversizeSkip is the only declared OnOversize policy.
+const AssetOversizeSkip = "skip"
 
 // 变体大小写规范化枚举（VariantCase 的合法取值）。
 const (

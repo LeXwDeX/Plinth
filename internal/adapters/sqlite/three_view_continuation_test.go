@@ -48,6 +48,8 @@ type continuationGateway struct {
 	// refuseOnce, when set, is returned by the next SubmitPrepared only
 	// (a stale frozen input that the kernel refuses for good, #978).
 	refuseOnce error
+	// refetches answers AttemptRefetch by failed Task (#1421).
+	refetches map[generation.TaskID]generation.RefetchEligibility
 }
 
 func (g *continuationGateway) takePrepareHook() func() {
@@ -164,6 +166,10 @@ func (g *continuationGateway) VerifyPreparedTaskReplay(ctx context.Context, cmd 
 
 func (g *continuationGateway) Get(ctx context.Context, owner generation.OwnerID, id generation.TaskID) (generation.Task, error) {
 	return g.repo.Get(ctx, owner, id)
+}
+
+func (g *continuationGateway) AttemptRefetch(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
+	return g.refetches[id], nil
 }
 
 // continuationAssets serves the deterministic fake pictures. A view whose

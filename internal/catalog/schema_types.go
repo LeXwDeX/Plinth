@@ -4369,7 +4369,7 @@ type ChatThreeViewContinuationSchema struct {
 	Enabled bool `json:"enabled"`
 	// Reasons keys: budget_not_covered, view_not_finished,
 	// view_already_started, view_awaiting_approval, view_approval_may_lapse,
-	// view_not_started_continue, view_rejected_continue,
+	// view_not_started_continue, view_rejected_continue, view_refetch_held,
 	// consistency_retries_exhausted, generation_checkpoint. The text of
 	// view_rejected_continue may carry {reasons}, the failed checks of the
 	// rejected picture, worded by consistency.reasons (#978).
@@ -6511,6 +6511,11 @@ type ChatToolProcessingMessages struct {
 	// says so. {format} is the Schema format id. Empty leaves the call on the
 	// ordinary route order, where the guarded admission refuses it.
 	FormatConverting string `json:"format_converting,omitempty"`
+	// FormatOversize refuses a target format the source Task did not save
+	// because the file was too large (#1395): converting it again would be
+	// charged and give a file of the same size. {format} is the Schema format
+	// id. Empty falls back to SourceIncompatible.
+	FormatOversize string `json:"format_oversize,omitempty"`
 	// FormatUnavailable refuses a delivery-format call when no route delivers
 	// the requested format and the Offerings that still take the source are
 	// each fixed to another target format (#1048): nothing is submitted, and

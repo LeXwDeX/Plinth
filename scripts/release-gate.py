@@ -1438,10 +1438,16 @@ def drill_check(migrations, matrix, head=None, revisions=None):
 
 
 def drill_checks(drill):
-    """The gate Agent's item when the drill is required: the script only checks that the note names the migrations and
-    that the row's "最后验证" counts for the candidate, not that the note reports a real drill."""
-    if not drill["drill_required"]:
+    """The gate Agent's item on the drill, on every version whose migration diff was read (#1423). With a migration
+    change the script only checks that the note names the migrations and that the row's "最后验证" counts for the
+    candidate, not that the note reports a real drill; without one it checks nothing, and row_problems defers this
+    prod-readonly row on "promote", so the Agent has to compare the revision as well."""
+    if not drill["read"]:
         return []
+    if not drill["drill_required"]:
+        return [f"{DRILL_ROW}：迁移目录没有变化，本版仍须真跑 upgrade-drill.py（#1423）：核对「最后验证」对候选有效"
+                "（两个阶段都核对，脚本在 promote 阶段不核对这一行），备注写的是本版的演练结果并写明没有新迁移，"
+                "不是 prod 激活代替，且演练的数据库副本来源已写明"]
     return [f"{DRILL_ROW}：迁移目录有变化（{'、'.join(item['path'].rsplit('/', 1)[-1] for item in drill['changes'])}），"
             "核对备注写的是本版真跑 upgrade-drill.py 的结果（迁移版本前后、检查项），不是 prod 激活代替，"
             "且演练的数据库副本来源已写明"]
@@ -1923,7 +1929,7 @@ def render(result):
     if drill is not None and drill["read"]:
         lines.append(f"升级演练（#1151，迁移目录 {drill['path']} 的 diff）："
                      + (f"有变化 {len(drill['changes'])} 个文件（{DRILL_ROW} 必须真跑演练）"
-                        if drill["drill_required"] else f"没有变化（{DRILL_ROW} 可按回归表第 6 节以 prod 激活代替）"))
+                        if drill["drill_required"] else f"没有变化（{DRILL_ROW} 仍须本版真跑，由门禁 Agent 核对）"))
         lines.extend(f"  - {item['status']} {item['path']}" for item in drill["changes"])
         lines.extend(f"  - {problem}" for problem in drill["problems"])
     exemptions = result["exemptions"]

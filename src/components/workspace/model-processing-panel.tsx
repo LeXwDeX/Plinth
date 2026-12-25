@@ -11,7 +11,7 @@ import { usePurposeParameters } from '@/hooks/use-purpose-parameters';
 import { offeringFixedValues } from '@/lib/agent-offerings';
 import { formatSchemaText, schemaText } from '@/lib/product-schema';
 import { unavailableLabel } from '@/lib/unavailable';
-import { faceBudgetDefaults, prerequisiteRefusal, processingPrerequisite, processingSourceLabel, processingSourceSteps, actionParameter, actionValue, panelFields, sourceRefusals, type ProcessingSourceAsset, type ProcessingSourceTask } from '@/lib/workspace/processing-source';
+import { faceBudgetDefaults, prerequisiteRefusal, processingPrerequisite, processingSourceLabel, processingSourceSteps, oversizeConversions, oversizeFormats, actionParameter, actionValue, panelFields, sourceRefusals, type ProcessingSourceAsset, type ProcessingSourceTask } from '@/lib/workspace/processing-source';
 import { partsKeyOf } from '@/lib/workspace/model-parts';
 import { processingUnavailableNotice } from '@/lib/workspace/processing-refusals';
 import { offeringQuoteText } from '@/lib/workspace/processing-cost';
@@ -84,7 +84,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
       provider_id: String(task.provider_id ?? ''), offering_id: projected.offeringId, state: projected.state, assets: projected.downloadables,
       created_at: typeof task.created_at === 'string' ? task.created_at : undefined,
       upstream_job_created_at: typeof task.upstream_job_created_at === 'string' ? task.upstream_job_created_at : undefined,
-      upstream_job_gone: task.upstream_job_gone === true };
+      upstream_job_gone: task.upstream_job_gone === true, oversize_formats: oversizeFormats(task.notices) };
   }, { revalidateOnFocus: false });
   const tracked = source?.assets.find((candidate) => candidate.id === selection.assetId && candidate.kind === 'model') ?? null;
   // The triangles the stage measured on this model (every mesh instance in its scene), so a step over its face limit
@@ -151,6 +151,9 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
       && (ruleViolations[step.capability] ?? []).length === 0 && (missingFields[step.capability] ?? []).length === 0);
   const missingSummary = steps.filter((step) => (missingFields[step.capability] ?? []).length > 0).map((step) =>
     `${schema.capabilities.find((item) => item.id === step.capability)?.label_cn ?? step.capability}: ${(missingFields[step.capability] ?? []).map((field) => field.label).join(' / ')}`);
+
+  // The source did not save these formats for their size; converting again is charged and likely ends the same (#1395).
+  const oversize = oversizeConversions(source, steps[0], stepInputs[steps[0]?.capability ?? '']);
 
   // Why confirm is greyed, in a few words (#94); a request under way is not a reason.
   const submitReason = working || valid ? undefined
@@ -434,6 +437,9 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
         {(error || resume.error) && <p role="alert" className="text-destructive">{error || resume.error}</p>}
       </div>
       <footer className="border-t border-border p-3">
+        {oversize.length > 0 && <p role="note" className="mb-3 text-xs text-muted-foreground" data-testid="processing-format-oversize">
+          {formatSchemaText(schemaText(schema, 'ui.workspace.processing.format_oversize'), { formats: oversize.map((format) => format.toUpperCase()).join(' · ') })}
+        </p>}
         <ProcessingCostSummary steps={steps} />
         {missingSummary.length > 0 && <div className="mb-3 text-xs">
           {notice(reasonText('required_missing'), formatSchemaText(schemaText(schema, 'ui.workspace.processing.required_missing'), { fields: missingSummary.join(' · ') }), 'processing-missing')}

@@ -18,7 +18,7 @@
 # 用法（通常由 release-env.py 调用）：
 #   scripts/release-go-testenv.sh [--skip-source-sync]
 # 前提：
-#   - 本地 origin/main 已是待发布内容（先 push / fetch）；
+#   - 待发布内容已推送：origin/main，或 release-env.py --branch 指定的版本分支、P0 分支；
 #   - RELEASE_HOST 的 ssh 免密可用。
 #
 # 变量（release-env.py 按环境文件设置；本脚本不写死任何主机或路径）：

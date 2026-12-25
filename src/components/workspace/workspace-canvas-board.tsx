@@ -76,7 +76,7 @@ import { useStudioStore } from '@/store/studio-store';
 import { useMaskStore } from '@/store/mask-store';
 import { handleOfObject } from '@/lib/workspace/object-handle';
 import { useWorkspaceStore, type CurrentObject } from '@/store/workspace-store';
-import { imagesToPlace, placementReceiptKey } from '@/lib/workspace/canvas-placement';
+import { imagesToPlace, joinsByItself, placementReceiptKey } from '@/lib/workspace/canvas-placement';
 import { planAutoJoin, resultKey, withPlaced } from '@/lib/workspace/canvas-auto-join';
 import { useSessionVersions } from '@/hooks/use-session-versions';
 import type { VersionTile } from '@/lib/workspace/versions';
@@ -109,6 +109,8 @@ function loadImageSize(url: string): Promise<{ width: number; height: number }> 
     image.src = url;
   });
 }
+
+const trackedTaskOf = (taskId: string) => useWorkspaceStore.getState().trackedTasks.find((task) => task.taskId === taskId);
 
 export function WorkspaceCanvasBoard() {
   const { schema } = useProductSchema();
@@ -525,15 +527,24 @@ export function WorkspaceCanvasBoard() {
     };
     // 重渲染不取消这次放置（它只发生一次）；只有切走会话或换了当前对象时才放弃。
     const stillCurrent = () => useWorkspaceStore.getState().currentObject === selection && placementSession.current === sessionID;
+    // The person inserting a picture that had joined by itself makes it their own (#1427).
+    const alreadyOnBoard = (url: string): boolean => {
+      const store = useCanvasStore.getState();
+      const layer = store.getNodes(sessionID).find((node) => node.type === 'image' && node.imageUrl === url);
+      if (!layer) return false;
+      if (layer.autoJoined && selection.placement === 'insert') store.claimJoinedNode(sessionID, layer.id);
+      registerReceipt();
+      return true;
+    };
     const addReadyImages = async () => {
       for (const originalURL of urls) {
         const url = proxyAssetUrl(originalURL, selection.taskId);
         if (!url) continue;
         const store = useCanvasStore.getState();
-        if (store.getNodes(sessionID).some((node) => node.type === 'image' && node.imageUrl === url)) { registerReceipt(); continue; }
+        if (alreadyOnBoard(url)) continue;
         const natural = await placementSize(url);
         if (!stillCurrent()) return;
-        if (store.getNodes(sessionID).some((node) => node.type === 'image' && node.imageUrl === url)) { registerReceipt(); continue; }
+        if (alreadyOnBoard(url)) continue;
         if (firstRestore) {
           // Loading bytes must not overwrite drawing or deletion performed while that request waited.
           if (natural.width <= 0 || natural.height <= 0 || localBitmapNodeIds(sessionID).size > 0 ||
@@ -551,6 +562,7 @@ export function WorkspaceCanvasBoard() {
           captureId: selection.captureId,
           x: placement.x, y: placement.y,
           width: placement.width, height: placement.height,
+          ...(joinsByItself(selection, trackedTaskOf(selection.taskId)) ? { autoJoined: true } : {}),
         })) return;
         registerReceipt();
       }
@@ -609,6 +621,7 @@ export function WorkspaceCanvasBoard() {
           if (!latest.addNode(sessionID, {
             id: generateId(), type: 'image', taskId: result.taskId, imageUrl: url,
             x: placement.x, y: placement.y, width: placement.width, height: placement.height,
+            ...(joinsByItself({}, trackedTaskOf(result.taskId)) ? { autoJoined: true } : {}),
           })) return;
         }
         register(result.key);

@@ -73,6 +73,10 @@ func (g *harnessThreeGateway) SubmitPrepared(ctx context.Context, cmd generation
 	stored, replayed, err := g.repo.Create(ctx, task, generation.Event{TaskID: task.ID, Type: "task.submitted", Data: json.RawMessage(`{}`), CreatedAt: now}, 0)
 	return generation.Accepted{TaskID: stored.ID, Replayed: replayed}, err
 }
+func (*harnessThreeGateway) AttemptRefetch(context.Context, generation.OwnerID, generation.TaskID) (generation.RefetchEligibility, error) {
+	return generation.RefetchEligibility{}, nil
+}
+
 func (g *harnessThreeGateway) VerifyPreparedTaskReplay(ctx context.Context, cmd generation.SubmitPreparedCommand) (generation.Task, error) {
 	g.replays++
 	task, err := g.repo.GetByIdempotency(ctx, cmd.OwnerID, cmd.IdempotencyKey)
