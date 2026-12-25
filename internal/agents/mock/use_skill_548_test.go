@@ -70,3 +70,13 @@ func TestMockReadsTheSkillBeforeActing(t *testing.T) {
 		t.Fatalf("without use_skill the call = %s", name)
 	}
 }
+
+// #1429: the perspective view is asked for only by a request that names it.
+func TestMockAsksForThePerspectiveViewOnlyWhenNamed1429(t *testing.T) {
+	for text, want := range map[string]any{"用 @img2 生成三视图": nil, "用 @img2 生成三视图，加一张透视图": true} {
+		name, arguments := plan(t, []agents.Message{{Role: "user", Content: text}}, allTools)
+		if name != "create_three_view" || arguments["include_perspective"] != want {
+			t.Errorf("%s: %s %v", text, name, arguments)
+		}
+	}
+}

@@ -86,10 +86,16 @@ func (s *Service) viewChecks(ctx context.Context, owner generation.OwnerID, run 
 	if slices.Contains(consistency.SubjectSizeViews, step.Spec.Key) {
 		subjectDelta = consistency.MaxSubjectRatioDelta
 	}
+	// The outline height is compared on the declared views, every later view when
+	// none is (#1429): in a perspective view it follows the camera.
+	maxHeightDelta := consistency.MaxBBoxHeightDelta
+	if views := consistency.SilhouetteHeightViews; len(views) > 0 && !slices.Contains(views, step.Spec.Key) {
+		maxHeightDelta = 0
+	}
 	checks := wrapChecks(imageinspect.Compare(compared.report, against.report, imageinspect.Consistency{
 		MaxSubjectRatioDelta: subjectDelta,
 		MaxBackgroundSpread:  consistency.MaxBackgroundSpread,
-		MaxBBoxHeightDelta:   consistency.MaxBBoxHeightDelta,
+		MaxBBoxHeightDelta:   maxHeightDelta,
 	}), "")
 	// A later view is the same subject again, so it must be complete inside the
 	// frame, as the front view is (#409). This reads the view alone, so its own

@@ -88,6 +88,9 @@ func (executor *Executor) multiviewSelection(ctx context.Context, command chat.T
 	}
 	pictures := &multiviewPictures{group: true}
 	for _, view := range views {
+		if slices.Contains(multiview.ExcludedViews, view.View) {
+			continue // the perspective view is only shown (#1429)
+		}
 		address, named := executor.viewURL(view.TaskID, view.AssetID)
 		if !named {
 			return nil, "", errors.New("generation tool: input asset route missing")
@@ -392,6 +395,59 @@ func (executor *Executor) groupFrontRefusal(ctx context.Context, command chat.To
 	return executor.localized(command, messages.FrontNotFirst), nil
 }
 
+// excludedViewRefusal refuses a call that names a three-view group's picture of
+// a view that is only shown (multiview.excluded_views: the perspective view,
+// #1429) among its own pictures: any model, labelled, ordered or marked, would
+// read it as an orthographic side. The text names the view, so the Agent sends
+// the others.
+func (executor *Executor) excludedViewRefusal(ctx context.Context, command chat.ToolCommand, urls []string) (string, error) {
+	threeView := executor.chat.ThreeView
+	if executor.threeViews == nil || len(threeView.Multiview.ExcludedViews) == 0 {
+		return "", nil
+	}
+	groups, err := executor.threeViews.Groups(ctx, command.OwnerID, command.SessionID)
+	if err != nil {
+		return "", err
+	}
+	for _, group := range groups {
+		for _, view := range group.Views {
+			if view.AssetID == "" || !slices.Contains(threeView.Multiview.ExcludedViews, view.View) {
+				continue
+			}
+			// The picture of a view the person replaced is an input asset, which
+			// has no Task in its address.
+			for _, task := range []string{view.TaskID, ""} {
+				if address, named := executor.viewURL(task, view.AssetID); named && slices.Contains(urls, address) {
+					return executor.viewExcludedText(command, view.View, view.Label), nil
+				}
+			}
+		}
+	}
+	// The listing holds the newest groups only; a generated picture of an older
+	// group is found by its own Task.
+	for _, url := range urls {
+		taskID, generated := executor.taskOfAssetURL(url)
+		if !generated {
+			continue
+		}
+		source, member, err := executor.threeViews.ModelSource(ctx, command.OwnerID, command.SessionID, taskID)
+		if err != nil {
+			return "", err
+		}
+		if member && slices.Contains(threeView.Multiview.ExcludedViews, source.View) {
+			return executor.viewExcludedText(command, source.View, source.Label), nil
+		}
+	}
+	return "", nil
+}
+
+func (executor *Executor) viewExcludedText(command chat.ToolCommand, view, label string) string {
+	if label == "" {
+		label = view
+	}
+	return strings.ReplaceAll(executor.localized(command, executor.chat.ThreeView.Messages.ViewExcluded), "{view}", label)
+}
+
 // groupViewsByURL is the real view of each picture of the session's three-view
 // groups, by the picture's address.
 func (executor *Executor) groupViewsByURL(ctx context.Context, command chat.ToolCommand) (map[string]string, error) {
@@ -427,6 +483,11 @@ func (executor *Executor) groupViewsByURL(ctx context.Context, command chat.Tool
 func (executor *Executor) multiviewReferences(ctx context.Context, command chat.ToolCommand,
 	arguments map[string]json.RawMessage, offering generation.Offering, pictures *multiviewPictures,
 	groups referenceGroups, identity, style, turn []string) (referenceGroups, string, error) {
+	if pictures.fromHandles {
+		if refusal, err := executor.excludedViewRefusal(ctx, command, turn); err != nil || refusal != "" {
+			return groups, refusal, err
+		}
+	}
 	if refusal := executor.fitMultiviewViews(command, offering, pictures, pictures.group); refusal != "" {
 		return groups, refusal, nil
 	}

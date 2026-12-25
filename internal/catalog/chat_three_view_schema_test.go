@@ -2,11 +2,21 @@ package catalog_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 )
+
+func perspectiveStep(a *catalog.ApplicationSchema) *catalog.ChatSkillRecipeStepSchema {
+	for i := range a.Chat.Skills.Recipes {
+		if steps := a.Chat.Skills.Recipes[i].Steps; a.Chat.Skills.Recipes[i].ID == a.Chat.ThreeView.RecipeID {
+			return &steps[len(steps)-1]
+		}
+	}
+	return nil
+}
 
 func TestThreeViewDeclarationsAreValidated(t *testing.T) {
 	t.Parallel()
@@ -93,6 +103,51 @@ func TestThreeViewDeclarationsAreValidated(t *testing.T) {
 		}},
 		{"subject_size_views needs a subject share bound", func(a *catalog.ApplicationSchema) {
 			a.Chat.ThreeView.Consistency.MaxSubjectRatioDelta = 0
+		}},
+		{"silhouette_height_views names a recipe view", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Consistency.SilhouetteHeightViews = []string{"top"}
+		}},
+		{"silhouette_height_views needs a height bound", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Consistency.MaxBBoxHeightDelta = 0
+		}},
+		{"excluded_views names a recipe view", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Multiview.ExcludedViews = []string{"top"}
+		}},
+		{"excluded_views names no view a 3D step takes", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Multiview.ExcludedViews = []string{"right"}
+		}},
+		{"excluded_views needs the refusal text", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Messages.ViewExcluded = ""
+		}},
+		{"the refusal text names the view", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.Messages.ViewExcluded = "not for 3D"
+		}},
+		{"an additional source is a step of the recipe", func(a *catalog.ApplicationSchema) {
+			perspectiveStep(a).AdditionalSourceStepKeys = []string{"top"}
+		}},
+		{"an additional source is not the main one", func(a *catalog.ApplicationSchema) {
+			perspectiveStep(a).AdditionalSourceStepKeys = []string{"front"}
+		}},
+		{"an additional source is named once", func(a *catalog.ApplicationSchema) {
+			perspectiveStep(a).AdditionalSourceStepKeys = []string{"left", "left"}
+		}},
+		{"an additional source is not the step itself", func(a *catalog.ApplicationSchema) {
+			perspectiveStep(a).AdditionalSourceStepKeys = []string{"perspective"}
+		}},
+		{"a step that is always made waits for no optional one", func(a *catalog.ApplicationSchema) {
+			step := perspectiveStep(a)
+			step.Optional, step.AdditionalSourceStepKeys = false, []string{"right"}
+			a.Chat.ThreeView.Multiview.ExcludedViews = nil
+		}},
+		{"an additional source comes before the step", func(a *catalog.ApplicationSchema) {
+			for i := range a.Chat.Skills.Recipes {
+				if a.Chat.Skills.Recipes[i].ID == a.Chat.ThreeView.RecipeID {
+					a.Chat.Skills.Recipes[i].Steps[2].AdditionalSourceStepKeys = []string{"right"}
+				}
+			}
+		}},
+		{"a subject type says how a perspective view is posed", func(a *catalog.ApplicationSchema) {
+			a.Chat.ThreeView.SubjectTypes[0].PerspectiveConstraints = ""
 		}},
 		{"the palette distance is a share", func(a *catalog.ApplicationSchema) {
 			a.Chat.ThreeView.Consistency.Appearance.Palette.MaxDistance = 1.5
@@ -272,7 +327,7 @@ func TestDefaultThreeViewDeclaresTheDesignSheetUse(t *testing.T) {
 			recipe = &c.Application().Chat.Skills.Recipes[i]
 		}
 	}
-	if recipe == nil || len(recipe.Steps) != 4 {
+	if recipe == nil || len(recipe.Steps) != 5 {
 		t.Fatalf("design sheet recipe = %+v", recipe)
 	}
 	for _, step := range recipe.Steps[1:] {
@@ -282,6 +337,18 @@ func TestDefaultThreeViewDeclaresTheDesignSheetUse(t *testing.T) {
 	}
 	if recipe.Steps[3].Optional != true {
 		t.Fatalf("the right view stays optional: %+v", recipe.Steps[3])
+	}
+	// #1429: the perspective view, last, optional and only shown.
+	if step := recipe.Steps[4]; step.Key != "perspective" || !step.Optional ||
+		!slices.Equal(step.AdditionalSourceStepKeys, []string{"left"}) ||
+		!slices.Equal(three.Multiview.ExcludedViews, []string{"perspective"}) ||
+		slices.Contains(three.Multiview.ViewOrder, "perspective") {
+		t.Fatalf("perspective step = %+v, multiview = %+v", step, three.Multiview)
+	}
+	for _, consistency := range []catalog.ChatThreeViewConsistencySchema{three.Consistency, *design.Consistency} {
+		if !slices.Equal(consistency.SilhouetteHeightViews, []string{"left", "back", "right"}) {
+			t.Fatalf("silhouette_height_views = %v", consistency.SilhouetteHeightViews)
+		}
 	}
 }
 

@@ -258,6 +258,12 @@ func newContinuationFixture(t *testing.T, withPlan bool) *continuationFixture {
 
 func newContinuationFixtureWithMode(t *testing.T, withPlan bool, mode string) *continuationFixture {
 	t.Helper()
+	return newContinuationFixtureOf(t, withPlan, mode)
+}
+
+// newContinuationFixtureOf is the four-view recipe with more steps after it.
+func newContinuationFixtureOf(t *testing.T, withPlan bool, mode string, more ...skillrun.StepSpec) *continuationFixture {
+	t.Helper()
 	ctx := context.Background()
 	repo, _, _ := skillFixture(t)
 	insertGrantTurn(t, repo, "turn-a", "owner-a", "session-a")
@@ -275,6 +281,7 @@ func newContinuationFixtureWithMode(t *testing.T, withPlan bool, mode string) *c
 			OfferingRevision: "r7", PromptTemplate: "right view", PromptParameter: "prompt",
 			SourceParameter: "reference_assets", OutputRole: "image", SourceStepKey: "front", Optional: true},
 	}}
+	recipe.Steps = append(recipe.Steps, more...)
 	runs, err := skillrun.NewService(repo, testRecipeResolver{recipe})
 	if err != nil {
 		t.Fatal(err)
@@ -707,14 +714,14 @@ func (f *continuationFixture) startFrontByPolicy(t *testing.T) string {
 
 // continueAll finishes each submitted view and asks for the next, returning the
 // views in the order the server submitted them and the last result.
-func (f *continuationFixture) continueAll(t *testing.T, includeRight bool, first string) ([]string, threeview.ContinuationResult) {
+func (f *continuationFixture) continueAll(t *testing.T, optional []string, first string) ([]string, threeview.ContinuationResult) {
 	t.Helper()
 	ctx := context.Background()
 	task := first
 	var order []string
 	for i := 0; i < 6; i++ {
 		f.finish(t, task, "asset-"+strconv.Itoa(i))
-		result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", includeRight)
+		result, err := f.views.ContinueWith(ctx, "owner-a", "session-a", f.run.ID, task, "turn-a", optional)
 		if err != nil {
 			t.Fatalf("continue %d: %v", i, err)
 		}
@@ -740,7 +747,7 @@ func TestAutoModeContinuesTheRequiredViewsWithoutAPlan(t *testing.T) {
 	if ok, err := f.views.CanContinue(ctx, "owner-a", "session-a", f.run.ID); err != nil || !ok {
 		t.Fatalf("auto mode cannot continue: %v %v", ok, err)
 	}
-	order, last := f.continueAll(t, false, f.startFrontByPolicy(t))
+	order, last := f.continueAll(t, nil, f.startFrontByPolicy(t))
 	if len(order) != 2 || order[0] != "left" || order[1] != "back" {
 		t.Fatalf("submitted views after the front = %v, want left then back", order)
 	}
@@ -765,7 +772,7 @@ func TestAutoModeContinuesTheRequiredViewsWithoutAPlan(t *testing.T) {
 // view too, after the three required ones, with the front output as its source.
 func TestAutoModeMakesTheRightViewForAFourViewRequest(t *testing.T) {
 	f := newContinuationFixtureWithMode(t, false, "auto")
-	order, last := f.continueAll(t, true, f.startFrontByPolicy(t))
+	order, last := f.continueAll(t, []string{"right"}, f.startFrontByPolicy(t))
 	if len(order) != 3 || order[0] != "left" || order[1] != "back" || order[2] != "right" {
 		t.Fatalf("submitted views after the front = %v, want left, back, right", order)
 	}

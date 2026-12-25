@@ -7,14 +7,16 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
+func ids(assets ...generation.AssetID) []generation.AssetID { return assets }
+
 func TestRecipeInputFreezesExactPromptAndSource(t *testing.T) {
 	spec := StepSpec{
 		PromptTemplate:  "right side, preserve identity",
 		PromptParameter: "prompt", SourceParameter: "reference_assets",
 		StaticInput: map[string]json.RawMessage{"quality": json.RawMessage(`"high"`)},
 	}
-	input, err := stepInput(spec, generation.AssetID("image-a"), "")
-	if err != nil || !MatchesPreparedInput(spec, "image-a", "", input) {
+	input, err := stepInput(spec, ids("image-a"))
+	if err != nil || !MatchesPreparedInput(spec, ids("image-a"), input) {
 		t.Fatalf("recipe input: %s %v", input, err)
 	}
 	for _, changed := range []json.RawMessage{
@@ -23,12 +25,12 @@ func TestRecipeInputFreezesExactPromptAndSource(t *testing.T) {
 		json.RawMessage(`{"prompt":"right side, preserve identity","reference_assets":["image-a","image-b"],"quality":"high"}`),
 		json.RawMessage(`{"prompt":"right side, preserve identity","reference_assets":["image-a"],"quality":"low"}`),
 	} {
-		if MatchesPreparedInput(spec, "image-a", "", changed) {
+		if MatchesPreparedInput(spec, ids("image-a"), changed) {
 			t.Fatalf("changed recipe input accepted: %s", changed)
 		}
 	}
 	spec.StaticInput["prompt"] = json.RawMessage(`"override"`)
-	if _, err := stepInput(spec, "image-a", ""); err == nil {
+	if _, err := stepInput(spec, ids("image-a")); err == nil {
 		t.Fatal("static input overwrote recipe prompt")
 	}
 }
@@ -41,8 +43,8 @@ func TestRecipeInputFreezesTheSourcePictureAsASecondReference(t *testing.T) {
 		PromptTemplate: "left view, keep the pose", PromptParameter: "prompt",
 		SourceParameter: "reference_assets", IncludeSourceAsset: true,
 	}
-	input, err := stepInput(spec, "front-view", "original")
-	if err != nil || !MatchesPreparedInput(spec, "front-view", "original", input) {
+	input, err := stepInput(spec, ids("front-view", "original"))
+	if err != nil || !MatchesPreparedInput(spec, ids("front-view", "original"), input) {
 		t.Fatalf("two-source input: %s %v", input, err)
 	}
 	var frozen map[string]json.RawMessage
@@ -62,12 +64,12 @@ func TestRecipeInputFreezesTheSourcePictureAsASecondReference(t *testing.T) {
 		{"front-view", "other"},
 	} {
 		encoded, _ := json.Marshal(map[string]any{"prompt": spec.PromptTemplate, "reference_assets": changed})
-		if MatchesPreparedInput(spec, "front-view", "original", encoded) {
+		if MatchesPreparedInput(spec, ids("front-view", "original"), encoded) {
 			t.Fatalf("changed reference list accepted: %v", changed)
 		}
 	}
 	// A recipe that names the same picture twice cannot freeze an input.
-	if _, err := stepInput(spec, "same", "same"); err == nil {
+	if _, err := stepInput(spec, ids("same", "same")); err == nil {
 		t.Fatal("a step cannot take the same picture twice")
 	}
 }
@@ -90,7 +92,7 @@ func TestRecipeInputAcceptsAFittedCopyOfItsSource(t *testing.T) {
 		encoded, _ := json.Marshal(map[string]any{"prompt": spec.PromptTemplate, "reference_assets": assets})
 		return encoded
 	}
-	if ok, err := MatchesFittedPreparedInput(spec, "front-view", "original", frozen("front-fit", "original"), fitted); err != nil || !ok {
+	if ok, err := MatchesFittedPreparedInput(spec, ids("front-view", "original"), frozen("front-fit", "original"), fitted); err != nil || !ok {
 		t.Fatalf("fitted copy of the source refused: %v %v", ok, err)
 	}
 	for _, changed := range [][]string{
@@ -98,11 +100,11 @@ func TestRecipeInputAcceptsAFittedCopyOfItsSource(t *testing.T) {
 		{"original", "front-fit"},
 		{"front-fit"},
 	} {
-		if ok, err := MatchesFittedPreparedInput(spec, "front-view", "original", frozen(changed...), fitted); err != nil || ok {
+		if ok, err := MatchesFittedPreparedInput(spec, ids("front-view", "original"), frozen(changed...), fitted); err != nil || ok {
 			t.Fatalf("changed reference list accepted: %v (%v)", changed, err)
 		}
 	}
-	if MatchesPreparedInput(spec, "front-view", "original", frozen("front-fit", "original")) {
+	if MatchesPreparedInput(spec, ids("front-view", "original"), frozen("front-fit", "original")) {
 		t.Fatal("a copy matched without a derivation record")
 	}
 }

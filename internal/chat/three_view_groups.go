@@ -19,7 +19,9 @@ type ThreeViewGroupFact struct {
 // attempt and picture; they are not shown to the Agent and only let a refusal
 // tell which group a value the Agent passed by mistake belongs to.
 type ThreeViewViewFact struct {
-	View    string
+	View string
+	// Label is the view's name for people; empty in a fact made without one.
+	Label   string
 	Status  string
 	TaskID  string
 	AssetID string

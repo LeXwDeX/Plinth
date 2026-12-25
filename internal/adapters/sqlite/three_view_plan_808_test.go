@@ -130,7 +130,7 @@ func TestApproveModeFinishesTheGroupWhateverThePlanSays808(t *testing.T) {
 // right view and for the views it covers: the right view stays unmade (#663).
 func TestApproveModeWithAPlanCoveringThreeViewsLeavesTheRightViewAlone808(t *testing.T) {
 	f := newContinuationFixtureWithMode(t, true, "budget")
-	order, last := f.continueAll(t, true, f.startFront(t))
+	order, last := f.continueAll(t, []string{"right"}, f.startFront(t))
 	if len(order) != 2 || last.Paused || len(last.Completed) != 3 {
 		t.Fatalf("budget series = %v, last %+v", order, last)
 	}
@@ -147,14 +147,14 @@ func TestStrictConsentRedrawsStopAtTheAttemptLimit808(t *testing.T) {
 	ctx := context.Background()
 	front := f.startFrontApprovedByPerson(t)
 	f.finish(t, front, "asset-front")
-	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50)
+	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", nil, 50)
 	if err != nil || result.TaskID == "" {
 		t.Fatalf("left submit: %+v %v", result, err)
 	}
 	left := result.TaskID
 	f.finish(t, left, "asset-left")
 	f.assets.bad["asset-left"] = continuationPicture(t, 64, 64, 28, 20, 8)
-	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, left, "turn-a", false, 50)
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, left, "turn-a", nil, 50)
 	if err != nil || !result.Retried || result.Attempt != 1 || result.TaskID == "" {
 		t.Fatalf("first redraw: %+v err=%v", result, err)
 	}
@@ -164,7 +164,7 @@ func TestStrictConsentRedrawsStopAtTheAttemptLimit808(t *testing.T) {
 	retry := result.TaskID
 	f.finish(t, retry, "asset-left-2")
 	f.assets.bad["asset-left-2"] = continuationPicture(t, 64, 64, 28, 20, 8)
-	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, retry, "turn-a", false, 50)
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, retry, "turn-a", nil, 50)
 	if err != nil || !result.Paused || result.Reason != threeview.ReasonConsistencyExhausted || result.TaskID != "" {
 		t.Fatalf("second redraw: %+v err=%v, want it stopped at max_attempts_per_view", result, err)
 	}

@@ -59,7 +59,7 @@ func newThreeViewWorld(t *testing.T) threeViewWorld {
 	world := pendingApprovalBrowsers(t, nil)
 	asset := uploadSkillSource(t, world.handler, world.cookie)
 	create := grantTestRequest(t, world.handler, world.cookie, http.MethodPost, "/api/v1/skill-runs",
-		`{"session_id":"`+world.sessionID+`","recipe_id":"image-three-view","recipe_revision":"2026-11-10.243.1",`+
+		`{"session_id":"`+world.sessionID+`","recipe_id":"image-three-view","recipe_revision":"2026-12-25.1429.1",`+
 			`"offering_id":"openai/gpt-image-2/image-to-image","source_asset_id":"`+asset+`"}`, "three-view-group")
 	var run struct {
 		ID string `json:"id"`
@@ -109,16 +109,17 @@ func TestThreeViewGroupProducesAllThreeViewsOneAtATime(t *testing.T) {
 	world := newThreeViewWorld(t)
 	groups := world.groups(t, world.sessionID)
 	if len(groups) != 1 || groups[0].RunID != world.runID || groups[0].Kind != "three_view" ||
-		groups[0].Label != "三视图" || groups[0].Complete || len(groups[0].Slots) != 4 {
+		groups[0].Label != "三视图" || groups[0].Complete || len(groups[0].Slots) != 5 {
 		t.Fatalf("fresh group = %+v", groups)
 	}
-	// The views are the multiview view keys; the right view is optional (#65).
+	// The views are the multiview view keys; the right view (#65) and the
+	// perspective view (#1429) are optional.
 	// A later view waits until the front view is finally usable (#243).
-	for index, key := range []string{"front", "left", "back", "right"} {
+	for index, key := range []string{"front", "left", "back", "right", "perspective"} {
 		slot := groups[0].Slots[index]
 		wantStartable := key == "front"
 		if slot.Key != key || slot.Status != "not_started" || slot.Startable != wantStartable ||
-			slot.TaskID != "" || slot.Retryable || slot.Optional != (key == "right") {
+			slot.TaskID != "" || slot.Retryable || slot.Optional != (key == "right" || key == "perspective") {
 			t.Fatalf("fresh %s slot = %+v", key, slot)
 		}
 	}
@@ -143,6 +144,10 @@ func TestThreeViewGroupProducesAllThreeViewsOneAtATime(t *testing.T) {
 	}
 	// The later views start once the front view finished and was accepted.
 	world.runTasksToCompletion(t, front.TaskID)
+	// The perspective view also needs the left view (#1429).
+	if status, _ := world.advance(t, "perspective", "start", 0); status != http.StatusConflict || world.tasks(t) != 1 {
+		t.Fatalf("perspective without the left view: %d, %d tasks", status, world.tasks(t))
+	}
 	for _, key := range []string{"left", "back"} {
 		if status, group := world.advance(t, key, "start", 0); status != http.StatusOK || group.slot(t, key).TaskID == "" {
 			t.Fatalf("start %s: %d %+v", key, status, group.Slots)
@@ -162,9 +167,9 @@ func TestThreeViewGroupProducesAllThreeViewsOneAtATime(t *testing.T) {
 		t.Fatalf("the three required views finished but the group is not complete: %+v", groups[0].Slots)
 	}
 	for _, slot := range groups[0].Slots {
-		if slot.Key == "right" {
+		if slot.Key == "right" || slot.Key == "perspective" {
 			if slot.Status != "not_started" || !slot.Startable {
-				t.Fatalf("the optional right view must stay startable: %+v", slot)
+				t.Fatalf("an optional view must stay startable: %+v", slot)
 			}
 			continue
 		}

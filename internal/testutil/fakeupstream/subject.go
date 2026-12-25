@@ -28,6 +28,8 @@ const (
 	ViewLeft  = "left"
 	ViewBack  = "back"
 	ViewRight = "right"
+	// ViewPerspective is a three-quarter view with depth (#1429).
+	ViewPerspective = "perspective"
 )
 
 // pictureScene is what a prompt and a reference picture resolve to: everything
@@ -184,6 +186,7 @@ var (
 	asksForWhole = regexp.MustCompile(`^(?:画面|图片|图中|参考图|中|里|的)*主体|^ (?:the|this) (?:main )?subject\b`)
 	noText       = regexp.MustCompile(`无文字|不要文字|没有文字|不要.{0,12}文字|\b(?:no|without|do not add|don't add|not add)\b[^.\n]*\b(?:text|captions?|labels?|words|letters|watermarks?)\b`)
 	otherViews   = regexp.MustCompile(`\b(left|right|back|rear|side)(?:[- ]side)?[- ]view\b|(左视|左侧视|左侧面|侧视|侧面|右视|右侧视|右侧面|背视|后视|背面)`)
+	perspective  = regexp.MustCompile(`\bperspective view\b|透视图|透视视图`)
 	frontView    = regexp.MustCompile(`\bfront(?:al)?[- ]view\b|正视|正面`)
 	// fakeMarker is a control marker for the fake itself ([[fake:...]]).
 	fakeMarker = regexp.MustCompile(`\[\[[^\]]*\]\]`)
@@ -359,11 +362,15 @@ func coloursOf(text string, near int) (subject [3]uint8, subjectAt int, backdrop
 
 // viewOf is the camera view a prompt asks for. The view prompts of a view set
 // also mention the front view they start from, so one other view wins over the
-// front; a prompt that lists several other views asks for none of them.
+// front; a prompt that lists several other views asks for none of them. A
+// perspective view names the views it is made from, so it wins over them all.
 func viewOf(text string) string {
 	names := map[string]string{"left": ViewLeft, "side": ViewLeft, "right": ViewRight, "back": ViewBack, "rear": ViewBack,
 		"左视": ViewLeft, "左侧视": ViewLeft, "左侧面": ViewLeft, "侧视": ViewLeft, "侧面": ViewLeft,
 		"右视": ViewRight, "右侧视": ViewRight, "右侧面": ViewRight, "背视": ViewBack, "后视": ViewBack, "背面": ViewBack}
+	if perspective.MatchString(text) {
+		return ViewPerspective
+	}
 	view := ""
 	for _, match := range otherViews.FindAllStringSubmatch(text, -1) {
 		found := names[match[1]+match[2]]

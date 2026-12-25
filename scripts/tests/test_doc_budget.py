@@ -73,7 +73,8 @@ GRANDFATHERED = {
     # +1307 bytes: which views each model takes, and changing the model on the panel (#1392), a product rule.
     # +65 bytes: a timeout the provider does not say was free asks the person first too (#1360), a product rule.
     # +512 bytes: what a format too large to save means for the person (#1395), a product rule.
-    "docs/product.md": (357894, 3238, 74),
+    # +1068 bytes: what the optional perspective view is, when it is made and what it is not used for (#1429), a product rule.
+    "docs/product.md": (358962, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -107,7 +108,8 @@ GRANDFATHERED = {
     # +375 bytes: the upgrade note of #1421 (two optional texts).
     # +1107 bytes: one pull request per version, and the release of a version branch (#1423).
     # +837 bytes: the upgrade note of #1395 (an optional field, new messages, the larger GLB limit).
-    "docs/deployment.md": (185790, 1752, 39),
+    # +802 bytes: the upgrade note of #1429 (what a custom Catalog copies to get the perspective view, and rolling back).
+    "docs/deployment.md": (186592, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -162,7 +164,9 @@ GRANDFATHERED = {
     # +393 bytes: a timeout whose charge is open in the retry budgets (#1360), same rule.
     # +98 bytes: a plan continuation of a production-list item stays the item's (#1360), same rule.
     # +117 bytes: such a result is never a picture the person just put there (#1427), same rule.
-    "docs/architecture/07-generation-processing.md": (1020981, 7256, 388),
+    # +3159 bytes: steps drawn from several views, and a view that is only shown (#1429), a data and execution contract
+    # change.
+    "docs/architecture/07-generation-processing.md": (1024140, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

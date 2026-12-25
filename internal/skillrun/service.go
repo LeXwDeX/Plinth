@@ -148,17 +148,59 @@ func withBoardSource(recipe Recipe, fromBoard bool) Recipe {
 }
 
 // boardAssets is the step's picture that came from the board: the run's
-// original source, never the view another step made from it.
+// original source, never a view another step made from it.
 func (execution Execution) boardAssets() []generation.AssetID {
-	switch {
+	switch additional := execution.AdditionalSourceAssetIDs; {
 	case !execution.Step.Spec.SourceFromBoard:
 		return nil
 	case execution.Step.Spec.SourceStepKey == "":
 		return []generation.AssetID{execution.SourceAssetID}
-	case execution.SecondSourceAssetID != "":
-		return []generation.AssetID{execution.SecondSourceAssetID}
+	case execution.Step.Spec.IncludeSourceAsset && len(additional) > 0:
+		return []generation.AssetID{additional[len(additional)-1]}
 	}
 	return nil
+}
+
+// sources are the step's references in the order they are sent.
+func (execution Execution) sources() []generation.AssetID {
+	return append([]generation.AssetID{execution.SourceAssetID}, execution.AdditionalSourceAssetIDs...)
+}
+
+// StepSources is the one rule for which pictures a step is drawn from now, in
+// the order they are sent: its SourceStepKey view (the run's original picture
+// without one), its AdditionalSourceStepKeys views, then the original picture
+// when IncludeSourceAsset asks for it. A picture the person put in place of a
+// view is that view, whatever its own attempt did (#65, #243); a view that is
+// neither replaced nor accepted refuses the step.
+func StepSources(run Run, spec StepSpec) ([]generation.AssetID, error) {
+	keys := spec.SourceStepKeys()
+	if len(keys) == 0 {
+		if spec.IncludeSourceAsset || len(spec.AdditionalSourceStepKeys) > 0 {
+			return nil, ErrConflict
+		}
+		return []generation.AssetID{run.SourceAssetID}, nil
+	}
+	sources := make([]generation.AssetID, 0, len(keys)+1)
+	for _, key := range keys {
+		source := generation.AssetID("")
+		for _, prior := range run.Steps {
+			switch {
+			case prior.Spec.Key != key:
+			case prior.ReplacementAssetID != "":
+				source = prior.ReplacementAssetID
+			case prior.Phase == OutputReady && prior.Review == Accepted:
+				source = prior.OutputAssetID
+			}
+		}
+		if source == "" {
+			return nil, ErrConflict
+		}
+		sources = append(sources, source)
+	}
+	if spec.IncludeSourceAsset {
+		sources = append(sources, run.SourceAssetID)
+	}
+	return sources, nil
 }
 
 func (s *Service) Get(ctx context.Context, owner generation.OwnerID, runID string) (Run, error) {
@@ -257,37 +299,13 @@ func (s *Service) ResolveExecution(ctx context.Context, owner generation.OwnerID
 		if step.Spec.Key != stepKey {
 			continue
 		}
-		source := run.SourceAssetID
-		if step.Spec.SourceStepKey != "" {
-			found := false
-			for _, prior := range run.Steps {
-				if prior.Spec.Key != step.Spec.SourceStepKey {
-					continue
-				}
-				// A picture the person put in place of the source view is the
-				// source, whatever its own attempt did (#65, #243).
-				if prior.ReplacementAssetID != "" {
-					source, found = prior.ReplacementAssetID, true
-					break
-				}
-				if prior.Phase == OutputReady && prior.Review == Accepted && prior.OutputAssetID != "" {
-					source, found = prior.OutputAssetID, true
-					break
-				}
-			}
-			if !found {
-				return Execution{}, ErrConflict
-			}
+		sources, err := StepSources(run, step.Spec)
+		if err != nil {
+			return Execution{}, err
 		}
 		op, key, planStep := StepIdentityAt(run.ID, stepKey, step.Attempt)
-		// A recipe that asks for the original picture beside the source view
-		// gets it as the second reference (#409); every other step keeps one.
-		second := generation.AssetID("")
-		if step.Spec.IncludeSourceAsset {
-			second = run.SourceAssetID
-		}
 		return Execution{Harness: run.Harness, RunID: run.ID, OwnerID: owner, SessionID: run.SessionID,
-			Step: step, SourceAssetID: source, SecondSourceAssetID: second, OperationID: op,
+			Step: step, SourceAssetID: sources[0], AdditionalSourceAssetIDs: sources[1:], OperationID: op,
 			IdempotencyKey: key, PlanStepID: planStep}, nil
 	}
 	return Execution{}, ErrMissing
@@ -316,8 +334,15 @@ func ValidateRecipe(recipe Recipe) error {
 			}
 		}
 		if (step.SourceStepKey != "" && !seen[step.SourceStepKey]) || (step.Optional && len(seen) == 0) ||
-			(step.IncludeSourceAsset && step.SourceStepKey == "") {
+			((step.IncludeSourceAsset || len(step.AdditionalSourceStepKeys) > 0) && step.SourceStepKey == "") {
 			return ErrInvalid
+		}
+		used := map[string]bool{step.SourceStepKey: true}
+		for _, key := range step.AdditionalSourceStepKeys {
+			if !seen[key] || used[key] {
+				return ErrInvalid
+			}
+			used[key] = true
 		}
 		seen[step.Key] = true
 	}

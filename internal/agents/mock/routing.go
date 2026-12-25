@@ -611,7 +611,11 @@ func (adapter *Adapter) route(request agents.Request, text string) (string, map[
 		// #611: with a view Skill picked by hand, a four-view request goes to
 		// the same tool; the picked Skill's text says how.
 		handle := firstOr(imageHandle, firstOr(imageFromSelection, selectedAlias))
-		return toolCreateThreeView, map[string]any{"reference_handles": []string{handle}}
+		args := map[string]any{"reference_handles": []string{handle}}
+		if strings.Contains(text, "透视图") { // #1429: only a request that says so
+			args["include_perspective"] = true
+		}
+		return toolCreateThreeView, args
 
 	case adapter.wants(request, toolRetextureModel) &&
 		(strings.Contains(text, "换贴图") || strings.Contains(text, "重贴图") || strings.Contains(lower, "retexture")):

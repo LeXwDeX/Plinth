@@ -68,8 +68,9 @@ func TestEveryModeFinishesTheGroupAfterTheFrontView808(t *testing.T) {
 	for _, mode := range []string{"auto", "budget", "manual"} {
 		for _, includeRight := range []bool{false, true} {
 			name := mode + "/three views"
-			wantViews := []string{"left", "back"}
+			wantViews, optional := []string{"left", "back"}, []string(nil)
 			if includeRight {
+				optional = []string{"right"}
 				name, wantViews = mode+"/four views", []string{"left", "back", "right"}
 			}
 			t.Run(name, func(t *testing.T) {
@@ -78,7 +79,7 @@ func TestEveryModeFinishesTheGroupAfterTheFrontView808(t *testing.T) {
 				if ok, err := f.views.CanContinue(ctx, "owner-a", "session-a", f.run.ID); err != nil || !ok {
 					t.Fatalf("CanContinue = %v %v, want true in every mode", ok, err)
 				}
-				order, last := f.continueAll(t, includeRight, f.startFirstView(t, mode))
+				order, last := f.continueAll(t, optional, f.startFirstView(t, mode))
 				if strings.Join(order, ",") != strings.Join(wantViews, ",") {
 					t.Fatalf("submitted views after the front = %v, want %v", order, wantViews)
 				}
@@ -147,11 +148,11 @@ func TestTheApprovalWindowOnlyCountsTheLaterViews808(t *testing.T) {
 					} else {
 						front = f.startFrontByPolicy(t)
 					}
-					order, last := f.continueAll(t, includeRight, front)
-					want := 2
+					want, optional := 2, []string(nil)
 					if includeRight {
-						want = 3
+						want, optional = 3, []string{"right"}
 					}
+					order, last := f.continueAll(t, optional, front)
 					if len(order) != want || last.Paused || !last.Group.Complete {
 						t.Fatalf("views after the front = %v, last = %+v", order, last)
 					}
@@ -360,12 +361,12 @@ func TestStrictConsentSurvivesARedrawOfTheFrontView808(t *testing.T) {
 	front := f.startFrontApprovedByPerson(t)
 	f.finish(t, front, "asset-front")
 	f.assets.bad["asset-front"] = continuationPicture(t, 64, 64, 0, 0, 40) // touches the frame: rejected
-	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50)
+	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", nil, 50)
 	if err != nil || !result.Retried || result.View != "front" || result.TaskID == "" {
 		t.Fatalf("front redraw = %+v err=%v", result, err)
 	}
 	f.finish(t, result.TaskID, "asset-front-2")
-	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 50)
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", nil, 50)
 	if err != nil || result.Paused || result.View != "left" || result.TaskID == "" {
 		t.Fatalf("left after the front redraw = %+v err=%v, want it to go on on the person's consent", result, err)
 	}
@@ -410,7 +411,7 @@ func TestStrictModeDoesNotTakeAnotherModesFrontRedrawAsConsent808(t *testing.T) 
 	front := f.startFrontByPolicy(t)
 	f.finish(t, front, "asset-front")
 	f.assets.bad["asset-front"] = continuationPicture(t, 64, 64, 0, 0, 40) // touches the frame: rejected
-	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50)
+	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", nil, 50)
 	if err != nil || !result.Retried || result.View != "front" || result.TaskID == "" {
 		t.Fatalf("front redraw = %+v err=%v", result, err)
 	}
@@ -420,7 +421,7 @@ func TestStrictModeDoesNotTakeAnotherModesFrontRedrawAsConsent808(t *testing.T) 
 	modes.mode = "manual"
 	f.finish(t, result.TaskID, "asset-front-2")
 	submits := f.gateway.submits
-	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 50)
+	result, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", nil, 50)
 	if err != nil || !result.Paused || result.Reason != threeview.ReasonBudgetNotCovered || result.TaskID != "" ||
 		f.gateway.submits != submits {
 		t.Fatalf("strict continuation after an auto redraw of the front = %+v err=%v", result, err)

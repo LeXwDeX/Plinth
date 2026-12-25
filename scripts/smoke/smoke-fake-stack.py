@@ -2423,9 +2423,9 @@ def scenario_three_view(work, api, offerings):
     _three_view_heavy_front(work, api, offerings)
 
 
-def _three_view_auto_arm(work, api, picture_url, label, include_right):
-    """One auto-mode session: a single create_three_view call (with include_right for
-    the four-view request) finishes every asked-for view in the same turn, with no
+def _three_view_auto_arm(work, api, picture_url, label, optional=()):
+    """One auto-mode session: a single create_three_view call (with include_<view> for
+    each optional view) finishes every asked-for view in the same turn, with no
     click and no approval card. Returns the group, or None when the arm stopped."""
     session = new_session(api)
     status, _ = api.json("PUT", f"/api/v1/chat/sessions/{session}/approval", {"approvalMode": "auto"})
@@ -2433,19 +2433,18 @@ def _three_view_auto_arm(work, api, picture_url, label, include_right):
         record(f"{label}: auto approval mode", False, f"PUT {status}")
         return None
     args = {"reference_image_indices": [1], "subject_type": "humanoid"}
-    if include_right:
-        args["include_right"] = True
+    args.update({f"include_{key}": True for key in optional})
     marker = "[[fake:tool:create_three_view " + json.dumps(args, separators=(",", ":")) + "]]"
-    words = "生成四视图 " if include_right else "生成三视图 "
+    words = "生成四视图 " if "right" in optional else "生成三视图 "
     # #611: the Skill is picked by hand, so the call is marked with it as the person's.
-    picked = {"id": "system-four-view", "name": "四视图"} if include_right else THREE_VIEW_PICK
+    picked = {"id": "system-four-view", "name": "四视图"} if "right" in optional else THREE_VIEW_PICK
     status, _ = _send_chat(api, session, {"content": words + marker, "creative_domain": "image",
                                            "ai_model": THREE_VIEW_IMAGE, "image_urls": [picture_url],
                                            "_skill": picked})
     if status not in (200, 201, 202):
         record(f"{label}: start the views", False, f"send {status}")
         return None
-    keys = FOUR_VIEW_KEYS if include_right else ("front", "left", "back")
+    keys = ("front", "left", "back", *optional)
     # Watch for an approval card the whole time the views run, not only at the end.
     seen_pending = []
     end = time.time() + 180
@@ -2466,15 +2465,15 @@ def _three_view_auto_arm(work, api, picture_url, label, include_right):
     asked = [slot for slot in slots.values() if not slot.get("optional") or slot.get("status") != "not_started"]
     finished = [slot for slot in asked if slot.get("status") == "succeeded"]
     want = len(keys)
-    record(f"{label}: one turn finishes {'front, left, back and right' if include_right else 'front, left and back'}"
+    record(f"{label}: one turn finishes {', '.join(keys)}"
            f" without a click, group {want}/{want}",
            bool(group) and group.get("complete") is True and len(asked) == want and len(finished) == want
            and all(statuses.get(key) == "succeeded" for key in keys)
-           and (statuses.get("right") == "succeeded" if include_right else statuses.get("right") == "not_started"),
+           and all(statuses.get(key) == "not_started" for key in ("right", "perspective") if key not in optional),
            f"progress {len(finished)}/{len(asked)} complete={group.get('complete') if group else None} slots={statuses}")
     image_tasks = [task for task in session_tasks(api, session)
                    if task.get("capability") == "image-to-image" and task.get("state") != "CANCELED"]
-    record(f"{label}: exactly {want} image tasks run" + ("" if include_right else ", the optional right view does not"),
+    record(f"{label}: exactly {want} image tasks run, no optional view that was not asked for",
            len(image_tasks) == want, f"image tasks {[t.get('state') for t in image_tasks]}")
     pending = api.json("GET", f"/api/v1/chat/sessions/{session}/pending-approvals")[1].get("items") or []
     record(f"{label}: no approval card appears while the views run or after",
@@ -2482,21 +2481,21 @@ def _three_view_auto_arm(work, api, picture_url, label, include_right):
     calls = _tool_call_arguments(work, "main", session, "create_three_view")
     turns = _session_turn_count(work, "main", session)
     record(f"{label}: one create_three_view call in one turn, and the turn ends by itself",
-           len(calls) == 1 and bool(calls[0].get("include_right")) == include_right and turns == 1 and done,
+           len(calls) == 1 and {key for key in calls[0] if key.startswith("include_")} == {f"include_{key}" for key in optional} and turns == 1 and done,
            f"calls={json.dumps(calls, ensure_ascii=False)[:200]} turns={turns} done={done}")
     _record_picked_skill_mark(api, session, label, picked["id"])
     front_asset = (slots.get("front") or {}).get("output_asset_id") or ""
     prepared = _prepared_inputs(work, "main", session)
     fed_front = {}
     needles = [("clean left view", "left"), ("clean back view", "back")]
-    if include_right:
-        needles.append(("clean right view", "right"))
+    needles += [item for item in (("clean right view", "right"), ("three-quarter perspective view", "perspective")) if item[1] in optional]
+    left_asset = (slots.get("left") or {}).get("output_asset_id") or ""
     for needle, key in needles:
         match = next((item for item in prepared
                       if needle in json.dumps(item.get("normalized_input"), ensure_ascii=False)), None)
         assets = _prepared_reference_assets(match) if match else []
-        fed_front[key] = bool(front_asset) and bool(assets) and assets[0] == front_asset
-    record(f"{label}: the later views' frozen inputs use the front output as their source",
+        fed_front[key] = bool(front_asset) and assets == ([front_asset, left_asset] if key == "perspective" else [front_asset])
+    record(f"{label}: the later views' frozen inputs use the front output as their source, the perspective view also the left one",
            bool(front_asset) and all(fed_front.get(key) for _, key in needles),
            f"front asset {front_asset or 'none'}, fed front {fed_front}")
     return group
@@ -2531,16 +2530,17 @@ def _session_turn_count(work, stack, session):
 def _three_view_auto(work, api, offerings):
     """#663: in the auto approval mode one create_three_view call makes every view
     in the same turn (the server continues as a person clicking each view would);
-    a four-view request (include_right) also makes the right view, so the group
-    reads 4/4. No click, no approval card."""
+    include_right also makes the right view, so the group reads 4/4, and
+    include_perspective (#1429) the perspective view, last. No click, no approval card."""
     picture = upload_asset(api, "auto-reference.png",
                            make_picture(96, 192, (255, 255, 255), [((32, 24, 64, 168), (52, 58, 70))]), "image/png")
     if not picture:
         record("three-view auto: upload the reference picture", False, "upload refused")
         return
     picture_url = f"/api/v1/assets/{picture}"
-    _three_view_auto_arm(work, api, picture_url, "three-view auto", False)
-    _three_view_auto_arm(work, api, picture_url, "four-view auto", True)
+    _three_view_auto_arm(work, api, picture_url, "three-view auto")
+    _three_view_auto_arm(work, api, picture_url, "four-view auto", ("right",))
+    _three_view_auto_arm(work, api, picture_url, "perspective auto", ("perspective",))
 
 
 def _approve_view_card(api, session, request_id):

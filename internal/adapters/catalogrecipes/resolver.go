@@ -34,8 +34,8 @@ func (r *Resolver) ResolveRecipe(_ context.Context, id string, selected generati
 		if declaration.ID != id {
 			continue
 		}
-		frontConstraints, viewConstraints := subjectConstraints(threeView, id, subjectType)
-		if frontConstraints == "" && viewConstraints == "" && usesSubjectPlaceholders(declaration) {
+		subject, known := subjectConstraints(threeView, id, subjectType)
+		if !known && declaration.UsesSubjectPlaceholders() {
 			return skillrun.Recipe{}, false, nil
 		}
 		recipe := skillrun.Recipe{ID: declaration.ID, Revision: declaration.Revision}
@@ -68,17 +68,14 @@ func (r *Resolver) ResolveRecipe(_ context.Context, id string, selected generati
 			if !outputFound {
 				return skillrun.Recipe{}, false, nil
 			}
-			promptTemplate := strings.NewReplacer(
-				"{subject_front_constraints}", frontConstraints,
-				"{subject_view_constraints}", viewConstraints,
-			).Replace(declared.PromptTemplate)
 			recipe.Steps = append(recipe.Steps, skillrun.StepSpec{
 				Key: declared.Key, Label: declared.Label, Capability: declared.Capability,
 				OfferingID: offering.ID, OfferingRevision: offering.Revision,
-				PromptTemplate: promptTemplate, PromptParameter: prompt,
+				PromptTemplate: subject.SubjectPrompt(declared.PromptTemplate), PromptParameter: prompt,
 				SourceParameter: source, StaticInput: declared.StaticInput,
 				OutputRole: declared.OutputRole, SourceStepKey: declared.SourceStepKey,
-				IncludeSourceAsset: declared.IncludeSourceAsset, Optional: declared.Optional,
+				AdditionalSourceStepKeys: declared.AdditionalSourceStepKeys,
+				IncludeSourceAsset:       declared.IncludeSourceAsset, Optional: declared.Optional,
 			})
 		}
 		if err := skillrun.ValidateRecipe(recipe); err != nil {
@@ -92,9 +89,9 @@ func (r *Resolver) ResolveRecipe(_ context.Context, id string, selected generati
 // subjectConstraints picks the declared subject type of the three-view recipe.
 // An empty request means the declaration's default; a recipe other than the
 // three-view one has no subject constraints.
-func subjectConstraints(threeView catalog.ChatThreeViewSchema, recipeID, requested string) (front, view string) {
-	if threeView.RecipeID != recipeID || len(threeView.SubjectTypes) == 0 {
-		return "", ""
+func subjectConstraints(threeView catalog.ChatThreeViewSchema, recipeID, requested string) (catalog.ChatThreeViewSubjectType, bool) {
+	if threeView.RecipeID != recipeID {
+		return catalog.ChatThreeViewSubjectType{}, false
 	}
 	wanted := strings.TrimSpace(requested)
 	if wanted == "" {
@@ -102,18 +99,8 @@ func subjectConstraints(threeView catalog.ChatThreeViewSchema, recipeID, request
 	}
 	for _, subject := range threeView.SubjectTypes {
 		if subject.ID == wanted {
-			return subject.FrontConstraints, subject.ViewConstraints
+			return subject, true
 		}
 	}
-	return "", ""
-}
-
-func usesSubjectPlaceholders(declaration catalog.ChatSkillRecipeSchema) bool {
-	for _, step := range declaration.Steps {
-		if strings.Contains(step.PromptTemplate, "{subject_front_constraints}") ||
-			strings.Contains(step.PromptTemplate, "{subject_view_constraints}") {
-			return true
-		}
-	}
-	return false
+	return catalog.ChatThreeViewSubjectType{}, false
 }
