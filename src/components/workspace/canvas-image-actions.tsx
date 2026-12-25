@@ -495,7 +495,7 @@ export function InpaintDialog({
         ...(await prepareDirectTask(schema.runtime.http.routes,
           inpaintDirectPrepareBody(offering.id, sessionID, input, styleLockActive && styleLockSkipped),
           sessionID, offering.id, prompt.trim(), offering.price_mode === 'native' ? 'native' : undefined, stillActive)),
-        inpaint: { maskUrl, maskAssetId: maskId, frame: request.frame, size: request.size },
+        inpaint: { maskUrl, maskAssetId: maskId, sourceUrl: request.imageUrl, frame: request.frame, size: request.size },
         styleLock: styleLockSnapshot,
       };
       if (!stillActive()) return;

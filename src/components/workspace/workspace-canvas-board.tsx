@@ -58,6 +58,7 @@ import { beginSessionCanvasCreate, enqueueSessionCanvasSave, finishSessionCanvas
 import { canRestoreFirstCanvasImage, firstCanvasImage } from '@/lib/canvas/first-open';
 import { triggerBlobDownload } from '@/lib/canvas/compliant-export';
 import { ImageUploadError, imageUploadAccept, prepareImageUploadBlob } from '@/lib/image-upload';
+import { reportClientError } from '@/lib/client-error-report';
 import { schemaMessage, schemaText } from '@/lib/product-schema';
 import { mergedObjectId } from '@/lib/workspace/merge-version';
 import { reconcileObjectWithNodes } from '@/lib/workspace/object-sync';
@@ -1120,8 +1121,17 @@ export function WorkspaceCanvasBoard() {
       const scope = captureSessionScope();
       void (async () => {
         try {
-          const [result, mask] = await Promise.all([loadImageElement(resultUrl), loadImageElement(safeAssetURL(job.maskUrl))]);
-          const blob = await renderInpaintLayer(result, mask, job.size);
+          const sourceUrl = safeAssetURL(job.sourceUrl ?? '');
+          const [result, mask, source] = await Promise.all([
+            loadImageElement(resultUrl),
+            loadImageElement(safeAssetURL(job.maskUrl)),
+            // Without the submitted picture the whole patch lands, as before #1339.
+            sourceUrl ? loadImageElement(sourceUrl).catch((error: unknown) => {
+              reportClientError('canvas-inpaint-source', error);
+              return null;
+            }) : null,
+          ]);
+          const blob = await renderInpaintLayer(result, mask, job.size, source);
           const url = await uploadBlob(blob, `${schema.canvas.frontend.export_filename_fallback}-inpaint-layer.png`);
           if (!isCurrentSessionScope(scope) || scope.sessionId !== job.sessionId) {
             // The board that started this attempt is hidden; its job must be retried when it returns.
