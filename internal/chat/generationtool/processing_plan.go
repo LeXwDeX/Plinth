@@ -463,7 +463,7 @@ func (executor *Executor) processingPlanResult(ctx context.Context, command chat
 	}
 	total := prices.Legacy
 	note := config.Plan.CreatedContent
-	if plan.Failure == processing.ReasonConsentRequired {
+	if plan.Failure == processing.ReasonConsentRequired || plan.Failure == processing.ReasonOfferingChanged {
 		note = config.Plan.WaitingContent
 	}
 	// The plan goes on only after, or from, the free refetch (#1356).

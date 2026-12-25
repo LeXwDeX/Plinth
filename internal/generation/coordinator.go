@@ -1365,6 +1365,7 @@ func (m *Module) materialize(ctx context.Context, lease Lease) error {
 		task.Resources = initialResourceStates(task, costSelectionItems)
 		failOversizeResources(task.Resources, task.Offering.Outputs, skippedFormats)
 		events = append(events, resourceUpdateEvents(task.ID, applyResourceUpdates(task.Resources, task.Offering.Outputs, rejectedOptional, task.Assets), now)...)
+		stampSettled(nil, task.Resources, now)
 		persistResources = task.Resources != nil
 		if len(pendingResourceKeys(task.Resources)) > 0 {
 			task.NextActionAt = now.Add(PostSuccessInterval(task))

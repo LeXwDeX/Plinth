@@ -72,6 +72,10 @@ func TestFinishedConversionWithoutItsFileWaitsForAPerson1398(t *testing.T) {
 		task.UpdatedAt = past.Add(10 * time.Minute)
 		return task
 	}
+	// #1358: another format of the same Task was saved later, which moved UpdatedAt.
+	moved := run(generation.ResourceFailed, true)
+	moved.Resources["model|usdz|"] = generation.ResourceState{State: generation.ResourceFailed, SettledAt: past.Add(2 * time.Minute)}
+	moved.Resources["model|fbx|"] = generation.ResourceState{State: generation.ResourceReady, SettledAt: past.Add(10 * time.Minute)}
 	later := func(after time.Duration) generation.Task {
 		task := run(generation.ResourceReady, true)
 		task.ID, task.CreatedAt = "task_later", past.Add(after)
@@ -81,13 +85,15 @@ func TestFinishedConversionWithoutItsFileWaitsForAPerson1398(t *testing.T) {
 		tasks []generation.Task
 		held  bool
 	}{
-		"failed":                {[]generation.Task{run(generation.ResourceFailed, true)}, true},
-		"out of time":           {[]generation.Task{run(generation.ResourceIncomplete, true)}, true},
-		"still saving":          {[]generation.Task{run(generation.ResourcePending, true)}, false},
-		"saved":                 {[]generation.Task{run(generation.ResourceReady, true)}, false},
-		"free route":            {[]generation.Task{run(generation.ResourceFailed, false)}, false},
-		"answered since":        {[]generation.Task{run(generation.ResourceFailed, true), later(20 * time.Minute)}, false},
-		"other run before that": {[]generation.Task{run(generation.ResourceFailed, true), later(5 * time.Minute)}, true},
+		"failed":                                 {[]generation.Task{run(generation.ResourceFailed, true)}, true},
+		"out of time":                            {[]generation.Task{run(generation.ResourceIncomplete, true)}, true},
+		"still saving":                           {[]generation.Task{run(generation.ResourcePending, true)}, false},
+		"saved":                                  {[]generation.Task{run(generation.ResourceReady, true)}, false},
+		"free route":                             {[]generation.Task{run(generation.ResourceFailed, false)}, false},
+		"answered since":                         {[]generation.Task{run(generation.ResourceFailed, true), later(20 * time.Minute)}, false},
+		"answered before another file was saved": {[]generation.Task{moved, later(5 * time.Minute)}, false},
+		"other run before the file was given up": {[]generation.Task{moved, later(time.Minute)}, true},
+		"other run before that":                  {[]generation.Task{run(generation.ResourceFailed, true), later(5 * time.Minute)}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tasks := &sessionTasks{tasks: tc.tasks}

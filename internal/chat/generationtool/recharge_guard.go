@@ -106,16 +106,24 @@ func chargeUnconfirmed(failure *generation.Failure) bool {
 	return failure.Charged || failure.ChargeUnconfirmed || upstreamFailureAmbiguous(failure)
 }
 
-// lostFile reports a Task that ended a file it was asked for without saving it.
-// These states are final (applyResourceUpdates).
-func lostFile(task generation.Task) bool {
+// lostFileAt says when a Task last ended a file it was asked for without saving
+// it; ok is false when it lost none. These states are final
+// (applyResourceUpdates). A file settled before the kernel recorded that time
+// (#1358) counts from the Task's last change, which claims no answer too early.
+func lostFileAt(task generation.Task) (at time.Time, ok bool) {
 	for _, resource := range task.Resources {
 		switch resource.State {
 		case generation.ResourceFailed, generation.ResourceIncomplete, generation.ResourceDenied, generation.ResourceAbandoned:
-			return true
+			ok = true
+			if resource.SettledAt.IsZero() {
+				return task.UpdatedAt, true
+			}
+			if resource.SettledAt.After(at) {
+				at = resource.SettledAt
+			}
 		}
 	}
-	return false
+	return at, ok
 }
 
 // UnstoredChargedTasks returns the session's Tasks that failed when the upstream
@@ -210,7 +218,7 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 			failedAt = *task.FinishedAt
 		}
 		if finishedRun {
-			failedAt = task.UpdatedAt // its files are saved, or given up, after it finished
+			failedAt = task.UpdatedAt // the latest a file can have been given up; lostFileAt has the time
 		}
 		if latestPaid.After(failedAt) {
 			continue // a same-kind paid Task was started after this failure was known
@@ -224,7 +232,7 @@ func UnstoredChargedTasks(ctx context.Context, tasks SessionTasks, schema catalo
 			continue // any same-kind Task answers a generation step
 		}
 		if finishedRun {
-			if full.Offering.CreditsMetered && lostFile(full) {
+			if lostAt, lost := lostFileAt(full); lost && full.Offering.CreditsMetered && !latestPaid.After(lostAt) {
 				finished = append(finished, task.ID)
 			}
 			continue

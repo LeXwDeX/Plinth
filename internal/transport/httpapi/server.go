@@ -3182,6 +3182,7 @@ func (s *Server) getTask(
 		} else {
 			s.logger.Warn("read task input derivations", "task_id", full.ID, "error", err)
 		}
+		s.withPersonStart(request.Context(), &response, full)
 	}
 	writeJSON(writer, http.StatusOK, response)
 }
@@ -3481,7 +3482,8 @@ type taskResponse struct {
 	InputDerivations []generation.InputDerivationView `json:"input_derivations,omitempty"`
 	// CreditsCharged 同样只给所有者：已成功且 credits_metered 的 Offering 按其声明的
 	// 预计口径（EstimateTotalCredits）给出本次消耗积分；其余不输出。
-	CreditsCharged *int `json:"credits_charged,omitempty"`
+	CreditsCharged  *int `json:"credits_charged,omitempty"`
+	StartedByPerson bool `json:"started_by_person,omitempty"` // see withPersonStart
 	// resources[]/resources_pending 是 W6 加性资源完成度投影（§6.2 触点 9、
 	// §8.1 白名单）：仅 0022 资源态存在时输出；reason 只投影文案键解析后
 	// 的安全文本，不泄漏调度内部。

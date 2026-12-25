@@ -284,7 +284,7 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
 - **存储与线格式。** 动作随选项写进 `chat_choices.options_json`，卡片的 `tool_name` 存空串、`kind` 与 `capability` 存 `next_step`，**没有新迁移**（`internal/adapters/sqlite/chat_choices_test.go` 覆盖往返）。`GET …/choices` 的选项新增 `action: {type, operation_id?}`（没有动作的选项不输出该字段），`tool` 为空串，`question` 取 Schema 默认问题，仍不输出 `arguments`；`ask_choice` 的 Agent 自定义问题仍未持久化，卡上显示 `chat.choice.kinds[id=next_step].question`。前端点带动作的选项时应先用 `PUT …/harness` 保存新的选择（`switch_operation`：选中该功能及其服务并保存，保存时该功能须在启用集合里；`clear_operation`：清空 `operation_id`，保留启用集合与其他设置），保存成功后再随下一轮发送 `choiceAnswer`；保存失败时不发答复。
 - **答复回流。** `directionKind` 找到卡片的 kind 后，答复那条用户消息之后追加 kind 自己的 `answer_template` 与 `{"choice_id","kind","chosen":{id,title,description,action}}`（没有“调用某工具”的续接，`tool` 字段不存在）；会话里仍有未答的方向卡时，系统提示词追加 `pending_template` 与全部选项（含动作），用户打字选了其中一项也能对上。Schema 已不再声明其 kind 的旧卡片什么都不输出。打字回答不会点击动作：功能选择不变，模板要求 Agent 请用户点选卡片上的选项；打字回答也不结算卡片，新开的卡会取代它（与 `concept_quantity` 的打字答复相同）。
 - **固定功能下可用。** `harness.base_tools` 加入 `ask_choice`（`SESSION_WRITE`、非付费，满足 `validateHarness` 的“基础工具不得付费”）。`harnessPermits` 因此在任何固定功能下都放行它；其他 kind 的目标工具（`update_production_brief`、`refine_image`、`create_concept_sketch`、`set_visual_anchor`）不是基础工具，仍不可用，所以固定功能下实际只有 `next_step` 能开（`internal/chat/harness_registry_test.go` 逐个 kind 核对）。`harnessPrompt` 的数据块新增 `switchable_operations`（`id`、`label`、`description`，同一份 `SwitchableHarnessOperations`，且仅在本轮清单里有 `ask_choice` 时给出），`harness.context_template` 与 `proposal_message` 改为引导 Agent 用方向卡给出“清空功能选择”或“切换到列表里的真实功能”，不再让用户自己去找开关，也不编造功能名。固定功能的限制本身没有放宽：用户点选后页面先保存新的选择、再发起下一轮，`StartTurn` 开轮时按已保存的选择冻结快照，所以新的工具集合从下一轮起生效，本轮不变。
-- **提示词规则。** `agent.system_prompt`「提问」段（#407 起；原先在第 1 步，第二轮后只留“为什么用方向卡”一句，卡的数量上限与词汇归 `ask_choice` 说明）、`ask_choice` 说明与 `update_production_brief` 说明（不再要求对明确指令先问用途）新增：给用户两个及以上可选方向时必须用 `next_step` 卡（2–4 个选项，每项标题加一句说明），不得写成编号或项目符号列表；用户已给出明确的生成指令且输入齐全时 2D、3D 都不单独弹用途卡（按上下文推断，推断不出用默认用途，写进简报并在回复里说明）；真正阻碍提交的问题（如几张图不是同一套设计）合并成一张 `next_step` 卡一次问完，一回合最多一张卡。其余规则不变，需求仍然开放时先问用途与数量的流程照旧。
+- **提示词规则。** `agent.system_prompt`「提问」段（#407 起；原先在第 1 步，第二轮后只留“为什么用方向卡”一句，卡的数量上限与词汇归 `ask_choice` 说明）、`ask_choice` 说明与 `update_production_brief` 说明（不再要求对明确指令先问用途）新增：给用户两个及以上可选方向时必须用 `next_step` 卡（2–4 个选项，每项标题加一句说明），不得写成编号或项目符号列表；用户已给出明确的生成指令且输入齐全时 2D、3D 都不单独弹用途卡（按上下文推断，推断不出用默认用途，写进简报并在回复里说明）；真正阻碍提交的问题（如几张图不是同一套设计）合并成一张 `next_step` 卡一次问完，一回合最多一张卡。需求仍然开放时，3D 先问用途，2D 不问、直接出图（#964）。
 - **已发布的 Agent 配置。** 配置发布时冻结系统提示与工具说明（见“视觉上下文与会话设定摘要”一节的上线说明）：已有配置里的 `ask_choice` 没有 `next_step` 与 `action`，系统提示也没有新规则，而服务端的 `harness.context_template`、`base_tools` 与 `proposal_message` 立即生效。所以保留数据的环境（`formal-test`、生产）在这次发布后当时必须把 Agent 配置“重置为默认”或重新发布，再用 `GET /api/v1/agent-configuration/effective` 核对 `ask_choice` 含 `next_step`；`dev-test` 每次发布都是全新数据，用新的默认配置，不需要这一步。#525 起新增工具随升级自动生效，#554 起提示词是 Schema 常量，随发布直接覆盖，不再需要这一步。
 - **前端执行动作与 mock 路由。** `parseChoiceCards` 读出选项的 `action`（`clear_operation`，或 `switch_operation` 加 `operation_id`）；名称不认识或缺 `operation_id` 的动作，该选项被整个略去（不当成无动作选项作答，否则 Agent 会以为功能选择已变）。`ChoiceCard` 在带动作的选项标题旁显示小标识（Schema 文案 `ui.chat.choice.action_switch`、`action_clear`；功能名取自公开 `chat.harness.operations[].label`），问题取服务端给的 `question`，推荐项沿用 `recommended` 标记。点「确认」后 `chat-column` 的 `answerChoice` 经 `runChoiceAnswer` 保持固定顺序：**先**保存功能选择，**成功后**才发送 `choiceAnswer`，**失败不发答复**。保存用 `useSessionHarness().save`，即「功能」页签自己的 `PUT …/harness`（带已加载的 `expected_revision`，旧版本为 409），选择内容用页签的同一组 helper 生成：`clear_operation` 为 `harnessClearSelection`（保留启用集合），`switch_operation` 为 `harnessOperationSelection`（并入启用集合）加 `harnessAutoSelectOffering`（服务端不接受没有服务的功能，所以采用唯一可用的服务）。保存结果发布到同一个 SWR 缓存，「功能」页签与输入框上方的摘要随之更新。没有动作的选项照常直接答复；功能已是目标状态（已清空，或该功能与服务已保存）时不再保存，所以答复被拒后重试无副作用；保存期间用户离开会话则不发送。保存失败（含 409）在卡片现有的错误行用 Schema 文案说明（`ui.chat.choice.action_failed`、`action_conflict`、`action_unavailable`、`action_service_choose`、`action_service_none`），卡片保持可点。**已知限制**：`switch_operation` 目标功能没有唯一可用服务时（没有或有多个）不替用户选服务，提示先在「功能」页签选好并保存，再确认卡片（此时无需再次保存）。mock Agent（`internal/agents/mock/routing.go`、`choice.go`）：系统上下文带固定功能的快照键 `"executable_tools"`，且该功能的工具做不了这条请求时，或消息含测试用词「下一步怎么走」/`next step` 时，调用 `ask_choice` 开 `next_step` 卡（固定功能下第一项为 `clear_operation`、第二项无动作；没有固定功能时两项都无动作）；收到方向卡答复（用户消息后附带 `kind`、`chosen`、没有 `tool` 的 JSON）后只用文字回复所选方向，不调用工具。
 - **验证范围。** Go：`internal/catalog/model3d_usage_validation_internal_test.go`（无目标工具 kind 的正反例）、`internal/catalog/next_step_choice_374_test.go`（shipped Catalog 声明、提示词规则、中英文案、漂移被拒）、`internal/chat/production_brief_test.go`（`next_step` 建卡与存储、2–4 选项边界、动作白名单与 `operation_id` 校验）、`internal/chat/agenttools/production_brief_test.go`（无目标工具时不检查目标工具、动作透传）、`internal/chat/choice_prompt_internal_test.go`（答复续接与未答卡片）、`internal/chat/harness_registry_test.go`（固定功能下 `ask_choice` 可见、其他 kind 的目标工具仍不可用、`switchable_operations`）、`internal/transport/httpapi/chat_choices_test.go`（线上带 `action`）、`internal/adapters/sqlite/chat_choices_test.go`（无需迁移的往返）。前端（vitest）：`choice-cards.test.ts`（`action` 解析与略去、`choiceSelectionAction`、标识文案与中英文键）、`choice-actions.test.ts`（先保存再答复的顺序、失败与离开会话不发送、失败文案）、`harness-choice-action.test.ts`（`clear_operation`、`switch_operation` 的选择内容、唯一/多个/没有服务、不可用功能、已是目标状态、409 透传）、`choice-card.test.tsx`（方向卡渲染与标识）、`choice-card-actions.test.tsx`（点选带动作的选项：先 PUT 再答复、失败不答复且卡片可再点、无动作选项直接答复）、`chat-choice-wiring.test.ts`（`chat-column` 的顺序与 Harness 状态接线）；mock：`internal/agents/mock/direction_test.go`（固定功能下开卡、卡片符合 Schema 声明、答复续接、无 `ask_choice` 时保持旧默认路径）。未做：浏览器（Chromium/WebKit）验收、fake 栈场景脚本、dev-test 的 L1 Agent 回归（#374 验收项）。
@@ -382,9 +382,31 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
 
 - `processing.Service.Reconcile` 只读内核并更新计划引用，不准备输入、不签发 Grant、不提交 Task、不增加付费尝试次数。它用该步骤已有的幂等键（`stepIdempotencyKey`：已保存的键，旧计划按原规则还原，不生成新键）调用 `LookupByIdempotency`。
 - **找到 Task。** Task 的 owner、会话、处理域、能力和 Offering 必须与步骤一致，否则按“无法确定”处理。冻结输入能证明是本步骤时，步骤绑定该 Task 并回到正常观察；不能证明时标为 `plan_reconciled_mismatch`，只观察原任务，它的结果不推进后续步骤，也不提供付费重试。
-- **确认没有 Task。** 标为 `plan_reconciled_absent`，可恢复。已签发的 Grant 仍为该幂等键保留冻结输入。持有已批准 Grant 的步骤在之后任何暂停（例如 `offering_unavailable`）后恢复，都沿用同一冻结输入和键，不因暂停原因变化而重新准备。用户点继续时，若 Offering 版本或估价已变，返回 409 `processing_reconcile_frozen_changed`，计划、键和 Grant 都不变：按键查不到 Task 只是当时的观察，原 Grant 仍可执行，换新键可能产生第二笔费用。版本和估价恢复原值后可继续；否则用户另建计划。
+- **确认没有 Task。** 标为 `plan_reconciled_absent`，可恢复。已签发的 Grant 仍为该幂等键保留冻结输入。持有已批准 Grant 的步骤在之后任何暂停（例如 `offering_unavailable`）后恢复，都沿用同一冻结输入和键，不因暂停原因变化而重新准备。用户点继续时，若 Offering 版本、估价或 Catalog 已变，按下面「冻结输入过期后重新准备」处理；证明不了从未提交时返回 409 `processing_reconcile_frozen_changed`，计划、键不变，也不提交：按键查不到 Task 只是当时的观察，原 Grant 可能仍可执行，换新键可能产生第二笔费用。
 - **无法确定。** 返回 409 `processing_reconcile_undetermined`，计划保持暂停。过期的 `expected_plan_version` 返回冲突，延迟点击不会处理别的尝试。
 - 前端处理面板对该状态显示「核对」按钮，文案全部来自 Schema `ui.workspace.processing.plan_reconcile_*` / `plan_reconciled_*`。
+
+#### 冻结输入过期后重新准备（#1358）
+
+Catalog 换版后，内核在写入前拒绝旧的冻结输入（`generation.ErrNotSubmitted`）；`Module.PreparedStale` 用同一段判断提前认出它。
+
+- **唯一依据。** 换新幂等键之前先调用 `executiongrant.Service.RetireKey`：在一个写事务里把该键待决或已批准的 Grant 改为拒绝
+  （`AbandonedActor`），与任务认领 Grant 互斥。返回 `denied` 且按键查不到 Task，才算证明从未提交。
+  键本身没有封死：同一输入、同一操作再次申请会得到新的待决 Grant，所以调用方必须同时改用新键，不再申请旧身份。
+  Grant 已认领或已绑定、应有却找不到、读取失败，都不算证明，不重新提交。
+- **加工计划**（`internal/processing/outdated.go`）。等待确认的步骤读出为 `plan_offering_changed`，用户点继续后按现价重新冻结、换新键，
+  再按批准方式执行。后台提交时被拒的，价格未变就直接重新准备；其他写入前的拒绝停在 `plan_prepare_unavailable`。
+  旧批准不沿用到新输入。
+- **价格变了先停一次，与批准方式无关。** 计划从任何暂停继续、或重试失败步骤时，用户看到的价格与现价不同就停在 `plan_offering_changed`，
+  把现价存进步骤，用户再点才执行；相同则一次点击就执行。“看到的价格”默认是步骤里存的价格；该状态读出时已换成现价，
+  前端随继续请求带可选的 `expected_price`（步骤的 `estimated_credits` / `native_quote`）核对，不带就多停一次。
+  重试与再次生成的参照是被替换的那次请求，没有时用原任务；不同就返回 `awaiting_decision`，带 `price_changed` 与现价
+  （`native_quote` 含单位，或 `estimated_credits`）。旧价读不到时看 Offering 修订：相同视为没变，不同就停一次；
+  不按积分计费、也没有原生报价的 Offering 没有可显示的价格，不停。规则在 `internal/generation/step_price.go`。
+- **平台补格式的计划。** 平台自己批准、没人接手的步骤，证明从未提交后以 `plan_delivery_skipped` 结束并让出格式，不付费。
+- **重试与再次生成的键。** 旧请求作废后换下一个键（原键加 `#1`、`#2`…，`executiongrant.CurrentKey` 逐个找到现用的键）；
+  免费取回的拦截按原键识别。用户本人拒绝的不重新准备。
+- **并发。** 计划按版本号保存，重试与再次生成的新键唯一，同时点击最多一个 Task。
 
 
 ### 会话对象引用：附件、句柄与当前选中对象
@@ -450,6 +472,8 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
 ### 会话版本链
 
 `internal/lineage` 是只读投影，不拥有状态。`GET /api/v1/chat/sessions/{sessionID}/lineage`（`runtime.http.routes.chat_session_lineage`）只对会话所有者开放：先 `chat.OwnsSession`，外人的会话与不存在的会话同样 404，不用“任意 owner”范围读取。`Service.Session` 用 `generation.Module.List` 取本 owner、本会话最近 `runtime.http.maximum_lineage_tasks` 个 SUCCEEDED 任务摘要，再逐个 `GetScoped` 读完整任务（列表只有摘要，没有冻结输入），读取过程中被删除的任务跳过。
+
+**由谁发起（#1430）。** 节点与本人单个任务详情的 `started_by_person`：`generation.PersonTasksReader` 从任务已绑定的执行授权推断，来源为 `human_browser`、没有计划步骤、不是预算步骤才算，不另存字段；重新取回读原任务的授权；没有授权的旧任务不输出。任务列表与 MCP 返回不含它；读取出错时不输出，版本链与详情照常返回并记 WARN。
 
 **步骤用到的图（#1214）。** 自动批准没有批准卡，结果卡、版本条与详情由版本链节点 `inputs` 说明每一步用了哪张图，进行中的步骤（分页读取）也有。
 
@@ -758,7 +782,7 @@ Tripo 任务级失败（#142；分类表自 #487 起为 `task_error_code_map`，
 - `source_expired` → `plan_resume_source_expired`，`source_incompatible` → `plan_resume_source_incompatible`；冻结输入点名已失效原任务、但已批准的 Grant 占着这份输入和键（`preservesFrozenInput`：有 `AuthorizationRef` 或 `plan_reconciled_absent`）→ `plan_resume_frozen_expired`。这三种在读出时投影为 FAILED（步骤 FAILED、不可继续、不可重试），因此不提供付费继续，「加工」面板与格式覆盖都不再把它算作进行中。库里仍是 PAUSED，后台不推进 PAUSED 计划；`Resume` 读库后做同一判断，返回冲突；`Retry` 因库里不是 FAILED 也返回冲突。
 - `saved_file` 且没有已批准 Grant 占着 → `plan_resume_saved_file`，仍可继续。`Resume` 走 `freezeAgain`：复核 Offering 可用与版本、按当前价格重算，清掉冻结输入、Grant 引用、操作与步骤 ID 和幂等键，`Retry` 加一（新键，旧输入上任何人批过的 Grant 都不会被这个计划提交），回到 PENDING；`advance` 按今天的规则改用已保存文件重新准备，再停在 `plan_consent_required` 等人按新报价确认（或由会话批准方式决定）。请求里带的旧 Grant 一律不用。
 - 其他（来源新鲜、读不到来源或冻结输入）保持原样。
-- 前端 `planHoldsModel`（`processing-plan.ts`）：PENDING/RUNNING 和可能有付费提交未决的 PAUSED 锁住面板；只在等人确认（`plan_consent_required`、`plan_resume_saved_file`）的 PAUSED 不锁，面板显示 `plan_waiting_alternative`，用户可以继续，也可以另起计划（面板总显示同一来源最新的计划）。没有新增放弃接口。
+- 前端 `planHoldsModel`（`processing-plan.ts`）：PENDING/RUNNING 和可能有付费提交未决的 PAUSED 锁住面板；只在等人确认（`plan_consent_required`、`plan_resume_saved_file`、`plan_offering_changed`）的 PAUSED 不锁，面板显示 `plan_waiting_alternative`，用户可以继续，也可以另起计划（面板显示同一来源最新的计划；从计划步骤的失败卡进入时显示那一份，见 `docs/architecture/04-frontend.md`，#1355）。没有新增放弃接口。
 
 **对话失败卡。** `Module.TaskSourceRetry(ctx, task)`：只对以 `source_expired` 失败的 Task，按当前 Offering、冻结输入点名的来源（以所有者身份读取）和冻结输入给出判断。`GET` 任务详情在所有者分支把它放进 `failure.source_retry`（公开代码 `saved_file` / `source_expired` / `source_incompatible`，列表与事件不带）。前端 `projectNativeTaskDetail` 读出为 `failure.sourceRetry`；`ChatMessage` 只对付费步骤里以 `source_expired` 失败的任务按 `task_item` 读取判断（`lib/chat/source-retry.ts`），`PaidStepNotes` 在该步下写 `ui.studio.result.source_retry.<判断>`；确定会失败时不提供「重新生成」，点击「重新生成」时再读一次，变为确定失败就不发送。新失败卡的文字仍由 N2 的 `generation_failed_by_class.source_expired` 写定（批准后的卡与 Agent 工具结果都经 `FailureMessage`）。
 

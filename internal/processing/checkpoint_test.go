@@ -479,12 +479,15 @@ func TestReviseInsertAcceptsADeclaredCheckpointFailedContingency(t *testing.T) {
 }
 
 func TestConsentRequiredIsAUserDecisionNotAnInternalError(t *testing.T) {
-	report := ClassifyStepFailure(ReasonConsentRequired, nil, nil)
-	if report.Category == generation.CategoryInternal || report.Action == generation.ActionContactAdmin {
-		t.Fatalf("consent-required classification = %+v", report)
-	}
-	if report.Action != generation.ActionAskUser || !report.UserDecisionRequired {
-		t.Fatalf("consent-required should ask the user: %+v", report)
+	// A waiting step whose input a release outdated is read as a changed one (#1358).
+	for _, reason := range []string{ReasonConsentRequired, ReasonOfferingChanged} {
+		report := ClassifyStepFailure(reason, nil, nil)
+		if report.Category == generation.CategoryInternal || report.Action == generation.ActionContactAdmin {
+			t.Fatalf("%s classification = %+v", reason, report)
+		}
+		if report.Action != generation.ActionAskUser || !report.UserDecisionRequired {
+			t.Fatalf("%s should ask the user: %+v", reason, report)
+		}
 	}
 }
 

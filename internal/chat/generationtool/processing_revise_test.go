@@ -348,3 +348,37 @@ func TestProcessingPlanReportsAHeldRepairNotTheStepItReplaced1356(t *testing.T) 
 		t.Fatalf("failure detail = %v", detail)
 	}
 }
+
+// #1358: a retry whose price moved waits for the person, so the Agent is told
+// that, not that the plan continues.
+func TestReviseProcessingPlanSaysARepricedRetryWaits1358(t *testing.T) {
+	h := newAgentPlanHarness(t, "auto", false)
+	_, plan := h.propose(agentPlanArguments)
+	h.tick()
+	failed := h.gateway.tasks[h.get(plan.ID).Steps[0].TaskID]
+	failed.State, failed.Failure = generation.TaskFailed, &generation.Failure{Class: generation.FailureIntegrity}
+	h.gateway.tasks[failed.ID] = failed
+	h.tick()
+	repo := h.processingHarness.gateway.repo
+	stored, err := repo.GetProcessingPlan(context.Background(), "owner-a", plan.ID)
+	if err != nil || stored.State != processing.Failed {
+		t.Fatalf("plan = %+v %v", stored, err)
+	}
+	// Frozen at a price the Catalog no longer has, under the same revision.
+	quote := *stored.Steps[0].NativeQuote
+	quote.BaseAmount, quote.TotalAmount = "12", "12"
+	stored.Steps[0].NativeQuote = &quote
+	if err := repo.SaveProcessingPlan(context.Background(), stored); err != nil {
+		t.Fatal(err)
+	}
+	result, err := h.executor.ReviseProcessingPlan(context.Background(), reviseCommand(`{"plan_id":"`+plan.ID+`","expected_plan_version":`+
+		jsonNumber(h.get(plan.ID).Version)+`,"operation":"retry","step_index":0,"reason":"重试"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := h.content(result)
+	want := h.tool("plan_model_processing").Processing.Plan.WaitingContent
+	if content["state"] != processing.Paused || content["failure"] != processing.ReasonOfferingChanged || content["message"] != want {
+		t.Fatalf("repriced retry = %v, want %q", content, want)
+	}
+}

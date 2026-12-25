@@ -126,6 +126,8 @@ describe('which plan holds its model in the 加工 panel', () => {
   it('does not hold while it only waits for the person to confirm a step, or once it is over', () => {
     expect(planHoldsModel(plan({ failure: 'plan_consent_required' }, [step({ failure: 'plan_consent_required' })]))).toBe(false);
     expect(planHoldsModel(plan({ failure: 'plan_resume_saved_file' }, [step({ failure: 'plan_resume_saved_file' })]))).toBe(false);
+    // #1358: nothing was submitted, and today's price waits for an answer.
+    expect(planHoldsModel(plan({ failure: 'plan_offering_changed' }, [step({ failure: 'plan_offering_changed' })]))).toBe(false);
     // #1356: the confirmation waits for a free refetch of the earlier attempt.
     expect(planHoldsModel(plan({ failure: 'plan_retry_refetching' }, [step({ failure: 'plan_retry_refetching', resumable: false })]))).toBe(false);
     expect(planHoldsModel(plan({ state: 'FAILED', failure: 'plan_resume_source_expired' },
@@ -215,6 +217,15 @@ describe('continuing a paused step', () => {
     await expect(resumeProcessingPlan(base({ fetcher, refreshOfferings }))).resolves.toEqual({ kind: 'resumed' });
     expect(refreshOfferings).toHaveBeenCalledTimes(1);
     expect(calls).toEqual([{ url: resumeUrl, method: 'POST', body: { expected_plan_version: 3, expected_offering_revision: 'r1' } }]);
+  });
+
+  it('names and sends the price of a step shown at a new one (#1358)', async () => {
+    const quote = { version: 1 as const, unit: 'meshy.credit', unit_label: 'Meshy credits', base_amount: '40', extra_amount: '0', total_amount: '40' };
+    const { calls, fetcher } = recorder();
+    await resumeProcessingPlan(base({ fetcher, step: step({ failure: 'plan_offering_changed', estimated_credits: undefined, native_quote: quote }) }));
+    await resumeProcessingPlan(base({ fetcher, step: step({ failure: 'plan_offering_changed', estimated_credits: 9 }) }));
+    expect(calls.map((call) => (call.body as { expected_price?: unknown }).expected_price)).toEqual([{ native_quote: quote }, { estimated_credits: 9 }]);
+    expect(resumeButtonLabel(schema, step({ failure: 'plan_offering_changed', estimated_credits: 9 }), false, offering({ estimated_credits: 5, credits_metered: true }))).toContain('9');
   });
 
   it('refuses to resume when the Offering changed or went away in the meantime, without calling the server', async () => {

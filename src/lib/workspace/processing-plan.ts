@@ -103,11 +103,11 @@ export function checkpointStopsPlan(plan: ProcessingPlan | null | undefined): bo
 }
 
 /**
- * Pauses that only wait for the person to confirm one step at its price: nothing was submitted and no approved
- * grant holds the step (the server freezes a step again on the saved file before asking, #326). A free refetch of the
+ * Pauses that only wait for the person to confirm one step at its price: nothing was submitted, and the server freezes
+ * the step again on the saved file (#326) or at today's price (#1358) before anything runs. A free refetch of the
  * step's earlier attempt may hold the confirmation back for a while (#1356); it holds the model no more than that.
  */
-const WAITING_FOR_PERSON = new Set(['plan_consent_required', 'plan_resume_saved_file', 'plan_retry_refetching']);
+const WAITING_FOR_PERSON = new Set(['plan_consent_required', 'plan_offering_changed', 'plan_resume_saved_file', 'plan_retry_refetching']);
 
 /**
  * Whether a plan holds its model in the 加工 panel, so no other plan can be started there: while it is queued
@@ -228,7 +228,7 @@ export function resumeButtonLabel(schema: ProductSchema, step: ProcessingPlanSte
     ? ` · ${quote
       ? schemaText(schema, 'ui.pricing.frozen_estimate').replace('{amount}', formatNativePrice(quote.total_amount, quote.unit_label) ?? schemaText(schema, 'ui.pricing.unknown'))
       : schemaText(schema, 'ui.pricing.unknown')}`
-    : stepCreditSuffix(schema, offering, needsStepConsent(step) && confirming ? step : undefined);
+    : stepCreditSuffix(schema, offering, (needsStepConsent(step) && confirming) || step.failure === 'plan_offering_changed' ? step : undefined);
   // A step that waits for consent names its price on both clicks, so the confirmation shows what it approves (#324).
   if (needsStepConsent(step)) {
     return `${schemaText(schema, confirming ? 'ui.workspace.processing.plan_confirm_step' : 'ui.workspace.processing.plan_prepare_step')}${suffix}`;
@@ -333,6 +333,9 @@ export async function resumeProcessingPlan(request: ResumeRequest): Promise<Resu
       expected_plan_version: plan.version,
       expected_offering_revision: offering?.revision ?? step.revision,
       authorization_request_id: consentStep ? grant?.requestId : undefined,
+      // This step is shown at today's price: the server takes the continue only for that price (#1358).
+      expected_price: step.failure === 'plan_offering_changed'
+        ? { estimated_credits: step.estimated_credits, native_quote: step.native_quote ?? undefined } : undefined,
     }),
   });
   if (!response.ok) throw await problem(response);

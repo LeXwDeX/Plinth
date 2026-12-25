@@ -3800,8 +3800,8 @@ def scenario_image_purpose(api, offerings, work):
         record("#239 auto approval", False, f"PUT {status}")
         return
 
-    # (a) a new 2D drawing without a brief opens the 2D purpose card, whose
-    # options are exactly the declared image2d_usage profiles.
+    # (a) the 2D purpose card, still offered to a person who wants to choose
+    # (#964): its options are exactly the declared image2d_usage profiles.
     card = '[[fake:tool:ask_choice {"kind":"image_usage_profile"}]]'
     if not _image_message(api, session, "画一张游戏角色立绘 " + card):
         record("#239 2D purpose card", False, "turn did not finish")

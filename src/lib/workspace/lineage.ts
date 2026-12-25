@@ -53,6 +53,8 @@ export interface LineageNode {
   state?: string;
   progress?: number;
   failure?: { failureClass: string; detail: string; retryable: boolean; ambiguous: boolean } | null;
+  /** The person started the task themselves, as the server recorded it (#1430); absent when it does not say so. */
+  startedByPerson?: boolean;
   /** The pictures the task was made from, in the order it used them (#1214); absent when it used none. */
   inputs?: LineageInput[];
 }
@@ -175,6 +177,7 @@ export function parseLineage(payload: unknown): LineageGraph {
       state: text(entry.state), progress: typeof entry.progress === 'number' ? entry.progress : 0,
       failure: entry.failure ? { failureClass: text(record(entry.failure).class), detail: text(record(entry.failure).detail),
         retryable: record(entry.failure).retryable === true, ambiguous: record(entry.failure).ambiguous === true } : null,
+      ...(entry.started_by_person === true ? { startedByPerson: true } : {}),
       ...(inputs.length > 0 ? { inputs } : {}),
     });
   }

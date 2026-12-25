@@ -306,6 +306,33 @@ func markRefusedBeforeWrite(err error) error {
 	return &marked
 }
 
+// currentPrepared checks a frozen input against today's Catalog.
+func (m *Module) currentPrepared(prepared PreparedInput) (Offering, json.RawMessage, error) {
+	if m.schemaVersion != "" && prepared.SchemaVersion != m.schemaVersion {
+		return Offering{}, nil, refusedBeforeWrite(ErrConflict, "Product Schema 已变化，请重新准备输入", nil)
+	}
+	offering, normalized, err := m.catalog.Normalize(prepared.Capability, prepared.OfferingID, prepared.NormalizedInput)
+	if err != nil {
+		return Offering{}, nil, err
+	}
+	currentQuote, quoteErr := offering.EvaluateNativeQuote(normalized)
+	if quoteErr != nil || !reflect.DeepEqual(currentQuote, prepared.NativeQuote) {
+		return Offering{}, nil, refusedBeforeWrite(ErrConflict, "供给项报价已变化，请重新准备输入", quoteErr)
+	}
+	if offering.Revision != prepared.OfferingRevision || !reflect.DeepEqual(normalized, prepared.NormalizedInput) {
+		return Offering{}, nil, refusedBeforeWrite(ErrConflict, "供给项修订或规范化输入已变化", nil)
+	}
+	return offering, normalized, nil
+}
+
+// PreparedStale reports a frozen input that today's Catalog refuses, so its
+// step has to be prepared again (#1358). It says nothing about whether the
+// input was submitted before.
+func (m *Module) PreparedStale(prepared PreparedInput) bool {
+	_, _, err := m.currentPrepared(prepared)
+	return err != nil
+}
+
 func (m *Module) SubmitPrepared(ctx context.Context, cmd SubmitPreparedCommand) (Accepted, error) {
 	if !cmd.Harness.Valid() || cmd.OwnerID == "" || cmd.PreparedInputID == "" ||
 		cmd.IdempotencyKey == "" || len(cmd.IdempotencyKey) > 200 {
@@ -339,19 +366,9 @@ func (m *Module) SubmitPrepared(ctx context.Context, cmd SubmitPreparedCommand) 
 		prepared.SceneID, prepared.ManifestID, prepared.ManifestHash); err != nil {
 		return Accepted{}, err
 	}
-	if m.schemaVersion != "" && prepared.SchemaVersion != m.schemaVersion {
-		return Accepted{}, refusedBeforeWrite(ErrConflict, "Product Schema 已变化，请重新准备输入", nil)
-	}
-	offering, normalized, err := m.catalog.Normalize(prepared.Capability, prepared.OfferingID, prepared.NormalizedInput)
+	offering, normalized, err := m.currentPrepared(prepared)
 	if err != nil {
 		return Accepted{}, err
-	}
-	currentQuote, quoteErr := offering.EvaluateNativeQuote(normalized)
-	if quoteErr != nil || !reflect.DeepEqual(currentQuote, prepared.NativeQuote) {
-		return Accepted{}, refusedBeforeWrite(ErrConflict, "供给项报价已变化，请重新准备输入", quoteErr)
-	}
-	if offering.Revision != prepared.OfferingRevision || !reflect.DeepEqual(normalized, prepared.NormalizedInput) {
-		return Accepted{}, refusedBeforeWrite(ErrConflict, "供给项修订或规范化输入已变化", nil)
 	}
 	if err := rejectUnfrozenSourceURLs(offering, normalized); err != nil {
 		return Accepted{}, err

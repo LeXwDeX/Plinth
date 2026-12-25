@@ -119,6 +119,7 @@ func (m *Module) finalizePostSuccess(
 		task.Assets,
 		ResourceReasonMessageKey,
 	)
+	stampSettled(task.Resources, resources, now)
 	task.Resources = resources
 	task.NextActionAt = time.Time{}
 	task.UpdatedAt = now
@@ -329,6 +330,7 @@ func (m *Module) applyPostSuccessObservation(
 	default:
 		task.NextActionAt = time.Time{}
 	}
+	stampSettled(lease.Task.Resources, resources, now)
 	return mapRepositoryError("apply_post_success", m.repository.Commit(ctx, Commit{
 		LeaseToken:       lease.Token,
 		ExpectedVersion:  lease.Task.Version,
