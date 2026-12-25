@@ -75,7 +75,8 @@ GRANDFATHERED = {
     # +65 bytes: a timeout the provider does not say was free asks the person first too (#1360), a product rule.
     # +512 bytes: what a format too large to save means for the person (#1395), a product rule.
     # +1068 bytes: what the optional perspective view is, when it is made and what it is not used for (#1429), a product rule.
-    "docs/product.md": (358962, 3238, 74),
+    # +405 bytes: unsent words and pictures come back in one step, and an unsent message is not said to be back (#1334), a product rule.
+    "docs/product.md": (359367, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -111,7 +112,8 @@ GRANDFATHERED = {
     # +837 bytes: the upgrade note of #1395 (an optional field, new messages, the larger GLB limit).
     # +802 bytes: the upgrade note of #1429 (what a custom Catalog copies to get the perspective view, and rolling back).
     # +357 bytes: the upgrade and rollback note of #1401 (an optional Catalog key).
-    "docs/deployment.md": (186962, 1752, 39),
+    # +390 bytes: the upgrade note of #1334 (one optional text, two reworded ones).
+    "docs/deployment.md": (187352, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -137,7 +139,8 @@ GRANDFATHERED = {
     "docs/architecture/03-backend-modules.md": (377849, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
-    "docs/architecture/04-frontend.md": (208068, 9008, 56),
+    # +390 bytes: what replaces the box, puts an unsent message back and leaves it alone (#1334), a frontend data flow change.
+    "docs/architecture/04-frontend.md": (208458, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an

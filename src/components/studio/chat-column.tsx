@@ -86,7 +86,7 @@ import { handleReferences } from '@/lib/chat/composer-reference';
 import { boardMentionCandidate, buildMentionCandidates, mentionsBoard, mentionsForTurn, overridingHandle, mentionCandidates, withBoardMention, type MentionCandidate } from '@/lib/chat/mentions';
 import { useComposerDraft } from '@/hooks/use-composer-draft';
 import { useComposerPrefill } from '@/hooks/use-composer-prefill';
-import { clearDraft } from '@/lib/chat/composer-draft';
+import { clearDraft, spendDraft } from '@/lib/chat/composer-draft';
 import { useChatScrollFollow } from '@/hooks/use-chat-scroll-follow';
 import { useConnectivityStore } from '@/store/connectivity-store';
 import { createChatBrowserClient, paidStepFromTaskRegistered, type ChatSemanticEvent, type ChatTurnOptions, type MultiviewTurnRequest } from '@/lib/chat/browser-client';
@@ -499,9 +499,12 @@ export function ChatColumn() {
   const sessionSelection = selectionForSession(currentObject, activeSessionId);
   const hasCanvasReference = canvasReference !== null && canvasReference !== '';
   const draftSources = useWorkspaceStore((state) => state.attachmentSources);
+  // The turn whose start the server has not answered yet: the box still holds its words. `box` is what the box sent, if it did.
+  const startingRef = useRef<{ sessionId: string; text: string; box: { text: string; images: string[] } | null } | null>(null);
   useComposerDraft({
     sessionId: activeSessionId, text: input, setText: setInput, images: attachedImages, sources: draftSources,
     droppedNote: useCallback((count: number) => schemaCountMessage(schema, 'ui.studio.composer.draft.local_dropped', count, { count }), [schema]),
+    sending: useCallback((sessionId: string) => (startingRef.current?.sessionId === sessionId ? startingRef.current.box : null), []),
   });
   // Back from offline: the event stream of the open session is joined again.
   const reconnectTick = useConnectivityStore((state) => state.reconnectTick);
@@ -535,8 +538,6 @@ export function ChatColumn() {
   // #665: per session, the last send whose answer never came, until a send of another request or an answered one
   // replaces it; kept in the tab's sessionStorage so a reload keeps it.
   const [uncertainSends] = useState(() => createUncertainSendStore(() => (typeof window === 'undefined' ? undefined : window.sessionStorage)));
-  // The turn whose start the server has not answered yet: the box still holds its words.
-  const startingRef = useRef<{ sessionId: string; text: string } | null>(null);
   const [decisionError, setDecisionError] = useState<Record<string, string>>({});
   // #103: the plan card cannot be shown or trusted after a failed session re-read.
   const [planReloadFailure, setPlanReloadFailure] = useState<{ sessionId: string; message: string } | null>(null);
@@ -666,8 +667,7 @@ export function ChatColumn() {
       if (!isCurrentSessionScope(scope) || draftEpoch.current !== epoch) return false;
       if (prepared.length === 0) return false;
       // The same picture twice (pasted again, or a file and its copy) is attached once.
-      const next = [...new Set([...attachedImages, ...prepared])].slice(0, maximumImages);
-      setAttachedImages(next);
+      setAttachedImages((current) => [...new Set([...current, ...prepared])].slice(0, maximumImages));
       return true;
     } finally {
       if (endAttachmentRead(attachmentReads, scope)) setUploading(false);
@@ -732,9 +732,12 @@ export function ChatColumn() {
     if (pendingChatAttachments.length === 0) return;
     const queued = consumeChatAttachments();
     if (queued.length === 0) return;
-    const next = [...attachedImages, ...queued].slice(0, maximumImages);
-    setAttachedImages(next);
-  }, [pendingChatAttachments, attachedImages, consumeChatAttachments, maximumImages, setAttachedImages]);
+    const next = [...attachedImages, ...queued];
+    if (next.length > maximumImages) {
+      toast.error(schemaCountMessage(schema, 'ui.chat.input.upload_limit_dropped', maximumImages, { count: maximumImages, dropped: next.length - maximumImages }));
+    }
+    setAttachedImages(next.slice(0, maximumImages));
+  }, [pendingChatAttachments, attachedImages, consumeChatAttachments, maximumImages, schema, setAttachedImages]);
 
   // A named session is the task. After a refresh, reopen the one the address names; else the latest.
   useEffect(() => {
@@ -1079,6 +1082,18 @@ export function ChatColumn() {
     keepDistanceFromEnd.current = null;
   }, [firstDisplayedId, messagesRef]);
 
+  // 起步卡片、「再次生成」「重新发起」「编辑」「复制到输入框」：没发出的文字和附图可一步找回（#1331、#1334）；没能发出的消息也经它放回。
+  const { replaceDraft, putBack } = useComposerPrefill({
+    sessionId: activeSessionId, text: input, setText: setInput, images: attachedImages, setImages: setAttachedImages, editing, setEditing,
+    notice: schemaText(schema, 'ui.studio.composer.draft.replaced'), restore: schemaText(schema, 'ui.studio.composer.draft.restore'),
+    held: schemaText(schema, 'ui.studio.chat.unsent_held') || schemaText(schema, 'ui.workspace.agent.send_failed'),
+    onFill: useCallback(() => {
+      draftEpoch.current += 1;
+      if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
+      window.requestAnimationFrame(() => focusWhenUnblocked(() => document.getElementById('art-ai-chat-composer')));
+    }, [setCollapsed]),
+  });
+
   const send = useCallback(
     async (
       content: string,
@@ -1102,6 +1117,8 @@ export function ChatColumn() {
         (item) => item.id === sessionSkillId(skillBySession, activeSessionId) && item.tool,
       ) ?? null;
       const written = content.trim() || (reuseImages === undefined ? toolSkill?.defaultMessage ?? '' : '');
+      // What leaves the box with this message; pictures added later stay (#1334).
+      const sentPictures = reuseImages ?? attachedImages;
       let images = reuseImages ?? [
         ...attachedImages,
         ...(hasCanvasReference && canvasReference ? [canvasReference] : []),
@@ -1303,7 +1320,7 @@ export function ChatColumn() {
         clearDraft(sessionId);
         if (isCurrentSessionScope(scope)) {
           setInput((current) => (current === content ? '' : current));
-          setAttachedImages([]);
+          setAttachedImages((current) => current.filter((url) => !sentPictures.includes(url)));
           setCanvasReference(null);
           setBranchFrom(null);
           // #644: 以画板为主 is this message's; the next one starts off again.
@@ -1408,7 +1425,7 @@ export function ChatColumn() {
             replaced = true;
           }
           startedTurnsRef.current += 1;
-          const starting = { sessionId, text };
+          const starting = { sessionId, text, box: fromBox ? { text: content, images: attachedImages } : null };
           startingRef.current = starting;
           setPreparingSession(null);
           const turn = initStreaming(sessionId, {
@@ -1463,28 +1480,29 @@ export function ChatColumn() {
             // The exemption belongs to the turn that just went out.
             if (extra?.styleLockSkipped) setStyleLockSkipped(false);
             if (startingRef.current === starting) startingRef.current = null;
-            useWorkspaceStore.getState().forgetAttachmentSources(images);
             // The draft is spent with the turn, even when the person has moved to another session meanwhile
             // (the scoped setters below are then no-ops and could not empty the stored draft). Only a send
             // accepted in this visit spends this visit's reads; a visit begun since has its own draft.
-            // A choice-card answer leaves the box alone; any other turn empties only its own words from it (#1331).
-            if (!choiceAnswer) {
+            // A choice-card answer and a message from the queue leave the box alone (#1334); any other turn
+            // empties only its own words and pictures from it (#1331).
+            if (choiceAnswer) {
+              void refreshChoices();
+            } else if (!queued) {
+              useWorkspaceStore.getState().forgetAttachmentSources(images);
               // #244: only a turn the server accepted spends the painted mask.
               if (withMask && maskDraftNow && sameMaskDraft(useMaskStore.getState().draft, maskDraftNow)) {
                 useMaskStore.getState().clearDraft();
               }
-              if (isCurrentSessionScope(scope)) draftEpoch.current += 1;
-              clearDraft(sessionId);
+              spendDraft(sessionId, content);
               if (isCurrentSessionScope(scope)) {
+                draftEpoch.current += 1;
                 setInput((current) => (current === content ? '' : current));
-                setAttachedImages([]);
+                setAttachedImages((current) => current.filter((url) => !sentPictures.includes(url)));
                 setCanvasReference(null);
                 setBranchFrom(null);
                 // #644: 以画板为主 is this message's; the next one starts off again.
                 setBoardModeChosen(false);
               }
-            } else {
-              void refreshChoices();
             }
             // #403: a stream that breaks is not the end of the turn. The server is asked whether it still runs;
             // if it does the stream is attached again from the turn's first event, up to the Schema's bound.
@@ -1504,26 +1522,26 @@ export function ChatColumn() {
             if (followed === 'interrupted') throw new Error(schema.chat.presentation.messages.sse_interrupted);
           } catch (error) {
             // The turn never left: the words were already out of the box (the old round was replaced,
-            // or the message had waited in the queue), so they go back, not lost.
-            const restore = !sent && (replaced || queued) && isCurrentSessionScope(scope) && !controller.signal.aborted;
+            // or the message had waited in the queue), so they go back, not lost. Words sent from the box are
+            // still in it, unless the person left and came back meanwhile: that visit did not show them (#1334).
+            const lost = !sent && (fromBox
+              ? !isCurrentSessionScope(scope) && useChatStore.getState().activeSessionId === sessionId
+              : (replaced || queued) && !controller.signal.aborted);
+            const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims) });
             if ((error as Error).name !== 'AbortError') {
-              if (restore && queued && turnActiveRefusal(error)) {
+              if (lost && queued && turnActiveRefusal(error)) {
                 // #665: another tab's turn of the session runs (it sent first): nothing failed, the words wait in the box.
-                toast.info(schemaText(schema, 'ui.studio.chat.queued_other_tab'));
+                if (!held) toast.info(schemaText(schema, 'ui.studio.chat.queued_other_tab'));
               } else if (idempotencyRefused(error)) {
                 // #665: the key was refused twice; the message was not sent and the key is gone.
                 toast.error(schemaText(schema, 'ui.studio.chat.send_key_refused'));
-              } else {
+              } else if (!held || !queued) {
                 toast.error(
-                  restore && queued
+                  lost && queued
                     ? schemaText(schema, 'ui.studio.chat.queued_restored')
                     : turnFailureText(error, [schema.chat.presentation.messages.sse_interrupted], ui.sendFailed),
                 );
               }
-            }
-            if (restore) {
-              setInput((current) => (current === '' ? written : current));
-              useWorkspaceStore.getState().queueChatAttachments(restoreAttachments(images, claims));
             }
           } finally {
             if (startingRef.current === starting) startingRef.current = null;
@@ -1628,6 +1646,7 @@ export function ChatColumn() {
       deleteMessage,
       setEditing,
       setInput,
+      putBack,
       setAttachedImages,
       setCanvasReference,
       setUploading,
@@ -1727,17 +1746,14 @@ export function ChatColumn() {
       await sendRef.current(turn.text, turn.images, turn.claims, undefined, turn.selection, turn.mentions, turn.inputSource, { queued: true, idempotencyKey: turn.idempotencyKey ?? turn.id, queuedId: turn.id, ...(turn.multiview ? { multiview: turn.multiview } : {}), ...(turn.styleLockSkipped ? { styleLockSkipped: true } : {}), ...(turn.selectionMask ? { selectionMask: turn.selectionMask } : {}) }).finally(() => {
         drainingRef.current = null;
         if (startedTurnsRef.current === started) {
-          if (useChatStore.getState().activeSessionId === sessionId) {
-            setInput((current) => (current === '' ? turn.text : current));
-            useWorkspaceStore.getState().queueChatAttachments(restoreAttachments(turn.images, turn.claims));
-            setStyleLockSkipped(turn.styleLockSkipped === true);
-          }
-          toast.error(schemaText(schema, 'ui.studio.chat.queued_restored'));
+          const back = putBack(sessionId, { text: turn.text, images: restoreAttachments(turn.images, turn.claims) });
+          if (back && useChatStore.getState().activeSessionId === sessionId) setStyleLockSkipped(turn.styleLockSkipped === true);
+          if (back) toast.error(schemaText(schema, 'ui.studio.chat.queued_restored'));
         }
         setDrainTick((tick) => tick + 1);
       });
     })();
-  }, [activeSessionId, drainGate, drainTick, historyLoading, isStreaming, preparing, queue, schema, drainMessages, setInput, uploading]);
+  }, [activeSessionId, drainGate, drainTick, historyLoading, isStreaming, preparing, queue, schema, drainMessages, putBack, uploading]);
 
   // #665: each hold this tab took with a claim lives while the turn it sent runs (the store keeps it alive), and is
   // released once that turn is over or the person left the session, so another tab drains next. A page that goes away
@@ -1762,17 +1778,6 @@ export function ChatColumn() {
     if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
     window.requestAnimationFrame(() => focusWhenUnblocked(() => document.getElementById('art-ai-chat-composer')));
   }, [continueRequest, clearContinueRequest, schema, setBranchFrom, setCollapsed, setDeselectedObject]);
-
-  // 起步卡片、「再次生成」和「重新发起」：文字放进输入框，没发出的草稿可一步找回（#1331）。
-  useComposerPrefill({
-    sessionId: activeSessionId, text: input, setText: setInput,
-    notice: schemaText(schema, 'ui.studio.composer.draft.replaced'), restore: schemaText(schema, 'ui.studio.composer.draft.restore'),
-    onFill: useCallback(() => {
-      draftEpoch.current += 1;
-      if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
-      window.requestAnimationFrame(() => focusWhenUnblocked(() => document.getElementById('art-ai-chat-composer')));
-    }, [setCollapsed]),
-  });
 
   // The shared result detail for a chat picture: a sent picture on click, and a result picture only when its click cannot
   // put it on the stage (the card's ⓘ opens the detail on its own); ←/→ pages the message's pictures.
@@ -1854,10 +1859,6 @@ export function ChatColumn() {
       payload.multiview ? { multiview: payload.multiview } : undefined);
   }, [displayMessages, recordPreferenceSignal, regenerate, send]);
 
-  const focusComposer = useCallback(() => {
-    window.requestAnimationFrame(() => focusWhenUnblocked(() => document.getElementById('art-ai-chat-composer')));
-  }, []);
-
   // 编辑后重发：把最后一条用户消息放回输入框（文字与图片及其来源），发送时替换那一轮。
   const editLastMessage = useCallback((message: ChatMessageType) => {
     if (!editable || editable.userId !== message.id) return;
@@ -1865,23 +1866,15 @@ export function ChatColumn() {
     // signal, so the Agent asks before producing a batch in a new direction.
     const replaced = displayMessages.filter((item) => editable.deleteIds.includes(item.id));
     void recordPreferenceSignal('prompt_edit', replaced.flatMap(generatedPictureClaims));
-    draftEpoch.current += 1;
+    replaceDraft({ text: message.content, images: editAttachments(message) });
     setEditing({ deleteIds: editable.deleteIds });
-    setInput(message.content);
-    setAttachedImages([]);
-    useWorkspaceStore.getState().queueChatAttachments(editAttachments(message));
-    focusComposer();
-  }, [displayMessages, editable, focusComposer, recordPreferenceSignal, setAttachedImages, setEditing, setInput]);
+  }, [displayMessages, editable, recordPreferenceSignal, replaceDraft, setEditing]);
 
   // 更早的用户消息：放回输入框，改一改再发，不替换任何一轮。
   const copyToInput = useCallback((message: ChatMessageType) => {
-    draftEpoch.current += 1;
+    replaceDraft({ text: message.content, images: editAttachments(message) });
     setEditing(null);
-    setInput(message.content);
-    setAttachedImages([]);
-    useWorkspaceStore.getState().queueChatAttachments(editAttachments(message));
-    focusComposer();
-  }, [focusComposer, setAttachedImages, setEditing, setInput]);
+  }, [replaceDraft, setEditing]);
 
   const cancelEditing = useCallback(() => {
     draftEpoch.current += 1;

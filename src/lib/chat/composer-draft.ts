@@ -79,6 +79,22 @@ export function clearDraft(sessionId: string, storage: DraftStorage | null = def
   try { storage.removeItem(draftKey(sessionId)); } catch { /* see saveDraft */ }
 }
 
+/** A message left the box: its stored draft goes, unless other words were written since (in a later visit of the session). */
+export function spendDraft(sessionId: string, text: string): void {
+  if (['', text].includes(loadDraft(sessionId)?.text ?? '')) clearDraft(sessionId);
+}
+
+/** #1334: a stored draft without the message still on its way to the server, so a new visit does not show it as unsent. */
+export function withoutSending(draft: ComposerDraft | null, sending: { text: string; images: readonly string[] } | null): ComposerDraft | null {
+  if (!draft || !sending || draft.text !== sending.text) return draft;
+  return {
+    ...draft,
+    text: '',
+    images: draft.images.filter((url) => !sending.images.includes(url)),
+    dropped: Math.max(0, draft.dropped - sending.images.filter(isLocalOnlyImage).length),
+  };
+}
+
 /** The stored draft, or null when there is none or it is not readable. Stored data is untrusted. */
 export function loadDraft(sessionId: string, storage: DraftStorage | null = defaultStorage()): ComposerDraft | null {
   if (!storage || !sessionId) return null;

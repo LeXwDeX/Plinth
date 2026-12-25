@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-25.1401.1",
+    "revision": "2026-12-25.1334.1",
     "terminology": {
       "user_facing": [
         {
@@ -5241,6 +5241,7 @@
         "ui.studio.chat.queued_cancel": "取消排队",
         "ui.studio.chat.queued_list": "排队中的消息",
         "ui.studio.chat.queued_restored": "排队的消息没能发出，已放回输入框。",
+        "ui.studio.chat.unsent_held": "有一条消息没能发出。输入框里已有别的内容，没有放回。",
         "ui.studio.chat.queued_other_tab": "另一个标签页正在这个对话里发送，排队的消息已放回输入框，稍后再发即可。",
         "ui.studio.chat.send_key_refused": "这条消息没有发出，请再发送一次。",
         "ui.studio.task.progress_title": "{capability}进行中",
@@ -5647,8 +5648,8 @@
         "ui.studio.composer.attachment.preview": "预览附件 {index}",
         "ui.studio.composer.draft.local_dropped": "有 {count} 张本地图片没能随草稿保留，请重新添加。",
         "ui.studio.composer.draft.local_dropped_one": "有 {count} 张本地图片没能随草稿保留，请重新添加。",
-        "ui.studio.composer.draft.replaced": "输入框里没发出的文字已被替换。",
-        "ui.studio.composer.draft.restore": "找回原文字",
+        "ui.studio.composer.draft.replaced": "输入框里没发出的内容已被替换。",
+        "ui.studio.composer.draft.restore": "找回原内容",
         "ui.chat.scroll.latest": "回到最新",
         "ui.connectivity.offline": "网络已断开。恢复后会自动重连，未发送的内容已保留。",
         "ui.connectivity.online": "网络已恢复，正在重新连接。",
@@ -20681,6 +20682,7 @@
             "ui.studio.chat.queued_cancel": "Cancel queued message",
             "ui.studio.chat.queued_list": "Queued messages",
             "ui.studio.chat.queued_restored": "The queued message couldn't be sent and was put back in the input box.",
+            "ui.studio.chat.unsent_held": "A message couldn't be sent. It was not put back because the input box holds something else.",
             "ui.studio.chat.queued_other_tab": "Another tab is sending in this conversation. The queued message was put back in the input box; send it again in a moment.",
             "ui.studio.chat.send_key_refused": "This message wasn't sent. Please send it again.",
             "ui.studio.task.progress_title": "{capability} in progress",
@@ -21087,8 +21089,8 @@
             "ui.studio.composer.attachment.preview": "Preview attachment {index}",
             "ui.studio.composer.draft.local_dropped": "{count} local images couldn't be kept with the draft. Please add them again.",
             "ui.studio.composer.draft.local_dropped_one": "{count} local image couldn't be kept with the draft. Please add it again.",
-            "ui.studio.composer.draft.replaced": "Your unsent text was replaced.",
-            "ui.studio.composer.draft.restore": "Restore my text",
+            "ui.studio.composer.draft.replaced": "Your unsent message was replaced.",
+            "ui.studio.composer.draft.restore": "Restore my message",
             "ui.chat.scroll.latest": "Back to latest",
             "ui.connectivity.offline": "Network disconnected. It will reconnect automatically once restored; unsent content has been kept.",
             "ui.connectivity.online": "Network restored. Reconnecting.",

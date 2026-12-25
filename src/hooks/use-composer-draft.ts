@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
-import { draftFromState, loadDraft, saveDraft, type ComposerDraftSource } from '@/lib/chat/composer-draft';
+import { draftFromState, loadDraft, saveDraft, withoutSending, type ComposerDraftSource } from '@/lib/chat/composer-draft';
 import { useChatStore } from '@/store/chat-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
@@ -13,6 +13,8 @@ interface ComposerDraftState {
   sources: Readonly<Record<string, ComposerDraftSource | undefined>>;
   /** Schema text for the note shown when local pictures could not be kept. */
   droppedNote: (count: number) => string;
+  /** The message of this session that the server has not taken yet, as it was in the box. */
+  sending: (sessionId: string) => { text: string; images: readonly string[] } | null;
 }
 
 /**
@@ -22,7 +24,7 @@ interface ComposerDraftState {
  */
 export function useComposerDraft(state: ComposerDraftState): void {
   const revision = useChatStore((store) => store.activeSessionRevision);
-  const { sessionId, text, setText, images, sources, droppedNote } = state;
+  const { sessionId, text, setText, images, sources, droppedNote, sending } = state;
   const visit = sessionId ? `${sessionId}#${revision}` : '';
   const restoredVisit = useRef('');
   const skipSave = useRef(false);
@@ -30,7 +32,7 @@ export function useComposerDraft(state: ComposerDraftState): void {
   useEffect(() => {
     if (!sessionId || restoredVisit.current === visit) return;
     restoredVisit.current = visit;
-    const draft = loadDraft(sessionId);
+    const draft = withoutSending(loadDraft(sessionId), sending(sessionId));
     if (!draft) return;
     // The pass that restores still sees the empty state a visit starts with; it must not erase the draft.
     skipSave.current = true;
@@ -43,7 +45,7 @@ export function useComposerDraft(state: ComposerDraftState): void {
       // Said once: the stored draft forgets the count.
       saveDraft(sessionId, { ...draft, dropped: 0 });
     }
-  }, [visit, sessionId, setText, droppedNote]);
+  }, [visit, sessionId, setText, droppedNote, sending]);
 
   useEffect(() => {
     if (!sessionId || restoredVisit.current !== visit) return;

@@ -3,7 +3,7 @@ import React from 'react';
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useComposerDraft } from './use-composer-draft';
-import { draftKey } from '@/lib/chat/composer-draft';
+import { draftKey, spendDraft } from '@/lib/chat/composer-draft';
 import { useChatStore } from '@/store/chat-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
@@ -20,7 +20,7 @@ it('restores an older draft with purposes and saves it without them', () => {
   useChatStore.setState({ activeSessionId: 'draft-test', activeSessionRevision: 1 });
   window.localStorage.setItem(draftKey('draft-test'), JSON.stringify({ text: 'hi', images: ['/a', '/b'], purpose: 'style', purposes: { '/a': 'style', '/b': 'layout' } }));
   const setText = vi.fn();
-  const state = { sessionId: 'draft-test', text: '', setText, images: [] as string[], sources: {}, droppedNote: () => '' };
+  const state = { sessionId: 'draft-test', text: '', setText, images: [] as string[], sources: {}, droppedNote: () => '', sending: () => null };
   const { rerender } = renderHook((props) => useComposerDraft(props), { initialProps: state });
   expect(setText).toHaveBeenCalledWith('hi');
   expect(useWorkspaceStore.getState().pendingChatAttachments).toEqual(expect.arrayContaining(['/a', '/b']));
@@ -29,4 +29,32 @@ it('restores an older draft with purposes and saves it without them', () => {
   expect(stored.images).toEqual(['/b']);
   expect(stored).not.toHaveProperty('purpose');
   expect(stored).not.toHaveProperty('purposes');
+});
+
+// #1334: back in the session before the server took the message: the words on their way are not a draft again.
+it('does not bring back the words of a send still on its way, only what was added since', () => {
+  useChatStore.setState({ activeSessionId: 'draft-test', activeSessionRevision: 2 });
+  const draft = { text: 'hi', images: ['/sent', '/new'], dropped: 1 };
+  window.localStorage.setItem(draftKey('draft-test'), JSON.stringify(draft));
+  const state = { sessionId: 'draft-test', text: '', setText: vi.fn(), images: [] as string[], sources: {}, droppedNote: vi.fn(() => ''),
+    sending: () => ({ text: 'hi', images: ['/sent', 'data:image/png;base64,AA=='] }) };
+  renderHook((props) => useComposerDraft(props), { initialProps: state });
+  expect(state.setText).not.toHaveBeenCalled();
+  expect(state.droppedNote).not.toHaveBeenCalled();
+  expect(useWorkspaceStore.getState().pendingChatAttachments).toEqual(['/new']);
+  // Kept until the server answers: a refused send or a refresh loses nothing.
+  expect(JSON.parse(window.localStorage.getItem(draftKey('draft-test'))!)).toEqual(draft);
+});
+
+it('brings back other words while a send is on its way, and the accepted send does not erase them', () => {
+  useChatStore.setState({ activeSessionId: 'draft-test', activeSessionRevision: 3 });
+  window.localStorage.setItem(draftKey('draft-test'), JSON.stringify({ text: 'newer', images: [] }));
+  const setText = vi.fn();
+  renderHook((props) => useComposerDraft(props), { initialProps: { sessionId: 'draft-test', text: '', setText, images: [], sources: {}, droppedNote: () => '',
+    sending: () => ({ text: 'hi', images: [] }) } });
+  expect(setText).toHaveBeenCalledWith('newer');
+  spendDraft('draft-test', 'hi');
+  expect(window.localStorage.getItem(draftKey('draft-test'))).not.toBeNull();
+  spendDraft('draft-test', 'newer');
+  expect(window.localStorage.getItem(draftKey('draft-test'))).toBeNull();
 });

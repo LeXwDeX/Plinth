@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { draftKey } from '@/lib/chat/composer-draft';
 import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
+import { useWorkspaceStore } from '@/store/workspace-store';
 import { useComposerPrefill } from './use-composer-prefill';
 import { useSessionState } from './use-session-state';
 
@@ -16,12 +17,36 @@ const notices = () => toast.message.mock.calls.map((call) => call[1] as Notice);
 const restore = (notice: Notice) => act(() => notice.action.onClick());
 const onFill = vi.fn();
 
+let composer: ReturnType<typeof useComposerPrefill>;
+let setPictures: (images: string[]) => void;
+let setEditing: (editing: { deleteIds: string[] } | null) => void;
+
 function Box() {
   const sessionId = useChatStore((state) => state.activeSessionId);
   const [text, setText] = useSessionState('');
-  useComposerPrefill({ sessionId, text, setText, notice: 'replaced', restore: 'bring back', onFill });
-  return <textarea aria-label="box" value={text} onChange={(event) => setText(event.target.value)} />;
+  const [images, setImages] = useSessionState<string[]>([]);
+  const [editing, updateEditing] = useSessionState<{ deleteIds: string[] } | null>(null);
+  // The column's own way in for pictures: taken from the queue, after the ones already attached.
+  const pending = useWorkspaceStore((state) => state.pendingChatAttachments);
+  React.useEffect(() => {
+    if (pending.length > 0) setImages([...images, ...useWorkspaceStore.getState().consumeChatAttachments()]);
+  }, [pending, images, setImages]);
+  composer = useComposerPrefill({ sessionId, text, setText, images, setImages, editing, setEditing: updateEditing,
+    notice: 'replaced', restore: 'bring back', held: 'not sent, not put back', onFill });
+  setPictures = setImages;
+  setEditing = updateEditing;
+  return <><textarea aria-label="box" value={text} onChange={(event) => setText(event.target.value)} />
+    <output aria-label="pictures">{images.join(' ')}</output><output aria-label="editing">{editing?.deleteIds.join(' ') ?? ''}</output></>;
 }
+const pictures = () => screen.getByLabelText('pictures').textContent;
+const editingIds = () => screen.getByLabelText('editing').textContent;
+const attach = (...images: string[]) => act(() => setPictures(images));
+const replace = (text: string, ...urls: string[]) => act(() => composer.replaceDraft({ text, images: urls.map((url) => ({ url })) }));
+const putBack = (sessionId: string, text: string, ...urls: string[]) => {
+  let back = false;
+  act(() => { back = composer.putBack(sessionId, { text, images: urls.map((url) => ({ url, assetId: `asset:${url}` })) }); });
+  return back;
+};
 const box = () => screen.getByLabelText<HTMLTextAreaElement>('box');
 const type = (value: string) => fireEvent.change(box(), { target: { value } });
 const prefill = (text: string) => act(() => useStudioStore.getState().prefillComposer(text));
@@ -31,6 +56,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => data.set(key, value), removeItem: (key: string) => data.delete(key), clear: () => data.clear() });
   useStudioStore.setState({ composerPrefill: null });
+  useWorkspaceStore.setState({ pendingChatAttachments: [], attachmentSources: {} });
   useChatStore.setState({ activeSessionId: 's1', activeSessionRevision: 1 });
   vi.clearAllMocks();
 });
@@ -110,4 +136,103 @@ it('takes the offer away with the session it belongs to', () => {
   expect(toast.dismiss).not.toHaveBeenCalled();
   act(() => useChatStore.setState({ activeSessionId: 's2', activeSessionRevision: 2 }));
   expect(toast.dismiss).toHaveBeenCalledWith(notices()[0].id);
+});
+
+// #1334: 「编辑」 and 「复制到输入框」 replace the pictures as well, so the words and the pictures come back together.
+it('brings back the words and the pictures that an edit replaced, with their sources', () => {
+  render(<Box />);
+  type('my unsent words');
+  act(() => useWorkspaceStore.getState().queueChatAttachments([{ url: '/mine', assetId: 'a1' }]));
+  replace('sent before', '/old');
+  expect([box().value, pictures()]).toEqual(['sent before', '/old']);
+  expect(onFill).toHaveBeenCalledTimes(1);
+  act(() => useWorkspaceStore.getState().forgetAttachmentSources(['/mine']));
+  restore(notices()[0]);
+  expect([box().value, pictures()]).toEqual(['my unsent words', '/mine']);
+  expect(useWorkspaceStore.getState().attachmentSources['/mine']).toEqual({ assetId: 'a1' });
+});
+
+it('offers pictures that had no words, and says nothing when nothing would be lost', () => {
+  render(<Box />);
+  attach('/mine');
+  replace('sent before', '/mine', '/old');
+  expect(toast.message).not.toHaveBeenCalled();
+  act(() => { setPictures(['/other']); });
+  replace('sent before');
+  expect(pictures()).toBe('');
+  restore(notices()[0]);
+  expect(pictures()).toBe('/other');
+});
+
+it('keeps what was added after the replacement, each picture once', () => {
+  render(<Box />);
+  type('mine');
+  attach('/mine');
+  replace('sent before', '/old');
+  type('sent before, edited');
+  attach('/old', '/new', '/mine');
+  restore(notices()[0]);
+  expect([box().value, pictures()]).toEqual(['mine\nsent before, edited', '/old /new /mine']);
+});
+
+it('keeps the first draft and its pictures through a second replacement and a prefill', () => {
+  render(<Box />);
+  type('mine');
+  attach('/mine');
+  replace('one', '/one');
+  replace('two', '/two');
+  prefill('three');
+  expect(pictures()).toBe('/two');
+  expect(new Set(notices().map((notice) => notice.id)).size).toBe(1);
+  restore(notices()[2]);
+  expect([box().value, pictures()]).toEqual(['mine', '/mine']);
+});
+
+it('a prefill leaves the pictures alone, and so does restoring its draft', () => {
+  render(<Box />);
+  type('mine');
+  attach('/mine');
+  prefill('again: a cat');
+  attach('/mine', '/new');
+  restore(notices()[0]);
+  expect([box().value, pictures()]).toEqual(['mine', '/mine /new']);
+});
+
+// The restored draft was not an edit of the last round: sending it must not replace that round.
+it('puts back the editing state the draft had', () => {
+  render(<Box />);
+  type('mine');
+  act(() => { composer.replaceDraft({ text: 'sent before', images: [] }); setEditing({ deleteIds: ['m1'] }); });
+  expect(editingIds()).toBe('m1');
+  restore(notices()[0]);
+  expect(editingIds()).toBe('');
+});
+
+it('puts an unsent message back into an empty box and says it did', () => {
+  render(<Box />);
+  attach('/new');
+  expect(putBack('s1', 'queued words', '/queued')).toBe(true);
+  expect([box().value, pictures()]).toEqual(['queued words', '/new /queued']);
+  expect(toast.message).not.toHaveBeenCalled();
+});
+
+it('does not claim to have put back a message when the box holds other words, and offers it in one step', () => {
+  render(<Box />);
+  type('newer words');
+  attach('/new');
+  expect(putBack('s1', 'queued words', '/queued')).toBe(false);
+  expect([box().value, pictures()]).toEqual(['newer words', '/new']);
+  expect(toast.message).toHaveBeenCalledWith('not sent, not put back', expect.objectContaining({ duration: Number.POSITIVE_INFINITY }));
+  restore(notices()[0]);
+  expect([box().value, pictures()]).toEqual(['queued words\nnewer words', '/new /queued']);
+  expect(useWorkspaceStore.getState().attachmentSources['/queued']).toEqual({ assetId: 'asset:/queued' });
+});
+
+it('puts a message of a session that is not open into the draft of that session, before what it holds', () => {
+  window.localStorage.setItem(draftKey('s2'), JSON.stringify({ text: 'stored', images: ['/stored'], sources: { '/stored': { taskId: 't1' } } }));
+  render(<Box />);
+  expect(putBack('s2', 'queued words', '/queued')).toBe(true);
+  expect([box().value, pictures()]).toEqual(['', '']);
+  expect(JSON.parse(window.localStorage.getItem(draftKey('s2'))!)).toMatchObject({ text: 'queued words\nstored', images: ['/queued', '/stored'],
+    sources: { '/queued': { assetId: 'asset:/queued' }, '/stored': { taskId: 't1' } } });
 });
