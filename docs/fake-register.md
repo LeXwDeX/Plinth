@@ -639,13 +639,13 @@
 #### `tripo-v3/rate-limit-concurrency` · rate-limit-concurrency · constructed
 
 - 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`、`POST /generation/image-to-splat`、`POST /generation/image-to-multiview`、`POST /generation/edit-multiview`、`POST /animations/rig-check`、`POST /animations/rig`、`POST /animations/retarget`、`POST /mesh/segment`、`POST /mesh/complete`、`POST /mesh/smartsegment`、`POST /mesh/decimate`、`POST /models/texture`、`POST /models/convert`
-- 行为：请求限流 429/code 1007 带 X-RateLimit-* 头；分类并发池（H 10 / P 5、图像 1、动画 10、模型处理 5、网格 10）满时创建答 429/code 2000 与 Retry-After（#468）。
+- 行为：请求限流 429/code 1007 带 X-RateLimit-* 头；分类并发池（H 10 / P 5、图像 1、动画 10、模型处理 5、网格 10）满时创建答 429/code 2000 与 Retry-After（#468）。作业在轮询答出终态时让出位置；连续 120 秒没有被轮询（从受理或最近一次轮询算起）也视为已自己跑完，让出位置并解冻积分（#1436）。
 - 依据：https://developers.tripo3d.ai/en/docs/rate-limits（Rate limits）
 - 依据：https://developers.tripo3d.ai/en/docs/error-handling（Error handling）
 - 依据：https://developers.tripo3d.ai/en/docs/rate-limits（Rate limits：响应头与并发池，2026-11-25 复核（#579））
 - 核对日期：2026-12-04
 - 没有真实样本的原因：官方 API 上没有触发过这种情况，没有已提交的样本；2026-11-24 的真实一轮与免费探测都没有触发 1007 或 2000
-- 备注：2026-11-25 复核（#579）：rate-limits 页写每个响应都带 X-RateLimit-Limit、X-RateLimit-Remaining、X-RateLimit-Reset，fake 只在 1007 答复上带（rate-limit-no-retry-after 场景三个都不带），未建模：录制器不保存响应头，真实非 429 响应是否带这些头没有样本；给每个响应加头会让刻意不带头的 429 场景也带上 Reset，改变 Adapter 回退路径的测试前提。任务类别到并发池的映射（哪些端点归哪个池）文档无法确认。 2026-12-04 复核（#837）：rate-limits 页的分类并发表（H 10、P 5、图像生成 1、动画 10、模型处理 5〔texture、format-convert、refine〕、网格操作 10〔segmentation、completion、retopology〕）与 fake 一致，超限答 429/code 2000 与 Retry-After 也一致。
+- 备注：2026-11-25 复核（#579）：rate-limits 页写每个响应都带 X-RateLimit-Limit、X-RateLimit-Remaining、X-RateLimit-Reset，fake 只在 1007 答复上带（rate-limit-no-retry-after 场景三个都不带），未建模：录制器不保存响应头，真实非 429 响应是否带这些头没有样本；给每个响应加头会让刻意不带头的 429 场景也带上 Reset，改变 Adapter 回退路径的测试前提。任务类别到并发池的映射（哪些端点归哪个池）文档无法确认。 2026-12-04 复核（#837）：rate-limits 页的分类并发表（H 10、P 5、图像生成 1、动画 10、模型处理 5〔texture、format-convert、refine〕、网格操作 10〔segmentation、completion、retopology〕）与 fake 一致，超限答 429/code 2000 与 Retry-After 也一致。 2026-12-25（#1436）：真实作业不依赖轮询，会自己跑完并让出位置；fake 的作业只随轮询推进，平台取消后不再轮询，原先会一直占着位置。120 秒是构造值：官方页没有写作业时长，也没有真实样本；取值远大于 Plinth 的 2 秒轮询间隔，正常轮询的作业不受影响。与真实的差异：到时只影响并发池与冻结积分，不改轮询答复，之后再轮询仍从原进度继续（未到终态前重新占位），以它为来源的后续请求仍按未完成处理。
 
 #### `tripo-v3/fault-scenarios` · error-code-and-text · constructed
 
