@@ -43,6 +43,7 @@ func TestCatalogWithoutTheSkillAvailabilityFieldsLoads1447(t *testing.T) {
 		messages := skills["directory"].(map[string]any)["messages"].(map[string]any)
 		delete(messages, "too_long")
 		delete(messages, "too_long_models")
+		delete(messages, "carried_not_applied")
 		english := application["localization"].(map[string]any)["bundles"].(map[string]any)["en"].(map[string]any)
 		for _, table := range []map[string]any{application["content"].(map[string]any)["messages"].(map[string]any), english["messages"].(map[string]any)} {
 			for key := range table {
@@ -55,7 +56,7 @@ func TestCatalogWithoutTheSkillAvailabilityFieldsLoads1447(t *testing.T) {
 		}
 		fields := english["fields"].(map[string]any)
 		for key := range fields {
-			for _, added := range []string{"instruction_directive", "instruction_truncated", "style_model_reasons", "directory.messages.too_long"} {
+			for _, added := range []string{"instruction_directive", "instruction_truncated", "style_model_reasons", "directory.messages.too_long", "directory.messages.carried_not_applied"} {
 				if strings.HasPrefix(key, "chat.skills."+added) {
 					delete(fields, key)
 				}

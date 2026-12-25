@@ -717,7 +717,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：「再来一个」没收到答复（#1434）。** 没有数据库迁移，Catalog revision `2026-12-25.1434.1`。新增可选文案（中英文）`ui.workspace.tasks.reroll_found`：自定义 `CATALOG_FILE` 不补照常启动，找回上次已提交的任务时显示原来的「已提交」文案。
 
-**升级说明：Skill 可用范围（#1447）。** 没有数据库迁移，Catalog revision `2026-12-25.1447.2`。自定义 `CATALOG_FILE` 不改照常启动：做法 Skill 随时能选（用内置引导文字），画风 Skill 仍只在声明了 `skills` 的模型上可用，不能用时显示通用说明。
+**升级说明：Skill 可用范围（#1447）。** 没有数据库迁移，Catalog revision `2026-12-25.1447.3`。自定义 `CATALOG_FILE` 不改照常启动：做法 Skill 随时能选（用内置引导文字），画风 Skill 仍只在声明了 `skills` 的模型上可用，不能用时显示通用说明；续跑轮没套用画风时，给 Agent 的提示用内置英文。
 
 - 要让 Nano Banana 支持画风 Skill，给它的六个生图 Offering 加 `"features": ["skills"]`。
 - 其余可照抄：`chat.skills` 的 `style_directive_template`、`instruction_*_template`、`style_model_reasons`、`fields.apply`，`directory.messages` 的 `too_long`、`too_long_models`，以及 `ui.workspace.skills` 的 `unavailable_*`、`switch_model`、`scope.*`、`kind.*`（中英文）。`execution_unavailable` 不再使用，可删。
@@ -764,6 +764,7 @@ SELECT state, count(*) FROM go_chat_turns WHERE state NOT IN ('done', 'error') G
 - **升级后重新准备、还没提交的加工步骤**在旧版里点「继续」会停在「提交结果不明」，不提交也不扣费，但加工面板随后不能为这个模型新建计划；不要点继续，直接新建计划。再升级回来后可以继续。
 - **升级后停在新价、还没重新准备的加工步骤**，在旧版里点「继续」会按旧版 Catalog 的价格重新准备，确认后正常提交一次。
 - **三视图组里的透视图**不要在旧版里开始或重试：旧版会照常提交并计费，但只带正面一张参考图。
+- **回滚前先手动暂停这类清单**：状态是运行中、有已取消的任务、又停在批准卡上。不暂停，旧版会接着做下一项并付费。
 - **没刷新的页面**点「确认」「拒绝」清单会得到 400（旧接口不认识版本号），刷新后恢复。
 
 **从 v1.10.0 回滚到 v1.9.17 或更早（#1357）。** 迁移 0122 之后，旧镜像发现数据库版本更高就拒绝打开，所以**不能保留数据回滚**。唯一做法是按 §7 恢复升级前的全量备份，同时换回升级前的自定义 Catalog（旧镜像严格解码，不认识新字段就拒绝启动；用默认 Catalog 的不用换）。上文更早各段写的保留数据回滚，只适用于两个镜像迁移版本相同的情形。

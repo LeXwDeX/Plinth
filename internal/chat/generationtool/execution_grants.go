@@ -341,18 +341,21 @@ func (executor *Executor) cardRaisedByAnotherCall(ctx context.Context, command c
 // approved plan that allows this capability on this Offering.
 func (executor *Executor) planAllowsStep(ctx context.Context, command chat.ToolCommand,
 	capability generation.Capability, offering generation.Offering) bool {
+	summary, active := executor.activeBudgetPlan(ctx, command)
+	return active && summary.Plan.Allows(string(capability), string(offering.ID))
+}
+
+// activeBudgetPlan is the active approved plan of a session in budget mode.
+func (executor *Executor) activeBudgetPlan(ctx context.Context, command chat.ToolCommand) (budget.Summary, bool) {
 	if executor.grants == nil || executor.grants.Modes == nil {
-		return false
+		return budget.Summary{}, false
 	}
 	mode, err := executor.grants.Modes.SessionApprovalMode(ctx, command.OwnerID, command.SessionID)
 	if err != nil || mode != approvalpolicy.ModeBudget {
-		return false
+		return budget.Summary{}, false
 	}
 	summary, found, err := executor.grants.BudgetSummary(ctx, command.OwnerID, command.SessionID)
-	if err != nil || !found || summary.State != budget.StateActive {
-		return false
-	}
-	return summary.Plan.Allows(string(capability), string(offering.ID))
+	return summary, err == nil && found && summary.State == budget.StateActive
 }
 
 // resumeAgentOperation drives a prepared operation. cardSettled, when not nil,

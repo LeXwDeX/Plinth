@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cancelQueuedTurn, claimStoredTurn, drainAwaitsRead, drainWait, enqueueTurn, foreignHold, holdDrainForRead, holdsToRelease,
   MAX_QUEUE_PROBE_TOTAL, MAX_QUEUE_PROBES, MAX_TURN_LOCK_REFUSALS, MAX_TURN_LOCK_RETRY_MS, MIN_DRAIN_WAIT_MS, turnLockRetryDelay, nextDrainStep, parseQueue, parseSendHold, pruneQueuedSessions,
-  queueMayDrain, queuedFor, readCompleted, sendAndSettle, sendSkillId, SEND_HOLD_MS, SEND_QUEUE_KEY, sendHoldKey, sessionGone, takeQueuedTurn, writeQueue,
+  queueMayDrain, queuedFor, readCompleted, sendAndSettle, sendSkillId, SEND_HOLD_MS, SEND_QUEUE_KEY, sendHoldKey, sessionGone, skillToSend, takeQueuedTurn, waitsForSkillCatalog, writeQueue,
   type DrainGate, type QueuedTurn,
 } from '@/lib/chat/send-queue';
 import type { ChatMessage } from '@/store/chat-store';
@@ -31,6 +31,27 @@ describe('send queue', () => {
     // Stored before the field existed, or not from the queue: the session's pick.
     expect(sendSkillId({ queued: true, skillId: old.skillId }, 'other')).toBe('other');
     expect(sendSkillId(undefined, 'other')).toBe('other');
+  });
+
+  it('waits for the Skill catalog only while it is read, and only for a message with a Skill (#1447)', () => {
+    const howto = { ...turn('1'), skillId: 'howto' };
+    expect(waitsForSkillCatalog(howto, null, true)).toBe(true);
+    // Read, or the read failed: nothing to wait for.
+    expect(waitsForSkillCatalog(howto, null, false)).toBe(false);
+    expect(waitsForSkillCatalog({ ...turn('2'), skillId: null }, 'other', true)).toBe(false);
+    // Stored before the field existed: it goes out with the session's pick.
+    expect(waitsForSkillCatalog(turn('old'), 'other', true)).toBe(true);
+    expect(waitsForSkillCatalog(turn('old'), null, true)).toBe(false);
+  });
+
+  it('goes by the server for a queued Skill when the catalog could not be read (#1447)', () => {
+    const offered = [{ id: 'howto', name: 'From the server' }];
+    expect(skillToSend('howto', { id: 'howto', name: 'Listed' }, offered, false)).toEqual({ id: 'howto', name: 'Listed' });
+    expect(skillToSend('howto', undefined, offered, true)).toEqual({ id: 'howto', name: 'From the server' });
+    expect(skillToSend('style', undefined, offered, true)).toBeNull();
+    // A pick of the session needs the catalog: only it says whether the pick is spent by this send.
+    expect(skillToSend('howto', undefined, offered, false)).toBeNull();
+    expect(skillToSend('style', { id: 'style', name: 'Listed' }, offered, false)).toBeNull();
   });
 
   it('sends the oldest first and forgets an empty session', () => {

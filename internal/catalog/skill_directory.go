@@ -214,6 +214,10 @@ type ChatSkillDirectoryMessages struct {
 	// call gets prompt_report's own refusal.
 	TooLong       string `json:"too_long,omitempty"`
 	TooLongModels string `json:"too_long_models,omitempty"`
+	// CarriedNotApplied, with {name} and {model}, goes with a step that ran
+	// without the style Skill its turn carried from the one before it (#1447).
+	// Optional: without it the note is the built-in English one.
+	CarriedNotApplied string `json:"carried_not_applied,omitempty"`
 }
 
 // StyleModelsText is the line naming the models that can apply a style Skill

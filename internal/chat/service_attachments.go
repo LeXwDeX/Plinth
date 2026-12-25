@@ -88,6 +88,30 @@ func (service *Service) carryChoiceTurnAttachments(ctx context.Context, command 
 	}
 }
 
+// carryChoiceTurnSkill gives a card answer the Skill of the turn that opened
+// the card (#1447), whatever the page has picked meanwhile, so a refresh, a
+// restart or an answer from another tab continue the same way. A card whose
+// turn cannot be read continues without one.
+func (service *Service) carryChoiceTurnSkill(ctx context.Context, command *StartTurn) {
+	if command.ChoiceAnswer == nil {
+		return
+	}
+	command.Options.SkillID, command.Options.SkillName = "", ""
+	if service.choices == nil {
+		return
+	}
+	card, err := service.choices.GetChoice(ctx, command.OwnerID, command.SessionID, command.ChoiceAnswer.ChoiceID)
+	if err != nil || card.AssistantMessageID == "" {
+		return
+	}
+	opened, err := service.repository.GetTurn(ctx, command.OwnerID, command.SessionID, card.AssistantMessageID)
+	if err != nil {
+		return
+	}
+	command.Options.SkillID, command.Options.SkillName = opened.Options.SkillID, opened.Options.SkillName
+	command.Options.SkillCarried = opened.Options.SkillID != ""
+}
+
 // verifyTurnClaim verifies one picture claim of a turn: first for the owner and
 // session like every claim, then as a picture the turn's frozen project
 // registers (#1283). The project tab puts such a picture on the board although

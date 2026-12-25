@@ -433,6 +433,10 @@ func (executor *Executor) Execute(
 		// the command, so a resume after an approval fingerprints the same
 		// command as the first preparation.
 		command, *skill = executor.resolveCallSkill(command)
+		if carriesStyleSkill(command, *skill) {
+			command.CarriedStepDecided = executor.carriedStepDecided(ctx, command)
+			executor.restoreCarriedSkill(ctx, command, skill)
+		}
 	}
 	ctx = withCallSkill(ctx, skill)
 	result, err := executor.execute(ctx, command, observe)
@@ -821,7 +825,13 @@ func (executor *Executor) execute(
 	// A tool-binding Skill carries no style prompt for a generation tool to
 	// apply; resolveCallSkill already cleared it from the command.
 	skills, skillExecution := executor.promptSkills(command)
-	if command.Options.SkillID != "" {
+	styled := command.Options.SkillID != ""
+	if skill := callSkillFrom(ctx); carriesStyleSkill(command, *skill) && !executor.carriedSkillFits(command, offering, capability, prompt) {
+		// #1447: the command keeps the Skill's ID, which its fingerprint names on a resume.
+		executor.leaveCarriedSkill(command, skill, offering)
+		styled = false
+	}
+	if styled {
 		if _, exists := skills[command.Options.SkillID]; !exists || !slices.Contains(offering.Features, executor.chat.Skills.Feature) {
 			skill := callSkillFrom(ctx)
 			if refusal := executor.skillUnsupported(command, *skill, offering, capability); refusal != "" {
@@ -832,13 +842,11 @@ func (executor *Executor) execute(
 		}
 	}
 	skillOverrides := map[generation.ParameterSemantic]json.RawMessage(nil)
-	if application, applied := executor.promptSkillApplication(command, offering, capability, skills, skillExecution); applied {
-		fields := application.Fields
-		prompt = strings.NewReplacer(
-			fields.UserInput, prompt,
-			fields.SkillPrompt, application.Prompt,
-		).Replace(application.Template)
-		skillOverrides = application.Overrides
+	if application, applied := executor.promptSkillApplication(command, offering, capability, skills, skillExecution); applied && styled {
+		prompt = application.styled(prompt)
+		if !command.CarriedStepDecided || executor.overridesKeepPrice(ctx, command, offering, arguments, application.Overrides) {
+			skillOverrides = application.Overrides
+		}
 		trace.add(promptLayerSkillTemplate, application.Template)
 	}
 	beforeStyleLock := prompt
@@ -849,7 +857,7 @@ func (executor *Executor) execute(
 	if value, applied := defaultNegativePromptValue(command, offering); applied {
 		trace.add(promptLayerNegativePrompt, value)
 	}
-	if refusal := executor.styleSkillTooLong(command, offering, capability, prompt); refusal != "" {
+	if refusal := executor.styleSkillTooLong(command, offering, capability, prompt); styled && refusal != "" {
 		callSkillFrom(ctx).Refusal = refusal
 		return executor.refusal(command, refusalPromptTooLong, refusal), nil
 	}

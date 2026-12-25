@@ -1,0 +1,185 @@
+package generationtool
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/executiongrant"
+	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
+)
+
+func carriedCommand1447(tool catalog.ChatToolSchema, configuration *chat.AgentConfigurationSnapshot) chat.ToolCommand {
+	command := skillCommand(tool, configuration, watercolorID, map[string]any{"prompt": "a cat"})
+	command.Options.SkillCarried = true
+	return command
+}
+
+// #1447: a card option that names a step, or a plan, was priced without the
+// Skill: the carried Skill does not move that step to another model. A card
+// that decided no step leaves the choice open, as in the turn itself.
+func TestCarriedStyleSkillKeepsTheDecidedModel1447(t *testing.T) {
+	executor, refine, configuration := skillChoiceRig(t)
+	all := []generation.Offering{textModel1447("plain", 0), textModel1447("large", 5000, executor.chat.Skills.Feature)}
+	for name, test := range map[string]struct {
+		edit func(*chat.ToolCommand)
+		want string
+	}{
+		"card step without a model": {func(command *chat.ToolCommand) {
+			command.ChoiceScope = &chat.ChoiceScope{Step: &chat.ChoiceStep{Tool: "refine_image"}}
+		}, "plain large"},
+		"plan":            {func(command *chat.ToolCommand) { command.Options.PlanContinuation = "pb_1" }, "plain large"},
+		"nothing decided": {func(command *chat.ToolCommand) { command.ChoiceScope = &chat.ChoiceScope{} }, "large"},
+	} {
+		command := carriedCommand1447(refine, configuration)
+		test.edit(&command)
+		command.CarriedStepDecided = executor.carriedStepDecided(context.Background(), command)
+		if got := modelIDs1447(executor.callParameterOfferings(command, all, modelInput{})); got != test.want {
+			t.Errorf("%s: candidates = %q, want %q", name, got, test.want)
+		}
+	}
+}
+
+// #1447: the carried Skill is left out, with a note, on a model that does not
+// take it or whose limit the prompt with it is over. A Skill the Agent named
+// itself keeps its refusal.
+func TestCarriedStyleSkillIsLeftOutWhereItDoesNotFit1447(t *testing.T) {
+	executor, refine, configuration := skillChoiceRig(t)
+	feature := executor.chat.Skills.Feature
+	command, skill := executor.resolveCallSkill(carriedCommand1447(refine, configuration))
+	for name, test := range map[string]struct {
+		offering generation.Offering
+		fits     bool
+	}{
+		"takes it": {textModel1447("large", 5000, feature), true},
+		"no limit": {textModel1447("open", 0, feature), true},
+		"too long": {textModel1447("small", 100, feature), false},
+		"no Skill": {textModel1447("plain", 0), false},
+	} {
+		if got := executor.carriedSkillFits(command, test.offering, generation.TextToImage, "a cat"); got != test.fits {
+			t.Errorf("%s: fits = %v", name, got)
+		}
+	}
+	if !carriesStyleSkill(command, skill) {
+		t.Fatalf("the carried Skill is not known as one: %+v", skill)
+	}
+	left := skill
+	executor.leaveCarriedSkill(command, &left, textModel1447(`plain`, 0))
+	if left.Used != nil || left.Refusal != "" || !strings.Contains(left.Note, "水彩") || !strings.Contains(left.Note, "plain") || strings.Contains(left.Note, "{") {
+		t.Fatalf("left out = %+v", left)
+	}
+	executor.chat.Skills.Directory.Messages.CarriedNotApplied = "" // a custom Catalog without the text
+	left = skill
+	if executor.leaveCarriedSkill(command, &left, textModel1447("plain", 0)); !strings.Contains(left.Note, "水彩") || strings.Contains(left.Note, "{") {
+		t.Fatalf("without the Schema text: %q", left.Note)
+	}
+	named := skillCommand(refine, configuration, "", map[string]any{"prompt": "a cat", "skill": slugOf(t, configuration, watercolorID)})
+	named.Options.SkillCarried = true
+	if resolved, byAgent := executor.resolveCallSkill(named); byAgent.Used == nil || carriesStyleSkill(resolved, byAgent) {
+		t.Fatalf("a Skill the Agent named counts as carried: %+v", byAgent)
+	}
+}
+
+// #1447: the Skill's quality is applied to a decided step only while the step
+// costs the same with it.
+func TestCarriedStyleSkillNeverChangesThePrice1447(t *testing.T) {
+	executor, refine, configuration := skillChoiceRig(t)
+	command := carriedCommand1447(refine, configuration)
+	offering := pricedByQuality1447(executor)
+	overrides := executor.chat.Skills.Execution.ParameterOverrides
+	if executor.overridesKeepPrice(context.Background(), command, offering, nil, overrides) {
+		t.Fatal("quality raises the price and is applied all the same")
+	}
+	offering.NativePricing.Components = nil
+	if !executor.overridesKeepPrice(context.Background(), command, offering, nil, overrides) {
+		t.Fatal("a price that does not read quality counts as changed")
+	}
+}
+
+// submitGateway1447 keeps what would go to the generation kernel.
+type submitGateway1447 struct {
+	approvalGateway
+	submitted []generation.PrepareInputCommand
+}
+
+func (gateway *submitGateway1447) PrepareInput(_ context.Context, command generation.PrepareInputCommand) (generation.PreparedInput, error) {
+	gateway.submitted = append(gateway.submitted, command)
+	return generation.PreparedInput{}, errors.New("not submitted by this test")
+}
+
+type noOperation1447 struct{ OperationStore }
+
+func (noOperation1447) LoadAgentOperation(context.Context, string, string, string, string) (Operation, error) {
+	return Operation{}, ErrOperationNotFound
+}
+
+// withGrants1447 makes the executor prepare its steps for an approval.
+func withGrants1447(executor *Executor, gateway Gateway, operations OperationStore) {
+	executor.gateway, executor.operations, executor.logger = gateway, operations, slog.New(slog.DiscardHandler)
+	executor.grants = &executiongrant.Service{Grants: struct{ executiongrant.Repository }{}}
+	executor.stopRequested = func(context.Context, string, string, string) (bool, error) { return false, nil }
+}
+
+// The step of an approved plan goes to the kernel with the Skill's text and
+// without its dearer quality; a Skill picked for the turn sets the quality.
+func TestCarriedStyleSkillSubmitsAtTheDecidedPrice1447(t *testing.T) {
+	for _, carried := range []bool{true, false} {
+		executor, refine, configuration := skillChoiceRig(t)
+		gateway := &submitGateway1447{approvalGateway: approvalGateway{offering: pricedByQuality1447(executor)}}
+		withGrants1447(executor, gateway, noOperation1447{})
+		command := carriedCommand1447(refine, configuration)
+		command.Options.SkillCarried = carried
+		if carried {
+			command.Options.PlanContinuation = "pb_1"
+		}
+		result, err := executor.Execute(context.Background(), command, func(chat.ToolObservation) error { return nil })
+		if len(gateway.submitted) != 1 {
+			t.Fatalf("carried = %v: %d submissions, %+v, %v", carried, len(gateway.submitted), result, err)
+		}
+		input, _ := json.Marshal(gateway.submitted[0].Input)
+		if !strings.Contains(string(input), "柔和的水彩笔触") || strings.Contains(string(input), `"max"`) == carried {
+			t.Errorf("carried = %v: input = %s", carried, input)
+		}
+	}
+}
+
+func pricedByQuality1447(executor *Executor) generation.Offering {
+	offering := textModel1447("priced", 5000, executor.chat.Skills.Feature)
+	offering.Parameters = append(offering.Parameters, generation.Parameter{Name: "quality", Type: "string", Semantic: generation.SemanticQuality,
+		Default: json.RawMessage(`"low"`), Options: []generation.ParameterOption{{Value: "low"}, {Value: "max"}}})
+	offering.NativePricing = &schema.NativePricing{Version: 1, Unit: "x.credit", UnitLabel: "x", BaseAmount: "5",
+		Components: []schema.NativePriceComponent{{ID: "max", Label: "max", Amount: "9",
+			When: &schema.ParameterCondition{Parameter: "quality", Operator: "equals", Value: json.RawMessage(`"max"`)}}}}
+	return offering
+}
+
+type storedOperation1447 struct{ OperationStore }
+
+func (storedOperation1447) LoadAgentOperation(context.Context, string, string, string, string) (Operation, error) {
+	return Operation{OwnerID: "owner", PreparedInputID: "prepared"}, nil
+}
+
+// #1447: a call that resumes says what its first run did, and fingerprints alike.
+func TestResumedCallKnowsWhetherTheCarriedSkillWasApplied1447(t *testing.T) {
+	executor, refine, configuration := skillChoiceRig(t)
+	offering := textModel1447("plain", 0)
+	gateway := &approvalGateway{offering: offering, prepared: generation.PreparedInput{OfferingID: offering.ID, Capability: offering.Capability}}
+	withGrants1447(executor, gateway, storedOperation1447{})
+	for _, applied := range []bool{false, true} {
+		gateway.prepared.SkillChoice = nil
+		if applied {
+			gateway.prepared.SkillChoice = &generation.SkillChoice{ID: watercolorID}
+		}
+		command, skill := executor.resolveCallSkill(carriedCommand1447(refine, configuration))
+		executor.restoreCarriedSkill(context.Background(), command, &skill)
+		if (skill.Used != nil) != applied || (skill.Note == "") != applied || command.Options.SkillID != watercolorID {
+			t.Errorf("applied = %v: %+v", applied, skill)
+		}
+	}
+}

@@ -257,6 +257,14 @@ type promptSkillApplication struct {
 	Overrides map[generation.ParameterSemantic]json.RawMessage
 }
 
+// styled is the prompt with the Skill's template around it.
+func (application promptSkillApplication) styled(prompt string) string {
+	return strings.NewReplacer(
+		application.Fields.UserInput, prompt,
+		application.Fields.SkillPrompt, application.Prompt,
+	).Replace(application.Template)
+}
+
 // promptSkillApplication resolves the prompt layer of the selected Skill. A
 // tool-binding Skill has no template to apply, and a Skill the Offering does
 // not feature is never applied. It repeats no refusal: the caller owns the
@@ -424,10 +432,7 @@ func (executor *Executor) replayPromptTrace(
 		}
 		skills, skillExecution := executor.promptSkills(command)
 		if application, applied := executor.promptSkillApplication(command, offering, capability, skills, skillExecution); applied {
-			prompt = strings.NewReplacer(
-				application.Fields.UserInput, prompt,
-				application.Fields.SkillPrompt, application.Prompt,
-			).Replace(application.Template)
+			prompt = application.styled(prompt)
 			trace.add(promptLayerSkillTemplate, application.Template)
 		}
 		beforeStyleLock := prompt

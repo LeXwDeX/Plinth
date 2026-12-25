@@ -97,6 +97,32 @@ func (orchestrator *Orchestrator) instructionSkillDirective(ctx context.Context,
 	return ""
 }
 
+// copyFrozenSkill takes the Skill from the stored turn: a card answer runs with
+// the one of the turn that opened the card, which its request does not name (#1447).
+func copyFrozenSkill(options *TurnOptions, stored TurnOptions) {
+	options.SkillID, options.SkillName, options.SkillCarried = stored.SkillID, stored.SkillName, stored.SkillCarried
+}
+
+// carriedSkillOptions settles the Skill a turn carried from the one before it
+// (#1447) against the turn's own frozen configuration. An instruction or style
+// Skill goes on. A tool-binding one was the earlier turn's single request
+// (#321) and must not start its tool again; one that is deleted or out of reach
+// leaves the turn without a Skill instead of refusing its steps.
+func carriedSkillOptions(options TurnOptions, snapshot *AgentConfigurationSnapshot) TurnOptions {
+	if !options.SkillCarried {
+		return options
+	}
+	if snapshot != nil {
+		for _, skill := range snapshot.Skills {
+			if skill.ID == options.SkillID && skill.Kind() != catalog.SkillKindTool {
+				return options
+			}
+		}
+	}
+	options.SkillID, options.SkillName, options.SkillCarried = "", "", false
+	return options
+}
+
 // skillSummary is the first sentence of a Skill prompt, at most maximum
 // characters: enough to know the style without repeating the prompt the
 // server applies itself.
