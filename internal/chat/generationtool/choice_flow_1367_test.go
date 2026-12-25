@@ -305,10 +305,13 @@ func TestTheHeldStepStaysOffOtherOptions_1381(t *testing.T) {
 			}
 		}
 	}
-	// Its text asks for another brand, without a full model name.
+	// Its text names another brand, without a full model name: it may ask for that
+	// one or only mention it, so the Agent says which before the person sees a
+	// card (#1430). The card then shows the model that runs.
 	for _, text := range []string{"用 Tripo 重新生成", "重新生成\n继续用 Tripo"} {
 		flow = held()
-		flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378(text, "")...))
+		flow.wantReturned(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378(text, "")...), meshy75x1367, tripoH1378)
+		flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378(text, tripoH1378)...))
 		flow.wantShown("a", "tripo.credit", "90")
 	}
 	flow = held()
@@ -366,26 +369,28 @@ func TestAServiceTheParametersPickIsNotHeldAgain_1381(t *testing.T) {
 
 // The option wrote its model, and the call was held for a parameter saved since.
 // On the new card that model stays with the option that writes it: another one,
-// or one whose text asks for another brand, keeps the session's own.
+// keeps the session's own, and one whose text names another brand goes back to
+// the Agent (#1430).
 func TestAHeldModelTheOptionWroteStaysOffOtherOptions_1381(t *testing.T) {
 	for _, arguments := range []string{textOnly1361, argumentsWith1367(textOnly1361, "model", tripoH1378)} {
-		for _, again := range [][][3]string{
-			{{"a", "重新生成", ""}, {"b", "加四边面", tripoH1378}},
-			twoOptions1378("用 Meshy 重新生成", ""),
-		} {
+		held := func() *cardFlow1376 {
 			flow := newCardFlow1378(t, purpose1378("game_character"))
-			flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
-			own := flow.option("a").NativeQuote
-			flow = newCardFlow1378(t, purpose1378("game_character"))
 			flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", tripoH1378)...))
 			flow.saveQuads()
 			flow.wantHeld(flow.pick("a", "call-1", arguments))
-			flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", again...))
-			flow.wantShown("a", own.Unit, own.TotalAmount)
-			if model := flow.option("a").Step.Model; model != "" {
-				t.Fatalf("%s: step.model = %q; want none", again[0][1], model)
-			}
+			return flow
 		}
+		flow := newCardFlow1378(t, purpose1378("game_character"))
+		flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
+		own := flow.option("a").NativeQuote
+		flow = held()
+		flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", [3]string{"a", "重新生成", ""}, [3]string{"b", "加四边面", tripoH1378}))
+		flow.wantShown("a", own.Unit, own.TotalAmount)
+		if model := flow.option("a").Step.Model; model != "" {
+			t.Fatalf("step.model = %q; want none", model)
+		}
+		flow = held()
+		flow.wantReturned(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("用 Meshy 重新生成", "")...), meshy75x1367)
 	}
 }
 

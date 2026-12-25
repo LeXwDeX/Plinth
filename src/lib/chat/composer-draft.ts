@@ -79,6 +79,31 @@ export function clearDraft(sessionId: string, storage: DraftStorage | null = def
   try { storage.removeItem(draftKey(sessionId)); } catch { /* see saveDraft */ }
 }
 
+/** A message left the box: its words and pictures leave the stored draft, as they leave the box; other words and pictures stay. */
+export function spendDraft(sessionId: string, text: string, images: readonly string[]): void {
+  const draft = loadDraft(sessionId);
+  if (!draft) return;
+  const left = withoutSending(draft, { text, images }) ?? draft;
+  saveDraft(sessionId, { ...left, images: left.images.filter((url) => !images.includes(url)) });
+}
+
+/** Whether the stored draft still has a message that was in the box; a later visit of the session may have overwritten it. */
+export function draftHolds(sessionId: string, message: { text: string; images: readonly string[] }): boolean {
+  const draft = loadDraft(sessionId);
+  return (draft?.text ?? '') === message.text && message.images.every((url) => isLocalOnlyImage(url) || draft?.images.includes(url));
+}
+
+/** #1334: a stored draft without the message still on its way to the server, so a new visit does not show it as unsent. */
+export function withoutSending(draft: ComposerDraft | null, sending: { text: string; images: readonly string[] } | null): ComposerDraft | null {
+  if (!draft || !sending || draft.text !== sending.text) return draft;
+  return {
+    ...draft,
+    text: '',
+    images: draft.images.filter((url) => !sending.images.includes(url)),
+    dropped: Math.max(0, draft.dropped - sending.images.filter(isLocalOnlyImage).length),
+  };
+}
+
 /** The stored draft, or null when there is none or it is not readable. Stored data is untrusted. */
 export function loadDraft(sessionId: string, storage: DraftStorage | null = defaultStorage()): ComposerDraft | null {
   if (!storage || !sessionId) return null;

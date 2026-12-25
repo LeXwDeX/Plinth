@@ -134,6 +134,11 @@ const FailureReasonAdapterUnavailableAfterSubmit = "failure.reason.adapter_unava
 // from an upstream that refused or cancelled the job.
 const FailureReasonCanceledByUser = "failure.reason.canceled_by_user"
 
+// FailureReasonCanceledByUserMayCharge is the same stop when the Task had been
+// submitted and nothing proves that it was not charged (#1413). The text is
+// optional: without it the person reads FailureReasonCanceledByUser.
+const FailureReasonCanceledByUserMayCharge = "failure.reason.canceled_by_user_may_charge"
+
 // FailureReasonModelTooLarge is the Schema message key of the reason of a Task
 // whose required file is larger than its limit (#1395), for an Offering that
 // skips its other oversized formats: the provider finished and charged, and

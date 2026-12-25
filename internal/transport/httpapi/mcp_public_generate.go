@@ -218,7 +218,7 @@ func (s *Server) mcpStartTask(call *mcpCall) (mcpOutcome, error) {
 	)
 	if resumed {
 		if earlier.Status == executiongrant.Bound && earlier.TaskID != "" {
-			return s.mcpReplayedTask(call, earlier)
+			return s.mcpReplayedTask(call, request, earlier)
 		}
 		var found bool
 		if asset, found, err = s.mcpAssets.Describe(call.ctx, string(call.owner), earlier.SessionID); err != nil || !found {
@@ -279,7 +279,9 @@ func (s *Server) mcpStartTask(call *mcpCall) (mcpOutcome, error) {
 		limit.Model = s.mcpText(call.locale, limit.Model)
 		note = limit.Note(s.mcpText(call.locale, limit.Template))
 	}
-	return s.mcpStartedOutcome(call, task, asset, offering, defaults, counted, accepted.Replayed, note, subject), nil
+	started := s.mcpStartedOutcome(call, task, asset, offering, defaults, counted, accepted.Replayed, note, subject)
+	s.mcpAddSizeNote(call, request, offering, prepared.NormalizedInput, started)
+	return started, nil
 }
 
 // mcpEarlierGrant finds the grant a retry of this call already has. A grant that
@@ -312,7 +314,7 @@ func (s *Server) mcpEarlierGrant(call *mcpCall, key, operation string) (executio
 
 // mcpReplayedTask answers a retry whose Task exists: the Task, as it was
 // started, with nothing started, counted or charged again.
-func (s *Server) mcpReplayedTask(call *mcpCall, grant executiongrant.Grant) (mcpOutcome, error) {
+func (s *Server) mcpReplayedTask(call *mcpCall, request mcpStartRequest, grant executiongrant.Grant) (mcpOutcome, error) {
 	asset, found, err := s.mcpAssets.Describe(call.ctx, string(call.owner), grant.SessionID)
 	if err != nil {
 		return mcpOutcome{}, err
@@ -336,7 +338,41 @@ func (s *Server) mcpReplayedTask(call *mcpCall, grant executiongrant.Grant) (mcp
 	subject := mcppublic.Subject{AssetID: asset.SessionID, AssetTitle: asset.Title, Costs: s.mcpStepCosts(call.ctx, call.owner, asset.SessionID)}
 	counted := s.executionGrants.Policy.Steps != nil && s.executionGrants.Policy.Steps.Counts(string(task.Capability))
 	s.mcpAuditTask(call, task, true)
-	return s.mcpStartedOutcome(call, task, asset, offering, mcpStringArgument(call, "service") == "", counted, true, "", subject), nil
+	outcome := s.mcpStartedOutcome(call, task, asset, offering, mcpStringArgument(call, "service") == "", counted, true, "", subject)
+	// The caller may have lost the first answer, so the retry says it too.
+	var input json.RawMessage
+	if request.mask != "" {
+		if prepared, err := s.generation.GetPreparedInput(call.ctx, call.owner, generation.PreparedInputID(grant.PreparedInputID)); err == nil {
+			input = prepared.NormalizedInput
+		}
+	}
+	s.mcpAddSizeNote(call, request, offering, input, outcome)
+	return outcome, nil
+}
+
+// mcpAddSizeNote gives an answer of generate_image its size_note: a masked edit
+// frozen at a size that does not fit its first picture is not composed back onto
+// it, so what lies outside the selection may change too (#1328). It only tells;
+// the Task exists already, so a picture or input that cannot be read leaves the
+// note null and fails nothing.
+func (s *Server) mcpAddSizeNote(call *mcpCall, request mcpStartRequest, offering generation.Offering, input json.RawMessage, outcome mcpOutcome) {
+	if call.tool.declared.Name != catalog.MCPToolGenerateImage {
+		return
+	}
+	outcome.data["size_note"] = nil
+	template := s.application.MCPPublic.Messages.MaskedSizeNote
+	var values map[string]any
+	if template == "" || request.mask == "" || len(request.images) == 0 || json.Unmarshal(input, &values) != nil {
+		return
+	}
+	width, height, _, problem, err := s.mcpPictureSize(call, request.images[0])
+	if err != nil || problem != nil {
+		return
+	}
+	if size := generationtool.UncomposedMaskedSize(offering, values, width, height); size != "" {
+		outcome.data["size_note"] = s.mcpFill(call.locale, template, "{size}", size,
+			"{image_width}", strconv.Itoa(width), "{image_height}", strconv.Itoa(height))
+	}
 }
 
 // mcpFreeze is the first call of a request: it names the service, builds and
@@ -398,7 +434,7 @@ func (s *Server) mcpFreeze(call *mcpCall, request mcpStartRequest, defaults bool
 			return fail(outcome)
 		}
 	}
-	input, outcome := s.mcpBuildInput(call, offering, request, binding)
+	input, edited, outcome := s.mcpBuildInput(call, offering, request, binding)
 	if outcome != nil {
 		return fail(outcome)
 	}
@@ -416,7 +452,7 @@ func (s *Server) mcpFreeze(call *mcpCall, request mcpStartRequest, defaults bool
 	}
 	prepared, failure := s.prepareDirectInput(call.ctx, call.owner, directPrepare{
 		SessionID: asset.SessionID, Capability: request.capability, OfferingID: offering.ID, Input: input,
-		ParameterReasons: reasons,
+		ParameterReasons: reasons, EditedPicture: edited,
 	})
 	if failure != nil {
 		outcome, err := s.mcpDirectFailure(call, failure, subject)
@@ -698,6 +734,15 @@ func (s *Server) mcpNamedOffering(call *mcpCall, request mcpStartRequest) (gener
 	service := s.application.MCPPublic
 	offering, found := s.generation.Offering(generation.OfferingID(request.service))
 	if !found || !offering.Enabled || offering.Capability != request.capability {
+		// #1430: a retired model's service names the one that replaced it, by
+		// the ids the service argument takes, if that one can run now. It is still
+		// never substituted.
+		retired := s.application.Runtime.GenerationMessages.RetiredModel
+		if successor, ok := s.generation.SuccessorOffering(offering.ID); ok && retired != "" && offering.Capability == request.capability &&
+			s.generation.OfferingAvailable(successor) {
+			return generation.Offering{}, s.mcpMessageProblem(call, "service_mismatch", retired, mcppublic.Subject{},
+				"{from}", request.service, "{to}", string(successor))
+		}
 		return generation.Offering{}, s.mcpMessageProblem(call, "service_mismatch", service.Messages.ServiceMismatch, mcppublic.Subject{},
 			"{service}", request.service)
 	}
@@ -843,11 +888,12 @@ func (s *Server) mcpProcessingOffering(call *mcpCall, request mcpStartRequest, s
 // set: a fixed, hidden, read-only or file-taking parameter is refused by name,
 // and one the service advises against changing needs its reason. Their values
 // are not checked here: the kernel normalizes and validates every one when the
-// input is frozen, the same way for every entry.
-func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, request mcpStartRequest, binding *generation.ModelSourceBinding) (json.RawMessage, *mcpOutcome) {
-	invalid := func(detail string) (json.RawMessage, *mcpOutcome) {
+// input is frozen, the same way for every entry. It also returns the size of the
+// picture a masked call edits, zero without a mask or when it could not be read.
+func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, request mcpStartRequest, binding *generation.ModelSourceBinding) (json.RawMessage, image.Point, *mcpOutcome) {
+	invalid := func(detail string) (json.RawMessage, image.Point, *mcpOutcome) {
 		outcome := s.mcpInvalidArguments(call.locale, detail)
-		return nil, &outcome
+		return nil, image.Point{}, &outcome
 	}
 	details := s.application.MCPPublic.Messages.InvalidDetails
 	declared := make(map[string]generation.Parameter, len(offering.Parameters))
@@ -906,6 +952,7 @@ func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, requ
 			input[referenceName] = request.images
 		}
 	}
+	var edited image.Point
 	if request.mask != "" {
 		parameter, declaredMask := mcpSemanticParameter(offering, generation.SemanticMask)
 		if !declaredMask {
@@ -915,9 +962,11 @@ func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, requ
 			return invalid(s.mcpInvalidDetail(call.locale, "$.mask", details.MaskWithoutImage))
 		}
 		input[parameter.Name] = request.mask
-		if outcome := s.mcpMaskProblem(call, request, parameter); outcome != nil {
-			return nil, outcome
+		width, height, outcome := s.mcpMaskProblem(call, request, parameter)
+		if outcome != nil {
+			return nil, image.Point{}, outcome
 		}
+		edited = image.Pt(width, height)
 	}
 	if binding != nil {
 		input[binding.Parameter] = binding.Value
@@ -934,7 +983,7 @@ func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, requ
 	if err != nil {
 		return invalid(s.mcpInvalidDetail(call.locale, "$.parameters", details.ParametersNotEncodable))
 	}
-	return consented, nil
+	return consented, edited, nil
 }
 
 // mcpMaskProblem checks a mask before anything is prepared or paid for (#332):
@@ -946,8 +995,9 @@ func (s *Server) mcpBuildInput(call *mcpCall, offering generation.Offering, requ
 // is the image-edit wire's: "The image to edit and mask must be of the same
 // format and size". Both formats are read from the bytes, and a picture of
 // another format is refused here with what to do, never converted silently
-// nor sent to fail upstream.
-func (s *Server) mcpMaskProblem(call *mcpCall, request mcpStartRequest, parameter generation.Parameter) *mcpOutcome {
+// nor sent to fail upstream. It returns the size of that first picture, 0 when
+// it could not be read.
+func (s *Server) mcpMaskProblem(call *mcpCall, request mcpStartRequest, parameter generation.Parameter) (int, int, *mcpOutcome) {
 	service := s.application.MCPPublic
 	limit := parameter.MaxBytes
 	if limit <= 0 {
@@ -955,34 +1005,34 @@ func (s *Server) mcpMaskProblem(call *mcpCall, request mcpStartRequest, paramete
 	}
 	data, size, outcome, err := s.mcpPictureBytes(call, request.mask, limit)
 	if err != nil || outcome != nil {
-		return outcome
+		return 0, 0, outcome
 	}
 	if size > limit {
-		return s.mcpMessageProblem(call, "mask_invalid", service.Messages.MaskInvalid, mcppublic.Subject{},
+		return 0, 0, s.mcpMessageProblem(call, "mask_invalid", service.Messages.MaskInvalid, mcppublic.Subject{},
 			"{max}", strconv.FormatInt(limit, 10))
 	}
 	limits := imageinspect.Limits{MaxBytes: limit, MaxPixels: s.application.Runtime.InputAssets.ImageFitting.MaxDecodePixels}
 	report, err := imageinspect.MeasureMask(data, limits)
 	if err != nil || report.Coverage <= 0 {
 		// Not a PNG, unreadable, or nothing transparent to redraw.
-		return s.mcpMessageProblem(call, "mask_invalid", service.Messages.MaskInvalid, mcppublic.Subject{},
+		return 0, 0, s.mcpMessageProblem(call, "mask_invalid", service.Messages.MaskInvalid, mcppublic.Subject{},
 			"{max}", strconv.FormatInt(limit, 10))
 	}
 	width, height, format, outcome, err := s.mcpPictureSize(call, request.images[0])
 	if err != nil || outcome != nil {
-		return outcome
+		return 0, 0, outcome
 	}
 	// MeasureMask reads only a PNG, so the mask's format is png here.
 	if format != "png" {
-		return s.mcpMessageProblem(call, "mask_format_mismatch", service.Messages.MaskFormatMismatch, mcppublic.Subject{},
+		return 0, 0, s.mcpMessageProblem(call, "mask_format_mismatch", service.Messages.MaskFormatMismatch, mcppublic.Subject{},
 			"{mask_format}", "PNG", "{image_format}", strings.ToUpper(format))
 	}
 	if report.Width != width || report.Height != height {
-		return s.mcpMessageProblem(call, "mask_size_mismatch", service.Messages.MaskSizeMismatch, mcppublic.Subject{},
+		return 0, 0, s.mcpMessageProblem(call, "mask_size_mismatch", service.Messages.MaskSizeMismatch, mcppublic.Subject{},
 			"{mask_width}", strconv.Itoa(report.Width), "{mask_height}", strconv.Itoa(report.Height),
 			"{image_width}", strconv.Itoa(width), "{image_height}", strconv.Itoa(height))
 	}
-	return nil
+	return width, height, nil
 }
 
 // mcpPictureSize reads the pixel size and the format (sniffed from the bytes

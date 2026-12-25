@@ -233,14 +233,32 @@ export interface CanvasTurnOutput {
   ratioOnly: boolean;
   /** The model cannot produce the canvas size or shape, so the nearest legal size is used instead. */
   nearest: boolean;
+  /** The turn redraws only a selection: the result is composed back at the canvas size (#1107). */
+  masked?: boolean;
+}
+
+/**
+ * The values the output-size parameters take for a picture of `canvas` pixels: each its canvasSizeChoice. With a mask
+ * (#1336) an Offering that composes the result back is asked for the size covering the picture (maskedCanvasValues),
+ * like a selection sent from the chat; `masked` says so.
+ */
+export function pictureSizeValues(offering: OfferingWire, canvas: CanvasPixels, hasMask: boolean): { values: Record<string, string>; masked: boolean } {
+  const covering = hasMask ? maskedCanvasValues(offering, canvas) : null;
+  if (covering) return { values: covering, masked: true };
+  const values: Record<string, string> = {};
+  for (const parameter of canvasSizeParameters(offering)) {
+    const choice = canvasSizeChoice(parameter, canvas);
+    if (choice !== null) values[parameter.name] = choice;
+  }
+  return { values, masked: false };
 }
 
 /**
  * The legal output size closest to a picture of `canvas` pixels (#284/#308): each output-size parameter the person
  * may choose is set to its canvasSizeChoice, then the Offering's forced_when applies (the former Seedream 4.5 declaration turned 2048x2048 into
  * 4096x4096). A larger size of the same shape still follows the picture; a smaller one or another shape is the
- * nearest legal size. Inpainting reads it (its result must match the canvas pixels), and so does one reference
- * picture (referenceTurnOutput). A canvas turn uses canvasRatioTurnOutput since #653. Null when the Offering has no
+ * nearest legal size. Inpainting reads it with `hasMask` (its result must match the canvas pixels: the size sent is the
+ * canvas's, or `masked` says the result is composed back onto it), and so does one reference picture (referenceTurnOutput). A canvas turn uses canvasRatioTurnOutput since #653. Null when the Offering has no
  * such parameter, or (#614) when the Agent chose one of them with set_params.
  */
 export function canvasTurnOutput(
@@ -249,20 +267,20 @@ export function canvasTurnOutput(
   canvas: CanvasPixels,
   tables: RatioTables,
   states?: ParameterStates,
+  hasMask = false,
 ): CanvasTurnOutput | null {
   if (!offering || canvas.width <= 0 || canvas.height <= 0) return null;
   const parameters = canvasSizeParameters(offering);
   if (parameters.some((parameter) => states?.[parameter.name]?.source === 'agent')) return null;
-  const input: Record<string, unknown> = { ...values };
-  for (const parameter of parameters) {
-    const choice = canvasSizeChoice(parameter, canvas);
-    if (choice !== null) input[parameter.name] = choice;
-  }
+  const picked = pictureSizeValues(offering, canvas, hasMask);
+  const input: Record<string, unknown> = { ...values, ...picked.values };
   for (const wire of offering.parameters ?? []) {
     for (const rule of wire.forced_when ?? []) {
       if (parameterConditionMatches(rule.when, input)) { input[wire.name] = rule.value; break; }
     }
   }
+  // A size the Offering forces instead of the covering one is not composed back.
+  const masked = picked.masked && parameters.every((parameter) => input[parameter.name] === picked.values[parameter.name]);
   for (const parameter of parameters) {
     const text = typeof input[parameter.name] === 'string' ? String(input[parameter.name]) : '';
     const size = parseSizeValue(text);
@@ -274,7 +292,7 @@ export function canvasTurnOutput(
     // that size it still follows it (server: Executor.ratioSameShape). The retired Gemini 3 Pro's 3072x5504 (kept in the Schema as
     // an identification-only table, see ratio_pixel_identification_keys) is not read here: a canvas is named through canvasShapeOf, one reference picture through referenceTurnOutput.
     const follows = followsCanvas(size, canvas) || (size.width === 0 && pixels !== null && followsCanvas(pixelSizeValue(pixels), canvas));
-    return { value: text, pixels, ratioOnly: size.width === 0, nearest: !follows };
+    return { value: text, pixels, ratioOnly: size.width === 0, nearest: !follows && !masked, ...(masked ? { masked } : {}) };
   }
   return null;
 }
@@ -477,8 +495,6 @@ function maskedCanvasValues(offering: OfferingWire, canvas: CanvasPixels): Recor
 }
 
 export interface CanvasRatioTurnOutput extends CanvasTurnOutput {
-  /** The turn redraws only a selection: the result keeps the canvas size (#1107). */
-  masked?: boolean;
   /** The canvas ratio ("16:9"). */
   ratio: string;
   /** The ratio of the size sent: the canvas ratio, or the nearest one the model has (`nearest`). */

@@ -260,7 +260,8 @@ type TurnCheckpoint struct {
 	// UnexecutedCalls lists the calls of the whole turn, every round kept,
 	// that were answered with a result instead of running a tool (#501): a
 	// tool this reply is not offered, a scope refusal or invalid arguments.
-	// Such a call never reached the tool and cannot have submitted a Task,
+	// Such a call never reached the tool, or the tool could not read its
+	// arguments and stopped (#1428); it cannot have submitted a Task,
 	// so a stop treats it as task-free. A checkpoint of an earlier version
 	// lacks the list and keeps the stop's protective branch for its calls.
 	UnexecutedCalls []string `json:"unexecuted_calls,omitempty"`

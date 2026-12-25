@@ -380,6 +380,7 @@ var platformFailureReasonMessages = map[string][]string{
 	schemacontract.FailureReasonAdapterUnavailable:            nil,
 	schemacontract.FailureReasonAdapterUnavailableAfterSubmit: nil,
 	schemacontract.FailureReasonCanceledByUser:                nil,
+	schemacontract.FailureReasonCanceledByUserMayCharge:       nil,
 	schemacontract.FailureReasonModelTooLarge:                 nil,
 }
 

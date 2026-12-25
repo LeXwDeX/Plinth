@@ -166,3 +166,54 @@ func TestReferenceSizeNoteReadsTheSubmittedSize(t *testing.T) {
 		t.Fatalf("submitted references = %v", got)
 	}
 }
+
+// #1328: outside the chat a masked edit gets the size covering its first
+// picture only when the result is composed, the picture's size is known and
+// covered, and the caller named no output size.
+func TestApplyMaskedOutputSizeFillsOnlyAnUnnamedSize(t *testing.T) {
+	offering := func(options string) generation.Offering {
+		result := pixelSizeOffering()
+		result.ProviderOptions = json.RawMessage(options)
+		result.Parameters = append(result.Parameters, generation.Parameter{Name: "mask", Type: "asset", Semantic: generation.SemanticMask})
+		return result
+	}
+	composing := offering(`{"mask_composite":{"background_tolerance":12}}`)
+	for name, test := range map[string]struct {
+		offering      generation.Offering
+		input         map[string]any
+		width, height int
+		want          any
+	}{
+		"legal size":        {composing, map[string]any{"mask": "m"}, 1024, 768, "1024x768"},
+		"covering size":     {composing, map[string]any{"mask": "m"}, 2048, 1365, "2064x1376"},
+		"named size":        {composing, map[string]any{"mask": "m", "size": "1024x1024"}, 2048, 1365, "1024x1024"},
+		"unknown size":      {composing, map[string]any{"mask": "m"}, 0, 0, nil},
+		"nothing covers it": {composing, map[string]any{"mask": "m"}, 4096, 4096, nil},
+		"no mask":           {composing, map[string]any{}, 1024, 768, nil},
+		"not composed":      {offering(`{}`), map[string]any{"mask": "m"}, 1024, 768, nil},
+	} {
+		ApplyMaskedOutputSize(test.offering, test.input, test.width, test.height)
+		if test.input["size"] != test.want {
+			t.Errorf("%s: size = %v, want %v", name, test.input["size"], test.want)
+		}
+	}
+	// What the Adapter composes: the picture's size and the one covering it.
+	for name, test := range map[string]struct {
+		offering      generation.Offering
+		input         map[string]any
+		width, height int
+		want          string
+	}{
+		"the picture's size":  {composing, map[string]any{"mask": "m", "size": "1024x768"}, 1024, 768, ""},
+		"the covering size":   {composing, map[string]any{"mask": "m", "size": "2064x1376"}, 2048, 1365, ""},
+		"another size":        {composing, map[string]any{"mask": "m", "size": "1024x1024"}, 2048, 1365, "1024x1024"},
+		"same shape, smaller": {composing, map[string]any{"mask": "m", "size": "1024x1024"}, 2048, 2048, "1024x1024"},
+		"nothing covers it":   {composing, map[string]any{"mask": "m", "size": "2048x2048"}, 4096, 4096, "2048x2048"},
+		"no mask":             {composing, map[string]any{"size": "1024x1024"}, 2048, 1365, ""},
+		"never composed":      {offering(`{}`), map[string]any{"mask": "m", "size": "1024x1024"}, 2048, 1365, ""},
+	} {
+		if got := UncomposedMaskedSize(test.offering, test.input, test.width, test.height); got != test.want {
+			t.Errorf("%s: uncomposed size = %q, want %q", name, got, test.want)
+		}
+	}
+}

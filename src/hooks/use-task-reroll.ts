@@ -37,7 +37,7 @@ export function useTaskReroll() {
       requestKeys.delete(task.taskId);
       registerTask({
         taskId, sessionId: task.sessionId, capability: task.capability, prompt: task.prompt,
-        progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false, startedByPerson: true,
+        progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false,
       });
       forget();
       setRerolled((current) => ({ ...current, [task.taskId]: taskId }));

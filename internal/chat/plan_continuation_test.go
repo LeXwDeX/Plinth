@@ -13,6 +13,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/project"
 )
 
 // continuationPlanStore holds the session's current plan and the stored plan
@@ -237,5 +238,93 @@ func TestPlanContinuationOfAListItemKeepsTheItem1360(t *testing.T) {
 	messages := repository.messages[itemTurnSessionID]
 	if goAhead := messages[len(messages)-2]; goAhead.ServerGenerated {
 		t.Fatalf("go-ahead = %+v; want the person's approval to count as theirs", goAhead)
+	}
+}
+
+// missingItemReferences resolves the item's references except the deleted ones,
+// which read the way the asset store and the Task module report them.
+type missingItemReferences struct {
+	itemTurnAttachments
+	gone map[string]error
+}
+
+func (refs *missingItemReferences) ItemReferenceAttachments(
+	_ context.Context, _ string, references []project.Reference,
+) ([]chat.Attachment, error) {
+	var found []chat.Attachment
+	for _, reference := range references {
+		if err := refs.gone[reference.AssetID+reference.InputAssetID]; err != nil {
+			return nil, err
+		}
+		found = append(found, chat.Attachment{Kind: chat.AttachmentKindImage, Role: chat.AttachmentRoleUpload,
+			AssetID: reference.AssetID + reference.InputAssetID, URL: "/configured/" + reference.AssetID + reference.InputAssetID})
+	}
+	return found, nil
+}
+
+// #1430: a reference picture deleted before the plan was approved does not stop
+// the continuation, nor the item's own next turn: the turn starts with the
+// pictures that are left and its message says, in the approver's language, that
+// some are gone and what to do. A store that cannot answer still fails it.
+func TestAListItemContinuesWithoutItsDeletedReferences1430(t *testing.T) {
+	ctx := context.Background()
+	shipped, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	texts, err := catalog.NewTextLocalizer(shipped.Application())
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := workingItemTurnItem()
+	item.References = []project.Reference{{TaskID: "task-1", AssetID: "asset-1"}, {InputAssetID: "input-1"}, {InputAssetID: "input-2"}}
+	resolver := &missingItemReferences{gone: map[string]error{}}
+	repository := newItemTurnRepository()
+	service := newItemTurnServiceWith(t, itemTurnRunsWith(item), repository, resolver)
+	proposer, _, err := service.StartItemTurn(ctx, itemTurnInput("继续"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &continuationPlanStore{production: budget.ProductionBudget{ID: "pb_1", OwnerID: itemTurnOwnerID,
+		SessionID: itemTurnSessionID, MessageID: proposer.ID, State: budget.StateActive}}
+	store.summary, store.found = budget.SummaryOf(store.production, nil), true
+	service.SetProductionPlans(chat.ProductionPlanPolicy{Budget: shipped.Application().Chat.ApprovalPolicy.Budget,
+		Offerings: func() []generation.Offering { return nil }, Store: planStoreView{store}})
+	service.SetProductionPlanLocalizer(texts.Text)
+	continuePlan := func(locale string) (chat.Message, error) {
+		message, _, err := service.StartPlanContinuation(ctx, itemTurnOwnerID, itemTurnSessionID, "pb_1", locale)
+		return message, err
+	}
+
+	resolver.gone["input-2"] = errors.New("database is locked")
+	if _, err := continuePlan(""); err == nil {
+		t.Fatal("an unreadable store passed for a deleted picture")
+	}
+	resolver.gone["input-2"] = &generation.Error{Code: generation.ErrNotFound}
+	resolver.gone["asset-1"] = chat.ErrAttachmentRejected
+	for name, start := range map[string]func() (chat.Message, error){
+		"参考图已被删除":      func() (chat.Message, error) { return continuePlan("zh-CN") },
+		"were deleted": func() (chat.Message, error) { return continuePlan("en") },
+		"有 2 张": func() (chat.Message, error) {
+			m, _, err := service.StartItemTurn(ctx, itemTurnInput("继续"))
+			return m, err
+		},
+	} {
+		assistant, err := start()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		turn, err := service.GetTurn(ctx, itemTurnOwnerID, itemTurnSessionID, assistant.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if turn.Options.AssetListItemID != itemTurnItemID || len(turn.Options.Selection) != 1 ||
+			turn.Options.Selection[0].AssetID != "input-1" {
+			t.Fatalf("%s: options = %+v; want the item with the picture that is left", name, turn.Options)
+		}
+		messages := repository.messages[itemTurnSessionID]
+		if text := messages[len(messages)-2].Content; !strings.Contains(text, name) || strings.Contains(text, "{count}") {
+			t.Fatalf("message = %q; want it to say %q", text, name)
+		}
 	}
 }

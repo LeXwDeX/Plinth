@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, RotateCw, X } from 'lucide-react';
+import { AlertTriangle, Ban, RotateCw, X } from 'lucide-react';
 
 import { useProductSchema } from '@/components/product-schema-provider';
 import { Action } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { TaskStepInputs } from '@/components/studio/step-inputs';
 import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { formatSchemaText, taskStatePresentation } from '@/lib/product-schema';
 import { useTaskRetry } from '@/hooks/use-task-retry';
+import { isCanceledTask } from '@/lib/workspace/task-filter';
 import { awaitingPriceText, canRetryTask, retryMayChargeAgain } from '@/lib/workspace/task-retry';
 import { resolveErrorText } from '@/lib/workspace/task-projection';
 import {
@@ -26,6 +27,8 @@ const NO_BATCH: ReadonlySet<string> = new Set();
  * 对话里的任务进度：每个进行中的任务一条进度（百分比和已用时间，3D 这样的长任务
  * 也能看出还在走），本页看着它跑、后来失败的任务一张失败说明。余额不足只说明
  * 原因并请联系管理员，不给重试：钱没补上之前重试只会再失败一次。
+ * 被取消的任务也留一张说明（可能已扣费等原因要看得到），但用中性样式和 Schema 的
+ * 状态标签，不算失败（#1256）。
  *
  * `part` 选择渲染哪一部分（#244）：进行中的卡悬浮在消息区底部、不参与消息滚动；
  * 失败说明留在消息流里。两部分各自观察同一组任务，失败只报给本页看着跑过的任务。
@@ -69,6 +72,15 @@ export function TaskStatusCards({ part }: { part: 'running' | 'failed' }) {
   };
   const failureText = (task: TrackedTask) => {
     return resolveErrorText(schema.content.messages, task.failure?.detail || task.liveError, text('ui.workspace.tasks.error_title'));
+  };
+  const canceled = (task: TrackedTask) => isCanceledTask(task, (state) => taskStatePresentation(schema, state).outcome);
+  /** A canceled task may come without a reason; the fallback text of a failure would then call it one. */
+  const canceledText = (task: TrackedTask) => (task.failure?.detail || task.liveError ? failureText(task) : '');
+  const endedResult = (task: TrackedTask) => {
+    const label = taskStatePresentation(schema, task.state).label;
+    if (!canceled(task)) return task.failure !== null || task.liveError !== '' ? failureText(task) : label;
+    const detail = canceledText(task);
+    return detail ? formatSchemaText(text('ui.common.parenthetical'), { text: label, detail }) : label;
   };
   const suffix = schema.runtime.frontend.percentage_suffix;
 
@@ -124,7 +136,7 @@ export function TaskStatusCards({ part }: { part: 'running' | 'failed' }) {
             <li key={task.taskId} data-testid="chat-task-ended" data-task-id={task.taskId} className="truncate">
               {formatSchemaText(text('ui.studio.task.batch_ended'), {
                 capability: capabilityLabel(task),
-                result: task.failure !== null || task.liveError !== '' ? failureText(task) : taskStatePresentation(schema, task.state).label,
+                result: endedResult(task),
               })}
             </li>
           ))}
@@ -135,21 +147,27 @@ export function TaskStatusCards({ part }: { part: 'running' | 'failed' }) {
   if (cards.failed.length === 0) return null;
   return (
     <div className="mt-2 flex flex-col gap-2 px-1" data-testid="chat-task-cards">
-      {cards.failed.map((task) => (
+      {cards.failed.map((task) => {
+        const neutral = canceled(task);
+        const detail = neutral ? canceledText(task) : failureText(task);
+        const Icon = neutral ? Ban : AlertTriangle;
+        return (
         <article
           key={task.taskId}
-          role="alert"
-          data-testid="chat-task-failure"
+          role={neutral ? 'status' : 'alert'}
+          data-testid={neutral ? 'chat-task-canceled' : 'chat-task-failure'}
           data-task-id={task.taskId}
           data-failure-class={task.failure?.failureClass ?? ''}
-          className={cn('flex items-start gap-2 rounded-lg border border-destructive/40 bg-panel-raised p-3 text-xs')}
+          className={cn('flex items-start gap-2 rounded-lg border bg-panel-raised p-3 text-xs', neutral ? 'border-border' : 'border-destructive/40')}
         >
-          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+          <Icon aria-hidden className={cn('mt-0.5 size-4 shrink-0', neutral ? 'text-muted-foreground' : 'text-destructive')} />
           <div className="min-w-0 flex-1">
             <p className="text-[13px] font-medium">
-              {formatSchemaText(text('ui.studio.task.failed_title'), { capability: capabilityLabel(task) })}
+              {neutral
+                ? formatSchemaText(text('ui.studio.task.batch_ended'), { capability: capabilityLabel(task), result: taskStatePresentation(schema, task.state).label })
+                : formatSchemaText(text('ui.studio.task.failed_title'), { capability: capabilityLabel(task) })}
             </p>
-            <p className="mt-0.5 text-muted-foreground [overflow-wrap:anywhere]">{failureText(task)}</p>
+            {detail ? <p className="mt-0.5 text-muted-foreground [overflow-wrap:anywhere]">{detail}</p> : null}
             {/* Retry re-runs the frozen input; never offered on insufficient balance (canRetryTask). */}
             {task.failure?.retryOutlook ? <RetryOutlookActions task={task} testId="chat-task" /> : canRetryTask(task) && !retried[task.taskId] ? (
               <div className="mt-2 flex flex-col items-start gap-1">
@@ -182,7 +200,8 @@ export function TaskStatusCards({ part }: { part: 'running' | 'failed' }) {
             </Action>
           </HintTooltip>
         </article>
-      ))}
+        );
+      })}
     </div>
   );
 }

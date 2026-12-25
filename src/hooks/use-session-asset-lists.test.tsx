@@ -72,6 +72,30 @@ describe('useSessionAssetLists', () => {
     expect(result.current.loading).toBe(false);
   });
 
+  // #1430: the Agent proposes a list during its turn; the card must not wait for a focus or a reload.
+  it('reads once when the turn of the open session ends, and never polls', async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ data: [summary] }), { status: 200 }));
+    fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetcher as unknown as typeof fetch);
+    const { result, rerender } = renderHook(
+      ({ session, running }: { session: string; running: boolean }) => useSessionAssetLists(session, running),
+      { wrapper, initialProps: { session: 's1', running: true } },
+    );
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    rerender({ session: 's1', running: false });
+    await waitFor(() => expect(result.current.lists).toEqual([summary]));
+    rerender({ session: 's1', running: false });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    // Switching from a session whose turn runs to an idle one is not an ended turn: only the new session is read.
+    rerender({ session: 's1', running: true });
+    rerender({ session: 's2', running: false });
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
   it('reads again on refresh', async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ data: [summary] }), { status: 200 })) as unknown as typeof fetch;
     vi.stubGlobal('fetch', fetcher);

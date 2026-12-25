@@ -13,6 +13,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite"
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite/sqlitetest"
 	"github.com/LeXwDeX/Plinth/internal/authentication"
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -104,7 +105,16 @@ func importFailedTasks(t *testing.T, repository *sqlite.Repository) {
 	t.Helper()
 	sessionID := retrySessionID
 	now := time.Now().UTC().Add(-time.Hour)
-	offering := generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ProviderID: "meshy", Capability: generation.TextTo3D}
+	// The Task names the current revision, as one that ran before no price change does (#1358).
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, ok := product.Get("meshy/meshy-7.5/text-to-3d")
+	if !ok {
+		t.Fatal("the default Catalog lacks meshy/meshy-7.5/text-to-3d")
+	}
+	offering := generation.Offering{ID: current.ID, ProviderID: "meshy", Capability: generation.TextTo3D, Revision: current.Revision}
 	build := func(id string, owner generation.OwnerID, session string, failure generation.Failure) sqlite.GenerationTaskImport {
 		return sqlite.GenerationTaskImport{
 			Task: generation.Task{

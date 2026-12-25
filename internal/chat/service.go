@@ -1584,8 +1584,12 @@ func (service *Service) startTurnOnce(
 		}
 	}
 	verified := service.verifyTurnAttachments(ctx, command)
-	if err := service.applyItemTurnReferences(ctx, command.OwnerID, serverOptions, &verified); err != nil {
+	note, err := service.applyItemTurnReferences(ctx, command.OwnerID, command.Options.Locale, serverOptions, &verified)
+	if err != nil {
 		return Message{}, err
+	}
+	if note != "" {
+		command.Content += "\n\n" + note
 	}
 	for _, purpose := range command.AttachmentPurposes {
 		if purpose.ImageSlot > len(verified.imageVerified) || !verified.imageVerified[purpose.ImageSlot-1] {
@@ -1766,6 +1770,23 @@ func (service *Service) ListSelfChecks(ctx context.Context, ownerID, sessionID s
 		return nil, ErrSessionNotFound
 	}
 	return service.selfChecks.List(ctx, ownerID, sessionID)
+}
+
+// SessionSelfCheckView returns what the owner's session shows about its 3D
+// results' self-checks, including the models a branch inherited (#1400). A
+// missing or foreign session is ErrSessionNotFound.
+func (service *Service) SessionSelfCheckView(ctx context.Context, ownerID, sessionID string) ([]SessionSelfCheck, error) {
+	if service.selfChecks == nil {
+		return nil, nil
+	}
+	owned, err := service.repository.OwnsSession(ctx, ownerID, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if !owned {
+		return nil, ErrSessionNotFound
+	}
+	return service.selfChecks.SessionView(ctx, ownerID, sessionID)
 }
 
 // selfCheckTurnPage is how many messages SelfCheckTurnStart reads per page,

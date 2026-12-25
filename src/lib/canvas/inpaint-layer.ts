@@ -1,6 +1,7 @@
 /**
  * X8: a finished inpaint result is also put back on the canvas as a new layer at the dashed frame, with
- * everything outside the selection transparent (the mask baked into the alpha channel, no layer mask).
+ * everything outside the selection transparent (the mask baked into the alpha channel, no layer mask), and
+ * so is the soft edge or shadow the model left alone: the layers below still show it (#1339).
  * The job (which task, which mask, which frame) is remembered for the browser session so a result that
  * arrives after a reload still lands.
  */
@@ -23,6 +24,8 @@ export interface InpaintJob {
   size: { width: number; height: number };
   /** Platform mask asset from the submission; absent on jobs remembered before it was recorded. */
   maskAssetId?: string;
+  /** The uploaded picture the mask belongs to; absent on jobs remembered before it was recorded (#1339). */
+  sourceUrl?: string;
 }
 
 const STORAGE_PREFIX = 'art-ai:inpaint-job:';
@@ -45,7 +48,8 @@ function validJob(value: unknown): value is InpaintJob {
     && job.maskUrl !== '' && Boolean(job.frame) && finite(job.frame?.x) && finite(job.frame?.y)
     && finite(job.frame?.width) && (job.frame?.width ?? 0) > 0 && finite(job.frame?.height) && (job.frame?.height ?? 0) > 0
     && Boolean(job.size) && (job.size?.width ?? 0) > 0 && (job.size?.height ?? 0) > 0
-    && (job.maskAssetId === undefined || isMaskAssetId(job.maskAssetId));
+    && (job.maskAssetId === undefined || isMaskAssetId(job.maskAssetId))
+    && (job.sourceUrl === undefined || typeof job.sourceUrl === 'string');
 }
 
 /** Returns false when session storage refused the record; this page still remembers it. */
@@ -103,7 +107,7 @@ export function readInpaintJobs(sessionId: string): InpaintJob[] {
   return [...jobs.values()];
 }
 
-type LayerContext = Pick<CanvasRenderingContext2D, 'drawImage' | 'clearRect'> & { globalCompositeOperation: string };
+type LayerContext = Pick<CanvasRenderingContext2D, 'drawImage' | 'clearRect' | 'getImageData' | 'putImageData'> & { globalCompositeOperation: string };
 
 /** The delivered pixels do not match the mask and canvas: the result cannot be put back without stretching it. */
 export class InpaintSizeMismatchError extends Error {
@@ -135,22 +139,62 @@ function requireSize(source: CanvasImageSource, expected: { width: number; heigh
   }
 }
 
+/** How far apart, in steps of 255 with the alpha multiplied in, two decoded pixels still count as one. */
+const SAME_PIXEL_STEP = 2;
+
+/**
+ * Clears the half-transparent pixels the result has in common with the submitted picture: the layers below
+ * still show them, and a shadow laid on itself is darker (#1339). An opaque pixel covers what is below it,
+ * so it stays. Returns whether anything changed.
+ */
+function clearUntouched(result: Uint8ClampedArray, source: Uint8ClampedArray): boolean {
+  let changed = false;
+  for (let index = 0; index < result.length; index += 4) {
+    const alpha = result[index + 3];
+    const under = source[index + 3];
+    if (alpha === 0 || under === 0 || under === 255 || Math.abs(alpha - under) > SAME_PIXEL_STEP) continue;
+    if (Math.abs(result[index] * alpha - source[index] * under) > SAME_PIXEL_STEP * 255
+      || Math.abs(result[index + 1] * alpha - source[index + 1] * under) > SAME_PIXEL_STEP * 255
+      || Math.abs(result[index + 2] * alpha - source[index + 2] * under) > SAME_PIXEL_STEP * 255) continue;
+    result[index + 3] = 0;
+    changed = true;
+  }
+  return changed;
+}
+
+/** The canvas pixels, or null when the browser cannot give them (memory): the layer then stays whole. */
+function readPixels(context: LayerContext, size: { width: number; height: number }): ImageData | null {
+  try { return context.getImageData(0, 0, size.width, size.height); } catch { return null; }
+}
+
 /**
  * Draws the layer: the result at the mask's size, then the mask knocked out of it with destination-out,
  * so only the redrawn (clear) part of the mask keeps any pixels. Both pictures must already be at
  * `size`: drawing a differently sized result here would stretch it and fake a successful patch.
+ * With the submitted picture, what the model left alone is taken out too (see clearUntouched); without it, or
+ * when it has another size, the whole patch is drawn.
  */
 export function drawInpaintLayer(
   context: LayerContext,
   result: CanvasImageSource,
   mask: CanvasImageSource,
   size: { width: number; height: number },
+  source?: CanvasImageSource | null,
 ): void {
   requireSize(result, size, 'result');
   requireSize(mask, size, 'mask');
+  const submitted = source ? sourceSize(source) : null;
+  let before: ImageData | null = null;
+  if (source && submitted?.width === size.width && submitted.height === size.height) {
+    context.clearRect(0, 0, size.width, size.height);
+    context.drawImage(source, 0, 0, size.width, size.height);
+    before = readPixels(context, size);
+  }
   context.clearRect(0, 0, size.width, size.height);
   context.globalCompositeOperation = 'source-over';
   context.drawImage(result, 0, 0, size.width, size.height);
+  const after = before && readPixels(context, size);
+  if (before && after && clearUntouched(after.data, before.data)) context.putImageData(after, 0, 0);
   context.globalCompositeOperation = 'destination-out';
   context.drawImage(mask, 0, 0, size.width, size.height);
   context.globalCompositeOperation = 'source-over';
@@ -160,13 +204,14 @@ export function renderInpaintLayer(
   result: CanvasImageSource,
   mask: CanvasImageSource,
   size: { width: number; height: number },
+  source?: CanvasImageSource | null,
 ): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = size.width;
   canvas.height = size.height;
   const context = canvas.getContext('2d');
   if (!context) return Promise.reject(new Error('canvas unavailable'));
-  drawInpaintLayer(context, result, mask, size);
+  drawInpaintLayer(context, result, mask, size, source);
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('inpaint layer encoding failed'))), 'image/png');
   });

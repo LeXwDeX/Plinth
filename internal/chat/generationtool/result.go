@@ -115,7 +115,12 @@ func PublicFailureReason(failure *generation.Failure, message func(key string) s
 	if failure == nil || !strings.HasPrefix(failure.Reason, failureReasonKeyPrefix) {
 		return ""
 	}
-	return strings.ReplaceAll(message(failure.Reason), "{detail}", failure.ReasonArg)
+	text := message(failure.Reason)
+	if text == "" && failure.Reason == generation.FailureReasonCanceledByUserMayCharge {
+		// A custom Catalog may lack the optional text (#1413).
+		text = message(generation.FailureReasonCanceledByUser)
+	}
+	return strings.ReplaceAll(text, "{detail}", failure.ReasonArg)
 }
 
 // OversizeFailureText is the Schema text of a paid model that is too large to

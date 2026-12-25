@@ -96,8 +96,11 @@ type offeringPatch struct {
 	// family marks a model-family member's part of the person's write
 	// (#759): a restore-default only clears the person's own value there
 	// (the Agent's value and reason stay in force), and writes a tombstone
-	// only where the person or a legacy session value had one.
+	// only where the person, a legacy session value or a value carried from
+	// a retired Offering (#1430) had one.
 	family bool
+	// carried holds the rows a read adds from retired Offerings.
+	carried map[string]json.RawMessage
 }
 
 // ErrParameterLimit wraps every refusal caused by the per-session row or byte
@@ -196,7 +199,9 @@ func (s *Store) setOfferings(scope string, patches []offeringPatch, user bool) e
 	// Admission works on a copy: a failing part returns before anything is
 	// persisted or published, so earlier parts are discarded with it.
 	rows, bytes := s.limitsLocked()
+	carried := s.carriedPins(current)
 	for _, patch := range patches {
+		patch.carried = carried
 		if err := admitOfferingPatch(current, accepted, &deleted, patch, user, rows, bytes); err != nil {
 			if len(patches) > 1 {
 				return fmt.Errorf("offering %s: %w", patch.id, err)
@@ -247,12 +252,13 @@ func admitOfferingPatch(current, accepted map[string]json.RawMessage, deletedRow
 		}
 		if (len(value) == 0 || string(value) == "null") && patch.family {
 			// A family member's restore-default clears the person's value
-			// only. The tombstone is written where the person had a value or a
-			// legacy session value would otherwise apply; the member's Agent
-			// value and reason stay.
+			// only. The tombstone is written where the person had a value, or a
+			// legacy session value or one carried from a retired Offering would
+			// otherwise apply; the member's Agent value and reason stay.
 			old, pinned := current[key]
 			_, legacy := current[name]
-			if (pinned && string(old) == "null") || (!pinned && !legacy) {
+			_, carried := patch.carried[key]
+			if (pinned && string(old) == "null") || (!pinned && !legacy && !carried) {
 				continue // already cleared, or nothing of the person's to clear
 			}
 			current[key] = json.RawMessage("null")

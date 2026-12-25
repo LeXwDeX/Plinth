@@ -251,6 +251,10 @@ type Node struct {
 	// Conversion marks a format conversion of a session version that keeps a
 	// node of its own because it was made before conversions were folded.
 	Conversion bool `json:"conversion,omitempty"`
+	// StartedByPerson says the person started the task themselves on a page and
+	// not the Agent, a plan or an external client (#1430); a refetch answers as
+	// the task it reads again. False when no record says so.
+	StartedByPerson bool `json:"-"`
 	// Inputs lists the pictures a task node was made from, in the order the
 	// step used them (#1214); see Input.
 	Inputs   []Input              `json:"-"`
@@ -312,9 +316,9 @@ type Graph struct {
 	// the version it belongs to (#330). Such a Task has no node; edges from
 	// it start at that version.
 	Conversions map[string]string `json:"-"`
-	// BoardMarksError says why no input carries its board mark: the read of
-	// those marks failed and the rest of the chain did not (#1264). The caller
-	// logs it; nil otherwise.
+	// BoardMarksError says why no input carries its board mark, or no node says
+	// that the person started it (#1430): the read of those marks failed and the
+	// rest of the chain did not (#1264). The caller logs it; nil otherwise.
 	BoardMarksError error `json:"-"`
 }
 
@@ -563,6 +567,8 @@ type builder struct {
 	// input assets of each that came from the board.
 	stepInputs  map[string][]Input
 	boardAssets map[string]map[string]bool
+	// personTasks marks the tasks the person started themselves (#1430).
+	personTasks map[generation.TaskID]bool
 	// derivedFrom maps a fitted input copy to the asset it was made from (#720).
 	derivedFrom map[string]string
 	records     []capture.Record
@@ -785,6 +791,7 @@ func (b *builder) build(inputs map[generation.AssetID]generation.InputAsset) Gra
 			ID: string(task.ID), Kind: KindTask, TaskID: string(task.ID),
 			Capability: string(task.Capability), CreatedAt: &createdAt,
 			Operation: taskOperation(task), Conversion: b.kept[string(task.ID)],
+			StartedByPerson: b.personTasks[task.ID],
 		}
 		if b.includeAttempts {
 			node.State, node.Progress, node.Failure = task.State, task.Progress, task.Failure

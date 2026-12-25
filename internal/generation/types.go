@@ -130,6 +130,10 @@ const FailureReasonAdapterUnavailableAfterSubmit = schema.FailureReasonAdapterUn
 // Task the person stopped (#1242).
 const FailureReasonCanceledByUser = schema.FailureReasonCanceledByUser
 
+// FailureReasonCanceledByUserMayCharge is the same stop of a Task the provider
+// may still charge for (#1413).
+const FailureReasonCanceledByUserMayCharge = schema.FailureReasonCanceledByUserMayCharge
+
 // FailureReasonModelTooLarge is the Schema message key of the reason of a Task
 // whose required model file is larger than its limit (#1395).
 const FailureReasonModelTooLarge = schema.FailureReasonModelTooLarge
@@ -1183,6 +1187,12 @@ type Catalog interface {
 // working through List.
 type sharedOfferingCatalog interface {
 	ListShared(Capability) []Offering
+}
+
+// successorCatalog is a Catalog that names what replaces a retired model's
+// Offering (#1430). The running Catalog implements it; a test Catalog may not.
+type successorCatalog interface {
+	SuccessorOffering(OfferingID) (OfferingID, bool)
 }
 
 type AssetWrite struct {

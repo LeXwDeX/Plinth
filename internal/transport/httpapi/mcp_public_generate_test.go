@@ -19,6 +19,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/accountsettings"
 	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/project"
 	"github.com/LeXwDeX/Plinth/internal/schema/toolschema"
@@ -561,6 +562,78 @@ func TestMCPServiceChoiceIsExplicitAndNeverSubstituted(t *testing.T) {
 			t.Errorf("%s = %s", name, result.raw)
 		}
 	}
+}
+
+// #1430: a caller that wrote a retired service into its configuration is told
+// which service replaced it, by the id it can pass; nothing is started, and a
+// service of another capability is not pointed to a replacement.
+func TestMCPRetiredServiceNamesItsSuccessor_1430(t *testing.T) {
+	t.Parallel()
+	f := newMCPFixture(t, nil)
+	key := f.issueKey("owner-a", "generate")
+	picture := f.upload(key, testPNG(t, 96))
+	for name, test := range map[string]struct {
+		tool, service, successor string
+		args                     map[string]any
+	}{
+		"text":               {"create_model", "meshy/meshy-7.1/text-to-3d", "meshy/meshy-7.5/text-to-3d", map[string]any{"prompt": "x"}},
+		"image":              {"create_model", "meshy/meshy-7.1/image-to-3d", "meshy/meshy-7.5/image-to-3d", map[string]any{"images": []any{picture}}},
+		"another capability": {"generate_image", "meshy/meshy-7.1/text-to-3d", "", map[string]any{"prompt": "x"}},
+	} {
+		before := f.countRows(`SELECT COUNT(*) FROM generation_tasks`)
+		test.args["service"], test.args["idempotency_key"] = test.service, idem("retired")
+		result := f.call(key, test.tool, test.args)
+		if !result.isError || result.problemCode() != "service_mismatch" || f.countRows(`SELECT COUNT(*) FROM generation_tasks`) != before {
+			t.Errorf("%s = %s", name, result.raw)
+		}
+		if test.successor == "" {
+			if strings.Contains(result.raw, "meshy-7.5") {
+				t.Errorf("%s pointed to a service of another capability: %s", name, result.raw)
+			}
+		} else if !strings.Contains(result.raw, test.service) || !strings.Contains(result.raw, test.successor) {
+			t.Errorf("%s does not name %s: %s", name, test.successor, result.raw)
+		}
+	}
+}
+
+// #1430: a replacement no configured provider can run is not suggested; the
+// refusal stays the ordinary one.
+func TestMCPRetiredServiceDoesNotNameAnUnavailableSuccessor_1430(t *testing.T) {
+	t.Parallel()
+	const retired, successor = "openai/gpt-image-2.5-sunburst/text-to-image", "openai/gpt-image-2/text-to-image"
+	f := newMCPFixtureWithCatalog(t, nil, catalogWithoutAdapter1430(t, successor))
+	if f.module.OfferingAvailable(successor) {
+		t.Fatal("the successor is available")
+	}
+	result := f.call(f.issueKey("owner-a", "generate"), "generate_image",
+		map[string]any{"prompt": "x", "service": retired, "idempotency_key": idem("unavailable")})
+	if !result.isError || result.problemCode() != "service_mismatch" || !strings.Contains(result.raw, retired) || strings.Contains(result.raw, successor) {
+		t.Errorf("result = %s", result.raw)
+	}
+}
+
+// catalogWithoutAdapter1430 is the default Catalog with one Offering on an
+// adapter the harness does not register.
+func catalogWithoutAdapter1430(t *testing.T, id string) *catalog.Catalog {
+	t.Helper()
+	var document map[string]any
+	if err := json.Unmarshal(catalogtest.DefaultCatalogBytes(t), &document); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range document["offerings"].([]any) {
+		if offering := entry.(map[string]any); offering["id"] == id {
+			offering["adapter_key"] = "unregistered"
+		}
+	}
+	encoded, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := catalog.Load(bytes.NewReader(encoded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loaded
 }
 
 func TestMCPParametersAreValidatedByTheServicesOwnDeclaration(t *testing.T) {
@@ -1210,6 +1283,67 @@ func TestMCPGenerateImageMaskEditsOnlyTheMaskedRegion(t *testing.T) {
 	}
 	if references, _ := frozen["reference_assets"].([]any); len(references) == 0 || references[0] != referenceID {
 		t.Fatalf("frozen input references = %v, want %s", frozen["reference_assets"], referenceID)
+	}
+}
+
+// #1328: the size a masked edit takes from its first picture is only a default:
+// the size the session's 2D purpose gives stands above it, as in the chat, and
+// the caller's own above both. A retry with the same key is the same Task.
+func TestMCPMaskedSizeYieldsToThePurposeAndTheCaller1328(t *testing.T) {
+	t.Parallel()
+	f := newMCPFixture(t, nil)
+	key := f.issueKey("owner-a", "generate")
+	reference, mask := f.upload(key, testPNG(t, 1024)), f.upload(key, testMaskPNG(t, 1024))
+	// Whatever set it, a size that is not the picture's is told, on a retry too.
+	note := func(size string) any {
+		if size == "1024x1024" {
+			return nil
+		}
+		return strings.NewReplacer("{size}", size, "{image_width}", "1024", "{image_height}", "1024").
+			Replace(f.application.MCPPublic.Messages.MaskedSizeNote)
+	}
+	start := func(parameters map[string]any) (string, string) {
+		t.Helper()
+		arguments := map[string]any{"prompt": "repaint the middle", "images": []any{reference}, "mask": mask,
+			"asset": "Masked", "service": "openai/gpt-image-2/image-to-image", "idempotency_key": idem("masked-size")}
+		if parameters != nil {
+			arguments["parameters"] = parameters
+		}
+		result := f.call(key, "generate_image", arguments)
+		if result.isError {
+			t.Fatalf("masked edit = %s", result.raw)
+		}
+		id := taskID(t, result)
+		again := f.call(key, "generate_image", arguments)
+		if again.isError || taskID(t, again) != id {
+			t.Fatalf("the retry = %s, want task %s", again.raw, id)
+		}
+		task := f.finish("owner-a", id)
+		var frozen map[string]any
+		if err := json.Unmarshal(task.Input, &frozen); err != nil {
+			t.Fatal(err)
+		}
+		size, _ := frozen["size"].(string)
+		for _, answer := range []map[string]any{result.structured, again.structured} {
+			if got, present := answer["size_note"]; !present || got != note(size) {
+				t.Fatalf("at %s: size_note = %v (present %v), want %v", size, got, present, note(size))
+			}
+		}
+		return size, result.structured["asset"].(map[string]any)["id"].(string)
+	}
+	size, session := start(nil)
+	if size != "1024x1024" {
+		t.Fatalf("without a purpose: size = %q, want the picture's", size)
+	}
+	brief := map[string]json.RawMessage{"image_use": json.RawMessage(`"icon_prop"`)}
+	if found, conflict, err := f.repository.ReplaceSessionBrief(context.Background(), "owner-a", session, nil, brief); err != nil || !found || conflict {
+		t.Fatalf("set the brief: found=%v conflict=%v err=%v", found, conflict, err)
+	}
+	if size, _ = start(nil); size != "2048x2048" {
+		t.Fatalf("with a purpose: size = %q, want the purpose's 2048x2048", size)
+	}
+	if size, _ = start(map[string]any{"size": "1536x1024"}); size != "1536x1024" {
+		t.Fatalf("with the caller's size: size = %q", size)
 	}
 }
 

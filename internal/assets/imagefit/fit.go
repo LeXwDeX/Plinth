@@ -6,6 +6,7 @@ package imagefit
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
@@ -14,7 +15,6 @@ import (
 	_ "image/gif" // decode GIF sources
 	"image/jpeg"
 	"image/png"
-	"strconv"
 	"strings"
 
 	_ "golang.org/x/image/webp" // decode WebP sources
@@ -186,11 +186,11 @@ func ParseHexColor(value string) (color.RGBA, error) {
 	if len(value) != 7 || value[0] != '#' {
 		return color.RGBA{}, fmt.Errorf("invalid colour %q", value)
 	}
-	rgb, err := strconv.ParseUint(value[1:], 16, 32)
+	rgb, err := hex.DecodeString(value[1:]) // one byte a channel
 	if err != nil {
 		return color.RGBA{}, err
 	}
-	return color.RGBA{R: uint8(rgb >> 16), G: uint8(rgb >> 8), B: uint8(rgb), A: 0xff}, nil
+	return color.RGBA{R: rgb[0], G: rgb[1], B: rgb[2], A: 0xff}, nil
 }
 
 // opaque reports whether every pixel is fully opaque, so dropping the alpha

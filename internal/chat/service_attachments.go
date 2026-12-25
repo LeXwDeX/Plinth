@@ -5,9 +5,11 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/project"
 )
 
@@ -296,22 +298,48 @@ type ItemReferenceResolver interface {
 // marked by the turn's AssetListItemID: the existing handle assignment, the
 // @imgN lookup and selectedImageURLs then work unchanged, and the user
 // message's unpictured labels tell the Agent which handles are available.
+//
+// A reference deleted since the list was confirmed never comes back, so it does
+// not stop the item (#1430): the turn starts with the pictures that are left,
+// and the returned note, which joins the turn's message, says so to the person
+// and the Agent. Any other failure still fails the start.
 func (service *Service) applyItemTurnReferences(
 	ctx context.Context,
-	ownerID string,
+	ownerID, locale string,
 	serverOptions *ServerTurnOptions,
 	verified *verifiedAttachments,
-) error {
+) (string, error) {
 	if serverOptions == nil || len(serverOptions.AssetListReferences) == 0 || !service.handles.Enabled() {
-		return nil
+		return "", nil
 	}
 	resolver, ok := service.attachments.(ItemReferenceResolver)
 	if !ok {
-		return nil
+		return "", nil
 	}
+	missing := 0
 	attachments, err := resolver.ItemReferenceAttachments(ctx, ownerID, serverOptions.AssetListReferences)
+	if itemReferenceGone(err) {
+		// Ask for each one alone to learn which are gone, then for the rest
+		// together: the scene of several crops is attached once per set.
+		var left []project.Reference
+		for _, reference := range serverOptions.AssetListReferences {
+			_, err := resolver.ItemReferenceAttachments(ctx, ownerID, []project.Reference{reference})
+			switch {
+			case err == nil:
+				left = append(left, reference)
+			case itemReferenceGone(err):
+				missing++
+			default:
+				return "", err
+			}
+		}
+		attachments, err = nil, nil
+		if len(left) > 0 {
+			attachments, err = resolver.ItemReferenceAttachments(ctx, ownerID, left)
+		}
+	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, attachment := range attachments {
 		duplicate := false
@@ -322,7 +350,21 @@ func (service *Service) applyItemTurnReferences(
 			verified.selection = append(verified.selection, attachment)
 		}
 	}
-	return nil
+	if missing == 0 || service.assetLists == nil {
+		return "", nil
+	}
+	note := service.assetLists.Schema.Messages.ItemReferencesDeleted
+	if policy := service.productionPlans; policy != nil && policy.Localize != nil {
+		note = policy.Localize(locale, note)
+	}
+	return strings.ReplaceAll(note, "{count}", strconv.Itoa(missing)), nil
+}
+
+// itemReferenceGone reports a stored reference whose picture no longer exists,
+// as opposed to a store that cannot answer now.
+func itemReferenceGone(err error) bool {
+	return generation.IsCode(err, generation.ErrNotFound) ||
+		errors.Is(err, ErrAttachmentRejected) && !errors.Is(err, ErrAttachmentUnverified)
 }
 
 // applyTurnAttachments gives the verified attachments their handles and

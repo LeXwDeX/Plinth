@@ -2214,8 +2214,14 @@ func (orchestrator *Orchestrator) Process(
 				"tools", missing,
 			)
 			claim.Corrected = true
+			written, wasFailed, wasEmpty, wasQuiet := assistant.Content, failed, emptyReply, quietFollowUp
 			if ended, returned, err := streamNextRound(correction, effectiveRound, nil); returned {
 				return err
+			} else if !inlineImageReply && (ended || completion.Empty()) {
+				// #1430: it broke off or said nothing. The reply was written
+				// before it, so it ends as it would without this round.
+				assistant.Content, failed, emptyReply, quietFollowUp, followUpErr = written, wasFailed, wasEmpty, wasQuiet, nil
+				break
 			} else if ended {
 				break
 			}
@@ -3663,6 +3669,7 @@ func (orchestrator *Orchestrator) executeTools(
 				)
 			},
 		)
+		result, argumentsRefused, err := orchestrator.answerArgumentsError(ctx, command, call, boundTaskID, result, err)
 		// Before any branch below: a suspended, queued or discarded result
 		// still counted against the turn (#665).
 		if result.GenerationUnitsTakenBack {
@@ -3705,11 +3712,6 @@ func (orchestrator *Orchestrator) executeTools(
 					RetryAt: retryAt, QueuedSince: since})
 				// 准入已满时后面的提交多半同样被拒，留到重试时再试。
 				break
-			}
-			if result.AgentContent == "" && result.Error == "" {
-				// 排队超限后这就是最终回执：工具没给文案时也不能交给模型空回执，
-				// 退回通用生成失败文案（与生成工具的 executionFailure 一致）。
-				result.AgentContent = orchestrator.schema.Presentation.Messages.GenerationError
 			}
 		}
 		if result.Suspend {
@@ -3768,6 +3770,11 @@ func (orchestrator *Orchestrator) executeTools(
 			}
 			break
 		}
+		if argumentsRefused {
+			// #1428: the tool did not run, as with the calls vetToolArguments
+			// refuses, so this call does not cover a claimed step (#1405).
+			turn.Checkpoint.markUnexecuted(call.ID)
+		}
 		combined = errors.Join(combined, err)
 		if err != nil {
 			turn.Checkpoint.HadToolError = true
@@ -3791,12 +3798,7 @@ func (orchestrator *Orchestrator) executeTools(
 		if result.TaskID != "" {
 			taskBindings[call.ID] = result.TaskID
 		}
-		// 控制工具错误只填 Error 字段；tool 消息内容为空时回填错误，
-		// 否则 LLM 看到空回执无法纠正参数（B16）。
-		content := result.AgentContent
-		if content == "" {
-			content = result.Error
-		}
+		content := orchestrator.toolResultText(ctx, result, err)
 		// The reply had this many pictures before this call. recordTurnResult
 		// appends the call's pictures after them, so each picture's attachment
 		// slot is known even when verification skipped one.

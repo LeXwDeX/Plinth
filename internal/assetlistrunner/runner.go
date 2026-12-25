@@ -211,6 +211,10 @@ type Runner struct {
 	logger   *slog.Logger
 	streaks  map[string]failureStreak
 	deferred map[string]deferredTurn
+	// capCharges is the possible charge an item's step-cap pause already
+	// reported (#1430), so the same one does not stop the list again after the
+	// person continued. Only a restart forgets it, at the cost of one more pause.
+	capCharges map[string]generation.TaskID
 }
 
 // New builds the loop. Callers must not run two instances over one database.
@@ -238,6 +242,7 @@ func New(config Config) *Runner {
 		logger:       config.Logger,
 		streaks:      map[string]failureStreak{},
 		deferred:     map[string]deferredTurn{},
+		capCharges:   map[string]generation.TaskID{},
 	}
 	if runner.clock == nil {
 		runner.clock = time.Now
@@ -414,6 +419,11 @@ func (runner *Runner) advanceRun(ctx context.Context, run assetlist.Run, now tim
 	runner.forgetDeferredTurns(list.Items)
 	for _, item := range list.Items {
 		if item.State != assetlist.StateWorking {
+			delete(runner.capCharges, item.ID)
+		}
+	}
+	for _, item := range list.Items {
+		if item.State != assetlist.StateWorking {
 			continue
 		}
 		paused, err := runner.advanceItem(ctx, run, item, now)
@@ -472,9 +482,9 @@ func (runner *Runner) advanceRun(ctx context.Context, run assetlist.Run, now tim
 // round limit. Errors that mean "another writer moved the item" are not
 // failures of the tick; they end this item's work until the next read.
 //
-// The second result is true only when the runner paused the run (a failure
-// that needs the person). A step-cap block no longer pauses here: the item is
-// left blocked and the tick keeps working on the other items.
+// The first result is true only when the runner paused the run (a failure or a
+// possible charge that needs the person). A step-cap block alone does not pause
+// here: the item is left blocked and the tick keeps working on the other items.
 func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item assetlist.Item, now time.Time) (bool, error) {
 	if item.Block == assetlist.BlockAwaitingApproval && runner.approvals != nil {
 		// The card is the person's (#508): while it waits, the item opens no
@@ -578,7 +588,7 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 			return false, err
 		}
 		if capped {
-			return false, runner.blockStepCap(ctx, run, item, turn.AssistantMessageID, now)
+			return runner.capItem(ctx, run, item, sessionID, turn.AssistantMessageID, now)
 		}
 		// A turn that ended on an approval card waits for the person (#508):
 		// continuing it would only open turns that meet the same card until
@@ -612,9 +622,9 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 		// the item's whole-life round here would fail a returned item after a
 		// single turn when its first make used the allowance (#329b).
 		if item.WorkRound >= runner.maxRounds {
-			// A charge no turn end judged (the turn waited on a card or at the
-			// step cap) still stops the list before the next item is paid for
-			// (#1347). The pause comes first, as in the completion tool.
+			// A charge no turn end judged (the turn waited on a card) still
+			// stops the list before the next item is paid for (#1347). The pause
+			// comes first, as in the completion tool.
 			tasks, err := runner.sessionTasks(ctx, run.OwnerID, sessionID)
 			if err != nil {
 				return false, err
@@ -876,6 +886,11 @@ func newerTask(candidate, current generation.Task) bool {
 // decide pauses the run. Input/parameter failures continue with the next item,
 // but two items in a row with the same cause pause the run. Capacity failures
 // never count towards that streak.
+//
+// The pause is written before the item (#1430): a tick interrupted between the
+// two leaves a paused list whose item is still working, so nothing is paid for,
+// and the resumed list judges the same turn again and records the failure. The
+// streak changes only after both writes, so a retried tick decides alike.
 func (runner *Runner) failItem(
 	ctx context.Context,
 	run assetlist.Run,
@@ -883,25 +898,26 @@ func (runner *Runner) failItem(
 	report generation.FailureReport,
 	now time.Time,
 ) (bool, error) {
-	if err := runner.finishItem(ctx, run, item, assetlist.StateFailed,
-		string(report.Category), now); err != nil {
-		return false, err
-	}
 	category := string(report.Category)
-	if report.UserDecisionRequired ||
+	capacity := report.Category == generation.CategoryUpstreamCapacity
+	pause := report.UserDecisionRequired ||
 		report.Category == generation.CategoryUpstreamRefused ||
-		report.Category == generation.CategoryInternal {
-		delete(runner.streaks, run.OwnerID)
-		return true, runner.pauseRun(ctx, run, assetlist.PauseFailure, now)
-	}
-	if report.Category == generation.CategoryUpstreamCapacity {
-		delete(runner.streaks, run.OwnerID)
-		return false, nil
-	}
-	if streak, ok := runner.streaks[run.OwnerID]; ok &&
+		report.Category == generation.CategoryInternal
+	if streak, ok := runner.streaks[run.OwnerID]; ok && !capacity &&
 		streak.category == category && streak.itemID != item.ID {
+		pause = true
+	}
+	if pause {
+		if err := runner.pauseRun(ctx, run, assetlist.PauseFailure, now); err != nil {
+			return false, err
+		}
+	}
+	if err := runner.finishItem(ctx, run, item, assetlist.StateFailed, category, now); err != nil {
+		return pause, err
+	}
+	if pause || capacity {
 		delete(runner.streaks, run.OwnerID)
-		return true, runner.pauseRun(ctx, run, assetlist.PauseFailure, now)
+		return pause, nil
 	}
 	runner.streaks[run.OwnerID] = failureStreak{
 		category: category, itemID: item.ID, at: now,
@@ -997,6 +1013,34 @@ func (runner *Runner) stepCapReached(ctx context.Context, run assetlist.Run, ses
 		return false, nil
 	}
 	return runner.stepCaps.StepCapReached(ctx, run.OwnerID, sessionID)
+}
+
+// capItem handles an item whose newest turn was refused at the step cap. The
+// block frees its slot for the next item, so a charge nothing has answered is
+// judged now rather than when the rounds run out or the Agent reports (#1430):
+// it pauses the list first. The item is not failed: it stays blocked, and the
+// person can still extend or skip it. It reports whether the run was paused.
+func (runner *Runner) capItem(ctx context.Context, run assetlist.Run, item assetlist.Item,
+	sessionID, assistantMessageID string, now time.Time,
+) (bool, error) {
+	tasks, err := runner.sessionTasks(ctx, run.OwnerID, sessionID)
+	if err != nil {
+		return false, err
+	}
+	charged, possible := chat.AssetListPossibleCharge(tasks)
+	pause := possible && !item.DeliveryDeferred && runner.capCharges[item.ID] != charged.ID
+	if pause {
+		if err := runner.pauseRun(ctx, run, assetlist.PauseFailure, now); err != nil {
+			return false, err
+		}
+	}
+	if err := runner.blockStepCap(ctx, run, item, assistantMessageID, now); err != nil {
+		return pause, err
+	}
+	if pause {
+		runner.capCharges[item.ID] = charged.ID
+	}
+	return pause, nil
 }
 
 // blockStepCap marks the item on its second axis and leaves the run running

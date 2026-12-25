@@ -5977,19 +5977,19 @@ type ChatContextSchema struct {
 	// The artboard snapshot of a canvas turn (#272). CanvasLayoutTemplate
 	// names the layout ({width} {height} {layers}); CanvasLayersTemplate
 	// fills {layers} when the layer count is known ({layers}), else {layers}
-	// is empty. SelectionCanvasTemplate is the snapshot's selection detail
-	// ({layout}); SelectionCanvasNote follows the selection block and tells the
-	// Agent to compose from the layout. MaximumCanvasLayers bounds the layer
+	// is empty. SelectionCanvasTemplate is the snapshot's selection detail ({layout}); SelectionCanvasNote
+	// follows the selection block and tells the Agent to compose from the layout. MaximumCanvasLayers bounds the layer
 	// count a client may claim. The output-size templates are a canvas turn's tool-result note: the size follows the
-	// canvas ratio, the nearest ratio was used ({ratio} {size}), or a selection keeps the canvas size (#1107, {canvas} {size}).
-	CanvasLayoutTemplate            string `json:"canvas_layout_template"`
-	CanvasLayersTemplate            string `json:"canvas_layers_template"`
-	SelectionCanvasTemplate         string `json:"selection_canvas_template"`
-	SelectionCanvasNote             string `json:"selection_canvas_note"`
-	MaximumCanvasLayers             int    `json:"maximum_canvas_layers"`
-	CanvasOutputSizeTemplate        string `json:"canvas_output_size_template"`
-	CanvasOutputSizeNearestTemplate string `json:"canvas_output_size_nearest_template"`
-	CanvasOutputSizeMaskedTemplate  string `json:"canvas_output_size_masked_template,omitempty"`
+	// canvas ratio, the nearest ratio was used ({ratio} {size}), a selection keeps the canvas size (#1107), or its result could not be composed back (#1328; both {canvas} {size}).
+	CanvasLayoutTemplate               string `json:"canvas_layout_template"`
+	CanvasLayersTemplate               string `json:"canvas_layers_template"`
+	SelectionCanvasTemplate            string `json:"selection_canvas_template"`
+	SelectionCanvasNote                string `json:"selection_canvas_note"`
+	MaximumCanvasLayers                int    `json:"maximum_canvas_layers"`
+	CanvasOutputSizeTemplate           string `json:"canvas_output_size_template"`
+	CanvasOutputSizeNearestTemplate    string `json:"canvas_output_size_nearest_template"`
+	CanvasOutputSizeMaskedTemplate     string `json:"canvas_output_size_masked_template,omitempty"`
+	CanvasOutputSizeUncomposedTemplate string `json:"canvas_output_size_uncomposed_template,omitempty"`
 	// The tool-result note when the one reference picture set the output size
 	// (#296, tools with reference_size "single"): the size kept the picture's
 	// shape, or the model could not produce that shape and the nearest legal

@@ -19,6 +19,16 @@ func TestSessionAdjustmentReasonOnlyFollowsItsExactValue(t *testing.T) {
 	}
 }
 
+// #1428: the object inside a JSON string gives the same reasons.
+func TestReasonsInsideAJSONStringAreTheCallsReasons1428(t *testing.T) {
+	command := chat.ToolCommand{OwnerID: "owner", SessionID: "session"}
+	command.Call.Arguments = json.RawMessage(`{"parameter_reasons":"{\"quality\":\"draft\"}"}`)
+	got, _, err := (&Executor{}).parameterReasons(command, generation.Offering{ID: "offering"}, json.RawMessage(`{"quality":"low"}`))
+	if err != nil || len(got) != 1 || got["quality"] != "draft" {
+		t.Fatalf("reasons = %v, err = %v", got, err)
+	}
+}
+
 func TestAdjustmentReasonDistinguishesPendingApprovalCards(t *testing.T) {
 	p := generation.PreparedInput{OfferingID: "o", NormalizedInput: json.RawMessage(`{"quality":"low"}`)}
 	old := ApprovalRequestKey("generate", p)

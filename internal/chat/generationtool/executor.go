@@ -1808,7 +1808,7 @@ func (executor *Executor) buildInput(
 					}
 					token, isString := value.(string)
 					if !isString || strings.TrimSpace(token) == "" {
-						return nil, nil, &generation.Error{Code: generation.ErrInvalidInput, Operation: "tool-source-task"}
+						return nil, nil, &chat.ToolArgumentsError{Reason: argument + " must be a non-empty string"}
 					}
 					if _, _, handle := executor.handlePolicy().Parse(token); handle || executor.handlePolicy().IsSelectionAlias(token) {
 						resolved, err := executor.handlePolicy().ResolveHandles(command.ReferenceHistory(), command.Options.Selection, []string{token}, chat.AttachmentKindImage)
@@ -1826,11 +1826,10 @@ func (executor *Executor) buildInput(
 				if declared.Type == "asset" || declared.Type == "asset-array" {
 					var reference string
 					if err := json.Unmarshal(raw, &reference); err != nil || reference == "" {
-						return nil, nil, &generation.Error{
-							Code:      generation.ErrInvalidInput,
-							Operation: "tool-argument",
-							Cause:     fmt.Errorf("tool argument %q 必须是资产引用", argument),
-						}
+						// An empty or null value usually means "none": the Agent must
+						// not make up an asset to satisfy the refusal (#1428).
+						return nil, nil, &chat.ToolArgumentsError{
+							Reason: argument + " must be a non-empty string naming one asset; when there is none, leave the argument out"}
 					}
 					assets, err := executor.references.Resolve(
 						ctx,

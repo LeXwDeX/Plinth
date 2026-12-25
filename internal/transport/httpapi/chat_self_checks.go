@@ -50,14 +50,17 @@ type chatSelfCheckConclusionWire struct {
 	At           string `json:"at,omitempty"`
 }
 
-// chatSelfChecksWire renders the session's records with the response field
+// chatSelfChecksWire renders what the session shows with the response field
 // names the Product Schema declares.
 func (s *Server) chatSelfChecksWire(sessionID string, schema catalog.ChatSelfCheckSchema,
-	records []chat.SelfCheckRecord, since time.Time) map[string]any {
+	views []chat.SessionSelfCheck, since time.Time) map[string]any {
 	fields := s.application.Chat.API.ResponseFields
-	items := make([]map[string]any, 0, len(records))
-	for _, record := range records {
-		counters := chat.SelfCheckCountsSince(schema, record, since)
+	items := make([]map[string]any, 0, len(views))
+	for _, view := range views {
+		record := view.Record
+		// The counters are the session's own; an ancestor's rounds do not use
+		// up a branch's allowance (#1400).
+		counters := chat.SelfCheckCountsSince(schema, view.Own, since)
 		checks := make([]chatSelfCheckCheckWire, 0, len(record.Checks))
 		for _, check := range record.Checks {
 			item := chatSelfCheckCheckWire{
@@ -93,7 +96,7 @@ func (s *Server) chatSelfChecksWire(sessionID string, schema catalog.ChatSelfChe
 		}
 		items = append(items, map[string]any{
 			fields.TaskID:           record.TaskID,
-			fields.Status:           counters.StatusID,
+			fields.Status:           chat.SelfCheckDerivedStatus(schema, record).ID,
 			fields.RoundsUsed:       counters.RoundsUsed,
 			fields.RoundsLimit:      counters.RoundsLimit,
 			fields.RendersInRound:   counters.RendersInRound,
@@ -111,12 +114,12 @@ func (s *Server) chatSelfChecksWire(sessionID string, schema catalog.ChatSelfChe
 	}
 }
 
-// getChatSessionSelfChecks returns the caller's own session records. A foreign
-// or missing session is the same 404 and leaks nothing.
+// getChatSessionSelfChecks returns the self-checks of the caller's own session,
+// with those of the models a branch inherited. A foreign or missing session is the same 404 and leaks nothing.
 func (s *Server) getChatSessionSelfChecks(writer http.ResponseWriter, request *http.Request,
 	owner generation.OwnerID) {
 	sessionID := request.PathValue("sessionID")
-	records, err := s.chat.ListSelfChecks(request.Context(), string(owner), sessionID)
+	views, err := s.chat.SessionSelfCheckView(request.Context(), string(owner), sessionID)
 	if err != nil {
 		noteCause(writer, err)
 		if errors.Is(err, chat.ErrSessionNotFound) {
@@ -130,7 +133,7 @@ func (s *Server) getChatSessionSelfChecks(writer http.ResponseWriter, request *h
 	// like the limits the Agent's tools enforce (#873). A session without
 	// records has no counters to show, so its messages are not paged through.
 	var since time.Time
-	if len(records) > 0 {
+	if len(views) > 0 {
 		since, err = s.chat.SelfCheckTurnStart(request.Context(), string(owner), sessionID)
 	}
 	if err != nil {
@@ -144,5 +147,5 @@ func (s *Server) getChatSessionSelfChecks(writer http.ResponseWriter, request *h
 	}
 	writer.Header().Set("Cache-Control", s.application.Runtime.HTTP.PrivateCacheControl)
 	writeJSON(writer, http.StatusOK, s.chatSelfChecksWire(sessionID,
-		s.application.Chat.SelfCheck, records, since))
+		s.application.Chat.SelfCheck, views, since))
 }
