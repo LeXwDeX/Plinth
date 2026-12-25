@@ -1,14 +1,17 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"image"
 	"net/http"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/chat/references"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -108,6 +111,9 @@ type directPrepare struct {
 	// ParameterReasons explains each advised parameter the request changed, as
 	// the Agent tool's parameter_reasons does (#295).
 	ParameterReasons map[string]string
+	// EditedPicture is the size of the first picture of a masked edit whose
+	// output size is to follow it (the external MCP, #1328); zero otherwise.
+	EditedPicture image.Point
 }
 
 // directFailureKind says what stopped a direct prepare, so each caller words it
@@ -210,6 +216,15 @@ func (s *Server) prepareDirectInput(ctx context.Context, owner generation.OwnerI
 			return generation.PreparedInput{}, &directFailure{kind: directInternal, err: applyErr}
 		}
 		input, reasons, sources = applied.Input, applied.Reasons, applied.Sources
+		// After the purpose: a size it gives is a choice and is kept, as in the
+		// chat (#1328).
+		if body.EditedPicture != (image.Point{}) {
+			sized, sizeErr := maskedEditInput(offering, input, body.EditedPicture)
+			if sizeErr != nil {
+				return generation.PreparedInput{}, &directFailure{kind: directInternal, err: sizeErr}
+			}
+			input = sized
+		}
 	}
 	prepared, err := s.generation.PrepareInput(ctx, generation.PrepareInputCommand{
 		OwnerID: owner, SessionID: body.SessionID, Capability: body.Capability,
@@ -225,6 +240,19 @@ func (s *Server) prepareDirectInput(ctx context.Context, owner generation.OwnerI
 		return generation.PreparedInput{}, &directFailure{kind: directRefused, err: err}
 	}
 	return prepared, nil
+}
+
+// maskedEditInput gives a masked edit the output size covering the picture it
+// edits when neither the caller nor the session's purpose set one.
+func maskedEditInput(offering generation.Offering, input json.RawMessage, edited image.Point) (json.RawMessage, error) {
+	var values map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(input))
+	decoder.UseNumber() // A number is written back exactly as it was sent.
+	if err := decoder.Decode(&values); err != nil {
+		return nil, err
+	}
+	generationtool.ApplyMaskedOutputSize(offering, values, edited.X, edited.Y)
+	return json.Marshal(values)
 }
 
 // writeDirectFailure answers a refused direct prepare on the task API.

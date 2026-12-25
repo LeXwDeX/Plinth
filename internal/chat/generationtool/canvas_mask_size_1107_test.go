@@ -28,6 +28,11 @@ func TestCanvasTurnWithASelectionKeepsTheBoardSize(t *testing.T) {
 		command.Options.SelectionMask = &chat.SelectionMask{MaskAssetID: "mask", Width: 2048, Height: 1365}
 		return command
 	}
+	beyond := masked() // 4096×4096 is above the model's maximum: nothing covers it.
+	beyond.Options.Selection = canvasCommand(schema, 4096, 4096).Options.Selection
+	uncomposed := func(size, canvas string) string {
+		return strings.NewReplacer("{size}", size, "{canvas}", canvas).Replace(schema.Context.CanvasOutputSizeUncomposedTemplate)
+	}
 	ignored := masked()
 	ignored.Tool.SelectionMask = ""
 	agentChose := &Executor{chat: schema,
@@ -37,6 +42,10 @@ func TestCanvasTurnWithASelectionKeepsTheBoardSize(t *testing.T) {
 		offeringParameterStates: func(_, _, _ string) map[string]RememberedParameter {
 			return map[string]RememberedParameter{"size": {Value: json.RawMessage(`"3840x2160"`), Source: "agent"}}
 		}}
+	// A custom Catalog without the text keeps the note it had (#1328).
+	older := schema
+	older.Context.CanvasOutputSizeUncomposedTemplate = ""
+	olderChose := &Executor{chat: older, offeringParameters: agentChose.offeringParameters, offeringParameterStates: agentChose.offeringParameterStates}
 	note := strings.NewReplacer("{size}", "2064x1376", "{canvas}", "2048x1365").Replace(schema.Context.CanvasOutputSizeMaskedTemplate)
 	highest := strings.NewReplacer("{ratio}", "3:2", "{size}", "3504x2336").Replace(schema.Context.CanvasOutputSizeTemplate)
 	for name, test := range map[string]struct {
@@ -49,7 +58,11 @@ func TestCanvasTurnWithASelectionKeepsTheBoardSize(t *testing.T) {
 		"no selection":                      {&Executor{chat: schema}, canvasCommand(schema, 2048, 1365), composing, "3504x2336", highest},
 		"a tool that takes no mask":         {&Executor{chat: schema}, ignored, composing, "3504x2336", highest},
 		"an Offering that composes nothing": {&Executor{chat: schema}, masked(), offering(`{}`), "3504x2336", highest},
-		"the size the Agent chose":          {agentChose, masked(), composing, "3840x2160", ""},
+		"the size the Agent chose":          {agentChose, masked(), composing, "3840x2160", uncomposed("3840x2160", "2048x1365")},
+		"that size without a selection":     {agentChose, canvasCommand(schema, 2048, 1365), composing, "3840x2160", ""},
+		"that size, nothing composed":       {agentChose, masked(), offering(`{}`), "3840x2160", ""},
+		"that size, an older Catalog":       {olderChose, masked(), composing, "3840x2160", ""},
+		"a board nothing covers":            {&Executor{chat: schema}, beyond, composing, "2880x2880", uncomposed("2880x2880", "4096x4096")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			raw, _, err := test.executor.buildInput(context.Background(), test.command, test.offering, map[string]json.RawMessage{}, "edit", nil, nil, nil, nil)
@@ -81,6 +94,7 @@ func TestMaskedEditOutsideACanvasTurnCoversThePicture(t *testing.T) {
 	masked := map[string]json.RawMessage{"mask": json.RawMessage(`"mask"`)}
 	pictures := measuredReferences{"picture": {1400, 900}, "other": {2048, 2048}, "huge": {4096, 4096}}
 	note := strings.NewReplacer("{size}", "1568x1008", "{canvas}", "1400x900").Replace(schema.Context.CanvasOutputSizeMaskedTemplate)
+	uncomposed := strings.NewReplacer("{size}", "1024x1024", "{canvas}", "1400x900").Replace(schema.Context.CanvasOutputSizeUncomposedTemplate)
 	nearest := strings.NewReplacer("{reference}", "1400×900", "{size}", "1408x896").Replace(schema.Context.ReferenceOutputSizeNearestTemplate)
 	for name, test := range map[string]struct {
 		offering   generation.Offering
@@ -96,7 +110,9 @@ func TestMaskedEditOutsideACanvasTurnCoversThePicture(t *testing.T) {
 		"no mask and another reference":     {composing, nil, []string{"picture", "other"}, "", nil, ""},
 		"an Offering that composes nothing": {plain, masked, []string{"picture"}, "", "1408x896", nearest},
 		"nothing covers the first of two":   {composing, masked, []string{"huge", "other"}, "", nil, ""},
-		"a size somebody chose":             {composing, masked, []string{"picture"}, `"1024x1024"`, "1024x1024", ""},
+		"a size somebody chose":             {composing, masked, []string{"picture"}, `"1024x1024"`, "1024x1024", uncomposed},
+		"that size without a mask":          {composing, nil, []string{"picture"}, `"1024x1024"`, "1024x1024", ""},
+		"that size, nothing composed":       {plain, masked, []string{"picture"}, `"1024x1024"`, "1024x1024", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			executor := &Executor{chat: schema, references: pictures, offeringParameters: func(_, _, _ string) map[string]json.RawMessage {

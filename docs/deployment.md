@@ -693,6 +693,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：免费取回期间不付费重做三视图视角（#1421）。** 没有数据库迁移，Catalog revision `2026-12-24.1421.3`。自定义 `CATALOG_FILE` 不改也会拦下付费重试；要显示原因和「用取回的图」按钮，照抄 `ui.studio.three_view` 的 `refetch_delivered`、`use_refetched`（中英文），没有时用「替换」上传。
 
+**升级说明：蒙版改图的尺寸说明（#1328）。** 没有数据库迁移，Catalog revision `2026-12-25.1328.2`。新增可选文案 `mcp_public.messages.masked_size_note`（须含 `{size}`、`{image_width}`、`{image_height}`，译文放各 bundle 的 `fields`）：自定义 `CATALOG_FILE` 不补照常启动，只是 `size_note` 一直为 `null`；要启用，连同 `generate_image` 的说明与 `output_schema` 一起照抄。对话里的同类说明是可选的 `chat.context.canvas_output_size_uncomposed_template`（须含 `{canvas}`、`{size}`，译文同上，并列入 `localization.coverage`），不补就没有这条说明。补了又回滚到旧镜像时，同时换回升级前的自定义 Catalog。
+
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交：不会扣费，但用户点继续、批准或重试都会一直失败。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql

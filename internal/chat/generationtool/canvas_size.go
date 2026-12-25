@@ -488,9 +488,10 @@ func (executor *Executor) applyCanvasOutputSize(command chat.ToolCommand, offeri
 // read from the input that was really submitted (after the Offering's own
 // forced values): the size at the canvas ratio, that the model has no such
 // ratio and the nearest one was used, or that a masked edit keeps the snapshot's
-// size (#1107). Empty when the canvas did not set the
-// size: the submitted size is not the one the canvas rule picks (the Agent
-// chose it, #614).
+// size (#1107). A masked edit at a size that cannot be composed says that
+// instead, whoever chose the size (#1328). Otherwise empty when the canvas did
+// not set the size: the submitted size is not the one the canvas rule picks
+// (the Agent chose it, #614).
 func (executor *Executor) canvasSizeNote(command chat.ToolCommand, offering generation.Offering, submitted json.RawMessage) string {
 	layout := executor.canvasLayout(command)
 	if layout == nil || command.Tool.ResultFields.SizeNote == "" {
@@ -499,6 +500,9 @@ func (executor *Executor) canvasSizeNote(command chat.ToolCommand, offering gene
 	var input map[string]any
 	if json.Unmarshal(submitted, &input) != nil {
 		return ""
+	}
+	if note := executor.uncomposedSizeNote(offering, input, layout.Width, layout.Height, executor.localizeText(command)); note != "" {
+		return note
 	}
 	picked, masked := executor.canvasTurnValues(command, offering, input, layout.Width, layout.Height)
 	expected := make(map[string]any, len(input))
