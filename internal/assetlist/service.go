@@ -419,7 +419,8 @@ func (service *Service) precheckEdit(ctx context.Context, ownerID, projectID, li
 // is confirmed is ErrActiveConflict: the person must explicitly replace it.
 // Repeating the same decision returns the current list (a double click decides
 // once); any other status is ErrConflict. An expired draft is stored as
-// expired and reports ErrExpired.
+// expired and reports ErrExpired. With ExpectedVersion, a list edited after the
+// person read it is ErrConflict: nothing is decided and no run starts (#1437).
 func (service *Service) Decide(ctx context.Context, input DecideInput) (List, error) {
 	ownerID := strings.TrimSpace(input.Owner)
 	projectID := strings.TrimSpace(input.ProjectID)
@@ -433,6 +434,9 @@ func (service *Service) Decide(ctx context.Context, input DecideInput) (List, er
 	default:
 		return List{}, fmt.Errorf("%w: decision %q", ErrInvalid, action)
 	}
+	if input.ExpectedVersion != nil && *input.ExpectedVersion < 0 {
+		return List{}, fmt.Errorf("%w: expected_version", ErrInvalid)
+	}
 	stored, err := service.repository.Decide(ctx, Decision{
 		OwnerID:   ownerID,
 		ProjectID: projectID,
@@ -440,6 +444,8 @@ func (service *Service) Decide(ctx context.Context, input DecideInput) (List, er
 		Action:    action,
 		Reason:    strings.TrimSpace(input.Reason),
 		At:        service.clock(),
+
+		ExpectedVersion: input.ExpectedVersion,
 	})
 	if err != nil {
 		return List{}, err

@@ -383,6 +383,60 @@ describe('asset list card loader', () => {
       await waitFor(() => expect(screen.queryByTestId('asset-list-confirm')).toBeNull());
     });
 
+    // The project panel holds a draft, so the card in the conversation still shows version 1; another tab saved version 2.
+    const staleCards = async (latest: AssetListDetail) => {
+      cache = new Map();
+      let stored = detail();
+      const getList = vi.fn(async () => stored);
+      const decide = vi.fn(async (_project: string, _list: string, _decision: string, version: number) => {
+        if (version !== stored.version) throw new AssetListError('conflict', 409, { code: 'conflict' });
+        stored = detail({ ...stored, ...confirmed, version: version + 1 });
+        return stored;
+      });
+      const client = { ...clientWith(getList), decide } as unknown as AssetListClient;
+      render(
+        <SWRConfig value={{ provider: () => cache, dedupingInterval: 60_000, shouldRetryOnError: false }}>
+          <div data-testid="panel"><AssetListCardLoader summary={summary()} schema={schema} client={client} variant="panel" /></div>
+          <div data-testid="chat"><AssetListCardLoader summary={summary()} schema={schema} client={client} /></div>
+        </SWRConfig>,
+      );
+      const panel = within(screen.getByTestId('panel'));
+      const chat = within(screen.getByTestId('chat'));
+      fireEvent.click(await panel.findByTestId('asset-list-edit'));
+      fireEvent.change(panel.getByTestId('asset-list-item-name-0'), { target: { value: 'Local role' } });
+      stored = latest;
+      return { panel, chat, getList, decide };
+    };
+
+    it('shows what changed before a confirmation starts it, and keeps the draft of the other card', async () => {
+      const { panel, chat, getList, decide } = await staleCards(detail({
+        version: 2, updated_at: '2026-11-18T01:00:00Z', items: [item({ name: 'Role B' })],
+      }));
+      expect(chat.queryByText('Role B')).toBeNull();
+      fireEvent.click(chat.getByTestId('asset-list-confirm'));
+      await chat.findByText('Role B');
+      expect(decide.mock.calls.map((call) => call[3])).toEqual([1]);
+      expect(getList).toHaveBeenCalledTimes(2);
+      expect(chat.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.decide_stale']);
+      expect((panel.getByTestId('asset-list-item-name-0') as HTMLInputElement).value).toBe('Local role');
+      expect(panel.getByTestId('asset-list-edit-stale')).toBeTruthy();
+
+      fireEvent.click(chat.getByTestId('asset-list-confirm'));
+      await waitFor(() => expect(chat.queryByTestId('asset-list-confirm')).toBeNull());
+      expect(decide.mock.calls.map((call) => call[3])).toEqual([1, 2]);
+      expect(chat.queryByTestId('asset-list-error')).toBeNull();
+      // The confirmed list takes no edits any more: the draft ends, and its card says why.
+      expect(panel.queryByTestId('asset-list-save')).toBeNull();
+      expect(panel.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.edit_stale']);
+    });
+
+    it('confirms unchanged content with one request', async () => {
+      const { chat, decide } = await staleCards(detail());
+      fireEvent.click(chat.getByTestId('asset-list-confirm'));
+      await waitFor(() => expect(chat.queryByTestId('asset-list-confirm')).toBeNull());
+      expect(decide).toHaveBeenCalledTimes(1);
+    });
+
     it('starts no read by itself while a draft is open: focus, reconnect, the polled run and a second card', async () => {
       cache = new Map();
       const getList = vi.fn().mockResolvedValueOnce(detail()).mockResolvedValue(detail({ ...confirmed, version: 2 }));

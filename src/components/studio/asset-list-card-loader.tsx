@@ -20,7 +20,7 @@ export interface AssetListCardLoaderProps {
   onRunChanged?: () => void;
   /** #331: an edit succeeded; the returned detail replaces the cached one and the parent may refresh its listing. */
   onEdited?: (detail: AssetListDetail) => void;
-  /** #331: the list changed under the editor (409 or a status change); re-read this detail and let the parent refresh its summary. */
+  /** #331: the list changed under the editor or a decision (409 or a status change); re-read this detail and let the parent refresh its summary. */
   onStale?: () => void;
 }
 
@@ -75,8 +75,8 @@ export function AssetListCardLoader({
   const behind = data !== undefined && listState(data) !== listed
     && !(Date.parse(summary.updated_at) < Date.parse(data.updated_at));
   // The page may have come back to the front or online while a draft held that read back. The project panel does not read
-  // its listing then, so nothing else says the detail is old, and a decision carries no version: the read is made up for
-  // when the draft ends. A card that mounts under an open draft (of the other card, or of the one it replaces) skips its
+  // its listing then, so nothing else says the detail is old, and a decision on it would be refused: the read is made up
+  // for when the draft ends. A card that mounts under an open draft (of the other card, or of the one it replaces) skips its
   // first read the same way.
   const heldBack = useRef(editing);
   useEffect(() => {
@@ -148,8 +148,9 @@ export function AssetListCardLoader({
         onEdited?.(updated);
       }}
       onStale={() => {
-        // A concurrent edit (409) or a status change is re-read; the card
-        // keeps its draft, and the parent refreshes the summary it listed.
+        // A concurrent edit (409 on a save or a decision) or a status change is
+        // re-read; a card with a draft keeps it, and the parent refreshes the
+        // summary it listed.
         void mutate();
         onStale?.();
       }}

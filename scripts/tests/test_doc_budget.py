@@ -126,7 +126,8 @@ GRANDFATHERED = {
     # +518 bytes: the upgrade note of #1430 (a retired model's panel values apply to its successor).
     # +380 bytes: the upgrade note of #964 (four texts a custom Catalog copies).
     # +432 bytes: the upgrade note of #1437 (the declared cost of zero a custom Catalog copies).
-    "docs/deployment.md": (191176, 1752, 39),
+    # +367 bytes: the upgrade note of deciding a list by the version on screen (#1437).
+    "docs/deployment.md": (191543, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -153,7 +154,8 @@ GRANDFATHERED = {
     # +1236 bytes: the order of the pause and the item, a charge at the step cap, deleted references and how the cards
     # refresh (#1430), an execution contract and a frontend data flow change.
     # +610 bytes: when a card reads a list that changed elsewhere (#1437), a frontend data flow change.
-    "docs/architecture/03-backend-modules.md": (380081, 3488, 138),
+    # +552 bytes: a list decision names the version the person saw (#1437), an execution contract change.
+    "docs/architecture/03-backend-modules.md": (380633, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.
