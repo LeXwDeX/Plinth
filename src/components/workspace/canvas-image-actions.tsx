@@ -64,16 +64,10 @@ function nativeEstimate(schema: ReturnType<typeof useProductSchema>['schema'], o
 export async function resolveReferenceAssetId(
   imageUrl: string,
   uploadBlob: (blob: Blob, filename: string) => Promise<string>,
-  assetRoute?: string,
 ): Promise<string> {
   const safeURL = safeAssetURL(imageUrl);
   if (!safeURL) throw new Error('reference asset unavailable');
-  // 资产 ID 提取规则来自 Schema 声明的资产路由（FEA-03），缺省时回退
-  // 原生路由形态。
-  const pattern = assetRoute
-    ? new RegExp(assetRoute.replace(/\{assetID\}/, '([^/?]+)').replace(/\//g, '\\/') + '$')
-    : /\/api\/v1\/assets\/([^/?]+)/;
-  const direct = safeURL.match(pattern);
+  const direct = safeURL.match(/\/api\/v1\/assets\/([^/?]+)/);
   if (direct) return decodeURIComponent(direct[1]);
   const response = await fetch(safeURL);
   if (!response.ok) throw new Error(`reference ${response.status}`);
