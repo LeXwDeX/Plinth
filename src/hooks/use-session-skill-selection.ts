@@ -24,6 +24,29 @@ export function useSessionSkillSelection(
     update((version) => version + 1);
   }, [ownerId]);
 
+  const mounted = useRef(false);
+  const known = useRef(catalog);
+  known.current = catalog;
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  /**
+   * Picks the Skill of a message that is back (#1447), unless another is picked or it was deleted (#238). A session not
+   * opened in this visit, or a column that is gone (a later one may have picked), goes by the stored pick. Before the
+   * catalog is read the Skill is checked later, like a stored one.
+   */
+  const restore = useCallback((session: string, id: string) => {
+    if (!ownerId || scope.current.owner !== ownerId) return;
+    let now: string | null = null;
+    if (mounted.current && Object.hasOwn(scope.current.selection, session)) now = scope.current.selection[session] ?? null;
+    else try { now = readSessionSkill(window.localStorage, ownerId, session); } catch { /* Storage may be blocked. */ }
+    if (now || (known.current && !known.current.some((skill) => skill.id === id))) return;
+    select(session, id);
+    if (!known.current) scope.current.pending.add(session);
+  }, [ownerId, select]);
+
   useLayoutEffect(() => {
     if (!ownerId || !sessionId || Object.hasOwn(scope.current.selection, sessionId)) return;
     let saved: string | null = null;
@@ -40,5 +63,5 @@ export function useSessionSkillSelection(
     else scope.current.pending.delete(sessionId);
   }, [sessionId, catalog, select]);
 
-  return { selection: scope.current.selection, selectionRef, select };
+  return { selection: scope.current.selection, selectionRef, select, restore };
 }

@@ -24,7 +24,7 @@ let composer: ReturnType<typeof useComposerPrefill>;
 let setPictures: (images: string[]) => void;
 let setEditing: (editing: { deleteIds: string[] } | null) => void;
 
-function Box() {
+function Box({ pick = onSkill }: { pick?: typeof onSkill }) {
   const sessionId = useChatStore((state) => state.activeSessionId);
   const [text, setText] = useSessionState('');
   const [images, setImages] = useSessionState<string[]>([]);
@@ -35,7 +35,7 @@ function Box() {
     if (pending.length > 0) setImages([...images, ...useWorkspaceStore.getState().consumeChatAttachments()]);
   }, [pending, images, setImages]);
   composer = useComposerPrefill({ sessionId, text, setText, images, setImages, editing, setEditing: updateEditing,
-    notice: 'replaced', restore: restoreLabel, held: 'not sent, not put back', sending: () => sending, onFill, onSkill });
+    notice: 'replaced', restore: restoreLabel, held: 'not sent, not put back', sending: () => sending, onFill, onSkill: pick });
   setPictures = setImages;
   setEditing = updateEditing;
   return <><textarea aria-label="box" value={text} onChange={(event) => setText(event.target.value)} />
@@ -364,6 +364,27 @@ it('keeps the Skill of a held message and picks it only when the message is brou
   act(() => { composer.putBack('s1', { text: 'closed', images: [], skillId: 'system-three-view' }); });
   act(() => notices().at(-1)!.onDismiss?.());
   expect(heldMessages('s1')).toEqual([]);
+  expect(onSkill).not.toHaveBeenCalled();
+});
+
+it('picks the Skill of a message that goes back at once, in the box or in the draft of its session (#1447)', () => {
+  render(<Box />);
+  act(() => { expect(composer.putBack('s1', { text: 'three views', images: [], skillId: 'system-three-view' })).toBe(true); });
+  expect(onSkill).toHaveBeenLastCalledWith('s1', 'system-three-view');
+  act(() => { expect(composer.putBack('s2', { text: 'four views', images: [], skillId: 'system-four-view' })).toBe(true); });
+  expect(onSkill).toHaveBeenLastCalledWith('s2', 'system-four-view');
+  act(() => { composer.putBack('s2', { text: 'no Skill', images: [] }); });
+  expect(onSkill).toHaveBeenCalledTimes(2);
+});
+
+it('asks the column that is open now to pick the Skill of a message an earlier column puts back (#1447)', () => {
+  const { unmount } = render(<Box />);
+  const earlier = composer;
+  unmount();
+  const now = vi.fn();
+  render(<Box pick={now} />);
+  act(() => { expect(earlier.putBack('s1', { text: 'three views', images: [], skillId: 'system-three-view' })).toBe(true); });
+  expect(now).toHaveBeenCalledExactlyOnceWith('s1', 'system-three-view');
   expect(onSkill).not.toHaveBeenCalled();
 });
 

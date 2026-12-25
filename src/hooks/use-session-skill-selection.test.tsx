@@ -2,7 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useSessionSkillSelection } from './use-session-skill-selection';
-import { writeSessionSkill } from '@/lib/session-skill-storage';
+import { readSessionSkill, writeSessionSkill } from '@/lib/session-skill-storage';
 
 describe('useSessionSkillSelection', () => {
   const data = new Map<string, string>();
@@ -51,5 +51,31 @@ describe('useSessionSkillSelection', () => {
     writeSessionSkill(storage, 'a', 'two', 'deleted');
     const other = renderHook(() => useSessionSkillSelection('a', 'two', skills));
     await waitFor(() => expect(other.result.current.selection.two).toBeNull());
+  });
+
+  it('restores the Skill of a message unless another is picked, also in a session not opened in this visit (#1447)', () => {
+    writeSessionSkill(storage, 'a', 'two', 'skill-a');
+    const { result } = renderHook(() => useSessionSkillSelection('a', 'one', [...skills, { id: 'queued' }]));
+    act(() => { result.current.restore('one', 'queued'); result.current.restore('two', 'queued'); result.current.restore('three', 'gone'); });
+    expect(result.current.selection.one).toBe('queued');
+    expect(readSessionSkill(storage, 'a', 'two')).toBe('skill-a');
+    expect(readSessionSkill(storage, 'a', 'three')).toBeNull();
+  });
+
+  it('keeps a pick made in a later column when an earlier one restores (#1447)', () => {
+    const earlier = renderHook(() => useSessionSkillSelection('a', 'one', skills));
+    earlier.unmount();
+    writeSessionSkill(storage, 'a', 'one', 'skill-a');
+    act(() => earlier.result.current.restore('one', 'queued'));
+    expect(readSessionSkill(storage, 'a', 'one')).toBe('skill-a');
+  });
+
+  it('drops a restored Skill that turns out to be deleted once the catalog is read (#1447)', async () => {
+    const { result, rerender } = renderHook(({ catalog }: { catalog: Array<{ id: string }> | null }) => useSessionSkillSelection('a', 'one', catalog),
+      { initialProps: { catalog: null as Array<{ id: string }> | null } });
+    act(() => result.current.restore('one', 'gone'));
+    expect(result.current.selection.one).toBe('gone');
+    rerender({ catalog: skills });
+    await waitFor(() => expect(result.current.selection.one).toBeNull());
   });
 });

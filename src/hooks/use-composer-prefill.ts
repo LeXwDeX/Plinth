@@ -16,7 +16,7 @@ let openPutBack: ((sessionId: string, content: ComposerContent) => boolean) | nu
 export interface ComposerContent {
   text: string;
   images: QueuedChatAttachment[];
-  /** The Skill a queued message was frozen with (#1447): kept with a held message until it is brought back. */
+  /** The Skill a queued message was frozen with (#1447): picked again with the message, at once or when a held one is brought back. */
   skillId?: string;
 }
 
@@ -38,7 +38,7 @@ interface ComposerPrefillState<Editing> {
   /** The message of this session that the server has not taken yet: its words in the stored draft are not unsent ones. */
   sending: (sessionId: string) => { text: string; images: readonly string[] } | null;
   onFill: () => void;
-  /** Picks the Skill of a held message again once the person brought it back. */
+  /** Picks the Skill of a message again once the message is back; always asked of the column that took it back. */
   onSkill?: (sessionId: string, skillId: string) => void;
 }
 
@@ -166,6 +166,7 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
       });
       // The local pictures that draft could not keep are still to be said on the next visit.
       saveDraft(sessionId, { ...next, dropped: next.dropped + (stored?.dropped ?? 0) });
+      if (content.skillId) box.current.onSkill?.(sessionId, content.skillId);
       return true;
     }
     // Without the texts of the notice (a custom Catalog) nobody could bring it back: it joins the words in the box.
@@ -181,6 +182,7 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
     if (!there) setText(joined(content.text, text));
     // A picture attached again meanwhile is there once.
     useWorkspaceStore.getState().queueChatAttachments(content.images.filter((image) => !images.includes(image.url)));
+    if (content.skillId) box.current.onSkill?.(sessionId, content.skillId);
     return true;
   }, [offerHeld]);
 
