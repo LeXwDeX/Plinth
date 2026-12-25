@@ -3,6 +3,7 @@ package generationtool
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -40,7 +41,7 @@ func (executor *Executor) conceptSketchLimit(ctx context.Context, command chat.T
 	}
 	used := 0
 	for _, call := range command.EarlierCalls {
-		if call.Name == concept.SketchTool {
+		if call.Name == concept.SketchTool && !executor.refusedBeforePreparation(ctx, command, call) {
 			used++
 		}
 	}
@@ -51,6 +52,18 @@ func (executor *Executor) conceptSketchLimit(ctx context.Context, command chat.T
 		return "concept sketch limit reached"
 	}
 	return strings.ReplaceAll(concept.LimitReached, "{maximum}", strconv.Itoa(limit))
+}
+
+// refusedBeforePreparation reports whether an earlier call of the reply was
+// refused before anything was prepared for it (#1447): it drew nothing and
+// charged nothing, so the Agent may draw that sketch again on another model. A
+// step the person declined was prepared, and one that cannot be read counts.
+func (executor *Executor) refusedBeforePreparation(ctx context.Context, command chat.ToolCommand, call chat.ToolCall) bool {
+	if call.TaskID != "" || !executor.UsesExecutionGrants() {
+		return false
+	}
+	_, err := executor.operations.LoadAgentOperation(ctx, command.OwnerID, command.SessionID, command.AssistantMessageID, call.ID)
+	return errors.Is(err, ErrOperationNotFound)
 }
 
 // conceptSketchParameterValues returns the cheap parameter values the Schema

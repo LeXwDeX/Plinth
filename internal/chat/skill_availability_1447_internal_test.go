@@ -83,3 +83,21 @@ func TestStyleSkillModelListFollowsTheDeclarations1447(t *testing.T) {
 		t.Fatalf("after the declarations changed: %+v", models)
 	}
 }
+
+// #1447: a carried Skill goes on only when it is no tool Skill (#321) and the
+// turn's own configuration still has it; one picked for the turn stays.
+func TestCarriedSkillIsSettledByTheTurnsConfiguration1447(t *testing.T) {
+	snapshot := &AgentConfigurationSnapshot{Skills: []catalog.SkillSchema{
+		{ID: "howto", Apply: catalog.SkillApplyInstruction}, {ID: "style"}, {ID: "three-view", Tool: "create_three_view"}}}
+	for id, want := range map[string]string{"howto": "howto", "style": "style", "three-view": "", "deleted": ""} {
+		if got := carriedSkillOptions(TurnOptions{SkillID: id, SkillCarried: true}, snapshot); got.SkillID != want || got.SkillCarried != (want != "") {
+			t.Errorf("%s: %q, carried %v", id, got.SkillID, got.SkillCarried)
+		}
+		if got := carriedSkillOptions(TurnOptions{SkillID: id}, snapshot).SkillID; got != id {
+			t.Errorf("%s picked for the turn: %q", id, got)
+		}
+	}
+	if got := carriedSkillOptions(TurnOptions{SkillID: "howto", SkillCarried: true}, nil).SkillID; got != "" {
+		t.Errorf("without a configuration: %q", got)
+	}
+}

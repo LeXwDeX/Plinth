@@ -35,10 +35,11 @@ func (executor *Executor) holdsStyleSkill(offering generation.Offering, length i
 // for to those that apply its style Skill (#1447): the Skills page offers the
 // Skill while the model is left to the Agent, so the purpose or the default
 // must not land on a model that refuses it. Candidates stay as they are when
-// none applies the Skill; the call is then refused with a readable reason.
+// none applies the Skill; the call is then refused with a readable reason. A
+// step the person already decided on a card or a plan keeps its model.
 func (executor *Executor) styleSkillOfferings(command chat.ToolCommand, candidates []generation.Offering, input modelInput) []generation.Offering {
 	skill, execution, applied := executor.callStyleSkill(command)
-	if !applied {
+	if !applied || command.CarriedStepDecided {
 		return candidates
 	}
 	fits := executor.modelFits(command, input)

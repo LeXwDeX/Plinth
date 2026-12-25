@@ -421,9 +421,10 @@ func (service *Service) AskChoice(
 			}
 			// #360: when the person chose a count on the quantity card, the
 			// direction card must converge exactly that many sketches; a
-			// chosen count of one draws no direction card at all.
+			// chosen count of one draws no direction card at all. A sketch
+			// refused before it ran has no Task and is not one too many (#1447).
 			if chosen, ok := service.selectedConceptQuantity(ctx, command); ok {
-				if chosen < concept.MinCount || sketches != chosen {
+				if chosen < concept.MinCount || sketches < chosen || len(sketchTasks) > chosen {
 					return ToolResult{Error: "choice options invalid", NoSubmission: true}, nil
 				}
 				if maxOptions <= 0 || chosen < maxOptions {

@@ -46,6 +46,30 @@ export function sendSkillId(sent: { queued?: boolean; skillId?: string | null } 
   return sent?.queued && sent.skillId !== undefined ? sent.skillId : picked;
 }
 
+/**
+ * #1447: after a reload a queued message with a Skill waits until the Skill catalog is read, or it would be put back as
+ * unavailable. A read that failed ends the wait: the server says whether the Skill can go (skillToSend).
+ */
+export function waitsForSkillCatalog(turn: Pick<QueuedTurn, 'skillId'>, picked: string | null, catalogLoading: boolean): boolean {
+  return catalogLoading && sendSkillId({ queued: true, skillId: turn.skillId }, picked) !== null;
+}
+
+/**
+ * #1447: the Skill a send names, or null when it cannot go. `offered` is what the server lets this turn use. The catalog
+ * must know a picked Skill (it says whether the pick is spent by the send); a queued message froze its own, so the
+ * server's list alone decides when the catalog could not be read.
+ */
+export function skillToSend(
+  skillId: string,
+  listed: { id: string; name: string } | undefined,
+  offered: ReadonlyArray<{ id: string; name: string }>,
+  frozen: boolean,
+): { id: string; name: string } | null {
+  const allowed = offered.find((skill) => skill.id === skillId);
+  if (!allowed || (!listed && !frozen)) return null;
+  return { id: skillId, name: (listed ?? allowed).name };
+}
+
 /** Queued turns of one session, oldest first. */
 export function queuedFor(queue: QueueBySession, sessionId: string | null): readonly QueuedTurn[] {
   return sessionId ? queue[sessionId] ?? [] : [];

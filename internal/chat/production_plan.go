@@ -42,7 +42,7 @@ var (
 // its user message is the Schema's go-ahead, and the Agent's request follows
 // it with the Schema's continuation text. The turn is an ordinary one: the
 // service freezes the scope, brief, model lock and chat model as for any turn,
-// and it takes the workspace choices (domain, picked models) and the locale of
+// and it takes the workspace choices (domain, picked models, the Skill) and the locale of
 // the turn that proposed the plan. A plan a production-list item's turn proposed
 // continues as a turn of that item, so the Agent can report the item from it
 // (#1360). Only the session's active plan continues;
@@ -67,6 +67,7 @@ func (service *Service) StartPlanContinuation(ctx context.Context, ownerID, sess
 			options.CreativeDomain = proposing.Options.CreativeDomain
 			options.AIModel = proposing.Options.AIModel
 			options.DomainModels = proposing.Options.DomainModels
+			options.SkillID, options.SkillName = proposing.Options.SkillID, proposing.Options.SkillName
 			if proposing.Options.Locale != "" {
 				options.Locale = proposing.Options.Locale
 			}

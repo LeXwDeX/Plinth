@@ -736,7 +736,7 @@ func (executor *Executor) modelChoiceOf(command chat.ToolCommand, offering gener
 // the plan layer of chat.ResolveModel (whose source is "user" too).
 func (executor *Executor) modelChoiceFor(ctx context.Context, command chat.ToolCommand, offering generation.Offering,
 	input json.RawMessage) *modelChoice {
-	choice := executor.modelChoiceOf(command, offering, input)
+	choice := executor.stepModelChoice(ctx, command, offering, input)
 	if choice == nil || choice.Source == "user" || choice.Source == "agent" {
 		return choice
 	}

@@ -104,7 +104,7 @@ import { PendingApprovalError, type PendingApprovalInput } from '@/lib/chat/pend
 import { continuePlanOnce } from '@/lib/chat/plan-continue';
 import {
   cancelQueuedTurn, enqueueTurn, holdDrainForRead, holdsToRelease, nextDrainStep, pruneQueuedSessions, queueMayDrain, queuedFor,
-  readCompleted, sendAndSettle, sendSkillId, takeQueuedTurn, type DrainGate, type QueueBySession,
+  readCompleted, sendAndSettle, sendSkillId, skillToSend, takeQueuedTurn, waitsForSkillCatalog, type DrainGate, type QueueBySession,
 } from '@/lib/chat/send-queue';
 import { chatErrorToastId, requestTurnStop, sendStageRequest, stageRequestStep } from '@/lib/chat/turn-signals';
 import { createCoalescer } from '@/lib/chat/coalesce';
@@ -1092,7 +1092,8 @@ export function ChatColumn() {
       extra?: { choiceAnswer?: ChatTurnOptions['choiceAnswer']; onSent?: () => void; onTaken?: () => void; queued?: boolean; multiview?: MultiviewTurnRequest; multiviewViews?: string[]; styleLockSkipped?: boolean; selectionMask?: { maskAssetId: string }; idempotencyKey?: string; queuedId?: string; skillId?: string | null; canvasTurn?: boolean },
     ) => {
       const scope = captureSessionScope();
-      // #321: a choice-card answer is a plain turn of its own: no Skill, no draft, never queued.
+      // #321: a choice-card answer is a plain turn of its own: no draft, never queued. It names no Skill: the server goes
+      // on with the one of the turn that opened the card (#1447), whatever is picked now.
       const choiceAnswer = extra?.choiceAnswer;
       if (scope.sessionId !== activeSessionId) return;
       // Without Agent settings no turn can be answered; the composer shows why (#253).
@@ -1326,15 +1327,18 @@ export function ChatColumn() {
       }
       const skillId = turnSkillId;
       const selectedSkill = skillCatalog.catalog?.skills.find(item => item.id === skillId);
+      let sentSkill: { id: string; name: string } | null = null;
       if (skillId) {
         if (preflightRef.current?.sessionId === sessionId) return;
         const request = { sessionId, controller: new AbortController() };
         preflightRef.current = request; setPreparingSession(sessionId);
         try {
           const current = await configurationClient.effective(domain, turnModel, sessionId, request.controller.signal);
-          if (!selectedSkill || !current.skills.some(item => item.id === skillId)) {
+          sentSkill = skillToSend(skillId, selectedSkill, current.skills, queuedSkill === true);
+          if (!sentSkill) {
             // #1447: the reason of this Skill, and one step to where it is put right.
-            const reason = selectedSkill ? skillUnavailableReason(schema, selectedSkill, current) : schemaText(schema, 'ui.workspace.skills.unavailable');
+            const reason = selectedSkill ? skillUnavailableReason(schema, selectedSkill, current)
+              : current.unavailable_skills?.find((item) => item.id === skillId)?.message || schemaText(schema, 'ui.workspace.skills.unavailable');
             toast.error(reason, { action: { label: schemaText(schema, 'ui.studio.composer.settings.title'), onClick: () => openComposerSettings('skills') } });
             return;
           }
@@ -1444,7 +1448,7 @@ export function ChatColumn() {
               ...(turnModel ? { model: turnModel } : {}),
               creativeDomain: domain,
               ...(Object.keys(otherDomainModels).length > 0 ? { domainModels: otherDomainModels } : {}),
-              ...(selectedSkill ? { skill: { id: selectedSkill.id, name: selectedSkill.name } } : {}),
+              ...(sentSkill ? { skill: sentSkill } : {}),
               ...(images.length > 0 ? { imageURLs: images } : {}),
               ...(claims.length > 0 ? { attachments: claims } : {}),
               ...(selection.length > 0 ? { selection } : {}),
@@ -1705,6 +1709,7 @@ export function ChatColumn() {
     if (sendPreparation.current.has(activeSessionId)) return;
     const { turn } = takeQueuedTurn(queue, activeSessionId);
     if (!turn) return;
+    if (waitsForSkillCatalog(turn, selectedSkillId, skillCatalog.loading)) return;
     // #665: another tab holds the session's send while the turn it sent runs: wait for its release (a storage event)
     // or for the hold to lapse (a tab that closed without releasing it). After another tab's claim or send, or a claim
     // of this tab that failed, read the session again first; a read that failed or was cut short is asked for again
@@ -1750,7 +1755,7 @@ export function ChatColumn() {
         setDrainTick((tick) => tick + 1);
       });
     })();
-  }, [activeSessionId, drainGate, drainTick, historyLoading, isStreaming, preparing, queue, schema, drainMessages, putBack, uploading]);
+  }, [activeSessionId, drainGate, drainTick, historyLoading, isStreaming, preparing, queue, schema, drainMessages, putBack, uploading, selectedSkillId, skillCatalog.loading]);
 
   // #665: each hold this tab took with a claim lives while the turn it sent runs (the store keeps it alive), and is
   // released once that turn is over or the person left the session, so another tab drains next. A page that goes away

@@ -54,7 +54,8 @@ OVERSIZE = {
     "internal/catalog/chat_validation.go": 4892,
     # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
     # +6: a correction that breaks off or says nothing ends the reply as it was before it (#1430).
-    "internal/chat/orchestrator.go": 4633,
+    # +5: the calls that settle a turn's Skill, which are in skill_tool.go, and one field of an existing struct (#1447).
+    "internal/chat/orchestrator.go": 4638,
     # +3: the call of the check of a confirmed paid retry, which is in task_retry.go (#1356).
     # +2: the formats of a task notice, one field of an existing struct (#1395).
     # +1: the route of the processing quote, whose handler is in processing_plans.go (#1449).
@@ -74,7 +75,8 @@ OVERSIZE = {
     "src/lib/product-schema.ts": 2857,
     "internal/adapters/sqlite/chat_repository.go": 2683,
     # +3: the call of the new-board-picture check, which has its own file (#753).
-    "internal/chat/generationtool/executor.go": 2549,
+    # +1: the calls of the rules of a carried style Skill, which are in skill_carry.go (#1447).
+    "internal/chat/generationtool/executor.go": 2550,
 }
 
 AGENTS = "internal/AGENTS.md"

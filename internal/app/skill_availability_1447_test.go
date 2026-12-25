@@ -415,7 +415,7 @@ func TestPickedInstructionSkillGoesToTheAgentOnly1447(t *testing.T) {
 	rounds, pictures := split1447(rig.send("doubao-seedream-5-5-261028", rig.howto, drawFox1447))
 	carrying := 0
 	for _, round := range rounds {
-		if strings.Contains(round.body, drawnMarker1447) && strings.Contains(round.body, howtoBody1447) {
+		if strings.Contains(round.body, drawnMarker1447) && strings.Contains(round.body, howtoBody1447) && strings.Contains(round.body, howtoBlock1447) {
 			carrying++
 		}
 	}

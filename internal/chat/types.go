@@ -82,16 +82,21 @@ type TurnOptions struct {
 	VisualAnchors []VisualAnchor `json:"VisualAnchors,omitempty"`
 	// StyleLockSkipped is the person's one-turn exemption. It is frozen with
 	// the turn and is never inferred from the Agent's request.
-	StyleLockSkipped      bool `json:"StyleLockSkipped,omitempty"`
-	CreativeDomain        string
-	AspectRatio           string
-	PoseMode              string
-	AIModel               string
-	Size                  string
-	ImageSize             string
-	Parameters            map[string]json.RawMessage
-	SkillID               string
-	SkillName             string
+	StyleLockSkipped bool `json:"StyleLockSkipped,omitempty"`
+	CreativeDomain   string
+	AspectRatio      string
+	PoseMode         string
+	AIModel          string
+	Size             string
+	ImageSize        string
+	Parameters       map[string]json.RawMessage
+	SkillID          string
+	SkillName        string
+	// SkillCarried marks a SkillID the service took from the turn that opened
+	// the answered card or proposed the approved plan (#1447), never from the
+	// request: Process drops one that cannot go on (carriedSkillOptions), and a
+	// style Skill gives way to the model and price the person decided on.
+	SkillCarried          bool `json:"SkillCarried,omitempty"`
 	ReferenceImageIndices []int
 	// DomainModels is the model the user picked in each workspace domain. The
 	// workspace domain in view (CreativeDomain) is only a hint; a tool of the

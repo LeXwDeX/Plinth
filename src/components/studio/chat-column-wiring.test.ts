@@ -32,7 +32,18 @@ describe('workspace chat message wiring', () => {
     expect(agentDialog).toMatch(/enqueueTurn\(current, sessionId, \{[\s\S]{0,900}?skillId: turnSkillId,/);
     expect(agentDialog).toContain('...(turn.skillId !== undefined ? { skillId: turn.skillId } : {})');
     expect(agentDialog).toMatch(/inherit: \(branch\) => \{[^\n]*selectSkill\(branch\.id, picked\);/);
-    expect(agentDialog).toMatch(/skillUnavailableReason\(schema, selectedSkill, current\)[\s\S]{0,200}?openComposerSettings\('skills'\)/);
+    expect(agentDialog).toMatch(/skillUnavailableReason\(schema, selectedSkill, current\)[\s\S]{0,400}?openComposerSettings\('skills'\)/);
+  });
+
+  it('holds a queued message while the Skill catalog is read, then lets the server decide (#1447)', () => {
+    const drain = agentDialog.slice(agentDialog.indexOf('const { turn } = takeQueuedTurn('));
+    const wait = drain.indexOf('if (waitsForSkillCatalog(turn, selectedSkillId, skillCatalog.loading)) return;');
+    expect(wait).toBeGreaterThan(0);
+    // Before the claim, and run again once the read ends.
+    expect(wait).toBeLessThan(drain.indexOf('.claim(sessionId, turn.id)'));
+    expect(drain).toMatch(/putBack, uploading, selectedSkillId, skillCatalog\.loading\]\);/);
+    expect(agentDialog).toContain('sentSkill = skillToSend(skillId, selectedSkill, current.skills, queuedSkill === true);');
+    expect(agentDialog).toContain('...(sentSkill ? { skill: sentSkill } : {}),');
   });
 
   it('refreshes after editing a personal Skill without changing the selection (#152)', () => {

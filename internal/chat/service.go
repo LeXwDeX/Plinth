@@ -1410,6 +1410,7 @@ func (service *Service) startTurnOnce(
 	command.Options.AssetListItemID = ""
 	command.Options.AssetListReferences = nil
 	command.Options.PlanContinuation = planContinuation
+	command.Options.SkillCarried = planContinuation != "" && command.Options.SkillID != ""
 	if serverOptions != nil {
 		if serverOptions.Continuation != "" {
 			command.Content = serverOptions.Continuation
@@ -1553,6 +1554,7 @@ func (service *Service) startTurnOnce(
 	// A card answer carries no attachment of its own: continue on the pictures
 	// and the multiview group the card was opened on (#381).
 	service.carryChoiceTurnAttachments(ctx, &command)
+	service.carryChoiceTurnSkill(ctx, &command)
 	// After the carry, so a request from before its model was retired moves too.
 	service.moveRetiredMultiview(&command.Options)
 	if command.Options.Multiview != nil && !command.Options.Multiview.Valid() {

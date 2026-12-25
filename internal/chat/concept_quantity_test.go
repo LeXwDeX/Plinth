@@ -102,6 +102,13 @@ func TestConceptQuantityCardDrivesTheDirectionCard(t *testing.T) {
 	if accepted, err := service.AskChoice(ctx, direction, conceptKind, arguments); err != nil || accepted.Error != "" {
 		t.Fatalf("two sketches for two chosen = %+v %v", accepted, err)
 	}
+	// #1447: a sketch refused before it ran does not close the card to the
+	// sketches that were drawn.
+	refusedFirst := direction
+	refusedFirst.EarlierCalls = append([]chat.ToolCall{{Name: "create_concept_sketch"}}, direction.EarlierCalls...)
+	if accepted, err := service.AskChoice(ctx, refusedFirst, conceptKind, arguments); err != nil || accepted.Error != "" {
+		t.Fatalf("two sketches after a refused one = %+v %v", accepted, err)
+	}
 	for _, earlier := range [][]chat.ToolCall{
 		{{Name: "create_concept_sketch", TaskID: "task-1"}},
 		{{Name: "create_concept_sketch", TaskID: "task-1"}, {Name: "create_concept_sketch", TaskID: "task-2"},

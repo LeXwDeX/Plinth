@@ -85,6 +85,9 @@ type ToolCommand struct {
 	// tools check the capability the call resolves to against it. Nil means
 	// the turn is not scoped by a card.
 	ChoiceScope *ChoiceScope
+	// CarriedStepDecided is set by the generation tools: the turn's carried style
+	// Skill must not change the model or price the person decided on (#1447).
+	CarriedStepDecided bool `json:"-"`
 	// ExplicitParameters preserves caller inputs before legacy defaults merge.
 	// Non-nil enables offering overrides without changing the command hash.
 	ExplicitParameters map[string]json.RawMessage `json:"-"`
@@ -1518,6 +1521,7 @@ func (orchestrator *Orchestrator) Process(
 	command.Options.AIModel = turn.Options.AIModel
 	command.Options.DomainModels = turn.Options.DomainModels
 	command.Options.RetiredModels = turn.Options.RetiredModels
+	copyFrozenSkill(&command.Options, turn.Options)
 	// The Agent scope is the one the service stored with the turn when it
 	// started, for the same reason.
 	command.Options.AgentScope = orchestrator.agentScope.Normalize(turn.Options.AgentScope)
@@ -1829,6 +1833,7 @@ func (orchestrator *Orchestrator) Process(
 		ctx = context.WithValue(ctx, configurationContextKey{}, turn.Checkpoint.Configuration)
 		processCtx = context.WithValue(processCtx, configurationContextKey{}, turn.Checkpoint.Configuration)
 	}
+	command.Options = carriedSkillOptions(command.Options, turn.Checkpoint.Configuration)
 	// #413: the turn forks its tool registry once and shares it with the
 	// request it builds and the tools it runs, so the Offerings, enum and
 	// offered-tool lookups of one turn happen once. The fork lives in the
