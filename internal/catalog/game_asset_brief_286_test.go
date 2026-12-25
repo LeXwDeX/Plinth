@@ -238,6 +238,35 @@ func TestShippedBriefDoesNotBlockOnEngineAndPlatform873(t *testing.T) {
 	}
 }
 
+// TestShippedBriefAsksNo2DPurposeBeforeTheFirstPicture964 is #964: only 3D work
+// asks for a purpose that cannot be inferred. An open 2D request is drawn at
+// once with the inferred or default purpose, and the 2D purpose card is left for
+// a person who wants to choose.
+func TestShippedBriefAsksNo2DPurposeBeforeTheFirstPicture964(t *testing.T) {
+	app := shippedApplication(t)
+	requireAll873(t, "tool description", briefToolDescription(app), []string{
+		"For 3D, ask briefly when the request leaves it open",
+		"For 2D, infer it from the request when the person does not say it, or use the default purpose when it cannot be inferred; draw at once and say it can be changed in the brief",
+		"before the first picture neither ask about the purpose nor open a card for it",
+		"kind image_usage_profile only when the person wants to choose the 2D purpose themselves",
+	}, []string{
+		"record what the result is for: ask briefly when the request leaves it open",
+		"kind usage_profile or image_usage_profile when the person should pick a purpose",
+	})
+	requireAll873(t, "ask_choice description", askChoiceDescription(t, app), []string{
+		"Use kind image_usage_profile only when the person wants to choose the 2D purpose themselves, not because the request leaves it open",
+	}, []string{"Use kind image_usage_profile to ask what a 2D image is for"})
+	// The mock Agent reads the opening words as "no brief yet".
+	requireAll873(t, "empty brief text", app.Chat.Model3DUsage.Brief.EmptyText, []string{
+		"尚未建立制作简报", "3D 用途推不出来时问用途", "2D 用途推不出来时按默认用途直接出图，并说明可以在简报里改", "第一张图之前不为用途提问或开卡",
+	}, []string{"才提问：用途推不出来时问用途"})
+	requireAll873(t, "en empty brief text", app.Localization.Bundles["en"].Fields["chat.model3d_usage.brief.empty_text"], []string{
+		"for 3D, ask for the purpose only when it cannot be inferred",
+		"for 2D, when it cannot be inferred, draw at once with the default purpose and say it can be changed in the brief",
+		"before the first picture neither ask about the purpose nor open a card for it",
+	}, []string{"cannot be inferred: ask for the purpose only"})
+}
+
 func briefToolDescription(app catalog.ApplicationSchema) string {
 	for _, candidate := range app.Chat.AgentTools {
 		if candidate.Execution.ImplementationKey == "session.brief" {
@@ -271,7 +300,7 @@ func TestShippedCharacterDefaultsToAnAPoseWithoutAskingAboutRigging971(t *testin
 		"Do not mention rigging for anything that is not a character",
 	}, nil)
 	requireAll873(t, "system prompt", app.Chat.Agent.SystemPrompt,
-		[]string{"目标引擎与平台、是否绑骨）照办", "只问只有用户知道的事（用途、给谁用、目标引擎与平台）"}, nil)
+		[]string{"目标引擎与平台、是否绑骨）照办", "只问用户才知道的事（3D 用途、给谁用、目标引擎与平台）"}, nil)
 	for _, prompt := range app.Chat.Agent.CraftPrompts {
 		if prompt.ID == "model3d" {
 			requireAll873(t, "3D craft", prompt.Text, []string{

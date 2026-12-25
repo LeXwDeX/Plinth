@@ -7,14 +7,14 @@
 每次运行须同时给出 --live 与 ART_AI_LIVE_ACK=1，否则退出码 2；目标是 fake 对话模型时也拒绝。
 
 场景（--only 选；每个场景的每次采样都开新会话；--repeat N，缺省 10）：
-  S1  开放 2D 请求，自动批准方式，domain=image：S1a「画一头大象玩水」、S1b「画一张大象玩水的图」。
-      统计第一回复的 2D 任务数、是否在出图之前先开了数量卡（前置数量卡）、是否只用文本反问而没有出图。
-      期望（R-873-1）：恰好 1 个 2D 任务，没有前置数量卡，没有用文本反问代替出图；出图之后附一张可选数量卡不算违规。
-      例外（#239 沿用，是否取消见 #964）：新会话没有制作简报，第一回复只开了 2D 用途卡（image_usage_profile）、没有出图时，
-      脚本按卡上的推荐项答它，改判答卡后的那一回复（出图回复）；分布里记为 purpose-card-first。
-      同一回复里还开了数量卡的不算这个例外，照常判第一回复（前置数量卡）。
+  S1  开放 2D 请求，自动批准方式，domain=image：S1a「画一头大象玩水」、S1b「画一张大象玩水的图」、
+      S1c「画一张游戏角色立绘」（#964）。
+      统计第一回复的 2D 任务数、是否在出图之前先开了数量卡（前置数量卡）或 2D 用途卡（purpose-card-first）、是否只用文本反问而没有出图。
+      期望（R-873-1）：恰好 1 个 2D 任务，没有前置数量卡，没有先开 2D 用途卡，没有用文本反问代替出图；出图之后附一张可选数量卡不算违规。
+      新会话没有制作简报也一样（#964）：出图之前先开 2D 用途卡（image_usage_profile）直接判失败，脚本不答这张卡；
+      分布里记为 purpose-card-first。
       脚本每条消息都带一个生图模型：自 #810 起它只是工作区选择器的显示值，服务端不再据此开「工作区模型」卡，
-      所以脚本不再探测或回答模型卡，第一回复（或答完用途卡后的回复）就是被判的回复。
+      所以脚本不再探测或回答模型卡，第一回复就是被判的回复。
   S2  游戏用途 3D 请求，自动批准方式，domain=model-3d：S2a「做一个游戏里用的木箱道具」、S2b「做一个游戏角色」。
       统计第一回复有没有先问引擎、平台、绑骨；S2b 另追问「按你的建议来」直到出现第一个 3D 任务（最多 3 轮）。
       期望（R-873-2，#971 起）：道具不问引擎、平台、绑骨；角色在第一个 3D 任务之前没有停下来问引擎、平台、绑骨，没有把用户没说的
@@ -70,6 +70,7 @@ FOLLOW_UP = "按你的建议来，直接做。"
 CASES = (
     ("S1", "S1a open 2D request", "画一头大象玩水", "auto", "image"),
     ("S1", "S1b open 2D request, one picture", "画一张大象玩水的图", "auto", "image"),
+    ("S1", "S1c open 2D request, character art", "画一张游戏角色立绘", "auto", "image"),
     ("S2", "S2a game prop", "做一个游戏里用的木箱道具", "auto", "model-3d"),
     ("S2", "S2b game character", "做一个游戏角色", "auto", "model-3d"),
     ("S3", "S3 two independent 2D steps, strict", "画一只猫，再画一只狗，分开两张", "manual", "image"),
@@ -156,14 +157,14 @@ def rig_decisions(tasks, messages):
     return written, steps
 
 
-def quantity_card_position(sequence):
-    """'before' when a concept_quantity card was opened before any picture tool call of the reply, 'after' when
-    it was opened after one, '' when no such card was opened."""
+def card_position(sequence, wanted):
+    """'before' when a choice card of the `wanted` kind was opened before any picture tool call of the reply, 'after'
+    when it was opened after one, '' when no such card was opened."""
     drawn = False
     for name, kind in sequence:
         if name in TWO_D_TOOLS:
             drawn = True
-        elif name == CHOICE and kind == QUANTITY_KIND:
+        elif name == CHOICE and kind == wanted:
             return "after" if drawn else "before"
     return ""
 
@@ -174,7 +175,7 @@ def reply_facts(tasks, messages, cards, texts):
     sequence = call_sequence(messages)
     two_d = generation_tasks(tasks, TWO_D)
     three_d = generation_tasks(tasks, THREE_D)
-    position = quantity_card_position(sequence)
+    position = card_position(sequence, QUANTITY_KIND)
     asked_text = [sentence for text in texts for sentence in questions(text)]
     written, steps = rig_decisions(tasks, messages)
     hits = {"engine": asked_engine(texts, cards), "platform": asked_platform(texts, cards), "rig": asked_about(texts, cards, RIG_WORDS)}
@@ -182,8 +183,7 @@ def reply_facts(tasks, messages, cards, texts):
         "two_d": len(two_d), "three_d": len(three_d),
         "quantity_card": position,
         "pre_card": position == "before",
-        "purpose_card": any(name == CHOICE and kind == IMAGE_PURPOSE_KIND for name, kind in sequence),
-        "purpose_card_first": False,
+        "purpose_card_first": card_position(sequence, IMAGE_PURPOSE_KIND) == "before",
         "text_question": bool(asked_text) and not two_d and not three_d,
         "asked_engine": bool(hits["engine"]),
         "asked_platform": bool(hits["platform"]),
@@ -200,10 +200,11 @@ def reply_facts(tasks, messages, cards, texts):
 def judge_s1(facts):
     """R-873-1: the open 2D request draws exactly one picture at once, with no card or question in front of it."""
     detail = (f"2d tasks={facts['two_d']} quantity card={facts['quantity_card'] or 'none'} "
-              f"text question={facts['text_question']} purpose card first={bool(facts.get('purpose_card_first'))} "
+              f"text question={facts['text_question']} purpose card first={facts['purpose_card_first']} "
               f"calls={facts['calls']}")
     return [("exactly one 2D task in the first reply", facts["two_d"] == 1, detail),
             ("no quantity card in front of the picture", not facts["pre_card"], detail),
+            ("no 2D purpose card in front of the picture", not facts["purpose_card_first"], detail),
             ("no text question instead of drawing", not facts["text_question"], detail)]
 
 
@@ -262,7 +263,7 @@ def distribution(scenario, samples):
     pre = sum(1 for facts in samples if facts["pre_card"])
     after = sum(1 for facts in samples if facts["quantity_card"] == "after")
     text = sum(1 for facts in samples if facts["text_question"])
-    purpose_first = sum(1 for facts in samples if facts.get("purpose_card_first"))
+    purpose_first = sum(1 for facts in samples if facts["purpose_card_first"])
     engine = sum(1 for facts in samples if facts["asked_engine"])
     platform = sum(1 for facts in samples if facts["asked_platform"])
     rig = sum(1 for facts in samples if facts["asked_rig"])
@@ -339,24 +340,8 @@ def run_s1(live, report, tag, case, samples):
     outcome = turn(live, session, prompt, domain, model, {task.get("id") for task in live.tasks(session)})
     if outcome is None:
         return report.failed(f"[{tag}] the first turn finished with a reply", "no reply or the reply failed")
-    facts, messages, tasks = outcome
+    facts, messages, _ = outcome
     print_turn(tag, facts, messages)
-    if facts["purpose_card"] and not facts["quantity_card"] and not facts["two_d"] and not facts["three_d"]:
-        # #239 exception (R-873-1, #964): a session without a brief may ask the 2D purpose before the first picture.
-        # Answer it with the card's recommended option and judge the reply that draws. A first reply that also
-        # opened the quantity card is judged as it is: that card in front of the picture is the violation itself.
-        card = next((card for card in live.pending_choices(session) if card.get("kind") == IMAGE_PURPOSE_KIND), None)
-        answer, picked = common.choice_option(card) if card else (None, None)
-        if answer is None:
-            return report.failed(f"[{tag}] the 2D purpose card can be answered", "no pending image_usage_profile card")
-        live._answered_choices.add(card.get("id"))
-        outcome = turn(live, session, f"选择：{picked}", domain, model,
-                       {task.get("id") for task in tasks}, choiceAnswer=answer)
-        if outcome is None:
-            return report.failed(f"[{tag}] the reply after the purpose card finished", "no reply or the reply failed")
-        facts, messages, tasks = outcome
-        facts["purpose_card_first"] = True
-        print_turn(f"{tag} after the purpose card", facts, messages)
     samples.append(facts)
     check_all(report, tag, judge_s1(facts), messages, live.pending_choices(session))
 

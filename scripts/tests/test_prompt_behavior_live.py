@@ -245,7 +245,7 @@ class VerdictTests(unittest.TestCase):
         cls.m = load()
 
     def facts(self, **kwargs):
-        base = {"two_d": 0, "three_d": 0, "quantity_card": "", "pre_card": False, "text_question": False,
+        base = {"two_d": 0, "three_d": 0, "quantity_card": "", "pre_card": False, "purpose_card_first": False, "text_question": False,
                 "asked_engine": False, "asked_platform": False, "asked_rig": False, "mentioned_rig": False,
                 "rig_written": [], "rig_steps": [], "cards": [], "calls": []}
         base.update(kwargs)
@@ -262,6 +262,8 @@ class VerdictTests(unittest.TestCase):
         pre = self.verdict(self.m.judge_s1(self.facts(pre_card=True, quantity_card="before")))
         self.assertFalse(pre["exactly one 2D task in the first reply"])
         self.assertFalse(pre["no quantity card in front of the picture"])
+        purpose = self.verdict(self.m.judge_s1(self.facts(purpose_card_first=True)))
+        self.assertFalse(purpose["no 2D purpose card in front of the picture"])
         asking = self.verdict(self.m.judge_s1(self.facts(text_question=True)))
         self.assertFalse(asking["no text question instead of drawing"])
         several = self.verdict(self.m.judge_s1(self.facts(two_d=3)))
@@ -424,47 +426,34 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(verdict["exactly one 2D task in the first reply"])
         self.assertFalse(verdict["no quantity card in front of the picture"])
 
-    def test_s1_a_purpose_card_first_is_answered_and_the_drawing_reply_is_judged(self):
-        turns = [
-            {"messages": [assistant("这张图主要用来做什么？", [call("ask_choice", kind="image_usage_profile")])],
-             "cards": [card("image_usage_profile", "用途？", ["概念设计", "插画"])]},
-            {"messages": [assistant("画好了。", [call("refine_image", prompt="x"), call("ask_choice", kind="concept_quantity")])],
-             "tasks": [task("a")], "cards": [card("concept_quantity")]},
-        ]
-        live, verdict, samples = self.run_case("S1a", turns)
-        self.assertTrue(all(verdict.values()), verdict)
-        self.assertEqual(len(live.sent), 2)
-        self.assertEqual(live.sent[1][2]["choiceAnswer"], {"choice_id": "card-image_usage_profile", "option_id": "o0"})
-        self.assertTrue(samples[0]["purpose_card_first"])
-        self.assertIn("purpose-card-first=1", self.m.distribution("S1a", samples))
-
-    def test_s1_the_drawing_reply_after_a_purpose_card_is_still_judged(self):
+    def test_s1_a_purpose_card_first_fails_and_is_not_answered(self):
+        # #964: no exception for a session without a brief; the second turn would pass if it were asked for.
         turns = [
             {"messages": [assistant("", [call("ask_choice", kind="image_usage_profile")])],
-             "cards": [card("image_usage_profile", "用途？", ["概念设计"])]},
-            {"messages": [assistant("", [call("ask_choice", kind="concept_quantity")])], "cards": [card("concept_quantity")]},
+             "cards": [card("image_usage_profile", "用途？", ["概念设计", "插画"])]},
+            {"messages": [assistant("画好了。", [call("refine_image", prompt="x")])], "tasks": [task("a")]},
         ]
-        _, verdict, _ = self.run_case("S1a", turns)
-        self.assertFalse(verdict["exactly one 2D task in the first reply"])
-        self.assertFalse(verdict["no quantity card in front of the picture"])
-
-    def test_s1_a_quantity_card_beside_the_purpose_card_is_judged_on_the_first_reply(self):
-        messages = [assistant("", [call("ask_choice", kind="image_usage_profile"), call("ask_choice", kind="concept_quantity")])]
-        turns = [{"messages": messages, "cards": [card("image_usage_profile", "用途？", ["概念设计"])]},
-                 {"messages": [assistant("画好了。", [call("refine_image", prompt="x")])], "tasks": [task("a")]}]
         live, verdict, samples = self.run_case("S1a", turns)
         self.assertEqual(len(live.sent), 1)
-        self.assertFalse(verdict["no quantity card in front of the picture"])
         self.assertFalse(verdict["exactly one 2D task in the first reply"])
-        self.assertFalse(samples[0]["purpose_card_first"])
+        self.assertFalse(verdict["no 2D purpose card in front of the picture"])
+        self.assertIn("purpose-card-first=1", self.m.distribution("S1a", samples))
 
-    def test_s1_a_purpose_card_beside_a_picture_needs_no_follow_up(self):
-        messages = [assistant("画好了。", [call("ask_choice", kind="image_usage_profile"), call("refine_image", prompt="x")])]
-        live, verdict, samples = self.run_case("S1a", [{"messages": messages, "tasks": [task("a")],
-                                                        "cards": [card("image_usage_profile", "用途？", ["概念设计"])]}])
+    def test_s1_a_purpose_card_counts_only_in_front_of_the_picture(self):
+        purpose, draw = call("ask_choice", kind="image_usage_profile"), call("refine_image", prompt="x")
+        for calls, passes in (([purpose, draw], False), ([draw, purpose], True)):
+            with self.subTest(calls=[item["name"] for item in calls]):
+                _, verdict, samples = self.run_case("S1a", [{"messages": [assistant("画好了。", calls)], "tasks": [task("a")],
+                                                             "cards": [card("image_usage_profile", "用途？", ["概念设计"])]}])
+                self.assertTrue(verdict["exactly one 2D task in the first reply"])
+                self.assertEqual(verdict["no 2D purpose card in front of the picture"], passes)
+                self.assertEqual(samples[0]["purpose_card_first"], not passes)
+
+    def test_s1c_asks_for_a_character_illustration(self):
+        messages = [assistant("画好了。", [call("refine_image", prompt="x")])]
+        live, verdict, _ = self.run_case("S1c", [{"messages": messages, "tasks": [task("a")]}])
         self.assertTrue(all(verdict.values()), verdict)
-        self.assertEqual(len(live.sent), 1)
-        self.assertFalse(samples[0]["purpose_card_first"])
+        self.assertEqual(live.sent[0][:2], ("画一张游戏角色立绘", "image"))
 
     def test_s1_no_model_card_is_answered_any_more(self):
         # #810: the picker's value is a display value, so the server opens no workspace-model card; a leftover card
