@@ -10,6 +10,9 @@ import { useWorkspaceStore, type QueuedChatAttachment } from '@/store/workspace-
 /** Numbers the notices; the store's own `seq` starts over once a prefill is taken. */
 let offerCount = 0;
 
+/** `putBack` of the column on the page: a send started by an earlier column (the person left the page and came back) ends here. */
+let openPutBack: ((sessionId: string, content: ComposerContent) => boolean) | null = null;
+
 export interface ComposerContent {
   text: string;
   images: QueuedChatAttachment[];
@@ -70,10 +73,6 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
   const last = useRef<Offer<Editing> | null>(null);
   const offered = useRef(new Set<string>());
   const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
 
   const offer = useCallback((text: string, { id, draft, filled }: Offer<Editing>) => {
     const scope = captureSessionScope();
@@ -85,8 +84,9 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
       // Words written since stay too, after the restored ones; so do pictures added since.
       now.setText(untouched ? draft.text : joined(draft.text, now.text));
       if (!draft.images) return;
-      // The pictures that came with the fill go only when its words go too.
-      const kept = (untouched || emptied) && filled.images && sameImages(now.images, filled.images) ? [] : now.images;
+      // The pictures that came with the fill go only when its words go too; those added since stay.
+      const gone = untouched || emptied ? filled.images ?? [] : [];
+      const kept = now.images.filter((url) => !gone.includes(url));
       now.setImages(kept);
       useWorkspaceStore.getState().queueChatAttachments(draft.images.filter((image) => !kept.includes(image.url)));
       // Only the draft is in the box then. An edit it had is not taken up again once the fill is gone: its round may be replaced already.
@@ -129,28 +129,42 @@ export function useComposerPrefill<Editing>(state: ComposerPrefillState<Editing>
   }, [prefill, clearPrefill, fill]);
 
   const putBack = useCallback((sessionId: string, content: ComposerContent) => {
-    const { sessionId: open, text, setText, held, restore } = box.current;
+    if (!mounted.current && openPutBack) return openPutBack(sessionId, content);
+    const { sessionId: open, text, images, editing, setText, held, restore } = box.current;
     if (open !== sessionId || !mounted.current) {
       // A deleted session took its draft with it: nothing is written for it again.
       if (!useChatStore.getState().sessions.some((session) => session.id === sessionId)) return false;
       // The person is in another session or on another page: the message waits in the draft of its own.
       const stored = loadDraft(sessionId);
-      saveDraft(sessionId, draftFromState({
+      const next = draftFromState({
         text: joined(content.text, stored?.text ?? ''),
         images: [...new Set([...content.images.map((image) => image.url), ...(stored?.images ?? [])])],
         sources: { ...stored?.sources, ...Object.fromEntries(content.images.map(({ url, ...source }) => [url, source])) },
-      }));
+      });
+      // The local pictures that draft could not keep are still to be said on the next visit.
+      saveDraft(sessionId, { ...next, dropped: next.dropped + (stored?.dropped ?? 0) });
       return true;
     }
     // Without the texts of the notice (a custom Catalog) nobody could bring it back: it joins the words in the box.
-    if (text.trim() !== '' && held && restore) {
+    // A box that edits the last round is taken too, also without words: the message sent from there would replace that round.
+    if ((text.trim() !== '' || editing) && held && restore) {
       offer(held, { id: `composer-message-held:${(offerCount += 1)}`, draft: content, filled: {} });
       return false;
     }
     setText(joined(content.text, text));
-    useWorkspaceStore.getState().queueChatAttachments(content.images);
+    // A picture attached again meanwhile is there once.
+    useWorkspaceStore.getState().queueChatAttachments(content.images.filter((image) => !images.includes(image.url)));
     return true;
   }, [offer]);
+
+  useEffect(() => {
+    mounted.current = true;
+    openPutBack = putBack;
+    return () => {
+      mounted.current = false;
+      if (openPutBack === putBack) openPutBack = null;
+    };
+  }, [putBack]);
 
   // The offer belongs to this visit of the session: its setter does nothing in another one.
   const { setText } = state;

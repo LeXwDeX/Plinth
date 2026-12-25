@@ -412,7 +412,7 @@ describe('#709: the board is fresh on the server when a turn goes out, and only 
   it('waits, bounded by the Schema, for the board saves inside the send lock of a turn that is not a canvas turn', () => {
     const lock = agentDialog.indexOf('await withSessionSendLock(sendPreparation.current, sessionId');
     const settle = agentDialog.indexOf('await settleBoardForTurn({');
-    const started = agentDialog.indexOf('startingRef.current = starting;');
+    const started = agentDialog.indexOf('startingRef.current.set(sessionId, starting);');
     expect(lock).toBeGreaterThan(0);
     expect(settle).toBeGreaterThan(lock);
     expect(settle).toBeLessThan(started);

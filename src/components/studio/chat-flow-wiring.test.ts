@@ -43,7 +43,7 @@ describe('the composer while a turn runs', () => {
   });
 
   it('does not queue the same message twice while its turn is still starting, and restores a queued one whose start failed', () => {
-    expect(chat).toContain('startingRef.current?.sessionId === sessionId && startingRef.current.text === text) return;');
+    expect(chat).toContain('startingRef.current.get(sessionId)?.text === text) return;');
     // #1334: words sent from the box are still in it or in the stored draft, unless a visit since then hid or overwrote them.
     expect(chat).toMatch(/const lost = !sent && \(starting\.box\s*\? !isCurrentSessionScope\(scope\) && \(useChatStore\.getState\(\)\.activeSessionId === sessionId \|\| !draftHolds\(sessionId, starting\.box\)\)\s*: \(replaced \|\| queued\) && !controller\.signal\.aborted\);/);
   });

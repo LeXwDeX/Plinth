@@ -499,10 +499,11 @@ export function ChatColumn() {
   const sessionSelection = selectionForSession(currentObject, activeSessionId);
   const hasCanvasReference = canvasReference !== null && canvasReference !== '';
   const draftSources = useWorkspaceStore((state) => state.attachmentSources);
-  // The turn whose start the server has not answered yet: the box still holds its words. `box` is what the box sent, if it did.
-  const startingRef = useRef<{ sessionId: string; text: string; box: { text: string; images: string[] } | null } | null>(null);
-  const sendingFromBox = useCallback((sessionId: string) => (startingRef.current?.sessionId === sessionId ? startingRef.current.box : null), []);
-  useComposerDraft({
+  // Per session (two may be sending at once), the turn whose start the server has not answered yet: the box still holds
+  // its words. `box` is what the box sent, if it did.
+  const startingRef = useRef(new Map<string, { text: string; box: { text: string; images: string[] } | null }>());
+  const sendingFromBox = useCallback((sessionId: string) => startingRef.current.get(sessionId)?.box ?? null, []);
+  const keepOpenDraft = useComposerDraft({
     sessionId: activeSessionId, text: input, setText: setInput, images: attachedImages, sources: draftSources,
     droppedNote: useCallback((count: number) => schemaCountMessage(schema, 'ui.studio.composer.draft.local_dropped', count, { count }), [schema]),
     sending: sendingFromBox,
@@ -1263,7 +1264,7 @@ export function ChatColumn() {
       // Agent draws a source first, as the Skill says. No send is refused for a missing picture.
       // The same words again while the first send is still on its way (a held or doubled
       // Enter): the box is only cleared once the server took the turn, so this is one message.
-      if (turnRunning && !reuseImages && startingRef.current?.sessionId === sessionId && startingRef.current.text === text) return;
+      if (turnRunning && !reuseImages && startingRef.current.get(sessionId)?.text === text) return;
       // #292: a picture read from disk or pasted is still a data address; it becomes the person's input asset
       // before the turn is sent or queued, so the message stores the asset's address, never the picture itself.
       // A failure sends nothing: the draft stays in the box, a queued turn goes back into it (see the queue
@@ -1378,7 +1379,7 @@ export function ChatColumn() {
             waitMilliseconds: schema.canvas.frontend.send_save_wait_milliseconds,
           });
           if (!isCurrentSessionScope(scope) || useWorkspaceStore.getState().modelByDomain[domain] !== selectedModel ||
-              useChatStore.getState().streamingBuffers[sessionId] || startingRef.current?.sessionId === sessionId) return;
+              useChatStore.getState().streamingBuffers[sessionId] || startingRef.current.has(sessionId)) return;
           // #103/#239: the session's explicit 2D and 3D locks are written before the
           // turn that may use them. Each pick's write is already in flight (or
           // was made before this session existed); wait for it. A failed write
@@ -1392,7 +1393,7 @@ export function ChatColumn() {
               return;
             }
             if (!isCurrentSessionScope(scope) || useWorkspaceStore.getState().modelByDomain[domain] !== selectedModel ||
-                useChatStore.getState().streamingBuffers[sessionId] || startingRef.current?.sessionId === sessionId) return;
+                useChatStore.getState().streamingBuffers[sessionId] || startingRef.current.has(sessionId)) return;
           }
           if (schema.runtime.http.routes.chat_session_model2d) {
             try {
@@ -1402,7 +1403,7 @@ export function ChatColumn() {
               return;
             }
             if (!isCurrentSessionScope(scope) || useWorkspaceStore.getState().modelByDomain[domain] !== selectedModel ||
-                useChatStore.getState().streamingBuffers[sessionId] || startingRef.current?.sessionId === sessionId) return;
+                useChatStore.getState().streamingBuffers[sessionId] || startingRef.current.has(sessionId)) return;
           }
           let replaced = false;
           // "重新生成"和"编辑后重发"替换最后一轮：先删旧消息，删不掉就整轮保持原样。
@@ -1427,8 +1428,8 @@ export function ChatColumn() {
             replaced = true;
           }
           startedTurnsRef.current += 1;
-          const starting = { sessionId, text, box: fromBox ? { text: content, images: attachedImages } : null };
-          startingRef.current = starting;
+          const starting = { text, box: fromBox ? { text: content, images: attachedImages } : null };
+          startingRef.current.set(sessionId, starting);
           setPreparingSession(null);
           const turn = initStreaming(sessionId, {
             content: text,
@@ -1481,7 +1482,7 @@ export function ChatColumn() {
             }
             // The exemption belongs to the turn that just went out.
             if (extra?.styleLockSkipped) setStyleLockSkipped(false);
-            if (startingRef.current === starting) startingRef.current = null;
+            if (startingRef.current.get(sessionId) === starting) startingRef.current.delete(sessionId);
             // The draft is spent with the turn, even when the person has moved to another session meanwhile
             // (the scoped setters below are then no-ops and could not empty the stored draft). Only a send
             // accepted in this visit spends this visit's reads; a visit begun since has its own draft.
@@ -1504,7 +1505,7 @@ export function ChatColumn() {
                 setBranchFrom(null);
                 // #644: 以画板为主 is this message's; the next one starts off again.
                 setBoardModeChosen(false);
-              }
+              } else keepOpenDraft(sessionId);
             }
             // #403: a stream that breaks is not the end of the turn. The server is asked whether it still runs;
             // if it does the stream is attached again from the turn's first event, up to the Schema's bound.
@@ -1547,7 +1548,7 @@ export function ChatColumn() {
               }
             }
           } finally {
-            if (startingRef.current === starting) startingRef.current = null;
+            if (startingRef.current.get(sessionId) === starting) startingRef.current.delete(sessionId);
             closeEventSource?.();
             if (controllers.current.get(sessionId) === controller) controllers.current.delete(sessionId);
             // #177: read the stored turn first and swap it in place of the buffer in one update. Clearing

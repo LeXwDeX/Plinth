@@ -249,6 +249,48 @@ it('puts a message back into the stored draft when the column is gone', () => {
   expect(useWorkspaceStore.getState().pendingChatAttachments).toEqual([]);
 });
 
+it('takes the pictures of the replaced message out again, also when one was added since', () => {
+  render(<Box />);
+  type('mine');
+  attach('/mine');
+  replace('sent before', '/old');
+  attach('/old', '/new');
+  restore(notices()[0]);
+  expect([box().value, pictures()]).toEqual(['mine', '/new /mine']);
+});
+
+it('keeps the count of local pictures the stored draft lost when a message joins it', () => {
+  window.localStorage.setItem(draftKey('s2'), JSON.stringify({ text: 'stored', images: [], dropped: 1 }));
+  render(<Box />);
+  expect(putBack('s2', 'queued words', '/queued')).toBe(true);
+  expect(JSON.parse(window.localStorage.getItem(draftKey('s2'))!)).toMatchObject({ text: 'queued words\nstored', dropped: 1 });
+});
+
+it('puts a message back into the box of the column that is open now', () => {
+  const { unmount } = render(<Box />);
+  const earlier = composer;
+  unmount();
+  render(<Box />);
+  act(() => { expect(earlier.putBack('s1', { text: 'queued words', images: [{ url: '/queued' }] })).toBe(true); });
+  expect([box().value, pictures()]).toEqual(['queued words', '/queued']);
+});
+
+it('puts back a picture that is attached again only once', () => {
+  render(<Box />);
+  attach('/same');
+  expect(putBack('s1', 'queued words', '/same', '/queued')).toBe(true);
+  expect(pictures()).toBe('/same /queued');
+});
+
+it('does not put a message into a box that edits the last round, also when it holds only a picture', () => {
+  render(<Box />);
+  attach('/old');
+  act(() => setEditing({ deleteIds: ['m1'] }));
+  expect(putBack('s1', 'queued words', '/queued')).toBe(false);
+  expect([box().value, pictures(), editingIds()]).toEqual(['', '/old', 'm1']);
+  expect(toast.message).toHaveBeenCalledWith('not sent, not put back', expect.anything());
+});
+
 it('puts an unsent message back into an empty box and says it did', () => {
   render(<Box />);
   attach('/new');

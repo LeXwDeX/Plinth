@@ -68,6 +68,28 @@ it('an accepted send leaves the pictures a later visit added in the stored draft
   expect(window.localStorage.getItem(draftKey('draft-test'))).toBeNull();
 });
 
+it('an accepted send takes its pictures out of the stored draft whose words are others', () => {
+  window.localStorage.setItem(draftKey('draft-test'), JSON.stringify({ text: 'unsent', images: ['/sent', '/new'] }));
+  spendDraft('draft-test', 'make it 3D', ['/sent']);
+  expect(JSON.parse(window.localStorage.getItem(draftKey('draft-test'))!)).toMatchObject({ text: 'unsent', images: ['/new'] });
+});
+
+it('an accepted send leaves the same words and picture written again in a later visit', () => {
+  useChatStore.setState({ activeSessionId: 'draft-test', activeSessionRevision: 4 });
+  const state = { sessionId: 'draft-test', text: '', setText: vi.fn(), images: [] as string[], sources: {}, droppedNote: () => '',
+    sending: () => ({ text: 'hi', images: ['/sent'] }) };
+  const { result, rerender } = renderHook((props) => useComposerDraft(props), { initialProps: state });
+  rerender({ ...state, text: 'hi', images: ['/sent'] });
+  spendDraft('draft-test', 'hi', ['/sent']);
+  result.current('draft-test');
+  expect(JSON.parse(window.localStorage.getItem(draftKey('draft-test'))!)).toMatchObject({ text: 'hi', images: ['/sent'] });
+  // Another session is open: this box is no longer the one of the draft.
+  useChatStore.setState({ activeSessionId: 'other', activeSessionRevision: 5 });
+  spendDraft('draft-test', 'hi', ['/sent']);
+  result.current('draft-test');
+  expect(window.localStorage.getItem(draftKey('draft-test'))).toBeNull();
+});
+
 it('knows when a later visit overwrote the stored words or pictures of a message', () => {
   window.localStorage.setItem(draftKey('draft-test'), JSON.stringify({ text: 'hi', images: ['/sent'], dropped: 1 }));
   expect(draftHolds('draft-test', { text: 'hi', images: ['/sent', 'data:image/png;base64,AA=='] })).toBe(true);

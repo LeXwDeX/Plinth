@@ -79,10 +79,10 @@ export function clearDraft(sessionId: string, storage: DraftStorage | null = def
   try { storage.removeItem(draftKey(sessionId)); } catch { /* see saveDraft */ }
 }
 
-/** A message left the box: its words and pictures leave the stored draft; what was added since (in a later visit of the session) stays. */
+/** A message left the box: its words and pictures leave the stored draft, as they leave the box; other words and pictures stay. */
 export function spendDraft(sessionId: string, text: string, images: readonly string[]): void {
   const draft = loadDraft(sessionId);
-  if (!draft || !['', text].includes(draft.text)) return;
+  if (!draft) return;
   const left = withoutSending(draft, { text, images }) ?? draft;
   saveDraft(sessionId, { ...left, images: left.images.filter((url) => !images.includes(url)) });
 }

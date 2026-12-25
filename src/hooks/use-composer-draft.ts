@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
 import { draftFromState, loadDraft, saveDraft, withoutSending, type ComposerDraftSource } from '@/lib/chat/composer-draft';
@@ -21,13 +21,17 @@ interface ComposerDraftState {
  * Keeps the unsent composer of the active session in the browser: restored when the session comes back (after
  * a switch, a refresh or a new login), rewritten as it changes, and gone once it is sent (an empty draft is
  * removed). The first pass of a visit only restores, so the empty state a visit starts with never overwrites it.
+ * Returns `keepOpenDraft`: a message sent in an earlier visit was taken and left the stored draft, which may be this
+ * visit's already, with the same words or pictures again; what is in the open box is stored again (#1334).
  */
-export function useComposerDraft(state: ComposerDraftState): void {
+export function useComposerDraft(state: ComposerDraftState): (sessionId: string) => void {
   const revision = useChatStore((store) => store.activeSessionRevision);
   const { sessionId, text, setText, images, sources, droppedNote, sending } = state;
   const visit = sessionId ? `${sessionId}#${revision}` : '';
   const restoredVisit = useRef('');
   const skipSave = useRef(false);
+  const box = useRef(state);
+  box.current = state;
 
   useEffect(() => {
     if (!sessionId || restoredVisit.current === visit) return;
@@ -52,4 +56,10 @@ export function useComposerDraft(state: ComposerDraftState): void {
     if (skipSave.current) { skipSave.current = false; return; }
     saveDraft(sessionId, draftFromState({ text, images, sources }));
   }, [visit, sessionId, text, images, sources]);
+
+  return useCallback((id: string) => {
+    // Also false in a column that is gone: its box is not the open one.
+    if (box.current.sessionId !== id || restoredVisit.current !== `${id}#${useChatStore.getState().activeSessionRevision}`) return;
+    saveDraft(id, draftFromState(box.current));
+  }, []);
 }
