@@ -45,6 +45,9 @@ type AssetListPolicy struct {
 	// Tasks reads the terminal Tasks of one item sub-session for the
 	// completion tool (#328). nil leaves the completion tool unavailable.
 	Tasks AssetListTaskSource
+	// TurnCanceled tells whether the person answered the Task they stopped
+	// (#1444).
+	TurnCanceled TurnCanceledReader
 }
 
 // SetAssetLists installs the production-list proposal writer. Application

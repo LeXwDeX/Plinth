@@ -20,6 +20,8 @@ const (
 	// model (no mode reader, the internal steps mode): it answers "a person" so
 	// the caller never promises an approval it cannot foresee.
 	PredictUnmodeled = "unmodeled"
+	// PredictCanceledTurn: the person stopped a Task in the turn (#1444).
+	PredictCanceledTurn = "canceled_turn"
 )
 
 // SeriesStepQuery names the next step of a bounded 2D series an Agent turn would
@@ -31,6 +33,8 @@ type SeriesStepQuery struct {
 	SessionID       string
 	PreparedInputID string
 	Consented       bool
+	// TurnID is the Agent turn that asks for the step.
+	TurnID string
 }
 
 // SeriesStepPrediction is what the session would do with that step.
@@ -95,6 +99,15 @@ func (s Service) PredictSeriesStep(ctx context.Context, query SeriesStepQuery) (
 	}
 	if held {
 		return SeriesStepPrediction{Reason: PredictRechargeGuard}, nil
+	}
+	if !snapshot.NativeQuote.Zero() {
+		canceled, err := s.TurnCanceled(ctx, query.OwnerID, query.SessionID, query.TurnID, snapshot.OfferingID)
+		if err != nil {
+			return SeriesStepPrediction{}, err
+		}
+		if canceled {
+			return SeriesStepPrediction{Reason: PredictCanceledTurn}, nil
+		}
 	}
 	if normalized == approvalpolicy.ModeSteps {
 		return SeriesStepPrediction{Reason: PredictUnmodeled}, nil

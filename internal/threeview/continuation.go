@@ -62,6 +62,13 @@ const (
 	// (max_generation_calls_per_turn, #693). The name stays from #694; the
 	// session's approval window (#702) does not stop a series: it only counts it.
 	ReasonGenerationCheckpoint = "generation_checkpoint"
+	// ReasonViewCanceledByUser stops at a view whose Task the person stopped
+	// (#1444): ContinuationResult.CanceledTask says what it cost. ReasonTurnCanceled
+	// stops before a view because the person stopped some Task of this turn:
+	// nothing was submitted. Their texts are chat.agent.user_canceled, so the
+	// Schema's continuation reasons do not list them.
+	ReasonViewCanceledByUser = "view_canceled_by_user"
+	ReasonTurnCanceled       = "turn_canceled"
 )
 
 // ContinuationResult is what one continuation step did (#243): it either
@@ -83,6 +90,8 @@ type ContinuationResult struct {
 	Reason          string
 	View            string
 	FailedReasons   string
+	// CanceledTask is the Task of ReasonViewCanceledByUser.
+	CanceledTask *generation.Task
 }
 
 // ContinuationEnabled reports whether this Schema lets the server finish a
@@ -184,6 +193,39 @@ func (s *Service) ContinueWith(ctx context.Context, owner, session, runID, taskI
 // not, a redraw of a view the consistency check rejected stays within
 // consistency.max_attempts_per_view (#808, #1242).
 func (s *Service) ContinueWithin(ctx context.Context, owner, session, runID, taskID, turnID string,
+	optional []string, remaining int,
+) (ContinuationResult, error) {
+	result, err := s.continueWithin(ctx, owner, session, runID, taskID, turnID, optional, remaining)
+	if err != nil || !result.Paused || result.Reason != ReasonViewNotFinished {
+		return result, err
+	}
+	return s.nameCanceledView(ctx, generation.OwnerID(owner), runID, result)
+}
+
+// nameCanceledView tells a view the person stopped (#1444) from one that did
+// not succeed.
+func (s *Service) nameCanceledView(ctx context.Context, owner generation.OwnerID, runID string, result ContinuationResult) (ContinuationResult, error) {
+	run, err := s.runtime.Get(ctx, owner, runID)
+	if err != nil {
+		return result, translate(err)
+	}
+	for _, step := range run.Steps {
+		if step.TaskID == "" || step.ReplacementAssetID != "" || result.View != "" && step.Spec.Key != result.View {
+			continue
+		}
+		task, err := s.runtime.Generation.Get(ctx, owner, step.TaskID)
+		if err != nil {
+			return result, err
+		}
+		if _, stopped := generation.UserCanceled(task); stopped {
+			result.Reason, result.View, result.CanceledTask = ReasonViewCanceledByUser, step.Spec.Key, &task
+			return result, nil
+		}
+	}
+	return result, nil
+}
+
+func (s *Service) continueWithin(ctx context.Context, owner, session, runID, taskID, turnID string,
 	optional []string, remaining int,
 ) (ContinuationResult, error) {
 	if !s.schema.Continuation.Enabled {
@@ -602,10 +644,10 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 	// approve (one extra click on 「重试」); both are rare and neither spends
 	// anything.
 	if step.PreparedInputID != "" {
-		prediction, err := s.predictSeriesStep(ctx, run, step.PreparedInputID, basis)
+		prediction, err := s.predictSeriesStep(ctx, run, step.PreparedInputID, basis, turnID)
 		switch {
 		case err == nil && !prediction.AutoApproved:
-			result.Paused, result.Reason = true, ReasonViewRejectedContinue
+			result.Paused, result.Reason = true, heldReason(prediction, ReasonViewRejectedContinue)
 			result.Group, _ = s.project(ctx, run)
 			return result, nil
 		case err != nil && !errors.Is(err, ErrConflict):
@@ -647,13 +689,21 @@ func (s *Service) continueRejected(ctx context.Context, run skillrun.Run, step s
 // would approve a frozen input as the next view of this run's series (#905),
 // on the basis the series continues on.
 func (s *Service) predictSeriesStep(ctx context.Context, run skillrun.Run, prepared generation.PreparedInputID,
-	basis executiongrant.ContinuationBasis,
+	basis executiongrant.ContinuationBasis, turnID string,
 ) (executiongrant.SeriesStepPrediction, error) {
 	prediction, err := s.runtime.Grants.PredictSeriesStep(ctx, executiongrant.SeriesStepQuery{
 		OwnerID: string(run.OwnerID), SessionID: run.SessionID, PreparedInputID: string(prepared),
-		Consented: basis == executiongrant.ContinuationConsent,
+		Consented: basis == executiongrant.ContinuationConsent, TurnID: turnID,
 	})
 	return prediction, translate(err)
+}
+
+// heldReason is why a view the session would not approve by itself stops here.
+func heldReason(prediction executiongrant.SeriesStepPrediction, other string) string {
+	if prediction.Reason == executiongrant.PredictCanceledTurn {
+		return ReasonTurnCanceled
+	}
+	return other
 }
 
 type submission struct {
@@ -764,12 +814,12 @@ func (s *Service) submitView(ctx context.Context, owner generation.OwnerID, run 
 	// consent card follows its turn). The step stays prepared, with no grant, and
 	// the person starts it with 「继续生成」 on its card (#905).
 	consented := basis == executiongrant.ContinuationConsent
-	prediction, err := s.predictSeriesStep(ctx, run, prepared.ID, basis)
+	prediction, err := s.predictSeriesStep(ctx, run, prepared.ID, basis, turnID)
 	if err != nil {
 		return submission{}, translate(err)
 	}
 	if !prediction.AutoApproved {
-		return submission{Reason: ReasonViewNotStartedContinue}, nil
+		return submission{Reason: heldReason(prediction, ReasonViewNotStartedContinue)}, nil
 	}
 	// The group is a bounded 2D series the person already let run: the approval
 	// window counts its views but does not stop one (#702). In the strict mode

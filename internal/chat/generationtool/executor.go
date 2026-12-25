@@ -2116,6 +2116,9 @@ func (executor *Executor) wait(
 				info,
 			), nil
 		case generation.TaskFailed, generation.TaskCanceled:
+			if result, stopped := executor.userCanceledResult(command, task); stopped {
+				return result, nil
+			}
 			detail := executor.failureMessage(command, task.Offering, task.Failure)
 			// An ordinary failed Task carries the same actionable category and
 			// suggested action as the plan and task views (#251), so the Agent's
@@ -2464,7 +2467,7 @@ func (executor *Executor) failureWithReport(
 	if report != nil {
 		payload["failure_category"] = string(report.Category)
 		payload["next_action"] = string(report.Action)
-		payload["failure_advice"] = executor.processingFailureAdvice(*report)
+		payload["failure_advice"] = executor.processingFailureAdvice(command, *report)
 		payload["retryable"] = report.Retryable
 		payload["user_decision_required"] = report.UserDecisionRequired
 	}

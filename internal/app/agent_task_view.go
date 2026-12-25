@@ -195,6 +195,9 @@ type agentFailureView struct {
 	// Reason is the Schema text to relay.
 	UserDecisionRequired bool   `json:"user_decision_required,omitempty"`
 	Reason               string `json:"reason,omitempty"`
+	// Charge is what a Task the person stopped cost (#1444): none, possible or
+	// charged.
+	Charge string `json:"charge,omitempty"`
 }
 
 type agentAssetView struct {
@@ -337,8 +340,14 @@ func buildAgentTaskView(task generation.Task, chatSchema catalog.ChatSchema) age
 		view.Failure.Reason = reason
 		view.Failure.Category, view.Failure.NextAction = string(report.Category), string(report.Action)
 		view.Failure.Retryable, view.Failure.UserDecisionRequired = report.Retryable, report.UserDecisionRequired
+		if report.Canceled != "" {
+			// The person's own stop (#1444): the class would read as a refusal, and
+			// there is no advice.
+			view.Failure.Class, view.Failure.Reason = string(report.Category), chatSchema.Agent.UserCanceledTexts().For(string(report.Canceled))
+			view.Failure.Charge = string(report.Canceled)
+		}
 		view.Failure.Advice = chatSchema.Processing.Failures.Advice[string(report.Category)]
-		if view.Failure.Advice == "" {
+		if view.Failure.Advice == "" && report.Canceled == "" {
 			view.Failure.Advice = string(report.Action)
 		}
 	}

@@ -565,7 +565,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// functions (#374).
 		HarnessOperations: applicationSchema.Chat.Harness.Operations,
 		// The session production ledger and its summary bounds (#248).
-		WorkLedger: applicationSchema.Chat.WorkLedger,
+		WorkLedger: applicationSchema.Chat.WorkLedger, UserCanceled: applicationSchema.Chat.Agent.UserCanceledTexts(),
 		// The deployment's chat model, its thinking profile and context
 		// window (#322).
 		Models: chat.ModelPolicy{
@@ -897,6 +897,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		// #702: the auto and budget modes ask a person once every window of
 		// approved steps of the session.
 		SessionPaidSteps: repository.SessionApprovedGrants,
+		CanceledTurn:     generationtool.CanceledTurnGuard(repository.TurnUserCanceled, module.Offering), // #1444
 	}
 	// #410: collect the plans that finished while nothing settled — a
 	// deployment that was stopped when the last step succeeded, or a plan whose
@@ -1066,6 +1067,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 			// deployment declares application.step_policy (#330).
 			StepsEnabled: applicationSchema.StepPolicy != nil,
 			Tasks:        assetListTasks,
+			TurnCanceled: repository.TurnUserCanceled,
 		})
 		// The browser heartbeat (#328) is served only when the Catalog
 		// declares execution; a Catalog without it keeps the route
@@ -1314,6 +1316,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 		)
 	}
 	agentToolsConfig := agenttools.Config{
+		Cancellations:         toolExecutor, // #1444
 		Offerings:             func() []generation.Offering { return module.Offerings("") },
 		Context:               applicationSchema.Chat.Context,
 		Skills:                applicationSchema.Chat.Skills,
@@ -1612,13 +1615,15 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	if assetListService != nil && applicationSchema.AssetList.Execution != nil &&
 		applicationSchema.AssetList.Execution.Enabled {
 		assetListRunner = assetlistrunner.New(assetlistrunner.Config{
-			Runs:      repository.AssetListRunRepository(),
-			Lists:     assetListService,
-			Chat:      chatService,
-			Tasks:     assetListTasks,
-			Scheduler: chatAgent,
-			Presence:  repository.AssetListPresenceRepository(),
-			StepCaps:  repository,
+			Runs:  repository.AssetListRunRepository(),
+			Lists: assetListService,
+			Chat:  chatService,
+			Tasks: assetListTasks,
+			// #1444: the same fact that holds the turn's own paid steps.
+			TurnCanceled: repository.TurnUserCanceled,
+			Scheduler:    chatAgent,
+			Presence:     repository.AssetListPresenceRepository(),
+			StepCaps:     repository,
 			// #508: a confirmed list without a run gets an idle one.
 			Backfill: assetListService,
 			// #508: an item whose turn left an approval card waits for it.
