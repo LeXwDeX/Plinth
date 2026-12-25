@@ -409,8 +409,6 @@ export function ChatColumn() {
   const pending = useSessionPendingApprovals(activeSessionId);
   const sessionChoices = useSessionChoices(activeSessionId);
   const refreshChoices = sessionChoices.refresh;
-  // #327: the production lists proposed in this session, shown as cards in the conversation.
-  const sessionAssetLists = useSessionAssetLists(activeSessionId ?? null);
   const [answeringChoice, setAnsweringChoice] = useState<string | null>(null);
   const versions = useSessionVersions();
   const { slotOf } = useStageViewer();
@@ -1019,6 +1017,8 @@ export function ChatColumn() {
   useEffect(() => {
     if (activeSessionId && !activeTurnRunning) toast.dismiss(`reply-stalled:${activeSessionId}`);
   }, [activeSessionId, activeTurnRunning]);
+  // #327: the production lists proposed in this session, shown as cards in the conversation.
+  const sessionAssetLists = useSessionAssetLists(activeSessionId ?? null, activeTurnRunning);
 
   // An expired card stays in the chat (with 重新发起) but no longer counts as pending.
   const pendingCount = pending.pendingCount + (consentAwaiting && consent.pending ? 1 : 0);

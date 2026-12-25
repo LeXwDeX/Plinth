@@ -28,6 +28,24 @@ export interface UseAssetListRunOptions {
   enabled?: boolean;
 }
 
+const projectRunsKey = (projectId: string, listId = '') => ['asset-list-run', projectId, listId] as const;
+
+/**
+ * #1430: one list's run as the page last polled it (the top bar's progress chip
+ * reads the open project's summaries). It never starts a read itself, so a card
+ * can follow a run that changed on the server without a poll of its own. The
+ * fetcher is the poll's: SWR may answer the chip's `mutate` through any reader
+ * of the key.
+ */
+export function usePolledListRun(projectId: string, listId: string, client: AssetListClient): AssetListRun | null {
+  const { data } = useSWR<AssetListSummary[]>(
+    projectRunsKey(projectId),
+    ([, id]: readonly [string, string, string]) => client.listProjectLists(id),
+    { revalidateOnMount: false, revalidateIfStale: false, revalidateOnFocus: false, revalidateOnReconnect: false },
+  );
+  return data?.find((list) => list.id === listId)?.run ?? null;
+}
+
 /** The newest confirmed, unexpired list: the one the progress chip follows. */
 export function latestConfirmedList(
   lists: AssetListSummary[],
@@ -73,7 +91,7 @@ export function useAssetListRun(options: UseAssetListRunOptions) {
 
   const active = Boolean(projectId) && enabled;
   const { data, error, isLoading, mutate } = useSWR<AssetListSummary[]>(
-    active ? ['asset-list-run', projectId, listId ?? ''] : null,
+    active && projectId ? projectRunsKey(projectId, listId ?? '') : null,
     ([, id]: readonly [string, string, string]) => client.listProjectLists(id),
     {
       refreshInterval,

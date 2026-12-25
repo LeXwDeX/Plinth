@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-25.1413.2",
+    "revision": "2026-12-25.1430.2",
     "terminology": {
       "user_facing": [
         {
@@ -6414,6 +6414,7 @@
         "item_no_successful_task": "本会话没有成功的任务，不能报告完成；请先让生成任务成功。",
         "manual_production": "自动制作未开启：用户确认清单不会自动开始制作。用户确认后，由你在本对话里按清单逐项制作，每一步照常走生成与批准流程；不要等待平台自动制作。",
         "item_no_new_task": "被打回的上一版不能再次报告完成；请先按打回原因修正，让新的任务成功后再报告。",
+        "item_references_deleted": "说明：这一项的参考图已被删除，有 {count} 张用不了。不需要它们的步骤照常做；需要它们的步骤先不要提交，也不要拿别的图代替，告诉用户缺哪一步的图，请用户在本对话里补发图片，或说明不用参考图继续。用户已在本对话里补发图片或明确说过不用参考图的，按用户说的做，不要再问；平台自动发的“继续制作”不算用户说过。",
         "item_delivery_pending": "清单项「{name}」的模型还在后台转换格式，交付尚未稳定，暂时不进入待验收；格式全部落地后会自动转入待验收，无需重新制作。",
         "item_report_failed": "清单项结果提交失败：清单可能已停止或完成，或服务暂时不可用，请稍后重试。"
       },
@@ -22649,6 +22650,7 @@
             "asset_list.messages.item_no_successful_task": "This session has no successful task, so it cannot report done; let the generation task succeed first.",
             "asset_list.messages.item_no_new_task": "The version that was returned cannot be reported done again; fix what the return pointed out and report once a new task succeeded.",
             "asset_list.messages.manual_production": "Automatic production is off: confirming the list does not start any work. After the user confirms it, make the items one by one in this conversation, each step through the normal generation and approval flow; do not wait for the platform to produce them.",
+            "asset_list.messages.item_references_deleted": "Note: {count} reference picture(s) of this item were deleted and cannot be used. Run the steps that do not need them as usual. Do not submit a step that needs them and do not use another picture instead: tell the user which step lacks its picture, and ask for a new picture in this conversation or for the go-ahead without one. If the user has already sent a new picture or said to go on without one in this conversation, do as they said and do not ask again; a message the platform sends to continue the item is not the user saying so.",
             "asset_list.messages.item_delivery_pending": "The formats of item \"{name}\" are still converting in the background, so its delivery is not stable and it does not enter review yet; it moves to review on its own once every format has landed, with nothing to remake.",
             "asset_list.messages.item_report_failed": "The item report could not be stored: the list may be stopped or completed, or the service is temporarily unavailable; try again later.",
             "asset_list.ui.card_title": "Work list",

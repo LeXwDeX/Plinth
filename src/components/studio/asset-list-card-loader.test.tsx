@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { SWRConfig } from 'swr';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { SWRConfig, useSWRConfig } from 'swr';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
@@ -189,5 +189,41 @@ describe('asset list card loader', () => {
     await waitFor(() => expect(screen.getByTestId('asset-list-edit-stale')).toBeTruthy());
     expect((screen.getByTestId('asset-list-item-name-0') as HTMLInputElement).value).toBe('Local role');
     expect((screen.getByTestId('asset-list-save') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  // #1430: the top bar's poll already reads the project's run summaries. The card follows it instead of polling.
+  it('reads the detail again when the polled run summary changes, and shows the pause', async () => {
+    const run = (status: string, version: string, pause_reason = '') => ({
+      status, version, pause_reason,
+      item_counts: { todo: 1, working: 1, review: 0, accepted: 0, returned: 0, failed: 0, skipped: 0 },
+    });
+    const confirmed = { status: 'confirmed', effective_status: 'confirmed' };
+    const running = run('running', '2026-11-18T01:00:00Z');
+    const paused = run('paused', '2026-11-18T02:00:00Z', 'failure');
+    const getList = vi.fn()
+      .mockResolvedValueOnce(detail({ ...confirmed, run: running }))
+      .mockResolvedValue(detail({ ...confirmed, run: paused }));
+    const client = clientWith(getList);
+    let poll: (lists: AssetListSummary[]) => Promise<unknown> = async () => undefined;
+    function Poll() {
+      const { mutate } = useSWRConfig();
+      poll = (lists) => mutate(['asset-list-run', 'prj_1', ''], lists, { revalidate: false });
+      return null;
+    }
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+        <Poll />
+        <AssetListCardLoader summary={summary(confirmed)} schema={schema} client={client} />
+      </SWRConfig>,
+    );
+    await screen.findByTestId('asset-list-run-pause');
+    await act(async () => { await poll([summary({ ...confirmed, run: running })]); });
+    expect(getList).toHaveBeenCalledTimes(1);
+
+    await act(async () => { await poll([summary({ ...confirmed, run: paused })]); });
+    await screen.findByTestId('asset-list-run-resume');
+    expect(screen.queryByTestId('asset-list-run-pause')).toBeNull();
+    expect(getList).toHaveBeenCalledTimes(2);
+    expect(client.listProjectLists).not.toHaveBeenCalled();
   });
 });

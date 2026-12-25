@@ -78,7 +78,8 @@ GRANDFATHERED = {
     # +206 bytes: the inpaint dialog accepts a canvas a legal size covers (#1336), a product rule.
     # +229 bytes: a masked redraw from the external MCP follows the first picture, and a size that does not fit is told
     # (#1328), a product rule.
-    "docs/product.md": (359427, 3238, 74),
+    # +95 bytes: a possible charge at the 3D step cap pauses the production list at once (#1430), a product rule.
+    "docs/product.md": (359522, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -117,7 +118,8 @@ GRANDFATHERED = {
     # +659 bytes: the upgrade note of #1328 (two optional texts).
     # +323 bytes: the upgrade note of #1428 (two texts).
     # +499 bytes: the upgrade and rollback note of #1413 (an optional message).
-    "docs/deployment.md": (188512, 1752, 39),
+    # +415 bytes: the upgrade note of #1430 (one optional text).
+    "docs/deployment.md": (188927, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -141,7 +143,9 @@ GRANDFATHERED = {
     # same contract.
     # +191 bytes: the storage reason of an archive that expands too far (#1395).
     # +386 bytes: the reason of a person's stop that may still be charged (#1413), an execution contract change.
-    "docs/architecture/03-backend-modules.md": (378235, 3488, 138),
+    # +1236 bytes: the order of the pause and the item, a charge at the step cap, deleted references and how the cards
+    # refresh (#1430), an execution contract and a frontend data flow change.
+    "docs/architecture/03-backend-modules.md": (379471, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +81 bytes: the size rule of a masked redraw in the dialog (#1336), a frontend data flow change.
