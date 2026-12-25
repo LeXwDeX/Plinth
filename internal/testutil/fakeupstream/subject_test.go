@@ -40,6 +40,8 @@ func TestPromptsResolveToScenes(t *testing.T) {
 		{prompt: "Extract only the hair, without the body or a hat", reference: "x", shape: "hair"},
 		{prompt: "把帽子改大一点", reference: "x", shape: "hat", keep: true},
 		{prompt: "Use the approved front view as the identity anchor. Render a clean left view of that same subject. Change only the viewing angle.", reference: "x", view: ViewLeft, keep: true},
+		{prompt: "Image 1 is the approved front view and image 2 is the approved left view. Render one three-quarter perspective view of that same subject.", reference: "x", view: ViewPerspective, keep: true},
+		{prompt: "Render a clean back view with no perspective or foreshortening, from the front view.", reference: "x", view: ViewBack, keep: true},
 		{prompt: "This view: the subject is seen from behind. Design sheet, back view: same height as the front view.", reference: "x", view: ViewBack, keep: true},
 		{prompt: "Create a clean, neutral front view of the single subject", reference: "x", view: ViewFront, keep: true},
 		{prompt: "Only the hat from the reference, front view, plain background", reference: "x", shape: "hat", view: ViewFront},
@@ -103,7 +105,7 @@ func TestEveryShapeIsUsableAndDistinct(t *testing.T) {
 	names := slices.Sorted(maps.Keys(subjectShapes))
 	drawn := map[string][]byte{}
 	for _, name := range names {
-		for _, view := range []string{ViewFront, ViewLeft, ViewBack, ViewRight} {
+		for _, view := range []string{ViewFront, ViewLeft, ViewBack, ViewRight, ViewPerspective} {
 			for _, size := range [][2]int{{160, 160}, {228, 128}, {128, 228}} {
 				colour := floats(subjectShapes[name].colour)
 				data, err := encodePNGRows(newFigureShape(PictureSpec{Width: size[0], Height: size[1]}, pictureScene{shape: name, view: view}, &colour), size[0], size[1])
@@ -235,7 +237,7 @@ func TestViewsOfAPhotographAreUsable(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{}
-	for _, view := range []string{ViewFront, ViewLeft, ViewBack, ViewRight} {
+	for _, view := range []string{ViewFront, ViewLeft, ViewBack, ViewRight, ViewPerspective} {
 		file, err := Picture(PictureSpec{Format: "png", Width: 320, Height: 240, Prompt: view + " view", Reference: string(reference)})
 		if err != nil {
 			t.Fatal(err)
@@ -250,8 +252,8 @@ func TestViewsOfAPhotographAreUsable(t *testing.T) {
 		}
 		seen[string(file.Data)] = true
 	}
-	if len(seen) != 4 {
-		t.Errorf("%d different views of 4", len(seen))
+	if len(seen) != 5 {
+		t.Errorf("%d different views of 5", len(seen))
 	}
 }
 

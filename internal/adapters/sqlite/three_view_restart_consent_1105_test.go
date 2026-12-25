@@ -67,7 +67,7 @@ func (f *continuationFixture) replayFront(t *testing.T, front string) {
 	t.Helper()
 	ctx := context.Background()
 	submits := f.gateway.submits
-	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50)
+	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", nil, 50)
 	if err != nil || result.Paused || result.View != "front" || result.TaskID == "" || f.gateway.submits != submits+1 {
 		t.Fatalf("replay paused=%v reason=%q view=%q task=%q err=%v submits %d->%d, want the front view submitted on the person's consent",
 			result.Paused, result.Reason, result.View, result.TaskID, err, submits, f.gateway.submits)
@@ -76,7 +76,7 @@ func (f *continuationFixture) replayFront(t *testing.T, front string) {
 		t.Fatalf("front = %+v, want attempt 1", got)
 	}
 	f.finish(t, result.TaskID, "asset-front-1105-2")
-	next, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", false, 50)
+	next, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, result.TaskID, "turn-a", nil, 50)
 	if err != nil || next.Paused || next.View != "left" || next.TaskID == "" {
 		t.Fatalf("left after the replay paused=%v reason=%q view=%q task=%q err=%v, want it to go on without asking again",
 			next.Paused, next.Reason, next.View, next.TaskID, err)
@@ -98,7 +98,7 @@ func TestStrictConsentSurvivesAReadFailingAfterTheFrontRestart1105(t *testing.T)
 		t.Fatal(err)
 	}
 	f.runtime.Runs = runs
-	_, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50)
+	_, err = f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", nil, 50)
 	if !errors.Is(err, busy) {
 		t.Fatalf("continuation err = %v, want the read's own error", err)
 	}
@@ -116,7 +116,7 @@ func TestStrictConsentSurvivesAFreezeFailingAfterTheFrontRestart1105(t *testing.
 	f.rejectFront(t, front)
 	frozen := &failingFreeze{GenerationGateway: f.runtime.Generation, err: errors.New("freeze unavailable")}
 	f.runtime.Generation = frozen
-	_, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50)
+	_, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", nil, 50)
 	if !errors.Is(err, frozen.err) {
 		t.Fatalf("continuation err = %v, want the freeze's own error", err)
 	}
@@ -143,12 +143,12 @@ func TestStrictReplayAfterTheFrontRestartTakesNoPolicyApprovalAsConsent1105(t *t
 		t.Fatal(err)
 	}
 	f.runtime.Runs = runs
-	if _, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50); !errors.Is(err, busy) {
+	if _, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", nil, 50); !errors.Is(err, busy) {
 		t.Fatalf("continuation err = %v, want the read's own error", err)
 	}
 	modes.mode = "manual"
 	submits := f.gateway.submits
-	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50)
+	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", nil, 50)
 	if err != nil || !result.Paused || result.Reason == "" || result.TaskID != "" || f.gateway.submits != submits {
 		t.Fatalf("replay paused=%v reason=%q task=%q err=%v submits %d->%d, want it held without a submission",
 			result.Paused, result.Reason, result.TaskID, err, submits, f.gateway.submits)
@@ -171,7 +171,7 @@ func TestStrictReplayAfterTheFrontRestartTakesADeniedApprovalAsNoConsent1105(t *
 		t.Fatal(err)
 	}
 	f.runtime.Runs = runs
-	if _, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50); !errors.Is(err, busy) {
+	if _, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", nil, 50); !errors.Is(err, busy) {
 		t.Fatalf("continuation err = %v, want the read's own error", err)
 	}
 	operation, _, planStep := skillrun.StepIdentityAt(f.run.ID, "front", 0)
@@ -187,7 +187,7 @@ func TestStrictReplayAfterTheFrontRestartTakesADeniedApprovalAsNoConsent1105(t *
 		t.Fatal(err)
 	}
 	submits := f.gateway.submits
-	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", false, 50)
+	result, err := f.views.ContinueWithin(ctx, "owner-a", "session-a", f.run.ID, front, "turn-a", nil, 50)
 	if err != nil || !result.Paused || result.TaskID != "" || f.gateway.submits != submits {
 		t.Fatalf("replay paused=%v reason=%q task=%q err=%v submits %d->%d, want it held without a submission",
 			result.Paused, result.Reason, result.TaskID, err, submits, f.gateway.submits)

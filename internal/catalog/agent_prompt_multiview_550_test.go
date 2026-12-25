@@ -21,7 +21,7 @@ func multiviewRuleKey(t *testing.T, chat catalog.ChatSchema) string {
 			recipe = &chat.Skills.Recipes[index]
 		}
 	}
-	if recipe == nil || len(recipe.Steps) != 4 || !recipe.Steps[3].Optional {
+	if recipe == nil || len(recipe.Steps) != 5 || !recipe.Steps[3].Optional {
 		t.Fatalf("three-view recipe = %+v", recipe)
 	}
 	labels := make([]string, 0, len(recipe.Steps))

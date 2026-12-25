@@ -23,7 +23,8 @@ import (
 // of the shipped Schema, because its silhouette sampled onto the 64 x 64 grid
 // no longer overlapped its own mirror image well enough; the Agent then drew
 // the views again and again. This runs the production consistency decision over
-// the fake pictures of front, left, back and right, for every purpose.
+// the fake pictures of front, left, back, right and perspective, for every purpose. The perspective
+// picture has another silhouette height, which only the Schema lets pass (#1429).
 func TestFakeUpstreamViewsPassTheConsistencyChecks(t *testing.T) {
 	loaded, err := catalog.LoadDefault()
 	if err != nil {
@@ -52,7 +53,7 @@ func TestFakeUpstreamViewsPassTheConsistencyChecks(t *testing.T) {
 						continue // the kind of subject changes only the prompt, not the framing
 					}
 					t.Run(fmt.Sprintf("%s %s %s %dx%d", original, purpose.ID, subject.ID, size[0], size[1]), func(t *testing.T) {
-						keys := []string{"front", "left", "back", "right"}
+						keys := []string{"front", "left", "back", "right", "perspective"}
 						pictures := map[generation.AssetID][]byte{}
 						run := skillrun.Run{RecipeID: purpose.RecipeID}
 						var source fakeupstream.File
@@ -70,7 +71,8 @@ func TestFakeUpstreamViewsPassTheConsistencyChecks(t *testing.T) {
 							spec := fakeupstream.PictureSpec{Format: "png", Width: size[0], Height: size[1], Mark: fakeupstream.RequestMark([]byte(key))}
 							if original != "" {
 								spec.Prompt = strings.NewReplacer("{subject_front_constraints}", subject.FrontConstraints,
-									"{subject_view_constraints}", subject.ViewConstraints).Replace(recipes[purpose.RecipeID][key])
+									"{subject_view_constraints}", subject.ViewConstraints,
+									"{subject_perspective_constraints}", subject.PerspectiveConstraints).Replace(recipes[purpose.RecipeID][key])
 								spec.Reference = string(source.Data)
 								if strings.Contains(spec.Prompt, "{subject") {
 									t.Fatalf("a constraint of %s is not filled in: %s", purpose.RecipeID, spec.Prompt)
@@ -99,6 +101,20 @@ func TestFakeUpstreamViewsPassTheConsistencyChecks(t *testing.T) {
 								step.Spec.SourceStepKey, step.Spec.IncludeSourceAsset = "front", true
 							}
 							run.Steps = append(run.Steps, step)
+						}
+						if original == plainRectangle || original == "a knight in green armor" {
+							// Tall enough for its height to show the difference: the same picture
+							// in a view whose height is compared is refused.
+							service := &Service{schema: schema, assets: checkAssets{pictures: pictures}}
+							asLeft := run.Steps[4]
+							asLeft.Spec.Key = "left"
+							checks, err := service.viewChecks(context.Background(), "owner", run, asLeft)
+							if err != nil {
+								t.Fatal(err)
+							}
+							if !failedNames(checks)["silhouette_height_delta"] {
+								t.Errorf("the perspective picture has the front's height: %+v", checks)
+							}
 						}
 						service := &Service{schema: schema, assets: checkAssets{pictures: pictures}}
 						for _, step := range run.Steps {

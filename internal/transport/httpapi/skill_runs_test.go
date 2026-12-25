@@ -66,7 +66,7 @@ func TestThreeViewSkillUsesPreparedGrantAndOnePaidTask(t *testing.T) {
 	_, handler, cookie, session := grantTestBrowserWithApplication(t, nil, []string{"user"})
 	asset := uploadSkillSource(t, handler, cookie)
 	createBody := `{"session_id":"` + session + `","recipe_id":"image-three-view",` +
-		`"recipe_revision":"2026-11-10.243.1","offering_id":"openai/gpt-image-2/image-to-image",` +
+		`"recipe_revision":"2026-12-25.1429.1","offering_id":"openai/gpt-image-2/image-to-image",` +
 		`"source_asset_id":"` + asset + `"}`
 	create := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/skill-runs", createBody, "three-view-request")
 	if create.Code != http.StatusCreated {
@@ -80,7 +80,7 @@ func TestThreeViewSkillUsesPreparedGrantAndOnePaidTask(t *testing.T) {
 			} `json:"spec"`
 		} `json:"steps"`
 	}
-	if err := json.Unmarshal(create.Body.Bytes(), &run); err != nil || run.ID == "" || len(run.Steps) != 4 {
+	if err := json.Unmarshal(create.Body.Bytes(), &run); err != nil || run.ID == "" || len(run.Steps) != 5 {
 		t.Fatalf("three-view run: %s %v", create.Body.String(), err)
 	}
 	replayedCreate := grantTestRequest(t, handler, cookie, http.MethodPost, "/api/v1/skill-runs", createBody, "three-view-request")
@@ -187,10 +187,14 @@ func TestThreeViewRecipePublicationPreservesOldRunAndPreparedInputs(t *testing.T
 	// current validation cannot load.
 	document.Application.Chat.ThreeView.Purposes = nil
 	document.Application.Chat.ThreeView.DefaultPurpose = ""
+	// Nor did it know the views #1429 names per check and leaves out of 3D.
+	document.Application.Chat.ThreeView.Consistency.SilhouetteHeightViews = nil
+	document.Application.Chat.ThreeView.Multiview.ExcludedViews = nil
 	if english, ok := document.Application.Localization.Bundles["en"]; ok {
 		prefix := "chat.skills.recipes[id=image-three-view].steps[key="
 		delete(english.Fields, prefix+"left].label")
 		delete(english.Fields, prefix+"right].label")
+		delete(english.Fields, prefix+"perspective].label")
 		english.Fields[prefix+"side].label"] = "Side"
 		document.Application.Localization.Bundles["en"] = english
 	}
@@ -247,7 +251,7 @@ func TestThreeViewRecipePublicationPreservesOldRunAndPreparedInputs(t *testing.T
 		}
 		if err != nil || prepared.ID == "" || prepared.InputHash == "" || prepared.SessionID != session ||
 			prepared.OfferingID != step.OfferingID || prepared.OfferingRevision != step.OfferingRevision ||
-			!skillrun.MatchesPreparedInput(step, generation.AssetID(asset), "", prepared.NormalizedInput) {
+			!skillrun.MatchesPreparedInput(step, []generation.AssetID{generation.AssetID(asset)}, prepared.NormalizedInput) {
 			t.Fatalf("resolver/run/prepared contract for %s: %+v error=%v", step.Key, prepared, err)
 		}
 		return prepared
@@ -306,7 +310,8 @@ func TestThreeViewRecipePublicationPreservesOldRunAndPreparedInputs(t *testing.T
 		for _, subject := range threeView.SubjectTypes {
 			if subject.ID == threeView.DefaultSubjectType {
 				return strings.NewReplacer("{subject_front_constraints}", subject.FrontConstraints,
-					"{subject_view_constraints}", subject.ViewConstraints).Replace(raw)
+					"{subject_view_constraints}", subject.ViewConstraints,
+					"{subject_perspective_constraints}", subject.PerspectiveConstraints).Replace(raw)
 			}
 		}
 		return raw

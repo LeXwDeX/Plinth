@@ -18,7 +18,7 @@ import { unavailableLabel } from '@/lib/unavailable';
 import { taskAssetRoute } from '@/lib/workspace/model-formats';
 import { dropIntent, isOutsideFileDrag, routeDroppedFiles, unsupportedDropText } from '@/lib/workspace/window-drop';
 import {
-  fourViewRequested, groupMultiview, groupProgress, multiviewPickState, multiviewWaitKey, pickMultiviewModel, remainingCredits, remainingSlots, slotAction, slotReplaceable, threeViewAutoContinuing,
+  finishedDependents, fourViewRequested, groupMultiview, groupProgress, multiviewPickState, multiviewWaitKey, pendingSources, pickMultiviewModel, remainingCredits, remainingSlots, slotAction, slotReplaceable, threeViewAutoContinuing,
   type MultiviewModel, type ThreeViewGroup, type ThreeViewSlot,
 } from '@/lib/workspace/three-view';
 import { cn } from '@/lib/utils';
@@ -129,7 +129,7 @@ export interface ThreeViewCardViewProps {
 }
 
 /**
- * 三视图卡片：一组视图（正 / 左 / 背，右可选，视角键与多视图模型一致，#65），每个视图有自己的状态、第几次尝试、
+ * 三视图卡片：一组视图（正 / 左 / 背，右与只供展示的透视图可选，视角键与多视图模型一致，#65），每个视图有自己的状态、第几次尝试、
  * 按钮，并可拖入或上传图片替换。能不能开始 / 重试由服务端的 startable / retryable 决定，这里只照着画。
  * 「用三视图生成 3D」把已完成视图按视角交给 Schema 声明了多视角输入的模型；「只用正面转 3D」沿用单图转 3D。
  */
@@ -220,13 +220,16 @@ export function ThreeViewCardView({
           }}
         />
       ) : null}
-      <ul className={cn('grid gap-2', group.slots.length > 3 ? 'grid-cols-4' : 'grid-cols-3')} aria-label={text(schema, 'slots')}>
+      <ul className={cn('grid gap-2', group.slots.length === 4 ? 'grid-cols-4' : 'grid-cols-3')} aria-label={text(schema, 'slots')}>
         {group.slots.map((slot) => {
           // #693: a required view the automatic continuation will start has nothing to press.
           const autoLater = autoContinuing && !slot.optional && slot.status === 'not_started';
           const action = autoLater ? null : slotAction(slot);
-          // #691: starting the optional right view has its own words and a quieter button: a three-view does not need it.
+          // #691: starting an optional view (right, perspective) has its own words and a quieter button: a three-view does not need it.
           const optionalStart = action === 'start' && slot.optional;
+          const optionalHint = text(schema, slot.displayOnly ? 'display_only_hint' : 'optional_hint');
+          // #1429: an optional view whose source views are not done has no button and says which ones it waits for.
+          const waitingFor = slot.optional && slot.status === 'not_started' && !action ? pendingSources(group, slot) : [];
           const actionKey = optionalStart ? 'start_optional' : action;
           const actionText = !action || !actionKey ? ''
             : slot.nativeQuote === undefined && slot.creditsMetered && slot.estimatedCredits > 0
@@ -298,7 +301,7 @@ export function ThreeViewCardView({
                 <HintTooltip
                   name={optionalStart ? formatSchemaText(text(schema, 'start_optional'), { view: slot.label }) : text(schema, action)}
                   reason={native && nativeAmount === null ? schemaText(schema, 'ui.unavailable.reason.three_view.price_unknown') : undefined}
-                  hint={optionalStart ? text(schema, 'optional_hint') : undefined}
+                  hint={optionalStart ? optionalHint : undefined}
                   className="w-full min-w-0"
                 >
                   <Action
@@ -327,7 +330,12 @@ export function ThreeViewCardView({
               {action === 'retry' && slot.retryMayChargeAgain ? (
                 <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-retry-vendor-note">{schemaText(schema, 'ui.workspace.tasks.retry_vendor_note')}</span>
               ) : null}
-              {optionalStart ? <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-optional-hint">{text(schema, 'optional_hint')}</span> : null}
+              {optionalStart ? <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-optional-hint">{optionalHint}</span> : null}
+              {waitingFor.length > 0 ? (
+                <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-waiting-source">
+                  {formatSchemaText(text(schema, 'source_wait'), { view: slot.label, views: waitingFor.map((source) => source.label).join(separator) })}
+                </span>
+              ) : null}
               {action && native ? <span className="text-[11px] leading-4 text-muted-foreground" data-testid="three-view-native-price" data-price-source={slot.priceSource}>{nativePrice}</span> : null}
               {onUseRefetched && slot.refetchedAssetId && slotReplaceable(slot) && text(schema, 'use_refetched') ? (
                 <Action
@@ -344,8 +352,12 @@ export function ThreeViewCardView({
                 </Action>
               ) : null}
               {onReplace && slotReplaceable(slot) ? (() => {
-                // #691: replacing the front view leaves the other views made from the old one; the hint says so.
-                const replaceHint = text(schema, slot.key === group.modelSource.slot ? 'replace_front_hint' : 'replace_hint');
+                // #691, #1429: replacing a view leaves the views already made from the old one as they are; the hint says so.
+                const dependents = finishedDependents(group, slot);
+                const replaceHint = slot.key === group.modelSource.slot ? text(schema, 'replace_front_hint')
+                  : dependents.length > 0
+                    ? formatSchemaText(text(schema, 'replace_source_hint'), { view: slot.label, dependents: dependents.map((view) => view.label).join(separator) })
+                    : text(schema, 'replace_hint');
                 return (
                   <HintTooltip name={text(schema, 'replace')} hint={replaceHint} className="w-full min-w-0">
                     <Action

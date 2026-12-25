@@ -60,8 +60,13 @@ type StepSpec struct {
 	// SourceStepKey is empty when the original source asset is used. A step
 	// may consume only an earlier, locally materialized step output.
 	SourceStepKey string `json:"source_step_key,omitempty"`
+	// AdditionalSourceStepKeys are the earlier views the step takes besides the
+	// SourceStepKey one, in this order after it (#1429): a perspective view is
+	// drawn from the front and the left view together. Each must be accepted (or
+	// replaced by the person) before the step starts, like the SourceStepKey one.
+	AdditionalSourceStepKeys []string `json:"additional_source_step_keys,omitempty"`
 	// IncludeSourceAsset makes the run's original source picture the step's
-	// second reference, after the SourceStepKey view (#409). A design sheet's
+	// last reference, after the views it is drawn from (#409). A design sheet's
 	// side views are drawn from the approved front view and the original
 	// picture together; false keeps the one-source input. It requires a
 	// SourceStepKey, so the single-source behavior is unchanged.
@@ -73,6 +78,15 @@ type StepSpec struct {
 	// board (#1214). It is frozen into the steps when the run is created, so a
 	// view started later still records where its picture came from.
 	SourceFromBoard bool `json:"source_from_board,omitempty"`
+}
+
+// SourceStepKeys are the earlier steps whose pictures this step is drawn from,
+// in the order they are sent; empty for a step drawn from the original picture.
+func (spec StepSpec) SourceStepKeys() []string {
+	if spec.SourceStepKey == "" {
+		return nil
+	}
+	return append([]string{spec.SourceStepKey}, spec.AdditionalSourceStepKeys...)
 }
 
 type Step struct {
@@ -283,13 +297,14 @@ type Execution struct {
 	SessionID     string
 	Step          Step
 	SourceAssetID generation.AssetID
-	// SecondSourceAssetID is the step's second reference when its recipe
-	// declares IncludeSourceAsset: the run's original picture, appended after
-	// SourceAssetID (#409). Empty keeps the one-source input.
-	SecondSourceAssetID generation.AssetID
-	OperationID         string
-	IdempotencyKey      string
-	PlanStepID          string
+	// AdditionalSourceAssetIDs are the step's references after SourceAssetID, in
+	// the frozen order: the AdditionalSourceStepKeys views (#1429), then the
+	// run's original picture for a recipe that declares IncludeSourceAsset
+	// (#409). Empty keeps the one-source input.
+	AdditionalSourceAssetIDs []generation.AssetID
+	OperationID              string
+	IdempotencyKey           string
+	PlanStepID               string
 }
 
 type RecipeResolver interface {
