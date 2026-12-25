@@ -26,11 +26,12 @@ func PreparedPrice(prepared PreparedInput) StepPrice {
 }
 
 // PriceBefore is the price a person last knew for a step that runs again: that
-// of the first of its earlier frozen inputs that names one, else the price of
-// the Task itself. Inputs are frozen without a price before the field existed.
+// of the request the new one replaced if it told its price (#1434), else that of
+// the input the Task was admitted with, else the price of the Task itself. Inputs
+// are frozen without a price before the field existed.
 func PriceBefore(ctx context.Context, read func(context.Context, OwnerID, PreparedInputID) (PreparedInput, error),
-	task Task, inputs ...PreparedInputID) (StepPrice, error) {
-	for _, id := range inputs {
+	task Task, replaced, admitted PreparedInputID) (StepPrice, error) {
+	for _, id := range []PreparedInputID{replaced, admitted} {
 		if id == "" {
 			continue
 		}
@@ -40,6 +41,9 @@ func PriceBefore(ctx context.Context, read func(context.Context, OwnerID, Prepar
 		}
 		if err != nil {
 			return StepPrice{}, err
+		}
+		if id == replaced && !prepared.PriceTold {
+			continue
 		}
 		if price := PreparedPrice(prepared); price.named() {
 			return price, nil

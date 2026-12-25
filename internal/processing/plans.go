@@ -271,6 +271,10 @@ type RetryCommand struct {
 	PlanID                   string             `json:"-"`
 	ExpectedPlanVersion      int64              `json:"expected_plan_version"`
 	ExpectedOfferingRevision string             `json:"expected_offering_revision"`
+	// ExpectedPrice is the price on the button: a read shows a retryable step at
+	// today's price (#1434). Without it the stored price stands for what the person
+	// saw, so a caller that names no price still waits once at a changed one.
+	ExpectedPrice *Price `json:"expected_price,omitempty"`
 }
 
 type ResumeCommand struct {
@@ -279,9 +283,9 @@ type ResumeCommand struct {
 	ExpectedPlanVersion      int64              `json:"expected_plan_version"`
 	ExpectedOfferingRevision string             `json:"expected_offering_revision"`
 	AuthorizationRef         string             `json:"authorization_request_id"`
-	// ExpectedPrice is the price the person saw on a plan_offering_changed step,
-	// which a read shows at today's price without storing it. Without it the
-	// stored price stands for what they saw (#1358).
+	// ExpectedPrice is the price the person saw on the paused step, which a read
+	// shows at today's price without storing it. Without it the stored price
+	// stands for what they saw (#1358).
 	ExpectedPrice *Price `json:"expected_price,omitempty"`
 }
 
@@ -655,6 +659,9 @@ func (s *Service) assess(ctx context.Context, plan Plan) Plan {
 			plan.Steps = slices.Clone(plan.Steps)
 			shown := &plan.Steps[index]
 			shown.Retryable = retryable
+			if retryable {
+				s.showTodaysPrice(shown)
+			}
 			if reason != "" {
 				shown.Failure, plan.Failure = reason, reason
 			}
@@ -669,13 +676,15 @@ func (s *Service) assess(ctx context.Context, plan Plan) Plan {
 				return plan
 			}
 			reason, resumable, known := s.resumeOutlook(ctx, plan, index)
-			changed := reason == ReasonOfferingChanged || reason == "" && plan.Steps[index].Failure == ReasonOfferingChanged
-			if !known || reason == "" && !changed {
+			// The first consent click only prepares the frozen input; every other
+			// continue runs at today's price, so that is the one to show.
+			priced := reason != "" || plan.Steps[index].Failure != ReasonConsentRequired
+			if !known || reason == "" && !priced {
 				return plan
 			}
 			plan.Steps = slices.Clone(plan.Steps)
 			shown := &plan.Steps[index]
-			if changed {
+			if priced && resumable {
 				s.showTodaysPrice(shown)
 			}
 			if reason != "" {
@@ -842,15 +851,16 @@ func (s *Service) Retry(ctx context.Context, command RetryCommand) (Plan, error)
 		if step.State != Failed {
 			continue
 		}
-		return s.retryStep(ctx, &plan, index, command.ExpectedOfferingRevision)
+		return s.retryStep(ctx, &plan, index, command.ExpectedOfferingRevision, seenPrice(*step, command.ExpectedPrice))
 	}
 	return Plan{}, ErrConflict
 }
 
 // retryStep turns one failed step back into a fresh paid attempt (#326). It
 // is shared by the person's Retry and the Agent's revise operation retry, so
-// both judge a certain failure and reset the frozen identity the same way.
-func (s *Service) retryStep(ctx context.Context, plan *Plan, index int, expectedOfferingRevision string) (Plan, error) {
+// both judge a certain failure and reset the frozen identity the same way. seen
+// is the price the person knows; at any other one the step waits for them.
+func (s *Service) retryStep(ctx context.Context, plan *Plan, index int, expectedOfferingRevision string, seen Price) (Plan, error) {
 	step := &plan.Steps[index]
 	if step.TaskID == "" {
 		return Plan{}, ErrConflict
@@ -894,7 +904,7 @@ func (s *Service) retryStep(ctx context.Context, plan *Plan, index int, expected
 	if priceErr != nil {
 		return Plan{}, ErrConflict
 	}
-	repriced := !stepPrice(*step).same(Price{credits, quote})
+	repriced := !seen.same(Price{credits, quote})
 	step.Input = input
 	step.Revision, step.EstimatedCredits, step.NativeQuote = offering.Revision, credits, quote
 	step.Retry++
@@ -1369,8 +1379,11 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 		if settled, err := s.checkDelivery(ctx, plan, step); settled || err != nil {
 			return err
 		}
-		accepted, err := s.gateway.SubmitPrepared(ctx, generation.SubmitPreparedCommand{Harness: plan.Harness, OwnerID: plan.OwnerID, SessionID: plan.SessionID, PreparedInputID: step.PreparedInputID, IdempotencyKey: stepKey, OperationID: step.OperationID, PlanStepID: step.PlanStepID, AuthorizationRef: step.AuthorizationRef})
+		accepted, err := s.gateway.SubmitPrepared(ctx, generation.SubmitPreparedCommand{Harness: plan.Harness, OwnerID: plan.OwnerID, SessionID: plan.SessionID, PreparedInputID: step.PreparedInputID, IdempotencyKey: stepKey, OperationID: step.OperationID, PlanStepID: step.PlanStepID, AuthorizationRef: step.AuthorizationRef, RetryOf: attempts(*step)})
 		if err != nil {
+			if errors.Is(err, generation.ErrResultRefetched) {
+				return s.holdRefusedRetry(ctx, plan, step)
+			}
 			if errors.Is(err, generation.ErrConversionInProgress) {
 				// Another active run of this exact conversion (a direct Agent
 				// run or another step) owns the source and formats. Nothing

@@ -303,7 +303,7 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 		OfferingID: frozen.OfferingID, Input: input,
 		SceneID: frozen.SceneID, ManifestID: frozen.ManifestID, ManifestHash: frozen.ManifestHash,
 		SourceSceneObjectID: frozen.SourceSceneObjectID, SourceSceneRevision: frozen.SourceSceneRevision,
-		BoardAssets: frozen.BoardAssets,
+		BoardAssets: frozen.BoardAssets, PriceTold: true,
 	}
 	command.ParameterReasons = make(map[string]string, len(frozen.ParameterAdjustments))
 	command.ParameterSources = make(map[string]string, len(frozen.ParameterAdjustments))

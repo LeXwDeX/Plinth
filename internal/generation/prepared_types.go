@@ -29,7 +29,10 @@ type PrepareInputCommand struct {
 	// BoardAssets are the resolved input assets this step took from the board
 	// (#1214), as the caller decided from the turn's frozen board facts.
 	// Evidence only, like ModelChoice.
-	BoardAssets         []AssetID
+	BoardAssets []AssetID
+	// RetryOf and PriceTold are kept on the frozen input, see PreparedInput.
+	RetryOf             TaskID
+	PriceTold           bool
 	OwnerID             OwnerID
 	SessionID           string
 	Capability          Capability
@@ -151,6 +154,15 @@ type PreparedInput struct {
 	// (the version chain) tell "from the board" by. It is excluded from
 	// InputHash; a record written before the field existed has none.
 	BoardAssets []AssetID `json:"board_assets,omitempty"`
+	// RetryOf is the failed Task this input runs again as its paid retry, so that
+	// SubmitPrepared finds it wherever the retry is confirmed (#1430). Like
+	// BoardAssets it is not part of InputHash.
+	RetryOf TaskID `json:"retry_of,omitempty"`
+	// PriceTold says that a request made from this input answers with its price,
+	// so that is the price the person last knew when a newer Catalog replaces the
+	// request (#1434). A request made before the field existed never told it.
+	// Not part of InputHash.
+	PriceTold bool `json:"price_told,omitempty"`
 	// ReferenceLimit is set when a KeepFirstReferences preparation kept only
 	// the first reference pictures; ReferenceNote is its Schema note. Both are
 	// answered once and not stored.
@@ -207,6 +219,9 @@ type SubmitPreparedCommand struct {
 	// AuthorizationRef is an opaque execution-grant request ID. The SQLite
 	// Create transaction verifies its separate human decision and exact input.
 	AuthorizationRef string
+	// RetryOf are the earlier attempts of a step a plan or skill run pays for
+	// again (ExecutionAdmission.RetryOf). A replay does not look at it.
+	RetryOf []TaskID
 }
 
 type PreparedInputStore interface {

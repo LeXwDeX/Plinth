@@ -59,7 +59,8 @@ OVERSIZE = {
     # +2: the formats of a task notice, one field of an existing struct (#1395).
     "internal/transport/httpapi/server.go": 4375,
     # +7: the registration of migration 0122 (#1081).
-    "internal/adapters/sqlite/repository.go": 3317,
+    # +3: the call of the free refetch check in the Task transaction, which is in upstream_refetch.go (#1430).
+    "internal/adapters/sqlite/repository.go": 3320,
     "scripts/acceptance/release-1-9-0-browser.mjs": 3255,
     # +1: wiring the choice card's step parameters (#1378).
     "internal/app/app.go": 3115,

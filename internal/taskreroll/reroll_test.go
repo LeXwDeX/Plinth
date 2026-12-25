@@ -88,6 +88,7 @@ func (k *fakeKernel) PrepareInput(_ context.Context, cmd generation.PrepareInput
 		OwnerID: cmd.OwnerID, SessionID: cmd.SessionID, Capability: cmd.Capability, OfferingID: cmd.OfferingID,
 		OfferingRevision: "rev-1", NormalizedInput: cmd.Input, InputHash: "hash",
 		SceneID: cmd.SceneID, ManifestID: cmd.ManifestID, ManifestHash: cmd.ManifestHash,
+		RetryOf: cmd.RetryOf, PriceTold: cmd.PriceTold,
 	}
 	prepared.NativeQuote, prepared.EstimatedCredits, prepared.CreditsMetered = k.price.Quote, k.price.Credits, k.price.Credits > 0
 	if k.price.Revision != "" {

@@ -5,7 +5,7 @@ import type { OfferingWire } from '@/lib/agent-offerings';
 import type { ProductSchema } from '@/lib/product-schema';
 import {
   fetchProcessingPlan, isSubmissionUnknown, needsStepConsent, pausedResumableStep, planHoldsModel, processingPlanRoute, resumeButtonLabel,
-  resumeProcessingPlan, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, StepChangedError, stepCreditSuffix,
+  resumeProcessingPlan, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, StepChangedError, stepPriceSuffix,
   checkpointStopsPlan, continuePastCheckpoint, failedCheckpointStep,
   type PendingStepGrant, type ProcessingPlan, type ProcessingPlanStep,
 } from './processing-plan';
@@ -138,14 +138,14 @@ describe('which plan holds its model in the 加工 panel', () => {
 });
 
 describe('the words on the resume button', () => {
-  it('names the credits of the Offering for a plain resume, and the unknown-cost text without one', () => {
+  it('names the credits of the step for a plain resume, and the unknown-cost text without one', () => {
     expect(resumeButtonLabel(schema, step(), false, offering())).toBe(`${messages['ui.workspace.processing.plan_resume']} · 10`);
     expect(resumeButtonLabel(schema, step(), false, undefined)).toBe(
       `${messages['ui.workspace.processing.plan_resume']} · ${messages['ui.workspace.processing.plan_credits_unknown']}`,
     );
-    expect(stepCreditSuffix(schema, offering())).toBe(' · 10');
+    expect(stepPriceSuffix(schema, offering(), step())).toBe(' · 10');
     // A provider that does not bill in credits names none.
-    expect(stepCreditSuffix(schema, offering({ credits_metered: false }))).toBe('');
+    expect(stepPriceSuffix(schema, offering({ credits_metered: false }), step())).toBe('');
     expect(resumeButtonLabel(schema, step(), false, offering({ credits_metered: false }))).toBe(messages['ui.workspace.processing.plan_resume']);
     expect(resumeButtonLabel(schema, step({ native_quote: null }), false, offering())).toBe(
       `${messages['ui.workspace.processing.plan_resume']} · ${messages['ui.pricing.unknown']}`,
@@ -164,22 +164,23 @@ describe('the words on the resume button', () => {
     const consent = step({ failure: 'plan_consent_required', estimated_credits: 90 });
     const tripo = offering({ estimated_credits: 90 });
     expect(resumeButtonLabel(schema, consent, false, tripo)).toBe(`${messages['ui.workspace.processing.plan_prepare_step']} · 90`);
-    // The confirmation approves the input the step froze; preparing it prices it against the current Offering.
+    // Extras are in the price the step froze and not in the Offering's default: both clicks name the former (#1434).
     expect(resumeButtonLabel(schema, { ...consent, estimated_credits: 95 }, true, tripo)).toBe(`${messages['ui.workspace.processing.plan_confirm_step']} · 95`);
-    expect(resumeButtonLabel(schema, { ...consent, estimated_credits: 95 }, false, tripo)).toBe(`${messages['ui.workspace.processing.plan_prepare_step']} · 90`);
+    expect(resumeButtonLabel(schema, { ...consent, estimated_credits: 95 }, false, tripo)).toBe(`${messages['ui.workspace.processing.plan_prepare_step']} · 95`);
     expect(resumeButtonLabel(schema, consent, true, tripo)).toBe(`${messages['ui.workspace.processing.plan_confirm_step']} · 90`);
     expect(resumeButtonLabel(schema, consent, true, offering({ credits_metered: false }))).toBe(messages['ui.workspace.processing.plan_confirm_step']);
   });
 
-  it('prefers the price the step froze over the Offering estimate', () => {
-    expect(stepCreditSuffix(schema, offering({ estimated_credits: 40 }), step({ estimated_credits: 90 }))).toBe(' · 90');
-    expect(stepCreditSuffix(schema, offering({ estimated_credits: 40 }))).toBe(' · 40');
+  it('never names the Offering estimate in place of the price of the step (#1434)', () => {
+    expect(stepPriceSuffix(schema, offering({ estimated_credits: 40 }), step({ estimated_credits: 90 }))).toBe(' · 90');
+    expect(stepPriceSuffix(schema, offering({ estimated_credits: 40 }), step({ estimated_credits: undefined })))
+      .toBe(` · ${messages['ui.workspace.processing.plan_credits_unknown']}`);
   });
 
-  it('continues a step frozen again on the saved file at the current price, with no consent grant yet (#326)', () => {
-    const refrozen = step({ failure: 'plan_resume_saved_file', estimated_credits: 10 });
+  it('continues a step to be frozen again on the saved file at the price the server shows for it, with no consent grant yet (#326)', () => {
+    const refrozen = step({ failure: 'plan_resume_saved_file', estimated_credits: 15 });
     expect(needsStepConsent(refrozen)).toBe(false);
-    expect(resumeButtonLabel(schema, refrozen, false, offering({ estimated_credits: 15 }))).toBe(`${messages['ui.workspace.processing.plan_resume']} · 15`);
+    expect(resumeButtonLabel(schema, refrozen, false, offering({ estimated_credits: 10 }))).toBe(`${messages['ui.workspace.processing.plan_resume']} · 15`);
   });
 
   it('asks to check the last submission when its result is unknown', () => {
@@ -216,7 +217,7 @@ describe('continuing a paused step', () => {
     const refreshOfferings = offeringsNow();
     await expect(resumeProcessingPlan(base({ fetcher, refreshOfferings }))).resolves.toEqual({ kind: 'resumed' });
     expect(refreshOfferings).toHaveBeenCalledTimes(1);
-    expect(calls).toEqual([{ url: resumeUrl, method: 'POST', body: { expected_plan_version: 3, expected_offering_revision: 'r1' } }]);
+    expect(calls).toEqual([{ url: resumeUrl, method: 'POST', body: { expected_plan_version: 3, expected_offering_revision: 'r1', expected_price: { estimated_credits: 10 } } }]);
   });
 
   it('names and sends the price of a step shown at a new one (#1358)', async () => {

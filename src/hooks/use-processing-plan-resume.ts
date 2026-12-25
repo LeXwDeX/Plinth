@@ -25,8 +25,11 @@ export function useProcessingPlanResume(plan: ProcessingPlan | null | undefined,
   const { schema } = useProductSchema();
   const { offerings, refresh } = useModelProcessingCapabilities();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [pendingGrant, setPendingGrant] = useState<PendingStepGrant | null>(null);
+  // Both belong to the plan they came from: the 加工 tab can switch to another plan of the model (#1355).
+  const [failed, setFailed] = useState<{ planId: string; message: string } | null>(null);
+  const [granted, setGranted] = useState<{ planId: string; grant: PendingStepGrant } | null>(null);
+  const error = failed && (!plan || plan.id === failed.planId) ? failed.message : '';
+  const pendingGrant = granted && plan?.id === granted.planId ? granted.grant : null;
   const step = pausedResumableStep(plan);
   const submissionUnknown = step ? isSubmissionUnknown(step) : false;
   // A resume is confirmed at the Offering's current cost; without an available Offering it cannot continue.
@@ -37,16 +40,16 @@ export function useProcessingPlanResume(plan: ProcessingPlan | null | undefined,
   const resume = useCallback(async () => {
     if (!plan || !step || !available || busy) return;
     setBusy(true);
-    setError('');
+    setFailed(null);
     try {
-      const outcome = await resumeProcessingPlan({ schema, plan, step, offering, pendingGrant, refreshOfferings: refresh, onGrant: setPendingGrant });
+      const outcome = await resumeProcessingPlan({ schema, plan, step, offering, pendingGrant, refreshOfferings: refresh, onGrant: (grant) => setGranted({ planId: plan.id, grant }) });
       if (outcome.kind === 'resumed') {
         await onResumed();
-        setPendingGrant(null);
+        setGranted(null);
       }
     } catch (cause) {
-      if (cause instanceof StepChangedError) setPendingGrant(null);
-      setError(cause instanceof Error ? cause.message : schemaText(schema, 'ui.workspace.processing.submit_failed'));
+      if (cause instanceof StepChangedError) setGranted(null);
+      setFailed({ planId: plan.id, message: cause instanceof Error ? cause.message : schemaText(schema, 'ui.workspace.processing.submit_failed') });
       onFailed?.();
     } finally {
       setBusy(false);

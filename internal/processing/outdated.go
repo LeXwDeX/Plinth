@@ -70,16 +70,20 @@ func (s *Service) todaysPrice(step Step) (Price, bool) {
 // Any other one stops at plan_offering_changed with that price, whatever the
 // approval mode, and the next continue pays it (#1358).
 func (s *Service) sawTodaysPrice(command ResumeCommand, step Step) bool {
-	seen := stepPrice(step)
-	if command.ExpectedPrice != nil {
-		seen = *command.ExpectedPrice
-	}
 	today, ok := s.todaysPrice(step)
-	return ok && seen.same(today)
+	return ok && seenPrice(step, command.ExpectedPrice).same(today)
 }
 
-// showTodaysPrice puts the price a continue would freeze on a step shown as
-// plan_offering_changed, in place of the one it was frozen at. Its revision
+// seenPrice is the price the person's request names, else the stored one.
+func seenPrice(step Step, expected *Price) Price {
+	if expected != nil {
+		return *expected
+	}
+	return stepPrice(step)
+}
+
+// showTodaysPrice puts the price a continue or a retry would freeze on the step
+// as it is shown, in place of the one it was frozen at. Its revision
 // stays the frozen one and the stored step is not changed; a price that cannot
 // be worked out now leaves the old one.
 func (s *Service) showTodaysPrice(step *Step) {
