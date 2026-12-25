@@ -201,9 +201,9 @@ GRANDFATHERED = {
     # +446 bytes: a card that mentions another brand, and a correction that breaks off (#1430), execution contract changes.
     # +440 bytes: how the server knows that the person started a task, and where it says so (#1430), a data
     # contract change.
-    # +1221 bytes: what a refused private dispatch leaves behind, how each failed conversion submission ends, and why
+    # +1307 bytes: what a refused private dispatch leaves behind, how each failed conversion submission ends, and why
     # an unknown one has no free refetch (#1436), execution contract changes.
-    "docs/architecture/07-generation-processing.md": (1032502, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1032588, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

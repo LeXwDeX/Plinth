@@ -314,6 +314,42 @@ func TestPostSuccess429RetriesTheSelectedFormat(t *testing.T) {
 	}
 }
 
+// #1436: after success nothing is asked of the upstream before the POST, so an
+// outage would repeat it every poll until the deadline. The wait doubles up to
+// five minutes, and the format is still sent once when the upstream is back.
+func TestPostSuccessUnsentConversionBacksOff1436(t *testing.T) {
+	down := httptest.NewServer(http.NotFoundHandler())
+	adapter := newAdapterWithImage(t, down, nil, selectedSetOffering(t))
+	down.Close()
+	permit := &conversionPermit{}
+	ctx := generation.WithDispatchCheckpointer(context.Background(), permit)
+	request := generation.ObserveRequest{
+		TaskID: "parent", AttemptID: "attempt", Offering: selectedSetOffering(t), PostSuccess: true,
+		Job:   generation.UpstreamJob{ProviderID: "tripo", RemoteID: "parent"},
+		Input: json.RawMessage(`{"output_formats":["FBX"],"authorize_extra_credits":true}`),
+	}
+	for round, want := range []time.Duration{2, 2, 4, 8, 16, 32, 64, 128, 256, 300, 300} {
+		unsent, err := adapter.Observe(ctx, request)
+		if err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		if unsent.PollAfter != want*time.Second || unsent.Dispatch == nil || unsent.Dispatch.Result != generation.DispatchResultNotDispatched {
+			t.Fatalf("round %d: wait %s, want %s; receipt %+v", round, unsent.PollAfter, want*time.Second, unsent.Dispatch)
+		}
+		permit.settle(t, unsent)
+		request.Opaque = unsent.Opaque
+	}
+	upstream := &refusalUpstream{refuse: func(string, int, http.ResponseWriter) bool { return false }}
+	submitted, err := newAdapterWithImage(t, upstream.server(t), nil, selectedSetOffering(t)).Observe(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if submitted.Dispatch == nil || submitted.Dispatch.Result != generation.DispatchResultDispatched || upstream.count("FBX") != 1 ||
+		strings.Contains(string(submitted.Opaque), `"unsent"`) {
+		t.Fatalf("FBX was not sent once after the outage: %+v opaque %s", submitted, submitted.Opaque)
+	}
+}
+
 // Post-success: when the budget is spent the selected format fails and only
 // its own slot is asserted failed.
 func TestPostSuccess429FailsTheFormatAfterTheBudget(t *testing.T) {

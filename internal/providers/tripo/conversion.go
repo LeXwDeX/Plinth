@@ -585,6 +585,9 @@ type postSuccessState struct {
 	SubmissionKey string                    `json:"submission_key,omitempty"`
 	Format        string                    `json:"format,omitempty"`
 	Conversions   map[string]conversionItem `json:"conversions"`
+	// Unsent counts the conversion POSTs in a row that never got a connection
+	// after the Task succeeded; it only spaces the next ones out.
+	Unsent int `json:"unsent,omitempty"`
 }
 
 // observePostSuccessConversion 是成功后观察的 Tripo 私有编排：
@@ -818,11 +821,17 @@ func (a *Adapter) observePostSuccessConversion(
 			if err != nil {
 				logConversionFailure(ctx, request, format, err)
 				// No connection was made: nothing reached the upstream, so the
-				// format is sent again on a later poll (#1436).
+				// format is sent again on a later poll (#1436). No status GET
+				// comes before this POST, and the run may last a day: the wait
+				// doubles, or an outage would repeat the POST every poll.
 				if permit != nil && conversionNeverSent(err) {
 					permit.Result = generation.DispatchResultNotDispatched
 					restoreConversionItem(state.Conversions, format, previous, existed)
 					slot.Release()
+					state.Unsent++
+					if inflight == 0 {
+						base.PollAfter = max(base.PollAfter, conversionUnsentWait(state.Unsent))
+					}
 					base.Phase = generation.UpstreamRunning
 					base.Progress = 50
 					base.DedupeKey = privateDedupeKey("convert", format, "not-sent", strconv.Itoa(len(state.Conversions)))
@@ -880,6 +889,7 @@ func (a *Adapter) observePostSuccessConversion(
 				RetryAttempts:    attempts,
 				Attempts:         previous.Attempts,
 			}
+			state.Unsent = 0
 			state.Stage = "models/convert"
 			state.SubmissionKey = submissionKey
 			state.Format = format

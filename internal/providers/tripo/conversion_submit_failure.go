@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"syscall"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
@@ -22,6 +23,12 @@ func conversionNeverSent(err error) bool {
 	}
 	f := provider.Failure
 	return f.Class == generation.FailureTransport && f.Retryable && !f.Ambiguous && f.UpstreamStatus == 0
+}
+
+// conversionUnsentWait spaces out the POSTs of a conversion that keeps finding no
+// connection: 1, 2, 4… seconds, capped at maximumConversionRateLimitWait.
+func conversionUnsentWait(count int) time.Duration {
+	return min(time.Second<<min(max(count, 1)-1, 9), maximumConversionRateLimitWait)
 }
 
 // logConversionFailure records why one conversion POST failed (#1436): the next
