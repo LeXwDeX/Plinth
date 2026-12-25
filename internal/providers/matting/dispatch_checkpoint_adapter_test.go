@@ -9,8 +9,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/providers/matting"
 )
 
 type mattingRecordingCheckpointer struct {
@@ -127,6 +129,29 @@ func TestStartPendingCheckpointYieldsZeroSubmits(t *testing.T) {
 	if hits := mattingCreateHits.Load(); hits != 0 {
 		t.Fatalf("create endpoint hits = %d; want 0（禁止发送）", hits)
 	}
+}
+
+// TestStartRefusedPermitEndsTheBodyWriter 许可失败时没有人读请求体，写协程必须
+// 退出（#1399）：气泡结束时仍有阻塞的协程，synctest 会报 deadlock。
+func TestStartRefusedPermitEndsTheBodyWriter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		adapter, err := matting.New(matting.Config{
+			BaseURL:     "http://matting.invalid",
+			APIKey:      "matting-key",
+			HTTPClient:  &http.Client{},
+			InputAssets: memoryInputs{content: []byte("input-image")},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = adapter.Start(
+			generation.WithDispatchCheckpointer(t.Context(), &mattingRecordingCheckpointer{pending: true}),
+			mattingDispatchStartRequest("sub-matting-writer"),
+		)
+		if !errors.Is(err, generation.ErrDispatchPending) {
+			t.Fatalf("err = %v; want ErrDispatchPending", err)
+		}
+	})
 }
 
 // TestStartWithoutCheckpointerKeepsDirectPath 直连兼容：无回执、正常提交。

@@ -215,6 +215,8 @@ func (a *Adapter) Start(
 		)
 	}
 	reader, writer := io.Pipe()
+	// Ends the writer below when Start returns without reading the body (#1399).
+	defer reader.Close()
 	form := multipart.NewWriter(writer)
 	contentType := form.FormDataContentType()
 	go func() {
