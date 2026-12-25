@@ -641,7 +641,7 @@ func (executor *Executor) execute(
 		// Agent's model argument, the approved plan's pin, the session's
 		// production purpose and the defaults decide, in that order (#810: the
 		// workspace picker's value does not).
-		choice, err := executor.chooseOffering(command, capability, arguments,
+		choice, err := executor.chooseStepOffering(ctx, &command, capability, arguments,
 			modelInputFor(referenceURLs, multiview),
 			executor.pinnedModel(ctx, command, capability))
 		if err != nil {

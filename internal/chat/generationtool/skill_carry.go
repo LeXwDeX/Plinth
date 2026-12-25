@@ -41,6 +41,36 @@ func (executor *Executor) carriedStepDecided(ctx context.Context, command chat.T
 	})
 }
 
+// chooseStepOffering is chooseOffering for a call that may carry a Skill. An
+// active plan decides only the models it allows: when the choice lands on
+// another one, the step is not decided, so a call that names no model goes to
+// one that takes the Skill, and CarriedStepDecided follows the final model.
+func (executor *Executor) chooseStepOffering(ctx context.Context, command *chat.ToolCommand, capability generation.Capability,
+	arguments map[string]json.RawMessage, input modelInput, planPin string) (offeringChoice, error) {
+	choice, err := executor.chooseOffering(*command, capability, arguments, input, planPin)
+	if err != nil || choice.Refusal != "" || !command.CarriedStepDecided || executor.carriedStepDecided(ctx, *command) ||
+		executor.planAllowsStep(ctx, *command, capability, choice.Offering) {
+		return choice, err
+	}
+	command.CarriedStepDecided = false
+	choice, err = executor.chooseOffering(*command, capability, arguments, input, planPin)
+	command.CarriedStepDecided = err == nil && choice.Refusal == "" && executor.planAllowsStep(ctx, *command, capability, choice.Offering)
+	return choice, err
+}
+
+// stepModelChoice is modelChoiceOf for a call that may carry a Skill. Beside an
+// active plan the model may have been chosen among those that take the Skill
+// (chooseStepOffering), also when the call is read back after a wait: a purpose
+// that recommended it there is still named.
+func (executor *Executor) stepModelChoice(ctx context.Context, command chat.ToolCommand, offering generation.Offering, input json.RawMessage) *modelChoice {
+	choice := executor.modelChoiceOf(command, offering, input)
+	if choice == nil || choice.Source != "default" || !command.CarriedStepDecided || executor.carriedStepDecided(ctx, command) {
+		return choice
+	}
+	command.CarriedStepDecided = false
+	return executor.modelChoiceOf(command, offering, input)
+}
+
 // carriedSkillGivesWay reports whether the step runs without the carried Skill:
 // its model cannot take it, and that model is the person's, by the decided step
 // the session's lock or the arguments of the card option they picked. An active

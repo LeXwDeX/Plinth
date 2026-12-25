@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -225,6 +226,7 @@ func TestActivePlanDecidesOnlyTheModelsItAllows1447(t *testing.T) {
 	}{
 		"the plan's model":             {budget.PlanStep{Capability: string(generation.TextToImage), OfferingID: "fake/plain"}, "plain", "fake/plain"},
 		"a model outside the plan":     {budget.PlanStep{Capability: string(generation.TextToImage), OfferingID: "fake/large"}, "plain", ""},
+		"the plan's, none named":       {budget.PlanStep{Capability: string(generation.TextToImage), OfferingID: "fake/large"}, "", "fake/large"},
 		"an edit planned, a new image": {budget.PlanStep{Capability: string(generation.ImageToImage), OfferingID: "fake/plain"}, "", "fake/large"},
 	} {
 		executor, refine, configuration := skillChoiceRig(t)
@@ -242,6 +244,37 @@ func TestActivePlanDecidesOnlyTheModelsItAllows1447(t *testing.T) {
 		}
 		if got != test.submitted {
 			t.Errorf("%s: submitted on %q, want %q: %+v", name, got, test.submitted, result)
+		}
+	}
+}
+
+// #1447: the approval card and the finished reply name the same chooser. The
+// purpose's first model takes no Skill, so its second one ran, beside a plan
+// that has only the tool's other capability or fixes that second model.
+func TestTheModelBesideAPlanIsStillThePurposes1447(t *testing.T) {
+	for name, step := range map[string]budget.PlanStep{
+		"an edit planned":  {Capability: string(generation.ImageToImage), OfferingID: "fake/plain"},
+		"the plan's model": {Capability: string(generation.TextToImage), OfferingID: "fake/large"},
+	} {
+		executor, refine, configuration := skillChoiceRig(t)
+		gateway := &planGateway1447{offerings: []generation.Offering{textModel1447("plain", 0), textModel1447("large", 5000, executor.chat.Skills.Feature)}}
+		withGrants1447(executor, gateway, noOperation1447{})
+		executor.grants.Modes, executor.grants.Budgets = budgetMode1447{}, activePlan1447{plan: budget.Plan{Steps: []budget.PlanStep{step}}}
+		usage := &executor.chat.Image2DUsage
+		usage.Profiles = slices.Clone(usage.Profiles)
+		for index := range usage.Profiles {
+			usage.Profiles[index].RecommendedOfferings = map[string][]string{string(generation.TextToImage): {"fake/plain", "fake/large"}}
+		}
+		command := carriedCommand1447(refine, configuration)
+		_, _ = executor.Execute(context.Background(), command, func(chat.ToolObservation) error { return nil })
+		if len(gateway.submitted) != 1 || gateway.submitted[0].OfferingID != "fake/large" || gateway.submitted[0].ModelChoice == nil ||
+			gateway.submitted[0].ModelChoice.Source != "profile" {
+			t.Errorf("%s: submitted = %+v", name, gateway.submitted)
+		}
+		// The resumed call reads its Task back with the flag Execute sets at first.
+		command.CarriedStepDecided = executor.carriedStepDecided(context.Background(), command, command.Tool.Execution.Capabilities...)
+		if choice := executor.modelChoiceFor(context.Background(), command, gateway.offerings[1], json.RawMessage(`{}`)); choice == nil || choice.Source != "profile" {
+			t.Errorf("%s: read back = %+v", name, choice)
 		}
 	}
 }
