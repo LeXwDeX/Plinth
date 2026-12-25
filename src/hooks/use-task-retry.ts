@@ -6,6 +6,7 @@ import { create } from 'zustand';
 
 import { useProductSchema } from '@/components/product-schema-provider';
 import { submitDirectTask, type PendingDirectTask } from '@/components/workspace/canvas-image-actions';
+import { createPressPause } from '@/hooks/use-press-pause';
 import { reasonOf } from '@/lib/problem-reference';
 import { refreshFailedTasks } from '@/lib/workspace/task-read';
 import { awaitingPriceText, requestRetry, RetryRefused } from '@/lib/workspace/task-retry';
@@ -27,6 +28,8 @@ export const useTaskRetryStore = create<TaskRetryState>(() => ({ retrying: {}, a
 
 // Taken synchronously before the first await: a double click (or both places at once) gets past no re-render.
 const inFlight = new Set<string>();
+// #1441: per task, a press right after 重试 became its confirmation (or the other way round) is no answer to what it says now.
+const pause = createPressPause();
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   if (!(key in record)) return record;
@@ -50,9 +53,11 @@ export function useTaskRetry() {
   const awaiting = useTaskRetryStore((state) => state.awaiting);
   const retried = useTaskRetryStore((state) => state.retried);
 
-  const retryTask = useCallback(async (task: TrackedTask) => {
+  const retryTask = useCallback(async (task: TrackedTask, clicks = 1) => {
     const id = task.taskId;
-    if (inFlight.has(id) || !task.sessionId || useTaskRetryStore.getState().retried[id]) return;
+    if (inFlight.has(id) || !task.sessionId || useTaskRetryStore.getState().retried[id] || pause.tooSoon(id)) return;
+    const waiting = useTaskRetryStore.getState().awaiting[id];
+    if (waiting && clicks > 1) return; // the second half of a slow double click confirms no price
     inFlight.add(id);
     useTaskRetryStore.setState((state) => ({ retrying: { ...state.retrying, [id]: true } }));
     const started = (taskId: string) => {
@@ -64,7 +69,6 @@ export function useTaskRetry() {
       toast.success(text('ui.workspace.tasks.retry_started'));
     };
     try {
-      const waiting = useTaskRetryStore.getState().awaiting[id];
       if (waiting) {
         // Second click: the person confirmed this paid retry, so it goes through the ordinary approval and submit.
         started(await submitDirectTask(schema, waiting));
@@ -75,6 +79,7 @@ export function useTaskRetry() {
         started(outcome.taskId);
         return;
       }
+      pause.changed(id);
       useTaskRetryStore.setState((state) => ({
         awaiting: {
           ...state.awaiting,
@@ -88,6 +93,7 @@ export function useTaskRetry() {
     } catch (cause) {
       // A refused confirmation is not asked for again as it is: its input may be out of date (#1358). The next click asks
       // the server, which answers with the retry that exists by now or prepares it again.
+      if (waiting) pause.changed(id);
       useTaskRetryStore.setState((state) => ({ awaiting: without(state.awaiting, id) }));
       // The card may be out of date, e.g. a free refetch started elsewhere runs (#1356); the retry, or the
       // submission of one that waited for confirmation, is refused then.

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { useWorkspaceStore } from '@/store/workspace-store';
 import { mergeNewestPage, prependOlderPage } from '@/lib/chat/message-pages';
 import { latestToolCallCount } from '@/lib/chat/tool-call-count';
-import { clearDraft } from '@/lib/chat/composer-draft';
+import { clearDraft, clearHeldMessages } from '@/lib/chat/composer-draft';
 import { forgetLastObject } from '@/lib/workspace/last-object';
 import { useSendQueueStore } from '@/store/send-queue-store';
 import { forgetSessionContext } from '@/store/session-context-store';
@@ -312,6 +312,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       // #665: messages queued in a deleted session never go out; its draft and remembered object are swept with it.
       useSendQueueStore.getState().forgetSession(id);
       clearDraft(id);
+      clearHeldMessages(id);
       forgetLastObject(id);
       forgetSessionContext(id);
       useWorkspaceStore.getState().forgetSessionTasks(id);

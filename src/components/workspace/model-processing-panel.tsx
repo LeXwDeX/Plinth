@@ -6,6 +6,7 @@ import useSWR from 'swr';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { SchemaParameters, schemaParameterValues } from '@/components/form/schema-parameters';
 import { useModelProcessingCapabilities } from '@/hooks/use-model-processing-capabilities';
+import { usePressPause } from '@/hooks/use-press-pause';
 import { useProcessingPlanResume } from '@/hooks/use-processing-plan-resume';
 import { usePurposeParameters } from '@/hooks/use-purpose-parameters';
 import { offeringFixedValues } from '@/lib/agent-offerings';
@@ -105,10 +106,14 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
     const body: { plans?: ProcessingPlan[] } = await response.json();
     const listed = body.plans ?? [];
     if (!openedPlan || listed.some((plan) => plan.id === openedPlan)) return listed;
-    // The list is bounded; an old plan is read by itself. One that is gone leaves the newest plan. After any other
-    // failed read the plan stays as last read, so the buttons do not move to another plan under the pointer.
-    const opened = await fetchProcessingPlan(schema, openedPlan)
-      .catch((cause: unknown) => (!(cause instanceof PlanMissingError) && lastOpened.current?.id === openedPlan ? lastOpened.current : null));
+    // The list is bounded; an old plan is read by itself. One that is gone leaves the newest plan and is not asked for
+    // again (#1441). After any other failed read the plan stays as last read, so the buttons do not move to another
+    // plan under the pointer.
+    const opened = await fetchProcessingPlan(schema, openedPlan).catch((cause: unknown) => {
+      if (cause instanceof PlanMissingError) setOpenedPlan((current) => (current === openedPlan ? '' : current));
+      else if (lastOpened.current?.id === openedPlan) return lastOpened.current;
+      return null;
+    });
     lastOpened.current = opened;
     return opened ? [...listed, opened] : listed;
   }, { refreshInterval: 2000, revalidateOnFocus: false });
@@ -265,6 +270,11 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
     ? offerings?.[failedStep.capability]?.find((offering) => offering.id === failedStep.offering_id && offering.available)
     : undefined;
 
+  // #1441: 重试 and 继续 stand in the same place and name a price; a press right after either changed answers the old one.
+  // Preparing a step and confirming it name the same price: nothing unseen there.
+  const retryPrice = failedStep ? stepPriceSuffix(schema, failedOffering, failedStep) : '';
+  const paidPause = usePressPause(failedStep ? `retry${retryPrice}` : resume.step && `resume${stepPriceSuffix(schema, resume.offering, resume.step)}`);
+
   const continueCheckpoint = async () => {
     if (!currentPlan || !checkpointStep || working) return;
     setBusy(true); setError('');
@@ -367,14 +377,14 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
             && <ReasonHint name={schemaText(schema, 'ui.workspace.processing.plan_retry')} className="mt-3"
               reason={!working && !failedOffering ? schemaText(schema, 'ui.workspace.processing.unavailable_reason.unavailable') : undefined}>
               <Action type="button"
-                loading={working} disabled={!failedOffering} onClick={() => void retry()}>
-                {schemaText(schema, 'ui.workspace.processing.plan_retry')}{failedStep ? stepPriceSuffix(schema, failedOffering, failedStep) : ''}
+                loading={working} disabled={!failedOffering} onClick={() => { if (!paidPause.tooSoon()) void retry(); }}>
+                {schemaText(schema, 'ui.workspace.processing.plan_retry')}{retryPrice}
               </Action>
             </ReasonHint>}
           {resume.step && <ReasonHint name={resume.label} className="mt-3"
             reason={!working && !resume.available ? schemaText(schema, 'ui.workspace.processing.unavailable_reason.unavailable') : undefined}>
             <Action type="button"
-              loading={working} disabled={!resume.available} onClick={() => { setError(''); void resume.resume(); }}>
+              loading={working} disabled={!resume.available} onClick={() => { if (paidPause.tooSoon()) return; setError(''); void resume.resume(); }}>
               {resume.label}
             </Action>
           </ReasonHint>}

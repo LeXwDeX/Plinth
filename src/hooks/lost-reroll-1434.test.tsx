@@ -23,7 +23,11 @@ let lose: 'answer' | 'request' | null;
 /** localStorage of the browser: it outlives the page. */
 let disk: Map<string, string>;
 
+/** Each click comes a second after the last one: the person has seen what the button says (#1441). */
+let now = Date.now();
+
 beforeEach(() => {
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
   state.schema = schema;
   paid = new Map(); lose = null; disk = new Map();
   vi.stubGlobal('localStorage', {
@@ -42,7 +46,7 @@ beforeEach(() => {
   });
   Object.values(toasts).forEach((toast) => toast.mockReset());
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 /** A page load: nothing kept in memory survives it. */
 async function load() {
@@ -50,7 +54,7 @@ async function load() {
   vi.resetModules();
   const { useTaskReroll } = await import('./use-task-reroll');
   const { result } = renderHook(() => useTaskReroll());
-  return { result, click: () => act(async () => { await result.current.rerollTask(task); }) };
+  return { result, click: () => act(async () => { now += 1000; await result.current.rerollTask(task); }) };
 }
 
 describe('「再来一个」 whose answer was lost, after a reload (#1434)', () => {

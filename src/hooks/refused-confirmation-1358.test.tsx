@@ -21,7 +21,11 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 let asked: Array<{ url: string; key: string | null }> = [];
 let submits: Array<string | null> = [];
 
+/** Each click comes a second after the last one: the person has seen what the button says (#1441). */
+let now = Date.now();
+
 beforeEach(() => {
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
   asked = []; submits = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -37,19 +41,19 @@ beforeEach(() => {
     return key === 'k1' ? json(409, { detail: 'changed' }) : json(202, { task_id: 'new-task' });
   });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 // #1358: a confirmation the server refuses is asked for again, instead of confirming the same old input for ever.
 describe('a refused confirmation', () => {
   it('is prepared again by the next click on 重试', async () => {
     const { result } = renderHook(() => useTaskRetry());
-    for (let click = 0; click < 4; click += 1) await act(async () => { await result.current.retryTask(task); });
+    for (let click = 0; click < 4; click += 1) await act(async () => { now += 1000; await result.current.retryTask(task); });
     expect(submits).toEqual(['k1', 'k2']);
     expect(result.current.retried.t1).toBe('new-task');
   });
   it('is prepared again by the next click on 再来一个, as the same request', async () => {
     const { result } = renderHook(() => useTaskReroll());
-    for (let click = 0; click < 4; click += 1) await act(async () => { await result.current.rerollTask(task); });
+    for (let click = 0; click < 4; click += 1) await act(async () => { now += 1000; await result.current.rerollTask(task); });
     expect(submits).toEqual(['k1', 'k2']);
     // The same client key: a first submission that did go through is found again, not paid twice.
     expect(asked).toHaveLength(2);
@@ -70,7 +74,7 @@ describe('a refused confirmation', () => {
       return answers[seen.length - 1];
     });
     const { result } = renderHook(() => useTaskReroll());
-    for (let click = 0; click < 5; click += 1) await act(async () => { await result.current.rerollTask(task); });
+    for (let click = 0; click < 5; click += 1) await act(async () => { now += 1000; await result.current.rerollTask(task); });
     expect(seen).toHaveLength(4);
     expect(seen[1]).toBe(seen[0]);
     expect(seen[2]).toBe(seen[0]);

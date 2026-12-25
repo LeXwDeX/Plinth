@@ -603,7 +603,7 @@ export function TaskDrawer() {
                     size="xs"
                     className="pointer-events-auto"
                     disabled={retrying[task.taskId] === true}
-                    onClick={() => void retryTask(task)}
+                    onClick={(event) => void retryTask(task, event.detail)}
                     data-testid="workspace-task-retry"
                   >
                     <RotateCw className="h-3 w-3" aria-hidden="true" />

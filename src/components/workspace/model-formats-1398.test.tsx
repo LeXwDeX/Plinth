@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
@@ -17,11 +17,11 @@ const englishSchema = {
   localization: { ...application.localization!, active_locale: 'en' },
 } as ProductSchema;
 
-const mock = vi.hoisted(() => ({ coverage: undefined as unknown, registerTask: vi.fn() }));
+const mock = vi.hoisted(() => ({ coverage: undefined as unknown, registerTask: vi.fn(), resume: { step: null, label: '', busy: false, error: '' } as object }));
 vi.mock('@/components/product-schema-provider', () => ({ useProductSchema: () => ({ schema: defaultCatalog.application }) }));
 vi.mock('@/store/workspace-store', () => ({ useWorkspaceStore: (select: (state: object) => unknown) => select({ registerTask: mock.registerTask }) }));
 vi.mock('@/hooks/use-model-format-coverage', () => ({ useModelFormatCoverage: () => ({ data: mock.coverage, mutate: vi.fn() }) }));
-vi.mock('@/hooks/use-processing-plan-resume', () => ({ useProcessingPlanResume: () => ({ step: null, label: '', busy: false, error: '' }) }));
+vi.mock('@/hooks/use-processing-plan-resume', () => ({ useProcessingPlanResume: () => mock.resume }));
 
 const key = (name: string) => `ui.workspace.model_formats.${name}`;
 const meshy = { provider_id: 'meshy', provider_name: 'Meshy AI', estimated_credits: 1, credits_metered: true };
@@ -85,6 +85,36 @@ describe('what an earlier conversion may have cost (#1398)', () => {
     show(coverage([], [step({ state: 'PAUSED', plan_id: 'p1', formats: ['obj'] }), step({ state: 'PAUSED', plan_id: 'p2', canceled_run: { canceled: true, charge: 'possible' } })]),
       { resume: { label: '继续', disabled: false, busy: false, onResume: () => {} } });
     expect(screen.getByTestId('model-formats-resume').textContent).toBe('继续');
+  });
+
+  it('does not continue at a price that took the place of another under a double click (#1441)', async () => {
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503 })));
+    const idle = mock.resume;
+    const resume = vi.fn();
+    const at = (credits: number) => ({ step: { capability: 'format-conversion', offering_id: 'o', state: 'PAUSED', estimated_credits: credits },
+      offering: { credits_metered: true }, available: true, label: `继续 · ${credits}`, busy: false, error: '', resume });
+    mock.coverage = coverage([], [step({ state: 'PAUSED', plan_id: 'p1' })]);
+    const panel = () => <ModelFormatsPanel taskId="t1" sessionId="s1" />;
+    const press = () => act(async () => { fireEvent.click(screen.getByTestId('model-formats-resume')); });
+    mock.resume = at(1);
+    const { rerender } = render(panel());
+    await press();
+    expect(resume).toHaveBeenCalledTimes(1);
+    mock.resume = at(5);
+    rerender(panel());
+    for (const later of [100, 400]) { // each press starts the pause again
+      now += later;
+      await press();
+    }
+    expect(resume).toHaveBeenCalledTimes(1);
+    now += 600;
+    await press();
+    expect(resume).toHaveBeenCalledTimes(2);
+    mock.resume = idle;
+    clock.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it('shows the whole note instead of cutting it off', () => {
