@@ -350,6 +350,42 @@ func TestPostSuccessUnsentConversionBacksOff1436(t *testing.T) {
 	}
 }
 
+// #1436: a refusal proves that the upstream was reached, so a later missing
+// connection starts the doubling again instead of keeping the old outage's wait.
+func TestPostSuccessRefusalRestartsTheUnsentBackoff1436(t *testing.T) {
+	down := httptest.NewServer(http.NotFoundHandler())
+	unreachable := newAdapterWithImage(t, down, nil, selectedSetOffering(t))
+	down.Close()
+	upstream := &refusalUpstream{refuse: func(_ string, _ int, w http.ResponseWriter) bool { return refuse429(w, "") }}
+	refusing := newAdapterWithImage(t, upstream.server(t), nil, selectedSetOffering(t))
+	permit := &conversionPermit{}
+	ctx := generation.WithDispatchCheckpointer(context.Background(), permit)
+	request := generation.ObserveRequest{
+		TaskID: "parent", AttemptID: "attempt", Offering: selectedSetOffering(t), PostSuccess: true,
+		Job:   generation.UpstreamJob{ProviderID: "tripo", RemoteID: "parent"},
+		Input: json.RawMessage(`{"output_formats":["FBX"],"authorize_extra_credits":true}`),
+	}
+	observe := func(adapter generation.ProviderPort) generation.Observation {
+		t.Helper()
+		obs, err := adapter.Observe(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		permit.settle(t, obs)
+		request.Opaque = obs.Opaque
+		return obs
+	}
+	for range 6 {
+		observe(unreachable)
+	}
+	if refused := observe(refusing); strings.Contains(string(refused.Opaque), `"unsent"`) || upstream.count("FBX") != 1 {
+		t.Fatalf("the refusal kept the old outage's count: %s", refused.Opaque)
+	}
+	if again := observe(unreachable); again.PollAfter != 2*time.Second {
+		t.Fatalf("wait after a new outage = %s, want the first step", again.PollAfter)
+	}
+}
+
 // Post-success: when the budget is spent the selected format fails and only
 // its own slot is asserted failed.
 func TestPostSuccess429FailsTheFormatAfterTheBudget(t *testing.T) {

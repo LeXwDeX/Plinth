@@ -350,6 +350,9 @@ func (a *Adapter) observePreCompletionFormats(ctx context.Context, request gener
 				// No connection was made: nothing reached the upstream, so the
 				// format goes back to what it was and is sent again on a later
 				// poll, under a new permit (#1436). The job timeout bounds it.
+				// It needs no doubling wait of its own: the status GET above
+				// fails first in an outage and the kernel backs that off, while
+				// a longer wait here could cross the job timeout of a paid base.
 				if permit != nil && conversionNeverSent(err) {
 					permit.Result = generation.DispatchResultNotDispatched
 					restoreConversionItem(state.Conversions, format, previous, existed)

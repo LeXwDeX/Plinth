@@ -317,7 +317,7 @@ func (m *Module) applyPostSuccessObservation(
 	clearLease := true
 	switch {
 	case len(pending) > 0 && now.Before(deadline) && !expired:
-		task.NextActionAt = now.Add(pollAfterOrInterval(task, obs))
+		task.NextActionAt = postSuccessNextAction(task, obs, now, deadline)
 	case len(pending) > 0:
 		finalizeExpiredResources(resources, task.Offering.Outputs, assets, ResourceReasonMessageKey)
 		task.NextActionAt = time.Time{}
@@ -354,7 +354,7 @@ func (m *Module) rejectPostSuccessReceipt(
 ) error {
 	task := lease.Task
 	now := m.clock.Now()
-	task.NextActionAt = now.Add(pollAfterOrInterval(task, observation))
+	task.NextActionAt = postSuccessNextAction(task, observation, now, postSuccessDeadline(task))
 	task.UpdatedAt = now
 	attempt.UpdatedAt = now
 	return mapRepositoryError(
@@ -556,6 +556,16 @@ func pollAfterOrInterval(task Task, obs Observation) time.Duration {
 		return obs.PollAfter
 	}
 	return PostSuccessInterval(task)
+}
+
+// postSuccessNextAction 是下一轮成功后观察的时刻，封顶于 deadline：Provider
+// 的等待可长达数分钟，越过 deadline 会让本地 finalizer 迟到（#1436，同 #510）。
+func postSuccessNextAction(task Task, obs Observation, now, deadline time.Time) time.Time {
+	next := now.Add(pollAfterOrInterval(task, obs))
+	if next.After(deadline) {
+		return deadline
+	}
+	return next
 }
 
 // cloneResourceStates 深拷贝资源态（避免修改租约内聚合的共享 map）。

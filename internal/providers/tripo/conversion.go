@@ -839,6 +839,9 @@ func (a *Adapter) observePostSuccessConversion(
 					base.Dispatch = permit
 					return base, nil
 				}
+				// The upstream was reached, so the run of missing connections is
+				// over even when it refuses the POST below.
+				state.Unsent = 0
 				// The account pool is full (code 2000) and this path is gated by
 				// the pool: restore the entry, release the slot and queue again
 				// without spending the retry budget (C4). Without a pool the
