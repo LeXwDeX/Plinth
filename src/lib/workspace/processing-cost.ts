@@ -2,50 +2,50 @@ import { NO_CREDITS, offeringShowsCredits, type OfferingWire } from '@/lib/agent
 import { formatNativePrice, parseNativeQuote } from '@/lib/pricing';
 import { formatSchemaText, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { creditRange } from '@/lib/workspace/processing-inputs';
+import type { StepPrice } from '@/lib/workspace/processing-plan';
+
+/**
+ * What the server says a step costs with the values now in its form (#1449): the price a plan would freeze. Null when
+ * it could not say; undefined while it is asked.
+ */
+export type StepQuote = StepPrice | null | undefined;
 
 export type ProcessingCostLine =
   | { kind: 'empty' }
   /** Steps are chosen but none of them can run on this model, so nothing is priced (#324). */
   | { kind: 'none' }
+  | { kind: 'loading' }
   | { kind: 'unknown' }
   /** Every chosen step's provider bills without credits (credits_metered). */
   | { kind: 'unmetered' }
-  | { kind: 'total'; credits: number }
-  | { kind: 'range'; low: number; high: number };
+  | { kind: 'total'; credits: number };
 
-/**
- * The footer of the processing panel. With no step chosen there is nothing to
- * price, so it says to choose one instead of reporting a total of zero.
- */
-export function processingCostLine(stepCount: number, creditsKnown: boolean, credits: number, maximumCredits: number, meteredCount = stepCount): ProcessingCostLine {
-  if (stepCount === 0) return { kind: 'empty' };
-  if (meteredCount === 0) return { kind: 'unmetered' };
-  if (!creditsKnown) return { kind: 'unknown' };
-  return maximumCredits > credits ? { kind: 'range', low: credits, high: maximumCredits } : { kind: 'total', credits };
-}
-
-/**
- * The footer for the chosen steps (#324). Only a step that can run on the model is priced: one that has no
- * input path (its route is null, e.g. retexture on a model above every service's size limit) or waits on
- * such a step costs nothing. Each step is priced at its Offering's quote, which already includes the
- * extras of fixed values (Tripo's complete exports), and up to its maximum when optional extras remain.
- */
-type PricedStep = { offering: OfferingWire; route: unknown; blocked?: boolean };
+type PricedStep = { offering: OfferingWire; route: unknown; blocked?: boolean; quote: StepQuote };
 
 function stepRuns(step: PricedStep): boolean {
   return step.route !== null && step.route !== undefined && !step.blocked;
 }
 
+/**
+ * The credit line for the chosen steps (#324). With no step chosen it says to choose one instead of reporting a total
+ * of zero. Only a step that can run on the model is priced: one that has no input path (its route is null, e.g.
+ * retexture on a model above every service's size limit) or waits on such a step costs nothing. Each step counts at
+ * its quote for the values in its form, extras included; one step without a price leaves no total.
+ */
 export function processingStepsCostLine(steps: readonly PricedStep[]): ProcessingCostLine {
   if (steps.length === 0) return { kind: 'empty' };
   const runnable = steps.filter(stepRuns);
   if (runnable.length === 0) return { kind: 'none' };
   // Only steps whose provider bills in credits (Schema credits_metered) count toward the total.
   const metered = runnable.filter((step) => offeringShowsCredits(step.offering));
-  const creditsKnown = metered.every((step) => step.offering.estimated_credits !== undefined);
-  const credits = metered.reduce((sum, step) => sum + (step.offering.estimated_credits ?? 0), 0);
-  const maximum = metered.reduce((sum, step) => sum + (creditRange(step.offering)?.high ?? 0), 0);
-  return processingCostLine(runnable.length, creditsKnown, credits, maximum, metered.length);
+  if (metered.length === 0) return { kind: 'unmetered' };
+  if (metered.some((step) => step.quote === undefined)) return { kind: 'loading' };
+  let credits = 0;
+  for (const step of metered) {
+    if (step.quote?.estimated_credits === undefined) return { kind: 'unknown' };
+    credits += step.quote.estimated_credits;
+  }
+  return { kind: 'total', credits };
 }
 
 /**
@@ -67,8 +67,8 @@ export function processingStepsCost<Step extends PricedStep>(steps: readonly Ste
 /**
  * One Offering's Schema quote in words: the native default estimate, its credits (a range
  * when optional extras can add more), "/" for a provider that does not bill in credits, or
- * that no price is declared. The step line and each service choice of the processing panel
- * read this, so a choice states the same price the step then shows (#321).
+ * that no price is declared. The services of a step that are not chosen say this (#321); the
+ * chosen one is priced for the values in its form (`stepAmountText`).
  */
 export function offeringQuoteText(schema: ProductSchema, offering: OfferingWire): string {
   if (offering.price_mode === 'native') {
@@ -82,4 +82,20 @@ export function offeringQuoteText(schema: ProductSchema, offering: OfferingWire)
   const range = creditRange(offering);
   if (!range) return schemaText(schema, 'ui.workspace.harness.credits_unknown');
   return `${schemaText(schema, 'ui.workspace.harness.credits')}: ${range.high > range.low ? `${range.low}–${range.high}` : range.low}`;
+}
+
+/** The amount of a step's quote for the values in its form, alone: the footer and the chosen service name the step beside it. */
+export function stepAmountText(schema: ProductSchema, offering: OfferingWire, quote: StepQuote): string {
+  if (offering.price_mode !== 'native' && !offeringShowsCredits(offering)) return NO_CREDITS;
+  if (quote === undefined) return schemaText(schema, 'ui.common.loading');
+  const native = parseNativeQuote(quote?.native_quote);
+  const amount = offering.price_mode === 'native'
+    ? native && formatNativePrice(native.total_amount, native.unit_label)
+    : quote?.estimated_credits?.toString();
+  return amount ?? schemaText(schema, 'ui.pricing.unknown');
+}
+
+/** The price line of a step in the 加工 panel. */
+export function stepQuoteText(schema: ProductSchema, offering: OfferingWire, quote: StepQuote): string {
+  return `${schemaText(schema, 'ui.workspace.harness.credits')}: ${stepAmountText(schema, offering, quote)}`;
 }

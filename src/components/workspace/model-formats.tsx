@@ -30,7 +30,7 @@ import { safeAssetURL } from '@/lib/core/tasks/asset-url-rewriter';
 import { schemaCountMessage, schemaMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { chargeAgainLabel, chargedText, earlierRunText, repeatedCharge, type EarlierRun } from '@/lib/workspace/charged-text';
 import { saveArchive } from '@/lib/workspace/batch-export';
-import { fetchProcessingPlan, stepPriceSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
+import { fetchProcessingPlan, shownStepPrice, type ProcessingPlan } from '@/lib/workspace/processing-plan';
 import {
   archiveFailureText,
   completionIsFree,
@@ -239,9 +239,6 @@ function rowActionTexts(schema: ProductSchema, action: FormatRowAction, row: Mod
   return texts('convert', schemaText(schema, run && !run.canceled ? 'ui.workspace.model_formats.restart_hint' : 'ui.workspace.model_formats.obtainable_hint'), repeated);
 }
 
-/** A button whose words (formats, price, 再次计费) may need a second line in the narrow 格式 tab. */
-const WRAPPING = 'h-auto py-1.5 whitespace-normal';
-
 /** 纯展示：同一份清单在面板、任务详情和对话里呈现一致。 */
 export function ModelFormatsView({
   schema, coverage, phase = 'ready', busy, error, onComplete, onRetry, onConvert, onRefetch, pendingFormat, layout = 'flow', header, resume, pausedReason,
@@ -401,7 +398,8 @@ export function ModelFormatsView({
     <Action
       type="button"
       size={pinned ? 'lg' : 'sm'}
-      className={cn(WRAPPING, pinned && 'w-full')}
+      wrap
+      className={pinned ? 'w-full' : undefined}
       loading={resume.busy}
       disabled={resume.disabled || resume.busy || busy}
       onClick={resume.onResume}
@@ -420,7 +418,8 @@ export function ModelFormatsView({
     <Action
       type="button"
       size={pinned ? 'lg' : 'sm'}
-      className={cn(WRAPPING, pinned && 'w-full')}
+      wrap
+      className={pinned ? 'w-full' : undefined}
       loading={busy}
       disabled={busy}
       onClick={onComplete}
@@ -508,7 +507,7 @@ export function ModelFormatsView({
                   type="button"
                   variant="outline"
                   size="xs"
-                  className={WRAPPING}
+                  wrap
                   disabled={busy}
                   onClick={() => onRefetch?.(step, refetch)}
                   data-action="refetch"
@@ -519,7 +518,7 @@ export function ModelFormatsView({
               {refetches.length > 0 && left.length === 0 ? null : step.retryBlocked ? (
                 <span data-testid="model-formats-retry-blocked">{notice('retry_blocked', message('ui.workspace.model_formats.retry_blocked'), 'model-formats-retry-blocked-notice')}</span>
               ) : (
-                <Action type="button" variant="outline" size="xs" className={WRAPPING} disabled={busy} onClick={() => onRetry(step)} data-action="retry">
+                <Action type="button" variant="outline" size="xs" wrap disabled={busy} onClick={() => onRetry(step)} data-action="retry">
                   {retryName}
                 </Action>
               )}
@@ -610,7 +609,7 @@ export function ModelFormatsPanel({ taskId, sessionId, collapsible = false, pinn
   }, [mutate, mutatePlan]);
   const resume = useProcessingPlanResume(pausedPlan, { onResumed: reloadAll, onFailed: reloadAfterFailure });
   // #1441: a press right after the price on 继续 changed in place answers the old one, as in the 加工 tab.
-  const resumePause = usePressPause(resume.step ? stepPriceSuffix(schema, resume.offering, resume.step) : undefined);
+  const resumePause = usePressPause(resume.step && shownStepPrice(resume.offering, resume.step));
 
   // 补齐产生的新任务进入任务列表，用户能看到进度与结果。已经结束的转换按历史任务登记：打开格式页
   // 不把很早以前的失败当成刚失败来提醒（#1398）。这个页面见过它在进行的计划除外：很快的转换在两次读取之间

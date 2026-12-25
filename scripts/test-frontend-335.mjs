@@ -17,7 +17,7 @@
  *
  * Per engine, viewport and locale:
  *  A. 加工 footer with Meshy and Hyper3D chosen together (mock Hyper3D Rodin results). Every 加工 step of both
- *     providers is priced natively since #626/#1025, so the footer lists one default-estimate line per runnable
+ *     providers is priced natively since #626/#1025, so the footer lists one price line per runnable
  *     step, in each provider's own unit, and has no credit total; the amounts are read from the public
  *     GET /offerings quotes (Catalog `native_pricing`), never typed here:
  *     1. 模型分割 on Hyper3D Bang + 骨骼绑定 on Meshy: both estimates are listed (before #335 the second
@@ -182,7 +182,8 @@ async function checks(engine, browser, [width, height]) {
     const step = (name, fn) => record(where, name, fn);
     const shot = (name) => page.screenshot({ path: path.join(OUT, `${engine}-${viewport}-${locale}-${name}.png`) });
     const panel = page.locator('[data-testid=model-processing-panel]');
-    const estimate = (amount) => fill(text('ui.pricing.default_estimate'), { amount });
+    // #1449: the server prices the values in the form; the forms here are untouched, so it is the default quote.
+    const stepPrice = (amount) => `${text('ui.workspace.harness.credits')}: ${amount}`;
 
     const openProcessing = async (sessionID) => {
       await page.goto(`${BASE}/?session=${encodeURIComponent(sessionID)}`);
@@ -228,15 +229,17 @@ async function checks(engine, browser, [width, height]) {
       const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
       return `${fraction ? `${grouped}.${fraction}` : grouped} ${quote.unit_label}`;
     };
-    /** Every listed step is priced in its own provider's unit: its estimate line in the footer and its step quote; no credit total. */
+    /** Every listed step is priced in its own provider's unit: its price line in the footer and its step quote; no credit total. */
     const listed = async (...steps) => {
-      const shown = await footer();
       const lines = [];
       for (const [capability, offeringID] of steps) {
         const amount = await quoted(capability, offeringID);
-        lines.push(`${label(capability)}: ${estimate(amount)}`);
-        assert.equal(squash(await panel.locator(`[data-testid=processing-quote-${capability}]`).innerText()), estimate(amount));
+        lines.push(`${label(capability)}: ${amount}`);
+        const quote = panel.locator(`[data-testid=processing-quote-${capability}]`);
+        await quote.getByText(amount).waitFor({ timeout: 10000 });
+        assert.equal(squash(await quote.innerText()), stepPrice(amount));
       }
+      const shown = await footer();
       assert.deepEqual(shown.native, [text('ui.pricing.totals_heading'), ...lines], `native lines ${JSON.stringify(shown)}`);
       assert.equal(shown.kind, null, `a credit line is shown ${JSON.stringify(shown)}`);
       return lines.join(' / ');
