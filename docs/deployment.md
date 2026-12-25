@@ -720,7 +720,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 **升级说明：Skill 可用范围（#1447）。** 没有数据库迁移，Catalog revision `2026-12-25.1447.2`。自定义 `CATALOG_FILE` 不改照常启动：做法 Skill 随时能选（用内置引导文字），画风 Skill 仍只在声明了 `skills` 的模型上可用，不能用时显示通用说明。
 
 - 要让 Nano Banana 支持画风 Skill，给它的六个生图 Offering 加 `"features": ["skills"]`。
-- 其余可照抄：`chat.skills` 的 `instruction_directive_template`、`instruction_truncated_template`、`style_model_reasons`、`fields.apply`，`directory.messages` 的 `too_long`、`too_long_models`，以及 `ui.workspace.skills` 的 `unavailable_*`、`switch_model`、`scope.*`、`kind.*`（中英文）。`execution_unavailable` 不再使用，可删。
+- 其余可照抄：`chat.skills` 的 `style_directive_template`、`instruction_*_template`、`style_model_reasons`、`fields.apply`，`directory.messages` 的 `too_long`、`too_long_models`，以及 `ui.workspace.skills` 的 `unavailable_*`、`switch_model`、`scope.*`、`kind.*`（中英文）。`execution_unavailable` 不再使用，可删。
 - 提示词超长策略设为 `truncate` 的，带画风 Skill 的调用改为拒绝。
 - 旧镜像不认识这些字段，回到 v1.10.0 须一并换回升级前的自定义 Catalog；只加了 `features` 的，旧镜像会因缺 `quality` 参数拒绝启动，也要换回。
 

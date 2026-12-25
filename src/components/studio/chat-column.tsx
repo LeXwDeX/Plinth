@@ -2832,7 +2832,7 @@ export function ChatColumn() {
               disabled: isStreaming || preparing,
               onSelect: (id) => {
                 if (!activeSessionId) return;
-                selectSkill(activeSessionId, id);
+                selectSkill(activeSessionId, id, id === null);
                 // A Skill's recommended size becomes the size default when the model offers it.
                 const chosen = skillCatalog.catalog?.skills.find((item) => item.id === id);
                 if (chosen) applySkillSize(generation.nextTurn, chosen.recommendedSize);

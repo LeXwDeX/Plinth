@@ -62,6 +62,36 @@ describe('useSessionSkillSelection', () => {
     expect(readSessionSkill(storage, 'a', 'three')).toBeNull();
   });
 
+  it('restores over a stored pick that was deleted in a session not opened in this visit (#1447)', () => {
+    writeSessionSkill(storage, 'a', 'two', 'gone');
+    const { result } = renderHook(() => useSessionSkillSelection('a', 'one', skills));
+    act(() => result.current.restore('two', 'skill-a'));
+    expect(readSessionSkill(storage, 'a', 'two')).toBe('skill-a');
+  });
+
+  it('keeps the choice to use no Skill when a message is back, also after the column was left (#1447)', () => {
+    const first = renderHook(() => useSessionSkillSelection('a', 'one', skills));
+    act(() => { first.result.current.select('one', 'skill-a'); first.result.current.select('one', null, true); });
+    act(() => first.result.current.restore('one', 'skill-a'));
+    expect(first.result.current.selection.one).toBeNull();
+    first.unmount();
+    const { result } = renderHook(() => useSessionSkillSelection('a', 'one', skills));
+    act(() => result.current.restore('one', 'skill-a'));
+    expect(result.current.selection.one).toBeNull();
+    // A Skill picked since and spent by the queue (one-shot) is no such choice: its message brings it back.
+    act(() => { result.current.select('one', 'one-shot'); result.current.select('one', null); });
+    act(() => result.current.restore('one', 'one-shot'));
+    expect(result.current.selection.one).toBe('one-shot');
+  });
+
+  it('keeps a restored Skill while the catalog cannot be read (#1447)', () => {
+    const { result, rerender } = renderHook(() => useSessionSkillSelection('a', 'one', null));
+    act(() => result.current.restore('one', 'skill-a'));
+    rerender();
+    expect(result.current.selection.one).toBe('skill-a');
+    expect(readSessionSkill(storage, 'a', 'one')).toBe('skill-a');
+  });
+
   it('keeps a pick made in a later column when an earlier one restores (#1447)', () => {
     const earlier = renderHook(() => useSessionSkillSelection('a', 'one', skills));
     earlier.unmount();
