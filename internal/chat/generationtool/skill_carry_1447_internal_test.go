@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
@@ -42,6 +44,41 @@ func TestCarriedStyleSkillKeepsTheDecidedModel1447(t *testing.T) {
 		command.CarriedStepDecided = executor.carriedStepDecided(context.Background(), command)
 		if got := modelIDs1447(executor.callParameterOfferings(command, all, modelInput{})); got != test.want {
 			t.Errorf("%s: candidates = %q, want %q", name, got, test.want)
+		}
+	}
+}
+
+type budgetMode1447 struct{}
+
+func (budgetMode1447) SessionApprovalMode(context.Context, string, string) (string, error) {
+	return approvalpolicy.ModeBudget, nil
+}
+
+type activePlan1447 struct {
+	executiongrant.ProductionBudgetStore
+	plan budget.Plan
+}
+
+func (store activePlan1447) ProductionBudgetSummary(context.Context, string, string) (budget.Summary, bool, error) {
+	return budget.Summary{State: budget.StateActive, Plan: store.plan}, true, nil
+}
+
+// #1447: an active plan beside the turn decides the picture's model only when
+// it has a picture step; a plan of 3D steps leaves the choice open.
+func TestActivePlanDecidesOnlyTheStepsItHas1447(t *testing.T) {
+	executor, refine, configuration := skillChoiceRig(t)
+	command := carriedCommand1447(refine, configuration)
+	for name, test := range map[string]struct {
+		step    budget.PlanStep
+		decided bool
+	}{
+		"3D only":          {budget.PlanStep{Capability: string(generation.ImageTo3D), OfferingID: "model"}, false},
+		"picture":          {budget.PlanStep{Capability: string(generation.TextToImage)}, true},
+		"picture, a model": {budget.PlanStep{Capability: string(generation.TextToImage), OfferingID: "plain"}, true},
+	} {
+		executor.grants = &executiongrant.Service{Modes: budgetMode1447{}, Budgets: activePlan1447{plan: budget.Plan{Steps: []budget.PlanStep{test.step}}}}
+		if got := executor.carriedStepDecided(context.Background(), command); got != test.decided {
+			t.Errorf("%s: decided = %v", name, got)
 		}
 	}
 }
@@ -149,6 +186,34 @@ func TestCarriedStyleSkillSubmitsAtTheDecidedPrice1447(t *testing.T) {
 	}
 }
 
+// #1447: only a model the person decided on runs without the carried Skill. One
+// the Agent names by itself, where the card left the model open, is refused as
+// in the turn the Skill was picked for: no picture without the style is paid for.
+func TestCarriedStyleSkillRefusesAModelOnlyTheAgentNamed1447(t *testing.T) {
+	for name, test := range map[string]struct {
+		edit      func(*chat.ToolCommand)
+		submitted int
+	}{
+		"the Agent's own model": {func(*chat.ToolCommand) {}, 0},
+		"the person's lock":     {func(command *chat.ToolCommand) { command.Options.ExplicitModelImage = "plain" }, 1},
+		"an approved plan":      {func(command *chat.ToolCommand) { command.Options.PlanContinuation = "pb_1" }, 1},
+	} {
+		executor, refine, configuration := skillChoiceRig(t)
+		gateway := &submitGateway1447{approvalGateway: approvalGateway{offering: textModel1447("plain", 0)}}
+		withGrants1447(executor, gateway, noOperation1447{})
+		command := carriedCommand1447(refine, configuration)
+		command.Call.Arguments = json.RawMessage(`{"prompt":"a cat","model":"plain"}`)
+		test.edit(&command)
+		result, _ := executor.Execute(context.Background(), command, func(chat.ToolObservation) error { return nil })
+		if len(gateway.submitted) != test.submitted || !result.NoSubmission {
+			t.Errorf("%s: %d submissions, want %d: %+v", name, len(gateway.submitted), test.submitted, result)
+		}
+		if refused := strings.Contains(result.AgentContent+result.Error, "水彩"); refused != (test.submitted == 0) {
+			t.Errorf("%s: refused for the Skill = %v: %+v", name, refused, result)
+		}
+	}
+}
+
 func pricedByQuality1447(executor *Executor) generation.Offering {
 	offering := textModel1447("priced", 5000, executor.chat.Skills.Feature)
 	offering.Parameters = append(offering.Parameters, generation.Parameter{Name: "quality", Type: "string", Semantic: generation.SemanticQuality,
@@ -181,5 +246,11 @@ func TestResumedCallKnowsWhetherTheCarriedSkillWasApplied1447(t *testing.T) {
 		if (skill.Used != nil) != applied || (skill.Note == "") != applied || command.Options.SkillID != watercolorID {
 			t.Errorf("applied = %v: %+v", applied, skill)
 		}
+	}
+	// The model was disabled before the call resumed: the step still ran without the Skill.
+	gateway.prepared.SkillChoice, gateway.offering = nil, textModel1447("another", 0)
+	command, skill := executor.resolveCallSkill(carriedCommand1447(refine, configuration))
+	if executor.restoreCarriedSkill(context.Background(), command, &skill); skill.Used != nil || !strings.Contains(skill.Note, string(offering.ID)) {
+		t.Errorf("model no longer listed: %+v", skill)
 	}
 }

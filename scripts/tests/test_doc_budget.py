@@ -237,8 +237,8 @@ GRANDFATHERED = {
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).
-    # +865 bytes: the Skill of a turn that continues from a card or a plan (#1447), an execution contract change.
-    "docs/architecture/08-product-interaction.md": (77092, 3097, 32),
+    # +940 bytes: the Skill of a turn that continues from a card or a plan (#1447), an execution contract change.
+    "docs/architecture/08-product-interaction.md": (77167, 3097, 32),
     # +872 bytes: the recharge guard for failures that may have been charged (#1321), an execution contract change.
     # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
     # +986 bytes: what a charged, undelivered conversion of an earlier Offering revision keeps (#1337), same rule.

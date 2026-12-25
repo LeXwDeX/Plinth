@@ -826,7 +826,7 @@ func (executor *Executor) execute(
 	// apply; resolveCallSkill already cleared it from the command.
 	skills, skillExecution := executor.promptSkills(command)
 	styled := command.Options.SkillID != ""
-	if skill := callSkillFrom(ctx); carriesStyleSkill(command, *skill) && !executor.carriedSkillFits(command, offering, capability, prompt) {
+	if skill := callSkillFrom(ctx); executor.carriedSkillGivesWay(command, *skill, offering, capability, prompt) {
 		// #1447: the command keeps the Skill's ID, which its fingerprint names on a resume.
 		executor.leaveCarriedSkill(command, skill, offering)
 		styled = false

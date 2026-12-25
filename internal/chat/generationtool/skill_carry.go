@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -15,8 +16,8 @@ import (
 // opened the answered card or proposed the approved plan (#1447). The person
 // already decided there what runs, so the Skill gives way: it never changes the
 // model or the price, and a model that cannot apply it runs the step without it
-// instead of refusing it. A Skill picked for the turn itself keeps the refusals
-// of skill_choice.go and skill_fit.go.
+// instead of refusing it. A Skill picked for the turn itself, and a model nobody
+// but the Agent decided on, keep the refusals of skill_choice.go and skill_fit.go.
 
 // carriesStyleSkill reports whether the call's style Skill is the one its turn
 // carried; a Skill the Agent named itself keeps the ordinary rules.
@@ -26,13 +27,26 @@ func carriesStyleSkill(command chat.ToolCommand, skill callSkill) bool {
 
 // carriedStepDecided reports whether the person already decided the steps of
 // this turn with their model and price: a plan's continuation, the answer of a
-// card option that names its step, or a turn beside an active approved plan.
+// card option that names its step, or a turn beside an active approved plan that
+// has a step this tool runs. A plan of other steps (3D only) decides no picture.
 func (executor *Executor) carriedStepDecided(ctx context.Context, command chat.ToolCommand) bool {
 	if command.Options.PlanContinuation != "" || command.ChoiceScope != nil && command.ChoiceScope.Step != nil {
 		return true
 	}
-	_, active := executor.activeBudgetPlan(ctx, command)
-	return active
+	summary, active := executor.activeBudgetPlan(ctx, command)
+	return active && slices.ContainsFunc(command.Tool.Execution.Capabilities, func(capability generation.Capability) bool {
+		return summary.Plan.Allows(string(capability), "") || len(summary.Plan.PinnedOfferings(string(capability))) > 0
+	})
+}
+
+// carriedSkillGivesWay reports whether the step runs without the carried Skill:
+// its model cannot take it, and that model is the person's, by the decided step
+// or the session's lock. On a model the Agent chose the call is refused for free
+// instead, and the Agent names another one in the same reply.
+func (executor *Executor) carriedSkillGivesWay(command chat.ToolCommand, skill callSkill, offering generation.Offering, capability generation.Capability, prompt string) bool {
+	return carriesStyleSkill(command, skill) &&
+		(command.CarriedStepDecided || executor.planModelLock(command, capability) != "") &&
+		!executor.carriedSkillFits(command, offering, capability, prompt)
 }
 
 // carriedSkillFits reports whether the Offering applies the carried Skill and
@@ -77,12 +91,15 @@ func (executor *Executor) restoreCarriedSkill(ctx context.Context, command chat.
 	if err != nil || prepared.SkillChoice != nil {
 		return
 	}
-	for _, offering := range executor.gateway.Offerings(prepared.Capability) {
-		if offering.ID == prepared.OfferingID {
-			executor.leaveCarriedSkill(command, skill, offering)
-			return
+	// A model disabled since then is no longer listed; the step ran without the Skill all the same.
+	offering := generation.Offering{ID: prepared.OfferingID, ModelID: string(prepared.OfferingID), ModelName: string(prepared.OfferingID)}
+	for _, candidate := range executor.gateway.Offerings(prepared.Capability) {
+		if candidate.ID == prepared.OfferingID {
+			offering = candidate
+			break
 		}
 	}
+	executor.leaveCarriedSkill(command, skill, offering)
 }
 
 // overridesKeepPrice reports whether the Skill's parameter overrides (quality)
