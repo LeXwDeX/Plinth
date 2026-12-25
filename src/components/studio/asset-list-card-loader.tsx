@@ -1,8 +1,10 @@
 'use client';
 
+import { useEffect } from 'react';
 import useSWR from 'swr';
 
 import { AssetListCard } from '@/components/studio/asset-list-card';
+import { usePolledListRun } from '@/hooks/use-asset-list-run';
 import type { AssetListClient, AssetListDetail, AssetListSummary } from '@/lib/asset-lists/client';
 import { schemaText, type ProductSchema } from '@/lib/product-schema';
 
@@ -34,6 +36,14 @@ export function AssetListCardLoader({
     ['asset-list-detail', summary.project_id, summary.id] as const,
     ([, projectID, listID]: readonly [string, string, string]) => client.getList(projectID, listID),
   );
+  // #1430: the runner pauses or finishes a list on its own. When the page's poll shows a run the card does not, the
+  // detail is read again; a detail newer than the poll costs one more read and then stays.
+  const polled = usePolledListRun(summary.project_id, summary.id, client);
+  const polledRun = polled ? JSON.stringify(polled) : '';
+  const shownRun = data ? JSON.stringify(data.run ?? null) : '';
+  useEffect(() => {
+    if (polledRun && shownRun && polledRun !== shownRun) void mutate();
+  }, [mutate, polledRun, shownRun]);
   if (error && !data) {
     return (
       <div

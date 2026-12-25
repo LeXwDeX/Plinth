@@ -1584,8 +1584,12 @@ func (service *Service) startTurnOnce(
 		}
 	}
 	verified := service.verifyTurnAttachments(ctx, command)
-	if err := service.applyItemTurnReferences(ctx, command.OwnerID, serverOptions, &verified); err != nil {
+	note, err := service.applyItemTurnReferences(ctx, command.OwnerID, command.Options.Locale, serverOptions, &verified)
+	if err != nil {
 		return Message{}, err
+	}
+	if note != "" {
+		command.Content += "\n\n" + note
 	}
 	for _, purpose := range command.AttachmentPurposes {
 		if purpose.ImageSlot > len(verified.imageVerified) || !verified.imageVerified[purpose.ImageSlot-1] {
