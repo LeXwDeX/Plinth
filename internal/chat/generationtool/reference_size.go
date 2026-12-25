@@ -60,8 +60,9 @@ func referenceTurnValues(offering generation.Offering, input map[string]any, cal
 // the chat (the external MCP, #1328) to the one covering its first picture of
 // width×height, so that the result is composed back onto it: the same rule as
 // referenceTurnValues. An output size the input already names is a choice (the
-// caller's or the session purpose's) and is kept. The input is left as it is without a mask to compose, for a
-// picture whose size is unknown (0) and for one no legal size covers.
+// caller's or the session purpose's) and is kept. The input is left as it is
+// without a mask to compose, for a picture whose size is unknown (0) and for
+// one no legal size covers.
 func ApplyMaskedOutputSize(offering generation.Offering, input map[string]any, width, height int) {
 	if !composesMask(offering, input, false) {
 		return
@@ -74,6 +75,44 @@ func ApplyMaskedOutputSize(offering generation.Offering, input map[string]any, w
 	for name, value := range coveringValues(offering, width, height) {
 		input[name] = value
 	}
+}
+
+// UncomposedMaskedSize is the output size of a frozen masked edit whose result
+// cannot be composed back onto its first picture of width×height (#1328): it is
+// neither that picture's size nor the one covering it. Empty when the result is
+// composed, or there is no mask to compose.
+func UncomposedMaskedSize(offering generation.Offering, input map[string]any, width, height int) string {
+	if !composesMask(offering, input, false) {
+		return ""
+	}
+	covering := coveringValues(offering, width, height)
+	for _, parameter := range canvasSizeParameters(offering) {
+		text, _ := input[parameter.Name].(string)
+		size, ok := parseSizeValue(text)
+		if !ok || size.matches(width, height) {
+			continue
+		}
+		if fits, ok := parseSizeValue(covering[parameter.Name]); ok && size.Width == fits.Width && size.Height == fits.Height {
+			continue
+		}
+		return text
+	}
+	return ""
+}
+
+// uncomposedSizeNote is the chat's note for a masked edit whose result was not
+// composed back onto its first picture of width×height (UncomposedMaskedSize);
+// empty for any other step, or when the Schema has no text for it.
+func (executor *Executor) uncomposedSizeNote(offering generation.Offering, input map[string]any, width, height int, localize func(string) string) string {
+	template := executor.chat.Context.CanvasOutputSizeUncomposedTemplate
+	size := UncomposedMaskedSize(offering, input, width, height)
+	if size == "" || strings.TrimSpace(template) == "" {
+		return ""
+	}
+	if localize != nil {
+		template = localize(template)
+	}
+	return strings.NewReplacer("{size}", size, "{canvas}", fmt.Sprintf("%dx%d", width, height)).Replace(template)
 }
 
 // referenceDimensions reads the pixel size of an input asset the owner holds.
@@ -150,7 +189,7 @@ func (executor *Executor) applyReferenceOutputSize(
 // one reference set it, read from the input that was really submitted: it kept
 // the picture's shape, or which nearest legal size was used. Empty when the
 // rule does not apply or the submitted size is not the one it picks (somebody
-// chose it).
+// chose it), except for a masked edit that could not be composed (#1328).
 func (executor *Executor) referenceSizeNote(ctx context.Context, command chat.ToolCommand, offering generation.Offering, submitted json.RawMessage) string {
 	if command.Tool.ResultFields.SizeNote == "" || command.Tool.ReferenceSize != referenceSizeSingle {
 		return ""
@@ -174,8 +213,12 @@ func (executor *Executor) referenceSizeNote(ctx context.Context, command chat.To
 // referenceSizeNoteFor words the note for a reference of width×height: the
 // submitted output size must be the one the rule picks (after the Offering's
 // forced values); a size of the picture's shape follows it, another shape is
-// the nearest legal size; a masked edit keeps the picture's own size (#1107).
+// the nearest legal size; a masked edit keeps the picture's own size (#1107),
+// or was not composed at the submitted one (#1328).
 func (executor *Executor) referenceSizeNoteFor(offering generation.Offering, input map[string]any, callDefaults map[string]json.RawMessage, width, height int, localize func(string) string) string {
+	if note := executor.uncomposedSizeNote(offering, input, width, height, localize); note != "" {
+		return note
+	}
 	picked, masked := referenceTurnValues(offering, input, callDefaults, len(submittedReferences(offering, input)), width, height)
 	if len(picked) == 0 {
 		return ""

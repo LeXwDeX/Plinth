@@ -218,7 +218,7 @@ func (s *Server) mcpStartTask(call *mcpCall) (mcpOutcome, error) {
 	)
 	if resumed {
 		if earlier.Status == executiongrant.Bound && earlier.TaskID != "" {
-			return s.mcpReplayedTask(call, earlier)
+			return s.mcpReplayedTask(call, request, earlier)
 		}
 		var found bool
 		if asset, found, err = s.mcpAssets.Describe(call.ctx, string(call.owner), earlier.SessionID); err != nil || !found {
@@ -279,7 +279,9 @@ func (s *Server) mcpStartTask(call *mcpCall) (mcpOutcome, error) {
 		limit.Model = s.mcpText(call.locale, limit.Model)
 		note = limit.Note(s.mcpText(call.locale, limit.Template))
 	}
-	return s.mcpStartedOutcome(call, task, asset, offering, defaults, counted, accepted.Replayed, note, subject), nil
+	started := s.mcpStartedOutcome(call, task, asset, offering, defaults, counted, accepted.Replayed, note, subject)
+	s.mcpAddSizeNote(call, request, offering, prepared.NormalizedInput, started)
+	return started, nil
 }
 
 // mcpEarlierGrant finds the grant a retry of this call already has. A grant that
@@ -312,7 +314,7 @@ func (s *Server) mcpEarlierGrant(call *mcpCall, key, operation string) (executio
 
 // mcpReplayedTask answers a retry whose Task exists: the Task, as it was
 // started, with nothing started, counted or charged again.
-func (s *Server) mcpReplayedTask(call *mcpCall, grant executiongrant.Grant) (mcpOutcome, error) {
+func (s *Server) mcpReplayedTask(call *mcpCall, request mcpStartRequest, grant executiongrant.Grant) (mcpOutcome, error) {
 	asset, found, err := s.mcpAssets.Describe(call.ctx, string(call.owner), grant.SessionID)
 	if err != nil {
 		return mcpOutcome{}, err
@@ -336,7 +338,41 @@ func (s *Server) mcpReplayedTask(call *mcpCall, grant executiongrant.Grant) (mcp
 	subject := mcppublic.Subject{AssetID: asset.SessionID, AssetTitle: asset.Title, Costs: s.mcpStepCosts(call.ctx, call.owner, asset.SessionID)}
 	counted := s.executionGrants.Policy.Steps != nil && s.executionGrants.Policy.Steps.Counts(string(task.Capability))
 	s.mcpAuditTask(call, task, true)
-	return s.mcpStartedOutcome(call, task, asset, offering, mcpStringArgument(call, "service") == "", counted, true, "", subject), nil
+	outcome := s.mcpStartedOutcome(call, task, asset, offering, mcpStringArgument(call, "service") == "", counted, true, "", subject)
+	// The caller may have lost the first answer, so the retry says it too.
+	var input json.RawMessage
+	if request.mask != "" {
+		if prepared, err := s.generation.GetPreparedInput(call.ctx, call.owner, generation.PreparedInputID(grant.PreparedInputID)); err == nil {
+			input = prepared.NormalizedInput
+		}
+	}
+	s.mcpAddSizeNote(call, request, offering, input, outcome)
+	return outcome, nil
+}
+
+// mcpAddSizeNote gives an answer of generate_image its size_note: a masked edit
+// frozen at a size that does not fit its first picture is not composed back onto
+// it, so what lies outside the selection may change too (#1328). It only tells;
+// the Task exists already, so a picture or input that cannot be read leaves the
+// note null and fails nothing.
+func (s *Server) mcpAddSizeNote(call *mcpCall, request mcpStartRequest, offering generation.Offering, input json.RawMessage, outcome mcpOutcome) {
+	if call.tool.declared.Name != catalog.MCPToolGenerateImage {
+		return
+	}
+	outcome.data["size_note"] = nil
+	template := s.application.MCPPublic.Messages.MaskedSizeNote
+	var values map[string]any
+	if template == "" || request.mask == "" || len(request.images) == 0 || json.Unmarshal(input, &values) != nil {
+		return
+	}
+	width, height, _, problem, err := s.mcpPictureSize(call, request.images[0])
+	if err != nil || problem != nil {
+		return
+	}
+	if size := generationtool.UncomposedMaskedSize(offering, values, width, height); size != "" {
+		outcome.data["size_note"] = s.mcpFill(call.locale, template, "{size}", size,
+			"{image_width}", strconv.Itoa(width), "{image_height}", strconv.Itoa(height))
+	}
 }
 
 // mcpFreeze is the first call of a request: it names the service, builds and

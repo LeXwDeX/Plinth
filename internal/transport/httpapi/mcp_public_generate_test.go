@@ -1221,6 +1221,14 @@ func TestMCPMaskedSizeYieldsToThePurposeAndTheCaller1328(t *testing.T) {
 	f := newMCPFixture(t, nil)
 	key := f.issueKey("owner-a", "generate")
 	reference, mask := f.upload(key, testPNG(t, 1024)), f.upload(key, testMaskPNG(t, 1024))
+	// Whatever set it, a size that is not the picture's is told, on a retry too.
+	note := func(size string) any {
+		if size == "1024x1024" {
+			return nil
+		}
+		return strings.NewReplacer("{size}", size, "{image_width}", "1024", "{image_height}", "1024").
+			Replace(f.application.MCPPublic.Messages.MaskedSizeNote)
+	}
 	start := func(parameters map[string]any) (string, string) {
 		t.Helper()
 		arguments := map[string]any{"prompt": "repaint the middle", "images": []any{reference}, "mask": mask,
@@ -1233,7 +1241,8 @@ func TestMCPMaskedSizeYieldsToThePurposeAndTheCaller1328(t *testing.T) {
 			t.Fatalf("masked edit = %s", result.raw)
 		}
 		id := taskID(t, result)
-		if again := f.call(key, "generate_image", arguments); again.isError || taskID(t, again) != id {
+		again := f.call(key, "generate_image", arguments)
+		if again.isError || taskID(t, again) != id {
 			t.Fatalf("the retry = %s, want task %s", again.raw, id)
 		}
 		task := f.finish("owner-a", id)
@@ -1242,6 +1251,11 @@ func TestMCPMaskedSizeYieldsToThePurposeAndTheCaller1328(t *testing.T) {
 			t.Fatal(err)
 		}
 		size, _ := frozen["size"].(string)
+		for _, answer := range []map[string]any{result.structured, again.structured} {
+			if got, present := answer["size_note"]; !present || got != note(size) {
+				t.Fatalf("at %s: size_note = %v (present %v), want %v", size, got, present, note(size))
+			}
+		}
 		return size, result.structured["asset"].(map[string]any)["id"].(string)
 	}
 	size, session := start(nil)

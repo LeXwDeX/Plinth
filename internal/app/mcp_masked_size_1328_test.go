@@ -156,6 +156,10 @@ func TestMCPMaskedEditFollowsTheFirstPicture1328(t *testing.T) {
 				arguments["parameters"] = test.parameters
 			}
 			started := client.call("generate_image", arguments)
+			// The answer tells when the result will not be composed back.
+			if note, _ := started["size_note"].(string); (note == "") != test.composed || !test.composed && !strings.Contains(note, test.size) {
+				t.Fatalf("size_note = %q, composed = %v", note, test.composed)
+			}
 			taskID := started["task_id"].(string)
 			var state string
 			for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {

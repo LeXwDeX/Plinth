@@ -71,8 +71,9 @@ GRANDFATHERED = {
     # +205 bytes: which picks and sessions move to Meshy 7.5, and its top and bottom views (#1391), a product rule.
     # +1307 bytes: which views each model takes, and changing the model on the panel (#1392), a product rule.
     # +65 bytes: a timeout the provider does not say was free asks the person first too (#1360), a product rule.
-    # +145 bytes: a masked redraw from the external MCP follows the first picture (#1328), a product rule.
-    "docs/product.md": (357528, 3238, 74),
+    # +229 bytes: a masked redraw from the external MCP follows the first picture, and a size that does not fit is told
+    # (#1328), a product rule.
+    "docs/product.md": (357612, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -103,7 +104,8 @@ GRANDFATHERED = {
     # +522 bytes: the upgrade note of #1392 (what a custom Catalog copies to get Rodin's views).
     # +525 bytes: the upgrade note of #1356 (four optional texts).
     # +529 bytes: the upgrade note of #753 (one optional text and how to turn it off).
-    "docs/deployment.md": (183631, 1752, 39),
+    # +659 bytes: the upgrade note of #1328 (two optional texts).
+    "docs/deployment.md": (184290, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     "dev_test.md": (157698, 3534, 38),
@@ -153,8 +155,9 @@ GRANDFATHERED = {
     # rule stands (#871), same rule.
     # +393 bytes: a timeout whose charge is open in the retry budgets (#1360), same rule.
     # +98 bytes: a plan continuation of a production-list item stays the item's (#1360), same rule.
-    # +202 bytes: where the size of a masked edit from the external MCP is set (#1328), an execution contract change.
-    "docs/architecture/07-generation-processing.md": (1021019, 7256, 388),
+    # +427 bytes: where the size of a masked edit from the external MCP is set, and how a size that cannot be
+    # composed is told (#1328), an execution contract change.
+    "docs/architecture/07-generation-processing.md": (1021244, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

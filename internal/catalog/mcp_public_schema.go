@@ -332,6 +332,11 @@ type MCPPublicMessages struct {
 	MaskSizeMismatch   string `json:"mask_size_mismatch"`
 	MaskFormatMismatch string `json:"mask_format_mismatch"`
 	MaskNotSupported   string `json:"mask_not_supported"`
+	// MaskedSizeNote is generate_image's size_note: the output size does not fit
+	// the first picture, so a masked result is not composed back onto it
+	// (#1328). It carries {size}, {image_width} and {image_height}. Optional:
+	// without it size_note stays null.
+	MaskedSizeNote string `json:"masked_size_note,omitempty"`
 	// SignedDownloadUnavailable answers a signed:true tool result when the
 	// server has no signing key configured.
 	SignedDownloadUnavailable string `json:"signed_download_unavailable"`

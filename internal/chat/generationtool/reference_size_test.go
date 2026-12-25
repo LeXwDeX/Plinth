@@ -197,4 +197,23 @@ func TestApplyMaskedOutputSizeFillsOnlyAnUnnamedSize(t *testing.T) {
 			t.Errorf("%s: size = %v, want %v", name, test.input["size"], test.want)
 		}
 	}
+	// What the Adapter composes: the picture's size and the one covering it.
+	for name, test := range map[string]struct {
+		offering      generation.Offering
+		input         map[string]any
+		width, height int
+		want          string
+	}{
+		"the picture's size":  {composing, map[string]any{"mask": "m", "size": "1024x768"}, 1024, 768, ""},
+		"the covering size":   {composing, map[string]any{"mask": "m", "size": "2064x1376"}, 2048, 1365, ""},
+		"another size":        {composing, map[string]any{"mask": "m", "size": "1024x1024"}, 2048, 1365, "1024x1024"},
+		"same shape, smaller": {composing, map[string]any{"mask": "m", "size": "1024x1024"}, 2048, 2048, "1024x1024"},
+		"nothing covers it":   {composing, map[string]any{"mask": "m", "size": "2048x2048"}, 4096, 4096, "2048x2048"},
+		"no mask":             {composing, map[string]any{"size": "1024x1024"}, 2048, 1365, ""},
+		"never composed":      {offering(`{}`), map[string]any{"mask": "m", "size": "1024x1024"}, 2048, 1365, ""},
+	} {
+		if got := UncomposedMaskedSize(test.offering, test.input, test.width, test.height); got != test.want {
+			t.Errorf("%s: uncomposed size = %q, want %q", name, got, test.want)
+		}
+	}
 }
