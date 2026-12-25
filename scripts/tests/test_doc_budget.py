@@ -164,7 +164,8 @@ GRANDFATHERED = {
     # +154 bytes: a list also pauses when the Agent reports a canceled item itself, and a presence pause does not
     # hide the stop (#1444), an execution contract change.
     # +139 bytes: the same pause for a failure found beside a canceled Task, and what answers the stop (#1444).
-    "docs/architecture/03-backend-modules.md": (381729, 3488, 138),
+    # +176 bytes: a blocked item with a canceled Task starts no other item (#1444), an execution contract change.
+    "docs/architecture/03-backend-modules.md": (381905, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.

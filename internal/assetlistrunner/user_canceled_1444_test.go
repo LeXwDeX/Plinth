@@ -259,3 +259,69 @@ func TestLeavingWithACardOpenDoesNotHideTheCanceledTask1444(t *testing.T) {
 		})
 	}
 }
+
+// An item that stops at an approval card or at the step cap gives its slot back,
+// but the next item is not paid for while the person's cancellation in it is
+// unanswered. A card keeps the list running, or its step could not be approved;
+// at the cap one continue goes on.
+func TestABlockedItemWithACanceledTaskStartsNoOtherItem1444(t *testing.T) {
+	for name, tc := range map[string]struct {
+		capped, provider bool
+		reason           string
+	}{
+		"card":              {},
+		"cap":               {capped: true, reason: assetlist.PauseUser},
+		"provider, at card": {provider: true},
+		"provider, at cap":  {capped: true, provider: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, 1, 5)
+			approvals, answered := &fakeApprovals{pending: map[string]bool{}}, false
+			f.buildRunner(func(config *assetlistrunner.Config) {
+				config.Approvals = approvals
+				config.TurnCanceled = func(context.Context, string, string, string) (bool, error) { return !answered, nil }
+			})
+			f.seedRun(assetlist.RunRunning, newItem("aitem_1", "角色"), newItem("aitem_2", "道具"))
+			f.advance(t)
+			item := f.item(t, "aitem_1")
+			step := func() { f.now = f.now.Add(time.Minute); f.advance(t) }
+			finished := f.now.Add(time.Second)
+			failure := &generation.Failure{Class: generation.FailureRejected, Reason: generation.FailureReasonCanceledByUser}
+			if tc.provider {
+				failure.Reason = ""
+			}
+			f.chat.tasks[item.SessionID] = []generation.Task{{ID: "task-1", State: generation.TaskCanceled, CreatedAt: f.now, FinishedAt: &finished, Failure: failure}}
+			f.chat.finishTurn(item.SessionID, turnDone)
+			if tc.capped {
+				f.stepCaps.reached[item.SessionID] = true
+			} else {
+				approvals.pending[item.SessionID] = true
+				turns := f.chat.turns[item.SessionID]
+				turns[len(turns)-1].EndReason = turnAwaitingApproval
+			}
+			step()
+			step()
+			want := 1
+			if tc.provider {
+				want = 2
+			}
+			if run := f.runState(t); run.PauseReason != tc.reason || len(f.scheduler.calls) != want {
+				t.Fatalf("run = %s/%s with %d turns", run.Status, run.PauseReason, len(f.scheduler.calls))
+			}
+			if tc.provider {
+				return
+			}
+			if tc.capped {
+				f.now = f.now.Add(time.Minute)
+				stored := f.runs.run(testOwner, testList)
+				stored.Status, stored.PauseReason, stored.UpdatedAt = assetlist.RunRunning, "", f.now
+			} else {
+				answered, approvals.pending[item.SessionID] = true, false
+			}
+			step()
+			if run := f.runState(t); run.Status != assetlist.RunRunning || len(f.scheduler.calls) != 2 {
+				t.Fatalf("answered: run = %s/%s with %d turns", run.Status, run.PauseReason, len(f.scheduler.calls))
+			}
+		})
+	}
+}

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -489,6 +490,12 @@ func (runner *Runner) advanceRun(ctx context.Context, run assetlist.Run, now tim
 		return err
 	}
 	slots := workingSlots(current.Items)
+	if slots < runner.maxParallel {
+		held, err := runner.claimsHeld(ctx, run, current.Items, now)
+		if err != nil || held {
+			return err
+		}
+	}
 	claimed := false
 	stale := false
 	for slots < runner.maxParallel {
@@ -920,8 +927,8 @@ func (runner *Runner) movedAt(run assetlist.Run) time.Time {
 }
 
 // canceledInRun is canceledByUser over the working items the next tick would
-// judge: a blocked item waits for the person already, and one that was reported
-// done waits for its delivery.
+// judge: claimsHeld judges a blocked item while it is blocked, and one that was
+// reported done waits for its delivery.
 func (runner *Runner) canceledInRun(ctx context.Context, run assetlist.Run) (bool, error) {
 	list, err := runner.lists.Get(ctx, run.OwnerID, run.ProjectID, run.ListID)
 	if errors.Is(err, assetlist.ErrNotFound) {
@@ -944,6 +951,43 @@ func (runner *Runner) canceledInRun(ctx context.Context, run assetlist.Run) (boo
 		if stopped, err := runner.canceledByUser(ctx, run, item.SessionID, turn); err != nil || stopped {
 			return stopped, err
 		}
+	}
+	return false, nil
+}
+
+// claimsHeld reports whether a blocked item, which holds no slot, keeps the next
+// item from being claimed: the person stopped one of its Tasks and has not
+// answered since (#1444). At the step cap the list pauses as theirs. Beside an
+// approval card it stays running, because a paused list would refuse the step
+// they approve; deciding the card answers the stop or has the item judged.
+func (runner *Runner) claimsHeld(ctx context.Context, run assetlist.Run, items []assetlist.Item, now time.Time) (bool, error) {
+	if !slices.ContainsFunc(items, func(item assetlist.Item) bool {
+		return item.State == assetlist.StateTodo || item.State == assetlist.StateReturned
+	}) {
+		return false, nil
+	}
+	for _, item := range items {
+		if item.State != assetlist.StateWorking || item.Block == assetlist.BlockNone || item.SessionID == "" {
+			continue
+		}
+		turn, found, err := runner.chat.LatestTurn(ctx, run.OwnerID, item.SessionID)
+		if err != nil {
+			return false, err
+		}
+		if !found {
+			continue
+		}
+		stopped, err := runner.canceledByUser(ctx, run, item.SessionID, turn)
+		if err != nil {
+			return false, err
+		}
+		if !stopped {
+			continue
+		}
+		if item.Block == assetlist.BlockStepCap {
+			return true, runner.pauseRun(ctx, run, assetlist.PauseUser, now)
+		}
+		return true, nil
 	}
 	return false, nil
 }

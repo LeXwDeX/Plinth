@@ -64,7 +64,8 @@ OVERSIZE = {
     "scripts/acceptance/release-1-9-0-browser.mjs": 3255,
     # +1: wiring the choice card's step parameters (#1378).
     # +2: wiring the hold after a person's cancellation into the grants and the three-view tools (#1444).
-    "internal/app/app.go": 3117,
+    # +3: wiring the same fact into the item completion tool and the list runner (#1444).
+    "internal/app/app.go": 3120,
     "src/components/studio/chat-column.tsx": 2924,
     # +1: the route of #1300 in the existing route type.
     # +2: the optional query of #1401 and its comment in the existing query type.
