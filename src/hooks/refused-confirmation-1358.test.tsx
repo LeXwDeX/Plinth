@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../internal/catalog/default_catalog.json';
 import { schemaText, type ProductSchema } from '@/lib/product-schema';
+import { confirmRerollLabel } from '@/lib/workspace/task-reroll';
+import { awaitingPriceText, parseRetryOutcome } from '@/lib/workspace/task-retry';
 import type { TrackedTask } from '@/store/workspace-store';
 
 const schema = defaultCatalog.application as unknown as ProductSchema;
@@ -73,5 +75,51 @@ describe('a refused confirmation', () => {
     expect(seen[1]).toBe(seen[0]);
     expect(seen[2]).toBe(seen[0]);
     expect(seen[3]).not.toBe(seen[0]);
+  });
+  it('asks again with the same key when the first answer was lost, also from a card drawn anew', async () => {
+    const seen: Array<string | null> = [];
+    vi.stubGlobal('fetch', async (_: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers).get('Idempotency-Key'));
+      if (seen.length === 1) throw new TypeError('network');
+      return json(202, { status: 'submitted', task_id: `new-${seen.length}` });
+    });
+    const lost = { ...task, taskId: 'lost' } as TrackedTask;
+    const first = renderHook(() => useTaskReroll());
+    await act(async () => { await first.result.current.rerollTask(lost); });
+    first.unmount();
+    const { result } = renderHook(() => useTaskReroll());
+    await act(async () => { await result.current.rerollTask(lost); });
+    expect(seen[0]).toBeTruthy();
+    expect(seen[1]).toBe(seen[0]);
+    expect(result.current.rerolled.lost).toBe('new-2');
+    // Its task started: one more is a new request.
+    await act(async () => { await result.current.rerollTask(lost); });
+    expect(seen[2]).not.toBe(seen[0]);
+  });
+  it('keeps the price the next click pays', async () => {
+    const quote = { version: 1, unit: 'meshy.credit', unit_label: 'Meshy credits', base_amount: '40', extra_amount: '0', total_amount: '40' };
+    let sent = 0;
+    vi.stubGlobal('fetch', async () => {
+      sent += 1;
+      return json(202, { status: 'awaiting_decision', prepared_input_id: 'p', request_id: 'r', idempotency_key: 'k', price_changed: true, native_quote: quote });
+    });
+    const reroll = renderHook(() => useTaskReroll());
+    await act(async () => { await reroll.result.current.rerollTask({ ...task, taskId: 'price-1' } as TrackedTask); });
+    const retry = renderHook(() => useTaskRetry());
+    await act(async () => { await retry.result.current.retryTask({ ...task, taskId: 'price-2' } as TrackedTask); });
+    expect(sent).toBe(2);
+    expect(reroll.result.current.awaiting['price-1'].price).toMatchObject({ changed: true, nativeQuote: { total_amount: '40' } });
+    expect(confirmRerollLabel(schema, reroll.result.current.awaiting['price-1'].price)).toBe('确认再来一个 · 40 Meshy credits');
+    expect(awaitingPriceText(schema, 'ui.workspace.tasks.retry_awaiting', retry.result.current.awaiting['price-2'].price))
+      .toContain('价格已变，现价：40 Meshy credits。');
+  });
+  it('words credits, and still names the price without the optional texts', () => {
+    const outcome = parseRetryOutcome({ status: 'awaiting_decision', prepared_input_id: 'p', request_id: 'r', idempotency_key: 'k', price_changed: true, estimated_credits: 9 });
+    const price = outcome?.status === 'awaiting_decision' ? outcome.price : undefined;
+    expect(awaitingPriceText(schema, 'ui.workspace.tasks.retry_awaiting', price)).toContain('价格已变，现价：9 积分。');
+    const messages = Object.fromEntries(Object.entries(schema.content.messages).filter(([key]) => !key.startsWith('ui.workspace.tasks.price_')));
+    const older = { ...schema, content: { ...schema.content, messages } } as ProductSchema;
+    expect(awaitingPriceText(older, 'ui.workspace.tasks.retry_awaiting', price)).toMatch(/^9 /);
+    expect(awaitingPriceText(schema, 'ui.workspace.tasks.retry_awaiting', undefined)).toBe(schemaText(schema, 'ui.workspace.tasks.retry_awaiting'));
   });
 });

@@ -55,7 +55,7 @@ import { useTaskRetry } from '@/hooks/use-task-retry';
 import { RetryOutlookActions } from '@/components/studio/retry-outlook-actions';
 import { modelPreviewAsset } from '@/lib/workspace/task-projection';
 import { targetOfTaskAssets } from '@/lib/workspace/result-target';
-import { canRetryTask, retryMayChargeAgain } from '@/lib/workspace/task-retry';
+import { awaitingPriceText, canRetryTask, retryMayChargeAgain } from '@/lib/workspace/task-retry';
 import {
   canRequestPermission,
   DESKTOP_QUERY,
@@ -238,7 +238,6 @@ export function TaskDrawer() {
       cancelKeep: text('ui.studio.tasks.cancel_keep'),
       retry: text('ui.workspace.tasks.retry'),
       retryConfirm: text('ui.workspace.tasks.retry_confirm'),
-      retryAwaiting: text('ui.workspace.tasks.retry_awaiting'),
       retryVendorNote: text('ui.workspace.tasks.retry_vendor_note'),
       open: text('ui.workspace.tasks.open'),
       close: text('ui.workspace.tasks.close'),
@@ -594,7 +593,7 @@ export function TaskDrawer() {
               ) : canRetryTask(task) && !retried[task.taskId] ? (
                 <div className="mt-2 flex flex-col items-start gap-1">
                   {retryMayChargeAgain(task) ? <p className="text-xs text-muted-foreground" data-testid="workspace-task-retry-vendor-note">{ui.retryVendorNote}</p> : null}
-                  {awaiting[task.taskId] ? <p className="text-xs text-muted-foreground">{ui.retryAwaiting}</p> : null}
+                  {awaiting[task.taskId] ? <p className="text-xs text-muted-foreground">{awaitingPriceText(schema, 'ui.workspace.tasks.retry_awaiting', awaiting[task.taskId].price)}</p> : null}
                   <Action
                     type="button"
                     variant="outline"

@@ -22,20 +22,58 @@ func (s *Service) staleInput(prepared generation.PreparedInput) bool {
 
 // outdated reports a step frozen under an older Catalog: its input is stale, or
 // the Offering's revision or price moved. An unreadable input is not judged.
-func (s *Service) outdated(ctx context.Context, owner generation.OwnerID, step *Step, offering generation.Offering) (outdated, repriced bool, err error) {
+func (s *Service) outdated(ctx context.Context, owner generation.OwnerID, step *Step, offering generation.Offering) (bool, error) {
 	credits, quote, err := processingPrice(offering, step.Input)
 	if err != nil {
-		return false, false, err
+		return false, err
 	}
-	repriced = credits != step.EstimatedCredits || !schema.SameNativeQuote(quote, step.NativeQuote)
-	if repriced || offering.Revision != step.Revision {
-		return true, repriced, nil
+	if !stepPrice(*step).same(Price{credits, quote}) || offering.Revision != step.Revision {
+		return true, nil
 	}
 	if step.PreparedInputID == "" {
-		return false, false, nil
+		return false, nil
 	}
 	prepared, err := s.gateway.GetPreparedInput(ctx, owner, step.PreparedInputID)
-	return err == nil && s.staleInput(prepared), false, nil
+	return err == nil && s.staleInput(prepared), nil
+}
+
+// Price is one step's price as a plan read shows it: credits, or the quote of an
+// Offering priced in its provider's own unit.
+type Price struct {
+	EstimatedCredits int                 `json:"estimated_credits,omitempty"`
+	NativeQuote      *schema.NativeQuote `json:"native_quote,omitempty"`
+}
+
+func stepPrice(step Step) Price { return Price{step.EstimatedCredits, step.NativeQuote} }
+
+func (p Price) same(other Price) bool {
+	return p.EstimatedCredits == other.EstimatedCredits && schema.SameNativeQuote(p.NativeQuote, other.NativeQuote)
+}
+
+// todaysPrice is the price a step would be frozen at now.
+func (s *Service) todaysPrice(step Step) (Price, bool) {
+	offering, ok := s.catalog.Get(step.OfferingID)
+	if !ok {
+		return Price{}, false
+	}
+	input, err := refrozenStepInput(offering, step.Input)
+	if err != nil {
+		return Price{}, false
+	}
+	credits, quote, err := processingPrice(offering, input)
+	return Price{credits, quote}, err == nil
+}
+
+// sawTodaysPrice reports a continue made at the price the step is frozen at now.
+// Any other one stops at plan_offering_changed with that price, whatever the
+// approval mode, and the next continue pays it (#1358).
+func (s *Service) sawTodaysPrice(command ResumeCommand, step Step) bool {
+	seen := stepPrice(step)
+	if command.ExpectedPrice != nil {
+		seen = *command.ExpectedPrice
+	}
+	today, ok := s.todaysPrice(step)
+	return ok && seen.same(today)
 }
 
 // showTodaysPrice puts the price a continue would freeze on a step shown as
@@ -43,25 +81,19 @@ func (s *Service) outdated(ctx context.Context, owner generation.OwnerID, step *
 // stays the frozen one and the stored step is not changed; a price that cannot
 // be worked out now leaves the old one.
 func (s *Service) showTodaysPrice(step *Step) {
-	offering, ok := s.catalog.Get(step.OfferingID)
-	if !ok {
-		return
-	}
-	input, err := refrozenStepInput(offering, step.Input)
-	if err != nil {
-		return
-	}
-	if credits, quote, err := processingPrice(offering, input); err == nil {
-		step.EstimatedCredits, step.NativeQuote = credits, quote
+	if today, ok := s.todaysPrice(*step); ok {
+		step.EstimatedCredits, step.NativeQuote = today.EstimatedCredits, today.NativeQuote
 	}
 }
 
-// neverSubmitted proves that the step's key has no Task and can never get one,
-// the only ground on which a step may be prepared again under a new key: its
-// grant is denied for good first, in the transaction a submission would have to
-// claim it in, and only then no Task may have the key. Everything else (the
-// grant is claimed or bound, is missing though the step was approved or sent,
-// or cannot be read) is no proof, and nothing may be submitted again.
+// neverSubmitted proves that the step's key has no Task and that its grant
+// admits none, the only ground on which a step may be prepared again under a new
+// key: the grant is denied first, in the transaction a submission would have to
+// claim it in, and only then no Task may have the key. Only this plan could ask
+// for a grant of the old identity again, and it leaves that identity in the save
+// that follows. Everything else (the grant is claimed or bound, is missing though
+// the step was approved or sent, or cannot be read) is no proof, and nothing may
+// be submitted again.
 func (s *Service) neverSubmitted(ctx context.Context, plan Plan, index int) (bool, error) {
 	step := &plan.Steps[index]
 	if step.TaskID != "" {
@@ -102,7 +134,8 @@ func unfreeze(step *Step) {
 }
 
 // continueOutdated is the person's continue of a step frozen under an older
-// Catalog (#1358). shown says that the person saw today's price.
+// Catalog (#1358). shown says that the person saw today's
+// price; without it the step only takes that price and waits.
 func (s *Service) continueOutdated(ctx context.Context, plan Plan, index int, expectedRevision string, shown bool) (Plan, error) {
 	proved, err := s.neverSubmitted(ctx, plan, index)
 	if err != nil {
@@ -117,12 +150,7 @@ func (s *Service) continueOutdated(ctx context.Context, plan Plan, index int, ex
 		err := s.stop(ctx, &plan, step, Failed, ReasonDeliverySkipped)
 		return plan, err
 	}
-	if !shown {
-		unfreeze(step)
-		err := s.stop(ctx, &plan, step, Paused, ReasonOfferingChanged)
-		return plan, err
-	}
-	return s.freezeAgain(ctx, plan, index, expectedRevision)
+	return s.freezeAgain(ctx, plan, index, expectedRevision, shown)
 }
 
 // submissionRefused handles the kernel's refusal of a submission before it

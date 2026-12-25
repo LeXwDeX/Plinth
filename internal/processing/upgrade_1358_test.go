@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -111,40 +112,216 @@ func TestARefusedOldInputWithANewPriceAsksOnce1358(t *testing.T) {
 	}
 }
 
-// Whatever pause an approved step is in, a new price is shown before it is paid,
-// and the plan read then names today's price, not the frozen one.
-func TestAnApprovedStepWithANewNativePriceShowsItFirst1358(t *testing.T) {
-	service, gateway, _, plan := policyPlanFixture(t, "remesh", "budget")
+// priceShown is what the panel sends back with a continue.
+func priceShown(plan Plan) *Price {
+	for _, step := range plan.Steps {
+		if step.State == Paused {
+			price := stepPrice(step)
+			return &price
+		}
+	}
+	return nil
+}
+
+// pricedFixture is a policy fixture natively priced at 5.
+func pricedFixture(t *testing.T, capability, mode string) (*Service, *gatewayFake, *memoryGrants, Plan) {
+	t.Helper()
+	service, gateway, grants, plan := policyPlanFixture(t, capability, mode)
+	setOffering(service, nativePrice("5"))
+	gateway.quote = func(command generation.PrepareInputCommand) *generation.NativeQuote {
+		quote, err := service.catalog.(memoryCatalog)[command.OfferingID].DefaultNativeQuote(command.Input)
+		if err != nil {
+			t.Error(err)
+		}
+		return quote
+	}
+	repriced(service, plan.ID)
+	return service, gateway, grants, plan
+}
+
+func nativePrice(amount string) func(*generation.Offering) {
+	return func(o *generation.Offering) {
+		o.NativePricing = &schema.NativePricing{Version: 1, Unit: "credit", UnitLabel: "credits", BaseAmount: amount}
+	}
+}
+
+// pricePauses are the pauses a step can be in when its price changes. Each
+// leaves an auto-mode plan natively priced at 5, with nothing submitted.
+var pricePauses = map[string]func(*testing.T) (*Service, *gatewayFake, Plan){
+	"approved, the submission's outcome is unknown": func(t *testing.T) (*Service, *gatewayFake, Plan) { return approvedPause(t, ReasonSubmitUnknown) },
+	"approved, the service is unavailable":          func(t *testing.T) (*Service, *gatewayFake, Plan) { return approvedPause(t, ReasonOfferingUnavailable) },
+	"approved, a check found no task":               func(t *testing.T) (*Service, *gatewayFake, Plan) { return approvedPause(t, ReasonReconciledAbsent) },
+	"approved, then the worker found the change":    func(t *testing.T) (*Service, *gatewayFake, Plan) { return approvedPause(t, ReasonOfferingChanged) },
+	"not approved, the service is unavailable": func(t *testing.T) (*Service, *gatewayFake, Plan) {
+		service, gateway, _, plan := pricedFixture(t, "remesh", "auto")
+		return service, gateway, stopped(service, plan.ID, ReasonOfferingUnavailable)
+	},
+	"not approved, preparing it failed": func(t *testing.T) (*Service, *gatewayFake, Plan) {
+		service, gateway, _, plan := pricedFixture(t, "remesh", "auto")
+		return service, gateway, stopped(service, plan.ID, ReasonPrepareUnavailable)
+	},
+	"waiting for the person": func(t *testing.T) (*Service, *gatewayFake, Plan) {
+		service, gateway, grants, plan := pricedFixture(t, "retexture", "manual")
+		advanced(t, service, plan.ID)
+		// From here on the session approves by itself.
+		service.WithGrants(&executiongrant.Service{Grants: grants, Prepared: grants, Policy: autoPolicy, Modes: fixedMode("auto")})
+		waiting := frozenAt(service.store.(*memoryStore).plans[plan.ID])
+		if waiting.Failure != ReasonConsentRequired {
+			t.Fatalf("fixture = %+v", waiting)
+		}
+		return service, gateway, waiting
+	},
+}
+
+var autoPolicy = approvalpolicy.New("auto", []string{"auto"}, nil, []string{"retexture", "remesh"})
+
+func approvedPause(t *testing.T, reason string) (*Service, *gatewayFake, Plan) {
+	t.Helper()
+	service, gateway, _, plan := pricedFixture(t, "remesh", "auto")
 	gateway.submitError = errors.New("connection lost")
 	advanced(t, service, plan.ID)
 	gateway.submitError = nil
+	paused := stopped(service, plan.ID, reason)
+	if paused.Steps[0].AuthorizationRef == "" {
+		t.Fatalf("fixture = %+v", paused)
+	}
+	return service, gateway, paused
+}
+
+// repriced makes the fixture's step one that was planned at the current price.
+func repriced(service *Service, id string) {
 	store := service.store.(*memoryStore)
-	paused := frozenAt(store.plans[plan.ID])
-	step := &paused.Steps[0]
-	paused.Failure, step.Failure, step.SubmissionUncertain = ReasonOfferingUnavailable, ReasonOfferingUnavailable, false
-	store.plans[plan.ID] = paused
-	setOffering(service, func(o *generation.Offering) {
-		o.NativePricing = &schema.NativePricing{Version: 1, Unit: "credit", UnitLabel: "credits", BaseAmount: "9"}
-	})
-	asked, err := resumeNow(t, service, paused, "")
-	if err != nil || asked.State != Paused || asked.Failure != ReasonOfferingChanged {
-		t.Fatalf("asked = %+v, %v", asked, err)
+	plan := frozenAt(store.plans[id])
+	price, _ := service.todaysPrice(plan.Steps[0])
+	plan.Steps[0].EstimatedCredits, plan.Steps[0].NativeQuote = price.EstimatedCredits, price.NativeQuote
+	store.plans[id] = plan
+}
+
+func stopped(service *Service, id, reason string) Plan {
+	store := service.store.(*memoryStore)
+	plan := frozenAt(store.plans[id])
+	step := &plan.Steps[0]
+	plan.State, plan.Failure, step.State, step.Failure, step.Resumable = Paused, reason, Paused, reason, true
+	step.SubmissionUncertain = reason == ReasonSubmitUnknown
+	store.plans[id] = plan
+	return frozenAt(plan)
+}
+
+// Whatever pause a step is in and even in auto mode, a new price is shown before
+// it is paid: the continue made at the old price only takes the new one, and the
+// one made at the new price starts exactly one Task.
+func TestANewPriceIsShownBeforeItIsPaidFromEveryPause1358(t *testing.T) {
+	ctx := context.Background()
+	for name, pause := range pricePauses {
+		t.Run(name, func(t *testing.T) {
+			service, gateway, paused := pause(t)
+			upgrade(gateway)
+			setOffering(service, nativePrice("9"))
+			asked, err := resumeNow(t, service, paused, "test-human-approved")
+			if err != nil || asked.State != Paused || asked.Failure != ReasonOfferingChanged {
+				t.Fatalf("asked = %+v, %v", asked, err)
+			}
+			if advanced(t, service, paused.ID); len(gateway.commands) != 0 {
+				t.Fatal("paid the new price without an answer")
+			}
+			shown, err := service.Get(ctx, "owner", paused.ID)
+			if err != nil || shown.Failure != ReasonOfferingChanged || !shown.Steps[0].Resumable || shown.Steps[0].NativeQuote.TotalAmount != "9" {
+				t.Fatalf("shown = %+v, %v", shown, err)
+			}
+			// The price moves again, the Offering's revision does not.
+			setOffering(service, nativePrice("12"))
+			again, err := resumeSeeing(service, shown)
+			if err != nil || again.Failure != ReasonOfferingChanged || again.Steps[0].NativeQuote.TotalAmount != "12" {
+				t.Fatalf("again = %+v, %v", again, err)
+			}
+			if advanced(t, service, paused.ID); len(gateway.commands) != 0 {
+				t.Fatal("paid the second new price without an answer")
+			}
+			if _, err := resumeSeeing(service, again); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := resumeSeeing(service, again); !errors.Is(err, ErrConflict) {
+				t.Fatalf("second click = %v", err)
+			}
+			advanced(t, service, paused.ID)
+			if got := advanced(t, service, paused.ID); len(gateway.commands) != 1 || got.Steps[0].TaskID == "" || got.Steps[0].NativeQuote.TotalAmount != "12" {
+				t.Fatalf("plan = %+v, commands = %+v", got, gateway.commands)
+			}
+		})
 	}
-	if advanced(t, service, plan.ID); len(gateway.commands) != 0 {
-		t.Fatal("paid the new price without an answer")
-	}
-	shown, err := service.Get(context.Background(), "owner", plan.ID)
-	if err != nil || shown.Failure != ReasonOfferingChanged || !shown.Steps[0].Resumable ||
-		shown.Steps[0].NativeQuote == nil || shown.Steps[0].NativeQuote.TotalAmount != "9" {
+}
+
+// A price the read already shows is confirmed by one continue that names it.
+func TestTheShownPriceIsConfirmedByOneContinue1358(t *testing.T) {
+	service, gateway, paused := pricePauses["waiting for the person"](t)
+	upgrade(gateway)
+	setOffering(service, nativePrice("9"))
+	shown, err := service.Get(context.Background(), "owner", paused.ID)
+	if err != nil || shown.Failure != ReasonOfferingChanged || shown.Steps[0].NativeQuote.TotalAmount != "9" {
 		t.Fatalf("shown = %+v, %v", shown, err)
 	}
-	if store.plans[plan.ID].Steps[0].NativeQuote != nil {
+	if service.store.(*memoryStore).plans[paused.ID].Steps[0].NativeQuote.TotalAmount != "5" {
 		t.Fatal("reading the plan changed the stored one")
 	}
-	confirmed, err := resumeNow(t, service, asked, "")
-	if err != nil || confirmed.State != Pending || !schema.SameNativeQuote(confirmed.Steps[0].NativeQuote, shown.Steps[0].NativeQuote) {
-		t.Fatalf("confirmed = %+v, %v", confirmed, err)
+	if got, err := resumeSeeing(service, shown); err != nil || got.State != Pending {
+		t.Fatalf("continued = %+v, %v", got, err)
 	}
+	if advanced(t, service, paused.ID); len(gateway.commands) != 1 {
+		t.Fatalf("commands = %+v", gateway.commands)
+	}
+}
+
+// An unchanged price needs no second click, whatever the pause.
+func TestAnUnchangedPriceContinuesAtOnce1358(t *testing.T) {
+	for name, pause := range pricePauses {
+		t.Run(name, func(t *testing.T) {
+			service, gateway, paused := pause(t)
+			upgrade(gateway)
+			if got, err := resumeNow(t, service, paused, ""); err != nil || got.State != Pending {
+				t.Fatalf("continued = %+v, %v", got, err)
+			}
+			if advanced(t, service, paused.ID); len(gateway.commands) != 1 {
+				t.Fatalf("commands = %+v", gateway.commands)
+			}
+		})
+	}
+}
+
+// The retry of a failed step is paid at the price it failed at, or shown first.
+func TestARetryAtANewPriceAsksFirst1358(t *testing.T) {
+	for _, amount := range []string{"5", "9"} {
+		t.Run(amount, func(t *testing.T) {
+			service, gateway, _, plan := pricedFixture(t, "remesh", "auto")
+			ran := advanced(t, service, plan.ID)
+			task := gateway.tasks[ran.Steps[0].TaskID]
+			task.State, task.Failure = generation.TaskFailed, &generation.Failure{Class: generation.FailureInternal, Retryable: true}
+			gateway.tasks[task.ID] = task
+			failed := advanced(t, service, plan.ID)
+			setOffering(service, nativePrice(amount))
+			got, err := service.Retry(context.Background(), RetryCommand{OwnerID: "owner", PlanID: plan.ID, ExpectedPlanVersion: failed.Version, ExpectedOfferingRevision: "v1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			advanced(t, service, plan.ID)
+			if amount == "9" {
+				if got.State != Paused || got.Failure != ReasonOfferingChanged || got.Steps[0].NativeQuote.TotalAmount != "9" || len(gateway.commands) != 1 {
+					t.Fatalf("retry = %+v, commands = %d", got, len(gateway.commands))
+				}
+				if _, err := resumeSeeing(service, got); err != nil {
+					t.Fatal(err)
+				}
+				advanced(t, service, plan.ID)
+			}
+			if len(gateway.commands) != 2 {
+				t.Fatalf("commands = %d", len(gateway.commands))
+			}
+		})
+	}
+}
+
+func resumeSeeing(service *Service, plan Plan) (Plan, error) {
+	return service.Resume(context.Background(), ResumeCommand{OwnerID: plan.OwnerID, PlanID: plan.ID, ExpectedPlanVersion: plan.Version,
+		ExpectedOfferingRevision: service.catalog.(memoryCatalog)["step"].Revision, ExpectedPrice: priceShown(plan)})
 }
 
 // A step that waited for the person when the release came.

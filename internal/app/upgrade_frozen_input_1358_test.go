@@ -1,9 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -25,10 +27,10 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/transport/httpapi"
 )
 
-type strictMode struct{}
+type upgradeMode string
 
-func (strictMode) SessionApprovalMode(context.Context, string, string) (string, error) {
-	return "manual", nil
+func (m upgradeMode) SessionApprovalMode(context.Context, string, string) (string, error) {
+	return string(m), nil
 }
 
 // upgradeStack is the real kernel, grant store and plan service on one
@@ -44,6 +46,7 @@ type upgradeStack struct {
 	grants   *executiongrant.Service
 	plans    *processing.Service
 	store    *recoveryPlanStore
+	mode     upgradeMode
 }
 
 var upgradeHuman = executiongrant.Principal{OwnerID: "owner-a", ActorID: "owner-a", Source: executiongrant.HumanBrowser}
@@ -83,7 +86,7 @@ func (s *upgradeStack) open(version string) {
 		manual = append(manual, string(capability))
 	}
 	s.grants = &executiongrant.Service{Grants: s.repo, Prepared: s.repo,
-		Policy: approvalpolicy.New(app.Chat.ApprovalPolicy.DefaultMode, app.Chat.ApprovalPolicy.Modes, manual, known), Modes: strictMode{}}
+		Policy: approvalpolicy.New(app.Chat.ApprovalPolicy.DefaultMode, app.Chat.ApprovalPolicy.Modes, manual, known), Modes: s.mode}
 	s.store = &recoveryPlanStore{Repository: s.repo}
 	s.plans, err = processing.New(s.store, recoveryCatalog{s.product}, s.module, nil)
 	must(err)
@@ -96,7 +99,7 @@ func newUpgradeStack(t *testing.T) *upgradeStack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &upgradeStack{t: t, root: t.TempDir(), product: product, clock: &fakeAcmeClock{now: time.Now().UTC()},
+	s := &upgradeStack{t: t, mode: "manual", root: t.TempDir(), product: product, clock: &fakeAcmeClock{now: time.Now().UTC()},
 		provider: &recoveryProvider{Adapter: mock.New(), starts: map[generation.Capability]int{}}}
 	s.open("before")
 	t.Cleanup(func() { _ = s.module.Close() })
@@ -274,25 +277,8 @@ func TestAWaitingRerollIsFrozenAgainAfterAnUpgrade1358(t *testing.T) {
 	ctx := context.Background()
 	s := newUpgradeStack(t)
 	source := s.source()
-	reroll := func() taskreroll.Result {
-		t.Helper()
-		service, err := taskreroll.New(taskreroll.Config{Kernel: s.module, Grants: s.grants, Origins: taskRerollOrigins{repository: s.repo},
-			OperationID: httpapi.StandaloneOperationID, Schema: s.product.Application().Chat.Reroll})
-		if err != nil {
-			t.Fatal(err)
-		}
-		result, err := service.Reroll(ctx, upgradeHuman, string(source.ID), "one-click")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return result
-	}
-	submit := func(w taskreroll.Waiting) error {
-		_, err := s.module.SubmitPrepared(ctx, generation.SubmitPreparedCommand{OwnerID: "owner-a", SessionID: "session-a",
-			PreparedInputID: generation.PreparedInputID(w.PreparedInputID), IdempotencyKey: w.IdempotencyKey,
-			OperationID: httpapi.StandaloneOperationID(generation.PreparedInputID(w.PreparedInputID)), AuthorizationRef: w.RequestID})
-		return err
-	}
+	reroll := func() taskreroll.Result { return s.reroll(source.ID) }
+	submit := s.submitReroll
 	before := reroll().Waiting
 	s.approve(before.RequestID)
 	s.open("after")
@@ -316,5 +302,110 @@ func TestAWaitingRerollIsFrozenAgainAfterAnUpgrade1358(t *testing.T) {
 	}
 	if got := reroll(); got.TaskID == "" || !got.Replayed || s.taskCount() != 2 {
 		t.Fatalf("again = %+v, tasks = %d", got, s.taskCount())
+	}
+}
+
+func (s *upgradeStack) reroll(source generation.TaskID) taskreroll.Result {
+	s.t.Helper()
+	service, err := taskreroll.New(taskreroll.Config{Kernel: s.module, Grants: s.grants, Origins: taskRerollOrigins{repository: s.repo},
+		OperationID: httpapi.StandaloneOperationID, Schema: s.product.Application().Chat.Reroll})
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	result, err := service.Reroll(context.Background(), upgradeHuman, string(source), "one-click")
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return result
+}
+
+func (s *upgradeStack) submitReroll(w taskreroll.Waiting) error {
+	_, err := s.module.SubmitPrepared(context.Background(), generation.SubmitPreparedCommand{OwnerID: "owner-a", SessionID: "session-a",
+		PreparedInputID: generation.PreparedInputID(w.PreparedInputID), IdempotencyKey: w.IdempotencyKey,
+		OperationID: httpapi.StandaloneOperationID(generation.PreparedInputID(w.PreparedInputID)), AuthorizationRef: w.RequestID})
+	return err
+}
+
+// raisePrices makes the next open run a Catalog whose Meshy steps cost 100 more.
+func (s *upgradeStack) raisePrices() {
+	s.t.Helper()
+	raised := regexp.MustCompile(`"base_amount": "(\d+)"`).ReplaceAll(catalog.DefaultDocument(), []byte(`"base_amount": "1$1"`))
+	product, err := catalog.Load(bytes.NewReader(raised))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.product = product
+}
+
+// #1358, in auto mode with the provider's own unit: a release that raises the
+// price makes a reroll and a plan wait once at the new price; many clicks at it
+// start one Task each.
+func TestANewPriceAfterAnUpgradeIsNotPaidUnseen1358(t *testing.T) {
+	ctx := context.Background()
+	s := newUpgradeStack(t)
+	source := s.source()
+	offering, _ := s.product.Get("meshy/processing/retexture")
+	plan, err := s.plans.Create(ctx, processing.CreateCommand{OwnerID: "owner-a", SessionID: "session-a", SourceTaskID: source.ID,
+		SourceAssetID: modelAsset(source), IdempotencyKey: "upgrade-plan-000002", Steps: []processing.StepRequest{{OfferingID: offering.ID,
+			ExpectedOfferingRevision: offering.Revision, Input: json.RawMessage(`{"prompt":"bronze","target_formats":["glb"],"authorize_extra_credits":true}`)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.tick() // waits for the person
+	s.raisePrices()
+	s.mode = "auto"
+	s.open("after")
+
+	waiting := s.reroll(source.ID).Waiting
+	if waiting == nil || !waiting.PriceChanged || waiting.Price.Quote == nil || waiting.Price.Quote.TotalAmount == source.NativeQuote.TotalAmount || s.taskCount() != 1 {
+		t.Fatalf("reroll = %+v, tasks = %d", waiting, s.taskCount())
+	}
+	if again := s.reroll(source.ID).Waiting; again == nil || again.RequestID != waiting.RequestID {
+		t.Fatalf("asked again = %+v", again)
+	}
+	s.approve(waiting.RequestID)
+	if err := s.submitReroll(*waiting); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.reroll(source.ID); got.TaskID == "" || s.taskCount() != 2 {
+		t.Fatalf("reroll = %+v, tasks = %d", got, s.taskCount())
+	}
+
+	// clicks continues one view of the plan from many places at once.
+	clicks := func(price *processing.Price) processing.Plan {
+		t.Helper()
+		shown, err := s.plans.Get(ctx, "owner-a", plan.ID)
+		if err != nil || shown.Failure != processing.ReasonOfferingChanged {
+			t.Fatalf("shown = %+v, %v", shown, err)
+		}
+		if price != nil {
+			price.NativeQuote = shown.Steps[0].NativeQuote
+		}
+		var accepted atomic.Int32
+		var all sync.WaitGroup
+		for range 8 {
+			all.Go(func() {
+				if _, err := s.plans.Resume(ctx, processing.ResumeCommand{OwnerID: "owner-a", PlanID: plan.ID, ExpectedPlanVersion: shown.Version,
+					ExpectedOfferingRevision: offering.Revision, ExpectedPrice: price}); err == nil {
+					accepted.Add(1)
+				}
+			})
+		}
+		all.Wait()
+		if accepted.Load() != 1 {
+			t.Fatalf("%d clicks were accepted", accepted.Load())
+		}
+		return shown
+	}
+	clicks(nil) // a page that does not say which price it shows
+	if s.taskCount() != 2 {
+		t.Fatal("paid a price nobody named")
+	}
+	if shown := clicks(&processing.Price{}); shown.Steps[0].NativeQuote.TotalAmount != "110" && shown.Steps[0].NativeQuote.TotalAmount != "115" {
+		t.Fatalf("shown price = %+v", shown.Steps[0].NativeQuote)
+	}
+	s.tick()
+	if got, err := s.plans.Get(ctx, "owner-a", plan.ID); err != nil || got.Steps[0].TaskID == "" || s.taskCount() != 3 {
+		t.Fatalf("plan = %+v, %v, tasks = %d", got, err, s.taskCount())
 	}
 }

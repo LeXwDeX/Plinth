@@ -219,6 +219,15 @@ describe('continuing a paused step', () => {
     expect(calls).toEqual([{ url: resumeUrl, method: 'POST', body: { expected_plan_version: 3, expected_offering_revision: 'r1' } }]);
   });
 
+  it('names and sends the price of a step shown at a new one (#1358)', async () => {
+    const quote = { version: 1 as const, unit: 'meshy.credit', unit_label: 'Meshy credits', base_amount: '40', extra_amount: '0', total_amount: '40' };
+    const { calls, fetcher } = recorder();
+    await resumeProcessingPlan(base({ fetcher, step: step({ failure: 'plan_offering_changed', estimated_credits: undefined, native_quote: quote }) }));
+    await resumeProcessingPlan(base({ fetcher, step: step({ failure: 'plan_offering_changed', estimated_credits: 9 }) }));
+    expect(calls.map((call) => (call.body as { expected_price?: unknown }).expected_price)).toEqual([{ native_quote: quote }, { estimated_credits: 9 }]);
+    expect(resumeButtonLabel(schema, step({ failure: 'plan_offering_changed', estimated_credits: 9 }), false, offering({ estimated_credits: 5, credits_metered: true }))).toContain('9');
+  });
+
   it('refuses to resume when the Offering changed or went away in the meantime, without calling the server', async () => {
     for (const current of [[offering({ revision: 'r2' })], [offering({ available: false })], [offering({ id: 'other' })], []]) {
       const { calls, fetcher } = recorder();

@@ -99,6 +99,8 @@ func TestSourceExpiredFailureAndToolTextAreDeclared(t *testing.T) {
 		"ui.workspace.processing.plan_resume_frozen_expired", "ui.workspace.processing.plan_resume_saved_file",
 		// #1355: an earlier plan opened from its step's card.
 		"ui.workspace.processing.plan_superseded", "ui.workspace.processing.plan_show_latest",
+		// #1358: the price a retry or reroll waits at.
+		"ui.workspace.tasks.price_current", "ui.workspace.tasks.price_changed", "ui.workspace.tasks.price_credits",
 		"ui.workspace.processing.plan_waiting_alternative", "ui.studio.result.source_retry.saved_file",
 		"ui.studio.result.source_retry.source_expired", "ui.studio.result.source_retry.source_incompatible"} {
 		if strings.TrimSpace(document.Application.Content.Messages[key]) == "" {

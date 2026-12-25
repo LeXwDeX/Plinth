@@ -156,9 +156,10 @@ describe('the source card while its free refetch runs, after a reload (#1356)', 
     source = failed({ retry: 'allowed', charges_again: true });
     await open();
     await waitFor(() => expect(screen.getByTestId('chat-task-retry')).toBeTruthy());
-    posted = () => json({ status: 'awaiting_decision', prepared_input_id: 'p1', request_id: 'g1', idempotency_key: 'retry-1' });
+    posted = () => json({ status: 'awaiting_decision', prepared_input_id: 'p1', request_id: 'g1', idempotency_key: 'retry-1', price_changed: true, estimated_credits: 9 });
     await act(async () => { fireEvent.click(screen.getByTestId('chat-task-retry')); });
     await waitFor(() => expect(screen.getByTestId('chat-task-retry-actions').textContent).toContain(text('ui.workspace.tasks.retry_awaiting')));
+    expect(screen.getByTestId('chat-task-retry-actions').textContent).toContain('价格已变，现价：9 积分。'); // #1358
     source = failed({ retry: 'delivered', refetchable: false, result_task_id: 'refetch-1' });
     posted = () => json({ task_id: 'refetch-1', refetch: { source_task_id: 'source-1', eligible: false, reason: 'delivered', refetch_task_id: 'refetch-1' } });
     await act(async () => { await startRefetch(schema, 'source-1'); });

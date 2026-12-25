@@ -13,6 +13,7 @@ import (
 )
 
 type fakeKernel struct {
+	price    generation.StepPrice // what an input is frozen at now (#1358)
 	mu       sync.Mutex
 	tasks    map[generation.TaskID]generation.Task
 	byKey    map[string]generation.Task
@@ -87,6 +88,10 @@ func (k *fakeKernel) PrepareInput(_ context.Context, cmd generation.PrepareInput
 		OwnerID: cmd.OwnerID, SessionID: cmd.SessionID, Capability: cmd.Capability, OfferingID: cmd.OfferingID,
 		OfferingRevision: "rev-1", NormalizedInput: cmd.Input, InputHash: "hash",
 		SceneID: cmd.SceneID, ManifestID: cmd.ManifestID, ManifestHash: cmd.ManifestHash,
+	}
+	prepared.NativeQuote, prepared.EstimatedCredits, prepared.CreditsMetered = k.price.Quote, k.price.Credits, k.price.Credits > 0
+	if k.price.Revision != "" {
+		prepared.OfferingRevision = k.price.Revision
 	}
 	k.prepared[prepared.ID] = prepared
 	return prepared, nil

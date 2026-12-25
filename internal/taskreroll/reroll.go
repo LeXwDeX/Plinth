@@ -125,6 +125,10 @@ type Waiting struct {
 	PreparedInputID string
 	RequestID       string
 	IdempotencyKey  string
+	// Price is what the decision approves; PriceChanged says that it is not the
+	// one the person last knew.
+	Price        generation.StepPrice
+	PriceChanged bool
 }
 
 // IdempotencyKey derives the key of one reroll request. The task and the
@@ -192,14 +196,24 @@ func (s *Service) Reroll(ctx context.Context, principal executiongrant.Principal
 		return Result{}, err
 	}
 	operation := s.config.OperationID(prepared.ID)
+	if grant.Status == executiongrant.Pending {
+		before, err := s.priceBefore(ctx, original, origin, first, key)
+		if err != nil {
+			return Result{}, err
+		}
+		if price := generation.PreparedPrice(prepared); price.ChangedFrom(before) {
+			// The person decides at the new price, whatever the approval mode (#1358).
+			waiting := waitingFor(prepared, grant, key)
+			waiting.PriceChanged = true
+			return Result{Waiting: waiting}, nil
+		}
+	}
 	grant, err = s.config.Grants.ApplyPolicy(ctx, grant)
 	if err != nil {
 		return Result{}, err
 	}
 	if grant.Status != executiongrant.Approved {
-		return Result{Waiting: &Waiting{
-			PreparedInputID: string(prepared.ID), RequestID: grant.RequestID, IdempotencyKey: key,
-		}}, nil
+		return Result{Waiting: waitingFor(prepared, grant, key)}, nil
 	}
 	accepted, err := s.config.Kernel.SubmitPrepared(ctx, generation.SubmitPreparedCommand{
 		OwnerID: owner, SessionID: prepared.SessionID, PreparedInputID: prepared.ID,
@@ -214,6 +228,26 @@ func (s *Service) Reroll(ctx context.Context, principal executiongrant.Principal
 		return Result{}, err
 	}
 	return Result{TaskID: string(accepted.TaskID), Replayed: accepted.Replayed}, nil
+}
+
+func waitingFor(prepared generation.PreparedInput, grant executiongrant.Grant, key string) *Waiting {
+	return &Waiting{PreparedInputID: string(prepared.ID), RequestID: grant.RequestID, IdempotencyKey: key,
+		Price: generation.PreparedPrice(prepared)}
+}
+
+// priceBefore is the price the person last knew: that of the request this key
+// replaced, else that of the original task.
+func (s *Service) priceBefore(ctx context.Context, original generation.Task, origin Origin, first, key string) (generation.StepPrice, error) {
+	replaced := ""
+	if previous := executiongrant.PreviousKey(first, key); previous != "" {
+		grant, _, err := s.config.Origins.GrantByKey(ctx, string(original.OwnerID), previous)
+		if err != nil {
+			return generation.StepPrice{}, err
+		}
+		replaced = grant.PreparedInputID
+	}
+	return generation.PriceBefore(ctx, s.config.Kernel.GetPreparedInput, original,
+		generation.PreparedInputID(replaced), generation.PreparedInputID(origin.PreparedInputID))
 }
 
 func (s *Service) currentKey(ctx context.Context, owner generation.OwnerID, first string) (string, executiongrant.Grant, bool, error) {

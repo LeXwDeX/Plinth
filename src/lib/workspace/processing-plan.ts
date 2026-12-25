@@ -228,7 +228,7 @@ export function resumeButtonLabel(schema: ProductSchema, step: ProcessingPlanSte
     ? ` · ${quote
       ? schemaText(schema, 'ui.pricing.frozen_estimate').replace('{amount}', formatNativePrice(quote.total_amount, quote.unit_label) ?? schemaText(schema, 'ui.pricing.unknown'))
       : schemaText(schema, 'ui.pricing.unknown')}`
-    : stepCreditSuffix(schema, offering, needsStepConsent(step) && confirming ? step : undefined);
+    : stepCreditSuffix(schema, offering, (needsStepConsent(step) && confirming) || step.failure === 'plan_offering_changed' ? step : undefined);
   // A step that waits for consent names its price on both clicks, so the confirmation shows what it approves (#324).
   if (needsStepConsent(step)) {
     return `${schemaText(schema, confirming ? 'ui.workspace.processing.plan_confirm_step' : 'ui.workspace.processing.plan_prepare_step')}${suffix}`;
@@ -333,6 +333,9 @@ export async function resumeProcessingPlan(request: ResumeRequest): Promise<Resu
       expected_plan_version: plan.version,
       expected_offering_revision: offering?.revision ?? step.revision,
       authorization_request_id: consentStep ? grant?.requestId : undefined,
+      // This step is shown at today's price: the server takes the continue only for that price (#1358).
+      expected_price: step.failure === 'plan_offering_changed'
+        ? { estimated_credits: step.estimated_credits, native_quote: step.native_quote ?? undefined } : undefined,
     }),
   });
   if (!response.ok) throw await problem(response);

@@ -387,13 +387,20 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
 Catalog 换版后，内核在写入前拒绝旧的冻结输入（`generation.ErrNotSubmitted`）；`Module.PreparedStale` 用同一段判断提前认出它。
 
 - **唯一依据。** 换新幂等键之前先调用 `executiongrant.Service.RetireKey`：在一个写事务里把该键待决或已批准的 Grant 改为拒绝
-  （`AbandonedActor`），与任务认领 Grant 互斥。返回 `denied` 且按键查不到 Task，才算证明从未提交、以后也不会提交。
+  （`AbandonedActor`），与任务认领 Grant 互斥。返回 `denied` 且按键查不到 Task，才算证明从未提交。
+  键本身没有封死：同一输入、同一操作再次申请会得到新的待决 Grant，所以调用方必须同时改用新键，不再申请旧身份。
   Grant 已认领或已绑定、应有却找不到、读取失败，都不算证明，不重新提交。
 - **加工计划**（`internal/processing/outdated.go`）。等待确认的步骤读出为 `plan_offering_changed`，用户点继续后按现价重新冻结、换新键，
-  再按批准方式确认。后台提交时被拒的，价格未变就直接重新准备；其他写入前的拒绝停在 `plan_prepare_unavailable`。
-  其他暂停继续时价格已变，先停在 `plan_offering_changed` 并显示现价。旧批准不沿用到新输入。
+  再按批准方式执行。后台提交时被拒的，价格未变就直接重新准备；其他写入前的拒绝停在 `plan_prepare_unavailable`。
+  旧批准不沿用到新输入。
+- **价格变了先停一次，与批准方式无关。** 计划从任何暂停继续、或重试失败步骤时，用户看到的价格与现价不同就停在 `plan_offering_changed`，
+  把现价存进步骤，用户再点才执行；相同则一次点击就执行。“看到的价格”默认是步骤里存的价格；该状态读出时已换成现价，
+  前端随继续请求带可选的 `expected_price`（步骤的 `estimated_credits` / `native_quote`）核对，不带就多停一次。
+  重试与再次生成的参照是被替换的那次请求，没有时用原任务；不同就返回 `awaiting_decision`，带 `price_changed` 与现价
+  （`native_quote` 含单位，或 `estimated_credits`）。旧价读不到时看 Offering 修订：相同视为没变，不同就停一次；
+  不按积分计费、也没有原生报价的 Offering 没有可显示的价格，不停。规则在 `internal/generation/step_price.go`。
 - **平台补格式的计划。** 平台自己批准、没人接手的步骤，证明从未提交后以 `plan_delivery_skipped` 结束并让出格式，不付费。
-- **重试与再次生成。** 旧请求作废后换下一个键（原键加 `#1`、`#2`…，`executiongrant.CurrentKey` 逐个找到现用的键）；
+- **重试与再次生成的键。** 旧请求作废后换下一个键（原键加 `#1`、`#2`…，`executiongrant.CurrentKey` 逐个找到现用的键）；
   免费取回的拦截按原键识别。用户本人拒绝的不重新准备。
 - **并发。** 计划按版本号保存，重试与再次生成的新键唯一，同时点击最多一个 Task。
 

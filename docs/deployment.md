@@ -693,9 +693,9 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：免费取回期间不付费重做三视图视角（#1421）。** 没有数据库迁移，Catalog revision `2026-12-24.1421.3`。自定义 `CATALOG_FILE` 不改也会拦下付费重试；要显示原因和「用取回的图」按钮，照抄 `ui.studio.three_view` 的 `refetch_delivered`、`use_refetched`（中英文），没有时用「替换」上传。
 
-**升级说明：升级后继续旧步骤（#1358、#1355）。** 没有数据库迁移，Catalog revision `2026-12-25.1355.1`。自定义 `CATALOG_FILE` 不改照常启动；可选文案 `ui.workspace.processing` 的 `plan_superseded`、`plan_show_latest`（中英文）缺了只是不显示。回滚到旧镜像后，已作废的旧重试请求会显示为已拒绝，不会重复扣费。
+**升级说明：升级后继续旧步骤（#1358、#1355）。** 没有数据库迁移，Catalog revision `2026-12-25.1355.2`。自定义 `CATALOG_FILE` 不改照常启动；可选文案（中英文）`ui.workspace.processing` 的 `plan_superseded`、`plan_show_latest` 缺了只是不显示，`ui.workspace.tasks` 的 `price_current`、`price_changed`、`price_credits` 缺了只显示价格数字。回滚到旧镜像后，已作废的旧重试请求会显示为已拒绝，不会重复扣费。
 
-**停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备并确认；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
+**停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql
 -- 1. 等待确认或还会自动提交下一步的加工计划

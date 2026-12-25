@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-25.1355.1",
+    "revision": "2026-12-25.1355.2",
     "terminology": {
       "user_facing": [
         {
@@ -4308,6 +4308,9 @@
         "ui.workspace.tasks.retry": "重试",
         "ui.workspace.tasks.retry_confirm": "确认重试",
         "ui.workspace.tasks.retry_awaiting": "重试需要你确认才会提交，再点一次重试即可确认，可能产生费用。",
+        "ui.workspace.tasks.price_current": "现价：{price}。",
+        "ui.workspace.tasks.price_changed": "价格已变，现价：{price}。",
+        "ui.workspace.tasks.price_credits": "{credits} 积分",
         "ui.workspace.tasks.retry_vendor_note": "这是供应商出错，不是你的输入问题。重试会重新提交这一步，可能再次计费。",
         "ui.workspace.tasks.retry_started": "已重新提交",
         "ui.workspace.tasks.retry_failed": "重试失败，请稍后再试",
@@ -19746,6 +19749,9 @@
             "ui.workspace.tasks.retry": "Retry",
             "ui.workspace.tasks.retry_confirm": "Confirm retry",
             "ui.workspace.tasks.retry_awaiting": "The retry is submitted only after you confirm. Click Retry again to confirm; it may incur charges.",
+            "ui.workspace.tasks.price_current": "Price now: {price}.",
+            "ui.workspace.tasks.price_changed": "The price has changed. Price now: {price}.",
+            "ui.workspace.tasks.price_credits": "{credits} credits",
             "ui.workspace.tasks.retry_vendor_note": "The provider failed; this is not a problem with your input. Retrying submits this step again and may be charged again.",
             "ui.workspace.tasks.retry_started": "Resubmitted",
             "ui.workspace.tasks.retry_failed": "Retry failed, please try again later",

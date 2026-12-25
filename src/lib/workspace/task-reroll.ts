@@ -1,6 +1,6 @@
-import type { ProductSchema } from '@/lib/product-schema';
+import { schemaText, type ProductSchema } from '@/lib/product-schema';
 import { withRequestReference } from '@/lib/problem-reference';
-import { parseRetryOutcome, type RetryOutcome } from '@/lib/workspace/task-retry';
+import { awaitedPriceAmount, parseRetryOutcome, type AwaitedPrice, type RetryOutcome } from '@/lib/workspace/task-retry';
 
 /**
  * 「再来一个」(#242): the server replays the succeeded task's frozen input with
@@ -16,6 +16,12 @@ export function taskRerollKey(): string {
 export function rerollRoute(schema: ProductSchema, taskId: string): string | null {
   const template = schema.runtime.http.routes.task_reroll;
   return template ? template.replace('{taskID}', encodeURIComponent(taskId)) : null;
+}
+
+/** The confirm button names the price its click pays (#1358). */
+export function confirmRerollLabel(schema: ProductSchema, price: AwaitedPrice | undefined): string {
+  const amount = awaitedPriceAmount(schema, price);
+  return `${schemaText(schema, 'ui.workspace.tasks.reroll_confirm')}${amount ? ` · ${amount}` : ''}`;
 }
 
 /** The server refuses a reroll (its detail is already Schema text). */
