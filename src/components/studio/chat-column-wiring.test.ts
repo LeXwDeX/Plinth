@@ -194,7 +194,7 @@ describe('plan reload and explicit 3D lock wiring (#103)', () => {
     expect(flush).toBeLessThan(send.indexOf('initStreaming(sessionId, {'));
     expect(flush).toBeLessThan(send.indexOf('await sendUnderKey(uncertainSends, {'));
     // The draft is spent only after the server took the turn; a failed lock returns first.
-    expect(flush).toBeLessThan(send.indexOf('if (!choiceAnswer) {'));
+    expect(flush).toBeLessThan(send.indexOf('} else if (!queued) {'));
     expect(send).toMatch(/catch \{\s*if \(isCurrentSessionScope\(scope\)\) toast\.error\(schemaText\(schema, 'ui\.studio\.picker\.lock_failed'\)\);\s*return;/);
   });
 });
@@ -275,6 +275,33 @@ describe('the expanded editor closes once the send is accepted (#188)', () => {
     expect(queued.indexOf(spend)).toBeGreaterThan(0);
     expect(queued.indexOf('extra?.onSent?.()')).toBeGreaterThan(queued.indexOf(spend));
     expect(queued.indexOf('extra?.onSent?.()')).toBeLessThan(queued.indexOf('return;'));
+  });
+
+  it('spends only the pictures that went out, and a message from the queue leaves the box alone (#1334)', () => {
+    const send = agentDialog.slice(agentDialog.indexOf('const send = useCallback('), agentDialog.indexOf('const sendRef = useRef(send);'));
+    expect(send).not.toContain('setAttachedImages([])');
+    expect(send.split('setAttachedImages((current) => current.filter((url) => !sentPictures.includes(url)));')).toHaveLength(3);
+    const accepted = send.slice(send.indexOf('sent = true;'), send.indexOf('followed = await followTurnStream('));
+    const box = accepted.indexOf('} else if (!queued) {');
+    expect(box).toBeGreaterThan(0);
+    for (const spent of ['forgetAttachmentSources(images)', 'draftEpoch.current += 1', 'spendDraft(sessionId, content, sentPictures)', 'setInput(', 'setAttachedImages(', 'setCanvasReference(null)']) {
+      expect(accepted.indexOf(spent)).toBeGreaterThan(box);
+    }
+  });
+
+  it('replaces the box only through the hook that offers the draft back (#1334)', () => {
+    const edit = agentDialog.slice(agentDialog.indexOf('const editLastMessage = useCallback('), agentDialog.indexOf('const cancelEditing = useCallback('));
+    expect(edit.split('replaceDraft({ text: message.content, images: editAttachments(message) });')).toHaveLength(3);
+    expect(edit).not.toMatch(/setInput\(|setAttachedImages\(/);
+  });
+
+  it('says a queued message was put back only when it was (#1334)', () => {
+    const drain = agentDialog.slice(agentDialog.indexOf('const sendRef = useRef(send);'));
+    expect(drain).toMatch(/const back = putBack\(sessionId, \{ text: turn\.text, images: restoreAttachments\(turn\.images, turn\.claims\) \}\);/);
+    expect(drain).toContain("if (back) toast.error(schemaText(schema, 'ui.studio.chat.queued_restored'));");
+    expect(agentDialog).toContain('const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims) });');
+    expect(agentDialog).toContain("if (!held) toast.info(schemaText(schema, 'ui.studio.chat.queued_other_tab'));");
+    expect(agentDialog).toContain('} else if (!held || !queued) {');
   });
 });
 
@@ -385,7 +412,7 @@ describe('#709: the board is fresh on the server when a turn goes out, and only 
   it('waits, bounded by the Schema, for the board saves inside the send lock of a turn that is not a canvas turn', () => {
     const lock = agentDialog.indexOf('await withSessionSendLock(sendPreparation.current, sessionId');
     const settle = agentDialog.indexOf('await settleBoardForTurn({');
-    const started = agentDialog.indexOf('startingRef.current = starting;');
+    const started = agentDialog.indexOf('startingRef.current.set(sessionId, starting);');
     expect(lock).toBeGreaterThan(0);
     expect(settle).toBeGreaterThan(lock);
     expect(settle).toBeLessThan(started);

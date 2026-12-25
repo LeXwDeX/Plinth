@@ -682,6 +682,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：三视图可加透视图（#1429）。** 没有数据库迁移，Catalog revision `2026-12-25.1429.1`。自定义 `CATALOG_FILE` 不改照常启动，只是没有透视图；要启用，照抄两个配方的 `perspective` 步骤与新 `revision`，各主体类型的 `perspective_constraints`，两处 `consistency.silhouette_height_views`，`multiview.excluded_views` 与 `messages.view_excluded`，`create_three_view` 的 `include_perspective`，以及 `ui.studio.three_view` 的 `display_only_hint`、`source_wait`、`source_not_ready`、`replace_source_hint`（中英文）。旧镜像不认识这些字段，回滚时须一并换回旧 Catalog；升级后建的三视图组在旧镜像里仍可读，但透视图那一格不应再开始或重试，旧镜像只会带正面图。
 
+**升级说明：没能发出的消息不谎称已放回（#1334）。** 没有数据库迁移，Catalog revision `2026-12-25.1334.9`。新增可选文案 `ui.studio.chat.unsent_held`（中英文），自定义 `CATALOG_FILE` 不补时提示显示「发送失败」，仍可一步找回；`ui.studio.composer.draft` 的 `replaced`、`restore` 改为也涵盖附图的说法，可照抄。
+
 **升级说明：只取未结束的任务（#1401）。** 没有数据库迁移，Catalog revision `2026-12-25.1401.1`。新增可选 `application.task_history.api.query.unfinished`（默认 `unfinished`）；自定义 `CATALOG_FILE` 不补照常启动，打开页面时仍逐页翻完任务历史。旧镜像不认识这个键，回滚时换回升级前的 Catalog。
 
 **升级说明：工具参数错误写明没有扣费（#1428）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-25.1428.2`。自定义 `CATALOG_FILE` 不改照常启动；要写明没有提交、没有扣费，照抄 `tool_arguments_invalid` 与 `tool_arguments_schema_invalid`（中英文）。

@@ -79,7 +79,8 @@ GRANDFATHERED = {
     # +229 bytes: a masked redraw from the external MCP follows the first picture, and a size that does not fit is told
     # (#1328), a product rule.
     # +95 bytes: a possible charge at the 3D step cap pauses the production list at once (#1430), a product rule.
-    "docs/product.md": (359522, 3238, 74),
+    # +405 bytes: unsent words and pictures come back in one step, and an unsent message is not said to be back (#1334), a product rule.
+    "docs/product.md": (359927, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -119,7 +120,8 @@ GRANDFATHERED = {
     # +323 bytes: the upgrade note of #1428 (two texts).
     # +499 bytes: the upgrade and rollback note of #1413 (an optional message).
     # +415 bytes: the upgrade note of #1430 (one optional text).
-    "docs/deployment.md": (188927, 1752, 39),
+    # +390 bytes: the upgrade note of #1334 (one optional text, two reworded ones).
+    "docs/deployment.md": (189317, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -150,7 +152,8 @@ GRANDFATHERED = {
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +81 bytes: the size rule of a masked redraw in the dialog (#1336), a frontend data flow change.
     # +192 bytes: a canceled task is no failure in the filter and on the cards (#1256), a rule of the task state display.
-    "docs/architecture/04-frontend.md": (208351, 9008, 56),
+    # +390 bytes: what replaces the box, puts an unsent message back and leaves it alone (#1334), a frontend data flow change.
+    "docs/architecture/04-frontend.md": (208741, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
