@@ -201,6 +201,33 @@ func TestMCPTasksCancelSaysAPossibleCharge1413(t *testing.T) {
 	}
 }
 
+// A custom Catalog without the cancellation texts keeps the state label: the
+// class text would tell the client that the upstream refused its Task.
+func TestMCPTasksCancelWithoutTheTextKeepsTheStateLabel1413(t *testing.T) {
+	t.Parallel()
+	f := newMCPFixture(t, nil, func(application *catalog.ApplicationSchema) {
+		for _, key := range []string{generation.FailureReasonCanceledByUser, generation.FailureReasonCanceledByUserMayCharge} {
+			delete(application.Content.Messages, key)
+			for _, bundle := range application.Localization.Bundles {
+				delete(bundle.Messages, key)
+			}
+		}
+	})
+	key := f.issueKey("owner-a", "generate")
+	id := f.startTask(key, "generate_image", map[string]any{"prompt": "x", "asset": "no-text", "idempotency_key": idem("no-text")})["taskId"].(string)
+	if _, err := f.module.ReconcileOnce(context.Background(), generation.CoordinatorConfig{
+		WorkerID: "mcp-cancel", LeaseFor: time.Minute, BatchSize: 10,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	answer := decodeToolResultRaw(t, f.post(key, "tasks/cancel", map[string]any{"taskId": id}, nil))
+	meta, _ := answer["_meta"].(map[string]any)
+	detail, _ := meta[mcphttp.TasksExtension].(map[string]any)
+	if detail["status"] != mcphttp.TaskStatusCancelled || detail["statusMessage"] != "已取消" {
+		t.Fatalf("tasks/cancel = %v", answer)
+	}
+}
+
 func TestMCPTasksNeedTheExtensionDeclaration(t *testing.T) {
 	t.Parallel()
 	f := newMCPFixture(t, nil, func(application *catalog.ApplicationSchema) {

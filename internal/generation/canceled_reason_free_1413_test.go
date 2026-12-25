@@ -17,4 +17,12 @@ func TestFreeCanceledTaskNamesNoCharge1413(t *testing.T) {
 	if got := (&Module{}).canceledReason(context.Background(), stopped); got != FailureReasonCanceledByUserMayCharge {
 		t.Fatalf("undeclared cost: %q", got)
 	}
+	// A metered provider also runs steps at a price of zero (rig check).
+	stopped.Task.Offering.CreditsMetered = true
+	for amount, want := range map[string]string{"0": FailureReasonCanceledByUser, "5": FailureReasonCanceledByUserMayCharge} {
+		stopped.Task.Offering.NativePricing = &schema.NativePricing{BaseAmount: amount}
+		if got := (&Module{}).canceledReason(context.Background(), stopped); got != want {
+			t.Fatalf("price %s: %q, want %q", amount, got, want)
+		}
+	}
 }
