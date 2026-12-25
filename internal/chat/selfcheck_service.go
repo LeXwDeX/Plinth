@@ -211,8 +211,13 @@ func (service *SelfCheckService) ancestorRecords(ctx context.Context, owner, ses
 }
 
 // correctedAfter reports whether the record counts a paid correction made after
-// at. A correction from before the times were kept (#873) is not dated.
+// at. One from before the times were kept (#873) is not dated: while the record
+// has no conclusion since, its last change stands for it, so that the result is
+// rather called unchecked than passed on an older conclusion.
 func correctedAfter(record SelfCheckRecord, at time.Time) bool {
+	if record.Conclusion == nil && record.CorrectionsUsed > len(record.CorrectionTimes) && record.UpdatedAt.After(at) {
+		return true
+	}
 	return slices.ContainsFunc(record.CorrectionTimes, func(corrected time.Time) bool { return corrected.After(at) })
 }
 
@@ -220,12 +225,14 @@ func correctedAfter(record SelfCheckRecord, at time.Time) bool {
 // concluded records of the models it inherited (#1400). The conclusion follows
 // SessionRecords, as in the Agent's prompt. When a branch has looked at an
 // inherited model without concluding, its own evidence follows the ancestor's.
+// The session's own records are read last: a conclusion or correction it writes
+// meanwhile then stands by itself, instead of its evidence being added to itself.
 func (service *SelfCheckService) SessionView(ctx context.Context, owner, session string) ([]SessionSelfCheck, error) {
-	own, err := service.List(ctx, owner, session)
-	if err != nil {
-		return nil, err
+	if !service.available() {
+		return nil, ErrSelfCheckUnavailable
 	}
 	var inherited []string
+	var err error
 	if store, ok := service.store.(InheritedSelfCheckStore); ok {
 		if inherited, err = store.InheritedSelfCheckTasks(ctx, owner, session); err != nil {
 			return nil, err
@@ -237,12 +244,17 @@ func (service *SelfCheckService) SessionView(ctx context.Context, owner, session
 			return nil, err
 		}
 	}
+	own, err := service.List(ctx, owner, session)
+	if err != nil {
+		return nil, err
+	}
 	views := make([]SessionSelfCheck, 0, len(own)+len(inherited))
 	listed := make(map[string]bool, len(own))
 	for _, record := range own {
 		listed[record.TaskID] = true
 		view := SessionSelfCheck{Record: record, Own: record}
-		if state, found := byTask[record.TaskID]; found && record.Conclusion == nil && state.Conclusion != nil {
+		if state, found := byTask[record.TaskID]; found && record.Conclusion == nil && state.Conclusion != nil &&
+			!correctedAfter(record, state.Conclusion.At) {
 			state.Checks = slices.Concat(state.Checks, record.Checks)
 			view.Record = state
 		}
