@@ -116,7 +116,8 @@ GRANDFATHERED = {
     # +357 bytes: the upgrade and rollback note of #1401 (an optional Catalog key).
     # +659 bytes: the upgrade note of #1328 (two optional texts).
     # +323 bytes: the upgrade note of #1428 (two texts).
-    "docs/deployment.md": (188013, 1752, 39),
+    # +499 bytes: the upgrade and rollback note of #1413 (an optional message).
+    "docs/deployment.md": (188512, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -139,7 +140,8 @@ GRANDFATHERED = {
     # +715 bytes: free steps do not answer a possible charge in an asset list, nor does the round limit (#1347, #1360),
     # same contract.
     # +191 bytes: the storage reason of an archive that expands too far (#1395).
-    "docs/architecture/03-backend-modules.md": (377849, 3488, 138),
+    # +386 bytes: the reason of a person's stop that may still be charged (#1413), an execution contract change.
+    "docs/architecture/03-backend-modules.md": (378235, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +81 bytes: the size rule of a masked redraw in the dialog (#1336), a frontend data flow change.
