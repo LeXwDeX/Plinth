@@ -199,6 +199,18 @@ describe('#1427: only a result that joined the board by itself says so', () => {
     expect(layer('cut')?.autoJoined).toBe(person ? undefined : true);
   });
 
+  it('believes the task detail when the chain could not read who started the task', async () => {
+    start('cut');
+    const detail = projectNativeTaskDetail({
+      id: 'cut', state: 'SUCCEEDED', progress: 100, started_by_person: true,
+      assets: [{ id: 'cut-a', role: 'image', media_type: 'image/png', url: '/cut.png', ordinal: 0 }],
+    }, defaultCatalog.application.task_states as unknown as TaskStateSchema[], 100);
+    store().applyTaskDetail('cut', detail!, 's');
+    await open(chain([{ task: 'cut' }]));
+    await waitFor(() => expect(layer('cut')).toBeDefined());
+    expect(layer('cut')?.autoJoined).toBeUndefined();
+  });
+
   it('marks the picture a first opening restores even when the person made it: it may be old', async () => {
     await open(chain([{ task: 'cut', person: true }]), { created: true, placedResults: ['since:2026-12-25T00:00:00Z'] });
     act(() => store().setCurrentObject(object('cut', { restored: true })));

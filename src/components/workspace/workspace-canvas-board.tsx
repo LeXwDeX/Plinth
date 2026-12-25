@@ -112,8 +112,8 @@ function loadImageSize(url: string): Promise<{ width: number; height: number }> 
 }
 
 /**
- * #1430: whether the person started this task, as the server says: the version chain, or for a result that takes the
- * stage before the chain lists it, the task detail that brought it.
+ * #1430: whether the person started this task, as the server says: the version chain, or the task detail when the
+ * chain does not list the result yet or could not read who started it.
  */
 const startedByPerson = (tiles: readonly VersionTile[], taskId: string): boolean =>
   tiles.some((tile) => tile.startedByPerson === true && tile.taskIds.includes(taskId))
@@ -629,7 +629,7 @@ export function WorkspaceCanvasBoard() {
           if (!latest.addNode(sessionID, {
             id: generateId(), type: 'image', taskId: result.taskId, imageUrl: url,
             x: placement.x, y: placement.y, width: placement.width, height: placement.height,
-            ...(joinsByItself({}, result.startedByPerson === true) ? { autoJoined: true } : {}),
+            ...(joinsByItself({}, result.startedByPerson === true || startedByPerson(sessionVersions.tiles, result.taskId)) ? { autoJoined: true } : {}),
           })) return;
         }
         register(result.key);
