@@ -71,7 +71,9 @@ var (
 	startMakingPattern = regexp.MustCompile(`开始制作|开始做|开工`)
 	// 2D 绘制意图与已经说清的规格（画幅、尺寸、透明背景等）：没有制作简报时也直接出图，不先问用途（#964）；
 	// 规格已说清时连数量卡也不开。
-	drawingIntentPattern     = regexp.MustCompile(`画一|画个|画张|绘制|立绘|插画|图标|贴图|概念图|海报|封面|出图|生成.*(图|插画|立绘|图标)`)
+	drawingIntentPattern = regexp.MustCompile(`画一|画个|画张|绘制|立绘|插画|图标|贴图|概念图|海报|封面|出图|生成.*(图|插画|立绘|图标)`)
+	// “画一张/一幅…”要的是图：句里再提 3D 只是以后的用途或画风（#964）。
+	drawPicturePattern       = regexp.MustCompile(`(画|绘制)[^，。,；]{0,3}[张幅]`)
 	explicitImageSpecPattern = regexp.MustCompile(`\d+\s*[:：]\s*\d+|\d+\s*[x×]\s*\d+|透明背景|背景透明|纯色背景|白色背景|尺寸|像素|竖版|横版|方形`)
 	// #242：开放需求先发散。只匹配测试用的开放说法；明确规格或参考图
 	// 不走这里，直接 refine_image。
@@ -444,15 +446,22 @@ func (adapter *Adapter) conceptDirectionCalls(request agents.Request, text strin
 }
 
 // startsModelJob reports whether the message starts a 3D job that has no
-// production brief yet (#103). In the 2D workspace a drawing request is not one
-// (#964), unless it names 3D ("把这张立绘做成 3D 模型"), which the mock routes to
-// a 3D tool.
+// production brief yet (#103). In the 2D workspace a drawing request or an open
+// concept request ("开始制作森林守卫，先给几个方向") is not one (#964), unless it
+// asks for a 3D result ("把这张立绘做成 3D 模型").
 func startsModelJob(request agents.Request, text string) bool {
 	if !briefMissing(request.Messages) || !startMakingPattern.MatchString(text) {
 		return false
 	}
-	return workspaceDomain(request.Messages) != "image" || !drawingIntentPattern.MatchString(text) ||
-		viewsTo3DPattern.MatchString(text)
+	drawing := drawingIntentPattern.MatchString(text) || openConceptPattern.MatchString(text)
+	return workspaceDomain(request.Messages) != "image" || !drawing ||
+		(viewsTo3DPattern.MatchString(text) && !drawsPicture(request, text))
+}
+
+// drawsPicture reports a 2D workspace request for a picture ("画一张立绘，以后要做
+// 3D"): naming 3D beside it does not make it a 3D step.
+func drawsPicture(request agents.Request, text string) bool {
+	return workspaceDomain(request.Messages) == "image" && drawPicturePattern.MatchString(text)
 }
 
 // highestImageHandle is the largest @img number the picture labels of the
@@ -724,7 +733,8 @@ func (adapter *Adapter) route(request agents.Request, text string) (string, map[
 			"format":         formatWordPattern.FindString(lower),
 		}
 
-	case strings.Contains(lower, "3d") || strings.Contains(text, "模型") || strings.Contains(text, "建模"):
+	case !drawsPicture(request, text) &&
+		(strings.Contains(lower, "3d") || strings.Contains(text, "模型") || strings.Contains(text, "建模")):
 		reference := firstOr(imageHandle, imageFromSelection)
 		if adapter.wants(request, toolCreateModelFromImg) &&
 			(reference != "" || hasImagePart(request.Messages, adapter.userRole)) {

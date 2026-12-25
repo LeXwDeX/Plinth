@@ -701,6 +701,26 @@ func TestImageDrawingWithoutABriefDrawsWithoutAskingThePurpose(t *testing.T) {
 			args: map[string]any{"kind": "usage_profile"},
 		},
 		{
+			name: "a picture meant for 3D later is drawn", system: system(missing, image),
+			text: "画一张立绘，以后要做 3D", tool: "refine_image",
+			args: map[string]any{"prompt": "画一张立绘，以后要做 3D"},
+		},
+		{
+			name: "starting a picture meant for 3D later is drawn", system: system(missing, image),
+			text: "开始制作，画一张立绘，以后要做 3D", tool: "refine_image",
+			args: map[string]any{"prompt": "开始制作，画一张立绘，以后要做 3D"},
+		},
+		{
+			name: "a picture in a 3D style is drawn", system: system(missing, image),
+			text: "开始制作，画一张 3D 卡通风格的海报", tool: "refine_image",
+			args: map[string]any{"prompt": "开始制作，画一张 3D 卡通风格的海报"},
+		},
+		{
+			name: "drawing words in a 3D request still ask", system: system(missing, image),
+			text: "开始做，画一个机器人的 3D 模型", tool: "ask_choice",
+			args: map[string]any{"kind": "usage_profile"},
+		},
+		{
 			name: "starting a 3D job still asks the 3D purpose", system: system(missing, threeD),
 			text: "开始制作", tool: "ask_choice",
 			args: map[string]any{"kind": "usage_profile"},
@@ -736,22 +756,26 @@ func TestImageDrawingWithoutABriefDrawsWithoutAskingThePurpose(t *testing.T) {
 // image first, then the quantity card, and no purpose card.
 func TestOpenConceptRequestWithoutABriefDrawsOneThenOffersTheQuantityCard(t *testing.T) {
 	missing := agents.Message{Role: "system", Content: "尚未建立制作简报。\n本轮用户正在 2D 图片工作区"}
-	open := agents.Message{Role: "user", Content: "画一个森林守卫，先给几个方向"}
-	first, err := newRoutingAdapter(t).Stream(context.Background(), agents.Request{
-		Messages: []agents.Message{missing, open},
-		Tools:    allTools,
-	}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(first.ToolCalls) != 2 || first.ToolCalls[0].Name != "refine_image" || first.ToolCalls[1].Name != "ask_choice" {
-		t.Fatalf("first reply = %+v, want one image and then the quantity card", first.ToolCalls)
-	}
-	var asked struct {
-		Kind string `json:"kind"`
-	}
-	if err := json.Unmarshal(first.ToolCalls[1].Arguments, &asked); err != nil || asked.Kind != "concept_quantity" {
-		t.Fatalf("card = %s %v, want the quantity card", first.ToolCalls[1].Arguments, err)
+	// The words that start a 3D job do not turn an open 2D request into one.
+	for _, text := range []string{"画一个森林守卫，先给几个方向", "开始制作森林守卫，先给几个方向"} {
+		t.Run(text, func(t *testing.T) {
+			first, err := newRoutingAdapter(t).Stream(context.Background(), agents.Request{
+				Messages: []agents.Message{missing, {Role: "user", Content: text}},
+				Tools:    allTools,
+			}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(first.ToolCalls) != 2 || first.ToolCalls[0].Name != "refine_image" || first.ToolCalls[1].Name != "ask_choice" {
+				t.Fatalf("first reply = %+v, want one image and then the quantity card", first.ToolCalls)
+			}
+			var asked struct {
+				Kind string `json:"kind"`
+			}
+			if err := json.Unmarshal(first.ToolCalls[1].Arguments, &asked); err != nil || asked.Kind != "concept_quantity" {
+				t.Fatalf("card = %s %v, want the quantity card", first.ToolCalls[1].Arguments, err)
+			}
+		})
 	}
 }
 
