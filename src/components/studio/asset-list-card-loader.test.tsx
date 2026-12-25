@@ -226,4 +226,60 @@ describe('asset list card loader', () => {
     expect(getList).toHaveBeenCalledTimes(2);
     expect(client.listProjectLists).not.toHaveBeenCalled();
   });
+
+  // #1437: another tab confirmed the list; this page learns it from the listing it reads when its turn ends.
+  describe('a listing that differs from the detail', () => {
+    const confirmed = { status: 'confirmed', effective_status: 'confirmed', updated_at: '2026-11-18T01:00:00Z' };
+    const page = (client: AssetListClient, listed: AssetListSummary) => (
+      <SWRConfig value={{ provider: () => cache, dedupingInterval: 0, shouldRetryOnError: false }}>
+        <AssetListCardLoader summary={listed} schema={schema} client={client} />
+      </SWRConfig>
+    );
+    let cache = new Map();
+    const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    const open = async (getList: ReturnType<typeof vi.fn>) => {
+      cache = new Map();
+      const client = clientWith(getList);
+      const view = render(page(client, summary()));
+      await screen.findByTestId('asset-list-card');
+      return async (listed: AssetListSummary) => { view.rerender(page(client, listed)); await settle(); };
+    };
+
+    it('reads the detail once and shows the confirmation', async () => {
+      const getList = vi.fn().mockResolvedValueOnce(detail()).mockResolvedValue(detail({ ...confirmed, version: 2 }));
+      const list = await open(getList);
+      expect(screen.getByTestId('asset-list-confirm')).toBeTruthy();
+      await list(summary(confirmed));
+      expect(screen.queryByTestId('asset-list-confirm')).toBeNull();
+      expect(screen.getByTestId('asset-list-status').textContent).toBe(
+        schema.asset_list!.states.find((state) => state.id === 'confirmed')!.label,
+      );
+      await list(summary(confirmed));
+      expect(getList).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not repeat the read when the answer still differs, and ignores a listing older than the detail', async () => {
+      const getList = vi.fn(async () => detail());
+      const list = await open(getList);
+      await list(summary(confirmed));
+      await list(summary(confirmed));
+      expect(getList).toHaveBeenCalledTimes(2);
+      await list(summary({ status: 'rejected', effective_status: 'rejected', updated_at: '2026-11-17T00:00:00Z' }));
+      expect(getList).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves an open draft alone and reads once its editing ends', async () => {
+      const getList = vi.fn().mockResolvedValueOnce(detail()).mockResolvedValue(detail({ ...confirmed, version: 2 }));
+      const list = await open(getList);
+      fireEvent.click(screen.getByTestId('asset-list-edit'));
+      fireEvent.change(screen.getByTestId('asset-list-item-name-0'), { target: { value: 'Local role' } });
+      await list(summary(confirmed));
+      expect(getList).toHaveBeenCalledTimes(1);
+      expect((screen.getByTestId('asset-list-item-name-0') as HTMLInputElement).value).toBe('Local role');
+      fireEvent.click(screen.getByTestId('asset-list-cancel'));
+      await settle();
+      expect(getList).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId('asset-list-edit')).toBeNull();
+    });
+  });
 });

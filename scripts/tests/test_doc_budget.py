@@ -125,7 +125,8 @@ GRANDFATHERED = {
     # +390 bytes: the upgrade note of #1334 (one optional text, two reworded ones).
     # +518 bytes: the upgrade note of #1430 (a retired model's panel values apply to its successor).
     # +380 bytes: the upgrade note of #964 (four texts a custom Catalog copies).
-    "docs/deployment.md": (190744, 1752, 39),
+    # +432 bytes: the upgrade note of #1437 (the declared cost of zero a custom Catalog copies).
+    "docs/deployment.md": (191176, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -151,7 +152,8 @@ GRANDFATHERED = {
     # +386 bytes: the reason of a person's stop that may still be charged (#1413), an execution contract change.
     # +1236 bytes: the order of the pause and the item, a charge at the step cap, deleted references and how the cards
     # refresh (#1430), an execution contract and a frontend data flow change.
-    "docs/architecture/03-backend-modules.md": (379471, 3488, 138),
+    # +369 bytes: when a card reads a list that changed elsewhere (#1437), a frontend data flow change.
+    "docs/architecture/03-backend-modules.md": (379840, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.
@@ -159,7 +161,8 @@ GRANDFATHERED = {
     # +192 bytes: a canceled task is no failure in the filter and on the cards (#1256), a rule of the task state display.
     # +390 bytes: what replaces the box, puts an unsent message back and leaves it alone (#1334), a frontend data flow change.
     # +435 bytes: who says that the person started a task (#1430), a data contract change.
-    "docs/architecture/04-frontend.md": (209689, 9008, 56),
+    # +35 bytes: the line of an ended task wraps (#1437).
+    "docs/architecture/04-frontend.md": (209724, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -201,7 +204,9 @@ GRANDFATHERED = {
     # +446 bytes: a card that mentions another brand, and a correction that breaks off (#1430), execution contract changes.
     # +440 bytes: how the server knows that the person started a task, and where it says so (#1430), a data
     # contract change.
-    "docs/architecture/07-generation-processing.md": (1031281, 7256, 388),
+    # +697 bytes: what the declared cost of zero of the background removal changes, and the switch the inpaint dialog
+    # offers (#1437), an execution contract and a frontend data flow change.
+    "docs/architecture/07-generation-processing.md": (1031978, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

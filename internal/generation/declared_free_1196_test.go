@@ -22,6 +22,7 @@ func TestOnlyDeclaredFreeOfferingsNameNoCharge1196(t *testing.T) {
 	want := []OfferingID{
 		"local/static-glb/to-gltf", "local/generated-glb/to-gltf", "local/static-gltf/to-glb",
 		"local/model-parts/split", "local/model-parts/merge", "local/model/import", "local/existing-assets/recover",
+		"matting/default/background-removal",
 	}
 	for _, id := range want {
 		if !free[id] {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import useSWR from 'swr';
 
 import { AssetListCard } from '@/components/studio/asset-list-card';
@@ -24,6 +24,9 @@ export interface AssetListCardLoaderProps {
   onStale?: () => void;
 }
 
+/** What a listing and the detail both say about the list's own state and content. */
+const listState = (list: AssetListSummary) => [list.status, list.effective_status, list.updated_at].join(' ');
+
 /**
  * #327: a list card whose detail is read on demand. The conversation and the
  * project panel know a list's summary first; the item rows, brief and version
@@ -44,6 +47,15 @@ export function AssetListCardLoader({
   useEffect(() => {
     if (polledRun && shownRun && polledRun !== shownRun) void mutate();
   }, [mutate, polledRun, shownRun]);
+  // #1437: the list may be decided or edited in another tab. A listing that is not older than the detail and differs
+  // from it costs one read per listing state; an open draft is left alone until its editing ends.
+  const [editing, setEditing] = useState(false);
+  const listed = listState(summary);
+  const behind = data !== undefined && listState(data) !== listed
+    && !(Date.parse(summary.updated_at) < Date.parse(data.updated_at));
+  useEffect(() => {
+    if (behind && !editing) void mutate();
+  }, [behind, editing, listed, mutate]);
   if (error && !data) {
     return (
       <div
@@ -80,6 +92,7 @@ export function AssetListCardLoader({
       projectId={summary.project_id}
       client={client}
       variant={variant}
+      onEditingChange={setEditing}
       onDecided={() => {
         void mutate();
         onDecided?.();

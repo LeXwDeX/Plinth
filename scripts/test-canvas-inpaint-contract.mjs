@@ -291,7 +291,7 @@ const fixtureApp = `
         deliveryPixels: size,
         className: 'h-full w-full',
       }),
-      request ? h(InpaintDialog, { request, offerings: [currentOffering], modelId: currentOffering.model_id, uploadBlob, onClose: () => setRequest(null) }) : null);
+      request ? h(InpaintDialog, { request, offerings: [currentOffering], modelId: currentOffering.model_id, uploadBlob, onClose: () => setRequest(null), onSwitchModel: () => {} }) : null);
   }
 
   function WorkspaceScenario() {

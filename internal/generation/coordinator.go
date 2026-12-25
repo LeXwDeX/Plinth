@@ -1737,7 +1737,8 @@ func (m *Module) upstreamAccepted(ctx context.Context, taskID TaskID) bool {
 }
 
 // declaredFree reports whether the frozen Offering says that it charges
-// nothing: a declared cost of zero (the local conversions), or an asset
+// nothing: a declared cost of zero (the local conversions, the self-hosted
+// background removal), or an asset
 // recovery, whose contract forbids any cost. Credits that are merely not
 // metered or not declared prove nothing: such an upstream may still bill.
 func declaredFree(offering Offering) bool {

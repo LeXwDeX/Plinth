@@ -44,6 +44,8 @@ export interface AssetListCardProps {
   onEdited?: (detail: AssetListDetail) => void;
   /** #331: the list changed under the editor (409); the parent re-reads it. */
   onStale?: () => void;
+  /** #1437: whether an unsaved draft is open; the parent then holds back its own re-reads. */
+  onEditingChange?: (editing: boolean) => void;
 }
 
 type Conflict = { id: string; title: string };
@@ -163,7 +165,7 @@ function cropReferenceIndex(references: AssetListReference[]): number {
  * whole-list replacement; every other status stays read-only.
  */
 export function AssetListCard({
-  detail, schema, projectId, client, variant = 'chat', onDecided, onRunChanged, onEdited, onStale,
+  detail, schema, projectId, client, variant = 'chat', onDecided, onRunChanged, onEdited, onStale, onEditingChange,
 }: AssetListCardProps) {
   const { previewAssetUrl } = useAssetURLRewriter();
   const [pending, setPending] = useState<AssetListDecision | null>(null);
@@ -188,6 +190,8 @@ export function AssetListCard({
   const [newKind, setNewKind] = useState('');
   const [cropError, setCropError] = useState('');
   const [naturalSourceSize, setNaturalSourceSize] = useState<{ width: number; height: number } | null>(null);
+  const editing = draft !== null;
+  useEffect(() => { onEditingChange?.(editing); }, [editing, onEditingChange]);
   const overlay = useRef<HTMLDivElement | null>(null);
   const newItemKey = useRef(0);
   const run = detail.run ?? null;

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-25.1355.3",
+    "revision": "2026-12-25.1437.1",
     "terminology": {
       "user_facing": [
         {
@@ -42589,6 +42589,9 @@
         ]
       },
       "materialize_attempts": 5,
+      "cost": {
+        "base_credits": 0
+      },
       "parameters": [
         {
           "name": "source_assets",

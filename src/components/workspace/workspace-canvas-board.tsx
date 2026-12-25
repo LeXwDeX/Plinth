@@ -1334,6 +1334,7 @@ export function WorkspaceCanvasBoard() {
           modelId={modelByDomain.image ?? null}
           uploadBlob={uploadBlob}
           onClose={() => setInpaintRequest(null)}
+          onSwitchModel={(modelId) => setModel('image', modelId)}
         />
       ) : null}
       {bgTarget ? (
