@@ -49,6 +49,8 @@ func TestPersonTasksAreReadFromTheAdmittingGrant1430(t *testing.T) {
 		{id: "person-by-policy", source: executiongrant.HumanBrowser, decidedBy: "policy:auto"},
 		{id: "agent", source: executiongrant.AgentPending, decidedBy: "policy:auto", budgetEligible: 1},
 		{id: "agent-approved-on-its-card", source: executiongrant.AgentPending, decidedBy: "owner-a"},
+		// A production plan the person approved on its card pays for the Agent's step, in a chat turn or a list item's.
+		{id: "production-plan", source: executiongrant.AgentPending, decidedBy: executiongrant.BudgetActorPrefix + "plan-1", budgetEligible: 1},
 		{id: "three-view", source: executiongrant.HumanBrowser, planStep: "front", decidedBy: "owner-a"},
 		{id: "agent-plan", source: executiongrant.HumanBrowser, planStep: "step-1", decidedBy: "policy:auto", budgetEligible: 1},
 		{id: "external", source: executiongrant.AccessKey, decidedBy: executiongrant.AccessKeyActor, accessKey: "key-1"},
