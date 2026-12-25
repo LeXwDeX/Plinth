@@ -112,6 +112,19 @@ describe('what an earlier conversion may have cost (#1398)', () => {
     now += 600;
     await press();
     expect(resume).toHaveBeenCalledTimes(2);
+    // #1449: other words for the same price are no change; a button that named no price has shown none.
+    const words = at(5);
+    mock.resume = { ...words, step: { ...words.step, failure: 'plan_consent_required' }, label: '准备 · 5' };
+    rerender(panel());
+    await press();
+    expect(resume).toHaveBeenCalledTimes(3);
+    mock.resume = { ...words, step: { ...words.step, failure: 'plan_submit_unknown' }, label: '核对' };
+    rerender(panel());
+    now += 600;
+    mock.resume = words;
+    rerender(panel());
+    await press();
+    expect(resume).toHaveBeenCalledTimes(3);
     mock.resume = idle;
     clock.mockRestore();
     vi.unstubAllGlobals();

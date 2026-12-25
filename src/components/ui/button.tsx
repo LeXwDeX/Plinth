@@ -49,7 +49,12 @@ const buttonVariants = cva(
   }
 )
 
+/** For words (a price, a list of formats) that may need a second line in a narrow panel: all of them stay visible. */
+const WRAPPING = "h-auto max-w-full py-1.5 whitespace-normal"
+
 type ButtonProps = ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & {
+  /** Long words take another line instead of running out of the panel. */
+  wrap?: boolean
   loading?: boolean
   icon?: ReactNode
   iconPosition?: "start" | "end"
@@ -60,6 +65,7 @@ function Button({
   variant = "default",
   size = "default",
   loading = false,
+  wrap = false,
   icon,
   iconPosition = "start",
   disabled,
@@ -73,7 +79,7 @@ function Button({
     <ButtonPrimitive
       data-slot="button"
       data-loading={loading || undefined}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, className: cn(wrap && WRAPPING, className) }))}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...props}

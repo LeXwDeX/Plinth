@@ -18,6 +18,24 @@ func processingPrice(o generation.Offering, input json.RawMessage) (int, *schema
 	return credits, nil, e
 }
 
+// Quote is the price a plan of these steps would freeze for each of them, by the
+// rule Create prices them with (#1449); nil for a step it cannot price now: an
+// unknown or changed Offering, or an input that names no price. Nothing is
+// prepared, stored or submitted.
+func (s *Service) Quote(steps []StepRequest) []*Price {
+	quotes := make([]*Price, len(steps))
+	for index, step := range steps {
+		offering, ok := s.catalog.Get(step.OfferingID)
+		if !ok || !offering.Enabled || offering.Domain != generation.DomainProcessing || offering.Revision != step.ExpectedOfferingRevision {
+			continue
+		}
+		if credits, quote, err := processingPrice(offering, step.Input); err == nil {
+			quotes[index] = &Price{EstimatedCredits: credits, NativeQuote: quote}
+		}
+	}
+	return quotes
+}
+
 // invalidStepInput is the refusal of a plan step whose input the Catalog
 // refused. A missing or over-limit extra-credit consent (the Schema execution
 // messages extra_credits_consent_required and extra_credits_over_limit, which

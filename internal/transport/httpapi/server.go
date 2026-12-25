@@ -1013,6 +1013,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET "+routes.Tasks, s.withPrincipal(s.listTasks))
 	if s.processing != nil && routes.ProcessingPlans != "" {
 		s.mux.HandleFunc("POST "+routes.ProcessingPlans, s.withIdentity(s.createProcessingPlan))
+		s.mux.HandleFunc("POST "+routes.ProcessingPlans+"/quote", s.withIdentity(s.quoteProcessingPlan))
 		s.mux.HandleFunc("GET "+routes.ProcessingPlans, s.withIdentity(s.listProcessingPlans))
 		s.mux.HandleFunc("GET "+routes.ProcessingPlanItem, s.withIdentity(s.getProcessingPlan))
 		s.mux.HandleFunc("POST "+routes.ProcessingPlanRetry, s.withIdentity(s.retryProcessingPlan))

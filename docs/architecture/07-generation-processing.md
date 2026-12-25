@@ -328,7 +328,7 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
 #313 在 main `53e05401` 上的只读复查发现三处前端问题，均为前端改动，没有新增服务端字段或路由。
 
 - **附件文件名缓存的内存（中）。** #187 B 的模块级 `uploadNames` 不得以完整 data URI 为键或持有图片本体（否则最多 32 条、每条可到约 70 MB 的图片在发送或表单关闭后仍被引用而无法回收，与 #287 的内存治理相反）：① 只有表单字段（`form/image-upload.tsx`，即加工面板等 Schema 参数的图片）传 `rememberName: true` 登记原名，对话附件不登记（它们发送时用 `inlineImageFilename` 起名）；② 键是 data URI 的 24 位十六进制摘要（两条 32 位混合通道 + 长度，遍历全部字符，70 MB 图约 130 ms；碰撞只会让上传用错文件名，上传的字节始终是表单自己的）；③ 原名截到 255 个字符。表最多 32 条 ×（24 + 255）个 UTF-16 码元，`IMAGE_UPLOAD_NAME_CACHE_MAX_BYTES` = 17,856 字节，与图片大小无关；`imageUploadNameCacheBytes()` 报告当前占用。
-- **加工面板混合计价（中）。** 只要有一个步骤 `price_mode: native`（如 Hyper3D Texture/Bang），底部也不能只列这类步骤而漏掉按积分计价的步骤（如 Meshy），且不能把无路线或被阻断的步骤计入（#324「只给能运行的步骤报价」）。`processing-cost.ts` 的 `processingStepsCost` 先取能运行的步骤，再分成 `native`（逐行列默认估算，`offeringQuoteText`）与积分合计（`processingStepsCostLine`，含区间与 `plan_cost_extra` 说明）；都不能运行时写 `cost_none`，能运行的都是原生计价时不写积分行。渲染抽到 `src/components/workspace/processing-cost-summary.tsx`，`data-testid` 保持 `processing-cost-native` / `processing-cost`。
+- **加工面板混合计价（中）。** 只要有一个步骤 `price_mode: native`（如 Hyper3D Texture/Bang），底部也不能只列这类步骤而漏掉按积分计价的步骤（如 Meshy），且不能把无路线或被阻断的步骤计入（#324「只给能运行的步骤报价」）。`processing-cost.ts` 的 `processingStepsCost` 先取能运行的步骤，再分成 `native`（逐行列价格）与积分合计（`processingStepsCostLine`），两部分都按表单当前的值计价（#1449）；都不能运行时写 `cost_none`，能运行的都是原生计价时不写积分行。渲染抽到 `src/components/workspace/processing-cost-summary.tsx`，`data-testid` 保持 `processing-cost-native` / `processing-cost`。
 - **选择卡确认无反馈（低）。** 输入框里的图片还在读取或上传时，`send` 的附件守卫直接返回，因此点「确认」不得无反应：`chat-column` 的 `answerChoice` 在这种情况下把答复挂起（`heldChoice`），卡片显示 Schema 文案 `ui.chat.choice.waiting_attachments`（中英）并锁住按钮，其他卡片也禁用；读取结束且没有进行中的轮次时自动提交。`choice-cards.ts` 的 `heldChoiceRelease` 决定等待、提交或丢弃：离开会话或卡片已不是 `pending` 时丢弃，不会在别的会话提交。`ChoiceCard` 新增可选 `waiting` 属性。答复没能交给服务端时（`send` 在服务端接下这一轮前返回或出错，由 `send` 的 `onSent` 回调判断），该卡片仍为 `pending` 时以 `role=alert` 显示 Schema 文案 `ui.chat.choice.failed`（中英），可以再点一次；再次答复时清除。
 - **验证。** vitest：`image-upload.test.ts`（40 轮 2 MB 图后占用不超过上限、按字节区分、对话附件不登记）、`processing-inputs.test.ts`、`processing-cost.test.ts`、`processing-cost-summary.test.tsx`、`choice-cards.test.ts`、`choice-card.test.tsx`、`chat-choice-wiring.test.ts`。浏览器：`scripts/test-frontend-335.mjs`（本机 Mock 服务，Chromium/WebKit × 1366×768/1920×1080 × 中/英：Rodin 结果上 Meshy 重拓扑与 Hyper3D 重贴图混选时底部同时有原生估算行与积分合计；`[mock:large_model]` 来源上不能运行的 Meshy 步骤不计入，只剩 Hyper3D 行；输入区附件读取期间点选择卡「确认」显示等待文案，读完后自动提交）。Catalog revision `2026-10-22.issue335-frontend.1`。
 
@@ -408,6 +408,9 @@ Catalog 换版后，内核在写入前拒绝旧的冻结输入（`generation.Err
   不作参照，按原任务比（#1434）。不同就返回 `awaiting_decision`，带 `price_changed` 与现价
   （`native_quote` 含单位，或 `estimated_credits`）。旧价读不到时看 Offering 修订：相同视为没变，不同就停一次；
   不按积分计费、也没有原生报价的 Offering 没有可显示的价格，不停。规则在 `internal/generation/step_price.go`。
+- **开始前的价格由服务端报（#1449）。** `POST {processing_plans}/quote` 收计划的 `session_id` 与 `steps`，套上会话用途后按建计划的同一条规则
+  （`processingPrice`）答 `{"quotes": [...]}`，每步一个 `estimated_credits` 或 `native_quote`，算不出为 `null`；只读，不建计划、不冻结输入，
+  不要幂等键。路径由 Schema 的 `processing_plans` 加 `/quote` 得到，没有单独的 Catalog 键。
 - **平台补格式的计划。** 平台自己批准、没人接手的步骤，证明从未提交后以 `plan_delivery_skipped` 结束并让出格式，不付费。
 - **重试与再次生成的键。** 旧请求作废后换下一个键（原键加 `#1`、`#2`…，`executiongrant.CurrentKey` 逐个找到现用的键）；
   免费取回的拦截按原键识别。用户本人拒绝的不重新准备。

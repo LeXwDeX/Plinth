@@ -23,14 +23,28 @@ func (s *Server) createProcessingPlan(writer http.ResponseWriter, request *http.
 	}
 	command.OwnerID = owner
 	command.IdempotencyKey = idempotencyKey
+	if !s.fillPlanPurpose(writer, request, owner, &command) {
+		return
+	}
+	plan, err := s.processing.Create(request.Context(), command)
+	if err != nil {
+		s.writeProcessingError(writer, err)
+		return
+	}
+	writeJSON(writer, http.StatusCreated, plan)
+}
+
+// fillPlanPurpose checks that the session is the owner's and fills its purpose
+// into the steps, for a plan and for its quote alike; false once it has answered.
+func (s *Server) fillPlanPurpose(writer http.ResponseWriter, request *http.Request, owner generation.OwnerID, command *processing.CreateCommand) bool {
 	owned, err := s.chat.OwnsSession(request.Context(), string(owner), command.SessionID)
 	if err != nil {
 		s.writeChatInternalError(writer, err)
-		return
+		return false
 	}
 	if !owned {
 		s.writeMessageProblem(writer, http.StatusNotFound, "not_found", "error.task_not_found")
-		return
+		return false
 	}
 	// The panel leaves a parameter that follows the session purpose out of a step
 	// until the person picks a value (#292); the session brief fills it here, the
@@ -46,19 +60,34 @@ func (s *Server) createProcessingPlan(writer http.ResponseWriter, request *http.
 		switch {
 		case errors.Is(applyErr, chat.ErrSessionNotFound):
 			s.writeMessageProblem(writer, http.StatusNotFound, "not_found", "error.task_not_found")
-			return
+			return false
 		case applyErr != nil:
 			s.writeChatInternalError(writer, applyErr)
-			return
+			return false
 		}
 		step.Input = input
 	}
-	plan, err := s.processing.Create(request.Context(), command)
-	if err != nil {
-		s.writeProcessingError(writer, err)
+	return true
+}
+
+// quoteProcessingPlan answers what each step of a plan would cost with the
+// parameters given, before the person confirms it (#1449). It needs no source
+// model or Idempotency-Key and creates nothing. For a file or a text the panel
+// sends only that there is one.
+func (s *Server) quoteProcessingPlan(writer http.ResponseWriter, request *http.Request, owner generation.OwnerID) {
+	var command processing.CreateCommand
+	if err := s.decodeJSON(writer, request, &command); err != nil {
 		return
 	}
-	writeJSON(writer, http.StatusCreated, plan)
+	if len(command.Steps) == 0 || len(command.Steps) > processing.MaxPlanSteps {
+		s.writeProcessingError(writer, processing.ErrInvalid)
+		return
+	}
+	if !s.fillPlanPurpose(writer, request, owner, &command) {
+		return
+	}
+	writer.Header().Set("Cache-Control", s.application.Runtime.HTTP.PrivateCacheControl)
+	writeJSON(writer, http.StatusOK, map[string]any{"quotes": s.processing.Quote(command.Steps)})
 }
 
 func (s *Server) listProcessingPlans(writer http.ResponseWriter, request *http.Request, owner generation.OwnerID) {

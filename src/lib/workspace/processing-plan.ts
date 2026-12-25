@@ -122,6 +122,12 @@ export function planHoldsModel(plan: ProcessingPlan | null | undefined): boolean
   return !plan.steps.some((step) => step.state === 'PAUSED' && WAITING_FOR_PERSON.has(step.failure ?? ''));
 }
 
+/** Whether a stopped plan only waits: for the person to continue, retry or check a step, or for a free refetch to end. */
+export function planCanGoOn(plan: ProcessingPlan | null | undefined): boolean {
+  return Boolean(pausedResumableStep(plan) ?? retryableFailedStep(plan) ?? unreconciledStep(plan) ?? failedCheckpointStep(plan))
+    || plan?.failure === 'plan_retry_refetching';
+}
+
 /** A locked submission can only be resolved through the read-only reconcile endpoint. */
 export function unreconciledStep(plan: ProcessingPlan | null | undefined): ProcessingPlanStep | undefined {
   return plan?.state === 'PAUSED' ? plan.steps.find((step) => step.state === 'PAUSED' && step.failure === 'plan_submit_unreconciled') : undefined;
@@ -232,6 +238,23 @@ export function stepPriceSuffix(schema: ProductSchema, offering: OfferingWire | 
   }
   if (offering && !offeringShowsCredits(offering)) return '';
   return ` · ${(offering ? step.estimated_credits : undefined) ?? schemaText(schema, 'ui.workspace.processing.plan_credits_unknown')}`;
+}
+
+/** What a button that names no price shows as its price; a price that takes its place has not been seen. */
+export const NO_SHOWN_PRICE = 'none';
+
+/**
+ * The price the retry, continue or confirm button of a step shows, to tell whether it changed (#1449): the amount and
+ * its unit, however the button words it; an unknown price is one of its own.
+ */
+export function shownStepPrice(offering: OfferingWire | undefined, step: ProcessingPlanStep): string {
+  if (isSubmissionUnknown(step)) return NO_SHOWN_PRICE;
+  if (Object.hasOwn(step, 'native_quote') || offering?.price_mode === 'native') {
+    const quote = parseNativeQuote(step.native_quote);
+    return quote ? `${quote.total_amount} ${quote.unit}` : 'unknown';
+  }
+  if (offering && !offeringShowsCredits(offering)) return 'unmetered';
+  return offering && step.estimated_credits !== undefined ? `${step.estimated_credits}` : 'unknown';
 }
 
 /** The words on the resume button for a paused step; `confirming` is true once its consent grant exists. */
