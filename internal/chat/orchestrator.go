@@ -3663,7 +3663,9 @@ func (orchestrator *Orchestrator) executeTools(
 				)
 			},
 		)
+		toolErr := err
 		result, err = orchestrator.answerArgumentsError(ctx, command, call, boundTaskID, result, err)
+		argumentsRefused := toolErr != nil && err == nil
 		// Before any branch below: a suspended, queued or discarded result
 		// still counted against the turn (#665).
 		if result.GenerationUnitsTakenBack {
@@ -3763,6 +3765,11 @@ func (orchestrator *Orchestrator) executeTools(
 				continue
 			}
 			break
+		}
+		if argumentsRefused {
+			// #1428: the tool did not run, as with the calls vetToolArguments
+			// refuses, so this call does not cover a claimed step (#1405).
+			turn.Checkpoint.markUnexecuted(call.ID)
 		}
 		combined = errors.Join(combined, err)
 		if err != nil {

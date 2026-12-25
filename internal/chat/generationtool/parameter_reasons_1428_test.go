@@ -89,3 +89,25 @@ func TestUnreadableMappedArgumentsNameTheArgument1428(t *testing.T) {
 		})
 	}
 }
+
+// An empty or null asset argument usually means there is none: the reason says
+// to leave it out, so the Agent does not make up an asset to fill it.
+func TestEmptyAssetArgumentIsToldToBeLeftOut1428(t *testing.T) {
+	for _, value := range []string{`""`, `null`} {
+		t.Run(value, func(t *testing.T) {
+			executor, command, gateway, _ := policyHarness(t, sessionMode{mode: "auto"}, "refine_image", "text-to-image")
+			gateway.offerings[0].Parameters = append(gateway.offerings[0].Parameters, generation.Parameter{Name: "picture", Type: "asset"})
+			command.Tool.ArgumentMappings = map[string]string{"configured_argument": "configured-asset"}
+			command.Tool.OverrideMappings = map[string]string{"configured-asset": "picture"}
+			command.Call.Arguments = json.RawMessage(`{"prompt":"go","configured_argument":` + value + `}`)
+			result, err := executor.Execute(context.Background(), command, nil)
+			var invalid *chat.ToolArgumentsError
+			if !errors.As(err, &invalid) || !strings.Contains(invalid.Reason, "leave the argument out") {
+				t.Fatalf("result = %+v, err = %v", result, err)
+			}
+			if !result.NoSubmission || gateway.submitCount != 0 {
+				t.Fatalf("result = %+v, submits = %d", result, gateway.submitCount)
+			}
+		})
+	}
+}

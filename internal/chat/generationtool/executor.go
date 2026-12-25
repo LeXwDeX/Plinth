@@ -1826,7 +1826,10 @@ func (executor *Executor) buildInput(
 				if declared.Type == "asset" || declared.Type == "asset-array" {
 					var reference string
 					if err := json.Unmarshal(raw, &reference); err != nil || reference == "" {
-						return nil, nil, &chat.ToolArgumentsError{Reason: argument + " must be a non-empty string naming one asset"}
+						// An empty or null value usually means "none": the Agent must
+						// not make up an asset to satisfy the refusal (#1428).
+						return nil, nil, &chat.ToolArgumentsError{
+							Reason: argument + " must be a non-empty string naming one asset; when there is none, leave the argument out"}
 					}
 					assets, err := executor.references.Resolve(
 						ctx,

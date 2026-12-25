@@ -127,3 +127,27 @@ func TestArgumentErrorOfAnUnprovenSubmissionStaysUnconfirmed1428(t *testing.T) {
 		t.Fatalf("requests = %d, checkpoint = %+v", len(agent.requests), turn.Checkpoint)
 	}
 }
+
+// A call refused for its arguments did not run the tool, like one refused
+// before the tool is asked: it does not cover a claim that the step was
+// started (#1405).
+func TestCallRefusedForItsArgumentsDoesNotCoverTheClaim1428(t *testing.T) {
+	schema := configuredChatSchema(t)
+	service := newChatService(t, newMemoryChatRepository())
+	tool := schema.Tools[0].Name
+	agent := &runeAgent{responses: []agents.Completion{
+		{Content: "开始。", ToolCalls: []agents.ToolCall{budgetCall("c1", tool, "one")}},
+		{Content: "已经在做了。" + note1405(copiedNote1405, tool)},
+	}}
+	command, err := processOnce(t, service, schema, agent, &failingToolExecutor{
+		result: chat.ToolResult{NoSubmission: true}, err: &chat.ToolArgumentsError{Reason: "configured reason"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(agent.requests) != 3 {
+		t.Fatalf("requests = %d, want the claim sent back once", len(agent.requests))
+	}
+	if reply := storedReply(t, service, command); strings.Count(reply.Content, notStarted1405) != 1 {
+		t.Fatalf("reply = %q", reply.Content)
+	}
+}
