@@ -78,7 +78,7 @@ GRANDFATHERED = {
     # +206 bytes: the inpaint dialog accepts a canvas a legal size covers (#1336), a product rule.
     # +229 bytes: a masked redraw from the external MCP follows the first picture, and a size that does not fit is told
     # (#1328), a product rule.
-    "docs/product.md": (359397, 3238, 74),
+    "docs/product.md": (359427, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -177,7 +177,8 @@ GRANDFATHERED = {
     # +230 bytes: which size the inpaint dialog sends and how it is checked (#1336), same rule.
     # +427 bytes: where the size of a masked edit from the external MCP is set, and how a size that cannot be
     # composed is told (#1328), an execution contract change.
-    "docs/architecture/07-generation-processing.md": (1024797, 7256, 388),
+    # +287 bytes: the self-checks a branch shows for the models it inherited (#1400), a data contract change.
+    "docs/architecture/07-generation-processing.md": (1025090, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
