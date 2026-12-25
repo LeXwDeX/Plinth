@@ -347,9 +347,13 @@ export function processingPlanRoute(schema: ProductSchema, planId: string): stri
   return schema.runtime.http.routes.processing_plan_item.replace('{planID}', encodeURIComponent(planId));
 }
 
+/** The plan does not exist (any more); every other failed read may succeed later. */
+export class PlanMissingError extends Error {}
+
 /** Reads one plan by id; the item route returns the plan itself. */
 export async function fetchProcessingPlan(schema: ProductSchema, planId: string, fetcher: typeof fetch = (input, init) => fetch(input, init)): Promise<ProcessingPlan> {
   const response = await fetcher(processingPlanRoute(schema, planId));
+  if (response.status === 404) throw new PlanMissingError('plan 404');
   if (!response.ok) throw new Error(`plan ${response.status}`);
   const plan: unknown = await response.json();
   if (plan === null || typeof plan !== 'object' || typeof (plan as { id?: unknown }).id !== 'string' || !Array.isArray((plan as { steps?: unknown }).steps)) {

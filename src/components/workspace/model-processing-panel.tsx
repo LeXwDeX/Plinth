@@ -17,7 +17,7 @@ import { processingUnavailableNotice } from '@/lib/workspace/processing-refusals
 import { offeringQuoteText } from '@/lib/workspace/processing-cost';
 import { inputRuleViolations, missingRequiredParameters, parameterDefaults, uploadAssetInputs } from '@/lib/workspace/processing-inputs';
 import { uploadWorkspaceInputAssetResult } from '@/lib/workspace/input-asset-upload';
-import { continuePastCheckpoint, failedCheckpointStep, fetchProcessingPlan, planHoldsModel, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, stepCreditSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
+import { continuePastCheckpoint, failedCheckpointStep, fetchProcessingPlan, planHoldsModel, PlanMissingError, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, stepCreditSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
 import { projectNativeTaskDetail } from '@/lib/workspace/task-projection';
 import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
@@ -96,6 +96,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   const ownedSession = Boolean(sessionID && source?.session_id === sessionID);
   // #1355: the plan a card asked for; every other way into this tab shows the model's newest plan.
   const [openedPlan, setOpenedPlan] = useState('');
+  const lastOpened = useRef<ProcessingPlan | null>(null);
   const processPlan = useStudioStore((state) => state.processPlan);
   const plansRoute = sessionID ? `${schema.runtime.http.routes.processing_plans}?session_id=${encodeURIComponent(sessionID)}` : null;
   const { data: plans, mutate: reload } = useSWR<ProcessingPlan[]>(ownedSession ? plansRoute : null, async (route: string) => {
@@ -104,13 +105,17 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
     const body: { plans?: ProcessingPlan[] } = await response.json();
     const listed = body.plans ?? [];
     if (!openedPlan || listed.some((plan) => plan.id === openedPlan)) return listed;
-    // The list is bounded; an old plan is read by itself. One that is gone leaves the newest plan.
-    const opened = await fetchProcessingPlan(schema, openedPlan).catch(() => null);
+    // The list is bounded; an old plan is read by itself. One that is gone leaves the newest plan. After any other
+    // failed read the plan stays as last read, so the buttons do not move to another plan under the pointer.
+    const opened = await fetchProcessingPlan(schema, openedPlan)
+      .catch((cause: unknown) => (!(cause instanceof PlanMissingError) && lastOpened.current?.id === openedPlan ? lastOpened.current : null));
+    lastOpened.current = opened;
     return opened ? [...listed, opened] : listed;
   }, { refreshInterval: 2000, revalidateOnFocus: false });
   useEffect(() => {
     if (processPlan?.taskId !== selection.taskId || processPlan.assetId !== selection.assetId) return;
     setOpenedPlan(processPlan.id);
+    setError('');
     useStudioStore.getState().clearProcessPlan();
   }, [processPlan, selection.taskId, selection.assetId]);
   useEffect(() => { if (openedPlan) void reload(); }, [openedPlan, reload]);
@@ -376,7 +381,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
           {superseded && <p className="mt-2 text-muted-foreground" data-testid="processing-plan-superseded">
             {schemaText(schema, 'ui.workspace.processing.plan_superseded')}
           </p>}
-          {currentPlan !== latestPlan && schemaText(schema, 'ui.workspace.processing.plan_show_latest') && <Action type="button" variant="outline" size="xs" className="mt-2" onClick={() => setOpenedPlan('')}>
+          {currentPlan !== latestPlan && schemaText(schema, 'ui.workspace.processing.plan_show_latest') && <Action type="button" variant="outline" size="xs" className="mt-2" onClick={() => { setOpenedPlan(''); setError(''); }}>
             {schemaText(schema, 'ui.workspace.processing.plan_show_latest')}
           </Action>}
           {currentPlan.state === 'PAUSED' && !activePlan && <p className="mt-2 text-muted-foreground" data-testid="processing-plan-alternative">

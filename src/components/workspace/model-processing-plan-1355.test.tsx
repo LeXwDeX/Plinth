@@ -84,4 +84,42 @@ describe('the 加工 panel opened from a step of an earlier plan (#1355)', () =>
     const read = await mock.fetchPlans!('/api/v1/processing-plans?session_id=session') as ProcessingPlan[];
     expect(read.map((item) => item.id)).toEqual(['new', 'old']);
   });
+
+  it('keeps the opened plan when reading it again fails, and drops it only when it is gone', async () => {
+    mock.plans = [plan('new', 'SUCCEEDED', false)];
+    open('old');
+    render(<ModelProcessingPanel selection={selection} />);
+    let status = 200;
+    fetched.mockImplementation(async (url: string) => (url.endsWith('/old')
+      ? { ok: status === 200, status, json: async () => plan('old', 'FAILED', true) } : { ok: true, status: 200, json: async () => ({ plans: mock.plans }) }));
+    const read = async () => (await mock.fetchPlans!('/api/v1/processing-plans?session_id=session') as ProcessingPlan[]).map((item) => item.id);
+    expect(await read()).toEqual(['new', 'old']);
+    status = 503;
+    expect(await read()).toEqual(['new', 'old']);
+    status = 404;
+    expect(await read()).toEqual(['new']);
+  });
+
+  it('does not carry the failure or the prepared confirmation of one plan to another', async () => {
+    const waiting = (id: string): ProcessingPlan => ({ ...plan(id, 'PAUSED', false), failure: 'plan_consent_required', steps: [{
+      capability: 'remesh', offering_id: 'remesh', revision: 'v2', state: 'PAUSED', resumable: true, failure: 'plan_consent_required',
+      estimated_credits: 12, prepared_input_id: `${id}-input`, plan_step_id: '0:0' }] });
+    mock.plans = [waiting('new'), waiting('old'), plan('older', 'FAILED', true)];
+    const label = (key: string) => screen.queryByText(new RegExp(messages[`ui.workspace.processing.${key}`]));
+    fetched.mockResolvedValue({ ok: true, json: async () => ({ request_id: 'grant', status: 'pending' }) });
+    open('old');
+    render(<ModelProcessingPanel selection={selection} />);
+    await act(async () => { fireEvent.click(label('plan_prepare_step')!); });
+    expect(label('plan_confirm_step')).not.toBeNull();
+    fireEvent.click(screen.getByText(messages['ui.workspace.processing.plan_show_latest']));
+    expect(label('plan_confirm_step')).toBeNull();
+    expect(label('plan_prepare_step')).not.toBeNull();
+
+    act(() => open('older'));
+    fetched.mockResolvedValue({ ok: false, json: async () => ({ detail: 'refused' }) });
+    await act(async () => { fireEvent.click(screen.getByText(new RegExp(messages['ui.workspace.processing.plan_retry']))); });
+    expect(screen.getByRole('alert').textContent).toContain('refused');
+    fireEvent.click(screen.getByText(messages['ui.workspace.processing.plan_show_latest']));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
