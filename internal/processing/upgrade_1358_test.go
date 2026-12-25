@@ -271,6 +271,51 @@ func TestTheShownPriceIsConfirmedByOneContinue1358(t *testing.T) {
 	}
 }
 
+// An approved input whose old price is back is not paid by a continue that names
+// another price; the next one, at that price, runs the very same input.
+func TestAContinueAtAnotherPriceDoesNotRunTheApprovedInput1358(t *testing.T) {
+	service, gateway, paused := approvedPause(t, ReasonOfferingChanged)
+	setOffering(service, nativePrice("3"))
+	shown, err := service.Get(context.Background(), "owner", paused.ID)
+	if err != nil || shown.Steps[0].NativeQuote.TotalAmount != "3" {
+		t.Fatalf("shown = %+v, %v", shown, err)
+	}
+	setOffering(service, nativePrice("5"))
+	asked, err := resumeSeeing(service, shown)
+	if err != nil || asked.Failure != ReasonOfferingChanged || asked.Steps[0].NativeQuote.TotalAmount != "5" {
+		t.Fatalf("asked = %+v, %v", asked, err)
+	}
+	if advanced(t, service, paused.ID); len(gateway.commands) != 0 {
+		t.Fatal("paid a price the person did not see")
+	}
+	if _, err := resumeSeeing(service, asked); err != nil {
+		t.Fatal(err)
+	}
+	if got := advanced(t, service, paused.ID); len(gateway.commands) != 1 || got.Steps[0].PreparedInputID != paused.Steps[0].PreparedInputID {
+		t.Fatalf("plan = %+v, commands = %+v", got, gateway.commands)
+	}
+}
+
+// A release that only words the unit differently has not changed the price.
+func TestARenamedUnitIsNotANewPrice1358(t *testing.T) {
+	for name, pause := range pricePauses {
+		t.Run(name, func(t *testing.T) {
+			service, gateway, paused := pause(t)
+			upgrade(gateway)
+			setOffering(service, func(o *generation.Offering) {
+				nativePrice("5")(o)
+				o.NativePricing.UnitLabel = "renamed credits"
+			})
+			if got, err := resumeNow(t, service, paused, ""); err != nil || got.State != Pending {
+				t.Fatalf("continued = %+v, %v", got, err)
+			}
+			if advanced(t, service, paused.ID); len(gateway.commands) != 1 {
+				t.Fatalf("commands = %+v", gateway.commands)
+			}
+		})
+	}
+}
+
 // An unchanged price needs no second click, whatever the pause.
 func TestAnUnchangedPriceContinuesAtOnce1358(t *testing.T) {
 	for name, pause := range pricePauses {

@@ -57,7 +57,7 @@ func PriceBefore(ctx context.Context, read func(context.Context, OwnerID, Prepar
 // one ran at the same price, and another one is not passed over in silence.
 func (p StepPrice) ChangedFrom(before StepPrice) bool {
 	if before.named() {
-		return p.Credits != before.Credits || !schema.SameNativeQuote(p.Quote, before.Quote)
+		return p.Credits != before.Credits || !schema.SameNativePrice(p.Quote, before.Quote)
 	}
 	return p.named() && p.Revision != before.Revision
 }

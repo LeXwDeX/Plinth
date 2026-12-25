@@ -1066,9 +1066,9 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 			step.Revision, step.EstimatedCredits, step.NativeQuote = offering.Revision, stepCredits, quote
 		}
 		personContinues(plan, step)
-		if !shown && !step.SubmissionUncertain && !preserveFrozenInput {
-			// Nothing of this attempt was approved. The step has today's price
-			// now; the person's next continue pays it (#1358).
+		if !shown && !step.SubmissionUncertain && (!preserveFrozenInput || step.AuthorizationRef != "") {
+			// The step has today's price now; the person's next continue pays it
+			// (#1358). An approved input is kept for that continue.
 			err := s.stop(ctx, &plan, step, Paused, ReasonOfferingChanged)
 			return plan, err
 		}

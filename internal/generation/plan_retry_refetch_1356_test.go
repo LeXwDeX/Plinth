@@ -30,6 +30,10 @@ func TestPlanRetryWaitsForTheKernelsRefetch1356(t *testing.T) {
 				t.Fatal(err)
 			}
 			offering, _ := product.Get("meshy/processing/convert")
+			quote, err := offering.DefaultNativeQuote([]byte(`{}`)) // a plan stores the price it was made at (#1358)
+			if err != nil {
+				t.Fatal(err)
+			}
 			var asset generation.AssetID
 			for _, candidate := range model.Assets {
 				if candidate.Role == "model" {
@@ -40,7 +44,7 @@ func TestPlanRetryWaitsForTheKernelsRefetch1356(t *testing.T) {
 			now := time.Now().UTC()
 			plan := processing.Plan{ID: "plan-1348", OwnerID: "owner-a", SessionID: step.SessionID, SourceTaskID: model.ID, SourceAssetID: asset,
 				State: processing.Failed, Failure: processing.ReasonTaskFailed, RequestHash: "plan-1348", Version: 1, CreatedAt: now, UpdatedAt: now,
-				Steps: []processing.Step{{Capability: offering.Capability, OfferingID: offering.ID, Input: []byte(`{}`), Revision: offering.Revision,
+				Steps: []processing.Step{{Capability: offering.Capability, OfferingID: offering.ID, Input: []byte(`{}`), Revision: offering.Revision, NativeQuote: quote,
 					State: processing.Failed, Failure: processing.ReasonTaskFailed, Retryable: true, TaskID: step.ID}}}
 			if err := h.repository.CreateProcessingPlan(ctx, plan); err != nil {
 				t.Fatal(err)
@@ -106,10 +110,14 @@ func TestAnApprovedPlanRetryIsHeldAfterItsFailedTaskWasDeleted1356(t *testing.T)
 				t.Fatal(err)
 			}
 			offering, _ := product.Get("meshy/processing/convert")
+			quote, err := offering.DefaultNativeQuote([]byte(`{}`)) // a plan stores the price it was made at (#1358)
+			if err != nil {
+				t.Fatal(err)
+			}
 			now := time.Now().UTC()
 			plan := processing.Plan{ID: "plan-1348", OwnerID: "owner-a", SessionID: failed.SessionID, SourceTaskID: model.ID,
 				State: processing.Failed, Failure: processing.ReasonTaskFailed, RequestHash: "plan-1348", Version: 1, CreatedAt: now, UpdatedAt: now,
-				Steps: []processing.Step{{Capability: offering.Capability, OfferingID: offering.ID, Input: []byte(`{}`), Revision: offering.Revision,
+				Steps: []processing.Step{{Capability: offering.Capability, OfferingID: offering.ID, Input: []byte(`{}`), Revision: offering.Revision, NativeQuote: quote,
 					State: processing.Failed, Failure: processing.ReasonTaskFailed, Retryable: true, TaskID: failed.ID}}}
 			for _, asset := range model.Assets {
 				if asset.Role == "model" {

@@ -21,13 +21,14 @@ func (s *Service) staleInput(prepared generation.PreparedInput) bool {
 }
 
 // outdated reports a step frozen under an older Catalog: its input is stale, or
-// the Offering's revision or price moved. An unreadable input is not judged.
+// the Offering's revision or quote (its labels too, as the kernel compares it)
+// moved. An unreadable input is not judged.
 func (s *Service) outdated(ctx context.Context, owner generation.OwnerID, step *Step, offering generation.Offering) (bool, error) {
 	credits, quote, err := processingPrice(offering, step.Input)
 	if err != nil {
 		return false, err
 	}
-	if !stepPrice(*step).same(Price{credits, quote}) || offering.Revision != step.Revision {
+	if credits != step.EstimatedCredits || !schema.SameNativeQuote(quote, step.NativeQuote) || offering.Revision != step.Revision {
 		return true, nil
 	}
 	if step.PreparedInputID == "" {
@@ -46,8 +47,9 @@ type Price struct {
 
 func stepPrice(step Step) Price { return Price{step.EstimatedCredits, step.NativeQuote} }
 
+// same compares what is charged; a renamed label is not another price.
 func (p Price) same(other Price) bool {
-	return p.EstimatedCredits == other.EstimatedCredits && schema.SameNativeQuote(p.NativeQuote, other.NativeQuote)
+	return p.EstimatedCredits == other.EstimatedCredits && schema.SameNativePrice(p.NativeQuote, other.NativeQuote)
 }
 
 // todaysPrice is the price a step would be frozen at now.

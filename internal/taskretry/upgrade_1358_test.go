@@ -113,6 +113,11 @@ func native(amount string) generation.StepPrice {
 	return generation.StepPrice{Quote: &schema.NativeQuote{Version: 1, Unit: "meshy.credit", UnitLabel: "credits", BaseAmount: amount, ExtraAmount: "0", TotalAmount: amount}}
 }
 
+func renamed(price generation.StepPrice) generation.StepPrice {
+	price.Quote.UnitLabel = "renamed credits"
+	return price
+}
+
 func credits(amount int) generation.StepPrice { return generation.StepPrice{Credits: amount} }
 
 func at(revision string, price generation.StepPrice) generation.StepPrice {
@@ -129,6 +134,7 @@ func TestARetryAtANewPriceWaitsOnce1358(t *testing.T) {
 	}{
 		"native, changed":                       {native("20"), native("30"), true},
 		"native, unchanged":                     {native("20"), native("20"), false},
+		"native, only renamed":                  {native("20"), renamed(native("20")), false},
 		"credits, changed":                      {credits(5), credits(9), true},
 		"credits, cheaper":                      {credits(9), credits(5), true},
 		"credits, unchanged":                    {credits(5), credits(5), false},
