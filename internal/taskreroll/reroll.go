@@ -37,6 +37,9 @@ var (
 	ErrInProgress = errors.New("taskreroll: reroll already in progress")
 	// ErrDeclined: the person declined the reroll of this key.
 	ErrDeclined = errors.New("taskreroll: reroll was declined")
+	// ErrTaskDeleted: this key's reroll made a task that was deleted since. The
+	// key stays used, so one more needs a new one (#1434).
+	ErrTaskDeleted = errors.New("taskreroll: the task of this reroll was deleted")
 	// ErrUnavailable: the Schema does not declare the reroll flow.
 	ErrUnavailable = errors.New("taskreroll: reroll is not declared")
 	// ErrInvalid: the request or the wiring is incomplete.
@@ -187,6 +190,9 @@ func (s *Service) Reroll(ctx context.Context, principal executiongrant.Principal
 	// catalog looks like today.
 	if existing, err := s.config.Kernel.LookupByIdempotency(ctx, owner, key); err == nil {
 		return Result{TaskID: string(existing.ID), Replayed: true}, nil
+	} else if isCode(err, generation.ErrConflict) {
+		// The kernel answers so for a key that a deleted Task still holds.
+		return Result{}, errors.Join(ErrTaskDeleted, err)
 	} else if !isCode(err, generation.ErrNotFound) {
 		return Result{}, err
 	}

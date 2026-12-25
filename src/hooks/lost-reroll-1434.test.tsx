@@ -88,6 +88,35 @@ describe('「再来一个」 whose answer was lost, after a reload (#1434)', () 
     }
   });
 
+  it('is a new request after the task it had made was deleted', async () => {
+    lose = 'answer';
+    const page = await load();
+    await page.click();
+    const deleted = [...paid.keys()][0];
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => new Headers(init?.headers).get('Idempotency-Key') === deleted
+      ? json(409, { code: 'reroll_task_deleted', detail: 'conflict' }) : answer(input, init));
+    await page.click();
+    expect(toasts.error).toHaveBeenLastCalledWith('conflict');
+    await page.click();
+    expect(page.result.current.rerolled.t1).toBe('new-2');
+  });
+
+  it('keeps the unanswered request of another tab when an older one is answered here', async () => {
+    const stored = () => (JSON.parse(disk.get(REROLL_REQUESTS_KEY) ?? '[]') as Array<[string, string]>).find(([id]) => id === 't1')?.[1];
+    const { forgetRerollRequest, rerollRequestKey } = await import('@/lib/workspace/reroll-request');
+    rerollRequestKey('t1', () => 'older');
+    disk.set(REROLL_REQUESTS_KEY, '[["t1","newer"]]');
+    forgetRerollRequest('t1', 'older');
+    expect(stored()).toBe('newer');
+    expect(rerollRequestKey('t1', () => 'another')).toBe('newer');
+    // Another card of this page confirms the older one now: the newer one still has no answer.
+    forgetRerollRequest('t1', 'older');
+    expect(rerollRequestKey('t1', () => 'another')).toBe('newer');
+    forgetRerollRequest('t1', 'newer');
+    expect(stored()).toBeUndefined();
+  });
+
   it('works where storage is blocked, within the page', async () => {
     const blocked = () => { throw new Error('blocked'); };
     vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked });

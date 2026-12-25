@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useProductSchema } from '@/components/product-schema-provider';
@@ -16,7 +16,7 @@ import { useWorkspaceStore, type TrackedTask } from '@/store/workspace-store';
  * first click asks the server for a new execution; a manual-approval session
  * answers "awaiting_decision" and the second click confirms that paid step.
  * Each new request uses its own Idempotency-Key, kept from before it is sent
- * until its task starts or the person declined it: after a lost answer or a
+ * until its task starts, the person declined it or its task was deleted: after a lost answer or a
  * refused confirmation the next click asks as the same request (#1358), also
  * after a reload (#1434), so a submission that did go through is found, not paid
  * twice. When that is what the click found, it says so and the button stays: the
@@ -28,13 +28,15 @@ export function useTaskReroll() {
   const [rerolling, setRerolling] = useState<Record<string, boolean>>({});
   const [awaiting, setAwaiting] = useState<Record<string, PendingDirectTask>>({});
   const [rerolled, setRerolled] = useState<Record<string, string>>({});
+  // The key this card last asked with: its confirmation answers that request, not one another card made since.
+  const requested = useRef<Record<string, string>>({});
 
   const rerollTask = useCallback(async (task: TrackedTask) => {
     if (rerolling[task.taskId] || !task.sessionId) return;
     setRerolling((current) => ({ ...current, [task.taskId]: true }));
     const forget = () => setAwaiting((current) => { const next = { ...current }; delete next[task.taskId]; return next; });
     const started = (taskId: string, found = false) => {
-      forgetRerollRequest(task.taskId);
+      forgetRerollRequest(task.taskId, requested.current[task.taskId] ?? '');
       registerTask({
         taskId, sessionId: task.sessionId, capability: task.capability, prompt: task.prompt,
         progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false,
@@ -51,6 +53,7 @@ export function useTaskReroll() {
         return;
       }
       const key = rerollRequestKey(task.taskId, taskRerollKey);
+      requested.current[task.taskId] = key;
       const outcome = await requestReroll(schema, task.taskId, key, text('ui.workspace.tasks.reroll_failed'));
       if (outcome.status === 'submitted') {
         started(outcome.taskId, outcome.replayed);
@@ -66,7 +69,7 @@ export function useTaskReroll() {
       toast.message(awaitingPriceText(schema, 'ui.workspace.tasks.reroll_awaiting', outcome.price));
     } catch (cause) {
       if (waiting) forget();
-      if (cause instanceof RerollRefused && cause.declined) forgetRerollRequest(task.taskId);
+      if (cause instanceof RerollRefused && cause.over) forgetRerollRequest(task.taskId, requested.current[task.taskId] ?? '');
       toast.error(cause instanceof RerollRefused ? cause.message : reasonOf(cause) || text('ui.workspace.tasks.reroll_failed'));
     } finally {
       setRerolling((current) => {

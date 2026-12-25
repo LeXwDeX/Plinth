@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
@@ -94,5 +95,16 @@ func TestAContinueRunsAtThePriceShown1434(t *testing.T) {
 		ExpectedOfferingRevision: string(service.catalog.(memoryCatalog)["step"].Revision), ExpectedPrice: priceShown(shown)})
 	if err != nil || continued.State != Pending || continued.Steps[0].NativeQuote.TotalAmount != "9" {
 		t.Fatalf("continued = %+v, %v", continued, err)
+	}
+}
+
+// A step billed in credits is priced with the values its submission gets, so an
+// extra that a fixed default always adds is in the price on its button (#1434).
+func TestAStepInCreditsIsPricedWithItsDefaults1434(t *testing.T) {
+	offering := generation.Offering{CreditsMetered: true, EstimatedCredits: 40,
+		Cost:       &schema.CostDeclaration{ExtraCredits: 50, ExtraWhen: []schema.ParameterCondition{{Parameter: "complete", Operator: "truthy"}}},
+		Parameters: []schema.Parameter{{Name: "complete", Type: "boolean", Fixed: true, Default: json.RawMessage(`true`)}}}
+	if credits, _, err := processingPrice(offering, json.RawMessage(`{}`)); err != nil || credits != 90 || credits != offering.QuotedCredits() {
+		t.Fatalf("priced at %d, quoted at %d, %v", credits, offering.QuotedCredits(), err)
 	}
 }

@@ -202,9 +202,9 @@ GRANDFATHERED = {
     # +446 bytes: a card that mentions another brand, and a correction that breaks off (#1430), execution contract changes.
     # +440 bytes: how the server knows that the person started a task, and where it says so (#1430), a data
     # contract change.
-    # +1617 bytes: a paid retry and a free refetch exclude each other in the Task transaction (#1430), the price on a
+    # +1711 bytes: a paid retry and a free refetch exclude each other in the Task transaction (#1430), the price on a
     # plan's paid buttons and a lost answer of 再来一个 (#1434), execution contract changes.
-    "docs/architecture/07-generation-processing.md": (1032898, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1032992, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

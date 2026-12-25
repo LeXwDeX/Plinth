@@ -30,19 +30,25 @@ function store(items: Array<[string, string]>): void {
   } catch { /* The page's own memory still has it. */ }
 }
 
-/** The key to ask with: that of the unanswered request, else `create()`, remembered before it is used. */
+/**
+ * The key to ask with: that of the unanswered request, else `create()`, remembered before it is used. What is stored
+ * goes before this page's memory: another tab may have had that request answered and made a newer one since.
+ */
 export function rerollRequestKey(taskId: string, create: () => string): string {
   const items = stored();
-  const key = asked.get(taskId) ?? items.find(([id]) => id === taskId)?.[1] ?? create();
+  const key = items.find(([id]) => id === taskId)?.[1] ?? asked.get(taskId) ?? create();
   asked.set(taskId, key);
   store([...items.filter(([id]) => id !== taskId), [taskId, key]]);
   return key;
 }
 
-/** The request was answered: its task is known, or the person declined it. One more is a new request. */
-export function forgetRerollRequest(taskId: string): void {
-  asked.delete(taskId);
+/**
+ * The request asked with `answered` has its answer: its task is known, or it is over. One more is a new request. A
+ * newer request of the task, which another tab or another card of this page still waits for, is kept.
+ */
+export function forgetRerollRequest(taskId: string, answered: string): void {
+  if (asked.get(taskId) === answered) asked.delete(taskId);
   const items = stored();
-  const rest = items.filter(([id]) => id !== taskId);
+  const rest = items.filter(([id, key]) => id !== taskId || key !== answered);
   if (rest.length !== items.length) store(rest);
 }
