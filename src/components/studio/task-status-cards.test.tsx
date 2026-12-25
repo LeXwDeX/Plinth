@@ -238,6 +238,14 @@ describe('TaskStatusCards canceled task (#1256)', () => {
     expect(line).toContain(detail);
   });
 
+  it('never cuts the possible charge in the line of a batch that still runs (#1437)', () => {
+    const detail = schema.content.messages['failure.reason.canceled_by_user_may_charge'];
+    const line = endedCard('CANCELED', detail).querySelector('[data-testid="chat-task-ended"]')!;
+    expect(line.textContent).toContain(detail);
+    expect(line.className).not.toMatch(/truncate|line-clamp|whitespace-nowrap/);
+    expect(line.className).toContain('[overflow-wrap:anywhere]');
+  });
+
   it('keeps the red card of a real failure', () => {
     const view = endedCard('FAILED', 'x');
     const card = view.querySelector('[data-testid="chat-task-failure"]');

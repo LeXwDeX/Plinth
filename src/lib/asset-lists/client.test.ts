@@ -187,17 +187,17 @@ describe('asset list client', () => {
   it('puts a decision with and without a reason and returns the detail', async () => {
     const fetcher = vi.fn(async () => jsonResponse(detail)) as unknown as typeof fetch;
     const client = createAssetListClient(schema, { fetcher });
-    await expect(client.decide('prj_1', 'al_1', 'confirm', 'ready')).resolves.toEqual(detail);
+    await expect(client.decide('prj_1', 'al_1', 'confirm', 0, 'ready')).resolves.toEqual(detail);
     expect(fetcher).toHaveBeenLastCalledWith('/api/v1/projects/prj_1/asset-lists/al_1/decision', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ decision: 'confirm', reason: 'ready' }),
+      body: JSON.stringify({ decision: 'confirm', expected_version: 0, reason: 'ready' }),
     });
-    await client.decide('prj_1', 'al_1', 'reject');
+    await client.decide('prj_1', 'al_1', 'reject', 3);
     expect(fetcher).toHaveBeenLastCalledWith('/api/v1/projects/prj_1/asset-lists/al_1/decision', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ decision: 'reject' }),
+      body: JSON.stringify({ decision: 'reject', expected_version: 3 }),
     });
   });
 
@@ -349,7 +349,7 @@ describe('asset list client', () => {
       code: 'asset_list_active_conflict', detail: '项目已有确认的清单', active_list_id: 'al_9', active_list_title: '旧清单',
     }, 409)) as unknown as typeof fetch;
     const client = createAssetListClient(schema, { fetcher });
-    await expect(client.decide('prj_1', 'al_1', 'confirm')).rejects.toMatchObject({
+    await expect(client.decide('prj_1', 'al_1', 'confirm', 1)).rejects.toMatchObject({
       status: 409,
       code: 'asset_list_active_conflict',
       activeListId: 'al_9',
@@ -362,7 +362,7 @@ describe('asset list client', () => {
       code: 'asset_list_active_working', detail: '清单仍有进行中的项', active_list_id: 'al_9',
     }, 409)) as unknown as typeof fetch;
     const client = createAssetListClient(schema, { fetcher });
-    await expect(client.decide('prj_1', 'al_1', 'replace')).rejects.toMatchObject({
+    await expect(client.decide('prj_1', 'al_1', 'replace', 1)).rejects.toMatchObject({
       code: 'asset_list_active_working',
       activeListId: 'al_9',
       activeListTitle: undefined,

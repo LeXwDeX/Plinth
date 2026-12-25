@@ -401,7 +401,13 @@ export interface AssetListClient {
    * subset after the server refused a whole-list download as too large.
    */
   downloadArchive(projectID: string, listID: string, itemIDs?: readonly string[]): Promise<AssetListArchiveDownload>;
-  decide(projectID: string, listID: string, decision: AssetListDecision, reason?: string): Promise<AssetListDetail>;
+  /**
+   * `expectedVersion` is the list version on screen (#1437): the server answers 409 `conflict` and decides nothing when
+   * the list changed since.
+   */
+  decide(
+    projectID: string, listID: string, decision: AssetListDecision, expectedVersion: number, reason?: string,
+  ): Promise<AssetListDetail>;
   listSessionLists(sessionID: string): Promise<AssetListSummary[]>;
   /**
    * #328: start, pause, resume or stop the list's run; resolves to the new run.
@@ -597,8 +603,10 @@ export function createAssetListClient(
         filename: archiveFilename(response.headers.get('content-disposition')) || `asset-list-${listID}.zip`,
       };
     },
-    async decide(projectID, listID, decision, reason) {
-      const body = reason ? { decision, reason } : { decision };
+    async decide(projectID, listID, decision, expectedVersion, reason) {
+      const body = reason
+        ? { decision, expected_version: expectedVersion, reason }
+        : { decision, expected_version: expectedVersion };
       const response = await fetcher(decisionRoute(projectID, listID), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },

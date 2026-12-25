@@ -44,6 +44,8 @@ export interface AssetListCardProps {
   onEdited?: (detail: AssetListDetail) => void;
   /** #331: the list changed under the editor (409); the parent re-reads it. */
   onStale?: () => void;
+  /** #1437: an unsaved draft opened (true) or ended, unmounting included (false); the parent then holds back its own re-reads. */
+  onEditingChange?: (editing: boolean) => void;
 }
 
 type Conflict = { id: string; title: string };
@@ -57,6 +59,9 @@ type Conflict = { id: string; title: string };
  * `asset_list_region_too_small`, so the editor refuses it first.
  */
 export const MIN_CROP_SHORT_EDGE = 64;
+
+/** #1437: how long after the list changed on screen, or was refused as stale, a press is still about the old content. */
+const STALE_DECISION_PAUSE_MS = 500;
 
 /** #331: one item while the card is editing. */
 interface DraftItem {
@@ -163,7 +168,7 @@ function cropReferenceIndex(references: AssetListReference[]): number {
  * whole-list replacement; every other status stays read-only.
  */
 export function AssetListCard({
-  detail, schema, projectId, client, variant = 'chat', onDecided, onRunChanged, onEdited, onStale,
+  detail, schema, projectId, client, variant = 'chat', onDecided, onRunChanged, onEdited, onStale, onEditingChange,
 }: AssetListCardProps) {
   const { previewAssetUrl } = useAssetURLRewriter();
   const [pending, setPending] = useState<AssetListDecision | null>(null);
@@ -188,7 +193,23 @@ export function AssetListCard({
   const [newKind, setNewKind] = useState('');
   const [cropError, setCropError] = useState('');
   const [naturalSourceSize, setNaturalSourceSize] = useState<{ width: number; height: number } | null>(null);
+  const editing = draft !== null;
+  useEffect(() => {
+    if (!editing || !onEditingChange) return;
+    onEditingChange(true);
+    return () => onEditingChange(false);
+  }, [editing, onEditingChange]);
   const overlay = useRef<HTMLDivElement | null>(null);
+  // #1437: when the content last changed under the person: a stale refusal, or a re-read that shows another version. The
+  // click that brings the window to the front starts such a read, and its answer can land before that click does.
+  const changedAt = useRef(Number.NEGATIVE_INFINITY);
+  // The version the person has seen; this card's own save is not a change to them.
+  const seenVersion = useRef(detail.version);
+  useEffect(() => {
+    if (seenVersion.current === detail.version) return;
+    seenVersion.current = detail.version;
+    changedAt.current = Date.now();
+  }, [detail.version]);
   const newItemKey = useRef(0);
   const run = detail.run ?? null;
   const text = (key: string) => schemaText(schema, key);
@@ -624,9 +645,12 @@ export function AssetListCard({
     setPendingCrop(null);
     setRecropKey(null);
     setCropError('');
-    setError(null);
+    // #1437: say why the draft is gone (this also replaces a save conflict's "your changes are kept"). Another list in
+    // the same card gets no message about the previous one.
+    if (detail.id !== baseline?.id) setError(null);
+    else setError(schemaText(schema, detail.effective_status === 'expired' ? 'ui.asset_list.expired' : 'ui.asset_list.edit_stale'));
     onStale?.();
-  }, [draft, baseline, detail.id, detail.status, detail.effective_status, detail.superseded_by, onStale]);
+  }, [draft, baseline, detail.id, detail.status, detail.effective_status, detail.superseded_by, onStale, schema]);
 
   const save = async () => {
     // The baseline is the edited list: a cache that advanced under the draft,
@@ -654,6 +678,7 @@ export function AssetListCard({
         })),
       };
       const updated = await client.edit(projectId, baseline.id, payload);
+      seenVersion.current = updated.version;
       setDraft(null);
       setBaseline(null);
       setMergeSelection([]);
@@ -687,17 +712,35 @@ export function AssetListCard({
     }
   };
 
-  const decide = async (decision: AssetListDecision) => {
-    if (busy) return;
+  const decideStaleText = () => text('ui.asset_list.decide_stale') || text('ui.asset_list.edit_stale');
+
+  const decide = async (decision: AssetListDecision, clicks: number) => {
+    // #1437: the second click of a double click is no answer to the content the first one's 409 may just have loaded.
+    if (busy || clicks > 1) return;
+    // Enter pressed twice or held, and a double tap, may carry no click count; each such press starts the pause again.
+    if (Date.now() - changedAt.current < STALE_DECISION_PAUSE_MS) {
+      changedAt.current = Date.now();
+      setError((current) => current ?? decideStaleText());
+      return;
+    }
     setPending(decision);
     setError(null);
     try {
-      await client.decide(projectId, detail.id, decision);
+      // #1437: the version on screen, so the server never starts a list the person has not seen.
+      await client.decide(projectId, detail.id, decision, detail.version);
       setConflict(null);
       onDecided?.();
     } catch (failure) {
       if (failure instanceof AssetListError && failure.status === 409 && failure.activeListId) {
         setConflict({ id: failure.activeListId, title: failure.activeListTitle || failure.activeListId });
+        return;
+      }
+      const code = failure instanceof AssetListError && failure.status === 409 ? failure.code : '';
+      if (code === 'conflict' || code === 'asset_list_expired') {
+        // #1437: nothing was decided. The parent re-reads the list, and the next click is about what it then shows.
+        changedAt.current = Date.now();
+        setError(code === 'conflict' ? decideStaleText() : editFailureMessage(failure));
+        onStale?.();
         return;
       }
       setError(failureMessage(failure));
@@ -1163,7 +1206,7 @@ export function AssetListCard({
       ) : null}
       <footer className="flex flex-col gap-1.5" data-testid="asset-list-actions">
         {hint ? <p className="text-muted-foreground" data-testid="asset-list-hint">{hint}</p> : null}
-        {conflict ? (
+        {canDecide && conflict ? (
           <p
             className="text-warning [overflow-wrap:anywhere]"
             data-testid="asset-list-conflict"
@@ -1247,40 +1290,36 @@ export function AssetListCard({
             </Action>
           </div>
         ) : null}
-        {!draft && (canDecide || conflict) ? (
+        {!draft && canDecide ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            {canDecide ? (
-              <Action
-                type="button"
-                size="sm"
-                disabled={busy}
-                loading={pending === 'confirm'}
-                onClick={() => void decide('confirm')}
-                data-testid="asset-list-confirm"
-              >
-                {text('ui.asset_list.confirm')}
-              </Action>
-            ) : null}
-            {canDecide ? (
-              <Action
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                loading={pending === 'reject'}
-                onClick={() => void decide('reject')}
-                data-testid="asset-list-reject"
-              >
-                {text('ui.asset_list.reject')}
-              </Action>
-            ) : null}
+            <Action
+              type="button"
+              size="sm"
+              disabled={busy}
+              loading={pending === 'confirm'}
+              onClick={(event) => void decide('confirm', event.detail)}
+              data-testid="asset-list-confirm"
+            >
+              {text('ui.asset_list.confirm')}
+            </Action>
+            <Action
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              loading={pending === 'reject'}
+              onClick={(event) => void decide('reject', event.detail)}
+              data-testid="asset-list-reject"
+            >
+              {text('ui.asset_list.reject')}
+            </Action>
             {conflict ? (
               <Action
                 type="button"
                 size="sm"
                 disabled={busy}
                 loading={pending === 'replace'}
-                onClick={() => void decide('replace')}
+                onClick={(event) => void decide('replace', event.detail)}
                 data-testid="asset-list-replace"
               >
                 {text('ui.asset_list.replace')}
