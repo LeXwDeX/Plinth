@@ -3663,9 +3663,7 @@ func (orchestrator *Orchestrator) executeTools(
 				)
 			},
 		)
-		toolErr := err
-		result, err = orchestrator.answerArgumentsError(ctx, command, call, boundTaskID, result, err)
-		argumentsRefused := toolErr != nil && err == nil
+		result, argumentsRefused, err := orchestrator.answerArgumentsError(ctx, command, call, boundTaskID, result, err)
 		// Before any branch below: a suspended, queued or discarded result
 		// still counted against the turn (#665).
 		if result.GenerationUnitsTakenBack {
@@ -3794,16 +3792,7 @@ func (orchestrator *Orchestrator) executeTools(
 		if result.TaskID != "" {
 			taskBindings[call.ID] = result.TaskID
 		}
-		// 控制工具错误只填 Error 字段；tool 消息内容为空时回填错误，
-		// 否则 LLM 看到空回执无法纠正参数（B16）。
-		content := result.AgentContent
-		if content == "" {
-			content = result.Error
-		}
-		if content == "" && err != nil {
-			// 工具失败却没给文案（含排队超限）：不能交给模型空回执；通用文案不说明是否扣费（#1428）。
-			content = orchestrator.text(ctx, orchestrator.schema.Presentation.Messages.GenerationError)
-		}
+		content := orchestrator.toolResultText(ctx, result, err)
 		// The reply had this many pictures before this call. recordTurnResult
 		// appends the call's pictures after them, so each picture's attachment
 		// slot is known even when verification skipped one.

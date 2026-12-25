@@ -244,19 +244,34 @@ func (e *ToolArgumentsError) Error() string { return "invalid tool arguments: " 
 // and that nothing was submitted or charged, and writes the call again (#1428).
 // It does so only when the tool itself proves that it stopped before
 // submitting; a call that has a Task, or whose submission is not known, keeps
-// its error.
+// its error. The bool says the error was turned into such a result.
 func (orchestrator *Orchestrator) answerArgumentsError(ctx context.Context, command ProcessTurn, call agents.ToolCall,
-	boundTaskID string, result ToolResult, err error) (ToolResult, error) {
+	boundTaskID string, result ToolResult, err error) (ToolResult, bool, error) {
 	var invalid *ToolArgumentsError
 	if !errors.As(err, &invalid) || !result.NoSubmission || result.TaskID != "" || boundTaskID != "" {
-		return result, err
+		return result, false, err
 	}
 	orchestrator.logger.Warn("工具无法解析模型给的参数，没有提交，已把原因交还模型",
 		"session_id", command.SessionID, "assistant_message_id", command.AssistantMessageID,
 		"call_id", call.ID, "tool", call.Name, "reason", invalid.Reason)
 	result.Error, result.Failed = "", true
 	result.AgentContent = orchestrator.toolArgumentsReasonText(ctx, call.Name, invalid.Reason)
-	return result, nil
+	return result, true, nil
+}
+
+// toolResultText is the text the Agent reads for a tool's result.
+func (orchestrator *Orchestrator) toolResultText(ctx context.Context, result ToolResult, err error) string {
+	// 控制工具错误只填 Error 字段；tool 消息内容为空时回填错误，
+	// 否则 LLM 看到空回执无法纠正参数（B16）。
+	content := result.AgentContent
+	if content == "" {
+		content = result.Error
+	}
+	if content == "" && err != nil {
+		// 工具失败却没给文案（含排队超限）：不能交给模型空回执；通用文案不说明是否扣费（#1428）。
+		content = orchestrator.text(ctx, orchestrator.schema.Presentation.Messages.GenerationError)
+	}
+	return content
 }
 
 // toolUnavailableText is the tool result of a call to a tool this reply
