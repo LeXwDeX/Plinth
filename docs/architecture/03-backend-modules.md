@@ -105,7 +105,7 @@
 
 **对话卡片的刷新（#1430）。** `useSessionAssetLists` 在当前会话的轮次结束时读一次清单列表，不轮询。`AssetListCardLoader` 用 `usePolledListRun` 旁听顶栏进度条已有的项目清单轮询（同一个 SWR key，自己不发请求）：run 与卡片不同就重读一次详情，暂停后「继续」随之出现。
 
-**清单在别处变化（#1437）。** 摘要的状态或 `updated_at` 与卡片的详情不同、且不比详情旧时，`AssetListCardLoader` 重读一次详情；同一份摘要只读一次，重读后仍不同也不再读。卡片正在编辑时不读，编辑结束后再读，避免草稿被换掉。
+**清单在别处变化（#1437）。** 摘要的状态或 `updated_at` 与卡片的详情不同、且不比详情旧时，`AssetListCardLoader` 重读一次详情；同一份摘要只读一次，重读后仍不同也不再读。对话卡片与项目面板共用同一份详情：任一张有没保存的草稿时，这些重读、上一段的重读与 SWR 的聚焦、重连、挂载刷新都暂停，避免草稿被换掉；编辑结束后摘要或 run 仍不同就补读。保存冲突照旧重读。
 
 **三层付费闸门。** 第 1 层是工具 Preflight（`internal/chat/agenttools` 的 `SubmissionGate`，实现为 `assetlist.SubmissionAllowed`）：生成工具在同意门禁之前读“会话→项→run→在场”，普通会话放行；项不是 `working`、run 不是 `running`（按暂停原因，或 stopped/completed）或 running 但心跳过期时拒绝，原因映射成 Schema 文案；fresh 调用与已准备的重放都经过。第 2 层是 `executiongrant`：项子会话通过 `SessionApprovalMode` 派生内部 steps 批准方式，只按用户的清单 3D 步数设置判定，超限的 3D 步骤返回 `ErrStepCapReached`（授权被拒绝，不触达 Provider）。第 3 层是 kernel 兜底（`internal/generation` 的 `SubmissionGate`）：`createTask` 在插入新 Task 前再查同一份 `SubmissionAllowed`，已存在的幂等 Task 重放放行，暂停期间恢复对账不会被误拦；拒绝是可重试的 `ErrSubmissionBlocked`，待批准卡、授权与冻结输入保留，恢复后同一提交可继续。读状态失败按拒绝处理，不猜“安全”。`step_cap` 命中时 runner 给项加 `step_cap` block，不记失败、不续轮；该项释放并行槽位，调度器继续其它项，只有没有任何可推进项时才把 run 暂停为 `paused/step_cap`。
 

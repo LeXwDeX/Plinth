@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SWRConfig, useSWRConfig } from 'swr';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -280,6 +280,72 @@ describe('asset list card loader', () => {
       await settle();
       expect(getList).toHaveBeenCalledTimes(2);
       expect(screen.queryByTestId('asset-list-edit')).toBeNull();
+    });
+
+    it('leaves a draft alone that is open in the other card of the same list', async () => {
+      cache = new Map();
+      const getList = vi.fn().mockResolvedValueOnce(detail()).mockResolvedValue(detail({ ...confirmed, version: 2 }));
+      const client = clientWith(getList);
+      const cards = (listed: AssetListSummary) => (
+        <SWRConfig value={{ provider: () => cache, dedupingInterval: 60_000, shouldRetryOnError: false }}>
+          <div data-testid="panel"><AssetListCardLoader summary={summary()} schema={schema} client={client} variant="panel" /></div>
+          <div data-testid="chat"><AssetListCardLoader summary={listed} schema={schema} client={client} /></div>
+        </SWRConfig>
+      );
+      const view = render(cards(summary()));
+      const panel = within(screen.getByTestId('panel'));
+      fireEvent.click(await panel.findByTestId('asset-list-edit'));
+      fireEvent.change(panel.getByTestId('asset-list-item-name-0'), { target: { value: 'Local role' } });
+      view.rerender(cards(summary(confirmed)));
+      await settle();
+      expect(getList).toHaveBeenCalledTimes(1);
+      expect((panel.getByTestId('asset-list-item-name-0') as HTMLInputElement).value).toBe('Local role');
+      fireEvent.click(panel.getByTestId('asset-list-cancel'));
+      await settle();
+      expect(getList).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId('asset-list-edit')).toBeNull();
+    });
+
+    it('starts no read by itself while a draft is open: focus, reconnect, the polled run and a second card', async () => {
+      cache = new Map();
+      const getList = vi.fn().mockResolvedValueOnce(detail()).mockResolvedValue(detail({ ...confirmed, version: 2 }));
+      const client = clientWith(getList);
+      let poll: (lists: AssetListSummary[]) => Promise<unknown> = async () => undefined;
+      function Poll() {
+        const { mutate } = useSWRConfig();
+        poll = (lists) => mutate(['asset-list-run', 'prj_1', ''], lists, { revalidate: false });
+        return null;
+      }
+      const cards = (listed: AssetListSummary, second: boolean) => (
+        <SWRConfig value={{ provider: () => cache, dedupingInterval: 0, focusThrottleInterval: 0, shouldRetryOnError: false }}>
+          <Poll />
+          <div data-testid="first"><AssetListCardLoader summary={listed} schema={schema} client={client} /></div>
+          {second ? <AssetListCardLoader summary={listed} schema={schema} client={client} variant="panel" /> : null}
+        </SWRConfig>
+      );
+      const view = render(cards(summary(), false));
+      const first = within(screen.getByTestId('first'));
+      fireEvent.click(await first.findByTestId('asset-list-edit'));
+      fireEvent.change(first.getByTestId('asset-list-item-name-0'), { target: { value: 'Local role' } });
+      await settle();
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      await settle();
+      act(() => { window.dispatchEvent(new Event('offline')); window.dispatchEvent(new Event('online')); });
+      await settle();
+      const run = { status: 'running', version: '2026-11-18T01:00:00Z', pause_reason: '', item_counts: { todo: 1 } };
+      await act(async () => { await poll([summary({ ...confirmed, run } as Partial<AssetListSummary>)]); });
+      view.rerender(cards(summary(), true));
+      await settle();
+      expect(getList).toHaveBeenCalledTimes(1);
+      expect((first.getByTestId('asset-list-item-name-0') as HTMLInputElement).value).toBe('Local role');
+      fireEvent.click(first.getByTestId('asset-list-cancel'));
+      await settle();
+      expect(screen.queryByTestId('asset-list-edit')).toBeNull();
+      const reads = getList.mock.calls.length;
+      expect(reads).toBeGreaterThan(1);
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      await settle();
+      expect(getList.mock.calls.length).toBeGreaterThan(reads);
     });
   });
 });

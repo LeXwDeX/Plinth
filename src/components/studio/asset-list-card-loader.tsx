@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import useSWR from 'swr';
 
 import { AssetListCard } from '@/components/studio/asset-list-card';
@@ -28,6 +28,23 @@ export interface AssetListCardLoaderProps {
 const listState = (list: AssetListSummary) => [list.status, list.effective_status, list.updated_at].join(' ');
 
 /**
+ * #1437: the lists with an open draft, and in how many cards. The conversation and the project panel can show the same
+ * list and share its detail, so the card without the draft must not replace the detail under the other one.
+ */
+const openDrafts = new Map<string, number>();
+const draftListeners = new Set<() => void>();
+const subscribeDrafts = (listener: () => void) => {
+  draftListeners.add(listener);
+  return () => { draftListeners.delete(listener); };
+};
+const countDraft = (listID: string, open: boolean) => {
+  const count = (openDrafts.get(listID) ?? 0) + (open ? 1 : -1);
+  if (count > 0) openDrafts.set(listID, count);
+  else openDrafts.delete(listID);
+  draftListeners.forEach((listener) => listener());
+};
+
+/**
  * #327: a list card whose detail is read on demand. The conversation and the
  * project panel know a list's summary first; the item rows, brief and version
  * come from the single-list route like the card's decision does.
@@ -35,9 +52,14 @@ const listState = (list: AssetListSummary) => [list.status, list.effective_statu
 export function AssetListCardLoader({
   summary, schema, client, variant = 'chat', onDecided, onRunChanged, onEdited, onStale,
 }: AssetListCardLoaderProps) {
+  // #1437: a read may end an open draft, so no read starts by itself (focus, reconnect, a second card of the list, the
+  // two effects below) while one is open. A conflict on saving still reads the list.
+  const editing = useSyncExternalStore(subscribeDrafts, () => openDrafts.has(summary.id), () => false);
+  const onEditingChange = useCallback((open: boolean) => countDraft(summary.id, open), [summary.id]);
   const { data, error, isLoading, mutate } = useSWR<AssetListDetail>(
     ['asset-list-detail', summary.project_id, summary.id] as const,
     ([, projectID, listID]: readonly [string, string, string]) => client.getList(projectID, listID),
+    { revalidateOnFocus: !editing, revalidateOnReconnect: !editing, revalidateIfStale: !editing },
   );
   // #1430: the runner pauses or finishes a list on its own. When the page's poll shows a run the card does not, the
   // detail is read again; a detail newer than the poll costs one more read and then stays.
@@ -45,11 +67,10 @@ export function AssetListCardLoader({
   const polledRun = polled ? JSON.stringify(polled) : '';
   const shownRun = data ? JSON.stringify(data.run ?? null) : '';
   useEffect(() => {
-    if (polledRun && shownRun && polledRun !== shownRun) void mutate();
-  }, [mutate, polledRun, shownRun]);
+    if (!editing && polledRun && shownRun && polledRun !== shownRun) void mutate();
+  }, [editing, mutate, polledRun, shownRun]);
   // #1437: the list may be decided or edited in another tab. A listing that is not older than the detail and differs
   // from it costs one read per listing state; an open draft is left alone until its editing ends.
-  const [editing, setEditing] = useState(false);
   const listed = listState(summary);
   const behind = data !== undefined && listState(data) !== listed
     && !(Date.parse(summary.updated_at) < Date.parse(data.updated_at));
@@ -92,7 +113,7 @@ export function AssetListCardLoader({
       projectId={summary.project_id}
       client={client}
       variant={variant}
-      onEditingChange={setEditing}
+      onEditingChange={onEditingChange}
       onDecided={() => {
         void mutate();
         onDecided?.();

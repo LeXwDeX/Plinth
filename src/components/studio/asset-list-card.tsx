@@ -44,7 +44,7 @@ export interface AssetListCardProps {
   onEdited?: (detail: AssetListDetail) => void;
   /** #331: the list changed under the editor (409); the parent re-reads it. */
   onStale?: () => void;
-  /** #1437: whether an unsaved draft is open; the parent then holds back its own re-reads. */
+  /** #1437: an unsaved draft opened (true) or ended, unmounting included (false); the parent then holds back its own re-reads. */
   onEditingChange?: (editing: boolean) => void;
 }
 
@@ -191,7 +191,11 @@ export function AssetListCard({
   const [cropError, setCropError] = useState('');
   const [naturalSourceSize, setNaturalSourceSize] = useState<{ width: number; height: number } | null>(null);
   const editing = draft !== null;
-  useEffect(() => { onEditingChange?.(editing); }, [editing, onEditingChange]);
+  useEffect(() => {
+    if (!editing || !onEditingChange) return;
+    onEditingChange(true);
+    return () => onEditingChange(false);
+  }, [editing, onEditingChange]);
   const overlay = useRef<HTMLDivElement | null>(null);
   const newItemKey = useRef(0);
   const run = detail.run ?? null;
