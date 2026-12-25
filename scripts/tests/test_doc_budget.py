@@ -189,7 +189,9 @@ GRANDFATHERED = {
     # composed is told (#1328), an execution contract change.
     # +287 bytes: the self-checks a branch shows for the models it inherited (#1400), a data contract change.
     # +834 bytes: what the Agent reads when a tool cannot read an argument (#1428), an execution contract change.
-    "docs/architecture/07-generation-processing.md": (1025924, 7256, 388),
+    # +1097 bytes: which edge pixels of a masked result get their transparency back (#1339, #1352), a data contract change.
+    # +626 bytes: what the patch layer leaves to the layers below it (#1339), same rule.
+    "docs/architecture/07-generation-processing.md": (1027647, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

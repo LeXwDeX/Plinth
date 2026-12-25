@@ -148,7 +148,8 @@ func sentPicture(request generation.StartRequest, input map[string]any, semantic
 // size covering a reference the model cannot draw at (ImageSizeConstraint
 // Covering): shrinking it to the reference does not distort it. Its backdrop is
 // made transparent before it is shrunk: afterwards the edge of the drawing is
-// blended with the backdrop and would stay as a light opaque outline.
+// blended with the backdrop and would stay as a light opaque outline. The soft
+// edges themselves are handled in mask_composite_edges.go (#1339, #1352).
 func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 	picture, err := c.decode(result)
 	if err != nil {
@@ -158,12 +159,14 @@ func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 	if shrunk && picture.Rect.Size() != c.covering {
 		return nil, sizeMismatch("result", picture, c.base)
 	}
-	c.restoreTransparency(picture)
+	answered := &image.NRGBA{Pix: slices.Clone(picture.Pix), Stride: picture.Stride, Rect: picture.Rect}
+	c.softenEdges(picture, c.restoreTransparency(picture))
 	var solid []bool
 	if shrunk {
 		solid = c.solidContent(picture)
-		picture = shrink(picture, c.base.Rect)
+		picture, answered = shrink(picture, c.base.Rect), shrink(answered, c.base.Rect)
 	}
+	untouched := c.untouchedEdges(picture, answered)
 	for index, kept := range c.kept {
 		pixel, stored := picture.Pix[4*index:4*index+4], c.base.Pix[4*index:4*index+4]
 		switch {
@@ -172,6 +175,9 @@ func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 		case shrunk && solid[index]:
 			pixel[3] = 255 // its own colour: laid on the backdrop it would be a light line
 		}
+	}
+	for _, index := range untouched {
+		copy(picture.Pix[4*index:4*index+4], c.base.Pix[4*index:4*index+4])
 	}
 	var encoded bytes.Buffer
 	if err := png.Encode(&encoded, picture); err != nil {
@@ -206,7 +212,8 @@ const (
 //
 // The fill works on row runs with an explicit stack and marks a pixel by
 // clearing it (backdrop refuses alpha 0), so it is linear in the pixels.
-func (c *MaskCompositor) restoreTransparency(picture *image.NRGBA) {
+// It returns the cells for softenEdges, with what it opened as fillOutside.
+func (c *MaskCompositor) restoreTransparency(picture *image.NRGBA) []uint8 {
 	width, height := picture.Rect.Dx(), picture.Rect.Dy()
 	cells := c.fillCells(picture)
 	coloured := func(index, tolerance int) bool {
@@ -319,6 +326,7 @@ func (c *MaskCompositor) restoreTransparency(picture *image.NRGBA) {
 		}
 		rim = next
 	}
+	return cells
 }
 
 // fillCells classifies the pixels of a result for the fill. Pale content the
@@ -356,9 +364,9 @@ func (c *MaskCompositor) fillCells(picture *image.NRGBA) []uint8 {
 // picture is shrunk, although shrinking makes its edges soft: content of the
 // reference that still has a pixel at its centre. Beside content the fill
 // opened, the edge is that of a new drawing and stays soft, as it does on what
-// was transparent. What is too faint in the reference to show on the backdrop
-// counts as transparent here: it opens around a part the model left alone too,
-// whose own edge has to stay opaque, and a drawing over a veil gets a soft one.
+// was transparent. What is half-transparent in the reference counts as
+// transparent here: it opens around a part the model left alone too, whose own
+// edge has to stay opaque, and a drawing over a veil gets a soft one.
 func (c *MaskCompositor) solidContent(picture *image.NRGBA) []bool {
 	width, height := picture.Rect.Dx(), picture.Rect.Dy()
 	baseWidth, baseHeight := c.base.Rect.Dx(), c.base.Rect.Dy()
@@ -367,8 +375,7 @@ func (c *MaskCompositor) solidContent(picture *image.NRGBA) []bool {
 		row := (2*y + 1) * height / (2 * baseHeight) * width
 		for x := 0; x < baseWidth; x++ {
 			index := y*baseWidth + x
-			stored := c.base.Pix[4*index : 4*index+4]
-			if !c.kept[index] && (stored[3] >= opaqueAlpha || !c.blank(stored)) {
+			if !c.kept[index] && c.base.Pix[4*index+3] >= opaqueAlpha {
 				solid[index] = picture.Pix[4*(row+(2*x+1)*width/(2*baseWidth))+3] != 0
 				opened[index] = !solid[index]
 			}
@@ -391,13 +398,17 @@ func (c *MaskCompositor) solidContent(picture *image.NRGBA) []bool {
 // blank reports a reference pixel that is the backdrop's colour once laid on it,
 // as the upstream saw it: a transparent one, a faint edge, or white itself.
 func (c *MaskCompositor) blank(stored []uint8) bool {
-	alpha := int(stored[3])
+	seen := c.onBackdrop(stored)
+	return c.near(seen[0], c.background.R) && c.near(seen[1], c.background.G) && c.near(seen[2], c.background.B)
+}
+
+// onBackdrop is the colour of a pixel once laid on the backdrop.
+func (c *MaskCompositor) onBackdrop(pixel []uint8) [3]uint8 {
+	alpha := int(pixel[3])
 	over := func(value, under uint8) uint8 {
 		return uint8((int(value)*alpha + int(under)*(255-alpha) + 127) / 255)
 	}
-	return c.near(over(stored[0], c.background.R), c.background.R) &&
-		c.near(over(stored[1], c.background.G), c.background.G) &&
-		c.near(over(stored[2], c.background.B), c.background.B)
+	return [3]uint8{over(pixel[0], c.background.R), over(pixel[1], c.background.G), over(pixel[2], c.background.B)}
 }
 
 func (c *MaskCompositor) near(value, background uint8) bool {
