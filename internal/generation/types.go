@@ -130,6 +130,10 @@ const FailureReasonAdapterUnavailableAfterSubmit = schema.FailureReasonAdapterUn
 // Task the person stopped (#1242).
 const FailureReasonCanceledByUser = schema.FailureReasonCanceledByUser
 
+// FailureReasonCanceledByUserMayCharge is the same stop of a Task the provider
+// may still charge for (#1413).
+const FailureReasonCanceledByUserMayCharge = schema.FailureReasonCanceledByUserMayCharge
+
 // FailureReasonModelTooLarge is the Schema message key of the reason of a Task
 // whose required model file is larger than its limit (#1395).
 const FailureReasonModelTooLarge = schema.FailureReasonModelTooLarge

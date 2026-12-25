@@ -280,7 +280,7 @@ Catalog 为每个声明 `uploaded_model` 的参数填充 `profile_revision` 与 
 
 准备阶段适配器缺失（#1302）：首次私有派发只上传文件，`resumePreparation` 用 `failure.reason.adapter_unavailable`；创建作业的第二次派发已获许可而没有回执（作业可能已创建）时用 `failure.reason.adapter_unavailable_after_submit`。事件与失败类同上，不再报 `protocol`。
 
-用户取消的失败原因（#1242）：`generation.Module.Cancel`（任务中心、MCP 取消、停止回合连带取消）写的失败仍是 `rejected` 类、`SafeDetail` 仍是取消策略文案，另带 `Failure.Reason` = `failure.reason.canceled_by_user`（中英文在 Catalog，无占位符），公开投影因此不再显示「上游拒绝或取消了任务」；上游报告的取消（`UpstreamCanceled`）不带它。无迁移，旧任务仍显示原文案。
+用户取消的失败原因（#1242）：`generation.Module.Cancel`（任务中心、MCP 取消、停止回合连带取消）写的失败仍是 `rejected` 类、`SafeDetail` 仍是取消策略文案，另带 `Failure.Reason` = `failure.reason.canceled_by_user`（中英文在 Catalog，无占位符），公开投影因此不再显示「上游拒绝或取消了任务」；上游报告的取消（`UpstreamCanceled`）不带它。无迁移，旧任务仍显示原文案。取消时 `stoppedCharge` 不能证明没扣费、Offering 也没有声明免费的，原因改为 `failure.reason.canceled_by_user_may_charge`，写明供应商可能仍会计费（#1413）；只换文案，不置 `Charged`、`ChargeUnconfirmed`，重试与计费规则不变；Catalog 没有这条文案时显示前一条。
 
 失败原因进浏览器（#995 遗留 1）：导入拒绝与失败的原因码是 Schema 的 `failure.reason.import_<原因>`（#1029、#1042 已落地：`modelimport.Refusal` 只带原因码与一个参数，没有任何中文，`Failure.Reason`/`ReasonArg` 记录它，HTTP 的 `publicFailureOf` 把它解析成读者语言的 Schema 文案并替换通用失败类文案，原因码本身不会作为文字出现在界面上）；本 Issue 核对浏览器侧：导入提示、任务卡与版本条悬停读的都是公开投影的 `failure.detail`，导入上传的拒绝在上传时同样走 `user_facing` 的 Schema 文案；`localmodel`、`modelsource`、`modelimport`、HTTP 导入上传分支里已无面向用户的中文（剩余中文是启动期配置错误与日志，不面向用户），断言导入拒绝文案的 HTTP 单测改为按 Schema 键（`schema.ImportReasonKey`）取期望文案，不再写中文字面量。
 

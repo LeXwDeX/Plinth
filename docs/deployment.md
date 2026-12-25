@@ -684,6 +684,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：只取未结束的任务（#1401）。** 没有数据库迁移，Catalog revision `2026-12-25.1401.1`。新增可选 `application.task_history.api.query.unfinished`（默认 `unfinished`）；自定义 `CATALOG_FILE` 不补照常启动，打开页面时仍逐页翻完任务历史。旧镜像不认识这个键，回滚时换回升级前的 Catalog。
 
+**升级说明：取消后写明可能仍会计费（#1413）。** 没有数据库迁移，Catalog revision `2026-12-25.1413.1`。新增可选文案 `failure.reason.canceled_by_user_may_charge`（中英文，无占位符）；自定义 `CATALOG_FILE` 不补照常启动，仍显示「已按你的操作停止」。升级前取消的任务文案不变。回滚到旧镜像并换回旧 Catalog 后，升级期间取消的这类任务会显示「上游拒绝或取消了任务」，只影响文案。
+
 **升级说明：画板新放了图时建模先退回一次（#753）。** 没有数据库迁移，Catalog revision `2026-12-24.753.3`。`application.chat.canvas_layers.new_picture_correction` 可选（须含 `{tool}`，译文放各 bundle 的 `fields`）：自定义 `CATALOG_FILE` 不写时照常启动，也不退回；要关闭时把它留空并删掉译文。同一版改了 `refine_image`（#871）与 `update_production_brief`（#971）的说明，自定义文档可照抄。回滚见本节末「从 v1.10.0 回滚」。
 
 **升级说明：免费取回期间不付费重做（#1356）。** 没有数据库迁移，Catalog revision `2026-12-24.1356.2`。自定义 `CATALOG_FILE` 不改也会拦下付费重试，只是面板没有原因文字。
