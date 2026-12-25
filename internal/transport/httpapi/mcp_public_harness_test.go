@@ -336,6 +336,13 @@ func registerHarnessMCP(t *testing.T, module *generation.Module, api *httpapi.Se
 // changes the Product Schema before the application is assembled.
 func newMCPFixture(t *testing.T, readers map[string]provideraccounts.BalanceReader, customize ...func(*catalog.ApplicationSchema)) *mcpFixture {
 	t.Helper()
+	return newMCPFixtureWithCatalog(t, readers, nil, customize...)
+}
+
+// newMCPFixtureWithCatalog runs the harness on another Catalog; nil is the
+// default one.
+func newMCPFixtureWithCatalog(t *testing.T, readers map[string]provideraccounts.BalanceReader, override *catalog.Catalog, customize ...func(*catalog.ApplicationSchema)) *mcpFixture {
+	t.Helper()
 	var databasePath string
 	// Only a deployment Bearer token answers on the main server, so a key that
 	// reaches it is refused for being a key and not taken for the development
@@ -352,7 +359,7 @@ func newMCPFixture(t *testing.T, readers map[string]provideraccounts.BalanceRead
 				t.Fatal(err)
 			}
 			config.Fallback = bearer
-		}, nil, readers, nil,
+		}, nil, readers, override,
 		func(_ *testing.T, path string) { databasePath = path })
 	value, found := mcpFixtures.Load(module)
 	if !found {

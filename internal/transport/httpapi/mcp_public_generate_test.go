@@ -19,6 +19,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/accountsettings"
 	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/project"
 	"github.com/LeXwDeX/Plinth/internal/schema/toolschema"
@@ -593,6 +594,46 @@ func TestMCPRetiredServiceNamesItsSuccessor_1430(t *testing.T) {
 			t.Errorf("%s does not name %s: %s", name, test.successor, result.raw)
 		}
 	}
+}
+
+// #1430: a replacement no configured provider can run is not suggested; the
+// refusal stays the ordinary one.
+func TestMCPRetiredServiceDoesNotNameAnUnavailableSuccessor_1430(t *testing.T) {
+	t.Parallel()
+	const retired, successor = "openai/gpt-image-2.5-sunburst/text-to-image", "openai/gpt-image-2/text-to-image"
+	f := newMCPFixtureWithCatalog(t, nil, catalogWithoutAdapter1430(t, successor))
+	if f.module.OfferingAvailable(successor) {
+		t.Fatal("the successor is available")
+	}
+	result := f.call(f.issueKey("owner-a", "generate"), "generate_image",
+		map[string]any{"prompt": "x", "service": retired, "idempotency_key": idem("unavailable")})
+	if !result.isError || result.problemCode() != "service_mismatch" || !strings.Contains(result.raw, retired) || strings.Contains(result.raw, successor) {
+		t.Errorf("result = %s", result.raw)
+	}
+}
+
+// catalogWithoutAdapter1430 is the default Catalog with one Offering on an
+// adapter the harness does not register.
+func catalogWithoutAdapter1430(t *testing.T, id string) *catalog.Catalog {
+	t.Helper()
+	var document map[string]any
+	if err := json.Unmarshal(catalogtest.DefaultCatalogBytes(t), &document); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range document["offerings"].([]any) {
+		if offering := entry.(map[string]any); offering["id"] == id {
+			offering["adapter_key"] = "unregistered"
+		}
+	}
+	encoded, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := catalog.Load(bytes.NewReader(encoded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loaded
 }
 
 func TestMCPParametersAreValidatedByTheServicesOwnDeclaration(t *testing.T) {

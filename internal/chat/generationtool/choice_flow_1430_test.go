@@ -62,6 +62,23 @@ func TestAMentionedBrandAsksForTheModelOnce_1430(t *testing.T) {
 	}
 }
 
+// Three services can run the step: the card quotes one, the call was held on
+// another and the text mentions the third. The correction lists the held one
+// too, not only the mentioned one.
+func TestTheHeldServiceIsListedBesideAMentionedThird_1430(t *testing.T) {
+	const hyper3DTexture = "hyper3d/texture/local-model"
+	for _, tc := range []struct{ held, brand, mentioned string }{
+		{hyper3DTexture, "Tripo", tripoTexture1376},
+		{tripoTexture1376, "Hyper3D", hyper3DTexture},
+	} {
+		flow := newCardFlow1378(t, purpose1378("render"))
+		flow.calls = []chat.ToolCall{{ID: "call-1", Name: "retexture_model", Summary: chat.HeldStepSummary(chat.HeldStep{
+			Capability: generation.Capability("retexture"), OfferingID: generation.OfferingID(tc.held), NamesModel: true,
+			NativeQuote: &schema.NativeQuote{Version: 1, Unit: "test.credit", BaseAmount: "99", ExtraAmount: "0", TotalAmount: "99"}})}}
+		flow.wantReturned(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图，质感接近 "+tc.brand+" 那张", "")...), tc.held, tc.mentioned)
+	}
+}
+
 // After a switch_operation option was picked, the turn runs with that function
 // fixed. A call held there cannot reopen the card with the same switch: the
 // Agent is told before the person sees it, and the option without the action

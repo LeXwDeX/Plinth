@@ -505,10 +505,12 @@ func (service *Service) AskChoice(
 			values := func(models []string) string {
 				return fmt.Sprintf("%s (step.model: %s)", id, strings.Join(models, " | "))
 			}
-			if models := service.otherModelsInChoiceText(step, action, label+"\n"+description); len(models) > 0 {
-				otherModel = append(otherModel, values(models))
-			} else if len(mentioned) > 0 {
+			if len(mentioned) > 0 {
+				// First: it lists the held service too, which the text does not
+				// name and the card may not quote (#1430).
 				otherModel = append(otherModel, values(mentioned))
+			} else if models := service.otherModelsInChoiceText(step, action, label+"\n"+description); len(models) > 0 {
+				otherModel = append(otherModel, values(models))
 			} else if len(services) > 0 && step.step.Model == "" {
 				unknownService = append(unknownService, values(services))
 			}
