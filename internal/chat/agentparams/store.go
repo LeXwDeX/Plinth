@@ -23,6 +23,9 @@ type Store struct {
 	// defaults below. The deployment sets them from the Product Schema
 	// (application.chat.session_parameters.store_max_rows/store_max_bytes).
 	rowLimit, byteLimit int
+	// succession carries the person's values of a retired Offering to its
+	// successor on read (succession.go); nil carries nothing.
+	succession *succession
 }
 
 // SetLimits applies the Schema's per-session bounds; a non-positive value
@@ -73,7 +76,14 @@ func (s *Store) Get(scope string) map[string]json.RawMessage {
 	return s.visibleParams(s.rawParams(scope))
 }
 
+// rawParams is the stored state plus what the person's values for a retired
+// Offering mean for its successor (#1430). Every reader goes through it;
+// writers read the stored rows themselves, so a carried value is never stored.
 func (s *Store) rawParams(scope string) map[string]json.RawMessage {
+	return s.withCarriedPins(s.storedParams(scope))
+}
+
+func (s *Store) storedParams(scope string) map[string]json.RawMessage {
 	if state, ok := s.persistedGet(scope); ok {
 		return state
 	}
@@ -216,7 +226,7 @@ func (s *Store) Set(scope string, params map[string]json.RawMessage) {
 
 func (s *Store) Clear(scope string) {
 	if s.parameterOnly {
-		current := s.rawParams(scope)
+		current := s.storedParams(scope)
 		keys := make([]string, 0, len(current))
 		for key := range current {
 			keys = append(keys, key)

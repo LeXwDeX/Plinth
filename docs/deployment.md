@@ -672,6 +672,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：Meshy 7.5 接替 7.1（#1391）。** 没有数据库迁移，没有新字段，Catalog revision `2026-12-24.1391.2`。自定义 `CATALOG_FILE` 不改照常启动，仍用 7.1；要换 7.5，照抄三个 7.5 Offering、停用的 7.1 三个、`retired_generation_models` 的三条 Meshy 登记，以及各加工步骤 `task_offerings` 里的 7.5。回滚见本节末「从 v1.10.0 回滚」：旧镜像的 Catalog 没有 7.5，不认识升级后生成的 7.5 任务。
 
+**升级说明：停用模型的面板参数沿用到后继（#1430）。** 没有数据库迁移，没有 Catalog 改动。会话里为 Meshy 7.1 保存、7.5 仍接受的参数（例如关掉「生成纹理」、T-Pose）自动用于 7.5，也计入报价；用户在 7.5 上单独保存过的优先。后继取自 `retired_generation_models`，其他已登记的停用模型同样生效；自定义 `CATALOG_FILE` 没有登记时照常启动，不沿用。回滚后旧镜像不沿用，保存的值不受影响。
+
 **升级说明：Rodin 按图标方位的多视图（#1392）。** 没有数据库迁移，Catalog revision `2026-12-24.1392.3`。自定义 `CATALOG_FILE` 不改照常启动，Rodin 仍不进多视图面板；要启用，照抄 Rodin 图生 3D 的 `multiview` 与 `create_model_3d_from_views` 的参数声明。面板新文案 `ui.studio.multiview_upload` 的 `model_label`、`tip`、`more_views`、`more_views_use`、`hint_marked`、`invalid_marked`（中英）缺了只是不显示。旧镜像不认识 `marked`，回滚时须一并换回旧 Catalog。
 
 **升级说明：Meshy 7.5 大文件（#1395）。** 没有数据库迁移，Catalog revision `2026-12-24.1395.8`。自定义 `CATALOG_FILE` 不改照常启动，仍是任一格式过大就整单失败；要启用，照抄以下几项：

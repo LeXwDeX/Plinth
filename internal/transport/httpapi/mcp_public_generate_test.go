@@ -19,6 +19,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/accountsettings"
 	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/project"
 	"github.com/LeXwDeX/Plinth/internal/schema/toolschema"
@@ -561,6 +562,78 @@ func TestMCPServiceChoiceIsExplicitAndNeverSubstituted(t *testing.T) {
 			t.Errorf("%s = %s", name, result.raw)
 		}
 	}
+}
+
+// #1430: a caller that wrote a retired service into its configuration is told
+// which service replaced it, by the id it can pass; nothing is started, and a
+// service of another capability is not pointed to a replacement.
+func TestMCPRetiredServiceNamesItsSuccessor_1430(t *testing.T) {
+	t.Parallel()
+	f := newMCPFixture(t, nil)
+	key := f.issueKey("owner-a", "generate")
+	picture := f.upload(key, testPNG(t, 96))
+	for name, test := range map[string]struct {
+		tool, service, successor string
+		args                     map[string]any
+	}{
+		"text":               {"create_model", "meshy/meshy-7.1/text-to-3d", "meshy/meshy-7.5/text-to-3d", map[string]any{"prompt": "x"}},
+		"image":              {"create_model", "meshy/meshy-7.1/image-to-3d", "meshy/meshy-7.5/image-to-3d", map[string]any{"images": []any{picture}}},
+		"another capability": {"generate_image", "meshy/meshy-7.1/text-to-3d", "", map[string]any{"prompt": "x"}},
+	} {
+		before := f.countRows(`SELECT COUNT(*) FROM generation_tasks`)
+		test.args["service"], test.args["idempotency_key"] = test.service, idem("retired")
+		result := f.call(key, test.tool, test.args)
+		if !result.isError || result.problemCode() != "service_mismatch" || f.countRows(`SELECT COUNT(*) FROM generation_tasks`) != before {
+			t.Errorf("%s = %s", name, result.raw)
+		}
+		if test.successor == "" {
+			if strings.Contains(result.raw, "meshy-7.5") {
+				t.Errorf("%s pointed to a service of another capability: %s", name, result.raw)
+			}
+		} else if !strings.Contains(result.raw, test.service) || !strings.Contains(result.raw, test.successor) {
+			t.Errorf("%s does not name %s: %s", name, test.successor, result.raw)
+		}
+	}
+}
+
+// #1430: a replacement no configured provider can run is not suggested; the
+// refusal stays the ordinary one.
+func TestMCPRetiredServiceDoesNotNameAnUnavailableSuccessor_1430(t *testing.T) {
+	t.Parallel()
+	const retired, successor = "openai/gpt-image-2.5-sunburst/text-to-image", "openai/gpt-image-2/text-to-image"
+	f := newMCPFixtureWithCatalog(t, nil, catalogWithoutAdapter1430(t, successor))
+	if f.module.OfferingAvailable(successor) {
+		t.Fatal("the successor is available")
+	}
+	result := f.call(f.issueKey("owner-a", "generate"), "generate_image",
+		map[string]any{"prompt": "x", "service": retired, "idempotency_key": idem("unavailable")})
+	if !result.isError || result.problemCode() != "service_mismatch" || !strings.Contains(result.raw, retired) || strings.Contains(result.raw, successor) {
+		t.Errorf("result = %s", result.raw)
+	}
+}
+
+// catalogWithoutAdapter1430 is the default Catalog with one Offering on an
+// adapter the harness does not register.
+func catalogWithoutAdapter1430(t *testing.T, id string) *catalog.Catalog {
+	t.Helper()
+	var document map[string]any
+	if err := json.Unmarshal(catalogtest.DefaultCatalogBytes(t), &document); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range document["offerings"].([]any) {
+		if offering := entry.(map[string]any); offering["id"] == id {
+			offering["adapter_key"] = "unregistered"
+		}
+	}
+	encoded, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := catalog.Load(bytes.NewReader(encoded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loaded
 }
 
 func TestMCPParametersAreValidatedByTheServicesOwnDeclaration(t *testing.T) {

@@ -53,7 +53,8 @@ OVERSIZE = {
     # +3: the call of the echo spellings' check, which has its own file (#1405).
     "internal/catalog/chat_validation.go": 4892,
     # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
-    "internal/chat/orchestrator.go": 4631,
+    # +6: a correction that breaks off or says nothing ends the reply as it was before it (#1430).
+    "internal/chat/orchestrator.go": 4633,
     # +3: the call of the check of a confirmed paid retry, which is in task_retry.go (#1356).
     # +2: the formats of a task notice, one field of an existing struct (#1395).
     "internal/transport/httpapi/server.go": 4375,

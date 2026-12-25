@@ -1187,6 +1187,12 @@ type sharedOfferingCatalog interface {
 	ListShared(Capability) []Offering
 }
 
+// successorCatalog is a Catalog that names what replaces a retired model's
+// Offering (#1430). The running Catalog implements it; a test Catalog may not.
+type successorCatalog interface {
+	SuccessorOffering(OfferingID) (OfferingID, bool)
+}
+
 type AssetWrite struct {
 	DeliveryProfile string
 	AssetID         AssetID
