@@ -64,18 +64,21 @@ func TestAMentionedBrandAsksForTheModelOnce_1430(t *testing.T) {
 
 // Three services can run the step: the card quotes one, the call was held on
 // another and the text mentions the third. The correction lists the held one
-// too, not only the mentioned one.
+// too, not only the mentioned one, and one only the description names.
 func TestTheHeldServiceIsListedBesideAMentionedThird_1430(t *testing.T) {
 	const hyper3DTexture = "hyper3d/texture/local-model"
-	for _, tc := range []struct{ held, brand, mentioned string }{
-		{hyper3DTexture, "Tripo", tripoTexture1376},
-		{tripoTexture1376, "Hyper3D", hyper3DTexture},
+	for _, tc := range []struct{ held, brand, description, mentioned string }{
+		{hyper3DTexture, "Tripo", "", tripoTexture1376},
+		{tripoTexture1376, "Hyper3D", "", hyper3DTexture},
+		{hyper3DTexture, "Meshy", "比 Tripo 那张更细", tripoTexture1376},
 	} {
 		flow := newCardFlow1378(t, purpose1378("render"))
 		flow.calls = []chat.ToolCall{{ID: "call-1", Name: "retexture_model", Summary: chat.HeldStepSummary(chat.HeldStep{
 			Capability: generation.Capability("retexture"), OfferingID: generation.OfferingID(tc.held), NamesModel: true,
 			NativeQuote: &schema.NativeQuote{Version: 1, Unit: "test.credit", BaseAmount: "99", ExtraAmount: "0", TotalAmount: "99"}})}}
-		flow.wantReturned(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图，质感接近 "+tc.brand+" 那张", "")...), tc.held, tc.mentioned)
+		label := "重做贴图，质感接近 " + tc.brand + " 那张"
+		flow.wantReturned(flow.ask("retexture_model", "retexture",
+			[3]string{"a", label + "\n" + tc.description, ""}, [3]string{"b", label + "，换一种\n" + tc.description, ""}), tc.held, tc.mentioned)
 	}
 }
 

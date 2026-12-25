@@ -505,11 +505,16 @@ func (service *Service) AskChoice(
 			values := func(models []string) string {
 				return fmt.Sprintf("%s (step.model: %s)", id, strings.Join(models, " | "))
 			}
-			if len(mentioned) > 0 {
-				// First: it lists the held service too, which the text does not
-				// name and the card may not quote (#1430).
-				otherModel = append(otherModel, values(mentioned))
-			} else if models := service.otherModelsInChoiceText(step, action, label+"\n"+description); len(models) > 0 {
+			// The held service comes first: the text does not name it and the card
+			// may not quote it (#1430). A processing step's mentioned services are
+			// read from the label alone, so the ones the description names follow.
+			models := mentioned
+			for _, model := range service.otherModelsInChoiceText(step, action, label+"\n"+description) {
+				if !slices.Contains(models, model) {
+					models = append(models, model)
+				}
+			}
+			if len(models) > 0 {
 				otherModel = append(otherModel, values(models))
 			} else if len(services) > 0 && step.step.Model == "" {
 				unknownService = append(unknownService, values(services))
