@@ -81,6 +81,12 @@ describe('unavailable Skill (#1447)', () => {
     expect(screen.getByTestId('skill-switch-model').hasAttribute('disabled')).toBe(true);
   });
 
+  it('writes no reason under a row when no configuration was read, as without a session', () => {
+    render(picker({ sessionId: null, effective: null, selectedId: null, unavailable: false }));
+    expect(table().getAllByRole('menuitemradio')).toHaveLength(3);
+    expect(screen.queryByTestId('workspace-skill-picker-section-note')).toBeNull();
+  });
+
   it('says above the table which models take a style Skill, which do not and why, as declared', () => {
     const { rerender } = render(picker());
     const lines = () => Array.from(screen.getByTestId('skill-scope').querySelectorAll('p')).map((line) => line.textContent);

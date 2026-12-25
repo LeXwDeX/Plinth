@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
@@ -21,14 +22,14 @@ func TestAgentStyleSkillRefusalNamesTheModelsThatApplyIt(t *testing.T) {
 	}}
 	_, skill := executor.resolveCallSkill(skillCommand(refine, configuration, "", map[string]any{"prompt": "a cat", "skill": slugOf(t, configuration, inkID)}))
 	directory := executor.chat.Skills.Directory
-	refusal := executor.skillUnsupported(skill, generation.Offering{}, generation.TextToImage)
+	refusal := executor.skillUnsupported(chat.ToolCommand{}, skill, generation.Offering{}, generation.TextToImage)
 	if !strings.Contains(refusal, "水墨") || !strings.Contains(refusal, directory.StyleModelsText([]string{"gpt-image-2.6"})) {
 		t.Fatalf("refusal = %q", refusal)
 	}
 	executor.gateway = &choiceTestGateway{offerings: []generation.Offering{
 		{ID: "meshy/nano-banana-pro/text-to-image", ModelID: "nano-banana-pro", Capability: generation.TextToImage, Enabled: true},
 	}}
-	if refusal := executor.skillUnsupported(skill, generation.Offering{}, generation.TextToImage); !strings.Contains(refusal, directory.Messages.NoStyleModel) {
+	if refusal := executor.skillUnsupported(chat.ToolCommand{}, skill, generation.Offering{}, generation.TextToImage); !strings.Contains(refusal, directory.Messages.NoStyleModel) {
 		t.Fatalf("no style model: refusal = %q", refusal)
 	}
 }

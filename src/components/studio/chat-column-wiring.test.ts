@@ -31,7 +31,10 @@ describe('workspace chat message wiring', () => {
     expect(agentDialog).toContain('sendSkillId(extra, sessionSkillId(skillBySession, activeSessionId))');
     expect(agentDialog).toMatch(/enqueueTurn\(current, sessionId, \{[\s\S]{0,900}?skillId: turnSkillId,/);
     expect(agentDialog).toContain('...(turn.skillId !== undefined ? { skillId: turn.skillId } : {})');
-    expect(agentDialog).toMatch(/if \(back && turn\.skillId && !sessionSkillId\([^\n]*selectSkill\(sessionId, turn\.skillId\);/);
+    // Put back before the server was asked, and after a request that failed; never a deleted Skill or over another pick.
+    expect(agentDialog).toContain('if (back) restoreQueuedSkill(sessionId, turn.skillId);');
+    expect(agentDialog).toContain('if (lost && queuedSkill && !held) restoreQueuedSkill(sessionId, turnSkillId);');
+    expect(agentDialog).toMatch(/if \(id && !deleted && !sessionSkillId\([^\n]*selectSkill\(sessionId, id\);/);
     expect(agentDialog).toMatch(/inherit: \(branch\) => \{[^\n]*selectSkill\(branch\.id, picked\);/);
     expect(agentDialog).toMatch(/skillUnavailableReason\(schema, selectedSkill, current\)[\s\S]{0,200}?openComposerSettings\('skills'\)/);
   });
@@ -315,9 +318,10 @@ describe('the expanded editor closes once the send is accepted (#188)', () => {
     // Waiting again it keeps its own style lock exemption and leaves the box alone.
     expect(agentDialog).toContain('...((extra?.queued ? extra.styleLockSkipped : styleLockSkipped) ? { styleLockSkipped: true } : {}),');
     expect(agentDialog).toMatch(/extra\?\.onTaken\?\.\(\);\s*\/\/[^\n]*\s*if \(extra\?\.queued\) return;\s*useWorkspaceStore/);
-    expect(drain).toMatch(/const back = putBack\(sessionId, \{ text: turn\.text, images: restoreAttachments\(turn\.images, turn\.claims\) \}\);/);
+    expect(drain).toMatch(/const back = putBack\(sessionId, \{ text: turn\.text, images: restoreAttachments\(turn\.images, turn\.claims\), \.\.\.\(turn\.skillId \? \{ skillId: turn\.skillId \} : \{\}\) \}\);/);
     expect(drain).toContain("if (back) toast.error(schemaText(schema, 'ui.studio.chat.queued_restored'));");
-    expect(agentDialog).toContain('const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims) });');
+    expect(agentDialog).toContain('const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims), ...(queuedSkill && turnSkillId ? { skillId: turnSkillId } : {}) });');
+    expect(agentDialog).toContain('onSkill: restoreQueuedSkill,');
     expect(agentDialog).toContain("if (!held) toast.info(schemaText(schema, 'ui.studio.chat.queued_other_tab'));");
     expect(agentDialog).toContain('} else if (!held || !queued) {');
   });

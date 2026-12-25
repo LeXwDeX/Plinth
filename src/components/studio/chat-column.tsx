@@ -1064,12 +1064,19 @@ export function ChatColumn() {
     keepDistanceFromEnd.current = null;
   }, [firstDisplayedId, messagesRef]);
 
+  // #1447: a queued message back in the box has its Skill again, unless another was picked meanwhile or it was deleted (#238).
+  const skillsNow = skillCatalog.catalog?.skills;
+  const restoreQueuedSkill = useCallback((sessionId: string, id: string | null | undefined) => {
+    const deleted = skillsNow !== undefined && !skillsNow.some((item) => item.id === id);
+    if (id && !deleted && !sessionSkillId(skillBySessionRef.current, sessionId)) selectSkill(sessionId, id);
+  }, [selectSkill, skillBySessionRef, skillsNow]);
+
   // 起步卡片、「再次生成」「重新发起」「编辑」「复制到输入框」：没发出的文字和附图可一步找回（#1331、#1334）；没能发出的消息也经它放回。
   const { replaceDraft, putBack } = useComposerPrefill({
     sessionId: activeSessionId, text: input, setText: setInput, images: attachedImages, setImages: setAttachedImages, editing, setEditing,
     notice: schemaText(schema, 'ui.studio.composer.draft.replaced'), restore: schemaText(schema, 'ui.studio.composer.draft.restore'),
     held: schemaText(schema, 'ui.studio.chat.unsent_held') || schemaText(schema, 'ui.workspace.agent.send_failed'),
-    sending: sendingFromBox,
+    sending: sendingFromBox, onSkill: restoreQueuedSkill,
     onFill: useCallback(() => {
       draftEpoch.current += 1;
       if (useStudioStore.getState().chatCollapsed) setCollapsed(false);
@@ -1525,7 +1532,8 @@ export function ChatColumn() {
             const lost = !sent && (starting.box
               ? !isCurrentSessionScope(scope) && (useChatStore.getState().activeSessionId === sessionId || !draftHolds(sessionId, starting.box))
               : (replaced || queued) && !controller.signal.aborted);
-            const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims) });
+            const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims), ...(queuedSkill && turnSkillId ? { skillId: turnSkillId } : {}) });
+            if (lost && queuedSkill && !held) restoreQueuedSkill(sessionId, turnSkillId);
             if ((error as Error).name !== 'AbortError') {
               if (lost && queued && turnActiveRefusal(error)) {
                 // #665: another tab's turn of the session runs (it sent first): nothing failed, the words wait in the box.
@@ -1645,6 +1653,7 @@ export function ChatColumn() {
       setEditing,
       setInput,
       putBack,
+      restoreQueuedSkill,
       setAttachedImages,
       setCanvasReference,
       setUploading,
@@ -1743,16 +1752,15 @@ export function ChatColumn() {
       await sendAndSettle((onTaken) => sendRef.current(turn.text, turn.images, turn.claims, undefined, turn.selection, turn.mentions, turn.inputSource, { queued: true, onTaken, idempotencyKey: turn.idempotencyKey ?? turn.id, queuedId: turn.id, ...(turn.multiview ? { multiview: turn.multiview } : {}), ...(turn.styleLockSkipped ? { styleLockSkipped: true } : {}), ...(turn.selectionMask ? { selectionMask: turn.selectionMask } : {}), ...(turn.skillId !== undefined ? { skillId: turn.skillId } : {}) }), (taken) => {
         drainingRef.current = null;
         if (!taken) {
-          const back = putBack(sessionId, { text: turn.text, images: restoreAttachments(turn.images, turn.claims) });
-          // #1447: back in the box with its Skill, unless another was picked meanwhile.
-          if (back && turn.skillId && !sessionSkillId(skillBySessionRef.current, sessionId)) selectSkill(sessionId, turn.skillId);
+          const back = putBack(sessionId, { text: turn.text, images: restoreAttachments(turn.images, turn.claims), ...(turn.skillId ? { skillId: turn.skillId } : {}) });
+          if (back) restoreQueuedSkill(sessionId, turn.skillId);
           if (back && useChatStore.getState().activeSessionId === sessionId) setStyleLockSkipped(turn.styleLockSkipped === true);
           if (back) toast.error(schemaText(schema, 'ui.studio.chat.queued_restored'));
         }
         setDrainTick((tick) => tick + 1);
       });
     })();
-  }, [activeSessionId, drainGate, drainTick, historyLoading, isStreaming, preparing, queue, schema, drainMessages, putBack, selectSkill, skillBySessionRef, uploading]);
+  }, [activeSessionId, drainGate, drainTick, historyLoading, isStreaming, preparing, queue, schema, drainMessages, putBack, restoreQueuedSkill, uploading]);
 
   // #665: each hold this tab took with a claim lives while the turn it sent runs (the store keeps it alive), and is
   // released once that turn is over or the person left the session, so another tab drains next. A page that goes away

@@ -65,7 +65,9 @@ export function skillPickerRows({
       disabled: !effective?.skills.some((item) => item.id === skill.id),
       ...(!effective?.skills.some((item) => item.id === skill.id) && (reasonForSkill || notEnabledReason)
         ? { disabledReason: reasonForSkill?.(skill) ?? notEnabledReason, focusableDisabled: Boolean(reasonForSkill),
-          ...(reasonForSkill ? { note: { text: reasonForSkill(skill), action: switchFor?.(skill) } } : {}) } : {}),
+          // Only a reason the server gave is written out: without a configuration (no session) nothing is known of the Skill.
+          ...(reasonForSkill && effective?.unavailable_skills?.some((item) => item.id === skill.id)
+            ? { note: { text: reasonForSkill(skill), action: switchFor?.(skill) } } : {}) } : {}),
       cells: [
         { text: skill.displayName, strong: true, kind: 'name' as const },
         // #548：列出说明（description）；没有时退回正文。本人 Skill 的派生说明标出“建议补写”。

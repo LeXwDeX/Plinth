@@ -351,6 +351,28 @@ func TestSkillAvailabilityFollowsTheSchemaForEveryImageModel1447(t *testing.T) {
 	if !stage.has(rig.howto) || stage.has(rig.style) || message != rig.app.schema.Content.Messages["ui.workspace.skills.unavailable_stage"] || len(models) != 0 {
 		t.Fatalf("3D stage: message %q, models %v, %+v", message, models, stage)
 	}
+	// The system Skills of a 2D tool say the same there, not that they are off.
+	for _, skill := range schema.SystemSkills {
+		if got, _ := stage.why(skill.ID); got != message {
+			t.Errorf("3D stage: %s message %q", skill.ID, got)
+		}
+	}
+}
+
+// #1447: a style Skill stays picked across turns; a step that writes no picture
+// prompt runs as without it instead of being refused as an unsupported model.
+func TestPickedStyleSkillDoesNotStopA3DStep1447(t *testing.T) {
+	rig := newSkillRig(t)
+	bodies := rig.send("", rig.style, `model [[fake:tool:create_model_3d {"prompt":"a red fox"}]]`)
+	if rig.tasks() != 1 {
+		t.Fatalf("%d tasks, want 1", rig.tasks())
+	}
+	_, creates := split1447(bodies)
+	for _, create := range creates {
+		if strings.Contains(create.body, styleBody1447) {
+			t.Fatalf("the 3D request carries the style Skill: %s", create.body)
+		}
+	}
 }
 
 // #1447: a picked style Skill reaches each supported model's request with its

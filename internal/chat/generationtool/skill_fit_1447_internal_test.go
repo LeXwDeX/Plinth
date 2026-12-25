@@ -3,7 +3,9 @@ package generationtool
 import (
 	"strings"
 	"testing"
+	"unicode"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
@@ -75,5 +77,48 @@ func TestStyleSkillOverTheLimitNamesTheModelsThatHoldIt1447(t *testing.T) {
 	executor.chat.Skills.Directory.Messages.TooLong, executor.chat.Skills.Directory.Messages.TooLongModels = "", ""
 	if got := executor.styleSkillTooLong(command, small, generation.TextToImage, strings.Repeat("字", 130)); !strings.Contains(got, "130") || strings.Contains(got, "{") {
 		t.Errorf("without the Schema text: %s", got)
+	}
+}
+
+// #1447: the refusal of a model without the Skill feature is in the turn's
+// language as a whole, the model's reason and the usable models included.
+func TestUnsupportedStyleSkillRefusalIsInTheTurnsLocale1447(t *testing.T) {
+	executor, refine, configuration := skillChoiceRig(t)
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if executor.texts, err = catalog.NewTextLocalizer(product.Application()); err != nil {
+		t.Fatal(err)
+	}
+	seedream := textModel1447("doubao-seedream-5-5-261028", 0)
+	command := skillCommand(refine, configuration, inkID, map[string]any{"prompt": "a cat"})
+	command.Options.Locale = "en"
+	_, skill := executor.resolveCallSkill(command)
+	for name, offerings := range map[string][]generation.Offering{
+		"another model takes it": {seedream, textModel1447("large", 5000, executor.chat.Skills.Feature)},
+		"none takes it":          {seedream},
+	} {
+		executor.gateway = &choiceTestGateway{offerings: offerings}
+		refusal := strings.ReplaceAll(executor.skillUnsupported(command, skill, seedream, generation.TextToImage), "水墨", "")
+		if !strings.Contains(refusal, "300 characters") || strings.ContainsFunc(refusal, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+			t.Errorf("%s: refusal = %s", name, refusal)
+		}
+	}
+}
+
+// #1447: the picked style Skill reaches the tools that write a picture prompt
+// and is left out of every other one, which would refuse it on each model.
+func TestStyleSkillIsLeftOutOfToolsThatWriteNoPicturePrompt1447(t *testing.T) {
+	executor, _, configuration := skillChoiceRig(t)
+	kept := map[string]bool{"refine_image": true, "create_concept_sketch": true}
+	for _, tool := range executor.chat.Tools {
+		if tool.Processing != nil {
+			continue
+		}
+		command, skill := executor.resolveCallSkill(skillCommand(tool, configuration, watercolorID, map[string]any{"prompt": "a cat"}))
+		if got := command.Options.SkillID == watercolorID; got != kept[tool.Name] || got != (skill.Used != nil) {
+			t.Errorf("%s: keeps the style Skill = %v, used = %+v", tool.Name, got, skill.Used)
+		}
 	}
 }

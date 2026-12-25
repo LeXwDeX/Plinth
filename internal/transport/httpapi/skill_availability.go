@@ -115,6 +115,9 @@ func (a skillAvailability) refuse(skill catalog.SkillSchema) *unavailableSkill {
 		if slices.Contains(a.enabledTools, skill.Tool) && a.server.toolServesDomain(skill.Tool, a.domain) {
 			return nil
 		}
+		if a.domain != "image" && slices.Contains(a.enabledTools, skill.Tool) && a.server.toolServesDomain(skill.Tool, "image") {
+			return refusal(a.message("ui.workspace.skills.unavailable_stage"), none)
+		}
 		return refusal(a.message("ui.unavailable.reason.picker.skill_not_enabled"), none)
 	}
 	if a.domain != "image" {
