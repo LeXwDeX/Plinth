@@ -56,7 +56,8 @@ GRANDFATHERED = {
     # +69 bytes: the project panel reads each part on its own, a pointer to 04 (#1385), a frontend data flow change.
     # +366 bytes: when an image-to-3D call goes back for a new board picture, a pointer to 07 (#753), an execution contract.
     # +486 bytes: the single slot of large USDC checks and the 2 GiB work budget (#1395), pointers to 12.
-    "docs/architecture.md": (161888, 1518, 27),
+    # +301 bytes: the unfinished-only query of the public Task list and its fallback (#1401), an interface contract.
+    "docs/architecture.md": (162125, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -109,7 +110,8 @@ GRANDFATHERED = {
     # +1107 bytes: one pull request per version, and the release of a version branch (#1423).
     # +837 bytes: the upgrade note of #1395 (an optional field, new messages, the larger GLB limit).
     # +802 bytes: the upgrade note of #1429 (what a custom Catalog copies to get the perspective view, and rolling back).
-    "docs/deployment.md": (186592, 1752, 39),
+    # +357 bytes: the upgrade and rollback note of #1401 (an optional Catalog key).
+    "docs/deployment.md": (186962, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).

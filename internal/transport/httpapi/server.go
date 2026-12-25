@@ -3135,9 +3135,7 @@ func (s *Server) listTasks(
 		}
 		query.Limit = parsed
 	}
-	for _, raw := range request.URL.Query()["state"] {
-		query.States = append(query.States, generation.TaskState(raw))
-	}
+	query.States = s.taskListStates(request)
 	page, err := s.generation.List(
 		request.Context(),
 		scope,

@@ -918,6 +918,7 @@ Chat/Agent/SkillRun、Processing、Scene/RenderManifest/Capture、Canvas 及持�
 **用户端任务列表只返回本人任务（#154）。**
 
 - `GET /api/v1/tasks` 对所有角色（含持有 `tasks.read.any` 的管理员）固定为 `OwnTasks(调用者)`，不得因管理员权限跨 owner 列出任务；`session_id` 过滤先核验会话归属，非本人会话 404。
+- 该列表可只取未结束的任务（#1401）：参数名是可选的 `task_history.api.query.unfinished`，值是 `task_history.values.enabled`，传了就取代 `state`；查询按状态索引取行。页面加载时恢复未结束的任务用它；自定义 Catalog 没有声明时仍翻完全部任务。
 - 管理员查看他人任务的入口是管理接口 `/api/admin/generations`，其读取按 Schema 写 `admin_read_generations` 审计。
 - 按任务 ID 的详情、事件、资产与格式使用 `taskReadScope`（`tasks.read.any` 持有者可跨 owner，资产下载写 `download_asset` 审计）。旧兼容路由 `/api/tasks` 的列表范围与此一致（#158）。
 - `TestNativeTaskListIsOwnTasksOnlyForEveryRole` 验证。

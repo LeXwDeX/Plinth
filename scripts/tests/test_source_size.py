@@ -44,6 +44,7 @@ OVERSIZE = {
     "scripts/smoke/smoke-fake-stack.py": 11206,
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
+    # +2: the optional query of #1401 and its comment in the existing query type.
     # +16: four optional texts of existing structs (#1405).
     # +4: two optional texts of an existing struct (#1356).
     # +5: one optional message field of an existing struct (#1395).
@@ -63,7 +64,8 @@ OVERSIZE = {
     "internal/app/app.go": 3115,
     "src/components/studio/chat-column.tsx": 2924,
     # +1: the route of #1300 in the existing route type.
-    "src/lib/product-schema.ts": 2853,
+    # +2: the optional query of #1401 and its comment in the existing query type.
+    "src/lib/product-schema.ts": 2855,
     "internal/adapters/sqlite/chat_repository.go": 2683,
     # +3: the call of the new-board-picture check, which has its own file (#753).
     "internal/chat/generationtool/executor.go": 2549,

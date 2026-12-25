@@ -251,6 +251,27 @@ func (s *Server) internalStatesForPublic(publicState string) ([]generation.TaskS
 	return states, len(states) > 0
 }
 
+// taskListStates reads the states the native Task list is asked for. The
+// declared query of the Tasks at work (#1401) replaces the state query and
+// covers every state a stored Task can be in before its end; Schema states only
+// an upstream reports are left out. A custom Catalog may lack the declaration.
+func (s *Server) taskListStates(request *http.Request) []generation.TaskState {
+	values, history := request.URL.Query(), s.application.TaskHistory
+	var states []generation.TaskState
+	if name := history.API.Query.Unfinished; name != "" && values.Get(name) == history.Values.Enabled {
+		for _, configured := range s.application.TaskStates {
+			if state := generation.TaskState(configured.InternalState); state.Valid() && !state.Terminal() {
+				states = append(states, state)
+			}
+		}
+		return states
+	}
+	for _, raw := range values["state"] {
+		states = append(states, generation.TaskState(raw))
+	}
+	return states
+}
+
 func boundedPositiveInteger(
 	raw string,
 	fallback int,

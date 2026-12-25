@@ -1313,6 +1313,8 @@ export interface TaskHistoryProductSchema {
       search: string;
       status: string;
       hide_failures: string;
+      /** #1401: asks `GET /api/v1/tasks` for the unfinished tasks only, with `values.enabled`; a custom Catalog may lack it. */
+      unfinished?: string;
     };
     fields: {
       data: string;

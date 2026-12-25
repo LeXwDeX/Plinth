@@ -479,6 +479,8 @@ type TaskHistoryQuerySchema struct {
 	Search       string `json:"search"`
 	Status       string `json:"status"`
 	HideFailures string `json:"hide_failures"`
+	// Optional (#1401): GET /api/v1/tasks lists the Tasks at work only, with values.enabled.
+	Unfinished string `json:"unfinished,omitempty"`
 }
 
 type TaskHistoryFieldSchema struct {
