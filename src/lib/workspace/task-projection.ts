@@ -121,6 +121,8 @@ export interface TrackedTaskProjection {
   notices?: TrackedNotice[];
   /** 仅在系统自动重试过的任务上由服务端给出（#1309）。 */
   retryNotice?: TrackedRetryNotice;
+  /** The person started the task themselves, as the server recorded it (#1430); only the owner's task detail says so. */
+  startedByPerson?: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -310,6 +312,7 @@ export function projectNativeTaskDetail(
     ...(projectQueueNotice(raw.queue_notice) ? { queueNotice: projectQueueNotice(raw.queue_notice) } : {}),
     ...(projectNotices(raw.notices).length > 0 ? { notices: projectNotices(raw.notices) } : {}),
     ...(projectRetryNotice(raw.retry_notice) ? { retryNotice: projectRetryNotice(raw.retry_notice) } : {}),
+    ...(raw.started_by_person === true ? { startedByPerson: true } : {}),
   };
 }
 

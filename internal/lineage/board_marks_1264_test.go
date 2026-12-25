@@ -72,3 +72,41 @@ func TestChainAnswersWithoutMarksWhenTheirReadFails1264(t *testing.T) {
 		})
 	}
 }
+
+// halfReadTasks answers the board marks and fails who started the tasks.
+type halfReadTasks struct {
+	*fakeTasks
+	fail error
+}
+
+func (h halfReadTasks) BoardAssets(context.Context, generation.OwnerID, []generation.TaskID) (map[generation.TaskID][]generation.AssetID, error) {
+	return map[generation.TaskID][]generation.AssetID{"mdl-1": {"layer-1"}}, nil
+}
+
+func (h halfReadTasks) PersonTasks(context.Context, generation.OwnerID, []generation.TaskID) (map[generation.TaskID]bool, error) {
+	return map[generation.TaskID]bool{"mdl-1": true}, h.fail
+}
+
+// #1430: who started a task is read like the board marks: a failure keeps the
+// chain and the marks that were read, and is handed to the caller to log.
+func TestChainAnswersWhenWhoStartedATaskIsUnreadable1430(t *testing.T) {
+	for _, unreadable := range []error{nil, errors.New("grants unreadable")} {
+		tasks := &fakeTasks{tasks: []generation.Task{task("mdl-1", 0, modelOffering, input(t, map[string]any{"image": "layer-1"}), modelAsset("mdl-1-a", "h-mdl"))}}
+		svc, err := New(halfReadTasks{fakeTasks: tasks, fail: unreadable}, nil, fakeInputs{"layer-1": upload("layer-1", "h-layer")}, Config{MaxTasks: 50})
+		if err != nil {
+			t.Fatal(err)
+		}
+		graph, err := svc.Session(context.Background(), "owner-a", "session-1")
+		if err != nil || !errors.Is(graph.BoardMarksError, unreadable) {
+			t.Fatalf("err = %v, reported = %v, want %v", err, graph.BoardMarksError, unreadable)
+		}
+		if got := inputsOf(t, graph, "mdl-1"); len(got) != 1 || !got[0].Board {
+			t.Fatalf("the board mark is lost: %+v", got)
+		}
+		for _, node := range graph.Nodes {
+			if node.StartedByPerson != (unreadable == nil && node.TaskID == "mdl-1") {
+				t.Fatalf("with %v the chain says %+v", unreadable, node)
+			}
+		}
+	}
+}

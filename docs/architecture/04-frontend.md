@@ -176,6 +176,7 @@
 自动加入的来历（#1427）：平台自己放上画板的结果（`planAutoJoin`、没有 `placement` 的 Agent 新结果、首次打开画板的恢复图）在节点数据里写 `autoJoined: true`，随保存、重载、撤销和会话分支保留。
 用户放的图不带：双击、「放入画板」、拖入、上传、粘贴、复制、截图、局部重绘、合并，以及用户发起的任务（去背景、再来一个、重试）的结果；对已自动加入的图再显式插入一次，或在图上落笔，标记去掉。
 服务端只用它判断 `AddedAfterLastTurn`（见 `07-generation-processing.md` 的 #709），不参与鉴权；没有标记的旧图层按用户放的算。
+任务是否由用户发起只由服务端说明（#1430）：版本链节点与本人任务详情的 `started_by_person`（见 `07-generation-processing.md` 的「会话版本链」），页面不自己记，所以刷新、切走会话、换标签页、清掉任务、取回或漏收提交响应都不影响；没有记录的旧任务照旧带标记。首次打开画板的恢复图不论谁发起都带，它可能是很早的图。
 画布像素尺寸（#246 阶段 1）：`go_canvas_projects.canvas_width/canvas_height/coordinate_version`（迁移 0057，可空 INTEGER）记录画布像素尺寸与节点几何所用的坐标契约版本。
 `PUT` 节点请求可选携带 Schema 字段 `canvas.api.fields.canvas_width/canvas_height/coordinate_version`（线名 `canvasWidth/canvasHeight/coordinateVersion`），三者须同时出现；与节点、已放置结果清单在同一 `BEGIN IMMEDIATE` 事务、同一次 revision 递增中写入，乐观锁、位图上限和 owner 校验不变。
 缺省或全为 `null` 时保留已存储值；但像素画布（已记录坐标版本，无论是否已定尺寸）收到不带尺寸的保存时返回 409（`ErrCanvasFrameRequired`，文案同 revision 冲突），让仍按旧 512 单位写节点的页面重新加载；只有旧画布（版本为 NULL）仍接受不带尺寸的保存。宽高须为 `canvas.limits.minimum_dimension..maximum_dimension` 内的整数像素，版本须等于 `canvas.defaults.coordinate_version`（当前 2 = 世界坐标 1 单位 = 1 像素）；否则 400 `canvas.presentation.messages.canvas_frame_invalid`。新建项目（`canvas.Service` 两条创建路径）即写入当前 `coordinate_version`，尺寸为 NULL：节点从一开始就是像素坐标。带节点的 `GET` 返回三个字段：三者都有值 = 已定尺寸；只有版本 = 新画布尚未定尺寸（不迁移）；全为 `null` = 旧画布或迁移导入的画布（一次性迁移）。元数据 `PATCH` 不改它们。

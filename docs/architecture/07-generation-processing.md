@@ -451,6 +451,8 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
 
 `internal/lineage` 是只读投影，不拥有状态。`GET /api/v1/chat/sessions/{sessionID}/lineage`（`runtime.http.routes.chat_session_lineage`）只对会话所有者开放：先 `chat.OwnsSession`，外人的会话与不存在的会话同样 404，不用“任意 owner”范围读取。`Service.Session` 用 `generation.Module.List` 取本 owner、本会话最近 `runtime.http.maximum_lineage_tasks` 个 SUCCEEDED 任务摘要，再逐个 `GetScoped` 读完整任务（列表只有摘要，没有冻结输入），读取过程中被删除的任务跳过。
 
+**由谁发起（#1430）。** 节点与本人单个任务详情的 `started_by_person`：`generation.PersonTasksReader` 从任务已绑定的执行授权推断，来源为 `human_browser`、没有计划步骤、不是预算步骤才算，不另存字段；重新取回读原任务的授权；没有授权的旧任务不输出。任务列表与 MCP 返回不含它；读取出错时不输出，版本链与详情照常返回并记 WARN。
+
 **步骤用到的图（#1214）。** 自动批准没有批准卡，结果卡、版本条与详情由版本链节点 `inputs` 说明每一步用了哪张图，进行中的步骤（分页读取）也有。
 
 - **画板事实在提交时冻结。** 参考解析到 `@canvasN` 图层原图，或画布轮的画板快照时，`chat.BoardAssets` 把对应的资产 ID 写进 `PrepareInputCommand.BoardAssets`，存于 `PreparedInput.BoardAssets`（`payload_json` 的 `board_assets`）。它只是证据：不进 `InputHash`，不影响授权与执行。

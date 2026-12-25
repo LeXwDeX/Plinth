@@ -58,7 +58,7 @@ export function useTaskRetry() {
     const started = (taskId: string) => {
       registerTask({
         taskId, sessionId: task.sessionId, capability: task.capability, prompt: task.prompt,
-        progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false, startedByPerson: true,
+        progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false,
       });
       useTaskRetryStore.setState((state) => ({ awaiting: without(state.awaiting, id), retried: { ...state.retried, [id]: taskId } }));
       toast.success(text('ui.workspace.tasks.retry_started'));

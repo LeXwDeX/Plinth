@@ -92,6 +92,8 @@ export interface VersionTile {
   /** The pictures the version was made from (#1214), as the chain lists them; absent when it used none. */
   inputs?: LineageInput[];
   origin: VersionOrigin;
+  /** The person started the task themselves (#1430), as the chain says; a three-view group never is. */
+  startedByPerson?: boolean;
   /** "inpaint" for a masked edit; empty otherwise. */
   operation: string;
   /** Screenshots: the capture record this version is. */
@@ -250,6 +252,7 @@ export function buildVersionTiles({ schema, graph, tracked, sessionId, threeView
           capability: node.capability, createdAt: group?.createdAt || node.createdAt,
           thumbnailUrl: thumbnail?.url ?? '', groupLabel: group?.label ?? '', groupComplete: group?.complete ?? true,
           operation: node.operation, captureId: node.captureId, ...(node.conversion ? { conversion: true } : {}),
+          ...(node.startedByPerson ? { startedByPerson: true } : {}),
           version: node.version ?? 0,
           progress: Math.min(Math.max((node.progress ?? 0) / schema.runtime.frontend.percentage_multiplier, 0), 1),
           failure: node.failure?.detail ?? '',

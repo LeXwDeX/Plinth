@@ -155,7 +155,8 @@ GRANDFATHERED = {
     # +81 bytes: the size rule of a masked redraw in the dialog (#1336), a frontend data flow change.
     # +192 bytes: a canceled task is no failure in the filter and on the cards (#1256), a rule of the task state display.
     # +390 bytes: what replaces the box, puts an unsent message back and leaves it alone (#1334), a frontend data flow change.
-    "docs/architecture/04-frontend.md": (208741, 9008, 56),
+    # +435 bytes: who says that the person started a task (#1430), a data contract change.
+    "docs/architecture/04-frontend.md": (209176, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -194,7 +195,9 @@ GRANDFATHERED = {
     # +1097 bytes: which edge pixels of a masked result get their transparency back (#1339, #1352), a data contract change.
     # +626 bytes: what the patch layer leaves to the layers below it (#1339), same rule.
     # +446 bytes: a card that mentions another brand, and a correction that breaks off (#1430), execution contract changes.
-    "docs/architecture/07-generation-processing.md": (1028093, 7256, 388),
+    # +440 bytes: how the server knows that the person started a task, and where it says so (#1430), a data
+    # contract change.
+    "docs/architecture/07-generation-processing.md": (1028533, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),

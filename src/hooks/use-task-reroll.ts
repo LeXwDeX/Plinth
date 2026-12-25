@@ -29,7 +29,7 @@ export function useTaskReroll() {
     const started = (taskId: string) => {
       registerTask({
         taskId, sessionId: task.sessionId, capability: task.capability, prompt: task.prompt,
-        progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false, startedByPerson: true,
+        progressMaximum: schema.runtime.frontend.percentage_multiplier, autoPreview: false,
       });
       setAwaiting((current) => { const next = { ...current }; delete next[task.taskId]; return next; });
       setRerolled((current) => ({ ...current, [task.taskId]: taskId }));
