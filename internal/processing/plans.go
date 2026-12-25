@@ -750,9 +750,10 @@ func (s *Service) retryOutlook(ctx context.Context, plan Plan, index int) (reaso
 func (s *Service) resumeOutlook(ctx context.Context, plan Plan, index int) (reason string, resumable bool, known bool) {
 	step := plan.Steps[index]
 	var frozen json.RawMessage
+	stale := false
 	if step.PreparedInputID != "" {
 		if prepared, err := s.gateway.GetPreparedInput(ctx, plan.OwnerID, step.PreparedInputID); err == nil {
-			frozen = prepared.NormalizedInput
+			frozen, stale = prepared.NormalizedInput, s.staleInput(prepared)
 		}
 	}
 	judgment, known := s.sourceOutlook(ctx, plan, index, frozen)
@@ -767,6 +768,10 @@ func (s *Service) resumeOutlook(ctx context.Context, plan Plan, index int) (reas
 		return ReasonResumeFrozenExpired, false, true
 	case judgment == generation.SourceRetrySavedFile:
 		return ReasonResumeSavedFile, true, true
+	case stale && step.Failure == ReasonConsentRequired:
+		// #1358: no approval of this input can run any more. The person sees
+		// today's price first, then the step waits for a new decision.
+		return ReasonOfferingChanged, true, true
 	}
 	return "", true, true
 }
@@ -930,6 +935,8 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 				return Plan{}, ErrConflict
 			} else if known && reason == ReasonResumeSavedFile {
 				return s.freezeAgain(ctx, plan, index, command.ExpectedOfferingRevision)
+			} else if known && reason == ReasonOfferingChanged {
+				return s.continueOutdated(ctx, plan, index, command.ExpectedOfferingRevision, true)
 			}
 		}
 		if step.Failure == ReasonConsentRequired {
@@ -1003,12 +1010,25 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 		// that frozen identity while the offering revision and price are
 		// unchanged; the key cannot be rebound to a replacement input.
 		preserveFrozenInput := preservesFrozenInput(*step)
-		if preserveFrozenInput && !step.SubmissionUncertain && (offering.Revision != step.Revision || stepCredits != step.EstimatedCredits || !schema.SameNativeQuote(quote, step.NativeQuote)) {
-			// The current cost differs from the frozen one. The approved grant
-			// stays executable for the old key, and a point-in-time lookup cannot
-			// retire it, so a new key could admit a second paid Task. Refuse until
-			// the original cost returns; the user may create a new plan instead.
-			return Plan{}, ErrReconcileFrozenChanged
+		if preserveFrozenInput || step.SubmissionUncertain {
+			outdated, repriced, err := s.outdated(ctx, plan.OwnerID, step, offering)
+			if err != nil {
+				return Plan{}, ErrConflict
+			}
+			if outdated {
+				// Today's Catalog refuses the frozen input. The approved grant
+				// stays executable for the old key, and a point-in-time lookup
+				// cannot retire it, so a new key could admit a second paid Task:
+				// the grant is retired first, and without that proof the plan is
+				// refused as it was (#1358). An unknown submission is continued
+				// without a price, so a new one is shown before it is paid; one
+				// that cannot be proved absent stays with advance, which never
+				// submits it at another price.
+				continued, err := s.continueOutdated(ctx, plan, index, command.ExpectedOfferingRevision, !step.SubmissionUncertain || !repriced)
+				if !step.SubmissionUncertain || !errors.Is(err, ErrReconcileFrozenChanged) {
+					return continued, err
+				}
+			}
 		}
 		if step.Failure == ReasonTaskCanceled {
 			step.TaskID = ""
@@ -1358,6 +1378,9 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 				step.QueuedUntil = &until
 				plan.UpdatedAt = time.Now().UTC()
 				return s.savePlan(ctx, plan)
+			}
+			if errors.Is(err, generation.ErrNotSubmitted) {
+				return s.submissionRefused(ctx, plan, index)
 			}
 			return s.stop(ctx, plan, step, Paused, ReasonSubmitUnknown)
 		}

@@ -97,6 +97,8 @@ func TestSourceExpiredFailureAndToolTextAreDeclared(t *testing.T) {
 		// #326 P: a paused plan judged again, and a failed chat step judged for regenerate.
 		"ui.workspace.processing.plan_resume_source_expired", "ui.workspace.processing.plan_resume_source_incompatible",
 		"ui.workspace.processing.plan_resume_frozen_expired", "ui.workspace.processing.plan_resume_saved_file",
+		// #1355: an earlier plan opened from its step's card.
+		"ui.workspace.processing.plan_superseded", "ui.workspace.processing.plan_show_latest",
 		"ui.workspace.processing.plan_waiting_alternative", "ui.studio.result.source_retry.saved_file",
 		"ui.studio.result.source_retry.source_expired", "ui.studio.result.source_retry.source_incompatible"} {
 		if strings.TrimSpace(document.Application.Content.Messages[key]) == "" {

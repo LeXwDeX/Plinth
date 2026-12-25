@@ -18,6 +18,7 @@ type fakeKernel struct {
 	prepared  map[generation.PreparedInputID]generation.PreparedInput
 	prepares  []generation.PrepareInputCommand
 	submits   []generation.SubmitPreparedCommand
+	stale     map[generation.PreparedInputID]bool
 	gate      chan struct{} // when set, PrepareInput blocks until closed
 	entered   chan struct{}
 	submitErr error
@@ -37,6 +38,32 @@ func newKernel(tasks ...generation.Task) *fakeKernel {
 		kernel.tasks[task.ID] = task
 	}
 	return kernel
+}
+
+// PreparedStale marks inputs frozen under an older Catalog (#1358).
+func (k *fakeKernel) PreparedStale(prepared generation.PreparedInput) bool {
+	return k.stale[prepared.ID]
+}
+
+func (k *fakeKernel) upgrade() {
+	k.stale = map[generation.PreparedInputID]bool{}
+	for id := range k.prepared {
+		k.stale[id] = true
+	}
+}
+
+func (g *fakeGrants) RetireKey(_ context.Context, _, key string) (executiongrant.Status, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	grant, ok := g.byKey[key]
+	if !ok {
+		return "", nil
+	}
+	if grant.Status == executiongrant.Pending || grant.Status == executiongrant.Approved {
+		grant.Status, grant.DecidedBy = executiongrant.Denied, executiongrant.AbandonedActor
+		g.byKey[key] = grant
+	}
+	return grant.Status, nil
 }
 
 func notFound() error { return &generation.Error{Code: generation.ErrNotFound, Operation: "get"} }
@@ -97,6 +124,9 @@ func (k *fakeKernel) SubmitPrepared(_ context.Context, cmd generation.SubmitPrep
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.submits = append(k.submits, cmd)
+	if k.stale[cmd.PreparedInputID] {
+		return generation.Accepted{}, &generation.Error{Code: generation.ErrConflict, Cause: generation.ErrNotSubmitted}
+	}
 	if k.submitErr != nil {
 		return generation.Accepted{}, k.submitErr
 	}

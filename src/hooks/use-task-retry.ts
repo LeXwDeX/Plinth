@@ -86,6 +86,9 @@ export function useTaskRetry() {
       }));
       toast.message(text('ui.workspace.tasks.retry_awaiting'));
     } catch (cause) {
+      // A refused confirmation is not asked for again as it is: its input may be out of date (#1358). The next click asks
+      // the server, which answers with the retry that exists by now or prepares it again.
+      useTaskRetryStore.setState((state) => ({ awaiting: without(state.awaiting, id) }));
       // The card may be out of date, e.g. a free refetch started elsewhere runs (#1356); the retry, or the
       // submission of one that waited for confirmation, is refused then.
       void refreshFailedTasks(schema, task.failure?.retryOutlook?.sourceTaskId ?? id);

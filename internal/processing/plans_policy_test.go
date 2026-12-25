@@ -66,6 +66,20 @@ func (m *memoryGrants) GetExecutionPreparedSnapshot(_ context.Context, owner, id
 		InputHash: prepared.InputHash, Capability: string(prepared.Capability)}, nil
 }
 
+func (m *memoryGrants) RetireExecutionGrantKey(_ context.Context, owner, key string) (executiongrant.Status, error) {
+	for id, grant := range m.grants {
+		if grant.OwnerID != owner || grant.IdempotencyKey != key {
+			continue
+		}
+		if grant.Status == executiongrant.Pending || grant.Status == executiongrant.Approved {
+			grant.Status, grant.DecidedBy = executiongrant.Denied, executiongrant.AbandonedActor
+			m.grants[id] = grant
+		}
+		return grant.Status, nil
+	}
+	return "", nil
+}
+
 type fixedMode string
 
 func (m fixedMode) SessionApprovalMode(context.Context, string, string) (string, error) {

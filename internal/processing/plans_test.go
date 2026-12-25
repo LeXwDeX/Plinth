@@ -110,6 +110,13 @@ type gatewayFake struct {
 	lookupError  error
 	refetches    map[generation.TaskID]generation.RefetchEligibility
 	refetchError error
+	// stale marks inputs frozen under an older Catalog (#1358): the kernel
+	// refuses to submit them before it writes anything.
+	stale map[generation.PreparedInputID]bool
+}
+
+func (gateway *gatewayFake) PreparedStale(prepared generation.PreparedInput) bool {
+	return gateway.stale[prepared.ID]
 }
 
 func (gateway *gatewayFake) AttemptRefetch(_ context.Context, _ generation.OwnerID, id generation.TaskID) (generation.RefetchEligibility, error) {
@@ -158,6 +165,9 @@ func (gateway *gatewayFake) SubmitPrepared(ctx context.Context, command generati
 	prepared, ok := gateway.prepared[command.PreparedInputID]
 	if !ok || prepared.OwnerID != command.OwnerID || prepared.SessionID != command.SessionID || command.AuthorizationRef == "" {
 		return generation.Accepted{}, &generation.Error{Code: generation.ErrForbidden, Operation: "submit_prepared"}
+	}
+	if gateway.stale[command.PreparedInputID] {
+		return generation.Accepted{}, &generation.Error{Code: generation.ErrConflict, Operation: "submit_prepared", Cause: generation.ErrNotSubmitted}
 	}
 	return gateway.Submit(ctx, generation.SubmitCommand{OwnerID: command.OwnerID, SessionID: command.SessionID,
 		Capability: prepared.Capability, OfferingID: prepared.OfferingID, Input: prepared.NormalizedInput,

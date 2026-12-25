@@ -50,12 +50,17 @@ type Kernel interface {
 	PrepareInput(context.Context, generation.PrepareInputCommand) (generation.PreparedInput, error)
 	GetPreparedInput(context.Context, generation.OwnerID, generation.PreparedInputID) (generation.PreparedInput, error)
 	SubmitPrepared(context.Context, generation.SubmitPreparedCommand) (generation.Accepted, error)
+	// PreparedStale reports an input frozen under an older Catalog, which the
+	// kernel refuses to submit (#1358).
+	PreparedStale(generation.PreparedInput) bool
 }
 
 // Grants prepares an ExecutionGrant and applies the session approval mode.
 type Grants interface {
 	Prepare(context.Context, executiongrant.PrepareCommand) (executiongrant.Grant, error)
 	ApplyPolicy(context.Context, executiongrant.Grant) (executiongrant.Grant, error)
+	// RetireKey makes a key unusable; only Denied proves that no Task has it.
+	RetireKey(ctx context.Context, owner string, key string) (executiongrant.Status, error)
 }
 
 // Origin is what the bound grant of a task records about its admission.
@@ -169,7 +174,11 @@ func (s *Service) Reroll(ctx context.Context, principal executiongrant.Principal
 	if origin.PreparedInputID == "" {
 		return Result{}, ErrNoFrozenInput
 	}
-	key := IdempotencyKey(original.ID, clientKey)
+	first := IdempotencyKey(original.ID, clientKey)
+	key, _, _, err := s.currentKey(ctx, owner, first)
+	if err != nil {
+		return Result{}, err
+	}
 	// A reroll that already created its task is the answer, whatever the
 	// catalog looks like today.
 	if existing, err := s.config.Kernel.LookupByIdempotency(ctx, owner, key); err == nil {
@@ -178,7 +187,7 @@ func (s *Service) Reroll(ctx context.Context, principal executiongrant.Principal
 		return Result{}, err
 	}
 
-	prepared, grant, err := s.admission(ctx, principal, original, origin, key)
+	prepared, grant, err := s.admission(ctx, principal, original, origin, first, &key)
 	if err != nil {
 		return Result{}, err
 	}
@@ -197,17 +206,30 @@ func (s *Service) Reroll(ctx context.Context, principal executiongrant.Principal
 		IdempotencyKey: key, OperationID: operation, AuthorizationRef: grant.RequestID,
 	})
 	if err != nil {
+		if errors.Is(err, generation.ErrNotSubmitted) {
+			// Nothing was written: the next request prepares this reroll again.
+			_, retireErr := s.config.Grants.RetireKey(ctx, principal.OwnerID, key)
+			err = errors.Join(err, retireErr)
+		}
 		return Result{}, err
 	}
 	return Result{TaskID: string(accepted.TaskID), Replayed: accepted.Replayed}, nil
 }
 
+func (s *Service) currentKey(ctx context.Context, owner generation.OwnerID, first string) (string, executiongrant.Grant, bool, error) {
+	return executiongrant.CurrentKey(first, func(key string) (executiongrant.Grant, bool, error) {
+		return s.config.Origins.GrantByKey(ctx, string(owner), key)
+	})
+}
+
 // admission returns the frozen input and grant of this reroll: the ones an
-// earlier request already made, or fresh ones with fresh seeds.
+// earlier request already made, or fresh ones with fresh seeds. An input frozen
+// before today's Catalog is refused by the kernel, so its request is retired and
+// made again under the next key (#1358).
 func (s *Service) admission(ctx context.Context, principal executiongrant.Principal, original generation.Task,
-	origin Origin, key string) (generation.PreparedInput, executiongrant.Grant, error) {
+	origin Origin, first string, key *string) (generation.PreparedInput, executiongrant.Grant, error) {
 	owner := generation.OwnerID(principal.OwnerID)
-	if earlier, found, err := s.config.Origins.GrantByKey(ctx, principal.OwnerID, key); err != nil {
+	if earlier, found, err := s.config.Origins.GrantByKey(ctx, principal.OwnerID, *key); err != nil {
 		return generation.PreparedInput{}, executiongrant.Grant{}, err
 	} else if found {
 		switch earlier.Status {
@@ -215,7 +237,17 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 			return generation.PreparedInput{}, executiongrant.Grant{}, ErrDeclined
 		case executiongrant.Pending, executiongrant.Approved:
 			prepared, err := s.config.Kernel.GetPreparedInput(ctx, owner, generation.PreparedInputID(earlier.PreparedInputID))
-			return prepared, earlier, err
+			if err != nil || !s.config.Kernel.PreparedStale(prepared) {
+				return prepared, earlier, err
+			}
+			if status, err := s.config.Grants.RetireKey(ctx, principal.OwnerID, *key); err != nil {
+				return generation.PreparedInput{}, executiongrant.Grant{}, err
+			} else if status != executiongrant.Denied {
+				return generation.PreparedInput{}, executiongrant.Grant{}, ErrInProgress
+			}
+			if *key, _, _, err = s.currentKey(ctx, owner, first); err != nil {
+				return generation.PreparedInput{}, executiongrant.Grant{}, err
+			}
 		default:
 			// Claimed or bound without a task is an admission in flight.
 			return generation.PreparedInput{}, executiongrant.Grant{}, ErrInProgress
@@ -258,7 +290,7 @@ func (s *Service) admission(ctx context.Context, principal executiongrant.Princi
 		Principal: principal, SessionID: prepared.SessionID,
 		OfferingID: string(prepared.OfferingID), OfferingRevision: prepared.OfferingRevision,
 		PreparedInputID: string(prepared.ID), PreparedInputHash: prepared.InputHash,
-		IdempotencyKey: key, OperationID: s.config.OperationID(prepared.ID),
+		IdempotencyKey: *key, OperationID: s.config.OperationID(prepared.ID),
 	})
 	if err != nil {
 		if errors.Is(err, executiongrant.ErrConflict) {

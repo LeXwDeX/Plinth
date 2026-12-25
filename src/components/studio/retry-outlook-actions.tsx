@@ -120,7 +120,7 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
         const assets = read.kind === 'detail' ? read.projection.downloadables.filter((asset) => asset.id === plan.source_asset_id) : [];
         const object = objectOfTarget(targetOfTaskAssets({ taskId: plan.source_task_id, sessionId: task.sessionId, title: '' }, assets));
         if (object && viewOnStage(object)) {
-          useStudioStore.getState().setPanelTab('model', 'process');
+          useStudioStore.getState().showProcessPlan({ id: plan.id, taskId: plan.source_task_id, assetId: plan.source_asset_id });
           useStudioStore.getState().setTaskDrawerOpen(false);
           return;
         }

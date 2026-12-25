@@ -484,6 +484,18 @@ func finalizeExpiredResources(
 	return changed
 }
 
+// stampSettled 给本次提交里离开 pending 的槽位记下时间。before 是提交前的
+// 资源态；提交前已结束的槽位不补记，它的真实时间已不可知。
+func stampSettled(before, after map[string]ResourceState, now time.Time) {
+	for key, state := range after {
+		if earlier, known := before[key]; state.State == ResourcePending || known && earlier.State != ResourcePending {
+			continue
+		}
+		state.SettledAt = now
+		after[key] = state
+	}
+}
+
 // ResourceReasonMessageKey 是 incomplete 槽位的缺省文案键。
 const ResourceReasonMessageKey = "post_success.resource_incomplete"
 

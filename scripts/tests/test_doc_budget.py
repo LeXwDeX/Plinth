@@ -57,7 +57,8 @@ GRANDFATHERED = {
     # +366 bytes: when an image-to-3D call goes back for a new board picture, a pointer to 07 (#753), an execution contract.
     # +486 bytes: the single slot of large USDC checks and the 2 GiB work budget (#1395), pointers to 12.
     # +301 bytes: the unfinished-only query of the public Task list and its fallback (#1401), an interface contract.
-    "docs/architecture.md": (162125, 1518, 27),
+    # +259 bytes: when an outdated frozen input is prepared again, a pointer to 07 (#1358), an execution contract.
+    "docs/architecture.md": (162384, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -111,7 +112,8 @@ GRANDFATHERED = {
     # +837 bytes: the upgrade note of #1395 (an optional field, new messages, the larger GLB limit).
     # +802 bytes: the upgrade note of #1429 (what a custom Catalog copies to get the perspective view, and rolling back).
     # +357 bytes: the upgrade and rollback note of #1401 (an optional Catalog key).
-    "docs/deployment.md": (186962, 1752, 39),
+    # +338 bytes: the upgrade note of #1358 and #1355, and what the check before a stop still needs.
+    "docs/deployment.md": (187300, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -137,7 +139,8 @@ GRANDFATHERED = {
     "docs/architecture/03-backend-modules.md": (377849, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
-    "docs/architecture/04-frontend.md": (208068, 9008, 56),
+    # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.
+    "docs/architecture/04-frontend.md": (208581, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -168,7 +171,8 @@ GRANDFATHERED = {
     # +117 bytes: such a result is never a picture the person just put there (#1427), same rule.
     # +3159 bytes: steps drawn from several views, and a view that is only shown (#1429), a data and execution contract
     # change.
-    "docs/architecture/07-generation-processing.md": (1024140, 7256, 388),
+    # +1756 bytes: an outdated frozen input is prepared again under a new key (#1358), an execution contract change.
+    "docs/architecture/07-generation-processing.md": (1025896, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     "docs/architecture/08-product-interaction.md": (74284, 3097, 32),
@@ -188,7 +192,8 @@ GRANDFATHERED = {
     # +563 bytes: the timeout whose charge the provider leaves open (#1360), same rule.
     # +788 bytes: the same rule for the views of a three-view group (#1421), an execution contract.
     # +1693 bytes: which oversized formats a succeeded Task may lack, and why (#1395), a data contract change.
-    "docs/architecture/12-three-party-3d.md": (155218, 3323, 58),
+    # +284 bytes: the time each file of a Task was settled (#1358), a data contract change.
+    "docs/architecture/12-three-party-3d.md": (155502, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
     "docs/architecture/13-provider-task-flow.md": (59087, 5024, 22),
 }
