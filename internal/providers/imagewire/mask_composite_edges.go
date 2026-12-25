@@ -63,7 +63,8 @@ func (c *MaskCompositor) softenEdges(picture *image.NRGBA, cells []uint8) {
 // transparent side: a line of another colour that ends at the rim does not
 // count. It reports false, and the pixel stays opaque, when there is no inside
 // (a thin line), the inside is too close to the backdrop, or the pixel has the
-// inside's own colour or one that is no mix of the two.
+// inside's own colour or one that is no mix of the two. A pixel answered with an
+// alpha of its own keeps that: the colour under it was not mixed with the backdrop.
 func (c *MaskCompositor) unmix(picture *image.NRGBA, x, y int) ([4]uint8, bool) {
 	at := func(offset image.Point) []uint8 {
 		beside := image.Pt(x, y).Add(offset)
@@ -108,7 +109,7 @@ func (c *MaskCompositor) unmix(picture *image.NRGBA, x, y int) ([4]uint8, bool) 
 	}
 	slices.SortFunc(inside, func(a, b []uint8) int { return contrast(a) - contrast(b) })
 	drawing, pixel := inside[(len(inside)-1)/2], at(image.Point{})
-	if contrast(drawing) < edgeContrast*c.tolerance ||
+	if pixel[3] < opaqueAlpha || contrast(drawing) < edgeContrast*c.tolerance ||
 		c.near(pixel[0], drawing[0]) && c.near(pixel[1], drawing[1]) && c.near(pixel[2], drawing[2]) {
 		return [4]uint8{}, false
 	}
@@ -221,7 +222,11 @@ func (c *MaskCompositor) untouchedEdges(picture, answered *image.NRGBA) []int {
 }
 
 // alike reports a pixel answered in the colour the reference shows on the backdrop.
+// One answered transparent is not, whatever colour is left under it.
 func (c *MaskCompositor) alike(answered *image.NRGBA, index, tolerance int) bool {
+	if answered.Pix[4*index+3] < opaqueAlpha {
+		return false
+	}
 	seen, stored := answered.Pix[4*index:4*index+3], c.onBackdrop(c.base.Pix[4*index:4*index+4])
 	return within(seen[0], stored[0], tolerance) && within(seen[1], stored[1], tolerance) && within(seen[2], stored[2], tolerance)
 }
@@ -255,7 +260,8 @@ func (c *MaskCompositor) colourPairs(answered *image.NRGBA) []colourPair {
 // lighter or noisy, runs along with it. It is the slope of the one on the other
 // in each of the four quarters around the pixel, so that beside the edge of a
 // drawing one of them holds the drawing alone. All that can tell have to follow:
-// in doubt the answer stays, as a light spot is better than a hole. Where the
+// in doubt the answer stays, as a light spot is better than a hole. No straight
+// line from the pixel may show it flat either (see flatAlong). Where the
 // reference is even all around, the colour has to be closer instead. shift is how
 // much lighter the answer is than the reference right here, the pixel and its
 // neighbours taken together.
@@ -279,7 +285,15 @@ func (c *MaskCompositor) follows(answered *image.NRGBA, colours []colourPair, in
 		}
 		told = told || clear
 	}
-	return told || c.alike(answered, index, c.tolerance/paintedShare)
+	if !told {
+		return c.alike(answered, index, c.tolerance/paintedShare)
+	}
+	for _, turn := range ring {
+		if c.flatAlong(colours, index, turn) {
+			return false
+		}
+	}
+	return true
 }
 
 // quarterFollows compares nine pixels to one side, those of another colour left
@@ -290,8 +304,12 @@ func (c *MaskCompositor) follows(answered *image.NRGBA, colours []colourPair, in
 // shadow would else pass for an even part of it. It does not follow either where a
 // third of the pixels are off by another shift than the one here: the wide steps
 // reach past a drawing, and what they find there would speak for the drawing.
+// Where there is no shift here to speak of, half a tolerance in all, it is the
+// other way round: the pixel shows the reference and a drawing further off is
+// what strays, so that says nothing about the pixel.
 func (c *MaskCompositor) quarterFollows(colours []colourPair, index, shift int, turn image.Point) (follows, clear bool) {
 	var faintFollows, faint, cut bool
+	shifted := 2*shift > c.tolerance || -2*shift > c.tolerance
 	width, height := c.base.Rect.Dx(), c.base.Rect.Dy()
 	x, y := index%width, index/width
 	for step := 1; step <= farthestStep; step *= 2 {
@@ -313,7 +331,7 @@ func (c *MaskCompositor) quarterFollows(colours []colourPair, index, shift int, 
 				}
 				stored, seen := int(pair.stored), int(pair.seen)
 				count++
-				if off := seen - stored - shift; 2*off > 3*c.tolerance || -2*off > 3*c.tolerance { // half a tolerance a channel
+				if off := seen - stored - shift; shifted && (2*off > 3*c.tolerance || -2*off > 3*c.tolerance) { // half a tolerance a channel
 					astray++
 				}
 				sumStored += stored
@@ -332,4 +350,42 @@ func (c *MaskCompositor) quarterFollows(colours []colourPair, index, shift int, 
 		}
 	}
 	return faintFollows, faint && cut
+}
+
+// flatAlong reports that the answer hardly varies on a straight line of three
+// pixels where the reference does. The wide steps of a quarter reach over a bar
+// drawn across a shadow, and the untouched shadow on both sides of it would
+// speak for the bar; the line along the bar holds the bar alone. Less than a
+// fifth of the reference's rise is flat: noise of two steps does not come near.
+func (c *MaskCompositor) flatAlong(colours []colourPair, index int, turn image.Point) bool {
+	width, height := c.base.Rect.Dx(), c.base.Rect.Dy()
+	x, y := index%width, index/width
+	for step := 1; step <= farthestStep; step *= 2 {
+		var count, sumStored, sumSeen, both, square int
+		for along := 0; along <= 2; along++ {
+			besideX, besideY := x+along*step*turn.X, y+along*step*turn.Y
+			if besideX < 0 || besideX >= width || besideY < 0 || besideY >= height {
+				break
+			}
+			pair := colours[besideY*width+besideX]
+			if pair.stored == 0 {
+				break
+			}
+			stored, seen := int(pair.stored), int(pair.seen)
+			count++
+			sumStored += stored
+			sumSeen += seen
+			both += stored * seen
+			square += stored * stored
+		}
+		if count < 2 {
+			return false
+		}
+		// Both times count, to stay with integers.
+		both, square = both*count-sumStored*sumSeen, square*count-sumStored*sumStored
+		if square >= clearCourse/2*count {
+			return 5*both <= square
+		}
+	}
+	return false
 }

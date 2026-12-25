@@ -351,6 +351,54 @@ func TestMaskCompositeOfACardOnAnEvenPane(t *testing.T) {
 				if beside := got.NRGBAAt(60, 200); beside != test.base.NRGBAAt(60, 200) {
 					t.Errorf("%s, level %d, noise %d: %v beside the card, want the stored pixel", name, level, noise, beside)
 				}
+				light, stored := 0, 0
+				for y := 100; y < 300; y++ {
+					for x := 40; x < 360; x++ {
+						if !image.Pt(x, y).In(card) && test.base.NRGBAAt(x, y).A > 0 {
+							stored++
+							if got.NRGBAAt(x, y).A == 255 {
+								light++
+							}
+						}
+					}
+				}
+				if light > stored/20 {
+					t.Errorf("%s, level %d, noise %d: %d of %d pixels beside the card stayed opaque", name, level, noise, light, stored)
+				}
+			}
+		}
+	}
+}
+
+// A narrow bar along the course of a slow shadow has no see-through stretch where
+// the two colours meet: the untouched shadow on both sides does not speak for it.
+// What may be left is where the shadow under the bar is no more than a few steps off.
+func TestMaskCompositeOfABarAcrossAShadow(t *testing.T) {
+	bounds := image.Rect(0, 0, 400, 400)
+	shadow := image.NewNRGBA(bounds)
+	for y := 100; y < 300; y++ {
+		for x := 40; x < 360; x++ {
+			shadow.SetNRGBA(x, y, color.NRGBA{A: uint8(20 + (x-40)/3)})
+		}
+	}
+	for _, thickness := range []int{4, 8, 12, 16} {
+		bar := image.Rect(60, 200-thickness/2, 340, 200+thickness/2)
+		for _, level := range []uint8{150, 170, 190, 210} {
+			for _, noise := range []int{0, 2} {
+				answer := laidOn(shadow, color.White)
+				draw.Draw(answer, bar, image.NewUniform(color.NRGBA{R: level, G: level, B: level, A: 255}), image.Point{}, draw.Src)
+				shifted(answer, 0, noise)
+				got, holes := compose(t, shadow, image.NewNRGBA(bounds), answer), 0
+				for y := bar.Min.Y; y < bar.Max.Y; y++ {
+					for x := bar.Min.X; x < bar.Max.X; x++ {
+						if got.NRGBAAt(x, y).A != 255 {
+							holes++
+						}
+					}
+				}
+				if holes > 8*thickness {
+					t.Errorf("thickness %d, level %d, noise %d: %d pixels of the bar are see-through", thickness, level, noise, holes)
+				}
 			}
 		}
 	}
@@ -390,6 +438,40 @@ func TestMaskCompositeOfARecolouredObjectOnItsShadow(t *testing.T) {
 		for x := 0; x < 200; x++ {
 			if math.Hypot(float64(x-100), float64(y-100)) >= 25.5 && got.NRGBAAt(x, y) != base.NRGBAAt(x, y) {
 				t.Fatalf("pixel %d,%d of the shadow = %v, want %v", x, y, got.NRGBAAt(x, y), base.NRGBAAt(x, y))
+			}
+		}
+	}
+}
+
+// An answer with transparency of its own, although an opaque one is asked for,
+// keeps it: the colour left under a transparent pixel is neither the rim of a
+// drawing nor an untouched shadow.
+func TestMaskCompositeKeepsTheTransparencyOfAnAnswer(t *testing.T) {
+	bounds := image.Rect(0, 0, 200, 200)
+	mask := laidOn(image.NewNRGBA(bounds), color.Black)
+	draw.Draw(mask, bounds.Inset(9), image.Transparent, image.Point{}, draw.Src)
+	block := bounds.Inset(80)
+	for name, base := range map[string]*image.NRGBA{
+		"clear": image.NewNRGBA(bounds), "shadow": roundShadow(bounds, image.Pt(100, 100), 102, 60),
+	} {
+		for _, left := range []color.Color{color.White, color.NRGBA{R: 128, G: 128, B: 128, A: 255}} {
+			answer := laidOn(base, left)
+			for index := 3; index < len(answer.Pix); index += 4 {
+				answer.Pix[index] = 0
+			}
+			draw.Draw(answer, block, image.NewUniform(darkGrey), image.Point{}, draw.Src)
+			got := compose(t, base, mask, answer)
+			for y := 9; y < 191; y++ {
+				for x := 9; x < 191; x++ {
+					pixel, stored := got.NRGBAAt(x, y), base.NRGBAAt(x, y)
+					if image.Pt(x, y).In(block) {
+						if pixel != darkGrey {
+							t.Fatalf("%s: pixel %d,%d of the drawing = %v", name, x, y, pixel)
+						}
+					} else if pixel.A != 0 && (pixel != stored || stored.A > 12) { // too faint to show on the backdrop: written back
+						t.Fatalf("%s: pixel %d,%d, answered transparent, = %v", name, x, y, pixel)
+					}
+				}
 			}
 		}
 	}
