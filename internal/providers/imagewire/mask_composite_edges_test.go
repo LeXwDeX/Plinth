@@ -315,6 +315,47 @@ func TestMaskCompositeOfACardOverAPartOfAShadow(t *testing.T) {
 	}
 }
 
+// A card a few steps off an even half-transparent pane, or off the dark end of a
+// straight shadow, has no hole either: what lies beyond the card, untouched, does
+// not speak for it. The pane itself comes back beside it.
+func TestMaskCompositeOfACardOnAnEvenPane(t *testing.T) {
+	bounds := image.Rect(0, 0, 400, 400)
+	pane, straight := image.NewNRGBA(bounds), image.NewNRGBA(bounds)
+	for y := 100; y < 300; y++ {
+		for x := 40; x < 360; x++ {
+			pane.SetNRGBA(x, y, color.NRGBA{A: 60}) // 195 on white
+			straight.SetNRGBA(x, y, color.NRGBA{A: uint8(102 * (300 - y) / 200)})
+		}
+	}
+	card := image.Rect(150, 60, 330, 340)
+	for name, test := range map[string]struct {
+		base   *image.NRGBA
+		levels []uint8
+	}{"pane": {pane, []uint8{185, 187, 203, 205}}, "straight shadow": {straight, []uint8{140, 145}}} {
+		for _, level := range test.levels {
+			for _, noise := range []int{0, 1} {
+				answer := laidOn(test.base, color.White)
+				draw.Draw(answer, card, image.NewUniform(color.NRGBA{R: level, G: level, B: level, A: 255}), image.Point{}, draw.Src)
+				shifted(answer, 0, noise)
+				got, holes := compose(t, test.base, image.NewNRGBA(bounds), answer), 0
+				for y := card.Min.Y + 2; y < card.Max.Y-2; y++ {
+					for x := card.Min.X + 2; x < card.Max.X-2; x++ {
+						if got.NRGBAAt(x, y) != answer.NRGBAAt(x, y) {
+							holes++
+						}
+					}
+				}
+				if holes > 0 {
+					t.Errorf("%s, level %d, noise %d: %d pixels of the card changed", name, level, noise, holes)
+				}
+				if beside := got.NRGBAAt(60, 200); beside != test.base.NRGBAAt(60, 200) {
+					t.Errorf("%s, level %d, noise %d: %v beside the card, want the stored pixel", name, level, noise, beside)
+				}
+			}
+		}
+	}
+}
+
 // A shadow left alone comes back although the answer is lighter or noisy.
 func TestMaskCompositeKeepsAShadowThatCameBackOff(t *testing.T) {
 	bounds := image.Rect(0, 0, 500, 500)

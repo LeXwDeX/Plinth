@@ -256,11 +256,24 @@ func (c *MaskCompositor) colourPairs(answered *image.NRGBA) []colourPair {
 // in each of the four quarters around the pixel, so that beside the edge of a
 // drawing one of them holds the drawing alone. All that can tell have to follow:
 // in doubt the answer stays, as a light spot is better than a hole. Where the
-// reference is even all around, the colour has to be closer instead.
+// reference is even all around, the colour has to be closer instead. shift is how
+// much lighter the answer is than the reference right here, the pixel and its
+// neighbours taken together.
 func (c *MaskCompositor) follows(answered *image.NRGBA, colours []colourPair, index int) bool {
+	x, y := index%c.base.Rect.Dx(), index/c.base.Rect.Dx()
+	shift, count := 0, 0
+	for besideY := max(y-1, 0); besideY <= min(y+1, c.base.Rect.Dy()-1); besideY++ {
+		for besideX := max(x-1, 0); besideX <= min(x+1, c.base.Rect.Dx()-1); besideX++ {
+			if pair := colours[besideY*c.base.Rect.Dx()+besideX]; pair.stored != 0 {
+				shift += int(pair.seen) - int(pair.stored)
+				count++
+			}
+		}
+	}
+	shift /= max(count, 1)
 	told := false
 	for _, turn := range [4]image.Point{{X: 1, Y: 1}, {X: -1, Y: 1}, {X: 1, Y: -1}, {X: -1, Y: -1}} {
-		follows, clear := c.quarterFollows(colours, index, turn)
+		follows, clear := c.quarterFollows(colours, index, shift, turn)
 		if clear && !follows {
 			return false
 		}
@@ -274,13 +287,15 @@ func (c *MaskCompositor) follows(answered *image.NRGBA, colours []colourPair, in
 // a shadow is slow. The answer has to rise by a third of the reference. Where
 // something of another colour cuts that short, less of a course has to do, and
 // the answer has to rise by two thirds of it: a drawing a few steps off the
-// shadow would else pass for an even part of it.
-func (c *MaskCompositor) quarterFollows(colours []colourPair, index int, turn image.Point) (follows, clear bool) {
+// shadow would else pass for an even part of it. It does not follow either where a
+// third of the pixels are off by another shift than the one here: the wide steps
+// reach past a drawing, and what they find there would speak for the drawing.
+func (c *MaskCompositor) quarterFollows(colours []colourPair, index, shift int, turn image.Point) (follows, clear bool) {
 	var faintFollows, faint, cut bool
 	width, height := c.base.Rect.Dx(), c.base.Rect.Dy()
 	x, y := index%width, index/width
 	for step := 1; step <= farthestStep; step *= 2 {
-		var count, sumStored, sumSeen, both, square int
+		var count, astray, sumStored, sumSeen, both, square int
 		for down := 0; down <= 2; down++ {
 			besideY := y + down*step*turn.Y
 			if besideY < 0 || besideY >= height {
@@ -298,6 +313,9 @@ func (c *MaskCompositor) quarterFollows(colours []colourPair, index int, turn im
 				}
 				stored, seen := int(pair.stored), int(pair.seen)
 				count++
+				if off := seen - stored - shift; 2*off > 3*c.tolerance || -2*off > 3*c.tolerance { // half a tolerance a channel
+					astray++
+				}
 				sumStored += stored
 				sumSeen += seen
 				both += stored * seen
@@ -307,10 +325,10 @@ func (c *MaskCompositor) quarterFollows(colours []colourPair, index int, turn im
 		// Both times count, to stay with integers.
 		both, square = both*count-sumStored*sumSeen, square*count-sumStored*sumStored
 		if square >= max(clearCourse*count, 1) {
-			return 3*both > square, true
+			return 3*both > square && 3*astray < count, true
 		}
 		if square >= max(clearCourse/8*count, 1) {
-			faintFollows, faint = 3*both > 2*square, true
+			faintFollows, faint = 3*both > 2*square && 3*astray < count, true
 		}
 	}
 	return faintFollows, faint && cut
