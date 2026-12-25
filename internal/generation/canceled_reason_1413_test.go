@@ -3,8 +3,10 @@ package generation_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/providers"
 	"github.com/LeXwDeX/Plinth/internal/providers/mock"
 )
 
@@ -70,6 +72,64 @@ func TestCanceledReasonSaysAPossibleCharge1413(t *testing.T) {
 				h.reconcile(t)
 			}
 			check(t, h, id, mayChargeReason1413)
+		})
+	}
+}
+
+// A free refetch only reads the finished job of its source, so stopping it
+// names no charge even after it started.
+func TestCanceledRefetchNamesNoCharge1413(t *testing.T) {
+	h, store, _ := newCompletionHarness(t)
+	_, source := chargedConversion(t, h, store, "")
+	id := startRefetch1356(t, h, source.ID)
+	h.reconcile(t)
+	aggregate, err := h.repository.Load(context.Background(), id)
+	if err != nil || aggregate.CurrentAttempt == nil || aggregate.Task.State.Terminal() {
+		t.Fatalf("the refetch is not running: %+v, %v", aggregate.Task, err)
+	}
+	task, err := h.module.Cancel(context.Background(), "owner-a", id)
+	if err != nil || task.State != generation.TaskCanceled || task.Failure == nil || task.Failure.Reason != generation.FailureReasonCanceledByUser {
+		t.Fatalf("canceled refetch = %s %+v, %v", task.State, task.Failure, err)
+	}
+}
+
+// While a Task is PREPARING only its file was uploaded; the job exists at the
+// earliest once the second dispatch was permitted (#1302).
+func TestCanceledWhilePreparingNamesAPossibleJobOnly1413(t *testing.T) {
+	for name, tc := range map[string]struct {
+		jobRequest bool
+		reason     string
+	}{
+		"only the file was uploaded":         {false, generation.FailureReasonCanceledByUser},
+		"the job request may have been sent": {true, mayChargeReason1413},
+	} {
+		t.Run(name, func(t *testing.T) {
+			adapter := &preparationAdapter{}
+			h, _ := adapterMissingHarness(t, adapter, func(dependencies *generation.Dependencies) {
+				// The harness's wrapper hides ResumePreparation: register the adapter itself.
+				direct := providers.NewRegistry()
+				if err := direct.Register("meshy.v2", adapter); err != nil {
+					t.Fatal(err)
+				}
+				dependencies.Providers = direct
+			})
+			id := submitMeshyPrompt(t, h, "stopped while preparing")
+			h.reconcile(t)
+			if tc.jobRequest {
+				adapter.afterConvert = func() { panic("process died after the job request") }
+				h.clock.Advance(time.Minute)
+				if _, err := h.module.ReconcileOnce(context.Background(), generation.CoordinatorConfig{WorkerID: "crash", LeaseFor: time.Minute, BatchSize: 1}); err == nil {
+					t.Fatal("want simulated crash error")
+				}
+			}
+			aggregate, err := h.repository.Load(context.Background(), id)
+			if err != nil || aggregate.CurrentAttempt == nil || aggregate.CurrentAttempt.LastObservationPhase != generation.UpstreamPreparing {
+				t.Fatalf("the Task is not preparing: %+v, %v", aggregate.CurrentAttempt, err)
+			}
+			task, err := h.module.Cancel(context.Background(), "owner-a", id)
+			if err != nil || task.Failure == nil || task.Failure.Reason != tc.reason {
+				t.Fatalf("failure = %+v, %v, want reason %s", task.Failure, err, tc.reason)
+			}
 		})
 	}
 }

@@ -1,9 +1,11 @@
 package httpapi_test
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/adapters/mcphttp"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -158,6 +160,44 @@ func TestMCPTasksCancelCancelsAndSaysWhenItCannot(t *testing.T) {
 	missing := decodeToolResult(t, f.post(key, "tasks/cancel", map[string]any{"taskId": "task-does-not-exist"}))
 	if missing.rpcError == nil || missing.rpcError["code"].(float64) != mcphttp.TaskNotFound {
 		t.Fatalf("unknown task cancel = %s", missing.raw)
+	}
+}
+
+// #1413: the acknowledgement is all a client reads after it canceled, so it says
+// that the provider may still charge a Task it already has, in both languages; a
+// Task that was never submitted keeps the state label.
+func TestMCPTasksCancelSaysAPossibleCharge1413(t *testing.T) {
+	t.Parallel()
+	f := newMCPFixture(t, nil)
+	key := f.issueKey("owner-a", "generate")
+	cancel := func(name string, submitted bool, mutate func(*http.Request)) string {
+		id := f.startTask(key, "generate_image", map[string]any{"prompt": "x", "asset": name, "idempotency_key": idem(name)})["taskId"].(string)
+		if submitted {
+			if _, err := f.module.ReconcileOnce(context.Background(), generation.CoordinatorConfig{
+				WorkerID: "mcp-cancel", LeaseFor: time.Minute, BatchSize: 10,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		answer := decodeToolResultRaw(t, f.post(key, "tasks/cancel", map[string]any{"taskId": id}, mutate))
+		meta, _ := answer["_meta"].(map[string]any)
+		detail, _ := meta[mcphttp.TasksExtension].(map[string]any)
+		if detail["status"] != mcphttp.TaskStatusCancelled || detail["alreadyTerminal"] != false {
+			t.Fatalf("%s: tasks/cancel = %v", name, answer)
+		}
+		message, _ := detail["statusMessage"].(string)
+		return message
+	}
+	plain := func(*http.Request) {}
+	english := func(request *http.Request) { request.Header.Set("Accept-Language", "en") }
+	if message := cancel("cancel-queued", false, plain); message != "已取消" {
+		t.Errorf("never submitted: %q", message)
+	}
+	if message := cancel("cancel-submitted", true, plain); !strings.Contains(message, "供应商可能仍会计费") {
+		t.Errorf("submitted: %q", message)
+	}
+	if message := cancel("cancel-submitted-en", true, english); !strings.Contains(message, "may still charge") {
+		t.Errorf("submitted, en: %q", message)
 	}
 }
 

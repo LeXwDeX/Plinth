@@ -135,8 +135,8 @@ GRANDFATHERED = {
     # +715 bytes: free steps do not answer a possible charge in an asset list, nor does the round limit (#1347, #1360),
     # same contract.
     # +191 bytes: the storage reason of an archive that expands too far (#1395).
-    # +326 bytes: the reason of a person's stop that may still be charged (#1413), an execution contract change.
-    "docs/architecture/03-backend-modules.md": (378175, 3488, 138),
+    # +386 bytes: the reason of a person's stop that may still be charged (#1413), an execution contract change.
+    "docs/architecture/03-backend-modules.md": (378235, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     "docs/architecture/04-frontend.md": (208068, 9008, 56),

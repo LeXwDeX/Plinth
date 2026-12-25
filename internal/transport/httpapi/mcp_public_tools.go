@@ -375,7 +375,13 @@ func (r *mcpRuntime) CancelTask(ctx context.Context, taskID string) (mcphttp.Pub
 		return mcphttp.PublicTaskCancel{Status: mcpTaskStatus(task), StatusMessage: view.StateLabel}, nil
 	}
 	view, _ = r.server.mcpTaskView(locale, task)
-	return mcphttp.PublicTaskCancel{Status: mcpTaskStatus(task), StatusMessage: view.StateLabel}, nil
+	message := view.StateLabel
+	if task.Failure != nil && task.Failure.Reason == generation.FailureReasonCanceledByUserMayCharge && view.Failure.Detail != "" {
+		// A client reads nothing else after it canceled: say here that the
+		// provider may still charge (#1413).
+		message = view.Failure.Detail
+	}
+	return mcphttp.PublicTaskCancel{Status: mcpTaskStatus(task), StatusMessage: message}, nil
 }
 
 // terminalCancel answers a cancellation of a Task that already ended: the

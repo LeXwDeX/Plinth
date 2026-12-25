@@ -55,9 +55,24 @@ func (m *Module) stoppedCharge(ctx context.Context, aggregate Aggregate) Cancele
 
 // canceledReason is the reason of a Task the person stops now (#1413): that
 // judgment decides whether its text says the provider may still charge. An
-// Offering that declares no cost has nothing to warn about.
+// Offering that declares no cost has nothing to warn about, nor has a free
+// refetch, which only reads the job of its source, nor a Task whose file was
+// uploaded but whose job was not requested yet (#1302). Only the text follows
+// the last two: the judgment that the billing rules read stays as it is.
 func (m *Module) canceledReason(ctx context.Context, aggregate Aggregate) string {
-	if declaredFree(aggregate.Task.Offering) || m.stoppedCharge(ctx, aggregate) == CanceledUncharged {
+	task, attempt := aggregate.Task, aggregate.CurrentAttempt
+	if declaredFree(task.Offering) || m.stoppedCharge(ctx, aggregate) == CanceledUncharged {
+		return FailureReasonCanceledByUser
+	}
+	if _, refetch, err := m.upstreamRefetchOf(ctx, task.ID); err != nil {
+		m.logger.Warn("读取任务是否为免费取回失败，取消说明按可能计费处理", "task_id", task.ID, "error", err)
+	} else if refetch {
+		return FailureReasonCanceledByUser
+	}
+	// The job request takes its permit under the Task version that the
+	// cancellation commits against, so it cannot be sent after this read.
+	if attempt.State == AttemptRunning && attempt.LastObservationPhase == UpstreamPreparing && attempt.UpstreamJob == nil &&
+		!m.upstreamAccepted(ctx, task.ID) {
 		return FailureReasonCanceledByUser
 	}
 	return FailureReasonCanceledByUserMayCharge

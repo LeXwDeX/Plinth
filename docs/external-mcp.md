@@ -640,7 +640,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 
 取消是协作式的：
 
-- 成功请求取消（任务已变为 `cancelled`）：结果 `{"resultType": "complete"}`，细节在 `_meta` 的扩展键下：`{taskId, status: "cancelled", alreadyTerminal: false, statusMessage}`。
+- 成功请求取消（任务已变为 `cancelled`）：结果 `{"resultType": "complete"}`，细节在 `_meta` 的扩展键下：`{taskId, status: "cancelled", alreadyTerminal: false, statusMessage}`。`statusMessage` 一般是状态名称；任务已提交、供应商可能仍会计费时，写明这一点（与 `get_task` 的 `failure.detail` 相同）。
 - 任务还在取消中（尚未进入终态）：`_meta` 里 `status` 可能是 `working`；继续用 `tasks/get` 轮询。
 - 任务已经是终态：返回 `alreadyTerminal: true` 与当前 `status`，**不改变任何状态**；`statusMessage` 说明「这次取消没有改变任何状态」。
 - 别人的任务与不存在的任务：`404` 与 `-32004`。
