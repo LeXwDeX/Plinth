@@ -93,15 +93,17 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 	if refusal != nil {
 		return executor.reject(command, refusal.message)
 	}
-	// A plan of processing steps is paid work: a plan on another model than
-	// the selected one waits for the person (#321 D).
+	// A plan of paid steps on another model than the selected one waits for
+	// the person (#321 D); one of free local steps only does not (#1462).
 	var wanted []generation.Offering
 	if messages.Service != nil {
 		wanted = executor.wantedServices(requested[0].Capability, requested[0].OfferingID,
 			executor.serviceMentions(ctx, command, requested[0].Capability))
 	}
-	if question := executor.sourceConfirmation(ctx, command, arguments, source, requested[0].Capability, wanted); question != nil {
-		return executor.confirmSource(command, question)
+	if executor.planMayCharge(requested) {
+		if question := executor.sourceConfirmation(ctx, command, arguments, source, requested[0].Capability, wanted); question != nil {
+			return executor.confirmSource(command, question)
+		}
 	}
 	if asset == "" {
 		// Match the panel's source identity even for task-reference Offerings.
@@ -202,7 +204,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 						// The call's use_default_offering stays: it still settles the
 						// other steps, so answering this card does not reopen a
 						// choice an earlier step already passed by default.
-						return withArguments(command.Call.Arguments, func(values map[string]any) {
+						return withArguments(executor.cardArguments(ctx, command, source), func(values map[string]any) {
 							if steps, ok := values[config.Plan.StepsArgument].([]any); ok && index < len(steps) {
 								if item, ok := steps[index].(map[string]any); ok {
 									item["offering_id"] = string(offering.ID)
@@ -247,7 +249,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 			index := stepIndex
 			return executor.askChoice(ctx, command, step.Capability, index, offerings,
 				func(offering generation.Offering) json.RawMessage {
-					return withArguments(command.Call.Arguments, func(values map[string]any) {
+					return withArguments(executor.cardArguments(ctx, command, source), func(values map[string]any) {
 						delete(values, choice.DefaultArgument)
 						if steps, ok := values[config.Plan.StepsArgument].([]any); ok && index < len(steps) {
 							if item, ok := steps[index].(map[string]any); ok {
@@ -256,7 +258,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 						}
 					})
 				},
-				withArguments(command.Call.Arguments, func(values map[string]any) { values[choice.DefaultArgument] = true }))
+				withArguments(executor.cardArguments(ctx, command, source), func(values map[string]any) { values[choice.DefaultArgument] = true }))
 		}
 		if found && choice != nil && (step.OfferingID != "" || useDefault) {
 			answered = append(answered, settled{step.Capability, stepIndex, chosen.offering.ID})

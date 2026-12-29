@@ -1050,6 +1050,12 @@ var (
 // revision bounds the Agent's tool relies on (#251). It never reaches the
 // browser, so it has no public projection to align.
 func validateChatProcessing(processing ChatProcessingSchema) error {
+	if text := processing.RebuildCorrection; text != "" && !strings.Contains(text, "{model}") {
+		return errors.New("chat.processing.rebuild_correction 须包含 {model}")
+	}
+	if text := processing.PictureCorrection; text != "" && !strings.Contains(text, "{pictures}") {
+		return errors.New("chat.processing.picture_correction 须包含 {pictures}")
+	}
 	failures := processing.Failures
 	// A historical Catalog declares no processing block; it stays readable.
 	if len(failures.Categories) == 0 && len(failures.Actions) == 0 && len(failures.Advice) == 0 &&
@@ -1677,6 +1683,9 @@ func validateChatToolProcessing(tool ChatToolSchema, capabilityDomains map[schem
 			!strings.Contains(confirmation, "{reason}") || strings.TrimSpace(messages.SelectedSourceIncompatible) == "") {
 		return nil, errors.New("messages.source_confirmation 须包含 {selected}、{source} 与 {reason}，并声明 selected_source_incompatible")
 	}
+	if choice := messages.SourceChoice; choice != "" && !strings.Contains(choice, "{models}") {
+		return nil, errors.New("messages.source_choice 须包含 {models}")
+	}
 	if refused := messages.SelectedServiceRefused; refused != "" &&
 		(!strings.Contains(refused, "{reasons}") || !strings.Contains(messages.SourceConfirmation, "{options}") || messages.Service == nil) {
 		return nil, errors.New("messages.selected_service_refused 须包含 {reasons}，source_confirmation 须包含 {options}，并声明 service")
@@ -1821,7 +1830,8 @@ func validateChatAttachments(schema ChatSchema) error {
 		strings.TrimSpace(context.SelectionPickedTemplate) == "" ||
 		!strings.Contains(context.UnknownHandleTemplate, "{handle}") ||
 		!strings.Contains(context.WrongHandleKindTemplate, "{handle}") ||
-		(context.EmptySelectionTemplate != "" && !strings.Contains(context.EmptySelectionTemplate, "{handle}")) {
+		(context.EmptySelectionTemplate != "" && !strings.Contains(context.EmptySelectionTemplate, "{handle}")) ||
+		(context.UnavailableModelTemplate != "" && !strings.Contains(context.UnavailableModelTemplate, "{tokens}")) {
 		return errors.New("context 的选中对象或句柄提示模板缺少占位符")
 	}
 	if context.MaximumAttachmentsPerMessage <= 0 || context.MaximumSelection <= 0 {
@@ -2103,6 +2113,12 @@ func validatePendingApprovals(schema ChatPendingApprovalsSchema) error {
 	if note := schema.Messages.SucceededWithNote; note != "" &&
 		(strings.Contains(note, "{model}") || !strings.Contains(note, "{note}")) {
 		return errors.New("pending_approvals.messages.succeeded_with_note 必须包含 {note}，且不含 {model}（备注已写出模型名）")
+	}
+	if source := schema.Messages.SourceModel; source != "" && (!strings.Contains(source, "{result}") || !strings.Contains(source, "{source}")) {
+		return errors.New("pending_approvals.messages.source_model 必须包含 {result} 与 {source}")
+	}
+	if version := schema.Messages.SourceVersion; version != "" && (!strings.Contains(version, "{handle}") || !strings.Contains(version, "{version}")) {
+		return errors.New("pending_approvals.messages.source_version 必须包含 {handle} 与 {version}")
 	}
 	return nil
 }

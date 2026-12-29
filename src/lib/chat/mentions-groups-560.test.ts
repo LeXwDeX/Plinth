@@ -22,8 +22,8 @@ describe('mention groups (#560)', () => {
       versions: [{ name: '2D v5', taskId: 't5', assetId: 'a5', url: '/api/v1/tasks/t5/assets/a5' }],
       layers: [{ name: '图层 1', url: '/api/v1/tasks/t1/assets/a1', taskId: 't1' }, { name: '图层 2', url: '/api/v1/tasks/t6/assets/a6', taskId: 't6' }],
     });
-    // @img1 is on the canvas (图层 1 shows it); @img2 was taken off, the version never placed, the model is never on the canvas.
-    expect(groups(list)).toEqual(['canvas:@img1', 'canvas:@图层2', 'library:@img2', 'library:@img4', 'library:@model1', 'library:@2Dv5']);
+    // @img1 is on the canvas (图层 1 shows it); @img2 was taken off, the version never placed, the model has its own section (#1461).
+    expect(groups(list)).toEqual(['canvas:@img1', 'canvas:@图层2', 'model:@model1', 'library:@img2', 'library:@img4', 'library:@2Dv5']);
   });
 
   it('keeps a merged picture on the canvas: its sources record the layer next to the history', () => {
@@ -71,9 +71,9 @@ describe('mention groups (#560)', () => {
     expect(list.find((item) => item.handle === '@img2')?.group).toBe('library');
   });
 
-  it('lists every 3D model in the library', () => {
+  it('lists every 3D model in its own section (#1461)', () => {
     const list = buildMentionCandidates({ ...empty, history });
-    expect(list.filter((item) => item.kind === 'model').map((item) => item.group)).toEqual(['library']);
+    expect(list.filter((item) => item.kind === 'model').map((item) => item.group)).toEqual(['model']);
   });
 
   it('never renumbers a handle: grouping only moves entries', () => {
@@ -93,7 +93,7 @@ describe('mention groups (#560)', () => {
     // The canvas entry is first even when nothing else is on the canvas.
     const libraryOnly = withBoardMention(buildMentionCandidates({ ...empty, history }), boardMentionCandidate('画布'));
     expect(mentionSections(libraryOnly).map((section) => [section.group, section.entries.map((entry) => entry.candidate.handle)])).toEqual([
-      ['canvas', ['@画布']], ['library', ['@img2', '@img4', '@img1', '@model1']],
+      ['canvas', ['@画布']], ['model', ['@model1']], ['library', ['@img2', '@img4', '@img1']],
     ]);
   });
 
@@ -103,7 +103,7 @@ describe('mention groups (#560)', () => {
       boardMentionCandidate('画布'),
     );
     const sections = mentionSections(list);
-    expect(sections.map((section) => section.group)).toEqual(['canvas', 'library']);
+    expect(sections.map((section) => section.group)).toEqual(['canvas', 'model', 'library']);
     expect(sections.flatMap((section) => section.entries.map((entry) => entry.index))).toEqual(list.map((_, index) => index));
     // A filtered list keeps its sections; an ungrouped list has one section without heading.
     expect(mentionSections(filterMentions(list, 'img1')).map((section) => section.group)).toEqual(['library']);

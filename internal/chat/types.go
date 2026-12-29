@@ -115,6 +115,10 @@ type TurnOptions struct {
 	// SelectionPicked marks a Selection that is the session's picked candidate
 	// ("选用") rather than something the client selected on the workspace.
 	SelectionPicked bool `json:"SelectionPicked,omitempty"`
+	// UnavailableModels are the `@` tokens of the message that claimed a 3D
+	// model the server could not verify for this owner and session (#1461).
+	// The text keeps them as written; the Agent is told they name nothing.
+	UnavailableModels []string `json:"UnavailableModels,omitempty"`
 	// SelectionMask is the selection mask of this canvas turn (#244), frozen
 	// when the turn starts after the service verified the mask asset for the
 	// owner, measured its pixel size, bounding box and coverage, and required

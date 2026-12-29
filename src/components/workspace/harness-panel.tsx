@@ -76,11 +76,13 @@ export function harnessOfferingSelection(current: HarnessSelectionInput, offerin
   return { ...current, offering_id: offering.id, offering_revision: offering.revision, sources: schema ? harnessDefaultModelSources(schema, offering) : [], fixed_parameters: {}, fillable_parameters: harnessParameterFields(offering).map(field => field.name) };
 }
 
-/** Only an unconfigured draft may adopt a unique available service. */
+/** Only an unconfigured draft may adopt a service: the first available one of a declared model list, else a unique one. */
 export function harnessAutoSelectOffering(current: HarnessSelectionInput, operation: HarnessPublicOperation | undefined, choices: OfferingWire[], busy = false, schema?: ProductSchema): HarnessSelectionInput {
   if (busy || !operation || operation.id !== current.operation_id || operation.unavailable_reason || current.offering_id || current.offering_revision) return current;
   const available = choices.filter(item => item.available && item.capability === operation.capability && (!operation.model_ids?.length || operation.model_ids.includes(item.model_id)));
-  return available.length === 1 ? harnessOfferingSelection(current, available[0], schema) : current;
+  const preferred = operation.model_ids?.find(id => available.some(item => item.model_id === id));
+  const adoptable = preferred ? available.filter(item => item.model_id === preferred) : available;
+  return adoptable.length === 1 ? harnessOfferingSelection(current, adoptable[0], schema) : current;
 }
 
 export function HarnessPanel({ sessionId, object }: { sessionId: string | null; object: CurrentObject | null }) {

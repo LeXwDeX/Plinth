@@ -63,7 +63,8 @@ type PublicHarnessOperation struct {
 	Badge      string                    `json:"badge,omitempty"`
 	Capability schemacontract.Capability `json:"capability"`
 	// ModelIDs shows a model operation only for these generation models. On a
-	// common operation it only narrows the services the operation may use.
+	// common operation it narrows the services the operation may use, in order of
+	// preference: an unconfigured choice takes the first available one.
 	ModelIDs []string `json:"model_ids,omitempty"`
 	// Prerequisites lists legal paths that precede this exact goal. The goal
 	// is not repeated in a path. Visibility or a proposal grants no execution.

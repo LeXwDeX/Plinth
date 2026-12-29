@@ -459,7 +459,7 @@ func reasonText(messages *catalog.ChatToolServiceMessages, offering generation.O
 	reason := fill(template, "{service}", service, "{provider}", provider,
 		"{capabilities}", strings.Join(refusal.Capabilities, capabilitySeparator))
 	// A Task of the right provider and capability can still be the wrong one (a
-	// Tripo P2 result for the baked decimation, which takes Tripo v3.1 results
+	// Tripo P2 result for the baked decimation, which takes Tripo H results
 	// only): the route the Schema declares says what to do instead (#276). It
 	// closes the reason in parentheses, whose own sentence-final stop is dropped
 	// because the message that holds the reason ends it.
@@ -852,6 +852,8 @@ func (executor *Executor) proposalAnswered(ctx context.Context, command chat.Too
 			token := rawString(earlier[processing.SourceTaskArgument])
 			earlierSource := token
 			switch {
+			case token == "" && len(modelsNamedIn(command, asked.Content)) == 1:
+				earlierSource = modelsNamedIn(command, asked.Content)[0].TaskID
 			case token == "" || policy.IsSelectionAlias(token):
 				earlierSource, _ = selectedModelTask(command)
 			case handles[token] != "":

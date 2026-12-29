@@ -31,6 +31,13 @@ func TestPendingApprovalDeclarationsAreValidated(t *testing.T) {
 		{"result-with-note text names the note", func(a *catalog.ApplicationSchema) {
 			a.Chat.PendingApprovals.Messages.SucceededWithNote = "{model} done"
 		}},
+		// #1462: the finished result that also names its source model.
+		{"source-model text names the source", func(a *catalog.ApplicationSchema) {
+			a.Chat.PendingApprovals.Messages.SourceModel = "{result}"
+		}},
+		{"source-version text names the version", func(a *catalog.ApplicationSchema) {
+			a.Chat.PendingApprovals.Messages.SourceVersion = "{handle}"
+		}},
 		{"multi-picture capacity note names the count", func(a *catalog.ApplicationSchema) {
 			for index := range a.Chat.Tools {
 				if a.Chat.Tools[index].Name == "create_model_3d_from_image" {

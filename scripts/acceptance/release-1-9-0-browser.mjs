@@ -8,7 +8,7 @@
 //           「插入到画布」，点了才放上画布。3D 版本点击仍在舞台打开，详情按钮仍是「在舞台中打开」。
 //     #587  Agent 裁图（fake 对话模型的 crop_image_regions 标记造出）出现在版本条与「全部产出」并标「裁图」，
 //           不自动上画布；对话卡片上的裁图详情可「插入到画布」、可拖到画布、可「选用」；用户上传图不能选用。
-//     #560  输入框打 @：列表分「画布中」「素材库」两段，「画布」条目第一，标题行不被上下键选中，句柄编号不变。
+//     #560  输入框打 @：列表分「画布中」「3D 模型」（#1461）「素材库」三段，「画布」条目第一，标题行不被上下键选中，句柄编号不变。
 //   批次 2（目标环境的 Product Schema 没有对应能力时记 SKIP「待批次 2」）
 //     #548  设置弹窗 Skills 页：名称加要求「生成」草稿，逐项改后保存；列表显示说明，派生说明标「建议补写」；
 //           编辑时各字段分别保存；删除。
@@ -607,19 +607,20 @@ async function item560() {
   const headings = entries.filter((entry) => entry.kind === 'heading').map((entry) => entry.text);
   const options = entries.filter((entry) => entry.kind === 'option');
   const canvasHeading = await text('ui.studio.composer.mention.group_canvas');
+  const modelHeading = await text('ui.studio.composer.mention.group_model');
   const libraryHeading = await text('ui.studio.composer.mention.group_library');
   const boardToken = `@${await text('ui.studio.composer.mention.token_board')}`;
 
-  await check('#560', `列表分「${canvasHeading}」「${libraryHeading}」两段，「画布」条目第一`, async () => ({
-    ok: headings[0] === canvasHeading && headings[1] === libraryHeading && options[0]?.handle === boardToken && entries[0]?.kind === 'heading',
+  await check('#560', `列表分「${canvasHeading}」「${modelHeading}」「${libraryHeading}」三段，「画布」条目第一`, async () => ({
+    ok: headings.join('|') === [canvasHeading, modelHeading, libraryHeading].join('|') && options[0]?.handle === boardToken && entries[0]?.kind === 'heading',
     detail: `顺序=${JSON.stringify(entries.map((entry) => entry.kind === 'heading' ? `[${entry.text}]` : entry.handle))} 截图 ${file}`,
   }));
-  await check('#560', '画布上的图在「画布中」段，未上画布的图与 3D 在「素材库」段', async () => {
+  await check('#560', '画布上的图在「画布中」段，未上画布的图在「素材库」段，3D 在「3D 模型」段', async () => {
     const firstHandle = seed.handles[seed.first] || '@img1';
     const groupOf = (name) => options.find((option) => option.handle === name)?.group;
     const modelGroups = options.filter((option) => /model|3d/i.test(option.handle)).map((option) => `${option.handle}:${option.group}`);
     return {
-      ok: groupOf(handle) === 'canvas' && groupOf(firstHandle) === 'library',
+      ok: groupOf(handle) === 'canvas' && groupOf(firstHandle) === 'library' && groupOf('@model1') === 'model',
       detail: `${handle}→${groupOf(handle)} ${firstHandle}→${groupOf(firstHandle)} 3D=${JSON.stringify(modelGroups)}`,
     };
   });
@@ -1966,7 +1967,12 @@ const incomingEdges = async (sid, taskId) => {
   return (lineage?.edges || []).filter((edge) => String(edge.to).includes(taskId));
 };
 const newTasks = async (sid, known) => (await sessionTasks(sid)).filter((task) => !known.includes(task.id));
-async function handleTasks(sid) {
+async function handleTasks(sid, want = 1) {
+  // A turn can show its reply before the pictures of the turn are attached to it, so wait for the handles.
+  const ready = await waitFor(async () => { const found = await readHandleTasks(sid); return found.length >= want ? found : null; }, 20, 500);
+  return ready || readHandleTasks(sid);
+}
+async function readHandleTasks(sid) {
   const order = [];
   for (const message of await messagesOf(sid)) {
     for (const attachment of message.attachments || []) {
@@ -1983,7 +1989,7 @@ async function itemF610() {
   await turn(sid, '画一把弓 [[fake:tool:refine_image {"prompt":"a wooden bow on a white background"}]]');
   await turn(sid, '再画一把斧 [[fake:tool:create_concept_sketch {"prompt":"a steel axe on a white background"}]]');
   if (!await waitTasks(sid, (tasks) => tasks.filter((task) => task.state === 'SUCCEEDED').length >= 2)) throw new Error('two fake pictures did not succeed');
-  const pictures = await handleTasks(sid);
+  const pictures = await handleTasks(sid, 2);
   const bow = pictures[0];
   const axe = pictures[1];
   if (!bow || !axe) throw new Error(`the seed has no two handled pictures (${JSON.stringify(pictures)})`);
@@ -2177,7 +2183,9 @@ async function purposeRunsWithoutCard(sid, picked) {
       const cardsBefore = await tid('chat-choice-card').count();
       const sent = await sendThroughBox(sid, `${tool} [[fake:tool:${tool} ${JSON.stringify(args)}]]`);
       const made = await waitFor(async () => (await newTasks(sid, known)).find((task) => task.state === 'SUCCEEDED') || null, 150, 1500);
-      const reply = String((await lastReply(sid)).content || '');
+      // The Task can finish before the turn does; the closing line comes with the finished reply.
+      const reply = await waitFor(async () => { const text = String((await lastReply(sid)).content || ''); return text.includes(notePrefix) ? text : ''; }, 20, 500)
+        || String((await lastReply(sid)).content || '');
       const tail = reply.split('\n\n').pop();
       const cards = await tid('chat-choice-card').evaluateAll((items) => items.map((item) => item.innerText.replace(/\s+/g, ' ').trim()));
       const modelCards = cards.slice(cardsBefore).filter((card) => /gpt[\s-]*image|gemini|nano\s*banana/i.test(card));
@@ -3106,7 +3114,7 @@ async function itemF631() {
   await turn(control, '画一个皮质小袋 [[fake:tool:refine_image {"prompt":"a small leather pouch on a white background"}]]');
   await turn(control, '再画一个水壶 [[fake:tool:create_concept_sketch {"prompt":"a metal canteen on a white background"}]]');
   if (!await waitTasks(control, (tasks) => tasks.filter((task) => task.state === 'SUCCEEDED').length >= 2)) throw new Error('two control pictures did not succeed');
-  const [c1, c2] = await handleTasks(control);
+  const [c1, c2] = await handleTasks(control, 2);
   if (!c1 || !c2) throw new Error('the control pictures have no handles');
   await openSession(control);
   const c1Name = await onBoard(c1);

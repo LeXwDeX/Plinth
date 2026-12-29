@@ -54,6 +54,9 @@ const (
 //     texture, +20 more for the ultra (8K) one; geometry_quality=detailed is +20, quad
 //     +5, smart low poly +10, generate parts +20. The 70 credits of the multiview run of
 //     2026-11-19 (extreme texture, detailed geometry) are 20 + 10 + 20 + 20.
+//   - generation, H3.5 (#1459, read 2026-12-29): base 30 for text, image and multiview,
+//     the same texture steps, geometry_quality=detailed +15, generate parts +30, upscale
+//     free.
 //   - generation, P2: 100 credits without a texture and 110, 120, 130 for the standard,
 //     HD and ultra textures (changelog); quad adds nothing. The pricing page lists no P
 //     Series price, so the P2 figures are the changelog's and P1 is not priced at all.
@@ -73,13 +76,16 @@ const (
 	creditsGenerationText       = 10
 	creditsGenerationImage      = 20
 	creditsGenerationP2         = 100
+	creditsGenerationH35        = 30
 	creditsTexture              = 10
 	creditsTextureHD            = 10
 	creditsTextureUltra         = 20
 	creditsGeometryDetailed     = 20
+	creditsGeometryDetailedH35  = 15
 	creditsGenerationQuad       = 5
 	creditsGenerationSmall      = 10
 	creditsGenerationParts      = 20
+	creditsGenerationPartsH35   = 30
 	creditsSegment              = 40
 	creditsComplete             = 50
 	creditsQuickCap             = 30
@@ -101,6 +107,8 @@ func (t *task) generationPrice() (float64, bool) {
 		return 0, false
 	case t.isPSeries():
 		total = creditsGenerationP2
+	case model == modelH35:
+		total = creditsGenerationH35
 	case t.kind.Type == "text_to_model":
 		total = creditsGenerationText
 	default:
@@ -119,8 +127,12 @@ func (t *task) generationPrice() (float64, bool) {
 	if t.isPSeries() {
 		return total, true
 	}
+	geometry, parts := float64(creditsGeometryDetailed), float64(creditsGenerationParts)
+	if model == modelH35 {
+		geometry, parts = creditsGeometryDetailedH35, creditsGenerationPartsH35
+	}
 	if t.request["geometry_quality"] == "detailed" {
-		total += creditsGeometryDetailed
+		total += geometry
 	}
 	if flag(t.request, "quad", false) {
 		total += creditsGenerationQuad
@@ -129,7 +141,7 @@ func (t *task) generationPrice() (float64, bool) {
 		total += creditsGenerationSmall
 	}
 	if flag(t.request, "generate_parts", false) {
-		total += creditsGenerationParts
+		total += parts
 	}
 	return total, true
 }

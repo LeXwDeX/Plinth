@@ -1,7 +1,7 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "d1d12da8b7fc850f44ed6fd3c56fa370049c8abb84ee12f05cf140341852885e",
+  "catalog_sha256": "146f5927c0f5a239d1ecfea2b511f67f6bb5840491097ea1674065624311d4a0",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
@@ -100,12 +100,12 @@
       "derived": 1,
       "disabled": 29,
       "disabled-zero-egress": 29,
-      "enabled": 60,
+      "enabled": 63,
       "local-no-wire": 7,
       "missing": 2,
-      "partial": 16,
+      "partial": 19,
       "real": 34,
-      "total": 89
+      "total": 92
     },
     "units": {
       "derived": 39,
@@ -3928,6 +3928,16 @@
           "enabled": true
         },
         {
+          "id": "tripo/tripo-h3.5-multiview/image-to-3d",
+          "model_id": "tripo-h3.5-multiview",
+          "enabled": true
+        },
+        {
+          "id": "tripo/tripo-h3.5/image-to-3d",
+          "model_id": "tripo-h3.5",
+          "enabled": true
+        },
+        {
           "id": "tripo/tripo-p2-multiview/image-to-3d",
           "model_id": "tripo-p2-multiview",
           "enabled": true
@@ -3970,6 +3980,16 @@
           "enabled": true
         },
         {
+          "id": "tripo/tripo-h3.5-multiview/image-to-3d",
+          "model_id": "tripo-h3.5-multiview",
+          "enabled": true
+        },
+        {
+          "id": "tripo/tripo-h3.5/image-to-3d",
+          "model_id": "tripo-h3.5",
+          "enabled": true
+        },
+        {
           "id": "tripo/tripo-p2-multiview/image-to-3d",
           "model_id": "tripo-p2-multiview",
           "enabled": true
@@ -4007,6 +4027,11 @@
       ],
       "offerings": [
         {
+          "id": "tripo/tripo-h3.5/image-to-3d",
+          "model_id": "tripo-h3.5",
+          "enabled": true
+        },
+        {
           "id": "tripo/tripo-p2/image-to-3d",
           "model_id": "tripo-p2",
           "enabled": true
@@ -4033,6 +4058,11 @@
         "internal/testutil/fakeupstream/tripo/v3/testdata/evidence-386-multiview-model.candidate.json"
       ],
       "offerings": [
+        {
+          "id": "tripo/tripo-h3.5-multiview/image-to-3d",
+          "model_id": "tripo-h3.5-multiview",
+          "enabled": true
+        },
         {
           "id": "tripo/tripo-p2-multiview/image-to-3d",
           "model_id": "tripo-p2-multiview",
@@ -4541,6 +4571,11 @@
       ],
       "offerings": [
         {
+          "id": "tripo/tripo-h3.5/text-to-3d",
+          "model_id": "tripo-h3.5",
+          "enabled": true
+        },
+        {
           "id": "tripo/tripo-p2/text-to-3d",
           "model_id": "tripo-p2-text",
           "enabled": true
@@ -4567,6 +4602,11 @@
         "internal/testutil/fakeupstream/tripo/v3/testdata/tripo-v3-text-to-3d.candidate.json"
       ],
       "offerings": [
+        {
+          "id": "tripo/tripo-h3.5/text-to-3d",
+          "model_id": "tripo-h3.5",
+          "enabled": true
+        },
         {
           "id": "tripo/tripo-p2/text-to-3d",
           "model_id": "tripo-p2-text",
@@ -5491,6 +5531,41 @@
       "units": [
         "tripo.v3|retexture|GET /v3/tasks/{id}",
         "tripo.v3|retexture|POST /v3/models/texture"
+      ]
+    },
+    {
+      "id": "tripo/tripo-h3.5-multiview/image-to-3d",
+      "model_id": "tripo-h3.5-multiview",
+      "adapter_key": "tripo.v3",
+      "enabled": true,
+      "evidence": "partial",
+      "units": [
+        "tripo.v3|image-to-3d|GET /v3/tasks/{id}",
+        "tripo.v3|image-to-3d|POST /v3/files",
+        "tripo.v3|image-to-3d|POST /v3/generation/multiview-to-model"
+      ]
+    },
+    {
+      "id": "tripo/tripo-h3.5/image-to-3d",
+      "model_id": "tripo-h3.5",
+      "adapter_key": "tripo.v3",
+      "enabled": true,
+      "evidence": "partial",
+      "units": [
+        "tripo.v3|image-to-3d|GET /v3/tasks/{id}",
+        "tripo.v3|image-to-3d|POST /v3/files",
+        "tripo.v3|image-to-3d|POST /v3/generation/image-to-model"
+      ]
+    },
+    {
+      "id": "tripo/tripo-h3.5/text-to-3d",
+      "model_id": "tripo-h3.5",
+      "adapter_key": "tripo.v3",
+      "enabled": true,
+      "evidence": "partial",
+      "units": [
+        "tripo.v3|text-to-3d|GET /v3/tasks/{id}",
+        "tripo.v3|text-to-3d|POST /v3/generation/text-to-model"
       ]
     },
     {

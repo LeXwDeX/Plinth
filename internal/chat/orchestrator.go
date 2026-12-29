@@ -1511,6 +1511,7 @@ func (orchestrator *Orchestrator) Process(
 	command.Options.Selection = turn.Options.Selection
 	command.Options.AttachmentPurposes = turn.Options.AttachmentPurposes
 	command.Options.SelectionPicked = turn.Options.SelectionPicked
+	command.Options.UnavailableModels = turn.Options.UnavailableModels
 	command.Options.InputSource = turn.Options.InputSource
 	// The mask is the one the service measured and froze with the turn (#244);
 	// a later paint on the stage never changes what this turn binds.
@@ -2751,7 +2752,7 @@ func (orchestrator *Orchestrator) agentRequest(
 	sections.add("work_ledger", orchestrator.workLedgerPrompt(ctx, ownerID, sessionID, history))
 	sections.add("work_anchors", orchestrator.workAnchorsPrompt(ctx, ownerID, sessionID, options.StyleLock))
 	sections.add("visual_anchors", orchestrator.visualAnchorsPrompt(options))
-	sections.add("selection", orchestrator.selectionPrompt(options))
+	sections.add("selection", orchestrator.selectionPrompt(options)+orchestrator.unavailableModelsPrompt(options))
 	// #709: one line when the frozen board holds layers on a turn that is not
 	// a canvas turn. Since #753 the line also says to look at the board before
 	// using a history image; the rest of the guidance is in the tool's

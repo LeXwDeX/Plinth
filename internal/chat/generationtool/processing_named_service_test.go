@@ -140,7 +140,7 @@ func TestNamedServiceThatCannotTakeTheModelSaysWhyAndAsks(t *testing.T) {
 	}
 }
 
-// #276: the baked decimation takes Tripo v3.1 results, not a Tripo P2 one, though
+// #276: the baked decimation takes Tripo H3.5 and v3.1 results, not a Tripo P2 one, though
 // both are Tripo image-to-3D results. The refusal of the named service says what
 // to do instead (the route its source parameter declares), in the structured
 // refusal and in the reason text, before anything is frozen, granted or paid.
@@ -159,7 +159,7 @@ func TestNamedDecimationOfAP2ResultSaysTheRouteToTakeInstead(t *testing.T) {
 	})
 	result, _ := h.run("process_model", `{"step":"remesh","source_task_id":"p2-1","offering_id":"tripo/geometry/decimate-triangle"}`)
 	content, message := h.assertAsksAboutService(result)
-	for _, want := range []string{"only takes", "Tripo v3.1", "带烘焙的减面", "Meshy", "重拓扑", "换贴图"} {
+	for _, want := range []string{"only takes", "Tripo H3.5", "带烘焙的减面", "Meshy", "重拓扑", "换贴图"} {
 		if !strings.Contains(message, want) {
 			t.Errorf("the refusal does not say %q: %s", want, message)
 		}
@@ -169,7 +169,7 @@ func TestNamedDecimationOfAP2ResultSaysTheRouteToTakeInstead(t *testing.T) {
 		t.Fatalf("requested_services = %v", content["requested_services"])
 	}
 	refusal, _ := requested[0].(map[string]any)["refusal"].(map[string]any)
-	if refusal["kind"] != "task" || !strings.Contains(refusal["alternative"].(string), "Tripo v3.1") {
+	if refusal["kind"] != "task" || !strings.Contains(refusal["alternative"].(string), "Tripo H3.5") {
 		t.Fatalf("refusal = %v", refusal)
 	}
 

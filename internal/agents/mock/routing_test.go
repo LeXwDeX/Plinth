@@ -597,9 +597,9 @@ func TestMultiViewPicturesRouteToTheMultiViewModelTool(t *testing.T) {
 		wantArgs map[string]any
 	}{
 		{name: "named handles", text: "用 @img1 @img2 @img3 这几张三视图生成 3D 模型", wantTool: "create_model_3d_from_views",
-			wantArgs: map[string]any{"model": "tripo-v3.1-multiview", "reference_handles": []any{"@img1", "@img2", "@img3"}}},
+			wantArgs: map[string]any{"model": "tripo-h3.5-multiview", "reference_handles": []any{"@img1", "@img2", "@img3"}}},
 		{name: "this turn's uploads", text: "用这两张多视角图生成3D模型\n[历史图片 1，句柄 @img4：用户上传]\n[历史图片 2，句柄 @img5：用户上传]", wantTool: "create_model_3d_from_views",
-			wantArgs: map[string]any{"model": "tripo-v3.1-multiview", "reference_handles": []any{"@img4", "@img5"}}},
+			wantArgs: map[string]any{"model": "tripo-h3.5-multiview", "reference_handles": []any{"@img4", "@img5"}}},
 		{name: "one picture keeps the image route", text: "用 @img1 这张多视角图生成 3D 模型", wantTool: "create_model_3d_from_image",
 			wantArgs: map[string]any{"prompt": "用 @img1 这张多视角图生成 3D 模型", "reference_handles": []any{"@img1"}}},
 		{name: "two pictures without view words keep the image route", text: "把 @img1 @img2 转成 3D 模型", wantTool: "create_model_3d_from_image",
@@ -625,15 +625,15 @@ func TestMultiviewDirectiveRoutesToTheMultiViewTool(t *testing.T) {
 	}
 	multiview := product.Application().Chat.ThreeView.Multiview
 	tools := append(append([]agents.Tool{}, allTools...), agents.Tool{Name: multiview.Tool})
-	group := strings.NewReplacer("{tool}", multiview.Tool, "{group}", "skill_run1", "{model}", "tripo-v3.1-multiview",
+	group := strings.NewReplacer("{tool}", multiview.Tool, "{group}", "skill_run1", "{model}", "tripo-h3.5-multiview",
 		"{views}", "front / left").Replace(multiview.GroupDirective)
 	tool, arguments := plan(t, []agents.Message{{Role: "system", Content: "base" + group}, {Role: "user", Content: "用这组三视图生成 3D"}}, tools)
-	if want := map[string]any{"model": "tripo-v3.1-multiview", "three_view_group": "skill_run1"}; tool != multiview.Tool || !reflect.DeepEqual(arguments, want) {
+	if want := map[string]any{"model": "tripo-h3.5-multiview", "three_view_group": "skill_run1"}; tool != multiview.Tool || !reflect.DeepEqual(arguments, want) {
 		t.Fatalf("group directive: got %s %#v, want %#v", tool, arguments, want)
 	}
-	upload := strings.NewReplacer("{tool}", multiview.Tool, "{model}", "tripo-v3.1-multiview", "{views}", "front / back").Replace(multiview.UploadDirective)
+	upload := strings.NewReplacer("{tool}", multiview.Tool, "{model}", "tripo-h3.5-multiview", "{views}", "front / back").Replace(multiview.UploadDirective)
 	tool, arguments = plan(t, []agents.Message{{Role: "system", Content: upload}, {Role: "user", Content: "用这几张图生成 3D"}}, tools)
-	if want := map[string]any{"model": "tripo-v3.1-multiview"}; tool != multiview.Tool || !reflect.DeepEqual(arguments, want) {
+	if want := map[string]any{"model": "tripo-h3.5-multiview"}; tool != multiview.Tool || !reflect.DeepEqual(arguments, want) {
 		t.Fatalf("upload directive: got %s %#v, want %#v", tool, arguments, want)
 	}
 }
@@ -655,7 +655,7 @@ func TestThreeViewTo3DTakesTheRunIDFromTheGroupsBlock(t *testing.T) {
 	block := strings.ReplaceAll(threeView.Messages.GroupsContext, "{groups}",
 		line("skill_run_new", "front=succeeded / left=succeeded / back=succeeded")+"\n"+line("skill_run_old", "front=failed"))
 	tool, arguments := plan(t, []agents.Message{{Role: "system", Content: "base" + block}, {Role: "user", Content: "用这组三视图生成 3D 模型"}}, tools)
-	if want := map[string]any{"model": "tripo-v3.1-multiview", "three_view_group": "skill_run_new"}; tool != threeView.Multiview.Tool || !reflect.DeepEqual(arguments, want) {
+	if want := map[string]any{"model": "tripo-h3.5-multiview", "three_view_group": "skill_run_new"}; tool != threeView.Multiview.Tool || !reflect.DeepEqual(arguments, want) {
 		t.Fatalf("groups block: got %s %#v, want %#v", tool, arguments, want)
 	}
 }

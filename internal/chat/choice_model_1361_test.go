@@ -204,7 +204,7 @@ func TestTheCardShowsThePriceOfTheOnlyServiceOfASwitch_1361(t *testing.T) {
 		unavailable     []generation.OfferingID
 		same            generation.OfferingID
 	}{
-		{"the function takes one model", "multiview-to-3d", nil, "tripo/tripo-v3.1-multiview/image-to-3d"},
+		{"the function takes one model", "multiview-to-3d", nil, "tripo/tripo-h3.5-multiview/image-to-3d"},
 		{"one service is available", "retexture", []generation.OfferingID{"meshy/processing/retexture", "hyper3d/texture/local-model"},
 			"tripo/processing/texture"},
 	} {

@@ -4598,8 +4598,14 @@ type ChatPendingApprovalMessages struct {
 	// the model, so this text does not: #329 note 99647). Empty keeps
 	// Succeeded.
 	SucceededWithNote string `json:"succeeded_with_note,omitempty"`
-	Denied            string `json:"denied"`
-	SubmitFailed      string `json:"submit_failed"`
+	// SourceModel adds the 3D model a processing step really used to the
+	// finished text (#1462): {result} is that text, {source} the model, written
+	// as SourceVersion ({handle}, {version}) when its version is known, else by
+	// its handle. Empty leaves the finished text alone.
+	SourceModel   string `json:"source_model,omitempty"`
+	SourceVersion string `json:"source_version,omitempty"`
+	Denied        string `json:"denied"`
+	SubmitFailed  string `json:"submit_failed"`
 	// FailedMayHaveCharged frames the public text of an approved step's failed
 	// Task ({detail}) when the provider may already have charged for it and
 	// the failure names no reason of its own (#1285). Empty posts the public
@@ -6009,6 +6015,10 @@ type ChatContextSchema struct {
 	// nothing because the turn has no selected object of the wanted kind
 	// (#684). Field: {handle}. Empty keeps UnknownHandleTemplate.
 	EmptySelectionTemplate string `json:"empty_selection_template,omitempty"`
+	// UnavailableModelTemplate tells the Agent that 3D models the person named
+	// with `@` in this message cannot be used (#1461). Field: {tokens}. Empty
+	// leaves the tokens as plain text without a note.
+	UnavailableModelTemplate string `json:"unavailable_model_template,omitempty"`
 	// ResultHandlesField is the key of the tool result that lists the handles
 	// given to the pictures and models the call produced (#25), so a later
 	// step of the same reply names them without guessing. Empty omits it.
@@ -6445,7 +6455,27 @@ type ChatToolProcessingRevisionSchema struct {
 // projected to the browser, and it declares every category and action the
 // runtime may report.
 type ChatProcessingSchema struct {
-	Failures ChatProcessingFailuresSchema `json:"failures"`
+	// RebuildCorrection ({model}) hands a call that makes a new model back to
+	// the Agent once when the message has one of ModelStepWords and a model is
+	// selected or named (#1463). PictureCorrection ({pictures}) does so when a
+	// paid 3D call sends none of the pictures the person named or selected.
+	// Empty disables each check.
+	RebuildCorrection string   `json:"rebuild_correction,omitempty"`
+	ModelStepWords    []string `json:"model_step_words,omitempty"`
+	PictureCorrection string   `json:"picture_correction,omitempty"`
+	// NewModelWords are the words by which a message asks for a model to be
+	// made (#1462). A paid step on a model the same reply made asks first when
+	// the person's message has none of them. Empty disables that question.
+	NewModelWords []string `json:"new_model_words,omitempty"`
+	// NewObjectWords ask for something to be made ("make a chair") and count
+	// the same way, unless the rest of the clause has one of StepObjectWords
+	// ("make a new texture"), which asks for a step on an existing model.
+	// ClauseBreakWords end that clause ("make a robot and rig it").
+	NewObjectWords   []string                     `json:"new_object_words,omitempty"`
+	StepObjectWords  []string                     `json:"step_object_words,omitempty"`
+	ClauseBreakWords []string                     `json:"clause_break_words,omitempty"`
+	ExistingModel    ChatExistingModelWords       `json:"existing_model"`
+	Failures         ChatProcessingFailuresSchema `json:"failures"`
 }
 
 type ChatProcessingFailuresSchema struct {
@@ -6507,7 +6537,11 @@ type ChatToolProcessingMessages struct {
 	// {selected}, {source}, {step} and {reason} are substituted; {reason} is
 	// SelectedSourceIncompatible when no available service accepts the
 	// selected model for the step, otherwise empty. Empty disables the check.
-	SourceConfirmation         string `json:"source_confirmation,omitempty"`
+	SourceConfirmation string `json:"source_confirmation,omitempty"`
+	// SourceChoice refuses a paid step when nothing is selected or named and
+	// the session has several models the step takes (#1462). {step}, {source}
+	// and {models} are substituted. Empty disables the check.
+	SourceChoice               string `json:"source_choice,omitempty"`
 	SelectedSourceIncompatible string `json:"selected_source_incompatible,omitempty"`
 	// SelectedServiceRefused joins {reason} when the service the person (or
 	// the call) asked for cannot take the selected model: {reasons} is each

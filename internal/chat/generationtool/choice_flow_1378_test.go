@@ -22,25 +22,25 @@ import (
 const (
 	meshyOn1378 = `{"source_task_id":"model-1","prompt":"stone"}`
 	meshy8K1378 = `{"source_task_id":"model-1","prompt":"stone","resolution":"8k"}`
-	tripoH1378  = "tripo-v3.1-full"
+	tripoH1378  = "tripo-h3.5"
 )
 
 func purpose1378(id string) chat.TurnOptions {
 	return chat.TurnOptions{ProductionBrief: chat.ProductionBrief{"purpose": json.RawMessage(`"` + id + `"`)}}
 }
 
-// save makes the Agent save quads for the session with set_params, 5 credits
+// save makes the Agent save the export pivot for the session with set_params, 30 credits
 // more on Tripo 3.1.
-func (flow *cardFlow1376) saveQuads() {
+func (flow *cardFlow1376) savePivot() {
 	flow.t.Helper()
 	flow.config.OfferingParameters = func(_, _, offering string) map[string]json.RawMessage {
 		if offering != tripoH3x1361 {
 			return nil
 		}
-		return map[string]json.RawMessage{"quad": json.RawMessage(`true`)}
+		return map[string]json.RawMessage{"export_pivot_bottom_center": json.RawMessage(`true`)}
 	}
 	flow.config.OfferingParameterStates = func(_, _, offering string) map[string]generationtool.RememberedParameter {
-		return map[string]generationtool.RememberedParameter{"quad": {Value: json.RawMessage(`true`), Source: "agent"}}
+		return map[string]generationtool.RememberedParameter{"export_pivot_bottom_center": {Value: json.RawMessage(`true`), Source: "agent"}}
 	}
 	flow.rebuild()
 }
@@ -122,20 +122,20 @@ func TestTheFirstCardCountsTheSessionsParameters_1378(t *testing.T) {
 	// What the Agent saved with set_params, and where: before the card opened,
 	// or after the click, a price the person has not read.
 	for _, model := range []string{"", tripoH1378} {
-		quads := newCardFlow1378(t, purpose1378("render"))
-		quads.saveQuads()
-		quads.wantOpen(quads.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", model)...))
-		quads.wantShown("a", "tripo.credit", "95")
-		quads.wantRan(quads.pick("a", "call-1", textOnly1361), "95")
+		pivot := newCardFlow1378(t, purpose1378("render"))
+		pivot.savePivot()
+		pivot.wantOpen(pivot.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", model)...))
+		pivot.wantShown("a", "tripo.credit", "135")
+		pivot.wantRan(pivot.pick("a", "call-1", textOnly1361), "135")
 
 		late := newCardFlow1378(t, purpose1378("render"))
 		late.wantOpen(late.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", model)...))
-		late.wantShown("a", "tripo.credit", "90")
-		late.saveQuads()
+		late.wantShown("a", "tripo.credit", "105")
+		late.savePivot()
 		late.wantHeld(late.pick("a", "call-1", textOnly1361))
 		late.wantOpen(late.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", model)...))
-		late.wantShown("a", "tripo.credit", "95")
-		late.wantRan(late.pick("a", "call-2", textOnly1361), "95")
+		late.wantShown("a", "tripo.credit", "135")
+		late.wantRan(late.pick("a", "call-2", textOnly1361), "135")
 	}
 }
 
@@ -233,10 +233,10 @@ func TestAnotherModelsHeldPriceNeedsItsName_1378(t *testing.T) {
 	const onMeshy = `{"prompt":"a chair","model":"meshy-7.5"}`
 	flow := newCardFlow1378(t, purpose1378("render"))
 	flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
-	flow.wantShown("a", "tripo.credit", "90")
+	flow.wantShown("a", "tripo.credit", "105")
 	flow.wantHeld(flow.pick("a", "call-1", onMeshy))
 	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", tripoH3x1361)...))
-	flow.wantShown("a", "tripo.credit", "90")
+	flow.wantShown("a", "tripo.credit", "105")
 	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
 	if step := flow.option("a").Step; step.Model != "meshy-7.5" {
 		t.Fatalf("step = %+v; want the model of the held call", step)
@@ -249,13 +249,13 @@ func TestAnotherModelsHeldPriceNeedsItsName_1378(t *testing.T) {
 func TestAnotherModelsHeldPriceKeepsTheEarlierOne_1378(t *testing.T) {
 	flow := newCardFlow1378(t, purpose1378("render"))
 	flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
-	flow.saveQuads()
+	flow.savePivot()
 	flow.wantHeld(flow.pick("a", "call-1", textOnly1361))
 	flow.config.OfferingParameters, flow.config.OfferingParameterStates = nil, nil
 	flow.rebuild()
 	flow.wantHeld(flow.pick("a", "call-2", `{"prompt":"a chair","model":"meshy-7.5"}`))
 	flow.wantOpen(flow.askAgain("create_model_3d", "text-to-3d", twoOptions1378("重新生成", tripoH3x1361)...))
-	flow.wantShown("a", "tripo.credit", "95")
+	flow.wantShown("a", "tripo.credit", "135")
 }
 
 // The purpose draws on a service that shows no cost and edits on one with

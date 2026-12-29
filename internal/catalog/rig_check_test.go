@@ -26,7 +26,7 @@ func TestRigCheckOfferingHasNativeSourceAndRequiredBoundedReport(t *testing.T) {
 		t.Fatal("offering must expose only native task input")
 	}
 	p := o.Parameters[0]
-	if p.Name != "source_task" || p.Type != "task" || p.Semantic != schema.SemanticSourceTask || !p.Required || !p.SameProvider || p.TaskSourceKind != schema.TaskSourceUpstreamJob || p.WireName != "input" || !slices.Equal(p.TaskCapabilities, []schema.Capability{schema.TextTo3D, schema.ImageTo3D}) || !slices.Equal(p.TaskOfferings, []schema.OfferingID{"tripo/tripo-v3.1-full/text-to-3d", "tripo/tripo-v3.1-full/image-to-3d"}) {
+	if p.Name != "source_task" || p.Type != "task" || p.Semantic != schema.SemanticSourceTask || !p.Required || !p.SameProvider || p.TaskSourceKind != schema.TaskSourceUpstreamJob || p.WireName != "input" || !slices.Equal(p.TaskCapabilities, []schema.Capability{schema.TextTo3D, schema.ImageTo3D}) || !slices.Equal(p.TaskOfferings, []schema.OfferingID{"tripo/tripo-v3.1-full/text-to-3d", "tripo/tripo-v3.1-full/image-to-3d", "tripo/tripo-h3.5/text-to-3d", "tripo/tripo-h3.5/image-to-3d"}) {
 		t.Fatalf("wrong native source: %+v", p)
 	}
 	if len(o.Outputs) != 1 {

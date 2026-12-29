@@ -139,6 +139,11 @@ type processingHarness struct {
 	databasePath string
 	// config rebuilds the executor around another gateway.
 	config generationtool.Config
+	// nothingSelected leaves a call as the test wrote it. Otherwise a call that
+	// names its model runs with that model selected, as on the page: a fixture
+	// session holds many models, and a paid step asks which one to use when
+	// nothing is selected or named (#1462).
+	nothingSelected bool
 }
 
 // policy is the approval policy the harness's executor uses.
@@ -305,6 +310,14 @@ func (h *processingHarness) runCall(callID, name, arguments string) chat.ToolRes
 func (h *processingHarness) execute(command chat.ToolCommand) (chat.ToolResult, []chat.ToolObservation) {
 	h.t.Helper()
 	var observed []chat.ToolObservation
+	if !h.nothingSelected && len(command.Options.Selection) == 0 && command.Tool.Processing != nil {
+		var arguments map[string]any
+		_ = json.Unmarshal(command.Call.Arguments, &arguments)
+		named, _ := arguments[command.Tool.Processing.SourceTaskArgument].(string)
+		if _, ok := h.gateway.tasks[generation.TaskID(named)]; ok {
+			command.Options.Selection = []chat.Attachment{{Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: named}}
+		}
+	}
 	result, err := h.executor.Execute(context.Background(), command, func(o chat.ToolObservation) error {
 		observed = append(observed, o)
 		return nil

@@ -85,7 +85,8 @@ GRANDFATHERED = {
     # +181 bytes: the price shown before processing starts is the one charged (#1449), a product rule.
     # +1255 bytes: which Skills can be picked, why not, and what a queued message or a branch keeps (#1447), product rules.
     # +430 bytes: what a turn after a choice card or an approved plan does with the Skill (#1447), product rules.
-    "docs/product.md": (362028, 3238, 74),
+    # +539 bytes: when a new Provider version replaces the old one (#1459), a product rule.
+    "docs/product.md": (363592, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -138,7 +139,8 @@ GRANDFATHERED = {
     # +158 bytes: the external MCP enum a custom Catalog has to extend for #1444.
     # +569 bytes: that rollback, corrected by the drill on v1.10.0 data.
     # +219 bytes: a canceled, waiting production list is paused before that rollback, and the note a carried Skill gives (#1447).
-    "docs/deployment.md": (195186, 1752, 39),
+    # +709 bytes: the upgrade note of #1459 (what a custom Catalog copies to get Tripo H3.5 and its processing steps).
+    "docs/deployment.md": (195895, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -170,8 +172,9 @@ GRANDFATHERED = {
     # +154 bytes: a list also pauses when the Agent reports a canceled item itself, and a presence pause does not
     # hide the stop (#1444), an execution contract change.
     # +139 bytes: the same pause for a failure found beside a canceled Task, and what answers the stop (#1444).
-    # +176 bytes: a blocked item with a canceled Task starts no other item (#1444), an execution contract change.
-    "docs/architecture/03-backend-modules.md": (381905, 3488, 138),
+    # +176 bytes: a blocked item with a canceled Task starts no other item (#1444), an execution contract change;
+    # +106 bytes: the Tripo steps take H3.5 sources (#1459).
+    "docs/architecture/03-backend-modules.md": (382011, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.
@@ -182,7 +185,7 @@ GRANDFATHERED = {
     # +35 bytes: the line of an ended task wraps (#1437).
     # +541 bytes: the pause of a button that became a confirmation, and where an unsent message is kept (#1441), a frontend data flow change.
     # +683 bytes: where the processing panel gets its price and shows a refusal (#1449), a frontend data flow change.
-    "docs/architecture/04-frontend.md": (210945, 9008, 56),
+    "docs/architecture/04-frontend.md": (211838, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -234,7 +237,11 @@ GRANDFATHERED = {
     # +81 bytes: a production plan the person approved ends that hold, and its steps are held too (#1444).
     # +446 bytes: the read-only quote of a processing plan (#1449), an interface contract.
     # +139 bytes: refused sketches take no place in the concept count (#1447), an execution contract change.
-    "docs/architecture/07-generation-processing.md": (1036698, 7256, 388),
+    # +2771 bytes: which 3D model a processing step uses and when it asks first (#1461, #1462), an execution contract.
+    # +310 bytes: what the picture and rebuild corrections name and skip (#1463), an execution contract;
+    # +72 bytes: the order of an operation's model_ids (#1459).
+    # +207 bytes: what is made for an existing model is no new model (#1465), an execution contract.
+    "docs/architecture/07-generation-processing.md": (1040701, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).
@@ -257,10 +264,12 @@ GRANDFATHERED = {
     # +788 bytes: the same rule for the views of a three-view group (#1421), an execution contract.
     # +1693 bytes: which oversized formats a succeeded Task may lack, and why (#1395), a data contract change.
     # +284 bytes: the time each file of a Task was settled (#1358), a data contract change.
-    "docs/architecture/12-three-party-3d.md": (155502, 3323, 58),
+    # +107 bytes: the export options the purposes give the H3.5 multiview model (#1459), a data contract change.
+    "docs/architecture/12-three-party-3d.md": (155609, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
     # +600 bytes: a retired model's panel values apply to its successor on read (#1430), a data contract change.
-    "docs/architecture/13-provider-task-flow.md": (59687, 5024, 22),
+    # +219 bytes: Tripo H3.5 runs beside H3.1 on the same task flow (#1459), a pointer to provider-schema-architecture.
+    "docs/architecture/13-provider-task-flow.md": (59906, 5024, 22),
 }
 
 THIS_FILE = "scripts/tests/test_doc_budget.py"

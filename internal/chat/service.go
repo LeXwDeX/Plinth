@@ -1406,6 +1406,7 @@ func (service *Service) startTurnOnce(
 	command.Options.Selection = nil
 	command.Options.AttachmentPurposes = nil
 	command.Options.SelectionPicked = false
+	command.Options.UnavailableModels = nil
 	// The asset-list marks are the service's, never the caller's (#328).
 	command.Options.AssetListItemID = ""
 	command.Options.AssetListReferences = nil
@@ -1605,6 +1606,7 @@ func (service *Service) startTurnOnce(
 	if command.OnMentionsDropped != nil && len(verified.droppedMentions) > 0 {
 		command.OnMentionsDropped(verified.droppedMentions)
 	}
+	command.Options.UnavailableModels = verified.unavailableModels
 	now := service.clock()
 	user := Message{
 		ID:        service.newID("message"),

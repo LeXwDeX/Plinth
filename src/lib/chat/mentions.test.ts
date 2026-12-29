@@ -85,6 +85,15 @@ describe('typedHandles and overridingHandle', () => {
     expect(overridingHandle('@img1_x', '@model1')).toBe('');
   });
 
+  it('lets only another model take the turn from a selected 3D model (#1462)', () => {
+    expect(overridingHandle('用 @img1 给这个模型换贴图', '@model1', [], '', 'model')).toBe('');
+    expect(overridingHandle('用 @img1 给这个模型换贴图', '', [], '', 'model')).toBe('');
+    expect(overridingHandle('用 @img1 给 @model2 换贴图', '@model1', [], '', 'model')).toBe('@model2');
+    expect(overridingHandle('用 @model1 和 @img1', '@model1', [], '', 'model')).toBe('');
+    // A selected picture still gives way to another picture.
+    expect(overridingHandle('用 @img2 去背景', '@img1', [], '', 'image')).toBe('@img2');
+  });
+
   it('does not mistake a longer number for the current handle', () => {
     expect(overridingHandle('用 @img12 去背景', '@img1')).toBe('@img12');
   });

@@ -44,7 +44,16 @@ var nativelyPricedExportOfferings = map[string]bool{
 	"tripo/geometry/quick-cap": true, "tripo/geometry/smartsegment-image": true, "tripo/geometry/smartsegment-model": true,
 }
 
+// The steps that take a generated Tripo model accept H3.5 results since #1459.
+var h35SourceOfferings = map[string]bool{
+	"tripo/processing/texture": true, "tripo/processing/rigging": true, "tripo/processing/rigging-v3": true,
+	"tripo/geometry/decimate-triangle": true, "tripo/geometry/decimate-quad": true, "tripo/geometry/segment": true,
+}
+
 func exportRevision(id string) string {
+	if h35SourceOfferings[id] {
+		return "2026-12-29.1459.2"
+	}
 	if strings.HasPrefix(id, "tripo/geometry/") && nativelyPricedExportOfferings[id] {
 		return "2026-12-02.626.1"
 	}

@@ -440,6 +440,7 @@ func (executor *Executor) Execute(
 	}
 	ctx = withCallSkill(ctx, skill)
 	result, err := executor.execute(ctx, command, observe)
+	executor.attachSourceModel(ctx, command, &result)
 	executor.attachStepStanding(ctx, command, &result, state)
 	executor.attachCallSkill(command, &result, *skill)
 	return result, err
@@ -519,6 +520,9 @@ func (executor *Executor) execute(
 		return executor.refusal(command, refusalCanvasSource, executor.canvasRefusal(command)), nil
 	}
 	if result, back := executor.newPictureCorrection(ctx, command); back {
+		return result, nil
+	}
+	if result, back := executor.objectCorrection(ctx, command); back {
 		return result, nil
 	}
 	var turnReferenceURLs []string

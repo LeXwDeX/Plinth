@@ -48,14 +48,17 @@ OVERSIZE = {
     # +16: four optional texts of existing structs (#1405).
     # +4: two optional texts of an existing struct (#1356).
     # +5: one optional message field of an existing struct (#1395).
-    "internal/catalog/schema_types.go": 8631,
+    # +33: optional texts and word lists of existing structs, with their comments (#1461, #1462, #1463).
+    "internal/catalog/schema_types.go": 8664,
     # +5: the check that views outside the view order come after it, in the existing function (#1391).
     # +3: the call of the echo spellings' check, which has its own file (#1405).
-    "internal/catalog/chat_validation.go": 4892,
+    # +14: the placeholder checks of those texts, in the existing functions (#1461, #1462, #1463).
+    "internal/catalog/chat_validation.go": 4906,
     # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
     # +6: a correction that breaks off or says nothing ends the reply as it was before it (#1430).
     # +5: the calls that settle a turn's Skill, which are in skill_tool.go, and one field of an existing struct (#1447).
-    "internal/chat/orchestrator.go": 4638,
+    # +1: one turn option carried over; its prompt text is built in another file (#1461).
+    "internal/chat/orchestrator.go": 4639,
     # +3: the call of the check of a confirmed paid retry, which is in task_retry.go (#1356).
     # +2: the formats of a task notice, one field of an existing struct (#1395).
     # +1: the route of the processing quote, whose handler is in processing_plans.go (#1449).
@@ -67,7 +70,8 @@ OVERSIZE = {
     # +1: wiring the choice card's step parameters (#1378).
     # +2: wiring the hold after a person's cancellation into the grants and the three-view tools (#1444).
     # +3: wiring the same fact into the item completion tool and the list runner (#1444).
-    "internal/app/app.go": 3120,
+    # +2: the version lookup is also handed to the pending approvals (#1462).
+    "internal/app/app.go": 3122,
     "src/components/studio/chat-column.tsx": 2924,
     # +1: the route of #1300 in the existing route type.
     # +2: the optional query of #1401 and its comment in the existing query type.
@@ -76,7 +80,8 @@ OVERSIZE = {
     "internal/adapters/sqlite/chat_repository.go": 2683,
     # +3: the call of the new-board-picture check, which has its own file (#753).
     # +1: the calls of the rules of a carried style Skill, which are in skill_carry.go (#1447).
-    "internal/chat/generationtool/executor.go": 2550,
+    # +4: the calls that name the source model and hand back a wrong call, which have their own files (#1462, #1463).
+    "internal/chat/generationtool/executor.go": 2554,
 }
 
 AGENTS = "internal/AGENTS.md"

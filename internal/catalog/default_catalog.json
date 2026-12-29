@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-25.1447.3",
+    "revision": "2026-12-29.1465.12",
     "terminology": {
       "user_facing": [
         {
@@ -3020,7 +3020,7 @@
         "ui.harness.task_source_mode": "模型选择方式",
         "ui.harness.agent_source_help": "可在对话里指定版本；否则用兼容的当前模型，再用唯一兼容来源。找不到或多个来源不明确时会说明。",
         "ui.harness.source_kind": "模型来源",
-      "ui.harness.auto_selected_service": "已自动选择唯一可用服务。保存后生效。",
+      "ui.harness.auto_selected_service": "已自动选择服务。保存后生效。",
       "ui.harness.upload.preview": "查看",
       "ui.harness.upload.preview_title": "查看上传模型",
       "ui.harness.upload.preview_help": "拖动旋转，滚轮缩放。查看不会更改当前对象或功能设置。",
@@ -5625,6 +5625,7 @@
         "ui.studio.composer.mention.source_canvas": "画布",
         "ui.studio.composer.mention.token_board": "画布",
         "ui.studio.composer.mention.group_canvas": "画布中",
+        "ui.studio.composer.mention.group_model": "3D 模型",
         "ui.studio.composer.mention.group_library": "素材库",
         "ui.studio.composer.drop_hint": "松开即可加入附件",
         "ui.studio.window_drop.chat_title": "对话",
@@ -7626,7 +7627,7 @@
               "retexture_model",
               "revise_processing_plan"
             ],
-            "text": "【3D 制作要领】\n用途决定一切：展示渲染与 3D 打印要高细节（数十万到两百万面，打印还要水密）；游戏和实时资产要低模与干净拓扑（道具与场景件约几百到两万三角面，角色约五千到六万，必须有 UV），Web/AR 一般十万面以内、贴图 2K。工具会按制作简报的用途给默认模型与参数，inspect_model 的 usage_check 给出按用途的预算判定。\n模型取舍（按当前启用且可用的 Offering 实时生成）：\n{offering_tradeoffs}\n高细节模型拿去做游戏资产时要先降到用途面数再交付。各处理服务保留什么、改变什么以 list_offerings 里的 description 为准：带烘焙的减面（如 Tripo 减面）把贴图烘焙到低模；只重建几何的重拓扑（如 Meshy 重拓扑）不保留贴图，尺寸也可能改变，之后要接换贴图，要原尺寸就按源模型高度接精确尺寸。能用带烘焙的减面就先用它；面数已达标的模型不要再叠加重拓扑。\n输入图：图生 3D 的质量大半取决于输入图——单一主体、完整不裁切、纯色或透明背景、均匀柔光、没有强阴影、弱透视或正交；角色按简报姿态，默认 A/T-pose，四肢和手指分开、不互相遮挡。输入不满足时先出概念图或修图，必要时去背景，再用三视图或多视图；多视图至少给全正面、侧面、背面。为了让图适合建模而补的约束（背景、姿势、视角、光照）可以直接写进 prompt 并在回复里说明补了什么，不要加入用户没有要求的风格或内容。\n推荐管线：\n- 游戏角色，简报里写了“需要绑骨”（needs_rig）时的默认路线：A 姿态概念图 → 三视图（create_three_view 可用时用它出，subject_type 传 humanoid；不可用时用会话里已有的三视图组）→ 多视图转 3D（create_model_3d_from_views）→ 自检 → 需要时降面 → 绑骨 → 动画。只有用户锁定了别的路线，或已有合格的 A 姿态正面图时才改走图生 3D；其他角色按简报姿态图生低模。绑骨前确认面数在绑骨服务的上限以内。\n- 游戏道具/场景件：概念图 → 图生低模 → 自检 → 需要时拆件或减面。\n- 要“高模细节加游戏面数”的角色或道具：用 Tripo v3.1（文生、图生、多视图都可）生成高细节模型，face_limit 用 set_params 设成较高的值并写明理由，面数超出用途预算是预期的（它只是降面前的中间模型）；多视图的游戏用途默认开着 smart_low_poly，要设为关闭，否则面数上限只有 2 万以内；再用 Tripo 带烘焙的减面，把 face_limit 设为用途面数上限，贴图烘焙到低模并自动展开 UV；需绑骨的再绑骨、动画。Tripo P2、Meshy、Rodin 的结果和上传文件不接带烘焙的减面：要降面只能用 Meshy 重拓扑（不保留贴图，之后接换贴图），或回到 Tripo v3.1 重新生成。直接出低模的路线（P2、Meshy T2.5）不需要这一步；Meshy 7.5 在游戏用途下开自动重拓扑也能一步出带贴图的低模，但 Meshy 官方更推荐低模游戏资产用智能拓扑（T2.5）。\n- 展示渲染：概念图 → 多视图生成（至少正、侧、背）→ 自检 → 需要时换贴图。\n- 3D 打印：高细节生成 → 可打印性检查 → 修复 → 自检水密。\n提示词：文生 3D 只描述一个物体，约 30-60 个英文词，按「物体 → 形状与比例 → 材质与表面 → 风格（如 realistic、stylized、low-poly、hand-painted）→ 主要配色」写；不写背景、场景、光线、镜头或多个物体，多部件资产分开生成。\n自检要点：轮廓与比例是否与参考一致；背面是否被糊成一团；手指、耳朵、武器等细小结构是否粘连或断裂；有没有漂浮碎片；贴图接缝、错位和拉伸；左右对称的物体是否对称；面数、UV、水密是否满足用途预算。有参考图时用 compare_model_reference 按视角并排看，指标只作参考，最终看图和自己的判断。\n修改优先级：先用不付费或便宜的手段（只处理拆出的问题部件、减面），再换贴图或补全部件，最后才改进输入整体重做或换模型另出一版，要再付 3D 费：不出批准卡时先报告自检发现并用 ask_choice 问一次，只有用户本轮明确要求重做或另出一版才直接做，只说转成 3D 只算一版；修补照旧直接做。减面、拆件、换贴图修不了的问题（四肢粘连、背面糊成一团、比例轮廓不符、缺部件）要回到输入图或补正侧背视角，不在同一模型上反复加工。每次修改后重新 inspect 和 render 确认。",
+            "text": "【3D 制作要领】\n用途决定一切：展示渲染与 3D 打印要高细节（数十万到两百万面，打印还要水密）；游戏和实时资产要低模与干净拓扑（道具与场景件约几百到两万三角面，角色约五千到六万，必须有 UV），Web/AR 一般十万面以内、贴图 2K。工具会按制作简报的用途给默认模型与参数，inspect_model 的 usage_check 给出按用途的预算判定。\n模型取舍（按当前启用且可用的 Offering 实时生成）：\n{offering_tradeoffs}\n高细节模型拿去做游戏资产时要先降到用途面数再交付。各处理服务保留什么、改变什么以 list_offerings 里的 description 为准：带烘焙的减面（如 Tripo 减面）把贴图烘焙到低模；只重建几何的重拓扑（如 Meshy 重拓扑）不保留贴图，尺寸也可能改变，之后要接换贴图，要原尺寸就按源模型高度接精确尺寸。能用带烘焙的减面就先用它；面数已达标的模型不要再叠加重拓扑。\n输入图：图生 3D 的质量大半取决于输入图——单一主体、完整不裁切、纯色或透明背景、均匀柔光、没有强阴影、弱透视或正交；角色按简报姿态，默认 A/T-pose，四肢和手指分开、不互相遮挡。输入不满足时先出概念图或修图，必要时去背景，再用三视图或多视图；多视图至少给全正面、侧面、背面。为了让图适合建模而补的约束（背景、姿势、视角、光照）可以直接写进 prompt 并在回复里说明补了什么，不要加入用户没有要求的风格或内容。\n推荐管线：\n- 游戏角色，简报里写了“需要绑骨”（needs_rig）时的默认路线：A 姿态概念图 → 三视图（create_three_view 可用时用它出，subject_type 传 humanoid；不可用时用会话里已有的三视图组）→ 多视图转 3D（create_model_3d_from_views）→ 自检 → 需要时降面 → 绑骨 → 动画。只有用户锁定了别的路线，或已有合格的 A 姿态正面图时才改走图生 3D；其他角色按简报姿态图生低模。绑骨前确认面数在绑骨服务的上限以内。\n- 游戏道具/场景件：概念图 → 图生低模 → 自检 → 需要时拆件或减面。\n- 要“高模细节加游戏面数”的角色或道具：用 Tripo H3.5（文生、图生、多视图都可）生成高细节模型，face_limit 用 set_params 设成较高的值并写明理由，面数超出用途预算是预期的（它只是降面前的中间模型）；若用 v3.1 多视图要关掉 smart_low_poly，否则最多 2 万面；再用 Tripo 带烘焙的减面，把 face_limit 设为用途面数上限，贴图烘焙到低模并自动展开 UV；需绑骨的再绑骨、动画。Tripo P2、Meshy、Rodin 的结果和上传文件不接带烘焙的减面：要降面只能用 Meshy 重拓扑（不保留贴图，之后接换贴图），或回到 Tripo H3.5 重新生成。直接出低模的路线（P2、Meshy T2.5）不需要这一步；Meshy 7.5 在游戏用途下开自动重拓扑也能一步出带贴图的低模，但 Meshy 官方更推荐低模游戏资产用智能拓扑（T2.5）。\n- 展示渲染：概念图 → 多视图生成（至少正、侧、背）→ 自检 → 需要时换贴图。\n- 3D 打印：高细节生成 → 可打印性检查 → 修复 → 自检水密。\n提示词：文生 3D 只描述一个物体，约 30-60 个英文词，按「物体 → 形状与比例 → 材质与表面 → 风格（如 realistic、stylized、low-poly、hand-painted）→ 主要配色」写；不写背景、场景、光线、镜头或多个物体，多部件资产分开生成。\n自检要点：轮廓与比例是否与参考一致；背面是否被糊成一团；手指、耳朵、武器等细小结构是否粘连或断裂；有没有漂浮碎片；贴图接缝、错位和拉伸；左右对称的物体是否对称；面数、UV、水密是否满足用途预算。有参考图时用 compare_model_reference 按视角并排看，指标只作参考，最终看图和自己的判断。\n修改优先级：先用不付费或便宜的手段（只处理拆出的问题部件、减面），再换贴图或补全部件，最后才改进输入整体重做或换模型另出一版，要再付 3D 费：不出批准卡时先报告自检发现并用 ask_choice 问一次，只有用户本轮明确要求重做或另出一版才直接做，只说转成 3D 只算一版；修补照旧直接做。减面、拆件、换贴图修不了的问题（四肢粘连、背面糊成一团、比例轮廓不符、缺部件）要回到输入图或补正侧背视角，不在同一模型上反复加工。每次修改后重新 inspect 和 render 确认。",
             "offering_capabilities": ["text-to-3d", "image-to-3d"],
             "tradeoff_template": "- {model}：擅长 {strengths}；避免 {weaknesses}",
             "tradeoff_separator": "\n"
@@ -7816,7 +7817,7 @@
           "image.source_scene": "\n[图片 句柄 {handle}：场景原图，只用于风格参考]"
         },
         "kind_labels": { "image": "图片", "model": "3D 模型" },
-        "selection_template": "\n\n当前选中对象：用户在工作区里正选中下列对象，它们是本轮的默认目标。用户没指明对象时（包括说“这个”“这张”“选中的”“这个模型”）就以它们为准；用户消息里写了明确的句柄（如 @img5、@model2）时，以写出的句柄为准，不要换成选中对象。工具参数中用 {alias} 引用全部选中对象，或用各自的句柄。直接用它们做用户要的事，不再追问：选中图片的画面已附上时，按用户要求直接提交，自检发现的问题写进回复；确定性检查拒绝时按拒绝处理，不要自行填写 input_override_reason。认为它们做不了这一步之前，先看过画面（已附上的直接看，没附上的用 inspect_image 查看）；看过仍确实做不了，才说明原因并问用户是否改用别的对象，不要自行换成别的对象付费提交。描述或评价一张图的画面内容之前，本轮必须看过它（附图或 inspect_image），没看过就说没看过，不能凭句柄或别的历史图片推断它是什么；只按句柄操作时不必先查看。{items}",
+        "selection_template": "\n\n当前选中对象：用户在工作区里正选中下列对象，它们是本轮的默认目标。用户没指明对象时（包括说“这个”“这张”“选中的”“这个模型”）就以它们为准；用户消息里写了明确的句柄（如 @img5、@model2）时，以写出的句柄为准，不要换成选中对象。只写了图片句柄时，选中的 3D 模型仍是要加工的模型，写出的图片是参考。工具参数中用 {alias} 引用全部选中对象，或用各自的句柄。直接用它们做用户要的事，不再追问：选中图片的画面已附上时，按用户要求直接提交，自检发现的问题写进回复；确定性检查拒绝时按拒绝处理，不要自行填写 input_override_reason。认为它们做不了这一步之前，先看过画面（已附上的直接看，没附上的用 inspect_image 查看）；看过仍确实做不了，才说明原因并问用户是否改用别的对象，不要自行换成别的对象付费提交。描述或评价一张图的画面内容之前，本轮必须看过它（附图或 inspect_image），没看过就说没看过，不能凭句柄或别的历史图片推断它是什么；只按句柄操作时不必先查看。{items}",
         "selection_item_template": "\n- {handle}（{kind}）{details}",
         "selection_task_template": "，来源任务 {task_id}",
         "selection_capture_template": "，由 3D 视图截图而来（截图记录 {capture_id}）",
@@ -7838,6 +7839,7 @@
         "reference_output_size_nearest_template": "所选模型给不了参考图的比例（参考图 {reference}），本次改用最接近的合法尺寸 {size}。回复用户时请说明这一点；用户想要别的尺寸时，可以在参数里选择。",
         "unknown_handle_template": "句柄 {handle} 无效：本会话里没有这个对象，按它的这一步没有执行。请使用历史图片标签里的句柄、当前选中对象的句柄，或 list_session_models 返回的任务；最终回复里如实告诉用户这一步没有执行，不要把工具参数写进回复。",
         "empty_selection_template": "{handle} 无效：本轮没有选中这类对象，{handle} 只在系统说明列出“当前选中对象”时可用，按它的这一步没有执行。请改用历史图片标签里明确的句柄（如 @img5）；不确定用户要哪一张时，在回复里问用户。最终回复里如实说明这一步没有执行，不要把工具参数写进回复。",
+        "unavailable_model_template": "\n\n用户这句话里用 @ 点名的 3D 模型 {tokens} 现在用不了：它已不存在，或不属于本会话。告诉用户这个模型用不了，请他在输入框用 @ 重新选一个；不要改用别的模型执行用户对它的要求。",
         "wrong_handle_kind_template": "句柄 {handle} 指向的对象类型不适用于这个参数。图片参数只接受 @img 句柄，3D 模型来源只接受 @model 句柄。",
         "result_handles_field": "handles",
         "recent_generated_image_limit": 2,
@@ -8109,6 +8111,26 @@
         "result_views_field": "views"
       },
       "processing": {
+        "new_model_words": ["新模型", "新的模型", "做一个3D", "做一个 3D", "做个3D", "做个 3D", "生成一个3D", "生成一个 3D", "建模", "生成模型", "重新生成模型", "转3D", "转 3D", "转成3D", "转成 3D", "变成3D", "变成 3D", "做成3D", "做成 3D", "生成3D", "生成 3D", "做成模型", "变成模型", "转成模型", "图生3D", "图生 3D", "文生3D", "文生 3D", "new model", "another model", "new 3d", "make a model", "make a 3d", "create a model", "create a 3d", "generate a model", "generate a 3d", "to 3d", "into 3d", "into a model", "into a 3d", "image-to-3d"],
+        "rebuild_correction": "这一步还没有提交。用户要的是在 {model} 上加工，这次调用却会从头做一个新模型，形状会变。改用加工工具：换贴图用 retexture_model，减面、绑骨、拆分等用 process_model，来源写 {model}，图片作参考。用户确实要重新做一个模型时，原样再调用一次即可，会照常执行。这次退回不用告诉用户。",
+        "model_step_words": ["换贴图", "换个贴图", "换一套贴图", "重做贴图", "改贴图", "贴图换", "贴图改", "换材质", "换纹理", "换成", "换上", "减面", "绑骨", "拆成", "拆分", "分割", "重拓扑", "retexture", "retextured", "re-texture", "new texture", "change the texture", "change its texture", "remesh", "remeshed", "decimate", "decimated", "split it", "split this", "rig it", "rig this"],
+        "picture_correction": "这一步还没有提交。用户写明、选中或附上的图是 {pictures}，这次调用一张都没有用。对照用户的话核对他指的是哪张：是其中的图就改用它再调用；话里指的是别的图（例如选中着一张，说的却是“第一张”），或现在这张就是用那张图处理出来的，原样再调用一次即可，会照常执行，并在回复里说明用了哪张。这次退回不用告诉用户。",
+        "existing_model": {
+          "target_words": ["它需要", "它缺", "它还缺", "to it", "on it", "to this model", "给它", "为它", "替它", "帮它", "在它", "往它", "给他", "给她", "给这", "给那", "为这", "为那", "给该", "给此", "帮这个", "在这个", "为该", "给模型", "给角色", "在模型", "给原模型", "给原来的", "给刚才的", "给刚刚的", "给上一个", "给当前", "给第一个", "给第二个", "给我的模型", "给我的角色", "给@model", "给 @model", "为@model", "为 @model", "在@model", "在 @model", "给3d v", "给 3d v", "给3dv", "给 3dv", "为3d v", "为 3d v", "为3dv", "为 3dv", "给选中", "给之前的", "给现有", "for it", "for this", "for that model", "for the model", "for the character", "for the selected model", "for @model", "for 3d v", "for 3dv", "给我这", "给我选中", "给我的机器人", "给上面", "给前面", "给后面", "给机器人", "给人物", "给主角", "给小猫", "给小狗", "给猫", "给狗", "给龙", "给恐龙", "给怪物", "给椅子", "给车", "for the", "for that", "for him", "for her", "for my model", "for my character", "for my robot", "for our model", "for our character", "它还差", "它少", "它没有", "把它", "把这个模型", "把这个角色", "这个模型需要", "这个角色需要", "给骑士", "给战士", "it needs", "this model needs", "this character needs", "give this model", "give this character"],
+          "trailing_target_words": ["for it", "for this", "for that model", "for the model", "for the character", "for the selected model", "for @model", "for 3d v", "for 3dv", "给这", "给那", "给该", "给模型", "给角色", "给选中", "给当前", "给@model", "给 @model", "给3d v", "给 3d v", "给3dv", "给 3dv", "for the", "for that", "for him", "for her", "for my model", "for my character", "for my robot", "for our model", "for our character"],
+          "closing_target_words": ["给它", "给他", "给她"],
+          "lookalike_words": ["因为", "现在", "作为", "认为", "以为", "成为", "实在", "正在", "thanks for", "thank you for", "其它", "把它删", "把它去掉", "把这个模型删", "把这个角色删", "这只是", "这只需", "这只要", "给车间", "给车库", "working on it", "similar to", "identical to"],
+          "other_target_words": ["游戏", "项目", "场景", "图", "照片", "草稿", "画面", "关卡", "故事", "品牌", "活动", "网站", "公司", "客户", "视频", "应用", "主题", "图片", "图像", "插画", "房间", "世界", "地图", "展览", "基础上", "旁边", "身边", "附近", "孩子", "朋友", "同学", "老师", "game", "project", "scene", "picture", "image", "photo", "drawing", "sketch", "level", "story", "brand", "event", "website", "app", "room", "world", "map", "friend", "kid", "电影", "小说", "书", "画", "比赛", "团队", "儿子", "女儿", "宝宝", "company", "team", "movie", "book", "contest", "son", "daughter", "winner", "birthday", "party"],
+          "phrase_end_words": [" in ", " on ", " at ", " to ", " from ", " using ", " that ", " which ", " i ", " i'm ", " i’m ", " we ", "做", "设计", "准备"],
+          "filler_words": ["再", "先", "也", "新", "重新", "来", "里", "里面", "中", "用", "please"],
+          "opening_target_words": ["这个模型", "这个角色", "这个人物", "这只", "这把", "这座", "@model", "这个机器人", "这辆", "这条", "对它", "对这个模型", "对这个角色"],
+          "attached_target_words": ["到它身上", "到它头上", "到它的", "到它上", "到这个", "到这只", "到这把", "到该模型", "到模型", "到角色", "到选中的", "到@model", "到 @model", "onto it", "onto this", "onto the model", "onto @model", "to this model", "to the model", "to this character", "to the character", "to @model", "装在它", "戴在它", "接在它", "放在它", "给这个角色穿", "给这个角色戴", "on this model", "on this character", "attach it to it"],
+          "joining_words": [" with "],
+          "whole_object_words": ["动作人偶", "动作玩偶", "动作手办", "动作公仔", "动作角色", "动作模特", "动作英雄", "动画角色", "动画人物", "动画形象", "恐龙骨架", "恐龙骨骼", "骷髅骨架", "骨龙", "animation character", "skeleton warrior", "skeleton soldier", "skeleton knight", "skeleton king", "dinosaur skeleton"]
+        },
+        "new_object_words": ["做一个", "做个", "建一个", "建个", "生成一个", "生成个", "再来一个", "再做一个", "做一只", "做一把", "做一辆", "做一座", "做一台", "做一艘", "做一架", "做一栋", "做一条", "做一尊", "生成一只", "生成一把", "生成一辆", "生成一座", "生成一台", "生成一艘", "生成一架", "生成一栋", "生成一条", "生成一尊", "建一座", "建一套", "建一艘", "建一栋", "make a", "make me a", "create a", "generate a", "build a", "design a", "make another", "create another"],
+        "step_object_words": ["贴图", "纹理", "材质", "颜色", "配色", "动画", "动作", "骨", "绑定", "减面", "拆分", "分割", "导出", "拓扑", "版本", "格式", "lod", "texture", "material", "color", "rig", "rigging", "skeleton", "animation", "motion", "remesh", "topology", "retopology", "uv", "version", "format", "export"],
+        "clause_break_words": ["再", "并", "然后", "接着", "之后", " and ", " then ", " with "],
         "failures": {
           "categories": {
             "input_invalid": "the input or source does not satisfy the service",
@@ -9561,7 +9583,7 @@
           "canvas_source": "refuse",
           "selection_mask": "ignore",
           "execution": {"implementation_key":"generation.execute","effects":["PAID_TASK"],"scope":"session","domains":["model-3d"],"capabilities":["text-to-3d"],"idempotency":"required","cancellation":"task","agent_scope":"3d"},
-          "description": "Generate a 3D model from an English text description.",
+          "description": "Generate a 3D model from an English text description. It always builds a new model with a new shape: never use it to retexture, remesh, rig, split or convert an existing model (retexture_model, process_model and convert_model_format do that). A model the person wants anew or in another shape is made here, since no processing step changes the shape.",
           "model_argument": "model",
           "model_choices": {"from": "available_offerings", "require_parameters": ["prompt"]},
           "capability": "text-to-3d",
@@ -9647,7 +9669,7 @@
           "canvas_source": "bind",
           "selection_mask": "ignore",
           "execution": {"implementation_key":"generation.execute","effects":["PAID_TASK"],"scope":"session","domains":["model-3d"],"capabilities":["image-to-3d","text-to-3d"],"idempotency":"required","cancellation":"task","agent_scope":"3d"},
-          "description": "Generate a 3D model from reference image(s). Check first: if this turn carries no attached or selected picture, the person has not said which picture to use (only \"this one\" or \"it\", a description of a picture on the board, or a card choice other than a picture, such as 2D or 3D, does not say; a handle, a clear description of a picture of the conversation, or the picture just picked on a choice card does) and the context says the board holds layers the conversation does not have, call view_canvas once before this tool, even when the conversation already has a picture (board layers added since the last turn come before earlier pictures), and use its @canvasN handle. Without references the images selected on the workspace are used. How many pictures a model uses depends on the model picked for 3D (stated below when known): never say that pictures beyond that number are used, or that they are used as views of one object. When a result has reference_note, including while the step waits on its approval card, it states the facts about the pictures: which pictures are used, how many were given, and that using several pictures needs a model that takes several pictures. Your reply must state each of these facts; put them in your own words if you like. Several views of the same object (a front view plus left, back or right views) belong to create_model_3d_from_views instead, which also runs Rodin with each picture's view. For a model that takes angle marks for its pictures (Rodin), say in view_labels which side of the object each picture shows when you can see it; the server ignores view_labels for any other model.",
+          "description": "Generate a 3D model from reference image(s). It always builds a new model with a new shape: never use it to retexture, remesh, rig, split or convert an existing model (retexture_model, process_model and convert_model_format do that). A model the person wants anew or in another shape is made here, since no processing step changes the shape. Check first: if this turn carries no attached or selected picture, the person has not said which picture to use (only \"this one\" or \"it\", a description of a picture on the board, or a card choice other than a picture, such as 2D or 3D, does not say; a handle, a clear description of a picture of the conversation, or the picture just picked on a choice card does) and the context says the board holds layers the conversation does not have, call view_canvas once before this tool, even when the conversation already has a picture (board layers added since the last turn come before earlier pictures), and use its @canvasN handle. Without references the images selected on the workspace are used. How many pictures a model uses depends on the model picked for 3D (stated below when known): never say that pictures beyond that number are used, or that they are used as views of one object. When a result has reference_note, including while the step waits on its approval card, it states the facts about the pictures: which pictures are used, how many were given, and that using several pictures needs a model that takes several pictures. Your reply must state each of these facts; put them in your own words if you like. Several views of the same object (a front view plus left, back or right views) belong to create_model_3d_from_views instead, which also runs Rodin with each picture's view. For a model that takes angle marks for its pictures (Rodin), say in view_labels which side of the object each picture shows when you can see it; the server ignores view_labels for any other model.",
           "default_to_selection": true,
           "model_argument": "model",
           "model_choices": {"from": "available_offerings", "require_parameters": ["reference-image"], "exclude_parameters": ["reference-views"], "exclude_offerings": ["tripo/geometry/smartsegment-image", "meshy/meshy-7.5-multiview/image-to-3d"]},
@@ -9859,7 +9881,7 @@
           "canvas_source": "ignore",
           "selection_mask": "ignore",
           "execution": {"implementation_key":"generation.execute","effects":["PAID_TASK"],"scope":"session","domains":["model-3d"],"capabilities":["retexture"],"idempotency":"required","cancellation":"task","agent_scope":"3d"},
-          "description": "Re-texture a finished 3D model of this session from an English text prompt or one reference image, exactly as the selected service's inputs and input_rules in list_offerings allow: some services require both, others take a prompt or an image but not both (an input_rules entry over prompt and the image input with maximum 1), and then you give only one of them. An input with supply=chat_image is a picture from this chat, passed in reference_handles (such as @img1); when it has required=true the step cannot run without it, so ask the person to attach one image instead of trying other arguments. The service must accept the model as its source (see list_offerings). The Auto mode runs it without a card; in the Strict mode, and in the Approve mode when no approved plan covers it, the user must approve it before it runs. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one.",
+          "description": "Re-texture a finished 3D model of this session from an English text prompt or one reference image, exactly as the selected service's inputs and input_rules in list_offerings allow: some services require both, others take a prompt or an image but not both (an input_rules entry over prompt and the image input with maximum 1), and then you give only one of them. An input with supply=chat_image is a picture from this chat, passed in reference_handles (such as @img1); when it has required=true the step cannot run without it, so ask the person to attach one image instead of trying other arguments. The service must accept the model as its source (see list_offerings). The Auto mode runs it without a card; in the Strict mode, and in the Approve mode when no approved plan covers it, the user must approve it before it runs. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one. The result names the model it really used in source_model: say its handle and version in the reply.",
           "ignore_user_model": true,
           "capability": "retexture",
           "fallback_capability": "retexture",
@@ -9933,6 +9955,7 @@
               "no_offering": "No available offering can run {step} right now.",
               "invalid_input": "The request was rejected before submission: {detail}",
               "unavailable": "Model processing is not available in this deployment.",
+              "source_choice": "Nothing was submitted. No 3D model is selected and the person did not say which one to use, but {step} costs credits and this session has several models it can run on: {models}. This call named {source}. Do not choose for the person: ask in one sentence which model to use, offering these by handle and version, and call again with the one they choose.",
               "source_confirmation": "Nothing was submitted. The person has {selected} selected{reason}, but this call would run {step} on another model, {source}, which costs credits. Do not switch models on your own: in one or two sentences tell the person why the selected model cannot be used (when it cannot) and ask whether to use {source} instead{options}. Offer only these options; never offer a service on a model it cannot take. Call again with {source} only after the person agrees in their reply.",
               "selected_source_incompatible": ", and no available service accepts it for this step",
               "selected_service_refused": "; {reasons}",
@@ -9997,7 +10020,7 @@
             "cancellation": "task",
             "agent_scope": "3d"
           },
-          "description": "Process one owned model with a paid step: a step that changes the model, its topology, its surface, its size or its file format, and costs the credits the tool result quotes. The zero-credit report steps are not here: printability analysis and rig-check are analyze_model steps (call analyze_model with step analyze-printability or step rig-check), so never call this tool for a report. This tool submits one Task for one step and counts as 1 3D step however many files it yields; a pure file-format change belongs to convert_model_format. The mesh segmentation operation splits a model into parts; mesh part completion is available only when a compatible Offering is enabled. Completion accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. UV unwrap may remove textures; resize requires one exact dimension; multi-color print returns a 3MF print archive, not a 3D model preview. Check list_offerings for source constraints and exact parameters. If the model will be rigged next, choose the remesh topology and target face count from chain_limits[].compatible there; the default settings can exceed the rigging source limit. All steps follow session approval policy. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person on an approval card. In the Approve mode the capabilities the policy lists wait for the person on an approval card; every other step, one with extra credits included (for example Tripo rigging or decimation with additional export formats), is approved automatically. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. Before rigging a character that is not a plain biped humanoid, call analyze_model with step rig-check on it first and pass the report's recommended type as rig_type. Bang segmentation of a local model needs one reference image from this chat: pass its handle in reference_handles. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one.",
+          "description": "Process one owned model with a paid step: a step that changes the model, its topology, its surface, its size or its file format, and costs the credits the tool result quotes. The zero-credit report steps are not here: printability analysis and rig-check are analyze_model steps (call analyze_model with step analyze-printability or step rig-check), so never call this tool for a report. This tool submits one Task for one step and counts as 1 3D step however many files it yields; a pure file-format change belongs to convert_model_format. The mesh segmentation operation splits a model into parts; mesh part completion is available only when a compatible Offering is enabled. Completion accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. UV unwrap may remove textures; resize requires one exact dimension; multi-color print returns a 3MF print archive, not a 3D model preview. Check list_offerings for source constraints and exact parameters. If the model will be rigged next, choose the remesh topology and target face count from chain_limits[].compatible there; the default settings can exceed the rigging source limit. All steps follow session approval policy. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person on an approval card. In the Approve mode the capabilities the policy lists wait for the person on an approval card; every other step, one with extra credits included (for example Tripo rigging or decimation with additional export formats), is approved automatically. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. Before rigging a character that is not a plain biped humanoid, call analyze_model with step rig-check on it first and pass the report's recommended type as rig_type. Bang segmentation of a local model needs one reference image from this chat: pass its handle in reference_handles. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one. The result names the model it really used in source_model: say its handle and version in the reply.",
           "ignore_user_model": true,
           "capability": "remesh",
           "fallback_capability": "remesh",
@@ -10232,6 +10255,7 @@
               "no_offering": "No available offering can run {step} right now.",
               "invalid_input": "The request was rejected before submission: {detail}",
               "unavailable": "Model processing is not available in this deployment.",
+              "source_choice": "Nothing was submitted. No 3D model is selected and the person did not say which one to use, but {step} costs credits and this session has several models it can run on: {models}. This call named {source}. Do not choose for the person: ask in one sentence which model to use, offering these by handle and version, and call again with the one they choose.",
               "source_confirmation": "Nothing was submitted. The person has {selected} selected{reason}, but this call would run {step} on another model, {source}, which costs credits. Do not switch models on your own: in one or two sentences tell the person why the selected model cannot be used (when it cannot) and ask whether to use {source} instead{options}. Offer only these options; never offer a service on a model it cannot take. Call again with {source} only after the person agrees in their reply.",
               "selected_source_incompatible": ", and no available service accepts it for this step",
               "selected_service_refused": "; {reasons}",
@@ -10391,7 +10415,7 @@
             "retexture",
             "format-conversion"
           ],"idempotency":"required","cancellation":"task","agent_scope":"3d"},
-          "description": "Propose an ordered persistent processing plan for a finished 3D model in this session. Prefer this over multiple process_model calls for chains such as mesh segmentation then part completion, or remesh then rigging then animation. A single step is one process_model call, not a plan, and a report the person only wants is one analyze_model call; do not open a plan for one step. The plan service, not Chat, executes steps in order through normal public Tasks, preserving finished steps on failure. Source accepts a platform task ID, @model handle or @selected (only when the system prompt lists one), optionally a saved model asset ID. Each steps item has capability (remesh, mesh-segmentation, mesh-completion, rigging, animation, retexture, format-conversion, and the other declared processing operations), optional offering_id and parameters (Offering parameter names from list_offerings; defaults apply). Mesh completion is available only when a compatible Offering is enabled, and accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. Never provide source or consent parameters inside a step. When a later step declares max_source_triangles in list_offerings, choose the earlier remesh step's topology and target face count from its chain_limits[].compatible so the chain fits; a plan over the limit is refused before any step is paid. Animation must follow rigging or start from a rigged source, and needs action_id (Meshy) or animation_action (Tripo). A rigging step takes rig_type, spec, skeleton_template and include_fingers when its service declares them (see list_offerings); for a character that is not a plain biped humanoid, run analyze_model with step rig-check first and give the report's recommended type as rig_type. Each paid step has its own exact grant under session approval policy. If human approval is needed, the plan waits in the processing panel, where the person confirms each step and its cost; do not claim an in-chat approval card was created. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person. In the Approve mode the capabilities the policy lists (the modeling steps; remesh, rigging, animation and other processing steps are approved automatically whatever they cost) wait for the person. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. The result reports plan_id, steps, cost and state, not completed models. Use get_processing_plan to observe; never submit the same chain through process_model as well. Additional declared operations include uv-unwrap, resize, analyze-printability and multi-color-print when an Offering is available. A report or print archive cannot serve as the next model source; use such operations only as a final step. A step may be followed by the server-evaluated checkpoint the session's approved production plan declares for that capability; when it fails the plan stops before the next step, and you revise the plan with revise_processing_plan (insert a declared contingency, replace or skip an unstarted step, retry a failed step, or waive the checkpoint within the declared limit) instead of creating a second plan. An approved contingency's estimate is already part of the approved budget, so inserting it needs no new approval. No implicit remesh or auto-size. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one.",
+          "description": "Propose an ordered persistent processing plan for a finished 3D model in this session. Prefer this over multiple process_model calls for chains such as mesh segmentation then part completion, or remesh then rigging then animation. A single step is one process_model call, not a plan, and a report the person only wants is one analyze_model call; do not open a plan for one step. The plan service, not Chat, executes steps in order through normal public Tasks, preserving finished steps on failure. Source accepts a platform task ID, @model handle or @selected (only when the system prompt lists one), optionally a saved model asset ID. Each steps item has capability (remesh, mesh-segmentation, mesh-completion, rigging, animation, retexture, format-conversion, and the other declared processing operations), optional offering_id and parameters (Offering parameter names from list_offerings; defaults apply). Mesh completion is available only when a compatible Offering is enabled, and accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. Never provide source or consent parameters inside a step. When a later step declares max_source_triangles in list_offerings, choose the earlier remesh step's topology and target face count from its chain_limits[].compatible so the chain fits; a plan over the limit is refused before any step is paid. Animation must follow rigging or start from a rigged source, and needs action_id (Meshy) or animation_action (Tripo). A rigging step takes rig_type, spec, skeleton_template and include_fingers when its service declares them (see list_offerings); for a character that is not a plain biped humanoid, run analyze_model with step rig-check first and give the report's recommended type as rig_type. Each paid step has its own exact grant under session approval policy. If human approval is needed, the plan waits in the processing panel, where the person confirms each step and its cost; do not claim an in-chat approval card was created. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person. In the Approve mode the capabilities the policy lists (the modeling steps; remesh, rigging, animation and other processing steps are approved automatically whatever they cost) wait for the person. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. The result reports plan_id, steps, cost and state, not completed models. Use get_processing_plan to observe; never submit the same chain through process_model as well. Additional declared operations include uv-unwrap, resize, analyze-printability and multi-color-print when an Offering is available. A report or print archive cannot serve as the next model source; use such operations only as a final step. A step may be followed by the server-evaluated checkpoint the session's approved production plan declares for that capability; when it fails the plan stops before the next step, and you revise the plan with revise_processing_plan (insert a declared contingency, replace or skip an unstarted step, retry a failed step, or waive the checkpoint within the declared limit) instead of creating a second plan. An approved contingency's estimate is already part of the approved budget, so inserting it needs no new approval. No implicit remesh or auto-size. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one. The result names the model it really used in source_model: say its handle and version in the reply.",
           "ignore_user_model": true,
           "capability": "remesh",
           "fallback_capability": "remesh",
@@ -10472,6 +10496,7 @@
               "revision_applied": "修订已应用；计划在已批准的预算与预案内继续。",
               "contingency_unknown": "已批准的制作计划里没有这个预案，未改动计划。",
               "checkpoint_unavailable": "检查点无法评估（模型文件或报告不可读），已记为未知并继续；不要据此声称检查通过。",
+              "source_choice": "未建立计划。用户没有选中也没有说明用哪个 3D 模型，而这一步会产生费用，本会话有多个可用的模型：{models}。这次调用写的是 {source}。不要替用户决定：用一句话问用哪个，按句柄和版本列出这些模型，用户选定后再调用。",
               "source_confirmation": "未建立计划。用户当前选中的是 {selected}{reason}，这次计划的来源却是另一个模型 {source}，会产生费用。不要自行更换来源：先用一两句话说明原因，询问是否改用 {source}{options}。只给这些选项，不要推荐接不了该模型的服务；用户在回复里同意后再调用。",
               "selected_source_incompatible": "，没有可用的服务能接受它做这一步",
               "selected_service_refused": "；{reasons}",
@@ -10496,7 +10521,7 @@
           "canvas_source": "ignore",
           "selection_mask": "ignore",
           "execution": {"implementation_key":"generation.execute","effects":["PAID_TASK"],"scope":"session","domains":["model-3d"],"capabilities":["format-conversion"],"idempotency":"required","cancellation":"task","agent_scope":"3d"},
-          "description": "Convert a finished 3D model of this session to another file format, and nothing else. Use it when the person wants the model in another format: a local conversion (static GLB to glTF, a platform GLB packed to a glTF bundle) costs 0 credits and runs at once, while a service conversion (Meshy Convert in one run for every format it supports, or an uploaded GLB to STL) costs the credits the tool result quotes and follows session approval. Do not use it for a step that changes geometry, topology, surface or size: those are process_model steps (a conversion inside a longer chain belongs to that chain's plan_model_processing plan). Do not use process_model for a pure format change either.",
+          "description": "Convert a finished 3D model of this session to another file format, and nothing else. Use it when the person wants the model in another format: a local conversion (static GLB to glTF, a platform GLB packed to a glTF bundle) costs 0 credits and runs at once, while a service conversion (Meshy Convert in one run for every format it supports, or an uploaded GLB to STL) costs the credits the tool result quotes and follows session approval. Do not use it for a step that changes geometry, topology, surface or size: those are process_model steps (a conversion inside a longer chain belongs to that chain's plan_model_processing plan). Do not use process_model for a pure format change either. The result names the model it really used in source_model: say its handle and version in the reply.",
           "ignore_user_model": true,
           "capability": "format-conversion",
           "fallback_capability": "format-conversion",
@@ -10539,6 +10564,7 @@
               "format_converting": "The platform is already converting this model to {format} in the background; nothing was submitted. Do not run it again: the file arrives on its own when that conversion finishes, so tell the person it is on its way.",
               "format_oversize": "The {format} file of this model was too large, so the platform did not save it. Nothing was submitted: converting again would be charged and give a file of the same size. Tell the person so; if they need {format}, offer to reduce the polygon count with a remesh first, which is charged separately.",
               "format_unavailable": "Nothing was submitted. No available service can convert this model to {format} right now: the services that deliver {format} do not accept this model (for example it is over their size limit or they take only their own provider's results) or are not available, and the converters that do accept it deliver a fixed different format: {formats}. Tell the person this in one or two sentences, without saying the model itself is broken, and offer one of those formats, or another model that a service can convert to {format} (see list_offerings). Do not call again with the same format on this model.",
+              "source_choice": "Nothing was submitted. No 3D model is selected and the person did not say which one to use, but {step} costs credits and this session has several models it can run on: {models}. This call named {source}. Do not choose for the person: ask in one sentence which model to use, offering these by handle and version, and call again with the one they choose.",
               "source_confirmation": "Nothing was submitted. The person has {selected} selected{reason}, but this call would run {step} on another model, {source}, which costs credits. Do not switch models on your own: in one or two sentences tell the person why the selected model cannot be used (when it cannot) and ask whether to use {source} instead{options}. Offer only these options; never offer a service on a model it cannot take. Call again with {source} only after the person agrees in their reply.",
               "selected_source_incompatible": ", and no available service accepts it for this step",
               "selected_service_refused": "; {reasons}",
@@ -11799,27 +11825,27 @@
             "description": "展示、预览或宣传用模型，不以实时运行或打印为目标。",
             "recommended_offerings": {
               "text-to-3d": [
-                "tripo/tripo-v3.1-full/text-to-3d",
+                "tripo/tripo-h3.5/text-to-3d",
                 "meshy/meshy-7.5/text-to-3d",
                 "hyper3d/rodin-gen-2.5/text-to-3d"
               ],
               "image-to-3d": [
-                "tripo/tripo-v3.1-full/image-to-3d",
+                "tripo/tripo-h3.5/image-to-3d",
                 "meshy/meshy-7.5/image-to-3d",
                 "hyper3d/rodin-gen-2.5/image-to-3d"
               ],
               "multiview-to-3d": [
-                "tripo/tripo-v3.1-multiview/image-to-3d"
+                "tripo/tripo-h3.5-multiview/image-to-3d"
               ]
             },
             "overrides_not_needed": [
-              "tripo/tripo-v3.1-full/text-to-3d",
+              "tripo/tripo-h3.5/text-to-3d",
               "meshy/meshy-7.5/text-to-3d",
               "hyper3d/rodin-gen-2.5/text-to-3d",
-              "tripo/tripo-v3.1-full/image-to-3d",
+              "tripo/tripo-h3.5/image-to-3d",
               "meshy/meshy-7.5/image-to-3d",
               "hyper3d/rodin-gen-2.5/image-to-3d",
-              "tripo/tripo-v3.1-multiview/image-to-3d"
+              "tripo/tripo-h3.5-multiview/image-to-3d"
             ],
             "reason": "展示用途不限制面数，优先完整细节与观感，并选用当前可用的高保真模型。",
             "budget": {
@@ -11868,6 +11894,12 @@
               "tripo/tripo-v3.1-multiview/image-to-3d": {
                 "face_limit": 20000,
                 "smart_low_poly": true,
+                "texture_quality": "standard",
+                "export_texture_format": "PNG",
+                "export_texture_size": "2k",
+                "export_pivot_bottom_center": true
+              },
+              "tripo/tripo-h3.5-multiview/image-to-3d": {
                 "texture_quality": "standard",
                 "export_texture_format": "PNG",
                 "export_texture_size": "2k",
@@ -12024,6 +12056,12 @@
                 "export_texture_size": "2k",
                 "export_pivot_bottom_center": true
               },
+              "tripo/tripo-h3.5-multiview/image-to-3d": {
+                "texture_quality": "standard",
+                "export_texture_format": "PNG",
+                "export_texture_size": "2k",
+                "export_pivot_bottom_center": true
+              },
               "meshy/meshy-t2.5/text-to-3d": {
                 "target_polycount": 8000
               },
@@ -12144,6 +12182,9 @@
                 "smart_low_poly": true,
                 "texture_quality": "standard"
               },
+              "tripo/tripo-h3.5-multiview/image-to-3d": {
+                "texture_quality": "standard"
+              },
               "meshy/meshy-7.5/text-to-3d": {
                 "target_polycount": 50000,
                 "should_remesh": true,
@@ -12172,20 +12213,20 @@
             "recommended_offerings": {
               "text-to-3d": [
                 "meshy/meshy-7.5/text-to-3d",
-                "tripo/tripo-v3.1-full/text-to-3d"
+                "tripo/tripo-h3.5/text-to-3d"
               ],
               "image-to-3d": [
                 "meshy/meshy-7.5/image-to-3d",
-                "tripo/tripo-v3.1-full/image-to-3d"
+                "tripo/tripo-h3.5/image-to-3d"
               ]
             },
             "overrides_not_needed": [
               "meshy/meshy-7.5/text-to-3d",
               "meshy/meshy-7.5/image-to-3d",
-              "tripo/tripo-v3.1-full/text-to-3d",
-              "tripo/tripo-v3.1-full/image-to-3d"
+              "tripo/tripo-h3.5/text-to-3d",
+              "tripo/tripo-h3.5/image-to-3d"
             ],
-            "reason": "打印需要完整细节与水密网格；优先 Meshy 7.5 的高细节输出，其次 Tripo v3.1。Tripo 默认导出全部六种格式（GLB、USDZ、FBX、OBJ、STL、3MF），转换保持基础价；打印实际用到的切片格式是 STL 与 3MF，其余格式一并交付。",
+            "reason": "打印需要完整细节与水密网格；优先 Meshy 7.5 的高细节输出，其次 Tripo H3.5。Tripo 默认导出全部六种格式（GLB、USDZ、FBX、OBJ、STL、3MF），转换保持基础价；打印实际用到的切片格式是 STL 与 3MF，其余格式一并交付。",
             "pipeline": [
               {
                 "capability": "analyze-printability"
@@ -12577,6 +12618,8 @@
           "started": "已批准，开始用 {model} 生成。",
           "succeeded": "{model} 生成完成。",
           "succeeded_with_note": "生成完成。{note}",
+          "source_model": "{result}来源模型：{source}。",
+          "source_version": "{handle}（{version}）",
           "denied": "已拒绝这次生成，没有消耗积分。",
           "submit_failed": "批准后提交没有成功，没有消耗积分。如仍需要，请在对话里重新发起。",
           "failed_may_have_charged": "这一步没有拿到结果，服务商可能已经扣费；重新生成可能再次计费。任务详情里如果有「重新取回结果」，可以先免费取回。详情：{detail}",
@@ -13055,7 +13098,7 @@
             "description": "用同一物体的正面加左侧、背面或右侧（2–4 张）生成 3D 模型；三视图组的图片和视角由服务端从组里取。",
             "group": "common",
             "capability": "image-to-3d",
-            "model_ids": ["tripo-v3.1-multiview"],
+            "model_ids": ["tripo-h3.5-multiview", "tripo-v3.1-multiview"],
             "tool_name": "create_model_3d_from_views",
             "tool_arguments": {}
           }
@@ -18446,6 +18489,8 @@
         "chat.agent.consent_reconcile_content",
         "chat.agent.prompt_report",
         "chat.processing.failures.advice",
+        "chat.processing.rebuild_correction",
+        "chat.processing.picture_correction",
         "chat.canvas_layers.context_template",
         "chat.canvas_layers.empty_message",
         "chat.canvas_layers.canvas_turn_message",
@@ -18499,7 +18544,7 @@
             "ui.harness.task_source_mode": "Model selection mode",
             "ui.harness.agent_source_help": "Name a version in the chat, or the Agent uses a compatible current model, then the only compatible source. It explains missing or ambiguous sources.",
             "ui.harness.source_kind": "Model source",
-            "ui.harness.auto_selected_service": "The only available service was selected automatically. Takes effect after saving.",
+            "ui.harness.auto_selected_service": "A service was selected automatically. Takes effect after saving.",
             "ui.harness.upload.preview": "View",
             "ui.harness.upload.preview_title": "View uploaded model",
             "ui.harness.upload.preview_help": "Drag to rotate, scroll to zoom. Viewing does not change the current object or feature settings.",
@@ -21108,6 +21153,7 @@
             "ui.studio.composer.mention.source_canvas": "Canvas",
             "ui.studio.composer.mention.token_board": "Canvas",
             "ui.studio.composer.mention.group_canvas": "On canvas",
+            "ui.studio.composer.mention.group_model": "3D models",
             "ui.studio.composer.mention.group_library": "Library",
             "ui.studio.composer.drop_hint": "Release to add as an attachment",
             "ui.studio.window_drop.chat_title": "Chat",
@@ -23046,7 +23092,7 @@
             "chat.model3d_usage.profiles[id=web_ar].reason": "Web and AR need fewer triangles and smaller textures; Meshy 7.5's low triangle count and 2K textures come first, with P2 as an alternative.",
             "chat.model3d_usage.profiles[id=print].label": "3D printing",
             "chat.model3d_usage.profiles[id=print].description": "A solid model for 3D printing; full detail is kept and a watertight mesh is required so it can be sliced.",
-            "chat.model3d_usage.profiles[id=print].reason": "Printing needs full detail and a watertight mesh; prefer Meshy 7.5's high-detail output, then Tripo v3.1. Tripo exports all six formats by default (GLB, USDZ, FBX, OBJ, STL, 3MF) and the conversions stay at the basic price; printing slices from STL and 3MF, and the other formats come with them.",
+            "chat.model3d_usage.profiles[id=print].reason": "Printing needs full detail and a watertight mesh; prefer Meshy 7.5's high-detail output, then Tripo H3.5. Tripo exports all six formats by default (GLB, USDZ, FBX, OBJ, STL, 3MF) and the conversions stay at the basic price; printing slices from STL and 3MF, and the other formats come with them.",
             "chat.model3d_usage.brief.fields[name=purpose].label": "Purpose",
             "chat.model3d_usage.brief.fields[name=image_use].label": "2D purpose",
             "chat.model3d_usage.brief.fields[name=image_transparent].label": "Transparent background",
@@ -23469,6 +23515,8 @@
             "chat.agent.prompt_report.layers.negative_prompt": "default negative prompt",
             "chat.agent.prompt_report.layers.truncation": "length limit",
             "chat.agent.prompt_report.layers.prepared_input": "frozen prepared prompt",
+            "chat.processing.rebuild_correction": "This step is not submitted yet. The person asked for a step on {model}, but this call would build a new model from scratch, with a different shape. Use a processing tool instead: retexture_model for the texture, process_model for remeshing, rigging, splitting and the like, with {model} as the source and the picture as a reference. When the person does want a new model, repeat this call with the same arguments and it runs as usual. Do not mention this check to the user.",
+            "chat.processing.picture_correction": "This step is not submitted yet. The person named, selected or attached {pictures}, and this call uses none of these pictures. Check their words for the picture they mean: when it is one of these, call again with it. When they mean another one (for example one is selected but they say \"the first picture\"), or the picture you gave was made from theirs, repeat this call with the same arguments and it runs as usual; say in the reply which picture was used. Do not mention this check to the user.",
             "chat.processing.failures.advice.input_invalid": "Choose another source or regenerate the input; do not retry the same incompatible source.",
             "chat.processing.failures.advice.parameter_invalid": "Adjust the parameters within the Offering's contract; for a failed checkpoint use a declared contingency or ask the person.",
             "chat.processing.failures.advice.upstream_capacity": "Wait for the provider and retry later; the input and parameters need no change.",
@@ -23488,8 +23536,8 @@
             "chat.agent.refetch_unavailable_content.repeated_failure": "fetching this result again already failed for exactly the same reason as the task itself ({cause}). A refetch reuses the settings the task was generated with and the same provider result, so another try would fail the same way; it is no longer offered. Tell the user plainly why the result cannot be recovered; a new generation would charge again and needs their explicit decision. Do not call recover_task_result again for this task",
             "chat.agent.refetch_unavailable_content.delivered": "the result of this task was already fetched again as task {task_id}, which succeeded; there is nothing left to fetch and nothing was started or charged. Present the result of {task_id} as the recovered result (use get_task on it), and do not call recover_task_result again for this task",
             "chat.agent_scope.mock_refusal": "The current mode does not allow this request (it needs {tool}); this step is currently unavailable and cannot be done.",
-            "chat.tools[name=process_model].description": "Process one owned model with a paid step: a step that changes the model, its topology, its surface, its size or its file format, and costs the credits the tool result quotes. The zero-credit report steps are not here: printability analysis and rig-check are analyze_model steps (call analyze_model with step analyze-printability or step rig-check), so never call this tool for a report. This tool submits one Task for one step and counts as 1 3D step however many files it yields; a pure file-format change belongs to convert_model_format. The mesh segmentation operation splits a model into parts; mesh part completion is available only when a compatible Offering is enabled. Completion accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. UV unwrap may remove textures; resize requires one exact dimension; multi-color print returns a 3MF print archive, not a 3D model preview. Check list_offerings for source constraints and exact parameters. If the model will be rigged next, choose the remesh topology and target face count from chain_limits[].compatible there; the default settings can exceed the rigging source limit. All steps follow session approval policy. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person on an approval card. In the Approve mode the capabilities the policy lists wait for the person on an approval card; every other step, one with extra credits included (for example Tripo rigging or decimation with additional export formats), is approved automatically. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. Before rigging a character that is not a plain biped humanoid, call analyze_model with step rig-check on it first and pass the report's recommended type as rig_type. Bang segmentation of a local model needs one reference image from this chat: pass its handle in reference_handles. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one.",
-            "chat.tools[name=plan_model_processing].description": "Propose an ordered persistent processing plan for a finished 3D model in this session. Prefer this over multiple process_model calls for chains such as mesh segmentation then part completion, or remesh then rigging then animation. A single step is one process_model call, not a plan, and a report the person only wants is one analyze_model call; do not open a plan for one step. The plan service, not Chat, executes steps in order through normal public Tasks, preserving finished steps on failure. Source accepts a platform task ID, @model handle or @selected (only when the system prompt lists one), optionally a saved model asset ID. Each steps item has capability (remesh, mesh-segmentation, mesh-completion, rigging, animation, retexture, format-conversion, and the other declared processing operations), optional offering_id and parameters (Offering parameter names from list_offerings; defaults apply). Mesh completion is available only when a compatible Offering is enabled, and accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. Never provide source or consent parameters inside a step. When a later step declares max_source_triangles in list_offerings, choose the earlier remesh step's topology and target face count from its chain_limits[].compatible so the chain fits; a plan over the limit is refused before any step is paid. Animation must follow rigging or start from a rigged source, and needs action_id (Meshy) or animation_action (Tripo). A rigging step takes rig_type, spec, skeleton_template and include_fingers when its service declares them (see list_offerings); for a character that is not a plain biped humanoid, run analyze_model with step rig-check first and give the report's recommended type as rig_type. Each paid step has its own exact grant under session approval policy. If human approval is needed, the plan waits in the processing panel, where the person confirms each step and its cost; do not claim an in-chat approval card was created. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person. In the Approve mode the capabilities the policy lists (the modeling steps; remesh, rigging, animation and other processing steps are approved automatically whatever they cost) wait for the person. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. The result reports plan_id, steps, cost and state, not completed models. Use get_processing_plan to observe; never submit the same chain through process_model as well. Additional declared operations include uv-unwrap, resize, analyze-printability and multi-color-print when an Offering is available. A report or print archive cannot serve as the next model source; use such operations only as a final step. A step may be followed by the server-evaluated checkpoint the session's approved production plan declares for that capability; when it fails the plan stops before the next step, and you revise the plan with revise_processing_plan (insert a declared contingency, replace or skip an unstarted step, retry a failed step, or waive the checkpoint within the declared limit) instead of creating a second plan. An approved contingency's estimate is already part of the approved budget, so inserting it needs no new approval. No implicit remesh or auto-size. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one.",
+            "chat.tools[name=process_model].description": "Process one owned model with a paid step: a step that changes the model, its topology, its surface, its size or its file format, and costs the credits the tool result quotes. The zero-credit report steps are not here: printability analysis and rig-check are analyze_model steps (call analyze_model with step analyze-printability or step rig-check), so never call this tool for a report. This tool submits one Task for one step and counts as 1 3D step however many files it yields; a pure file-format change belongs to convert_model_format. The mesh segmentation operation splits a model into parts; mesh part completion is available only when a compatible Offering is enabled. Completion accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. UV unwrap may remove textures; resize requires one exact dimension; multi-color print returns a 3MF print archive, not a 3D model preview. Check list_offerings for source constraints and exact parameters. If the model will be rigged next, choose the remesh topology and target face count from chain_limits[].compatible there; the default settings can exceed the rigging source limit. All steps follow session approval policy. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person on an approval card. In the Approve mode the capabilities the policy lists wait for the person on an approval card; every other step, one with extra credits included (for example Tripo rigging or decimation with additional export formats), is approved automatically. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. Before rigging a character that is not a plain biped humanoid, call analyze_model with step rig-check on it first and pass the report's recommended type as rig_type. Bang segmentation of a local model needs one reference image from this chat: pass its handle in reference_handles. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one. The result names the model it really used in source_model: say its handle and version in the reply.",
+            "chat.tools[name=plan_model_processing].description": "Propose an ordered persistent processing plan for a finished 3D model in this session. Prefer this over multiple process_model calls for chains such as mesh segmentation then part completion, or remesh then rigging then animation. A single step is one process_model call, not a plan, and a report the person only wants is one analyze_model call; do not open a plan for one step. The plan service, not Chat, executes steps in order through normal public Tasks, preserving finished steps on failure. Source accepts a platform task ID, @model handle or @selected (only when the system prompt lists one), optionally a saved model asset ID. Each steps item has capability (remesh, mesh-segmentation, mesh-completion, rigging, animation, retexture, format-conversion, and the other declared processing operations), optional offering_id and parameters (Offering parameter names from list_offerings; defaults apply). Mesh completion is available only when a compatible Offering is enabled, and accepts only a successfully completed native Tripo Segment task from this same session; Smart Segmentation and Bang segmentation results are not valid sources. Never provide source or consent parameters inside a step. When a later step declares max_source_triangles in list_offerings, choose the earlier remesh step's topology and target face count from its chain_limits[].compatible so the chain fits; a plan over the limit is refused before any step is paid. Animation must follow rigging or start from a rigged source, and needs action_id (Meshy) or animation_action (Tripo). A rigging step takes rig_type, spec, skeleton_template and include_fingers when its service declares them (see list_offerings); for a character that is not a plain biped humanoid, run analyze_model with step rig-check first and give the report's recommended type as rig_type. Each paid step has its own exact grant under session approval policy. If human approval is needed, the plan waits in the processing panel, where the person confirms each step and its cost; do not claim an in-chat approval card was created. The approval mode (Auto, Approve or Strict, set by the person in the top bar) decides whether a step needs their approval. Auto approves every paid step. In the Strict mode every step waits for the person. In the Approve mode the capabilities the policy lists (the modeling steps; remesh, rigging, animation and other processing steps are approved automatically whatever they cost) wait for the person. In the Approve mode a step the approved plan covers runs within its remaining budget without a card, and a step outside the plan or beyond what remains waits for the person; with no approved plan the per-step rules of the Approve mode above apply. Read the quote in the tool result rather than assuming. It is unrelated to the Agent scope (2D, 3D or auto), which only limits your tools. Never tell the person to switch the Agent scope or the approval mode to obtain a confirmation. The result reports plan_id, steps, cost and state, not completed models. Use get_processing_plan to observe; never submit the same chain through process_model as well. Additional declared operations include uv-unwrap, resize, analyze-printability and multi-color-print when an Offering is available. A report or print archive cannot serve as the next model source; use such operations only as a final step. A step may be followed by the server-evaluated checkpoint the session's approved production plan declares for that capability; when it fails the plan stops before the next step, and you revise the plan with revise_processing_plan (insert a declared contingency, replace or skip an unstarted step, retry a failed step, or waive the checkpoint within the declared limit) instead of creating a second plan. An approved contingency's estimate is already part of the approved budget, so inserting it needs no new approval. No implicit remesh or auto-size. When several available services can run the step on this model and the person named none, the tool shows an in-chat choice card instead of choosing; call again with offering_id only after the person chose (or use_default_offering=true when they said the default is fine). When the person named a service that cannot take this model, or this call would run a service they did not choose, nothing runs: the result has service_confirmation_required, the reason and the workable options; ask the person, and do not call again without a service or with another one. The result names the model it really used in source_model: say its handle and version in the reply.",
             "chat.tools[name=process_model].processing.choice.source_provider_question": "This model's source provider has no available same-provider service for this step (it lacks the capability, or the model is past its retention or not accepted). Using another provider uploads the saved model file; its requirements for humanoid shape, facing direction and textures may not be met, and the step can still fail after you pay. Use one of the services below instead?",
             "chat.tools[name=plan_model_processing].processing.choice.source_provider_question": "This model's source provider has no available same-provider service for this step (it lacks the capability, or the model is past its retention or not accepted). Using another provider uploads the saved model file; its requirements for humanoid shape, facing direction and textures may not be met, and the step can still fail after you pay. Use one of the services below instead?",
             "chat.tools[name=create_gaussian_splat].description": "Generate Gaussian Splat (image to Gaussian Splat) from exactly one explicitly selected owned image. This distinct representation supports preview and raw .splat download, not mesh processing or mesh export. Never substitute a mesh model or silently choose one of several images.",
@@ -23508,6 +23556,8 @@
             "chat.pending_approvals.messages.started": "Approved. Generating with {model}.",
             "chat.pending_approvals.messages.succeeded": "{model} finished generating.",
             "chat.pending_approvals.messages.succeeded_with_note": "Finished generating. {note}",
+            "chat.pending_approvals.messages.source_model": "{result} Source model: {source}.",
+            "chat.pending_approvals.messages.source_version": "{handle} ({version})",
             "chat.pending_approvals.messages.denied": "This generation was declined. No credits were used.",
             "chat.pending_approvals.messages.submit_failed": "Submitting after approval did not succeed. No credits were used. If you still need it, ask again in the chat.",
             "chat.pending_approvals.messages.failed_may_have_charged": "This step returned no result, and the provider may already have charged for it; generating again may be charged again. If the task details offer “Fetch result again”, you can use that first at no charge. Details: {detail}",
@@ -23670,7 +23720,17 @@
             "Superlove 流行舞 (Superlove_Pop_Dance)": "Superlove pop dance",
             "Trimap 扩展像素": "Trimap expansion (px)",
             "Trimap 模糊半径": "Trimap blur radius",
-            "Tripo H3 v3.1 (最新)": "Tripo H3 v3.1 (Latest)",
+            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform. A model above 150 MB after retexturing, rigging or segmentation cannot be converted to other formats, so that step fails after it is submitted.",
+            "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; turning it on automatically switches off textures and PBR; takes longer (progress may stay at 99% for a long time).",
+            "精细 (detailed，最高几何质量，额外 +15 积分)": "Detailed (highest geometry quality, +15 credits)",
+            "低清图放大": "Upscale low-resolution input",
+            "生成前先放大低分辨率的输入图片，适合只有小图时使用；不另收积分，默认关闭。": "Upscales a low-resolution input picture before generation, for when only a small picture is available; no extra credits, off by default.",
+            "需要四边面或智能低模时选它；其他用途优先用 Tripo H3.5。": "Choose it when you need quads or Smart Low-Poly; for other uses prefer Tripo H3.5.",
+            "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。": "Quad output and Smart Low-Poly are not supported; use Tripo H3 v3.1 when they are needed.",
+            "三角面上限最高 500 万，适合需要高几何细节的展示模型。": "Up to 5 million triangles, suited to display models that need fine geometry.",
+            "可在生成前放大低分辨率的输入图片。": "Can upscale a low-resolution input picture before generation.",
+            "面数高、成本高于 Tripo H3 v3.1，游戏用途需要减面。": "High face count and a higher cost than Tripo H3 v3.1; game use needs decimation.",
+            "Tripo H3.5 多视图": "Tripo H3.5 Multiview",
             "Tripo H3 v3.1 多视图": "Tripo H3 v3.1 Multiview",
             "与参考图按顺序一一对应的视角，数量须与参考图相同、不可重复且必须包含正面；省略时按顺序为正面、左侧、背面、右侧。": "Views matching the reference images one to one, in order. The count must equal the number of reference images, views cannot repeat, and Front is required. When omitted, the order is Front, Left, Back, Right.",
             "参考图视角": "Reference image views",
@@ -24250,8 +24310,8 @@
             "本人已成功的平台任务保存的静态 GLB；不接受直接上传的文件。": "The static GLB saved by one of your successful platform tasks. Directly uploaded files are not accepted.",
             "本人拥有、已经成功交付的同模板 Meshy API 设计预览任务。": "A Meshy API design preview task of the same template that you own and that has been delivered successfully.",
             "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。": "A native Tripo text-to-3D or image-to-3D model that you own and that has completed successfully. Check reports, uploaded files, and models from other services are not accepted.",
-            "本人拥有且已成功的 Tripo v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。": "A Tripo v3.1 text-to-3D, image-to-3D or multiview-to-3D model that you own and that has completed successfully. Check reports, Tripo P2 results, uploaded files, and models from other services are not accepted.",
-            "可改走的路径：要保住贴图又降面，先用 Tripo v3.1 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。": "Alternative routes: to reduce the face count and keep the textures, generate a high-detail model with Tripo v3.1 first and then run this step on it (the face count of a Tripo P2 model is set when it is generated, so generate it again to change it). An existing Meshy or Rodin model can be reduced with Meshy remesh, but remesh does not keep textures, so follow it with retexturing.",
+            "本人拥有且已成功的 Tripo H3.5 或 v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。": "A Tripo H3.5 or v3.1 text-to-3D, image-to-3D or multiview-to-3D model that you own and that has completed successfully. Check reports, Tripo P2 results, uploaded files, and models from other services are not accepted.",
+            "可改走的路径：要保住贴图又降面，先用 Tripo H3.5 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。": "Alternative routes: to reduce the face count and keep the textures, generate a high-detail model with Tripo H3.5 first and then run this step on it (the face count of a Tripo P2 model is set when it is generated, so generate it again to change it). An existing Meshy or Rodin model can be reduced with Meshy remesh, but remesh does not keep textures, so follow it with retexturing.",
             "本人拥有的 JPG、PNG 或 WebP 图片，最多 20,000,000 字节。": "A JPG, PNG, or WebP image that you own, up to 20,000,000 bytes.",
             "本人拥有的 JPG、PNG 或 WebP 图片，最多 20,000,000 字节。每边至少 32 像素，总像素不超过 178,956,970。": "A JPG, PNG, or WebP image that you own, up to 20,000,000 bytes. Each side must be at least 32 pixels, and the total pixel count must not exceed 178,956,970.",
             "本人拥有的自包含静态 GLB；不限制生成服务。直接上传限 10 MiB；本人成功任务产出的 GLB 最多 70 MiB（以 data URI 内联）。": "A self-contained static GLB that you own, from any generation service. Direct uploads are limited to 10 MiB; a GLB produced by your own successful task can be up to 70 MiB (sent inline as a data URI).",
@@ -24263,7 +24323,7 @@
             "默认导出全部六种格式（共 1 积分，官方「导出格式」只要求至少一种：https://docs.meshy.ai/en/api/convert，2026-11-23 读取）。可以只选需要的格式，价格不变。Meshy Convert 只返回各格式的模型文件，不单独返回贴图或材质库：OBJ 文件里引用了一个材质库（如 temp.mtl），但这个文件不随结果提供；OBJ 的形状和贴图坐标（UV）完整，但没有材质和贴图。所选任一格式校验失败则任务失败。": "Exports all six formats by default (1 credit in total; the official format list requires at least one: https://docs.meshy.ai/en/api/convert, read 2026-11-23). You can pick only the formats you need at the same price. Meshy Convert returns only the model file of each format, with no separate textures or material library: the OBJ references a material library (such as temp.mtl) that is not provided with the result; its shape and texture coordinates (UVs) are complete, but it has no materials or textures. The task fails if any selected format fails its check.",
             "本服务固定请求全部六种官方格式；任一格式校验失败则任务失败。": "This service always requests all six official formats; if any format fails validation, the task fails.",
             "只重建网格几何（拓扑类型和目标面数），请按不保留贴图规划：上传或其他服务生成的模型重拓扑后实测是白模，Meshy 自己生成的模型也不保证贴图完好。重拓扑没有保持尺寸的选项，结果尺寸可能与源模型不同。需要贴图时，能用就先选带烘焙的减面；已重拓扑的模型要贴图就接换贴图，要原尺寸就接精确尺寸并按源模型高度设置。顺序上重拓扑要放在换贴图之前：Meshy 不允许对保留了四边面的换贴图任务再做重拓扑。": "Rebuilds the mesh geometry only (topology type and target face count); plan for lost textures: uploaded models and models from other services came back untextured (white) after remesh in testing, and textures on Meshy's own models are not guaranteed either. Remesh has no option to keep the size, so the result may differ in size from the source. When textures matter, prefer a decimation that bakes textures when one is available; to texture a remeshed model, follow with retexture, and to restore its size, follow with exact resize set to the source model's height. Remesh comes before retexture in a chain: Meshy does not allow remeshing a retexture task that kept its quads.",
-            "带烘焙的减面：固定把源模型的贴图烘焙到减面后的三角面模型上并同步展开 UV，用于把高细节模型降到用途面数预算内且保留贴图。来源只能是本人已成功的 Tripo H3 v3.1 文生、单图生或多视图 3D 模型，不接 Tripo P2 结果、上传文件或其他服务的模型。": "Decimation with baking: always bakes the source model's textures onto the decimated triangle model and unwraps its UVs, to bring a high-detail model within the purpose's face budget while keeping its textures. The source must be your own successful Tripo H3 v3.1 text-to-3D, single-image-to-3D or multiview-to-3D model; Tripo P2 results, uploaded files and models from other services are not accepted.",
+            "带烘焙的减面：固定把源模型的贴图烘焙到减面后的三角面模型上并同步展开 UV，用于把高细节模型降到用途面数预算内且保留贴图。来源只能是本人已成功的 Tripo H3.5 或 H3 v3.1 文生、单图生或多视图 3D 模型，不接 Tripo P2 结果、上传文件或其他服务的模型。": "Decimation with baking: always bakes the source model's textures onto the decimated triangle model and unwraps its UVs, to bring a high-detail model within the purpose's face budget while keeping its textures. The source must be your own successful Tripo H3.5 or H3 v3.1 text-to-3D, single-image-to-3D or multiview-to-3D model; Tripo P2 results, uploaded files and models from other services are not accepted.",
             "本服务固定请求并保存全部六种官方格式，其中 3MF 必须显式请求。": "This service always requests and saves all six official formats; 3MF must be requested explicitly.",
             "导出贴图尺寸": "Export texture size",
             "2K（2048 像素）": "2K (2048 pixels)",
@@ -32321,9 +32381,10 @@
       "provider_order": 5,
       "model_id": "tripo-v3.1-full",
       "model_family": "tripo-v3.1",
-      "model_name": "Tripo H3 v3.1 (最新)",
+      "model_name": "Tripo H3 v3.1",
       "knowledge": {
         "strengths": [
+          "需要四边面或智能低模时选它；其他用途优先用 Tripo H3.5。",
           "高精度几何与纹理，适合展示和打印。",
           "支持 PBR 材质与多种导出格式。",
           "对角色和道具的比例把握较好。"
@@ -32362,7 +32423,7 @@
       "features": [
         "advanced-model-form"
       ],
-      "recommended": true,
+      "recommended": false,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -33216,7 +33277,7 @@
       },
       "default": false,
       "domain": "model-3d",
-      "display_order": 1,
+      "display_order": 4,
       "capability_order": 0
     },
     {
@@ -33227,7 +33288,7 @@
       "provider_short_label": "TRIPO",
       "model_id": "tripo-v3.1",
       "model_family": "tripo-v3.1",
-      "model_name": "Tripo H3 v3.1 (最新)",
+      "model_name": "Tripo H3 v3.1",
       "knowledge": {
         "strengths": [
           "高精度几何与纹理，适合展示和打印。",
@@ -33909,9 +33970,10 @@
       "provider_short_label": "TRIPO",
       "model_id": "tripo-v3.1-full",
       "model_family": "tripo-v3.1",
-      "model_name": "Tripo H3 v3.1 (最新)",
+      "model_name": "Tripo H3 v3.1",
       "knowledge": {
         "strengths": [
+          "需要四边面或智能低模时选它；其他用途优先用 Tripo H3.5。",
           "高保真还原单张参考图的造型与纹理。",
           "几何质量高，适合展示和打印。",
           "支持 PBR 材质。"
@@ -33951,7 +34013,7 @@
       "features": [
         "advanced-model-form"
       ],
-      "recommended": true,
+      "recommended": false,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -34882,7 +34944,7 @@
       },
       "default": false,
       "domain": "model-3d",
-      "display_order": 1,
+      "display_order": 4,
       "capability_order": 1
     },
     {
@@ -34896,6 +34958,7 @@
       "model_name": "Tripo H3 v3.1 多视图",
       "knowledge": {
         "strengths": [
+          "需要四边面或智能低模时选它；其他用途优先用 Tripo H3.5。",
           "多视角约束提升背面和侧面的准确性。",
           "适合角色、道具等需要完整外形的资产。",
           "纹理质量高，支持 PBR。"
@@ -35883,7 +35946,7 @@
       "provider_short_label": "TRIPO",
       "model_id": "tripo-v3.1",
       "model_family": "tripo-v3.1",
-      "model_name": "Tripo H3 v3.1 (最新)",
+      "model_name": "Tripo H3 v3.1",
       "knowledge": {
         "strengths": [
           "高保真还原单张参考图的造型与纹理。",
@@ -36637,6 +36700,2711 @@
       "capability_order": 1
     },
     {
+      "id": "tripo/tripo-h3.5/text-to-3d",
+      "revision": "2026-12-29.1459.1",
+      "provider_id": "tripo",
+      "provider_name": "Tripo3D",
+      "provider_short_label": "TRIPO",
+      "provider_order": 5,
+      "model_id": "tripo-h3.5",
+      "model_family": "tripo-h3.5",
+      "model_name": "Tripo H3.5",
+      "knowledge": {
+        "strengths": [
+          "三角面上限最高 500 万，适合需要高几何细节的展示模型。",
+          "支持 PBR 材质与多种导出格式。"
+        ],
+        "weaknesses": [
+          "复杂多物体场景容易失败。",
+          "面数高、成本高于 Tripo H3 v3.1，游戏用途需要减面。"
+        ],
+        "limitations": [
+          "提示词应只描述一个物体。",
+          "文本提示词长度有上限。",
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。"
+        ],
+        "prompt": {
+          "language": "en",
+          "form": "descriptive",
+          "unit": "words",
+          "words_min": 30,
+          "words_max": 60,
+          "reads_text": true,
+          "negative_prompt": true
+        },
+        "reference_use": [
+          "none"
+        ],
+        "sources": [
+          {
+            "title": "Tripo text-to-model API",
+            "url": "https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard",
+            "checked_at": "2026-12-29"
+          },
+          {
+            "title": "Tripo pricing",
+            "url": "https://developers.tripo3d.ai/en/pricing",
+            "checked_at": "2026-12-29"
+          }
+        ]
+      },
+      "capability": "text-to-3d",
+      "adapter_key": "tripo.v3",
+      "enabled": true,
+      "features": [
+        "advanced-model-form"
+      ],
+      "recommended": true,
+      "credits_metered": true,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 3600,
+      "poll_interval_seconds": 2,
+      "retry": {
+        "max_attempts": 5,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 32,
+        "retryable": [
+          "rate_limited",
+          "upstream_unavailable",
+          "timed_out",
+          "transport"
+        ]
+      },
+      "materialize_attempts": 8,
+      "parameters": [
+        {
+          "name": "prompt",
+          "label": "提示词",
+          "type": "text",
+          "required": true,
+          "max_length": 1024,
+          "semantic": "prompt"
+        },
+        {
+          "name": "negative_prompt",
+          "label": "负向提示词",
+          "type": "text",
+          "max_length": 255,
+          "description": "描述不希望出现的内容（最多 255 字符）",
+          "presentation": {
+            "surface": "provider",
+            "control": "text"
+          },
+          "semantic": "negative-prompt"
+        },
+        {
+          "name": "texture",
+          "share_across_model_family": true,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "label": "生成纹理",
+          "type": "boolean",
+          "default": true,
+          "description": "默认生成纹理。",
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pbr",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            },
+            {
+              "when": {
+                "parameter": "texture",
+                "operator": "falsy"
+              },
+              "value": false
+            }
+          ],
+          "label": "PBR 材质",
+          "type": "boolean",
+          "default": true,
+          "description": "默认启用 PBR 材质，并启用纹理。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "auto_size",
+          "share_across_model_family": true,
+          "label": "自动真实尺寸",
+          "type": "boolean",
+          "description": "自动缩放至真实世界尺寸（单位：米），仅纹理模型可用",
+          "default": false,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "texture_quality",
+          "label": "纹理质量",
+          "type": "select",
+          "default": "extreme",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (standard)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed)"
+            },
+            {
+              "value": "extreme",
+              "label": "极致 (extreme，最高纹理档，较标准纹理额外 +20 积分)"
+            }
+          ],
+          "description": "默认使用最高的 extreme 纹理档；官方标称 8K，2026-10-19 实测原生 GLB 与导出格式的贴图均为 4096×4096。与 detailed 分属不同积分档位。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "texture_version",
+          "label": "纹理模型版本",
+          "type": "select",
+          "default": "v3.5-20260815",
+          "options": [
+            {
+              "value": "v3.5-20260815",
+              "label": "v3.5 (2026-08-15，最新)"
+            },
+            {
+              "value": "v3.0-20250812",
+              "label": "v3.0 (2025-08-12)"
+            }
+          ],
+          "description": "几何模型版本独立于纹理模型；默认明确使用最新纹理模型。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认使用当前最新纹理模型；Agent 可基于明确需求调整为本端点支持的其他版本并说明理由。"
+        },
+        {
+          "name": "geometry_quality",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": "detailed"
+            }
+          ],
+          "label": "几何质量",
+          "type": "select",
+          "default": "detailed",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (平衡速度与细节)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed，最高几何质量，额外 +15 积分)"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "face_limit",
+          "label": "面数上限",
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 5000000,
+          "maximum_when": [
+            {
+              "when": {
+                "parameter": "geometry_quality",
+                "operator": "equals",
+                "value": "standard"
+              },
+              "maximum": 2000000
+            }
+          ],
+          "default": 2000000,
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "number",
+            "step": 1000
+          },
+          "semantic": "polycount",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "model_seed",
+          "label": "模型随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定种子可复现相同几何结果",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "texture_seed",
+          "label": "纹理随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定的纹理随机种子可复现相同纹理结果（需与模型随机种子配合）",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "export_uv",
+          "label": "UV 展开",
+          "type": "boolean",
+          "default": true,
+          "description": "默认生成 UV 展开。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "generate_parts",
+          "label": "生成模式",
+          "type": "boolean",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。",
+          "default": false,
+          "options": [
+            {
+              "value": "false",
+              "label": "常规"
+            },
+            {
+              "value": "true",
+              "label": "分部件"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "notices": [
+              {
+                "when": {
+                  "parameter": "generate_parts",
+                  "operator": "truthy"
+                },
+                "message_key": "ui.tripo.mode.parts_notice",
+                "tone": "info"
+              }
+            ]
+          }
+        },
+        {
+          "name": "output_formats",
+          "label": "附加导出格式",
+          "type": "string-array",
+          "max_items": 6,
+          "options": [
+            {
+              "value": "GLTF",
+              "label": "GLTF"
+            },
+            {
+              "value": "USDZ",
+              "label": "USDZ"
+            },
+            {
+              "value": "FBX",
+              "label": "FBX"
+            },
+            {
+              "value": "OBJ",
+              "label": "OBJ"
+            },
+            {
+              "value": "STL",
+              "label": "STL"
+            },
+            {
+              "value": "3MF",
+              "label": "3MF"
+            }
+          ],
+          "description": "请求的已验证转换格式，默认六种。每种转换额外消耗 5 积分；贴图格式非 JPEG、贴图尺寸非 4K、原点移到底部中心任一开启时按进阶转换，每种 10 积分。由本次冻结输入的会话批准策略授权。GLTF 转换交付自包含的 GLB 主模型，必须选择；其余格式按用途选择，被选中的格式都是必需产物。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "multi-select"
+          },
+          "default": [
+            "GLTF",
+            "USDZ",
+            "FBX",
+            "OBJ",
+            "STL",
+            "3MF"
+          ],
+          "required": true,
+          "min_items": 1,
+          "required_items": [
+            "GLTF"
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "export_texture_format",
+          "label": "导出贴图格式",
+          "type": "select",
+          "default": "JPEG",
+          "options": [
+            {
+              "value": "JPEG",
+              "label": "JPEG（有损，上游默认）"
+            },
+            {
+              "value": "PNG",
+              "label": "PNG（无损）"
+            }
+          ],
+          "description": "格式转换导出的贴图格式。JPEG 体积小但有损，是上游默认，转换保持基础价；PNG 无损，法线贴图不会出现压缩块，但转换按进阶转换计价。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；需要无损贴图的用途（如游戏）在自己的声明里选 PNG，Agent 也可按需求说明理由选择。"
+        },
+        {
+          "name": "export_texture_size",
+          "label": "导出贴图尺寸",
+          "type": "select",
+          "default": "4k",
+          "options": [
+            {
+              "value": "2k",
+              "label": "2K（2048 像素）"
+            },
+            {
+              "value": "4k",
+              "label": "4K（4096 像素）"
+            },
+            {
+              "value": "8k",
+              "label": "8K（8192 像素）"
+            }
+          ],
+          "wire_values": {
+            "2k": 2048,
+            "4k": 4096,
+            "8k": 8192
+          },
+          "description": "格式转换导出的漫反射贴图边长。默认 4K，即上游默认，转换保持基础价；其他取值按进阶转换计价。生成的最高纹理档官方标称 8K（2026-10-19 实测原生与导出贴图均为 4096），需要不低于它时选 8K。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；用途要求更小或更大的贴图时在用途声明里写明，Agent 也可按需求说明理由调整合法取值。"
+        },
+        {
+          "name": "export_pivot_bottom_center",
+          "label": "导出原点移到底部中心",
+          "type": "boolean",
+          "default": false,
+          "description": "格式转换导出时把模型原点移到底部中心，上游默认关闭，开启时转换按进阶转换计价。游戏、实时用途按用途声明开启，便于在引擎里摆放和缩放；展示用途保持上游默认。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认保持上游原点；需要放进引擎按脚底摆放时由用途或 Agent 说明理由后开启。"
+        },
+        {
+          "name": "export_fbx_preset",
+          "label": "FBX 导出预设",
+          "type": "select",
+          "default": "blender",
+          "options": [
+            {
+              "value": "blender",
+              "label": "Blender"
+            },
+            {
+              "value": "3dsmax",
+              "label": "3ds Max"
+            },
+            {
+              "value": "mixamo",
+              "label": "Mixamo"
+            },
+            {
+              "value": "bake_scale",
+              "label": "烘焙缩放"
+            }
+          ],
+          "description": "FBX 转换的导出预设，上游默认 Blender，换预设不改变转换价格。官方页只说明“烘焙缩放”会把缩放变换烘焙进几何，其余预设的差异未写明；各引擎该选哪个预设尚未核实，目标引擎字段落地前统一用默认值。只用于 FBX 转换。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认预设；目标软件明确需要其他预设时，Agent 说明理由后调整。"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意完整 Tripo 原生积分报价",
+          "type": "boolean",
+          "description": "同意冻结报价中的生成质量附加项及所选格式转换；由执行批准卡片表达，不作为设置项展示。",
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "output_formats",
+                "operator": "present"
+              }
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "role": "model",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.gltf",
+          "delivery": "required",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.usdz",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "USDZ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.fbx",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "FBX"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.obj",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "OBJ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.stl",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "STL"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.3mf",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "3MF"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "thumbnail",
+          "variant": "rendered_image",
+          "delivery": "background",
+          "minimum": 0
+        }
+      ],
+      "post_success": {
+        "observe": true,
+        "interval_seconds": 5,
+        "deadline_seconds": 7200
+      },
+      "native_pricing": {
+        "version": 1,
+        "unit": "tripo.credit",
+        "unit_label": "Tripo credits",
+        "base_amount": "30",
+        "components": [
+          {
+            "id": "standard_texture",
+            "label": "标准纹理",
+            "amount": "10",
+            "when": {
+              "parameter": "texture",
+              "operator": "truthy"
+            }
+          },
+          {
+            "id": "detailed_texture",
+            "label": "HD 精细纹理",
+            "amount": "10",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "detailed"
+              }
+            ]
+          },
+          {
+            "id": "extreme_texture",
+            "label": "极致纹理",
+            "amount": "20",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "extreme"
+              }
+            ]
+          },
+          {
+            "id": "detailed_geometry",
+            "label": "HD 精细几何",
+            "amount": "15",
+            "when": {
+              "parameter": "geometry_quality",
+              "operator": "equals",
+              "value": "detailed"
+            }
+          },
+          {
+            "id": "generate_parts",
+            "label": "分部件生成",
+            "amount": "30",
+            "when": {
+              "parameter": "generate_parts",
+              "operator": "truthy"
+            }
+          }
+        ],
+        "selection": {
+          "id": "format_conversions",
+          "label": "附加导出格式转换",
+          "amount": "5",
+          "parameter": "output_formats",
+          "max_items": 6,
+          "upgrade": {
+            "amount": "10",
+            "when_any": [
+              {
+                "parameter": "export_texture_format",
+                "operator": "not-equals",
+                "value": "JPEG"
+              },
+              {
+                "parameter": "export_texture_size",
+                "operator": "not-equals",
+                "value": "4k"
+              },
+              {
+                "parameter": "export_pivot_bottom_center",
+                "operator": "truthy"
+              }
+            ]
+          }
+        },
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "145"
+      },
+      "asset_hosts": [
+        "tripo3d.com",
+        "tripo3d.ai"
+      ],
+      "provider_options": {
+        "pool": "generation-h",
+        "response_metadata": [
+          "normalize_scale",
+          "normalize_translation"
+        ],
+        "model": "v3.5-20261108",
+        "endpoint": "generation/text-to-model",
+        "observe_endpoint": "tasks/{task_id}",
+        "convert_endpoint": "models/convert",
+        "format_conversion": {
+          "concurrency_limit": 5
+        },
+        "native_conversion": {
+          "bindings": [
+            {
+              "parameter": "export_texture_format",
+              "wire": "texture_format",
+              "upstream_default": "JPEG"
+            },
+            {
+              "parameter": "export_texture_size",
+              "wire": "texture_size",
+              "upstream_default": 4096
+            },
+            {
+              "parameter": "export_pivot_bottom_center",
+              "wire": "pivot_to_center_bottom",
+              "upstream_default": false
+            },
+            {
+              "parameter": "export_fbx_preset",
+              "wire": "fbx_preset",
+              "formats": [
+                "FBX"
+              ],
+              "upstream_default": "blender"
+            }
+          ]
+        },
+        "response_aliases": [
+          {
+            "key": "model_url",
+            "claim_id": "model:model_url",
+            "role": "model",
+            "fields": [
+              "model_url",
+              "model"
+            ]
+          },
+          {
+            "key": "pbr_model_url",
+            "claim_id": "model:pbr_model_url",
+            "role": "model",
+            "fields": [
+              "pbr_model_url",
+              "pbr_model"
+            ]
+          },
+          {
+            "key": "base_model_url",
+            "claim_id": "model:base_model_url",
+            "role": "model",
+            "fields": [
+              "base_model_url",
+              "base_model"
+            ]
+          },
+          {
+            "key": "rendered_image_url",
+            "claim_id": "thumbnail",
+            "role": "thumbnail",
+            "variant": "rendered_image",
+            "fields": [
+              "rendered_image_url",
+              "rendered_image"
+            ]
+          },
+          {
+            "key": "generated_image_url",
+            "claim_id": "thumbnail:generated_image",
+            "role": "thumbnail",
+            "variant": "generated_image",
+            "fields": [
+              "generated_image_url",
+              "generated_image"
+            ]
+          }
+        ],
+        "pricing_status": "published",
+        "pricing_source": "https://developers.tripo3d.ai/en/pricing",
+        "pricing_checked_at": "2026-12-29",
+        "contract_scope": "constructed-from-docs",
+        "contract_source": "https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard",
+        "contract_checked_at": "2026-12-29"
+      },
+      "default": false,
+      "domain": "model-3d",
+      "display_order": 1,
+      "capability_order": 0
+    },
+    {
+      "id": "tripo/tripo-h3.5/image-to-3d",
+      "revision": "2026-12-29.1459.1",
+      "provider_id": "tripo",
+      "provider_name": "Tripo3D",
+      "provider_short_label": "TRIPO",
+      "model_id": "tripo-h3.5",
+      "model_family": "tripo-h3.5",
+      "model_name": "Tripo H3.5",
+      "knowledge": {
+        "strengths": [
+          "三角面上限最高 500 万，适合需要高几何细节的展示模型。",
+          "可在生成前放大低分辨率的输入图片。",
+          "支持 PBR 材质。"
+        ],
+        "weaknesses": [
+          "只使用一张参考图，多视角信息无法利用。",
+          "面数高、成本高于 Tripo H3 v3.1，游戏用途需要减面。"
+        ],
+        "limitations": [
+          "不读取文本提示词，文字不会影响结果。",
+          "不支持多视图输入。",
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。"
+        ],
+        "prompt": {
+          "language": "unknown",
+          "form": "unknown",
+          "unit": "",
+          "words_min": 0,
+          "words_max": 0,
+          "reads_text": false,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "geometry",
+          "texture"
+        ],
+        "sources": [
+          {
+            "title": "Tripo image-to-model API",
+            "url": "https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard",
+            "checked_at": "2026-12-29"
+          },
+          {
+            "title": "Tripo pricing",
+            "url": "https://developers.tripo3d.ai/en/pricing",
+            "checked_at": "2026-12-29"
+          }
+        ]
+      },
+      "capability": "image-to-3d",
+      "adapter_key": "tripo.v3",
+      "enabled": true,
+      "features": [
+        "advanced-model-form"
+      ],
+      "recommended": true,
+      "credits_metered": true,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 3600,
+      "poll_interval_seconds": 2,
+      "retry": {
+        "max_attempts": 5,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 32,
+        "retryable": [
+          "rate_limited",
+          "upstream_unavailable",
+          "timed_out",
+          "transport"
+        ]
+      },
+      "materialize_attempts": 8,
+      "parameters": [
+        {
+          "name": "reference_assets",
+          "label": "参考图",
+          "type": "asset-array",
+          "required": true,
+          "min_items": 1,
+          "max_items": 1,
+          "media_types": [
+            "image/png",
+            "image/jpeg"
+          ],
+          "max_bytes": 20000000,
+          "semantic": "reference-image",
+          "extensions": [
+            "png",
+            "jpg",
+            "jpeg"
+          ]
+        },
+        {
+          "name": "enable_image_autofix",
+          "label": "图片增强",
+          "type": "boolean",
+          "description": "生成前用 AI 补全并优化输入图片（耗时略增）；单独的部件或残缺主体可能被补全成完整物体，默认关闭",
+          "default": false,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "upscale",
+          "label": "低清图放大",
+          "type": "boolean",
+          "default": false,
+          "description": "生成前先放大低分辨率的输入图片，适合只有小图时使用；不另收积分，默认关闭。",
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean"
+          }
+        },
+        {
+          "name": "texture",
+          "share_across_model_family": true,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "label": "生成纹理",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pbr",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            },
+            {
+              "when": {
+                "parameter": "texture",
+                "operator": "falsy"
+              },
+              "value": false
+            }
+          ],
+          "label": "PBR 材质",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "auto_size",
+          "share_across_model_family": true,
+          "label": "自动真实尺寸",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "texture_quality",
+          "label": "纹理质量",
+          "type": "select",
+          "default": "extreme",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (standard)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed)"
+            },
+            {
+              "value": "extreme",
+              "label": "极致 (extreme，最高纹理档，较标准纹理额外 +20 积分)"
+            }
+          ],
+          "description": "默认使用最高的 extreme 纹理档；官方标称 8K，2026-10-19 实测原生 GLB 与导出格式的贴图均为 4096×4096。与 detailed 分属不同积分档位。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "texture_version",
+          "label": "纹理模型版本",
+          "type": "select",
+          "default": "v3.5-20260815",
+          "options": [
+            {
+              "value": "v3.5-20260815",
+              "label": "v3.5 (2026-08-15，最新)"
+            },
+            {
+              "value": "v3.0-20250812",
+              "label": "v3.0 (2025-08-12)"
+            }
+          ],
+          "description": "几何模型版本独立于纹理模型；默认明确使用最新纹理模型。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认使用当前最新纹理模型；Agent 可基于明确需求调整为本端点支持的其他版本并说明理由。"
+        },
+        {
+          "name": "texture_alignment",
+          "label": "纹理对齐",
+          "type": "select",
+          "default": "original_image",
+          "options": [
+            {
+              "value": "original_image",
+              "label": "贴合原图 (视觉保真)"
+            },
+            {
+              "value": "geometry",
+              "label": "贴合几何 (结构准确)"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "geometry_quality",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": "detailed"
+            }
+          ],
+          "label": "几何质量",
+          "type": "select",
+          "default": "detailed",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (平衡速度与细节)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed，最高几何质量，额外 +15 积分)"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "orientation",
+          "label": "模型朝向",
+          "type": "select",
+          "default": "default",
+          "options": [
+            {
+              "value": "default",
+              "label": "默认"
+            },
+            {
+              "value": "align_image",
+              "label": "对齐原图方向"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "face_limit",
+          "label": "面数上限",
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 5000000,
+          "maximum_when": [
+            {
+              "when": {
+                "parameter": "geometry_quality",
+                "operator": "equals",
+                "value": "standard"
+              },
+              "maximum": 2000000
+            }
+          ],
+          "default": 2000000,
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "number",
+            "step": 1000
+          },
+          "semantic": "polycount",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "model_seed",
+          "label": "模型随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定种子可复现相同几何结果",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "texture_seed",
+          "label": "纹理随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定的纹理随机种子可复现相同纹理结果（需与模型随机种子配合）",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "export_uv",
+          "label": "UV 展开",
+          "type": "boolean",
+          "default": true,
+          "description": "默认生成 UV 展开。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "generate_parts",
+          "label": "生成模式",
+          "type": "boolean",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。",
+          "default": false,
+          "options": [
+            {
+              "value": "false",
+              "label": "常规"
+            },
+            {
+              "value": "true",
+              "label": "分部件"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "notices": [
+              {
+                "when": {
+                  "parameter": "generate_parts",
+                  "operator": "truthy"
+                },
+                "message_key": "ui.tripo.mode.parts_notice",
+                "tone": "info"
+              }
+            ]
+          }
+        },
+        {
+          "name": "output_formats",
+          "label": "附加导出格式",
+          "type": "string-array",
+          "max_items": 6,
+          "options": [
+            {
+              "value": "GLTF",
+              "label": "GLTF"
+            },
+            {
+              "value": "USDZ",
+              "label": "USDZ"
+            },
+            {
+              "value": "FBX",
+              "label": "FBX"
+            },
+            {
+              "value": "OBJ",
+              "label": "OBJ"
+            },
+            {
+              "value": "STL",
+              "label": "STL"
+            },
+            {
+              "value": "3MF",
+              "label": "3MF"
+            }
+          ],
+          "description": "请求的已验证转换格式，默认六种。每种转换额外消耗 5 积分；贴图格式非 JPEG、贴图尺寸非 4K、原点移到底部中心任一开启时按进阶转换，每种 10 积分。由本次冻结输入的会话批准策略授权。GLTF 转换交付自包含的 GLB 主模型，必须选择；其余格式按用途选择，被选中的格式都是必需产物。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "multi-select"
+          },
+          "default": [
+            "GLTF",
+            "USDZ",
+            "FBX",
+            "OBJ",
+            "STL",
+            "3MF"
+          ],
+          "required": true,
+          "min_items": 1,
+          "required_items": [
+            "GLTF"
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "export_texture_format",
+          "label": "导出贴图格式",
+          "type": "select",
+          "default": "JPEG",
+          "options": [
+            {
+              "value": "JPEG",
+              "label": "JPEG（有损，上游默认）"
+            },
+            {
+              "value": "PNG",
+              "label": "PNG（无损）"
+            }
+          ],
+          "description": "格式转换导出的贴图格式。JPEG 体积小但有损，是上游默认，转换保持基础价；PNG 无损，法线贴图不会出现压缩块，但转换按进阶转换计价。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；需要无损贴图的用途（如游戏）在自己的声明里选 PNG，Agent 也可按需求说明理由选择。"
+        },
+        {
+          "name": "export_texture_size",
+          "label": "导出贴图尺寸",
+          "type": "select",
+          "default": "4k",
+          "options": [
+            {
+              "value": "2k",
+              "label": "2K（2048 像素）"
+            },
+            {
+              "value": "4k",
+              "label": "4K（4096 像素）"
+            },
+            {
+              "value": "8k",
+              "label": "8K（8192 像素）"
+            }
+          ],
+          "wire_values": {
+            "2k": 2048,
+            "4k": 4096,
+            "8k": 8192
+          },
+          "description": "格式转换导出的漫反射贴图边长。默认 4K，即上游默认，转换保持基础价；其他取值按进阶转换计价。生成的最高纹理档官方标称 8K（2026-10-19 实测原生与导出贴图均为 4096），需要不低于它时选 8K。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；用途要求更小或更大的贴图时在用途声明里写明，Agent 也可按需求说明理由调整合法取值。"
+        },
+        {
+          "name": "export_pivot_bottom_center",
+          "label": "导出原点移到底部中心",
+          "type": "boolean",
+          "default": false,
+          "description": "格式转换导出时把模型原点移到底部中心，上游默认关闭，开启时转换按进阶转换计价。游戏、实时用途按用途声明开启，便于在引擎里摆放和缩放；展示用途保持上游默认。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认保持上游原点；需要放进引擎按脚底摆放时由用途或 Agent 说明理由后开启。"
+        },
+        {
+          "name": "export_fbx_preset",
+          "label": "FBX 导出预设",
+          "type": "select",
+          "default": "blender",
+          "options": [
+            {
+              "value": "blender",
+              "label": "Blender"
+            },
+            {
+              "value": "3dsmax",
+              "label": "3ds Max"
+            },
+            {
+              "value": "mixamo",
+              "label": "Mixamo"
+            },
+            {
+              "value": "bake_scale",
+              "label": "烘焙缩放"
+            }
+          ],
+          "description": "FBX 转换的导出预设，上游默认 Blender，换预设不改变转换价格。官方页只说明“烘焙缩放”会把缩放变换烘焙进几何，其余预设的差异未写明；各引擎该选哪个预设尚未核实，目标引擎字段落地前统一用默认值。只用于 FBX 转换。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认预设；目标软件明确需要其他预设时，Agent 说明理由后调整。"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意完整 Tripo 原生积分报价",
+          "type": "boolean",
+          "description": "同意冻结报价中的生成质量附加项及所选格式转换；由执行批准卡片表达，不作为设置项展示。",
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "output_formats",
+                "operator": "present"
+              }
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "role": "model",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.gltf",
+          "delivery": "required",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.usdz",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "USDZ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.fbx",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "FBX"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.obj",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "OBJ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.stl",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "STL"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.3mf",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "3MF"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "thumbnail",
+          "variant": "rendered_image",
+          "delivery": "background",
+          "minimum": 0
+        }
+      ],
+      "post_success": {
+        "observe": true,
+        "interval_seconds": 5,
+        "deadline_seconds": 7200
+      },
+      "native_pricing": {
+        "version": 1,
+        "unit": "tripo.credit",
+        "unit_label": "Tripo credits",
+        "base_amount": "30",
+        "components": [
+          {
+            "id": "standard_texture",
+            "label": "标准纹理",
+            "amount": "10",
+            "when": {
+              "parameter": "texture",
+              "operator": "truthy"
+            }
+          },
+          {
+            "id": "detailed_texture",
+            "label": "HD 精细纹理",
+            "amount": "10",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "detailed"
+              }
+            ]
+          },
+          {
+            "id": "extreme_texture",
+            "label": "极致纹理",
+            "amount": "20",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "extreme"
+              }
+            ]
+          },
+          {
+            "id": "detailed_geometry",
+            "label": "HD 精细几何",
+            "amount": "15",
+            "when": {
+              "parameter": "geometry_quality",
+              "operator": "equals",
+              "value": "detailed"
+            }
+          },
+          {
+            "id": "generate_parts",
+            "label": "分部件生成",
+            "amount": "30",
+            "when": {
+              "parameter": "generate_parts",
+              "operator": "truthy"
+            }
+          }
+        ],
+        "selection": {
+          "id": "format_conversions",
+          "label": "附加导出格式转换",
+          "amount": "5",
+          "parameter": "output_formats",
+          "max_items": 6,
+          "upgrade": {
+            "amount": "10",
+            "when_any": [
+              {
+                "parameter": "export_texture_format",
+                "operator": "not-equals",
+                "value": "JPEG"
+              },
+              {
+                "parameter": "export_texture_size",
+                "operator": "not-equals",
+                "value": "4k"
+              },
+              {
+                "parameter": "export_pivot_bottom_center",
+                "operator": "truthy"
+              }
+            ]
+          }
+        },
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "145"
+      },
+      "asset_hosts": [
+        "tripo3d.com",
+        "tripo3d.ai"
+      ],
+      "provider_options": {
+        "pool": "generation-h",
+        "response_metadata": [
+          "normalize_scale",
+          "normalize_translation"
+        ],
+        "model": "v3.5-20261108",
+        "endpoint": "generation/image-to-model",
+        "observe_endpoint": "tasks/{task_id}",
+        "convert_endpoint": "models/convert",
+        "format_conversion": {
+          "concurrency_limit": 5
+        },
+        "native_conversion": {
+          "bindings": [
+            {
+              "parameter": "export_texture_format",
+              "wire": "texture_format",
+              "upstream_default": "JPEG"
+            },
+            {
+              "parameter": "export_texture_size",
+              "wire": "texture_size",
+              "upstream_default": 4096
+            },
+            {
+              "parameter": "export_pivot_bottom_center",
+              "wire": "pivot_to_center_bottom",
+              "upstream_default": false
+            },
+            {
+              "parameter": "export_fbx_preset",
+              "wire": "fbx_preset",
+              "formats": [
+                "FBX"
+              ],
+              "upstream_default": "blender"
+            }
+          ]
+        },
+        "upload_endpoint": "files",
+        "response_aliases": [
+          {
+            "key": "model_url",
+            "claim_id": "model:model_url",
+            "role": "model",
+            "fields": [
+              "model_url",
+              "model"
+            ]
+          },
+          {
+            "key": "pbr_model_url",
+            "claim_id": "model:pbr_model_url",
+            "role": "model",
+            "fields": [
+              "pbr_model_url",
+              "pbr_model"
+            ]
+          },
+          {
+            "key": "base_model_url",
+            "claim_id": "model:base_model_url",
+            "role": "model",
+            "fields": [
+              "base_model_url",
+              "base_model"
+            ]
+          },
+          {
+            "key": "rendered_image_url",
+            "claim_id": "thumbnail",
+            "role": "thumbnail",
+            "variant": "rendered_image",
+            "fields": [
+              "rendered_image_url",
+              "rendered_image"
+            ]
+          },
+          {
+            "key": "generated_image_url",
+            "claim_id": "thumbnail:generated_image",
+            "role": "thumbnail",
+            "variant": "generated_image",
+            "fields": [
+              "generated_image_url",
+              "generated_image"
+            ]
+          }
+        ],
+        "pricing_status": "published",
+        "pricing_source": "https://developers.tripo3d.ai/en/pricing",
+        "pricing_checked_at": "2026-12-29",
+        "contract_scope": "constructed-from-docs",
+        "contract_source": "https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard",
+        "contract_checked_at": "2026-12-29"
+      },
+      "default": false,
+      "domain": "model-3d",
+      "display_order": 1,
+      "capability_order": 1
+    },
+    {
+      "id": "tripo/tripo-h3.5-multiview/image-to-3d",
+      "revision": "2026-12-29.1459.1",
+      "provider_id": "tripo",
+      "provider_name": "Tripo3D",
+      "provider_short_label": "TRIPO",
+      "model_id": "tripo-h3.5-multiview",
+      "model_family": "tripo-h3.5",
+      "model_name": "Tripo H3.5 多视图",
+      "knowledge": {
+        "strengths": [
+          "三角面上限最高 500 万，适合需要高几何细节的展示模型。",
+          "可在生成前放大低分辨率的输入图片。",
+          "支持 PBR 材质。"
+        ],
+        "weaknesses": [
+          "至少需要正面和一个侧/背视角。",
+          "视角标注错误会直接扭曲几何。",
+          "面数高、成本高于 Tripo H3 v3.1，游戏用途需要减面。"
+        ],
+        "limitations": [
+          "不读取文本提示词，文字不会影响结果。",
+          "参考图必须属于同一物体并包含正面。",
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。"
+        ],
+        "prompt": {
+          "language": "unknown",
+          "form": "unknown",
+          "unit": "",
+          "words_min": 0,
+          "words_max": 0,
+          "reads_text": false,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "geometry",
+          "texture"
+        ],
+        "sources": [
+          {
+            "title": "Tripo multiview-to-model API",
+            "url": "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard",
+            "checked_at": "2026-12-29"
+          },
+          {
+            "title": "Tripo pricing",
+            "url": "https://developers.tripo3d.ai/en/pricing",
+            "checked_at": "2026-12-29"
+          }
+        ]
+      },
+      "capability": "image-to-3d",
+      "adapter_key": "tripo.v3",
+      "enabled": true,
+      "features": [
+        "advanced-model-form"
+      ],
+      "recommended": false,
+      "credits_metered": true,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 3600,
+      "poll_interval_seconds": 2,
+      "retry": {
+        "max_attempts": 5,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 32,
+        "retryable": [
+          "rate_limited",
+          "upstream_unavailable",
+          "timed_out",
+          "transport"
+        ]
+      },
+      "materialize_attempts": 8,
+      "parameters": [
+        {
+          "name": "reference_assets",
+          "label": "参考图（2–4 张，同一物体的不同视角）",
+          "type": "asset-array",
+          "required": true,
+          "min_items": 2,
+          "max_items": 4,
+          "media_types": [
+            "image/png",
+            "image/jpeg"
+          ],
+          "max_bytes": 20000000,
+          "semantic": "reference-image",
+          "extensions": [
+            "png",
+            "jpg",
+            "jpeg"
+          ],
+          "description": "按选择顺序依次对应正面、左侧、背面、右侧视角（可用“视角”参数改写对应关系）；正面图必须有，至少 2 张、最多 4 张，均为同一物体。"
+        },
+        {
+          "name": "reference_views",
+          "label": "参考图视角",
+          "type": "string-array",
+          "semantic": "reference-views",
+          "min_items": 2,
+          "max_items": 4,
+          "options": [
+            {
+              "value": "front",
+              "label": "正面"
+            },
+            {
+              "value": "left",
+              "label": "左侧"
+            },
+            {
+              "value": "back",
+              "label": "背面"
+            },
+            {
+              "value": "right",
+              "label": "右侧"
+            }
+          ],
+          "description": "与参考图按顺序一一对应的视角，数量须与参考图相同、不可重复且必须包含正面；省略时按顺序为正面、左侧、背面、右侧。",
+          "presentation": {
+            "surface": "provider",
+            "control": "multi-select"
+          }
+        },
+        {
+          "name": "upscale",
+          "label": "低清图放大",
+          "type": "boolean",
+          "default": false,
+          "description": "生成前先放大低分辨率的输入图片，适合只有小图时使用；不另收积分，默认关闭。",
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean"
+          }
+        },
+        {
+          "name": "texture",
+          "share_across_model_family": true,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "label": "生成纹理",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pbr",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            },
+            {
+              "when": {
+                "parameter": "texture",
+                "operator": "falsy"
+              },
+              "value": false
+            }
+          ],
+          "label": "PBR 材质",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "auto_size",
+          "share_across_model_family": true,
+          "label": "自动真实尺寸",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "texture_quality",
+          "label": "纹理质量",
+          "type": "select",
+          "default": "extreme",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (standard)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed)"
+            },
+            {
+              "value": "extreme",
+              "label": "极致 (extreme，最高纹理档，较标准纹理额外 +20 积分)"
+            }
+          ],
+          "description": "默认使用最高的 extreme 纹理档；官方标称 8K，2026-10-19 实测原生 GLB 与导出格式的贴图均为 4096×4096。与 detailed 分属不同积分档位。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "texture_version",
+          "label": "纹理模型版本",
+          "type": "select",
+          "default": "v3.5-20260815",
+          "options": [
+            {
+              "value": "v3.5-20260815",
+              "label": "v3.5 (2026-08-15，最新)"
+            },
+            {
+              "value": "v3.0-20250812",
+              "label": "v3.0 (2025-08-12)"
+            }
+          ],
+          "description": "几何模型版本独立于纹理模型；默认明确使用最新纹理模型。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认使用当前最新纹理模型；Agent 可基于明确需求调整为本端点支持的其他版本并说明理由。"
+        },
+        {
+          "name": "texture_alignment",
+          "label": "纹理对齐",
+          "type": "select",
+          "default": "original_image",
+          "options": [
+            {
+              "value": "original_image",
+              "label": "贴合原图 (视觉保真)"
+            },
+            {
+              "value": "geometry",
+              "label": "贴合几何 (结构准确)"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "geometry_quality",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": "detailed"
+            }
+          ],
+          "label": "几何质量",
+          "type": "select",
+          "default": "detailed",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (平衡速度与细节)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed，最高几何质量，额外 +15 积分)"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "orientation",
+          "label": "模型朝向",
+          "type": "select",
+          "default": "default",
+          "options": [
+            {
+              "value": "default",
+              "label": "默认"
+            },
+            {
+              "value": "align_image",
+              "label": "对齐原图方向"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "face_limit",
+          "label": "面数上限",
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 5000000,
+          "maximum_when": [
+            {
+              "when": {
+                "parameter": "geometry_quality",
+                "operator": "equals",
+                "value": "standard"
+              },
+              "maximum": 2000000
+            }
+          ],
+          "default": 2000000,
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "number",
+            "step": 1000
+          },
+          "semantic": "polycount",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "model_seed",
+          "label": "模型随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定种子可复现相同几何结果",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "texture_seed",
+          "label": "纹理随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定的纹理随机种子可复现相同纹理结果（需与模型随机种子配合）",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "export_uv",
+          "label": "UV 展开",
+          "type": "boolean",
+          "default": true,
+          "description": "默认生成 UV 展开。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "generate_parts",
+          "label": "生成模式",
+          "type": "boolean",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。",
+          "default": false,
+          "options": [
+            {
+              "value": "false",
+              "label": "常规"
+            },
+            {
+              "value": "true",
+              "label": "分部件"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "notices": [
+              {
+                "when": {
+                  "parameter": "generate_parts",
+                  "operator": "truthy"
+                },
+                "message_key": "ui.tripo.mode.parts_notice",
+                "tone": "info"
+              }
+            ]
+          }
+        },
+        {
+          "name": "output_formats",
+          "label": "附加导出格式",
+          "type": "string-array",
+          "max_items": 6,
+          "options": [
+            {
+              "value": "GLTF",
+              "label": "GLTF"
+            },
+            {
+              "value": "USDZ",
+              "label": "USDZ"
+            },
+            {
+              "value": "FBX",
+              "label": "FBX"
+            },
+            {
+              "value": "OBJ",
+              "label": "OBJ"
+            },
+            {
+              "value": "STL",
+              "label": "STL"
+            },
+            {
+              "value": "3MF",
+              "label": "3MF"
+            }
+          ],
+          "description": "请求的已验证转换格式，默认六种。每种转换额外消耗 5 积分；贴图格式非 JPEG、贴图尺寸非 4K、原点移到底部中心任一开启时按进阶转换，每种 10 积分。由本次冻结输入的会话批准策略授权。GLTF 转换交付自包含的 GLB 主模型，必须选择；其余格式按用途选择，被选中的格式都是必需产物。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "multi-select"
+          },
+          "default": [
+            "GLTF",
+            "USDZ",
+            "FBX",
+            "OBJ",
+            "STL",
+            "3MF"
+          ],
+          "required": true,
+          "min_items": 1,
+          "required_items": [
+            "GLTF"
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "export_texture_format",
+          "label": "导出贴图格式",
+          "type": "select",
+          "default": "JPEG",
+          "options": [
+            {
+              "value": "JPEG",
+              "label": "JPEG（有损，上游默认）"
+            },
+            {
+              "value": "PNG",
+              "label": "PNG（无损）"
+            }
+          ],
+          "description": "格式转换导出的贴图格式。JPEG 体积小但有损，是上游默认，转换保持基础价；PNG 无损，法线贴图不会出现压缩块，但转换按进阶转换计价。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；需要无损贴图的用途（如游戏）在自己的声明里选 PNG，Agent 也可按需求说明理由选择。"
+        },
+        {
+          "name": "export_texture_size",
+          "label": "导出贴图尺寸",
+          "type": "select",
+          "default": "4k",
+          "options": [
+            {
+              "value": "2k",
+              "label": "2K（2048 像素）"
+            },
+            {
+              "value": "4k",
+              "label": "4K（4096 像素）"
+            },
+            {
+              "value": "8k",
+              "label": "8K（8192 像素）"
+            }
+          ],
+          "wire_values": {
+            "2k": 2048,
+            "4k": 4096,
+            "8k": 8192
+          },
+          "description": "格式转换导出的漫反射贴图边长。默认 4K，即上游默认，转换保持基础价；其他取值按进阶转换计价。生成的最高纹理档官方标称 8K（2026-10-19 实测原生与导出贴图均为 4096），需要不低于它时选 8K。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；用途要求更小或更大的贴图时在用途声明里写明，Agent 也可按需求说明理由调整合法取值。"
+        },
+        {
+          "name": "export_pivot_bottom_center",
+          "label": "导出原点移到底部中心",
+          "type": "boolean",
+          "default": false,
+          "description": "格式转换导出时把模型原点移到底部中心，上游默认关闭，开启时转换按进阶转换计价。游戏、实时用途按用途声明开启，便于在引擎里摆放和缩放；展示用途保持上游默认。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认保持上游原点；需要放进引擎按脚底摆放时由用途或 Agent 说明理由后开启。"
+        },
+        {
+          "name": "export_fbx_preset",
+          "label": "FBX 导出预设",
+          "type": "select",
+          "default": "blender",
+          "options": [
+            {
+              "value": "blender",
+              "label": "Blender"
+            },
+            {
+              "value": "3dsmax",
+              "label": "3ds Max"
+            },
+            {
+              "value": "mixamo",
+              "label": "Mixamo"
+            },
+            {
+              "value": "bake_scale",
+              "label": "烘焙缩放"
+            }
+          ],
+          "description": "FBX 转换的导出预设，上游默认 Blender，换预设不改变转换价格。官方页只说明“烘焙缩放”会把缩放变换烘焙进几何，其余预设的差异未写明；各引擎该选哪个预设尚未核实，目标引擎字段落地前统一用默认值。只用于 FBX 转换。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认预设；目标软件明确需要其他预设时，Agent 说明理由后调整。"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意完整 Tripo 原生积分报价",
+          "type": "boolean",
+          "description": "同意冻结报价中的生成质量附加项及所选格式转换；由执行批准卡片表达，不作为设置项展示。",
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "output_formats",
+                "operator": "present"
+              }
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "role": "model",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.gltf",
+          "delivery": "required",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.usdz",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "USDZ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.fbx",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "FBX"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.obj",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "OBJ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.stl",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "STL"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.3mf",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "3MF"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "thumbnail",
+          "variant": "rendered_image",
+          "delivery": "background",
+          "minimum": 0
+        }
+      ],
+      "post_success": {
+        "observe": true,
+        "interval_seconds": 5,
+        "deadline_seconds": 7200
+      },
+      "native_pricing": {
+        "version": 1,
+        "unit": "tripo.credit",
+        "unit_label": "Tripo credits",
+        "base_amount": "30",
+        "components": [
+          {
+            "id": "standard_texture",
+            "label": "标准纹理",
+            "amount": "10",
+            "when": {
+              "parameter": "texture",
+              "operator": "truthy"
+            }
+          },
+          {
+            "id": "detailed_texture",
+            "label": "HD 精细纹理",
+            "amount": "10",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "detailed"
+              }
+            ]
+          },
+          {
+            "id": "extreme_texture",
+            "label": "极致纹理",
+            "amount": "20",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "extreme"
+              }
+            ]
+          },
+          {
+            "id": "detailed_geometry",
+            "label": "HD 精细几何",
+            "amount": "15",
+            "when": {
+              "parameter": "geometry_quality",
+              "operator": "equals",
+              "value": "detailed"
+            }
+          },
+          {
+            "id": "generate_parts",
+            "label": "分部件生成",
+            "amount": "30",
+            "when": {
+              "parameter": "generate_parts",
+              "operator": "truthy"
+            }
+          }
+        ],
+        "selection": {
+          "id": "format_conversions",
+          "label": "附加导出格式转换",
+          "amount": "5",
+          "parameter": "output_formats",
+          "max_items": 6,
+          "upgrade": {
+            "amount": "10",
+            "when_any": [
+              {
+                "parameter": "export_texture_format",
+                "operator": "not-equals",
+                "value": "JPEG"
+              },
+              {
+                "parameter": "export_texture_size",
+                "operator": "not-equals",
+                "value": "4k"
+              },
+              {
+                "parameter": "export_pivot_bottom_center",
+                "operator": "truthy"
+              }
+            ]
+          }
+        },
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "145"
+      },
+      "asset_hosts": [
+        "tripo3d.com",
+        "tripo3d.ai"
+      ],
+      "provider_options": {
+        "pool": "generation-h",
+        "response_metadata": [
+          "normalize_scale",
+          "normalize_translation"
+        ],
+        "model": "v3.5-20261108",
+        "endpoint": "generation/multiview-to-model",
+        "observe_endpoint": "tasks/{task_id}",
+        "convert_endpoint": "models/convert",
+        "format_conversion": {
+          "concurrency_limit": 5
+        },
+        "native_conversion": {
+          "bindings": [
+            {
+              "parameter": "export_texture_format",
+              "wire": "texture_format",
+              "upstream_default": "JPEG"
+            },
+            {
+              "parameter": "export_texture_size",
+              "wire": "texture_size",
+              "upstream_default": 4096
+            },
+            {
+              "parameter": "export_pivot_bottom_center",
+              "wire": "pivot_to_center_bottom",
+              "upstream_default": false
+            },
+            {
+              "parameter": "export_fbx_preset",
+              "wire": "fbx_preset",
+              "formats": [
+                "FBX"
+              ],
+              "upstream_default": "blender"
+            }
+          ]
+        },
+        "upload_endpoint": "files",
+        "response_aliases": [
+          {
+            "key": "model_url",
+            "claim_id": "model:model_url",
+            "role": "model",
+            "fields": [
+              "model_url",
+              "model"
+            ]
+          },
+          {
+            "key": "pbr_model_url",
+            "claim_id": "model:pbr_model_url",
+            "role": "model",
+            "fields": [
+              "pbr_model_url",
+              "pbr_model"
+            ]
+          },
+          {
+            "key": "base_model_url",
+            "claim_id": "model:base_model_url",
+            "role": "model",
+            "fields": [
+              "base_model_url",
+              "base_model"
+            ]
+          },
+          {
+            "key": "rendered_image_url",
+            "claim_id": "thumbnail",
+            "role": "thumbnail",
+            "variant": "rendered_image",
+            "fields": [
+              "rendered_image_url",
+              "rendered_image"
+            ]
+          },
+          {
+            "key": "generated_image_url",
+            "claim_id": "thumbnail:generated_image",
+            "role": "thumbnail",
+            "variant": "generated_image",
+            "fields": [
+              "generated_image_url",
+              "generated_image"
+            ]
+          }
+        ],
+        "reference_wire": "multiview_inputs",
+        "pricing_status": "published",
+        "pricing_source": "https://developers.tripo3d.ai/en/pricing",
+        "pricing_checked_at": "2026-12-29",
+        "contract_scope": "constructed-from-docs",
+        "contract_source": "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard",
+        "contract_checked_at": "2026-12-29"
+      },
+      "default": false,
+      "domain": "model-3d",
+      "display_order": 19,
+      "capability_order": 1,
+      "reference_selection_policy": "preserve"
+    },
+    {
       "id": "tripo/tripo-p2/image-to-3d",
       "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
@@ -37165,6 +39933,7 @@
         "advanced-model-form"
       ],
       "recommended": false,
+      "priority": 10,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -45797,7 +48566,7 @@
     },
     {
       "id": "tripo/processing/rig-check",
-      "revision": "2026-11-30.626.3",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -45844,7 +48613,9 @@
           ],
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
-            "tripo/tripo-v3.1-full/image-to-3d"
+            "tripo/tripo-v3.1-full/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d"
           ],
           "description": "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。"
         }
@@ -45872,7 +48643,7 @@
     },
     {
       "id": "tripo/processing/texture",
-      "revision": "2026-11-30.626.2",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -45918,7 +48689,9 @@
           ],
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
-            "tripo/tripo-v3.1-full/image-to-3d"
+            "tripo/tripo-v3.1-full/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d"
           ],
           "description": "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。"
         },
@@ -46257,7 +49030,7 @@
     },
     {
       "id": "tripo/processing/rigging",
-      "revision": "2026-11-30.626.2",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -46304,7 +49077,9 @@
           ],
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
-            "tripo/tripo-v3.1-full/image-to-3d"
+            "tripo/tripo-v3.1-full/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d"
           ],
           "description": "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。"
         },
@@ -46592,7 +49367,7 @@
     },
     {
       "id": "tripo/processing/rigging-v3",
-      "revision": "2026-11-30.626.2",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -46639,7 +49414,9 @@
           ],
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
-            "tripo/tripo-v3.1-full/image-to-3d"
+            "tripo/tripo-v3.1-full/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d"
           ],
           "description": "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。"
         },
@@ -52210,13 +54987,13 @@
     },
     {
       "id": "tripo/geometry/decimate-triangle",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
       "model_id": "tripo-decimate-triangle",
       "model_name": "Tripo Retopology Triangle",
-      "description": "带烘焙的减面：固定把源模型的贴图烘焙到减面后的三角面模型上并同步展开 UV，用于把高细节模型降到用途面数预算内且保留贴图。来源只能是本人已成功的 Tripo H3 v3.1 文生、单图生或多视图 3D 模型，不接 Tripo P2 结果、上传文件或其他服务的模型。",
+      "description": "带烘焙的减面：固定把源模型的贴图烘焙到减面后的三角面模型上并同步展开 UV，用于把高细节模型降到用途面数预算内且保留贴图。来源只能是本人已成功的 Tripo H3.5 或 H3 v3.1 文生、单图生或多视图 3D 模型，不接 Tripo P2 结果、上传文件或其他服务的模型。",
       "capability": "remesh",
       "domain": "processing",
       "adapter_key": "tripo.v3",
@@ -52258,10 +55035,13 @@
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
             "tripo/tripo-v3.1-full/image-to-3d",
-            "tripo/tripo-v3.1-multiview/image-to-3d"
+            "tripo/tripo-v3.1-multiview/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d",
+            "tripo/tripo-h3.5-multiview/image-to-3d"
           ],
-          "description": "本人拥有且已成功的 Tripo v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。",
-          "task_source_alternative": "可改走的路径：要保住贴图又降面，先用 Tripo v3.1 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。"
+          "description": "本人拥有且已成功的 Tripo H3.5 或 v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。",
+          "task_source_alternative": "可改走的路径：要保住贴图又降面，先用 Tripo H3.5 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。"
         },
         {
           "name": "quad",
@@ -52595,7 +55375,7 @@
     },
     {
       "id": "tripo/geometry/decimate-quad",
-      "revision": "2026-11-12.292.1",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -52643,10 +55423,13 @@
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
             "tripo/tripo-v3.1-full/image-to-3d",
-            "tripo/tripo-v3.1-multiview/image-to-3d"
+            "tripo/tripo-v3.1-multiview/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d",
+            "tripo/tripo-h3.5-multiview/image-to-3d"
           ],
-          "description": "本人拥有且已成功的 Tripo v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。",
-          "task_source_alternative": "可改走的路径：要保住贴图又降面，先用 Tripo v3.1 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。"
+          "description": "本人拥有且已成功的 Tripo H3.5 或 v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。",
+          "task_source_alternative": "可改走的路径：要保住贴图又降面，先用 Tripo H3.5 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。"
         },
         {
           "name": "quad",
@@ -52953,7 +55736,7 @@
     },
     {
       "id": "tripo/geometry/segment",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -52999,7 +55782,9 @@
           ],
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
-            "tripo/tripo-v3.1-full/image-to-3d"
+            "tripo/tripo-v3.1-full/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d"
           ],
           "description": "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。"
         },

@@ -25,7 +25,7 @@ import (
 //
 // What the pages state, and what the fake does with it:
 //
-//   - model: H is v3.1-20260211 or v3.0-20250812; P is P2-20260801 or P1-20260311.
+//   - model: H is v3.5-20261108, v3.1-20260211 or v3.0-20250812; P is P2-20260801 or P1-20260311.
 //     v2.5-20250123 is retired: since 2026-12-01 the official API answers it with
 //     HTTP 400 and error code 2015, as a model and as a texture_version (the P page
 //     and the changelog, checked 2026-12-04, #834). The fake answers 2015 with the
@@ -78,6 +78,14 @@ import (
 //     delivers no parts for any request, delivers none for the pair either. Plinth's
 //     Schema does not send the pair: forced_when switches smart_low_poly off when
 //     generate_parts is on, so nobody is refused for it.
+//   - H3.5, v3.5-20261108 (#1459; the three standard pages, the changelog of 2026-12
+//     and the pricing page, checked 2026-12-29): face_limit up to 2,000,000, or
+//     5,000,000 with geometry_quality=detailed; quad=true and smart_low_poly=true are
+//     1004; upscale=true is accepted, and is 1004 for every other model (false is
+//     ignored there); generate_parts needs texture=false and pbr=false, and an omitted
+//     pbr counts as true. The refusal texts are constructed, and no H3.5 request was
+//     ever sent to the real API. S-v1.0-20261209, the texture_version released with it,
+//     is not modelled: Plinth does not offer it.
 //   - prompt is at most 1024 characters, negative_prompt at most 255 (official).
 //
 // Constructed, not stated: that the P2 model refuses geometry_quality, smart_low_poly,
@@ -89,6 +97,8 @@ import (
 const generationDocsChecked = "2026-11-24"
 
 const (
+	// modelH35 is H3.5 (#1459), released 2026-12.
+	modelH35 = "v3.5-20261108"
 	// textureV25 is retired: the official API answers HTTP 400, code 2015, for it
 	// as a model and as a texture_version since 2026-12-01 (#834), and as the
 	// model of POST /models/texture (#837).
@@ -99,8 +109,10 @@ const (
 )
 
 var (
-	generationModelsH = []string{"v3.1-20260211", "v3.0-20250812"}
+	generationModelsH = []string{modelH35, "v3.1-20260211", "v3.0-20250812"}
 	generationModelsP = []string{"P2-20260801", "P1-20260311"}
+	// capturedModels is the list of the captured 1004 answers (allowedModels).
+	capturedModels = []string{"P1-20260311", "P2-20260801", textureV25, "v3.0-20250812", "v3.1-20260211"}
 
 	textureQualities   = []string{"fast", "standard", "detailed", "extreme"}
 	textureVersions    = []string{textureV35, "v3.0-20250812"}
@@ -141,15 +153,14 @@ func modelFamily(model string) string {
 	return ""
 }
 
-// allowedModels is the model list of the real 1004 answers: every name of both
-// families in byte order, the order the official API lists them in. It is the
+// allowedModels is the model list of the real 1004 answers: every name both
+// families then had, in byte order, the order the official API lists them in. It is the
 // list of the captures of 2026-10-29 and 2026-11-25 (#577), which still named
 // v2.5-20250123, so the retired name stays in the text; whether the list changed
-// with the retirement of 2026-12-01 is not known (#834).
+// with the retirement of 2026-12-01 is not known (#834), nor whether it names H3.5
+// since its release (#1459).
 func allowedModels() string {
-	names := append(append(slices.Clone(generationModelsH), generationModelsP...), textureV25)
-	slices.Sort(names)
-	return strings.Join(names, ", ")
+	return strings.Join(capturedModels, ", ")
 }
 
 // missingModel is the real answer to a generation request without a model.
@@ -253,7 +264,7 @@ func generationRequestError(body map[string]any) *refusal {
 		}
 	}
 	for _, name := range []string{
-		"texture", "pbr", "auto_size", "quad", "smart_low_poly", "generate_parts", "export_uv", "delight", "enable_image_autofix",
+		"texture", "pbr", "auto_size", "quad", "smart_low_poly", "generate_parts", "export_uv", "delight", "enable_image_autofix", "upscale",
 	} {
 		if problem := optionalBool(body, name); problem != nil {
 			return problem
@@ -272,6 +283,17 @@ func generationRequestError(body map[string]any) *refusal {
 	quad := flag(body, "quad", false)
 	smart := flag(body, "smart_low_poly", false)
 
+	// H3.5 alone takes upscale=true, and neither quad nor smart_low_poly (#1459).
+	if flag(body, "upscale", false) && model != modelH35 {
+		return invalid("upscale is only supported by %s", modelH35)
+	}
+	if model == modelH35 && quad {
+		return invalid("quad is not supported by %s", modelH35)
+	}
+	if model == modelH35 && smart {
+		return invalid("smart_low_poly is not supported by %s", modelH35)
+	}
+
 	// The H-only parameters of the P series and the v3.0-or-later parameters of H2.5.
 	if isP {
 		if model == "P1-20260311" && quad {
@@ -288,7 +310,8 @@ func generationRequestError(body map[string]any) *refusal {
 		if flag(body, "texture", true) {
 			return invalid("generate_parts is incompatible with texture; set texture=false to generate parts")
 		}
-		if flag(body, "pbr", false) {
+		// The H3.5 pages count an omitted pbr as true here (#1459).
+		if flag(body, "pbr", model == modelH35) {
 			return invalid("generate_parts is incompatible with pbr; set pbr=false to generate parts")
 		}
 	}
@@ -304,8 +327,8 @@ func generationRequestError(body map[string]any) *refusal {
 }
 
 // faceLimitRange is the face_limit range the pages list for a model and its options.
-// detailed is geometry_quality=detailed (Ultra), which lifts the H3.x ceiling to
-// 2,000,000.
+// detailed is geometry_quality=detailed (Ultra), which lifts the ceiling of
+// H3.1 and H3.0 to 2,000,000 and that of H3.5 to 5,000,000.
 func faceLimitRange(model string, isP, quad, smart, detailed bool) (low, high int64) {
 	if isP {
 		if model == "P1-20260311" {
@@ -315,6 +338,12 @@ func faceLimitRange(model string, isP, quad, smart, detailed bool) (low, high in
 			return 48, 25000
 		}
 		return 48, 50000
+	}
+	if model == modelH35 {
+		if detailed {
+			return 1, 5000000
+		}
+		return 1, 2000000
 	}
 	switch {
 	case smart && quad:
