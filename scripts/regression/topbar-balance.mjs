@@ -2,7 +2,7 @@
 //
 // 期望：
 //   LAYOUT  视口宽 360、768、900、1024、1280、1440、1536、1920，中英文，平时与「最挤」两种状态：顶栏里每个可见控件都在视口内、互不重叠，
-//           顶栏不横向溢出；余额入口的中心点命中它自己，点开弹框；弹框完整落在视口内，内容能滚到底，状态表最后一行
+//           顶栏不横向溢出；余额入口的中心点命中它自己，点开弹框；弹框完整落在视口内、在入口下方不盖住顶栏（#1460），内容能滚到底，状态表最后一行
 //           可见，每一列都不超出弹框。视口高 480，弹框一定要滚动。
 //           「最挤」：用 page.route 改写响应，给会话加预算与会话积分（各三个计价单位）、改成严格批准方式，给项目加清单进度，让一个供应商异常，余额用长金额；
 //           两种状态都给品牌加版本号。只改浏览器读到的 JSON，不写服务端。
@@ -139,7 +139,7 @@ try {
         if (!rec(await table.waitFor({ timeout: 8000 }).then(() => true, () => false), `${label}: a click opens the provider status table`)) continue;
         await sleep(200);
         await h.shot(`${label.replaceAll(' ', '-')}-popup`);
-        const shown = await popup.evaluate((node) => {
+        const shown = await popup.evaluate((node, entryBottom) => {
           const r = node.getBoundingClientRect();
           node.scrollTop = node.scrollHeight;
           const rows = [...node.querySelectorAll('tbody tr')];
@@ -147,12 +147,13 @@ try {
           const cells = [...node.querySelectorAll('th, td')].map((cell) => cell.getBoundingClientRect());
           return {
             inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+            below: r.top >= entryBottom,
             last: last.top >= r.top - 0.5 && last.bottom <= r.bottom + 0.5,
             columns: cells.every((cell) => cell.left >= r.left - 0.5 && cell.right <= r.right + 0.5),
             scrolled: node.scrollTop > 0,
           };
-        });
-        rec(shown.inside && shown.last && shown.columns, `${label}: the popup is on screen and scrolls to the last provider`, JSON.stringify(shown));
+        }, box.y + box.height);
+        rec(shown.inside && shown.below && shown.last && shown.columns, `${label}: the popup is on screen, below the entry, and scrolls to the last provider`, JSON.stringify(shown));
         await page.keyboard.press('Escape');
         await popup.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
       }

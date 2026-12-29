@@ -128,7 +128,15 @@ export function WorkspaceBalance() {
       </> : null}
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Positioner positionMethod={anchoredPositionMethod} side="bottom" align="end" sideOffset={8} className={layer}>
+      <Popover.Positioner
+        positionMethod={anchoredPositionMethod}
+        side="bottom"
+        align="end"
+        sideOffset={8}
+        // #1460: in a window too short for the whole list, stay below the bar and scroll; Base UI would otherwise move it beside the control, over the bar.
+        collisionAvoidance={{ fallbackAxisSide: 'none' }}
+        className={layer}
+      >
         <Popover.Popup
           // Booleans keep Base UI's own rules: a focus that has moved elsewhere is not pulled back.
           initialFocus={hoverOnly ? () => false : undefined}
