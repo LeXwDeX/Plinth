@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#1459、#1461、#1462、#1463 dev-test 回归（fake 上游，零费用；只走 API）。
+"""#1459、#1461、#1462、#1463、#1465 dev-test 回归（fake 上游，零费用；只走 API）。
 
 段（--only 可选，逗号分隔）：
   h35      Tripo H3.5 文生、图生各走一次面板路径：默认参数报价 105 Tripo credits、任务成功、六种格式都有产物（部分在成功后才转换，等到就绪）、
@@ -7,11 +7,12 @@
   default  #1459：没指定模型时 Agent 用 H3.5 做；它的结果直接接 Tripo 换贴图、绑骨检查、绑骨、分割、减面，都成功。
   quad     #1459：点名 H3.1 仍能出四边面。
   source   #1461、#1462：fake 对话模型按标记调用 retexture_model，看它实际用了哪个模型。
+  words    #1465：「给它做一个尾巴」不算要求新做，同一轮新做的模型不拿去付费加工；「做一个动作人偶」算新做，不多问。
   correct  #1463：该加工却新建、用错图时退回一次；同一回复里原样再调用即执行；要求新做时不退回。
 调用标记写在用户消息里，会被当成用户点名，所以标记里的 @ 一律写成 JSON 转义 \\u0040，正文里的 @ 才是用户写的。
 来源以血缘图里任务的来源边为准，不看 Agent 的话。
 
-用法：python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/agent-model-source-fake.py [--only h35,default,quad,source,correct]
+用法：python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/agent-model-source-fake.py [--only h35,default,quad,source,words,correct]
 造数：标题带 rg-1462 的会话，每个会话 2 张小图、至多 5 个 fake 3D 任务。目标不是 fake 形态或给了 --live 时退出码 2。
 最后一行 `=== agent-model-source-fake: PASS=n FAIL=n ===`；有 FAIL 时退出码 1。
 """
@@ -180,6 +181,17 @@ def source(api, r):
     r.check("1461 别的会话的模型不可用，不建任务", not new, other.answer[:200])
 
 
+def words(api, r):
+    s = Scene(api, "words", models=1)
+    made = call("create_model_3d", prompt="a box")
+    # Asking for a step, the first create is handed back (#1463) and the second one runs.
+    new = s.say("给它做一个尾巴再换贴图", made, made, retexture("@model2"), **s.select(0))
+    r.check("1465 给它做一个尾巴：同一轮新做的模型不拿去付费加工", [t["capability"] for t in new] == ["text-to-3d"]
+            and "@model2, which costs credits" in s.answer, s.answer[-400:])
+    new = s.say("做一个动作人偶再换贴图", made, retexture("@model3"), **s.select(0))
+    r.check("1465 做一个动作人偶：直接加工新做的模型，不多问", sorted(t["capability"] for t in new) == ["retexture", "text-to-3d"], s.answer[-400:])
+
+
 def correct(api, r):
     s = Scene(api, "correct", models=1)
     new = s.say("用 @img1 给这个模型换贴图", build("@img1"), **s.select(0))
@@ -198,7 +210,7 @@ def correct(api, r):
     r.check("1463 要求新做时不退回", [t["capability"] for t in new] == ["image-to-3d"], s.answer[:200])
 
 
-PARTS = {"h35": h35, "default": default, "quad": quad, "source": source, "correct": correct}
+PARTS = {"h35": h35, "default": default, "quad": quad, "source": source, "words": words, "correct": correct}
 
 
 def main():

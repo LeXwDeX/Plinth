@@ -6470,8 +6470,8 @@ type ChatProcessingSchema struct {
 	// NewObjectWords ask for something to be made ("make a chair") and count
 	// the same way, unless the rest of the clause has one of StepObjectWords
 	// ("make a new texture"), which asks for a step on an existing model.
-	// ClauseBreakWords end that clause like punctuation does ("make a robot
-	// and rig it" asks for a robot).
+	// ClauseBreakWords end that clause ("make a robot and rig it").
+	ExistingModel    ChatExistingModelWords       `json:"existing_model"`
 	NewObjectWords   []string                     `json:"new_object_words,omitempty"`
 	StepObjectWords  []string                     `json:"step_object_words,omitempty"`
 	ClauseBreakWords []string                     `json:"clause_break_words,omitempty"`

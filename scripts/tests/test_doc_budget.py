@@ -240,7 +240,8 @@ GRANDFATHERED = {
     # +2771 bytes: which 3D model a processing step uses and when it asks first (#1461, #1462), an execution contract.
     # +310 bytes: what the picture and rebuild corrections name and skip (#1463), an execution contract;
     # +72 bytes: the order of an operation's model_ids (#1459).
-    "docs/architecture/07-generation-processing.md": (1040494, 7256, 388),
+    # +207 bytes: what is made for an existing model is no new model (#1465), an execution contract.
+    "docs/architecture/07-generation-processing.md": (1040701, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

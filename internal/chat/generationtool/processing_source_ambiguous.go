@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
@@ -90,9 +91,9 @@ func (executor *Executor) asksForNewModel(ctx context.Context, command chat.Tool
 				if !found {
 					break
 				}
-				if !slices.ContainsFunc(executor.chat.Processing.StepObjectWords, func(word string) bool {
-					return containsWord(executor.objectOf(after), strings.ToLower(word))
-				}) {
+				made := text[:len(text)-len(after)]
+				before := made[:strings.LastIndex(made, strings.ToLower(word))]
+				if !executor.madeForModel(before, after) && !executor.namesStepObject(executor.objectOf(after)) {
 					return true
 				}
 				rest = after
@@ -124,10 +125,66 @@ func afterWord(text, word string) (string, bool) {
 	return "", false
 }
 
-// objectOf is the thing asked for at the start of a lower-case text: up to the
-// end of the clause, without what only describes it ("木头材质的椅子" is a chair).
-func (executor *Executor) objectOf(text string) string {
-	if end := strings.IndexAny(text, "，。；、！？,.;!?\n"); end >= 0 {
+// madeForModel reports that what a clause asks to be made is for a model that
+// exists: "给它做一个尾巴", "make a tail for it" (#1465). before and after are the
+// lower-case text around the word that asks.
+func (executor *Executor) madeForModel(before, after string) bool {
+	words := executor.chat.Processing.ExistingModel
+	aimed := func(text, target string) (rest string, found bool) {
+		target = strings.ToLower(target)
+		at := strings.LastIndex(text, target)
+		if at < 0 || !containsWord(text[at:], target) {
+			return "", false
+		}
+		rest = text[at+len(target):]
+		next := strings.TrimSpace(rest)
+		return rest, !slices.ContainsFunc(words.OtherTargetWords, func(other string) bool {
+			other = strings.ToLower(other)
+			return strings.HasPrefix(next, other) && containsWord(next, other)
+		})
+	}
+	if at := strings.LastIndexAny(before, clauseEnds); at >= 0 {
+		_, size := utf8.DecodeRuneInString(before[at:])
+		before = before[at+size:]
+	}
+	if slices.ContainsFunc(words.TargetWords, func(target string) bool {
+		between, found := aimed(before, target)
+		return found && !slices.ContainsFunc(executor.chat.Processing.ClauseBreakWords, func(word string) bool {
+			step, _, broken := strings.Cut(between, strings.ToLower(word))
+			return broken && (!slices.Contains(words.AgainWords, word) || executor.namesStep(step))
+		})
+	}) {
+		return true
+	}
+	clause := executor.clauseOf(after)
+	return slices.ContainsFunc(words.TrailingTargetWords, func(target string) bool {
+		_, found := aimed(clause, target)
+		return found
+	})
+}
+
+// namesStep reports a step on a model, or what one changes, in a lower-case text.
+func (executor *Executor) namesStep(text string) bool {
+	return executor.namesStepObject(text) || slices.ContainsFunc(executor.chat.Processing.ModelStepWords, func(word string) bool {
+		return containsWord(text, strings.ToLower(word))
+	})
+}
+
+// namesStepObject leaves out the names of whole things: a "动作人偶" is no "动作".
+func (executor *Executor) namesStepObject(text string) bool {
+	for _, whole := range executor.chat.Processing.ExistingModel.WholeObjectWords {
+		text = strings.ReplaceAll(text, strings.ToLower(whole), " ")
+	}
+	return slices.ContainsFunc(executor.chat.Processing.StepObjectWords, func(word string) bool {
+		return containsWord(text, strings.ToLower(word))
+	})
+}
+
+const clauseEnds = "，。；、！？,.;!?\n"
+
+// clauseOf is a lower-case text up to the end of its first clause.
+func (executor *Executor) clauseOf(text string) string {
+	if end := strings.IndexAny(text, clauseEnds); end >= 0 {
 		text = text[:end]
 	}
 	for _, word := range executor.chat.Processing.ClauseBreakWords {
@@ -135,6 +192,13 @@ func (executor *Executor) objectOf(text string) string {
 			text = before
 		}
 	}
+	return text
+}
+
+// objectOf is the thing asked for at the start of a lower-case text: up to the
+// end of the clause, without what only describes it ("木头材质的椅子" is a chair).
+func (executor *Executor) objectOf(text string) string {
+	text = executor.clauseOf(text)
 	if at := strings.LastIndex(text, "的"); at >= 0 && strings.TrimSpace(text[at+len("的"):]) != "" {
 		text = text[at+len("的"):]
 	}

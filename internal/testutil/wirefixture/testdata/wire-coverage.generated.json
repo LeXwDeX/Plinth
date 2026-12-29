@@ -1,7 +1,7 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "8863a2c87d269c28e18cc822073da7a4b1cbb27c3709ffa94653ff6eeea4af05",
+  "catalog_sha256": "fe18e4c0c099f4a9bb7781cfd179fccc61ad26f7a3a879bcc77ace76627280ce",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
