@@ -93,11 +93,6 @@ func (executor *Executor) asksForNewModel(ctx context.Context, command chat.Tool
 				}
 				made := text[:len(text)-len(after)]
 				before := made[:strings.LastIndex(made, strings.ToLower(word))]
-				for _, broken := range executor.chat.Processing.ClauseBreakWords {
-					if strings.HasPrefix(strings.ToLower(word), strings.ToLower(broken)) {
-						before += strings.ToLower(broken) // "再来一个" starts with the word that ends the clause.
-					}
-				}
 				if !executor.madeForModel(before, after) && !executor.namesStepObject(executor.objectOf(after)) {
 					return true
 				}
@@ -130,46 +125,45 @@ func afterWord(text, word string) (string, bool) {
 	return "", false
 }
 
-// madeForModel reports that what a clause asks to be made is for a model that
+// madeForModel reports that what the person asks to be made is for a model that
 // exists: "给它做一个尾巴", "make a tail for it" (#1465). before and after are the
-// lower-case text around the word that asks.
+// lower-case text around the word that asks. A model named anywhere before it
+// counts, also in an earlier clause ("给它换个颜色，再做一个尾巴"): one question too
+// many costs less than a step paid for on the wrong model. After it "它" is
+// mostly the new thing ("做一个机器人，给它绑骨"), so only its own clause counts,
+// or words that attach it to a model.
 func (executor *Executor) madeForModel(before, after string) bool {
-	words, breaks := executor.chat.Processing.ExistingModel, executor.chat.Processing.ClauseBreakWords
-	aimed := func(text, target string) (rest string, found bool) {
-		target = strings.ToLower(target)
-		at := strings.LastIndex(text, target)
-		if at < 0 || !containsWord(text[at:], target) {
-			return "", false
-		}
-		rest = text[at+len(target):]
-		return rest, !executor.namesOtherTarget(rest)
-	}
-	lead := ""
-	for end := clauseEnd(before, clauseEnds); end >= 0; end = clauseEnd(before, clauseEnds) {
-		_, size := utf8.DecodeRuneInString(before[end:])
-		lead, before = strings.TrimSpace(before[:end]), before[end+size:]
-	}
-	if slices.ContainsFunc(words.TargetWords, func(target string) bool {
-		name, found := strings.CutPrefix(lead, strings.ToLower(target))
-		return found && len(strings.Fields(name)) <= 1 && !strings.ContainsFunc(name, func(r rune) bool { return r >= utf8.RuneSelf })
-	}) {
-		before = lead + " " + before // "for this model, make a tail": the target alone before the comma.
+	words := executor.chat.Processing.ExistingModel
+	aimed := func(text string, targets []string) bool {
+		return slices.ContainsFunc(targets, func(target string) bool {
+			target = strings.ToLower(target)
+			for rest := text; target != ""; {
+				at := strings.Index(rest, target)
+				if at < 0 {
+					break
+				}
+				named := containsWord(rest[at:], target) && !executor.namesOtherTarget(executor.clauseOf(rest[at+len(target):]))
+				rest = rest[at+len(target):]
+				if named {
+					return true
+				}
+			}
+			return false
+		})
 	}
 	before = blankWords(before, words.LookalikeWords)
-	if slices.ContainsFunc(words.TargetWords, func(target string) bool {
-		between, found := aimed(before, target)
-		return found && !slices.ContainsFunc(append(slices.Clone(breaks), listMark), func(word string) bool {
-			at := strings.LastIndex(between, strings.ToLower(word))
-			return at >= 0 && (word != listMark && !slices.Contains(words.AgainWords, word) || executor.namesStep(between[:at]))
-		})
-	}) {
+	last := before
+	for end := clauseEnd(last, clauseEnds); end >= 0; end = clauseEnd(last, clauseEnds) {
+		_, size := utf8.DecodeRuneInString(last[end:])
+		last = last[end+size:]
+	}
+	opens := func(target string) bool { return strings.HasPrefix(strings.TrimSpace(last), strings.ToLower(target)) }
+	if aimed(before, words.TargetWords) || slices.ContainsFunc(words.OpeningTargetWords, opens) || aimed(after, words.AttachedTargetWords) {
 		return true
 	}
-	clause := clauseUpTo(after, slices.DeleteFunc(slices.Clone(breaks), func(word string) bool { return slices.Contains(words.JoiningWords, word) }))
-	return slices.ContainsFunc(words.TrailingTargetWords, func(target string) bool {
-		_, found := aimed(clause, target)
-		return found
-	}) || slices.ContainsFunc(words.ClosingTargetWords, func(target string) bool {
+	clause := clauseUpTo(after, slices.DeleteFunc(slices.Clone(executor.chat.Processing.ClauseBreakWords),
+		func(word string) bool { return slices.Contains(words.JoiningWords, word) }))
+	return aimed(clause, words.TrailingTargetWords) || slices.ContainsFunc(words.ClosingTargetWords, func(target string) bool {
 		return target != "" && strings.HasSuffix(strings.TrimSpace(clause), strings.ToLower(target))
 	})
 }
@@ -183,7 +177,11 @@ func (executor *Executor) namesOtherTarget(text string) bool {
 		text = strings.TrimSpace(text)
 		if slices.ContainsFunc(words.OtherTargetWords, func(other string) bool {
 			other = strings.ToLower(other)
-			return (strings.HasSuffix(text, other) || strings.HasSuffix(text, other+"s")) && containsWord(text, other)
+			return (strings.HasSuffix(text, other) || strings.HasSuffix(text, other+"s")) && containsWord(text, other) &&
+				!slices.ContainsFunc(executor.chat.Processing.StepObjectWords, func(object string) bool { // "换贴图" is about no "图".
+					object = strings.ToLower(object)
+					return object != other && strings.HasSuffix(object, other) && strings.HasSuffix(text, object)
+				})
 		}) {
 			return true
 		}
@@ -205,13 +203,6 @@ func blankWords(text string, words []string) string {
 		}
 	}
 	return text
-}
-
-// namesStep reports a step on a model, or what one changes, in a lower-case text.
-func (executor *Executor) namesStep(text string) bool {
-	return executor.namesStepObject(text) || slices.ContainsFunc(executor.chat.Processing.ModelStepWords, func(word string) bool {
-		return containsWord(text, strings.ToLower(word))
-	})
 }
 
 // namesStepObject leaves out the names of whole things: a "动作人偶" is no "动作".

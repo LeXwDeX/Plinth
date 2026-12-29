@@ -4,11 +4,16 @@ package catalog
 // exists) from "make a chair" (a new model) after one of NewObjectWords (#1465).
 // Empty lists change nothing.
 type ChatExistingModelWords struct {
-	// TargetWords name an existing model before the word in the same clause
-	// ("给它做一个尾巴"); TrailingTargetWords do so after it ("make a tail for it").
+	// TargetWords name an existing model anywhere before the word ("给它做一个尾巴",
+	// "给它换个颜色，再做一个尾巴"), OpeningTargetWords only where they open its clause
+	// ("这个角色做一个披风", but not "参考这个角色做一个机器人"). TrailingTargetWords name
+	// it after the word in its clause ("make a tail for it"), AttachedTargetWords
+	// anywhere after ("做一个尾巴，加到这个模型上").
 	// ClosingTargetWords do so only at the end of the clause: "做一个尾巴给它",
 	// but not "做一个机器人给它上色", where they mean the new model.
 	TargetWords         []string `json:"target_words,omitempty"`
+	OpeningTargetWords  []string `json:"opening_target_words,omitempty"`
+	AttachedTargetWords []string `json:"attached_target_words,omitempty"`
 	TrailingTargetWords []string `json:"trailing_target_words,omitempty"`
 	ClosingTargetWords  []string `json:"closing_target_words,omitempty"`
 	// LookalikeWords only look like the start of a target ("因为它", "现在这个").
@@ -21,9 +26,6 @@ type ChatExistingModelWords struct {
 	// PhraseEndWords come after the noun in English: "for this game in cartoon
 	// style" is for the game.
 	PhraseEndWords []string `json:"phrase_end_words,omitempty"`
-	// AgainWords are the ClauseBreakWords that may also only mean "one more"
-	// ("给这个角色再做一个披风"): they end the clause only after a step ("给它换贴图再做一把椅子").
-	AgainWords []string `json:"again_words,omitempty"`
 	// JoiningWords are the ClauseBreakWords that only describe the thing made: a
 	// target may follow them ("make a hat with feathers for it").
 	JoiningWords []string `json:"joining_words,omitempty"`
