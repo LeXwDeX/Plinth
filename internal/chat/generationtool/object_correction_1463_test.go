@@ -168,7 +168,7 @@ func TestAStepThatSendsNoPicture_1463(t *testing.T) {
 				{Handle: "@img1", Kind: chat.AttachmentKindImage, Role: chat.AttachmentRoleUpload, ImageSlot: 1}}},
 			{Role: "assistant", Attachments: []chat.Attachment{model}}, latest}
 		result, _ := h.runWith("owner-a", "session-a", test.tool, test.arguments, history, chat.TurnOptions{Selection: []chat.Attachment{model}})
-		if strings.Contains(result.Error, "用户指的图是") {
+		if strings.Contains(result.Error, "用户写明、选中或附上的图是") {
 			t.Errorf("%s: handed back: %+v", name, result)
 		}
 	}
