@@ -522,6 +522,9 @@ func (executor *Executor) execute(
 	if result, back := executor.newPictureCorrection(ctx, command); back {
 		return result, nil
 	}
+	if result, back := executor.objectCorrection(ctx, command); back {
+		return result, nil
+	}
 	var turnReferenceURLs []string
 	// A multiview step (#65) takes its pictures and views from the person's
 	// structured request or the named three-view group; a call naming neither

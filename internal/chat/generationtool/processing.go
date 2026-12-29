@@ -1052,6 +1052,9 @@ func (executor *Executor) executeProcessing(
 			return executor.reject(command, executor.fillText(command, messages.ArgumentUnsupported, "{argument}", argument))
 		}
 	}
+	if result, back := executor.objectCorrection(ctx, command); back {
+		return result, nil
+	}
 	owner := generation.OwnerID(command.OwnerID)
 	if processing.SourceAssetsArgument != "" {
 		if _, present := arguments[processing.SourceAssetsArgument]; present {

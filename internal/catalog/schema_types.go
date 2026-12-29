@@ -6455,6 +6455,14 @@ type ChatToolProcessingRevisionSchema struct {
 // projected to the browser, and it declares every category and action the
 // runtime may report.
 type ChatProcessingSchema struct {
+	// RebuildCorrection ({model}) hands a call that makes a new model back to
+	// the Agent once when the message has one of ModelStepWords and a model is
+	// selected or named (#1463). PictureCorrection ({pictures}) does so when a
+	// paid 3D call sends none of the pictures the person named or selected.
+	// Empty disables each check.
+	RebuildCorrection string   `json:"rebuild_correction,omitempty"`
+	ModelStepWords    []string `json:"model_step_words,omitempty"`
+	PictureCorrection string   `json:"picture_correction,omitempty"`
 	// NewModelWords are the words by which a message asks for a model to be
 	// made (#1462). A paid step on a model the same reply made asks first when
 	// the person's message has none of them. Empty disables that question.

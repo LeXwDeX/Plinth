@@ -1050,6 +1050,12 @@ var (
 // revision bounds the Agent's tool relies on (#251). It never reaches the
 // browser, so it has no public projection to align.
 func validateChatProcessing(processing ChatProcessingSchema) error {
+	if text := processing.RebuildCorrection; text != "" && !strings.Contains(text, "{model}") {
+		return errors.New("chat.processing.rebuild_correction 须包含 {model}")
+	}
+	if text := processing.PictureCorrection; text != "" && !strings.Contains(text, "{pictures}") {
+		return errors.New("chat.processing.picture_correction 须包含 {pictures}")
+	}
 	failures := processing.Failures
 	// A historical Catalog declares no processing block; it stays readable.
 	if len(failures.Categories) == 0 && len(failures.Actions) == 0 && len(failures.Advice) == 0 &&

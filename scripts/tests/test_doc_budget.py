@@ -85,7 +85,7 @@ GRANDFATHERED = {
     # +181 bytes: the price shown before processing starts is the one charged (#1449), a product rule.
     # +1255 bytes: which Skills can be picked, why not, and what a queued message or a branch keeps (#1447), product rules.
     # +430 bytes: what a turn after a choice card or an approved plan does with the Skill (#1447), product rules.
-    "docs/product.md": (362873, 3238, 74),
+    "docs/product.md": (363053, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -235,7 +235,7 @@ GRANDFATHERED = {
     # +446 bytes: the read-only quote of a processing plan (#1449), an interface contract.
     # +139 bytes: refused sketches take no place in the concept count (#1447), an execution contract change.
     # +2771 bytes: which 3D model a processing step uses and when it asks first (#1461, #1462), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1039469, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1040112, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).
