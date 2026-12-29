@@ -1967,7 +1967,12 @@ const incomingEdges = async (sid, taskId) => {
   return (lineage?.edges || []).filter((edge) => String(edge.to).includes(taskId));
 };
 const newTasks = async (sid, known) => (await sessionTasks(sid)).filter((task) => !known.includes(task.id));
-async function handleTasks(sid) {
+async function handleTasks(sid, want = 1) {
+  // A turn can show its reply before the pictures of the turn are attached to it, so wait for the handles.
+  const ready = await waitFor(async () => { const found = await readHandleTasks(sid); return found.length >= want ? found : null; }, 20, 500);
+  return ready || readHandleTasks(sid);
+}
+async function readHandleTasks(sid) {
   const order = [];
   for (const message of await messagesOf(sid)) {
     for (const attachment of message.attachments || []) {
@@ -1984,7 +1989,7 @@ async function itemF610() {
   await turn(sid, '画一把弓 [[fake:tool:refine_image {"prompt":"a wooden bow on a white background"}]]');
   await turn(sid, '再画一把斧 [[fake:tool:create_concept_sketch {"prompt":"a steel axe on a white background"}]]');
   if (!await waitTasks(sid, (tasks) => tasks.filter((task) => task.state === 'SUCCEEDED').length >= 2)) throw new Error('two fake pictures did not succeed');
-  const pictures = await handleTasks(sid);
+  const pictures = await handleTasks(sid, 2);
   const bow = pictures[0];
   const axe = pictures[1];
   if (!bow || !axe) throw new Error(`the seed has no two handled pictures (${JSON.stringify(pictures)})`);
@@ -3109,7 +3114,7 @@ async function itemF631() {
   await turn(control, '画一个皮质小袋 [[fake:tool:refine_image {"prompt":"a small leather pouch on a white background"}]]');
   await turn(control, '再画一个水壶 [[fake:tool:create_concept_sketch {"prompt":"a metal canteen on a white background"}]]');
   if (!await waitTasks(control, (tasks) => tasks.filter((task) => task.state === 'SUCCEEDED').length >= 2)) throw new Error('two control pictures did not succeed');
-  const [c1, c2] = await handleTasks(control);
+  const [c1, c2] = await handleTasks(control, 2);
   if (!c1 || !c2) throw new Error('the control pictures have no handles');
   await openSession(control);
   const c1Name = await onBoard(c1);
