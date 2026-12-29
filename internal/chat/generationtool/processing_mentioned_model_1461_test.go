@@ -1,8 +1,10 @@
 package generationtool_test
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LeXwDeX/Plinth/internal/agents"
 	"github.com/LeXwDeX/Plinth/internal/budget"
@@ -111,6 +113,14 @@ func TestACardAnswerKeepsTheMentionedModel(t *testing.T) {
 			t.Fatalf("%s: %+v", arguments, result)
 		}
 	}
+	// The model selected by now is not the one the card was about.
+	h.gateway.frozen = nil
+	other := command(strings.Replace(unnamedArguments, "{", `{"source_task_id":"@model2",`, 1))
+	other.Call.ID = "card-call-other"
+	result, _ := h.execute(other)
+	if !result.NoSubmission || len(h.gateway.frozen) != 0 || h.content(result)["source_confirmation_required"] != true {
+		t.Fatalf("selected model replaced the named one: %s", result.AgentContent)
+	}
 }
 
 func TestAnUnavailableMentionNeverFallsBackToTheSelectedModel(t *testing.T) {
@@ -119,6 +129,18 @@ func TestAnUnavailableMentionNeverFallsBackToTheSelectedModel(t *testing.T) {
 	options.UnavailableModels = []string{"@3Dv9"}
 	result, _ := h.runWith("owner-a", "session-a", "process_model", unnamedArguments, twoRodinHistory("把 @3Dv9 分割成部件"), options)
 	h.expectRejected(result, "source_task_id")
+	// Nor when the Agent writes the selected model itself.
+	history := twoRodinHistory("把 @3Dv9 分割成部件")
+	history[1].Attachments = secondSelected.Selection
+	for _, source := range []string{"@model2", "@selected"} {
+		h := twoRodins(t)
+		arguments := strings.Replace(unnamedArguments, "{", `{"source_task_id":"`+source+`",`, 1)
+		result, _ := h.runWith("owner-a", "session-a", "process_model", arguments, history, options)
+		message, _ := h.content(result)["error"].(string)
+		if !result.NoSubmission || len(h.gateway.frozen) != 0 || !strings.Contains(message, "@3Dv9") {
+			t.Fatalf("%s: %s", source, result.AgentContent)
+		}
+	}
 }
 
 // A plan the person approved goes on with its own steps: the service writes
@@ -131,4 +153,52 @@ func TestAnApprovedPlanIsNotAskedAboutItsHandles(t *testing.T) {
 	if result.NoSubmission {
 		t.Fatalf("approved plan interrupted: %s", result.AgentContent)
 	}
+}
+
+// A service card has no ChoiceScope: its answer still goes on with the model
+// named before the card, not with the one selected by now, on the card or typed.
+func TestAServiceCardKeepsTheMentionedModel(t *testing.T) {
+	for _, onCard := range []bool{true, false} {
+		h, repo := choiceHarness(t, "auto")
+		h.nothingSelected = true
+		if _, err := repo.InsertMessageIfAbsent(context.Background(), "owner-a", chat.Message{ID: "turn-a", SessionID: "session-a",
+			Role: "assistant", Content: "reply", CreatedAt: time.Now().UTC()}, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		selected := chat.TurnOptions{Selection: []chat.Attachment{{Handle: "@model2", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "meshy-1"}}}
+		history := []chat.Message{{Role: "assistant", Attachments: []chat.Attachment{
+			{Handle: "@model1", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "rodin-1"}, selected.Selection[0]}},
+			{ID: "u-1", Role: "user", Content: "把 @model1 分割成部件"}}
+		const unnamed = `{"step":"mesh-segmentation"}`
+		if result, _ := h.runWith("owner-a", "session-a", "process_model", unnamed, history, selected); h.content(result)["choice_required"] != true {
+			t.Fatalf("no card: %s", result.AgentContent)
+		}
+		card := h.cards(repo)[0]
+		if !strings.Contains(string(card.Options[0].Arguments), `"source_task_id":"@model1"`) {
+			t.Fatalf("the card forgot its model: %s", card.Options[0].Arguments)
+		}
+		history = append(history, chat.Message{ID: "turn-a", Role: "assistant", ToolCalls: []chat.ToolCall{{ID: "call-1", Name: "process_model", Arguments: []byte(unnamed)}}},
+			chat.Message{ID: "u-2", Role: "user", Content: "第一个"})
+		arguments := []string{string(card.Options[0].Arguments)}
+		if onCard {
+			if _, err := repo.AnswerChoice(context.Background(), "owner-a", "session-a", card.ID, chat.ChoiceRecord{OptionID: card.Options[0].ID,
+				Source: chat.ChoiceAnsweredOnCard, MessageID: "u-2", AnsweredAt: time.Now().UTC()}); err != nil {
+				t.Fatal(err)
+			}
+			arguments = append(arguments, `{"step":"mesh-segmentation","offering_id":"`+card.Options[0].ID+`"}`)
+		}
+		for _, call := range arguments {
+			h.gateway.frozen = nil
+			result, _ := h.runWith("owner-a", "session-a", "process_model", call, history, selected)
+			if source, _ := h.content(result)["source_model"].(map[string]any); result.NoSubmission || source["task_id"] != "rodin-1" {
+				t.Fatalf("on card %v, %s: %s", onCard, call, result.AgentContent)
+			}
+		}
+	}
+}
+
+func TestAPartOfAModelIsNotTheWholeModel(t *testing.T) {
+	h := twoRodins(t)
+	result, _ := h.runWith("owner-a", "session-a", "process_model", unnamedArguments, twoRodinHistory("把 @model1#3 分割成部件"), secondSelected)
+	h.expectRejected(result, "source_task_id")
 }

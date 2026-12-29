@@ -2173,9 +2173,10 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	// The Agent's crops have no Task; the session's chat names them (#587).
 	lineageService.SetCrops(repository)
 	// Tool results name models by the version strip's numbers (#326 L).
-	toolExecutor.SetModelVersions(func(ctx context.Context, owner generation.OwnerID, session string) (map[generation.TaskID]int, error) {
+	modelVersions := func(ctx context.Context, owner generation.OwnerID, session string) (map[generation.TaskID]int, error) {
 		return lineageService.SessionVersions(ctx, string(owner), session)
-	})
+	}
+	toolExecutor.SetModelVersions(modelVersions)
 	taskRetryService, err := taskretry.New(taskretry.Config{
 		Kernel: module, Grants: executionGrants, Origins: repository,
 		OperationID: httpapi.StandaloneOperationID,
@@ -2199,6 +2200,7 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	pendingApprovalService, err := pendingapproval.New(pendingapproval.Config{
 		Texts:         texts,
 		ProviderNames: catalog.ProviderDisplayNames(applicationSchema.Runtime.ProviderConnections),
+		ModelVersions: modelVersions,
 		VerifyPreparedSource: func(ctx context.Context, op generationtool.Operation, prepared generation.PreparedInput) error {
 			turn, err := chatService.GetTurn(ctx, op.OwnerID, op.SessionID, op.AssistantMessageID)
 			if errors.Is(err, chat.ErrMessageNotFound) {

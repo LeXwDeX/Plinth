@@ -102,3 +102,29 @@ func TestMentionOfAnUnavailableModelIsToldToTheAgent(t *testing.T) {
 		t.Fatalf("template = %q", text)
 	}
 }
+
+// A version name typed by hand, or sent again after its model was gone, has no
+// claim: it is reported too, and a name that was resolved is not.
+func TestAModelNameWithoutAClaimIsUnavailable(t *testing.T) {
+	verifier := &recordingVerifier{held: map[string]map[string]bool{}, models: map[string]bool{"task-a": true}}
+	service, repository, _ := newHandleService(t, verifier)
+	ctx := context.Background()
+	session, err := service.CreateSession(ctx, "owner-a", "Owner", "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier.held["owner-a/"+session.ID] = map[string]bool{"task-a": true}
+	assistant, err := service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: session.ID,
+		Content:  "把@3Dv1减面，再给 @3Dv9 换贴图，a@3Dv7 与 3D v5 不算",
+		Mentions: []chat.MentionRef{{Token: "@3Dv1", Ref: chat.AttachmentRef{Kind: chat.AttachmentKindModel, TaskID: "task-a"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := repository.GetTurn(ctx, "owner-a", session.ID, assistant.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(turn.Options.UnavailableModels, []string{"@3Dv9"}) {
+		t.Fatalf("unavailable = %v", turn.Options.UnavailableModels)
+	}
+}

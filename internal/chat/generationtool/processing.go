@@ -1123,7 +1123,7 @@ func (executor *Executor) executeProcessing(
 			same, none := executor.sourceProviderCandidates(processing, capability, source, candidates)
 			if none {
 				// Ask about the model before asking about the service.
-				if slices.ContainsFunc(candidates, func(c selectedOffering) bool { return bills(c.offering) }) {
+				if slices.ContainsFunc(candidates, func(c selectedOffering) bool { return chargesForModel(c.offering) }) {
 					if question := executor.sourceConfirmation(ctx, command, arguments, source, capability,
 						executor.wantedServices(capability, requested, mentions)); question != nil {
 						return executor.confirmSource(command, question)
@@ -1134,7 +1134,7 @@ func (executor *Executor) executeProcessing(
 					offerings = append(offerings, candidate.offering)
 				}
 				return executor.askSourceProviderChoice(ctx, command, capability, -1, offerings, func(offering generation.Offering) json.RawMessage {
-					return withArguments(command.Call.Arguments, func(values map[string]any) {
+					return withArguments(executor.cardArguments(ctx, command, source), func(values map[string]any) {
 						delete(values, choice.DefaultArgument)
 						values[choice.OfferingArgument] = string(offering.ID)
 					})
@@ -1142,7 +1142,7 @@ func (executor *Executor) executeProcessing(
 			}
 			candidates = same
 		}
-		if requested == "" && len(candidates) > 1 && slices.ContainsFunc(candidates, func(c selectedOffering) bool { return bills(c.offering) }) {
+		if requested == "" && len(candidates) > 1 && slices.ContainsFunc(candidates, func(c selectedOffering) bool { return chargesForModel(c.offering) }) {
 			// Ask about the model before asking about the service.
 			if question := executor.sourceConfirmation(ctx, command, arguments, source, capability,
 				executor.wantedServices(capability, requested, mentions)); question != nil {
@@ -1166,12 +1166,12 @@ func (executor *Executor) executeProcessing(
 			}
 			return executor.askChoice(ctx, command, capability, -1, offerings,
 				func(offering generation.Offering) json.RawMessage {
-					return withArguments(command.Call.Arguments, func(values map[string]any) {
+					return withArguments(executor.cardArguments(ctx, command, source), func(values map[string]any) {
 						delete(values, choice.DefaultArgument)
 						values[choice.OfferingArgument] = string(offering.ID)
 					})
 				},
-				withArguments(command.Call.Arguments, func(values map[string]any) {
+				withArguments(executor.cardArguments(ctx, command, source), func(values map[string]any) {
 					delete(values, choice.OfferingArgument)
 					values[choice.DefaultArgument] = true
 				}))
@@ -1234,6 +1234,8 @@ func (executor *Executor) executeProcessing(
 			return executor.serviceQuestion(ctx, command, capability, source, asset, wanted, mentions.declined[chosen.offering.ID],
 				&chosen.offering, compatible)
 		}
+	}
+	if chargesForModel(chosen.offering) {
 		var wanted []generation.Offering
 		if processing.Messages.Service != nil {
 			requested := generation.OfferingID("")
@@ -1735,7 +1737,7 @@ func (executor *Executor) resolveModelSource(
 		if taskID == "" && assetID == "" {
 			// "This model": the call names nothing, so the model the person
 			// named, or else the selected one, is the source.
-			taskID, assetID = executor.unnamedModelSource(command)
+			taskID, assetID = executor.unnamedModelSource(ctx, command)
 		}
 	}
 	if taskID == "" && assetID == "" {

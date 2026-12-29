@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -676,6 +677,29 @@ func (service *Service) verifyMentions(ctx context.Context, command StartTurn, r
 		}
 		result.mentions = append(result.mentions, verifiedMention{token: token, attachment: attachment, imageIndex: -1})
 	}
+	// A model's version name that came without a claim that holds (typed by
+	// hand, or a message sent again after the model was gone) names nothing.
+	for _, token := range policy.modelNamesIn(command.Content) {
+		if !slices.ContainsFunc(result.mentions, func(mention verifiedMention) bool { return mention.token == token }) &&
+			!slices.Contains(result.unavailableModels, token) {
+			result.unavailableModels = append(result.unavailableModels, token)
+		}
+	}
+}
+
+// modelNamesIn lists the version names of 3D models a text writes as mentions.
+func (policy HandlePolicy) modelNamesIn(text string) []string {
+	before, after, found := strings.Cut(policy.ModelNameToken, "{version}")
+	if !policy.Enabled() || !found {
+		return nil
+	}
+	var names []string
+	for _, token := range regexp.MustCompile(regexp.QuoteMeta(before)+`[0-9]+`+regexp.QuoteMeta(after)).FindAllString(text, -1) {
+		if mentionsToken(text, token) && !slices.Contains(names, token) {
+			names = append(names, token)
+		}
+	}
+	return names
 }
 
 // isMentionBoundary reports whether a mention may start right after r. Chinese is written without a space

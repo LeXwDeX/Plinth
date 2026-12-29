@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-29.1462.1",
+    "revision": "2026-12-29.1462.2",
     "terminology": {
       "user_facing": [
         {
@@ -8111,9 +8111,10 @@
         "result_views_field": "views"
       },
       "processing": {
-        "new_model_words": ["新模型", "新的模型", "建模", "生成模型", "重新生成模型", "转3D", "转 3D", "转成3D", "转成 3D", "变成3D", "变成 3D", "做成3D", "做成 3D", "生成3D", "生成 3D", "做成模型", "变成模型", "转成模型", "图生3D", "图生 3D", "文生3D", "文生 3D", "new model", "another model", "new 3d", "make a model", "make a 3d", "create a model", "create a 3d", "generate a model", "generate a 3d", "to 3d", "into 3d", "into a model", "into a 3d", "image-to-3d"],
+        "new_model_words": ["新模型", "新的模型", "做一个3D", "做一个 3D", "做个3D", "做个 3D", "生成一个3D", "生成一个 3D", "建模", "生成模型", "重新生成模型", "转3D", "转 3D", "转成3D", "转成 3D", "变成3D", "变成 3D", "做成3D", "做成 3D", "生成3D", "生成 3D", "做成模型", "变成模型", "转成模型", "图生3D", "图生 3D", "文生3D", "文生 3D", "new model", "another model", "new 3d", "make a model", "make a 3d", "create a model", "create a 3d", "generate a model", "generate a 3d", "to 3d", "into 3d", "into a model", "into a 3d", "image-to-3d"],
         "new_object_words": ["做一个", "做个", "建一个", "建个", "生成一个", "生成个", "再来一个", "再做一个", "make a", "make me a", "create a", "generate a", "build a"],
-        "step_object_words": ["贴图", "纹理", "材质", "颜色", "配色", "动画", "骨", "减面", "拆分", "分割", "导出", "texture", "material", "color", "rig", "skeleton", "animation", "remesh", "version", "export"],
+        "step_object_words": ["贴图", "纹理", "材质", "颜色", "配色", "动画", "骨", "减面", "拆分", "分割", "导出", "拓扑", "版本", "格式", "texture", "material", "color", "rig", "rigging", "skeleton", "animation", "remesh", "topology", "retopology", "uv", "version", "format", "export"],
+        "clause_break_words": ["再", "并", "然后", "接着", "之后", " and ", " then ", " with "],
         "failures": {
           "categories": {
             "input_invalid": "the input or source does not satisfy the service",
@@ -12586,6 +12587,8 @@
           "started": "已批准，开始用 {model} 生成。",
           "succeeded": "{model} 生成完成。",
           "succeeded_with_note": "生成完成。{note}",
+          "source_model": "{result}来源模型：{source}。",
+          "source_version": "{handle}（{version}）",
           "denied": "已拒绝这次生成，没有消耗积分。",
           "submit_failed": "批准后提交没有成功，没有消耗积分。如仍需要，请在对话里重新发起。",
           "failed_may_have_charged": "这一步没有拿到结果，服务商可能已经扣费；重新生成可能再次计费。任务详情里如果有「重新取回结果」，可以先免费取回。详情：{detail}",
@@ -23518,6 +23521,8 @@
             "chat.pending_approvals.messages.started": "Approved. Generating with {model}.",
             "chat.pending_approvals.messages.succeeded": "{model} finished generating.",
             "chat.pending_approvals.messages.succeeded_with_note": "Finished generating. {note}",
+            "chat.pending_approvals.messages.source_model": "{result} Source model: {source}.",
+            "chat.pending_approvals.messages.source_version": "{handle} ({version})",
             "chat.pending_approvals.messages.denied": "This generation was declined. No credits were used.",
             "chat.pending_approvals.messages.submit_failed": "Submitting after approval did not succeed. No credits were used. If you still need it, ask again in the chat.",
             "chat.pending_approvals.messages.failed_may_have_charged": "This step returned no result, and the provider may already have charged for it; generating again may be charged again. If the task details offer “Fetch result again”, you can use that first at no charge. Details: {detail}",

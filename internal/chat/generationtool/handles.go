@@ -1,12 +1,15 @@
 package generationtool
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
 // handlePolicy is the attachment handle syntax from chat.context.
@@ -183,14 +186,15 @@ func modelsNamedIn(command chat.ToolCommand, text string) []chat.Attachment {
 // mentionedModels are the 3D models the person named in their latest message
 // (#1461). A text the service wrote itself names none. asked are the ones of
 // the message a choice card was opened on, when this turn answers that card
-// and the answer names none itself.
-func (executor *Executor) mentionedModels(command chat.ToolCommand) (named, asked []chat.Attachment) {
+// (of any kind: ChoiceScope is set for direction cards only) and the answer
+// names none itself.
+func (executor *Executor) mentionedModels(ctx context.Context, command chat.ToolCommand) (named, asked []chat.Attachment) {
 	latest := executor.latestUserIndex(command.History, len(command.History))
 	if latest < 0 || command.Options.PlanContinuation != "" || command.History[latest].ServerGenerated {
 		return nil, nil
 	}
 	named = modelsNamedIn(command, command.History[latest].Content)
-	if len(named) == 0 && command.ChoiceScope != nil {
+	if len(named) == 0 && executor.answersCard(ctx, command) {
 		if earlier := executor.latestUserIndex(command.History, latest); earlier >= 0 && !command.History[earlier].ServerGenerated {
 			asked = modelsNamedIn(command, command.History[earlier].Content)
 		}
@@ -201,9 +205,10 @@ func (executor *Executor) mentionedModels(command chat.ToolCommand) (named, aske
 // unnamedModelSource is the model a call that names no source works on: the one
 // model the person named with its handle, else the model selected on the
 // workspace. Several named models, or one that cannot be used, leave the call
-// without a source: the Agent has to name it (#1461).
-func (executor *Executor) unnamedModelSource(command chat.ToolCommand) (taskID, assetID string) {
-	named, asked := executor.mentionedModels(command)
+// without a source: the Agent has to name it (#1461). So does one part of a
+// split model (@model2#3): its handle alone would mean the whole model.
+func (executor *Executor) unnamedModelSource(ctx context.Context, command chat.ToolCommand) (taskID, assetID string) {
+	named, asked := executor.mentionedModels(ctx, command)
 	if len(named) == 0 {
 		named = asked
 	}
@@ -211,7 +216,47 @@ func (executor *Executor) unnamedModelSource(command chat.ToolCommand) (taskID, 
 	case len(named) > 1 || len(command.Options.UnavailableModels) > 0:
 		return "", ""
 	case len(named) == 1:
+		if executor.namesPartOf(command, named[0].Handle) {
+			return "", ""
+		}
 		return named[0].TaskID, ""
 	}
 	return selectedModelTask(command)
+}
+
+// namesPartOf reports whether the person's latest message, or the one before
+// it when a card's answer goes on with that one, writes a part of the model.
+func (executor *Executor) namesPartOf(command chat.ToolCommand, handle string) bool {
+	latest := executor.latestUserIndex(command.History, len(command.History))
+	for user := latest; user >= 0; user = executor.latestUserIndex(command.History, user) {
+		text := strings.ToLower(command.History[user].Content)
+		if !mentions(text, strings.ToLower(handle)) {
+			if user != latest {
+				return false
+			}
+			continue
+		}
+		_, after, found := strings.Cut(text, strings.ToLower(handle)+"#")
+		return found && after != "" && after[0] >= '1' && after[0] <= '9'
+	}
+	return false
+}
+
+// cardArguments are the call's arguments as a card keeps them. A call that
+// named no source ran on the model the person's message named; the answer comes
+// with another message, so the card has to say which model that was (#1461).
+func (executor *Executor) cardArguments(ctx context.Context, command chat.ToolCommand, source generation.Task) json.RawMessage {
+	processing := command.Tool.Processing
+	var arguments map[string]json.RawMessage
+	if processing.SourceTaskArgument == "" || json.Unmarshal(command.Call.Arguments, &arguments) != nil ||
+		rawString(arguments[processing.SourceTaskArgument]) != "" || rawString(arguments[processing.SourceAssetArgument]) != "" {
+		return command.Call.Arguments
+	}
+	named, asked := executor.mentionedModels(ctx, command)
+	if !slices.ContainsFunc(append(slices.Clone(named), asked...), func(model chat.Attachment) bool { return model.TaskID == string(source.ID) }) {
+		return command.Call.Arguments
+	}
+	return withArguments(command.Call.Arguments, func(values map[string]any) {
+		values[processing.SourceTaskArgument] = handleOf(command, source.ID)
+	})
 }

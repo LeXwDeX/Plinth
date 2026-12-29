@@ -4598,8 +4598,14 @@ type ChatPendingApprovalMessages struct {
 	// the model, so this text does not: #329 note 99647). Empty keeps
 	// Succeeded.
 	SucceededWithNote string `json:"succeeded_with_note,omitempty"`
-	Denied            string `json:"denied"`
-	SubmitFailed      string `json:"submit_failed"`
+	// SourceModel adds the 3D model a processing step really used to the
+	// finished text (#1462): {result} is that text, {source} the model, written
+	// as SourceVersion ({handle}, {version}) when its version is known, else by
+	// its handle. Empty leaves the finished text alone.
+	SourceModel   string `json:"source_model,omitempty"`
+	SourceVersion string `json:"source_version,omitempty"`
+	Denied        string `json:"denied"`
+	SubmitFailed  string `json:"submit_failed"`
 	// FailedMayHaveCharged frames the public text of an approved step's failed
 	// Task ({detail}) when the provider may already have charged for it and
 	// the failure names no reason of its own (#1285). Empty posts the public
@@ -6456,9 +6462,12 @@ type ChatProcessingSchema struct {
 	// NewObjectWords ask for something to be made ("make a chair") and count
 	// the same way, unless the rest of the clause has one of StepObjectWords
 	// ("make a new texture"), which asks for a step on an existing model.
-	NewObjectWords  []string                     `json:"new_object_words,omitempty"`
-	StepObjectWords []string                     `json:"step_object_words,omitempty"`
-	Failures        ChatProcessingFailuresSchema `json:"failures"`
+	// ClauseBreakWords end that clause like punctuation does ("make a robot
+	// and rig it" asks for a robot).
+	NewObjectWords   []string                     `json:"new_object_words,omitempty"`
+	StepObjectWords  []string                     `json:"step_object_words,omitempty"`
+	ClauseBreakWords []string                     `json:"clause_break_words,omitempty"`
+	Failures         ChatProcessingFailuresSchema `json:"failures"`
 }
 
 type ChatProcessingFailuresSchema struct {

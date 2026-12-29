@@ -175,6 +175,10 @@ type HandlePolicy struct {
 	MaximumSelection   int
 	// MaximumCanvasLayers bounds the layer count an artboard snapshot claims.
 	MaximumCanvasLayers int
+	// ModelNameToken is how a 3D model without a handle is written in a
+	// message ("@3Dv{version}"): the version name without its spaces, as the
+	// page writes it (mentionToken in src/lib/chat/mentions.ts).
+	ModelNameToken string
 }
 
 // NewHandlePolicy reads the handle syntax declared by chat.context.
@@ -183,7 +187,12 @@ func NewHandlePolicy(context catalog.ChatContextSchema) HandlePolicy {
 	for kind, prefix := range context.HandlePrefixes {
 		prefixes[kind] = prefix
 	}
+	modelName := strings.Join(strings.Fields(context.ModelVersionTemplate), "")
+	if modelName != "" {
+		modelName = "@" + modelName
+	}
 	return HandlePolicy{
+		ModelNameToken:      modelName,
 		Prefixes:            prefixes,
 		SelectionAlias:      context.SelectionAlias,
 		MaximumAttachments:  context.MaximumAttachmentsPerMessage,

@@ -39,18 +39,34 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	selectedTask, selectedAsset := selectedModelTask(command)
 	// #1461: the models the person named with their handles in the latest
 	// message are the ones they mean, whatever the workspace has selected.
-	named, asked := executor.mentionedModels(command)
+	named, asked := executor.mentionedModels(ctx, command)
 	if slices.ContainsFunc(append(slices.Clone(named), asked...), func(model chat.Attachment) bool { return model.TaskID == string(source.ID) }) {
 		return nil
 	}
-	if len(named) > 0 {
-		selectedTask, selectedAsset = named[0].TaskID, ""
-	}
 	// A step on the result of this reply's own processing is a step on the
 	// model that processing started from (#25, #1462).
-	origin := executor.replyOrigin(ctx, command, source)
+	origin, settled := executor.replyOrigin(ctx, command, source)
+	answeredAnother := len(named) > 0
+	if settled {
+		return nil
+	}
 	if origin.ID != source.ID && slices.ContainsFunc(append(slices.Clone(named), asked...), func(model chat.Attachment) bool { return model.TaskID == string(origin.ID) }) {
 		return nil
+	}
+	if len(named) == 0 && len(asked) > 0 && !executor.cardOffered(ctx, command, origin.ID) {
+		// The answer of a card goes on with the model named before the card,
+		// not with the one the workspace has selected by now.
+		named = asked
+	}
+	unavailable := command.Options.UnavailableModels
+	switch {
+	case len(named) > 0:
+		selectedTask, selectedAsset = named[0].TaskID, ""
+	case len(unavailable) > 0:
+		// The person named a model that cannot be used: every other one,
+		// the selected one too, is a switch they have to agree to. The token
+		// is no Task, so the question says that nothing can run on it.
+		selectedTask, selectedAsset = unavailable[0], ""
 	}
 	if selectedTask == "" {
 		return executor.ambiguousSource(ctx, command, source, origin, capability)
@@ -58,7 +74,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	if template == "" || selectedTask == string(origin.ID) {
 		return nil
 	}
-	if madeInReply(command, origin.ID) && executor.asksForNewModel(command) {
+	if madeInReply(command, origin.ID) && executor.asksForNewModel(ctx, command) {
 		// This reply made the model because the person asked for one (#25).
 		return nil
 	}
@@ -82,11 +98,18 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 			break
 		}
 	}
+	labels := executor.versionLabels(ctx, command.OwnerID, command.SessionID)
 	if latest >= 0 {
-		// The person named the model in their latest message.
+		// The person named the model in their latest message, by its version too.
+		if namesVersion(command.History[latest].Content, labels[source.ID]) || executor.pickedOptionNames(ctx, command, source.ID, labels) {
+			return nil
+		}
 		message := command.History[latest]
 		for _, attachment := range message.Attachments {
-			if attachment.TaskID == string(source.ID) {
+			// The selected model is on the message only to get its handle.
+			if attachment.TaskID == string(source.ID) && !slices.ContainsFunc(command.Options.Selection, func(selected chat.Attachment) bool {
+				return selected.TaskID == attachment.TaskID
+			}) {
 				return nil
 			}
 		}
@@ -98,8 +121,17 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 				return nil
 			}
 		}
+		// A message that names another model is no yes to this one.
+		answeredAnother = answeredAnother || namesAnotherVersion(command.History[latest].Content, source.ID, labels)
+	}
+	if latest >= 0 && !answeredAnother {
 		// The person answered the question this tool asked about the model in
 		// the Agent's previous reply (a call on it that submitted nothing).
+		// A call without a source ran on the one model that message named.
+		var before []chat.Attachment
+		if user := executor.latestUserIndex(command.History, latest); user >= 0 {
+			before = modelsNamedIn(command, command.History[user].Content)
+		}
 		for index := latest - 1; index >= 0; index-- {
 			previous := command.History[index]
 			if previous.Role == userRole {
@@ -110,7 +142,11 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 					continue
 				}
 				var earlier map[string]json.RawMessage
-				if json.Unmarshal(call.Arguments, &earlier) == nil && names(rawString(earlier[processing.SourceTaskArgument])) {
+				if json.Unmarshal(call.Arguments, &earlier) != nil {
+					continue
+				}
+				token := rawString(earlier[processing.SourceTaskArgument])
+				if names(token) || token == "" && len(before) == 1 && before[0].TaskID == string(source.ID) {
 					return nil
 				}
 			}
@@ -135,6 +171,8 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 			handles = append(handles, model.Handle)
 		}
 		selected, picked = named[0].Handle, strings.Join(handles, ", ")
+	} else if len(unavailable) > 0 {
+		picked = strings.Join(unavailable, ", ")
 	}
 	proposed := rawString(arguments[processing.SourceTaskArgument])
 	if !names(proposed) {
@@ -146,7 +184,6 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 		}
 	}
 	question := &sourceQuestion{}
-	labels := executor.versionLabels(ctx, command.OwnerID, command.SessionID)
 	prefer := processing.SourceVariantPreference
 	question.proposed = sourceView(command, executor.modelDelivery, source, "", prefer, labels, executor.localizeText(command))
 	question.proposed["handle"] = proposed
@@ -231,6 +268,15 @@ func bills(offering generation.Offering) bool {
 		return !free
 	}
 	return offering.EstimatedCredits > 0 || offering.Cost != nil || offering.CostPolicy != nil
+}
+
+// chargesForModel reports a step that must run on the model the person meant. A local step that declares
+// a cost of zero credits (a glTF conversion, a split into parts) costs nothing, so the source question
+// does not stop it (#1462); a service the person named is still theirs to change (bills).
+func chargesForModel(offering generation.Offering) bool {
+	zero := offering.EstimatedCredits == 0 && offering.CostPolicy == nil && offering.NativePricing == nil &&
+		offering.Cost != nil && offering.Cost.BaseCredits == 0 && offering.Cost.ExtraCredits == 0
+	return bills(offering) && !zero
 }
 
 // confirmSource refuses the call with the question to put to the person.

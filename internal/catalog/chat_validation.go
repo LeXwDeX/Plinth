@@ -2108,6 +2108,12 @@ func validatePendingApprovals(schema ChatPendingApprovalsSchema) error {
 		(strings.Contains(note, "{model}") || !strings.Contains(note, "{note}")) {
 		return errors.New("pending_approvals.messages.succeeded_with_note 必须包含 {note}，且不含 {model}（备注已写出模型名）")
 	}
+	if source := schema.Messages.SourceModel; source != "" && (!strings.Contains(source, "{result}") || !strings.Contains(source, "{source}")) {
+		return errors.New("pending_approvals.messages.source_model 必须包含 {result} 与 {source}")
+	}
+	if version := schema.Messages.SourceVersion; version != "" && (!strings.Contains(version, "{handle}") || !strings.Contains(version, "{version}")) {
+		return errors.New("pending_approvals.messages.source_version 必须包含 {handle} 与 {version}")
+	}
 	return nil
 }
 

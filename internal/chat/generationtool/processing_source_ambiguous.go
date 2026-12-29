@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
@@ -19,31 +20,46 @@ func madeInReply(command chat.ToolCommand, id generation.TaskID) bool {
 }
 
 // replyOrigin is the model a chain of this reply's own processing steps
-// started from: a step on its result is a step on that model.
-func (executor *Executor) replyOrigin(ctx context.Context, command chat.ToolCommand, source generation.Task) generation.Task {
+// started from: a step on its result is a step on that model. settled reports
+// that the chain has a paid processing step: that step was checked here before
+// it ran, so the person is not asked about the same model again.
+func (executor *Executor) replyOrigin(ctx context.Context, command chat.ToolCommand, source generation.Task) (origin generation.Task, settled bool) {
 	for steps := 0; steps <= len(command.Turn.ToolCalls) && madeInReply(command, source.ID); steps++ {
 		parent, ok := executor.parentModel(ctx, command, source)
 		if !ok {
 			break
 		}
+		settled = settled || (chargesForModel(source.Offering) && executor.madeByProcessing(command, source.ID))
 		source = parent
 	}
-	return source
+	return source, settled
+}
+
+// madeByProcessing reports whether a processing tool of this reply made the Task.
+func (executor *Executor) madeByProcessing(command chat.ToolCommand, id generation.TaskID) bool {
+	return slices.ContainsFunc(command.Turn.ToolCalls, func(call chat.ToolCall) bool {
+		return call.TaskID == string(id) && slices.ContainsFunc(executor.chat.Tools, func(tool catalog.ChatToolSchema) bool {
+			return tool.Name == call.Name && tool.Processing != nil
+		})
+	})
 }
 
 // asksForNewModel reports that the person's own words, or the option they
 // picked, ask for a model to be made, so a step may go on with it. A Catalog
-// without the words keeps letting every model of the reply through.
-func (executor *Executor) asksForNewModel(command chat.ToolCommand) bool {
+// without the words keeps letting every model of the reply through, and so does
+// a turn whose text the service wrote (an approved plan, a production-list
+// item): the person already decided its steps, and its words are not theirs.
+func (executor *Executor) asksForNewModel(ctx context.Context, command chat.ToolCommand) bool {
 	words := executor.chat.Processing.NewModelWords
 	if len(words) == 0 {
 		return true
 	}
 	latest := executor.latestUserIndex(command.History, len(command.History))
-	if latest < 0 {
+	if latest < 0 || command.Options.PlanContinuation != "" || command.History[latest].ServerGenerated {
 		return true
 	}
 	texts := []string{command.History[latest].Content}
+	earlier := executor.latestUserIndex(command.History, latest)
 	if scope := command.ChoiceScope; scope != nil {
 		if scope.Step != nil {
 			for _, tool := range executor.chat.Tools {
@@ -52,9 +68,13 @@ func (executor *Executor) asksForNewModel(command chat.ToolCommand) bool {
 				}
 			}
 		}
-		if earlier := executor.latestUserIndex(command.History, latest); earlier >= 0 {
-			texts = append(texts, command.History[earlier].Content)
-		}
+	}
+	// A card's answer, or an answer to a reply that ran nothing (the Agent only
+	// asked something), goes on with the request of the message before it.
+	if earlier >= 0 && (executor.answersCard(ctx, command) || !slices.ContainsFunc(command.History[earlier+1:latest], func(message chat.Message) bool {
+		return slices.ContainsFunc(message.ToolCalls, func(call chat.ToolCall) bool { return call.TaskID != "" })
+	})) {
+		texts = append(texts, command.History[earlier].Content)
 	}
 	has := func(text string, words []string) bool {
 		return slices.ContainsFunc(words, func(word string) bool { return strings.Contains(text, strings.ToLower(word)) })
@@ -70,11 +90,9 @@ func (executor *Executor) asksForNewModel(command chat.ToolCommand) bool {
 				if !found {
 					break
 				}
-				clause := after
-				if end := strings.IndexAny(after, "，。；、！？,.;!?\n"); end >= 0 {
-					clause = after[:end]
-				}
-				if !has(clause, executor.chat.Processing.StepObjectWords) {
+				if !slices.ContainsFunc(executor.chat.Processing.StepObjectWords, func(word string) bool {
+					return containsWord(executor.objectOf(after), strings.ToLower(word))
+				}) {
 					return true
 				}
 				rest = after
@@ -82,6 +100,42 @@ func (executor *Executor) asksForNewModel(command chat.ToolCommand) bool {
 		}
 		return false
 	})
+}
+
+// objectOf is the thing asked for at the start of a lower-case text: up to the
+// end of the clause, without what only describes it ("木头材质的椅子" is a chair).
+func (executor *Executor) objectOf(text string) string {
+	if end := strings.IndexAny(text, "，。；、！？,.;!?\n"); end >= 0 {
+		text = text[:end]
+	}
+	for _, word := range executor.chat.Processing.ClauseBreakWords {
+		if before, _, found := strings.Cut(text, strings.ToLower(word)); found {
+			text = before
+		}
+	}
+	if at := strings.LastIndex(text, "的"); at >= 0 && strings.TrimSpace(text[at+len("的"):]) != "" {
+		text = text[at+len("的"):]
+	}
+	return text
+}
+
+// containsWord finds a word in a lower-case text. A word in Latin letters must
+// stand alone, a plural "s" allowed: "rig" is not in "bright".
+func containsWord(text, word string) bool {
+	letter := func(at int) bool { return at >= 0 && at < len(text) && text[at] >= 'a' && text[at] <= 'z' }
+	latin := word != "" && word[0] >= 'a' && word[0] <= 'z'
+	for offset := 0; word != ""; {
+		at := strings.Index(text[offset:], word)
+		if at < 0 {
+			break
+		}
+		start, end := offset+at, offset+at+len(word)
+		if !latin || !letter(start-1) && (!letter(end) || text[end] == 's' && !letter(end+1)) {
+			return true
+		}
+		offset = end
+	}
+	return false
 }
 
 // ambiguousSource asks which model a paid step should use when the person
@@ -94,7 +148,7 @@ func (executor *Executor) ambiguousSource(ctx context.Context, command chat.Tool
 	if template == "" || latest < 0 || command.Options.PlanContinuation != "" || command.History[latest].ServerGenerated {
 		return nil
 	}
-	if madeInReply(command, origin.ID) && executor.asksForNewModel(command) {
+	if madeInReply(command, origin.ID) && executor.asksForNewModel(ctx, command) {
 		return nil
 	}
 	tasks, err := executor.sessionModelTasks(ctx, command.OwnerID, command.SessionID, executor.chat.Agent.MaxListedModels)
@@ -117,7 +171,7 @@ func (executor *Executor) ambiguousSource(ctx context.Context, command chat.Tool
 		listed = append(listed, name(task))
 		others++
 	}
-	if others == 0 || executor.modelNamedOrAnswered(command, latest, origin.ID, labels[origin.ID]) {
+	if others == 0 || executor.pickedOptionNames(ctx, command, origin.ID, labels) || executor.modelNamedOrAnswered(ctx, command, latest, origin.ID, labels) {
 		return nil
 	}
 	view := sourceView(command, executor.modelDelivery, source, "", processing.SourceVariantPreference, labels, executor.localizeText(command))
@@ -129,15 +183,20 @@ func (executor *Executor) ambiguousSource(ctx context.Context, command chat.Tool
 // label, or answered a question of the previous reply that offered the model
 // after a call of this tool submitted nothing. A card's answer also counts
 // the message the card was opened on.
-func (executor *Executor) modelNamedOrAnswered(command chat.ToolCommand, latest int, id generation.TaskID, label string) bool {
+func (executor *Executor) modelNamedOrAnswered(ctx context.Context, command chat.ToolCommand, latest int, id generation.TaskID,
+	labels map[generation.TaskID]string) bool {
 	handle := handleOf(command, id)
 	offers := func(text string) bool {
 		text = strings.ToLower(text)
-		return mentions(text, strings.ToLower(handle)) || (label != "" && mentions(text, strings.ToLower(label)))
+		return mentions(text, strings.ToLower(handle)) || strings.Contains(text, strings.ToLower(string(id))) || namesVersion(text, labels[id])
 	}
 	for user := latest; user >= 0; {
 		if offers(command.History[user].Content) {
 			return true
+		}
+		if namesAnotherVersion(command.History[user].Content, id, labels) {
+			// The answer picked another of the models offered.
+			return false
 		}
 		previous := executor.latestUserIndex(command.History, user)
 		refused, offered := false, false
@@ -155,10 +214,59 @@ func (executor *Executor) modelNamedOrAnswered(command chat.ToolCommand, latest 
 		if refused && offered {
 			return true
 		}
-		if command.ChoiceScope == nil || user != latest {
+		if user != latest || !executor.answersCard(ctx, command) {
 			return false
 		}
 		user = previous
+	}
+	return false
+}
+
+// cardOffered reports that the answered card, or the question before it, put
+// this very model to the person.
+func (executor *Executor) cardOffered(ctx context.Context, command chat.ToolCommand, id generation.TaskID) bool {
+	latest := executor.latestUserIndex(command.History, len(command.History))
+	return latest >= 0 && executor.modelNamedOrAnswered(ctx, command, latest, id, executor.versionLabels(ctx, command.OwnerID, command.SessionID))
+}
+
+// pickedOptionNames reports that the option the person picked on a card names
+// the model in its text. The answer's message carries the option's label only.
+func (executor *Executor) pickedOptionNames(ctx context.Context, command chat.ToolCommand, id generation.TaskID, labels map[generation.TaskID]string) bool {
+	scope := command.ChoiceScope
+	if scope == nil || scope.ChoiceID == "" || executor.choices == nil {
+		return false
+	}
+	cards, err := executor.choices.ListChoices(ctx, command.OwnerID, command.SessionID, executor.chat.Choice.ListLimit)
+	if err != nil {
+		executor.logger.Warn("choice cards unavailable for the source check", "session_id", command.SessionID, "error", err)
+		return false
+	}
+	for _, card := range cards {
+		if card.ID != scope.ChoiceID {
+			continue
+		}
+		option, found := card.Option(scope.OptionID)
+		text := strings.ToLower(option.Title() + "\n" + option.Description)
+		return found && (mentions(text, strings.ToLower(handleOf(command, id))) || namesVersion(text, labels[id]))
+	}
+	return false
+}
+
+// namesVersion reports a version label ("3D v2", "3Dv2") written in the text.
+func namesVersion(text, label string) bool {
+	text, label = strings.ToLower(text), strings.ToLower(label)
+	return label != "" && (mentions(text, label) || mentions(text, strings.Join(strings.Fields(label), "")))
+}
+
+// namesAnotherVersion reports a text that writes another model's label and not this one's.
+func namesAnotherVersion(text string, id generation.TaskID, labels map[generation.TaskID]string) bool {
+	if namesVersion(text, labels[id]) {
+		return false
+	}
+	for other, label := range labels {
+		if other != id && label != labels[id] && namesVersion(text, label) {
+			return true
+		}
 	}
 	return false
 }
