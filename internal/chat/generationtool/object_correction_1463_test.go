@@ -54,6 +54,10 @@ func TestANewModelInsteadOfAStepIsHandedBackOnce_1463(t *testing.T) {
 		fixture1463(t, text, "@img1", model1463).wantSubmitted(text)
 	}
 	fixture1463(t, "用 @img1 换贴图风格建一座楼", "@img1").wantSubmitted("no model selected or named")
+	// A thing made beside or for the selected model is no rebuild of it (#1465).
+	for _, text := range []string{"给它换贴图，再做一把椅子并拆分", "给它做一个尾巴，换成木头材质"} {
+		fixture1463(t, text, "@img1", model1463).wantSubmitted(text)
+	}
 
 	// "换成" before a service asks for the model from that service, not for a step.
 	for _, text := range []string{"不满意，换成 Tripo 重新生成", "换成Meshy再做一遍", "换成 Meshy", "换成 Meshy 最新版本", "贴图不满意，换成 Meshy"} {

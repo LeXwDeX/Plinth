@@ -51,6 +51,16 @@ func (executor *Executor) madeByProcessing(command chat.ToolCommand, id generati
 // a turn whose text the service wrote (an approved plan, a production-list
 // item): the person already decided its steps, and its words are not theirs.
 func (executor *Executor) asksForNewModel(ctx context.Context, command chat.ToolCommand) bool {
+	return executor.asksToMake(ctx, command, executor.madeForModel)
+}
+
+// asksForAnyObject also counts a thing made for an existing model: a call that
+// makes the tail or the chair the person asked for is no rebuild of that model.
+func (executor *Executor) asksForAnyObject(ctx context.Context, command chat.ToolCommand) bool {
+	return executor.asksToMake(ctx, command, func(string, string) bool { return false })
+}
+
+func (executor *Executor) asksToMake(ctx context.Context, command chat.ToolCommand, forModel func(before, after string) bool) bool {
 	words := executor.chat.Processing.NewModelWords
 	if len(words) == 0 {
 		return true
@@ -93,7 +103,7 @@ func (executor *Executor) asksForNewModel(ctx context.Context, command chat.Tool
 				}
 				made := text[:len(text)-len(after)]
 				before := made[:strings.LastIndex(made, strings.ToLower(word))]
-				if !executor.madeForModel(before, after) && !executor.namesStepObject(executor.objectOf(after)) {
+				if !forModel(before, after) && !executor.namesStepObject(executor.objectOf(after)) {
 					return true
 				}
 				rest = after
@@ -151,13 +161,16 @@ func (executor *Executor) madeForModel(before, after string) bool {
 			return false
 		})
 	}
-	before = blankWords(before, words.LookalikeWords)
+	before, after = blankWords(before, words.LookalikeWords), blankWords(after, words.LookalikeWords)
 	last := before
 	for end := clauseEnd(last, clauseEnds); end >= 0; end = clauseEnd(last, clauseEnds) {
 		_, size := utf8.DecodeRuneInString(last[end:])
 		last = last[end+size:]
 	}
-	opens := func(target string) bool { return strings.HasPrefix(strings.TrimSpace(last), strings.ToLower(target)) }
+	opens := func(target string) bool {
+		rest, found := strings.CutPrefix(strings.TrimSpace(last), strings.ToLower(target))
+		return found && !executor.namesOtherTarget(executor.clauseOf(rest))
+	}
 	if aimed(before, words.TargetWords) || slices.ContainsFunc(words.OpeningTargetWords, opens) || aimed(after, words.AttachedTargetWords) {
 		return true
 	}
