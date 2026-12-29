@@ -136,7 +136,8 @@ export function WorkspaceBalance() {
           onFocus={() => setHoverOnly(false)}
           onPointerEnter={(event) => { if (event.pointerType === 'mouse') keepOpen(); }}
           onPointerLeave={(event) => { if (event.pointerType === 'mouse') closeLater(); }}
-          className="max-h-[min(70dvh,480px)] min-w-44 max-w-[min(26rem,calc(100vw-1rem))] overflow-y-auto rounded-xl bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none"
+          // #1460: as tall as its content, up to the room below the bar. A window shorter than that still scrolls, with no scrollbar drawn.
+          className="max-h-(--available-height) min-w-44 max-w-[min(26rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-xl bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none"
         >
           <Popover.Title className="px-2 py-1 text-xs font-medium text-muted-foreground">
             {text('ui.dashboard.balance')}
