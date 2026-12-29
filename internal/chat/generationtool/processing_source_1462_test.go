@@ -66,6 +66,11 @@ func TestAModelMadeInThisReplyAsksUnlessThePersonWantedOne(t *testing.T) {
 		"make a waving motion for it":                 true,
 		"做一个会挥手动作的机器人再绑骨":                             false,
 		"design a new texture for it and split it":    true,
+		"给它做一套 LOD 再绑骨":                               true,
+		"给它生成一套PBR再拆分":                                true,
+		"keep the design and split it":                true,
+		"make all of it red":                          true,
+		"design an owl and split it":                  false,
 	} {
 		h := twoRodins(t)
 		result, _ := h.runInReply("owner-a", "session-a", "process_model", secondArguments, firstRodinHistory(text), madeSecond(), firstSelected)

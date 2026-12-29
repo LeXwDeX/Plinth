@@ -86,7 +86,7 @@ func (executor *Executor) asksForNewModel(ctx context.Context, command chat.Tool
 		}
 		for _, word := range executor.chat.Processing.NewObjectWords {
 			for rest := text; ; {
-				_, after, found := strings.Cut(rest, strings.ToLower(word))
+				after, found := afterWord(rest, strings.ToLower(word))
 				if !found {
 					break
 				}
@@ -100,6 +100,28 @@ func (executor *Executor) asksForNewModel(ctx context.Context, command chat.Tool
 		}
 		return false
 	})
+}
+
+// afterWord is what follows a word in a lower-case text. One that ends in a
+// Latin letter must end there: "design a" is not in "the design and", but it is
+// in "design an owl".
+func afterWord(text, word string) (string, bool) {
+	letter := func(text string) bool { return text != "" && text[0] >= 'a' && text[0] <= 'z' }
+	for word != "" {
+		_, after, found := strings.Cut(text, word)
+		if !found {
+			break
+		}
+		rest := after
+		if strings.HasSuffix(word, " a") && strings.HasPrefix(rest, "n") {
+			rest = rest[1:]
+		}
+		if !letter(word[len(word)-1:]) || !letter(rest) {
+			return rest, true
+		}
+		text = after
+	}
+	return "", false
 }
 
 // objectOf is the thing asked for at the start of a lower-case text: up to the

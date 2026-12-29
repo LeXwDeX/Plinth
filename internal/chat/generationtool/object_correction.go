@@ -96,21 +96,48 @@ func (executor *Executor) rebuildInsteadOfStep(ctx context.Context, command chat
 
 // asksForModelStep reports a word for a step on a model in a lower-case text.
 // One that names no part of a model and is written right before a service that
-// makes models ("换成 Meshy") changes who makes it; "换贴图 Meshy" is a step.
+// makes models ("换成 Meshy") changes who makes it, unless the part is written
+// beside them: "换贴图 Meshy", "换成 Meshy 的贴图" and "材质换成 Meshy 的" are steps.
 func (executor *Executor) asksForModelStep(capability generation.Capability, text string) bool {
-	var brands []string
+	schema := executor.chat.Processing
+	var brands, parts []string
 	for _, offering := range executor.gateway.Offerings(capability) {
-		brands = append(brands, chat.ServiceBrands(offering)...)
+		for _, brand := range chat.ServiceBrands(offering) {
+			brands = append(brands, strings.ToLower(brand))
+		}
 	}
-	return slices.ContainsFunc(executor.chat.Processing.ModelStepWords, func(word string) bool {
-		word, rest := strings.ToLower(word), text
-		if slices.ContainsFunc(executor.chat.Processing.StepObjectWords, func(object string) bool { return strings.Contains(word, strings.ToLower(object)) }) {
+	// The parts are the objects the step words themselves name: a "version" is
+	// no part, so "换成 Meshy 最新版本" still changes the service.
+	for _, object := range schema.StepObjectWords {
+		object = strings.ToLower(object)
+		if slices.ContainsFunc(schema.ModelStepWords, func(word string) bool { return strings.Contains(strings.ToLower(word), object) }) {
+			parts = append(parts, object)
+		}
+	}
+	return slices.ContainsFunc(schema.ModelStepWords, func(word string) bool {
+		word = strings.ToLower(word)
+		if slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(word, part) }) {
 			return containsWord(text, word)
 		}
-		for _, brand := range brands {
-			rest = strings.ReplaceAll(strings.ReplaceAll(rest, word+strings.ToLower(brand), ""), word+" "+strings.ToLower(brand), "")
+		var kept strings.Builder
+		rest := text
+		for {
+			before, after, found := strings.Cut(rest, word)
+			if !found {
+				break
+			}
+			kept.WriteString(before)
+			service := strings.TrimPrefix(after, " ")
+			named := slices.ContainsFunc(brands, func(brand string) bool { return strings.HasPrefix(service, brand) })
+			if !named || slices.ContainsFunc(parts, func(part string) bool {
+				return strings.HasSuffix(strings.TrimSpace(before), part) || containsWord(executor.objectOf(after), part)
+			}) {
+				kept.WriteString(word)
+			}
+			rest = after
 		}
-		return containsWord(rest, word)
+		kept.WriteString(rest)
+		return containsWord(kept.String(), word)
 	})
 }
 

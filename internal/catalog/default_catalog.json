@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-29.1463.7",
+    "revision": "2026-12-29.1462.8",
     "terminology": {
       "user_facing": [
         {
@@ -8115,7 +8115,7 @@
         "rebuild_correction": "这一步还没有提交。用户要的是在 {model} 上加工，这次调用却会从头做一个新模型，形状会变。改用加工工具：换贴图用 retexture_model，减面、绑骨、拆分等用 process_model，来源写 {model}，图片作参考。用户确实要重新做一个模型时，原样再调用一次即可，会照常执行。这次退回不用告诉用户。",
         "model_step_words": ["换贴图", "换个贴图", "换一套贴图", "重做贴图", "改贴图", "贴图换", "贴图改", "换材质", "换纹理", "换成", "换上", "减面", "绑骨", "拆成", "拆分", "分割", "重拓扑", "retexture", "retextured", "re-texture", "new texture", "change the texture", "change its texture", "remesh", "remeshed", "decimate", "decimated", "split it", "split this", "rig it", "rig this"],
         "picture_correction": "这一步还没有提交。用户写明、选中或附上的图是 {pictures}，这次调用一张都没有用。对照用户的话核对他指的是哪张：是其中的图就改用它再调用；话里指的是别的图（例如选中着一张，说的却是“第一张”），或现在这张就是用那张图处理出来的，原样再调用一次即可，会照常执行，并在回复里说明用了哪张。这次退回不用告诉用户。",
-        "new_object_words": ["做一个", "做个", "建一个", "建个", "生成一个", "生成个", "再来一个", "再做一个", "做一只", "做一把", "做一辆", "做一座", "做一套", "做一台", "做一艘", "做一架", "做一栋", "做一条", "做一尊", "生成一只", "生成一把", "生成一辆", "生成一座", "生成一套", "生成一台", "生成一艘", "生成一架", "生成一栋", "生成一条", "生成一尊", "建一座", "建一套", "建一艘", "建一栋", "make a", "make me a", "create a", "generate a", "build a", "design a"],
+        "new_object_words": ["做一个", "做个", "建一个", "建个", "生成一个", "生成个", "再来一个", "再做一个", "做一只", "做一把", "做一辆", "做一座", "做一台", "做一艘", "做一架", "做一栋", "做一条", "做一尊", "生成一只", "生成一把", "生成一辆", "生成一座", "生成一台", "生成一艘", "生成一架", "生成一栋", "生成一条", "生成一尊", "建一座", "建一套", "建一艘", "建一栋", "make a", "make me a", "create a", "generate a", "build a", "design a"],
         "step_object_words": ["贴图", "纹理", "材质", "颜色", "配色", "动画", "动作", "骨", "减面", "拆分", "分割", "导出", "拓扑", "版本", "格式", "texture", "material", "color", "rig", "rigging", "skeleton", "animation", "motion", "remesh", "topology", "retopology", "uv", "version", "format", "export"],
         "clause_break_words": ["再", "并", "然后", "接着", "之后", " and ", " then ", " with "],
         "failures": {

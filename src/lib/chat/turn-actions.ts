@@ -1,6 +1,6 @@
 import type { ChatAttachmentClaim, ChatMentionClaim } from '@/lib/chat/attachments';
 import type { MultiviewTurnRequest } from '@/lib/chat/browser-client';
-import { mentionsToken } from '@/lib/chat/mentions';
+import { mentionsToken, type MentionCandidate } from '@/lib/chat/mentions';
 import type { ChatMessage } from '@/store/chat-store';
 import type { QueuedChatAttachment } from '@/store/workspace-store';
 
@@ -45,6 +45,16 @@ export function replacedModelMentions(
   return (messages ?? []).filter((message) => replaceIds?.includes(message.id)).flatMap((message) => message.attachments ?? [])
     .flatMap((item): ChatMentionClaim[] => (item.kind === 'model' && item.handle && item.taskId && mentionsToken(text, item.handle)
       ? [{ token: item.handle, claim: { kind: 'model', taskId: item.taskId } }] : []));
+}
+
+/**
+ * #1461: the models a resend named, as picks of the draft it goes back to when it did not go out. The replaced round is
+ * deleted by then, so the next send claims them again; the same claims also keep it the same request (#665) when the
+ * first one did arrive.
+ */
+export function modelPicks(mentions: readonly ChatMentionClaim[]): MentionCandidate[] {
+  return mentions.flatMap(({ token, claim }): MentionCandidate[] => (claim.kind === 'model' && claim.taskId
+    ? [{ handle: token, kind: 'model', taskId: claim.taskId, source: 'version' }] : []));
 }
 
 export interface LastExchange {

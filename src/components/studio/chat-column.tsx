@@ -119,7 +119,7 @@ import { releaseAllHolds, useSendQueueStore } from '@/store/send-queue-store';
 import { ChatHistorySkeleton } from '@/components/chat/chat-history-skeleton';
 import { lastReadStarted, recoverChatSession } from '@/lib/chat/session-recovery';
 import { resolveInitialSession, sessionFromAddress, writeSessionToAddress } from '@/lib/chat/session-url';
-import { editAttachments, editTarget, regenerateTarget, replacedModelMentions, restoreAttachments, turnPayload } from '@/lib/chat/turn-actions';
+import { editAttachments, editTarget, modelPicks, regenerateTarget, replacedModelMentions, restoreAttachments, turnPayload } from '@/lib/chat/turn-actions';
 import { followTurnStream, type TurnFollowEnd } from '@/lib/chat/turn-follow';
 import { messagesBesideStream, readUntilSettled, refreshTasksAfterDone } from '@/lib/chat/turn-settle';
 import { refreshSessionTasks } from '@/lib/workspace/task-read';
@@ -1241,13 +1241,12 @@ export function ChatColumn() {
         selectedNodeIds: canvasState.selectedNodeIds,
         resolveUrl: proxyAssetUrl,
       }));
-      // `@` references to pictures that have no handle yet travel as claims; the server verifies them, gives
-      // the pictures handles and rewrites the tokens, so the text goes out as written (queued turns too).
-      // #697: attached pictures carry no purpose, so the text goes out as written (no 「附图用途」 line).
+      // `@` references that have no handle yet travel as claims; the server verifies them, gives them handles and
+      // rewrites the tokens, so the text goes out as written (queued turns too), with no 「附图用途」 line (#697).
       const text = written;
       const selection = stageSelection;
-      const mentions = queuedMentions ?? [...(reuseImages !== undefined ? [] : mentionsForTurn(text, mentionsRef.current, pickedMentions(scope))),
-        ...replacedModelMentions(useChatStore.getState().messagesBySession[sessionId], replaceIds, text)];
+      const mentions = queuedMentions ?? [...replacedModelMentions(useChatStore.getState().messagesBySession[sessionId], replaceIds, text),
+        ...(reuseImages !== undefined ? [] : mentionsForTurn(text, mentionsRef.current, pickedMentions(scope)))];
       // #593: a picture-input Skill (three-view, four-view) is sent with or without a picture; without one the
       // Agent draws a source first, as the Skill says. No send is refused for a missing picture.
       // The same words again while the first send is still on its way (a held or doubled
@@ -1532,6 +1531,7 @@ export function ChatColumn() {
               ? !isCurrentSessionScope(scope) && (useChatStore.getState().activeSessionId === sessionId || !draftHolds(sessionId, starting.box))
               : (replaced || queued) && !controller.signal.aborted);
             const held = lost && !putBack(sessionId, { text: content, images: restoreAttachments(images, claims), ...(queuedSkill && turnSkillId ? { skillId: turnSkillId } : {}) });
+            if (replaced && !sent && !held && (lost || starting.box) && isCurrentSessionScope(scope)) pickedMentionsRef.current = { scope, picks: modelPicks(mentions) };
             if ((error as Error).name !== 'AbortError') {
               if (lost && queued && turnActiveRefusal(error)) {
                 // #665: another tab's turn of the session runs (it sent first): nothing failed, the words wait in the box.

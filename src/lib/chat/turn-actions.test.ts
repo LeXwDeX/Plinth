@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { editAttachments, editTarget, lastExchange, regenerateTarget, replacedModelMentions, restoreAttachments, turnPayload } from '@/lib/chat/turn-actions';
+import { editAttachments, editTarget, lastExchange, modelPicks, regenerateTarget, replacedModelMentions, restoreAttachments, turnPayload } from '@/lib/chat/turn-actions';
+import { mentionsForTurn } from '@/lib/chat/mentions';
 import type { ChatMessage } from '@/store/chat-store';
 
 const PREFIX = 'optimistic-';
@@ -30,6 +31,13 @@ describe('turn actions', () => {
     expect(replacedModelMentions(messages, ['u2', 'a2'], text)).toEqual([{ token: '@model2', claim: { kind: 'model', taskId: 'm2' } }]);
     expect(replacedModelMentions(messages, undefined, text)).toEqual([]);
     expect(replacedModelMentions(undefined, ['u2'], text)).toEqual([]);
+  });
+
+  it('claims the same models again when the resend did not go out', () => {
+    const claims = [{ token: '@model2', claim: { kind: 'model' as const, taskId: 'm2' } }];
+    const versions = [{ handle: '@3Dv2', kind: 'model' as const, taskId: 'm2', source: 'version' as const }];
+    expect(mentionsForTurn('@model2 减面', versions, modelPicks(claims))).toEqual(claims);
+    expect(mentionsForTurn('@model2 减面', [], modelPicks(claims))).toEqual(claims);
   });
 
   it('finds the last user message with the replies after it', () => {
