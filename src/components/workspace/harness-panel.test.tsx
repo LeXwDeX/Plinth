@@ -251,6 +251,15 @@ describe('Unique service selection', () => {
     expect(harnessAutoSelectOffering(current, operation, [{ ...offering, capability: 'wrong' }])).toBe(current);
     expect(harnessAutoSelectOffering(current, bounded, [offering, { ...offering, id: 'allowed', model_id: 'allowed' }]).offering_id).toBe('allowed');
   });
+  it('takes the first available model of a declared list (#1459)', () => {
+    const current = empty();
+    const listed = { ...operation, model_ids: ['new', 'old'] };
+    const older = { ...offering, id: 'older', model_id: 'old' };
+    const newer = { ...offering, id: 'newer', model_id: 'new' };
+    expect(harnessAutoSelectOffering(current, listed, [older, newer]).offering_id).toBe('newer');
+    expect(harnessAutoSelectOffering(current, listed, [older, { ...newer, available: false }]).offering_id).toBe('older');
+    expect(harnessAutoSelectOffering({ ...current, offering_id: 'older', offering_revision: offering.revision }, listed, [older, newer]).offering_id).toBe('older');
+  });
   it('reserves feedback space in both clean and dirty drafts', () => {
     expect(render()).toContain('class="min-h-5 space-y-1" data-testid="harness-feedback"');
     mock.draft = { ...selection, allow_prerequisites: false };

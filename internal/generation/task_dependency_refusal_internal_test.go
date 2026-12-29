@@ -70,11 +70,11 @@ func TestUnsupportedTaskSourceRefusalNamesTheDeclaredRoute(t *testing.T) {
 	}
 	shipped.Label = "来源模型"
 	got := UserFacingError(invalidTaskDependency(offering, shipped))
-	if got == nil || !strings.Contains(got.Detail, "Tripo v3.1") || !strings.Contains(got.Detail, "重拓扑") {
+	if got == nil || !strings.Contains(got.Detail, "Tripo H3.5") || !strings.Contains(got.Detail, "重拓扑") {
 		t.Fatalf("the decimation's refusal does not name its route: %+v", got)
 	}
 	localized := got.LocalizedDetail(english)
-	for _, want := range []string{"This step was not submitted and no credits were spent", "Select another source.", "Tripo v3.1", "Meshy remesh"} {
+	for _, want := range []string{"This step was not submitted and no credits were spent", "Select another source.", "Tripo H3.5", "Meshy remesh"} {
 		if !strings.Contains(localized, want) {
 			t.Errorf("English refusal %q lacks %q", localized, want)
 		}

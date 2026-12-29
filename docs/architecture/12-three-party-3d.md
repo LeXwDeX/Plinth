@@ -167,8 +167,8 @@
 |---|---|---|---|---|---|---|---|
 | `render`（展示） | 默认六种，不变 | JPEG | 4K | 上游默认 | 5 | 30 | `overrides_not_needed`，请求与价格同 #278 之前 |
 | `web_ar` | 默认六种，不变 | JPEG | 4K | 上游默认 | 5 | 30 | 未改；USDZ 对 iOS AR 有用，是否收窄另行决定 |
-| `game_character`、`game_prop` | 默认六种（#456 起不再覆盖） | PNG | 2K | 底部中心 | 10 | 60 | 进阶导出：六种都按进阶转换计；只有 `tripo/tripo-v3.1-multiview/image-to-3d` 在推荐里（P2、Meshy 不走这条路径） |
-| `print` | 默认六种（#456 起不再覆盖） | JPEG | 4K | 上游默认 | 5 | 30 | 基础转换：六个目标都按基础价计；`tripo/tripo-v3.1-full/text-to-3d` 与 `image-to-3d` 改列入 `overrides_not_needed` |
+| `game_character`、`game_prop` | 默认六种（#456 起不再覆盖） | PNG | 2K | 底部中心 | 10 | 60 | 进阶导出：六种都按进阶转换计；只有 `tripo/tripo-v3.1-multiview/image-to-3d` 在推荐里（P2、Meshy 不走这条路径）；「三视图生成」首选的 `tripo/tripo-h3.5-multiview/image-to-3d` 声明同一组选项（#1459） |
+| `print` | 默认六种（#456 起不再覆盖） | JPEG | 4K | 上游默认 | 5 | 30 | 基础转换：六个目标都按基础价计；`tripo/tripo-h3.5/text-to-3d` 与 `image-to-3d` 列入 `overrides_not_needed` |
 
 锁定的非推荐模型不取用途的格式集与导出选项（它们按推荐的 Offering 声明），仍是展示用的六种与上游默认。`fbx_preset` 目前一律用默认 `blender`（默认不发送）：官方页没有给出引擎与预设的对应关系，**未实现按目标引擎选预设**。#286 的制作简报 `target_engine` 字段不在本分支；它落地后在用途里增加 `target_engine` 到 `export_fbx_preset` 的对应（须先核实各引擎该用哪个预设），参数本身（`export_fbx_preset`，`advised`）已是这个钩子；换预设不改变转换价格（价格页没有把 `fbx_preset` 列为进阶项）。
 

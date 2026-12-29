@@ -29,7 +29,7 @@ import (
 // kernel resolving the source Task and pinning the required slots, the Tripo
 // adapter with its private exports, the asset store with its delivery checks):
 // a game character brief (the purpose and the platform of the production brief)
-// generates a high-detail Tripo v3.1 model, then the baked decimation reduces it
+// generates a high-detail Tripo H3.5 model, then the baked decimation reduces it
 // to the budget of that purpose on that platform. The fake builds the reduced
 // model at the requested face_limit (it cannot reduce the fixed source), so the
 // face count is what the request asked for, not a measurement of a reduction; the
@@ -61,7 +61,8 @@ func newPathRecordingFake(t *testing.T) (*httptest.Server, *pathLog) {
 			var body map[string]any
 			_ = json.Unmarshal(raw, &body)
 			log.mu.Lock()
-			for _, suffix := range []string{"/mesh/decimate", "/models/convert", "/generation/text-to-model"} {
+			for _, suffix := range []string{"/mesh/decimate", "/mesh/segment", "/models/convert", "/models/texture",
+				"/animations/rig-check", "/animations/rig", "/generation/text-to-model"} {
 				if strings.HasSuffix(r.URL.Path, suffix) {
 					log.posts[suffix] = append(log.posts[suffix], body)
 				}
@@ -164,10 +165,10 @@ func TestGameCharacterBriefDecimatesAHighDetailModelIntoTheBudget(t *testing.T) 
 				t.Fatalf("the test asks for %d faces under a %d-triangle budget", tc.faceLimit, budget.MaxTriangles)
 			}
 
-			// The high-detail model: Tripo v3.1 with a face count far above the
+			// The high-detail model: Tripo H3.5 with a face count far above the
 			// purpose's budget (the intermediate model of the route, so the budget
 			// is expected to be exceeded at this step) and the GLB as its only format.
-			source := submitStep(t, harness, generation.TextTo3D, "tripo/tripo-v3.1-full/text-to-3d",
+			source := submitStep(t, harness, generation.TextTo3D, "tripo/tripo-h3.5/text-to-3d",
 				`{"prompt":"a game character in an A pose","authorize_extra_credits":true,"face_limit":400000,"output_formats":["GLTF"]}`,
 				"lowpoly-source-"+tc.name, map[string]string{"face_limit": "the source of a baked decimation keeps its detail", "output_formats": "only the GLB feeds the decimation"})
 			sourceTask := harness.runUntilTerminal(t, "owner-acme", source.TaskID)
@@ -358,7 +359,7 @@ func TestDecimationRefusesATripoP2SourceBeforePaymentAndNamesTheAlternative(t *t
 	if refusal == nil || refusal.Code != generation.ErrInvalidInput {
 		t.Fatalf("a P2 source was not refused as invalid input: %v", err)
 	}
-	for _, want := range []string{"这一步没有提交，也没有扣积分", "Tripo v3.1", "带烘焙的减面", "Meshy 重拓扑", "换贴图"} {
+	for _, want := range []string{"这一步没有提交，也没有扣积分", "Tripo H3.5", "带烘焙的减面", "Meshy 重拓扑", "换贴图"} {
 		if !strings.Contains(refusal.Detail, want) {
 			t.Errorf("the refusal %q does not say %q", refusal.Detail, want)
 		}
@@ -368,7 +369,7 @@ func TestDecimationRefusesATripoP2SourceBeforePaymentAndNamesTheAlternative(t *t
 		t.Fatal(err)
 	}
 	english := refusal.LocalizedDetail(func(text string) string { return texts.Text("en", text) })
-	for _, want := range []string{"no credits were spent", "Tripo v3.1", "Meshy remesh", "retexturing"} {
+	for _, want := range []string{"no credits were spent", "Tripo H3.5", "Meshy remesh", "retexturing"} {
 		if !strings.Contains(english, want) {
 			t.Errorf("the English refusal %q does not say %q", english, want)
 		}

@@ -65,7 +65,7 @@ func TestMultiviewRequestRunsOnTheModelOfThePanelWhateverTheSessionLocked(t *tes
 	frontID, frontURL := f.upload("front.png", 20)
 	leftID, leftURL := f.upload("left.png", 120)
 	backID, backURL := f.upload("back.png", 200)
-	response := f.sendMultiview("用这几张图的 正面 / 左侧 / 背面 视图生成 3D 模型", "tripo-v3.1-multiview",
+	response := f.sendMultiview("用这几张图的 正面 / 左侧 / 背面 视图生成 3D 模型", "tripo-h3.5-multiview",
 		map[string]string{"front": frontID, "left": leftID, "back": backID}, frontURL, leftURL, backURL)
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("send: %d %s", response.Code, response.Body)

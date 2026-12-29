@@ -5654,10 +5654,10 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
         advanced = (override.get("export_texture_format") == "PNG" and override.get("export_texture_size") == "2k"
                     and override.get("export_pivot_bottom_center") is True)
         print_profile = next(profile for profile in usage["profiles"] if profile["id"] == "print")
-        print_tripo = print_profile.get("parameter_overrides", {}).get("tripo/tripo-v3.1-full/text-to-3d")
+        print_tripo = print_profile.get("parameter_overrides", {}).get("tripo/tripo-h3.5/text-to-3d")
         record("#456 the purposes deliver all six formats",
                advanced and "output_formats" not in override and print_tripo is None
-               and "tripo/tripo-v3.1-full/text-to-3d" in (print_profile.get("overrides_not_needed") or []),
+               and "tripo/tripo-h3.5/text-to-3d" in (print_profile.get("overrides_not_needed") or []),
                f"advanced={advanced} game_formats={override.get('output_formats')} print_override={print_tripo}")
 
         session = new_session(api)

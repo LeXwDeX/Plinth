@@ -150,13 +150,13 @@ func TestDecimationSourceDeclaresTheRouteToTakeInstead(t *testing.T) {
 	for _, id := range []string{decimateTriangleID, decimateQuadID} {
 		decimate, _ := product.Get(generation.OfferingID(id))
 		alternative := sourceTaskParameter(t, decimate).TaskSourceAlternative
-		for _, want := range []string{"Tripo v3.1", "带烘焙的减面", "Meshy", "重拓扑", "换贴图", "P2"} {
+		for _, want := range []string{"Tripo H3.5", "带烘焙的减面", "Meshy", "重拓扑", "换贴图", "P2"} {
 			if !strings.Contains(alternative, want) {
 				t.Errorf("%s: the route %q does not say %q", id, alternative, want)
 			}
 		}
 		english := texts.Text("en", alternative)
-		for _, want := range []string{"Tripo v3.1", "Meshy remesh", "retexturing", "P2"} {
+		for _, want := range []string{"Tripo H3.5", "Meshy remesh", "retexturing", "P2"} {
 			if !strings.Contains(english, want) {
 				t.Errorf("%s: the English route %q does not say %q", id, english, want)
 			}
@@ -408,7 +408,7 @@ func TestCraftPromptTeachesTheHighDetailRoute(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"高模细节加游戏面数", "Tripo v3.1", "set_params", "face_limit", "smart_low_poly", "带烘焙的减面", "自动展开 UV",
+		"高模细节加游戏面数", "Tripo H3.5", "set_params", "face_limit", "smart_low_poly", "带烘焙的减面", "自动展开 UV",
 		"Tripo P2、Meshy、Rodin 的结果和上传文件不接带烘焙的减面", "Meshy 重拓扑", "换贴图", "绑骨",
 		"Meshy 官方更推荐低模游戏资产用智能拓扑",
 	} {

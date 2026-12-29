@@ -12,7 +12,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
-const tripoModel = "tripo-v3.1-full"
+const tripoModel = "tripo-h3.5"
 
 func callOf(id, name, arguments string) agents.ToolCall {
 	return agents.ToolCall{ID: id, Name: name, Arguments: []byte(arguments)}
@@ -26,7 +26,7 @@ func (h *processingHarness) run3D(call string, formats []string, extraSettings m
 	// revision with optional exports. Current Tripo H uses NativePricing and
 	// requires all six formats; its quote and Grant are tested separately.
 	h.gateway.parameterFixture = func(o generation.Offering) generation.Offering {
-		if o.ID != "tripo/tripo-v3.1-full/text-to-3d" {
+		if o.ID != "tripo/tripo-h3.5/text-to-3d" {
 			return o
 		}
 		o.Revision = "2026-10-16.213.1"
@@ -174,7 +174,7 @@ func TestExtraExportFormatsInAutoModeAreApprovedAndShownInTheCredits(t *testing.
 	if content["approval"] != "policy" || content["extra_credits"] != float64(15) {
 		t.Fatalf("auto mode result = %v", content)
 	}
-	offering, _ := h.gateway.grantGateway.offering("tripo/tripo-v3.1-full/text-to-3d")
+	offering, _ := h.gateway.grantGateway.offering("tripo/tripo-h3.5/text-to-3d")
 	if content["estimated_credits"] != float64(offering.EstimatedCredits+15) {
 		t.Fatalf("estimated credits %v must be the base %d plus 15 extra", content["estimated_credits"], offering.EstimatedCredits)
 	}

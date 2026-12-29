@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-29.1463.3",
+    "revision": "2026-12-29.1459.5",
     "terminology": {
       "user_facing": [
         {
@@ -3020,7 +3020,7 @@
         "ui.harness.task_source_mode": "模型选择方式",
         "ui.harness.agent_source_help": "可在对话里指定版本；否则用兼容的当前模型，再用唯一兼容来源。找不到或多个来源不明确时会说明。",
         "ui.harness.source_kind": "模型来源",
-      "ui.harness.auto_selected_service": "已自动选择唯一可用服务。保存后生效。",
+      "ui.harness.auto_selected_service": "已自动选择服务。保存后生效。",
       "ui.harness.upload.preview": "查看",
       "ui.harness.upload.preview_title": "查看上传模型",
       "ui.harness.upload.preview_help": "拖动旋转，滚轮缩放。查看不会更改当前对象或功能设置。",
@@ -7627,7 +7627,7 @@
               "retexture_model",
               "revise_processing_plan"
             ],
-            "text": "【3D 制作要领】\n用途决定一切：展示渲染与 3D 打印要高细节（数十万到两百万面，打印还要水密）；游戏和实时资产要低模与干净拓扑（道具与场景件约几百到两万三角面，角色约五千到六万，必须有 UV），Web/AR 一般十万面以内、贴图 2K。工具会按制作简报的用途给默认模型与参数，inspect_model 的 usage_check 给出按用途的预算判定。\n模型取舍（按当前启用且可用的 Offering 实时生成）：\n{offering_tradeoffs}\n高细节模型拿去做游戏资产时要先降到用途面数再交付。各处理服务保留什么、改变什么以 list_offerings 里的 description 为准：带烘焙的减面（如 Tripo 减面）把贴图烘焙到低模；只重建几何的重拓扑（如 Meshy 重拓扑）不保留贴图，尺寸也可能改变，之后要接换贴图，要原尺寸就按源模型高度接精确尺寸。能用带烘焙的减面就先用它；面数已达标的模型不要再叠加重拓扑。\n输入图：图生 3D 的质量大半取决于输入图——单一主体、完整不裁切、纯色或透明背景、均匀柔光、没有强阴影、弱透视或正交；角色按简报姿态，默认 A/T-pose，四肢和手指分开、不互相遮挡。输入不满足时先出概念图或修图，必要时去背景，再用三视图或多视图；多视图至少给全正面、侧面、背面。为了让图适合建模而补的约束（背景、姿势、视角、光照）可以直接写进 prompt 并在回复里说明补了什么，不要加入用户没有要求的风格或内容。\n推荐管线：\n- 游戏角色，简报里写了“需要绑骨”（needs_rig）时的默认路线：A 姿态概念图 → 三视图（create_three_view 可用时用它出，subject_type 传 humanoid；不可用时用会话里已有的三视图组）→ 多视图转 3D（create_model_3d_from_views）→ 自检 → 需要时降面 → 绑骨 → 动画。只有用户锁定了别的路线，或已有合格的 A 姿态正面图时才改走图生 3D；其他角色按简报姿态图生低模。绑骨前确认面数在绑骨服务的上限以内。\n- 游戏道具/场景件：概念图 → 图生低模 → 自检 → 需要时拆件或减面。\n- 要“高模细节加游戏面数”的角色或道具：用 Tripo v3.1（文生、图生、多视图都可）生成高细节模型，face_limit 用 set_params 设成较高的值并写明理由，面数超出用途预算是预期的（它只是降面前的中间模型）；多视图的游戏用途默认开着 smart_low_poly，要设为关闭，否则面数上限只有 2 万以内；再用 Tripo 带烘焙的减面，把 face_limit 设为用途面数上限，贴图烘焙到低模并自动展开 UV；需绑骨的再绑骨、动画。Tripo P2、Meshy、Rodin 的结果和上传文件不接带烘焙的减面：要降面只能用 Meshy 重拓扑（不保留贴图，之后接换贴图），或回到 Tripo v3.1 重新生成。直接出低模的路线（P2、Meshy T2.5）不需要这一步；Meshy 7.5 在游戏用途下开自动重拓扑也能一步出带贴图的低模，但 Meshy 官方更推荐低模游戏资产用智能拓扑（T2.5）。\n- 展示渲染：概念图 → 多视图生成（至少正、侧、背）→ 自检 → 需要时换贴图。\n- 3D 打印：高细节生成 → 可打印性检查 → 修复 → 自检水密。\n提示词：文生 3D 只描述一个物体，约 30-60 个英文词，按「物体 → 形状与比例 → 材质与表面 → 风格（如 realistic、stylized、low-poly、hand-painted）→ 主要配色」写；不写背景、场景、光线、镜头或多个物体，多部件资产分开生成。\n自检要点：轮廓与比例是否与参考一致；背面是否被糊成一团；手指、耳朵、武器等细小结构是否粘连或断裂；有没有漂浮碎片；贴图接缝、错位和拉伸；左右对称的物体是否对称；面数、UV、水密是否满足用途预算。有参考图时用 compare_model_reference 按视角并排看，指标只作参考，最终看图和自己的判断。\n修改优先级：先用不付费或便宜的手段（只处理拆出的问题部件、减面），再换贴图或补全部件，最后才改进输入整体重做或换模型另出一版，要再付 3D 费：不出批准卡时先报告自检发现并用 ask_choice 问一次，只有用户本轮明确要求重做或另出一版才直接做，只说转成 3D 只算一版；修补照旧直接做。减面、拆件、换贴图修不了的问题（四肢粘连、背面糊成一团、比例轮廓不符、缺部件）要回到输入图或补正侧背视角，不在同一模型上反复加工。每次修改后重新 inspect 和 render 确认。",
+            "text": "【3D 制作要领】\n用途决定一切：展示渲染与 3D 打印要高细节（数十万到两百万面，打印还要水密）；游戏和实时资产要低模与干净拓扑（道具与场景件约几百到两万三角面，角色约五千到六万，必须有 UV），Web/AR 一般十万面以内、贴图 2K。工具会按制作简报的用途给默认模型与参数，inspect_model 的 usage_check 给出按用途的预算判定。\n模型取舍（按当前启用且可用的 Offering 实时生成）：\n{offering_tradeoffs}\n高细节模型拿去做游戏资产时要先降到用途面数再交付。各处理服务保留什么、改变什么以 list_offerings 里的 description 为准：带烘焙的减面（如 Tripo 减面）把贴图烘焙到低模；只重建几何的重拓扑（如 Meshy 重拓扑）不保留贴图，尺寸也可能改变，之后要接换贴图，要原尺寸就按源模型高度接精确尺寸。能用带烘焙的减面就先用它；面数已达标的模型不要再叠加重拓扑。\n输入图：图生 3D 的质量大半取决于输入图——单一主体、完整不裁切、纯色或透明背景、均匀柔光、没有强阴影、弱透视或正交；角色按简报姿态，默认 A/T-pose，四肢和手指分开、不互相遮挡。输入不满足时先出概念图或修图，必要时去背景，再用三视图或多视图；多视图至少给全正面、侧面、背面。为了让图适合建模而补的约束（背景、姿势、视角、光照）可以直接写进 prompt 并在回复里说明补了什么，不要加入用户没有要求的风格或内容。\n推荐管线：\n- 游戏角色，简报里写了“需要绑骨”（needs_rig）时的默认路线：A 姿态概念图 → 三视图（create_three_view 可用时用它出，subject_type 传 humanoid；不可用时用会话里已有的三视图组）→ 多视图转 3D（create_model_3d_from_views）→ 自检 → 需要时降面 → 绑骨 → 动画。只有用户锁定了别的路线，或已有合格的 A 姿态正面图时才改走图生 3D；其他角色按简报姿态图生低模。绑骨前确认面数在绑骨服务的上限以内。\n- 游戏道具/场景件：概念图 → 图生低模 → 自检 → 需要时拆件或减面。\n- 要“高模细节加游戏面数”的角色或道具：用 Tripo H3.5（文生、图生、多视图都可）生成高细节模型，face_limit 用 set_params 设成较高的值并写明理由，面数超出用途预算是预期的（它只是降面前的中间模型）；若用 v3.1 多视图要关掉 smart_low_poly，否则最多 2 万面；再用 Tripo 带烘焙的减面，把 face_limit 设为用途面数上限，贴图烘焙到低模并自动展开 UV；需绑骨的再绑骨、动画。Tripo P2、Meshy、Rodin 的结果和上传文件不接带烘焙的减面：要降面只能用 Meshy 重拓扑（不保留贴图，之后接换贴图），或回到 Tripo H3.5 重新生成。直接出低模的路线（P2、Meshy T2.5）不需要这一步；Meshy 7.5 在游戏用途下开自动重拓扑也能一步出带贴图的低模，但 Meshy 官方更推荐低模游戏资产用智能拓扑（T2.5）。\n- 展示渲染：概念图 → 多视图生成（至少正、侧、背）→ 自检 → 需要时换贴图。\n- 3D 打印：高细节生成 → 可打印性检查 → 修复 → 自检水密。\n提示词：文生 3D 只描述一个物体，约 30-60 个英文词，按「物体 → 形状与比例 → 材质与表面 → 风格（如 realistic、stylized、low-poly、hand-painted）→ 主要配色」写；不写背景、场景、光线、镜头或多个物体，多部件资产分开生成。\n自检要点：轮廓与比例是否与参考一致；背面是否被糊成一团；手指、耳朵、武器等细小结构是否粘连或断裂；有没有漂浮碎片；贴图接缝、错位和拉伸；左右对称的物体是否对称；面数、UV、水密是否满足用途预算。有参考图时用 compare_model_reference 按视角并排看，指标只作参考，最终看图和自己的判断。\n修改优先级：先用不付费或便宜的手段（只处理拆出的问题部件、减面），再换贴图或补全部件，最后才改进输入整体重做或换模型另出一版，要再付 3D 费：不出批准卡时先报告自检发现并用 ask_choice 问一次，只有用户本轮明确要求重做或另出一版才直接做，只说转成 3D 只算一版；修补照旧直接做。减面、拆件、换贴图修不了的问题（四肢粘连、背面糊成一团、比例轮廓不符、缺部件）要回到输入图或补正侧背视角，不在同一模型上反复加工。每次修改后重新 inspect 和 render 确认。",
             "offering_capabilities": ["text-to-3d", "image-to-3d"],
             "tradeoff_template": "- {model}：擅长 {strengths}；避免 {weaknesses}",
             "tradeoff_separator": "\n"
@@ -11812,27 +11812,27 @@
             "description": "展示、预览或宣传用模型，不以实时运行或打印为目标。",
             "recommended_offerings": {
               "text-to-3d": [
-                "tripo/tripo-v3.1-full/text-to-3d",
+                "tripo/tripo-h3.5/text-to-3d",
                 "meshy/meshy-7.5/text-to-3d",
                 "hyper3d/rodin-gen-2.5/text-to-3d"
               ],
               "image-to-3d": [
-                "tripo/tripo-v3.1-full/image-to-3d",
+                "tripo/tripo-h3.5/image-to-3d",
                 "meshy/meshy-7.5/image-to-3d",
                 "hyper3d/rodin-gen-2.5/image-to-3d"
               ],
               "multiview-to-3d": [
-                "tripo/tripo-v3.1-multiview/image-to-3d"
+                "tripo/tripo-h3.5-multiview/image-to-3d"
               ]
             },
             "overrides_not_needed": [
-              "tripo/tripo-v3.1-full/text-to-3d",
+              "tripo/tripo-h3.5/text-to-3d",
               "meshy/meshy-7.5/text-to-3d",
               "hyper3d/rodin-gen-2.5/text-to-3d",
-              "tripo/tripo-v3.1-full/image-to-3d",
+              "tripo/tripo-h3.5/image-to-3d",
               "meshy/meshy-7.5/image-to-3d",
               "hyper3d/rodin-gen-2.5/image-to-3d",
-              "tripo/tripo-v3.1-multiview/image-to-3d"
+              "tripo/tripo-h3.5-multiview/image-to-3d"
             ],
             "reason": "展示用途不限制面数，优先完整细节与观感，并选用当前可用的高保真模型。",
             "budget": {
@@ -11881,6 +11881,12 @@
               "tripo/tripo-v3.1-multiview/image-to-3d": {
                 "face_limit": 20000,
                 "smart_low_poly": true,
+                "texture_quality": "standard",
+                "export_texture_format": "PNG",
+                "export_texture_size": "2k",
+                "export_pivot_bottom_center": true
+              },
+              "tripo/tripo-h3.5-multiview/image-to-3d": {
                 "texture_quality": "standard",
                 "export_texture_format": "PNG",
                 "export_texture_size": "2k",
@@ -12037,6 +12043,12 @@
                 "export_texture_size": "2k",
                 "export_pivot_bottom_center": true
               },
+              "tripo/tripo-h3.5-multiview/image-to-3d": {
+                "texture_quality": "standard",
+                "export_texture_format": "PNG",
+                "export_texture_size": "2k",
+                "export_pivot_bottom_center": true
+              },
               "meshy/meshy-t2.5/text-to-3d": {
                 "target_polycount": 8000
               },
@@ -12157,6 +12169,9 @@
                 "smart_low_poly": true,
                 "texture_quality": "standard"
               },
+              "tripo/tripo-h3.5-multiview/image-to-3d": {
+                "texture_quality": "standard"
+              },
               "meshy/meshy-7.5/text-to-3d": {
                 "target_polycount": 50000,
                 "should_remesh": true,
@@ -12185,20 +12200,20 @@
             "recommended_offerings": {
               "text-to-3d": [
                 "meshy/meshy-7.5/text-to-3d",
-                "tripo/tripo-v3.1-full/text-to-3d"
+                "tripo/tripo-h3.5/text-to-3d"
               ],
               "image-to-3d": [
                 "meshy/meshy-7.5/image-to-3d",
-                "tripo/tripo-v3.1-full/image-to-3d"
+                "tripo/tripo-h3.5/image-to-3d"
               ]
             },
             "overrides_not_needed": [
               "meshy/meshy-7.5/text-to-3d",
               "meshy/meshy-7.5/image-to-3d",
-              "tripo/tripo-v3.1-full/text-to-3d",
-              "tripo/tripo-v3.1-full/image-to-3d"
+              "tripo/tripo-h3.5/text-to-3d",
+              "tripo/tripo-h3.5/image-to-3d"
             ],
-            "reason": "打印需要完整细节与水密网格；优先 Meshy 7.5 的高细节输出，其次 Tripo v3.1。Tripo 默认导出全部六种格式（GLB、USDZ、FBX、OBJ、STL、3MF），转换保持基础价；打印实际用到的切片格式是 STL 与 3MF，其余格式一并交付。",
+            "reason": "打印需要完整细节与水密网格；优先 Meshy 7.5 的高细节输出，其次 Tripo H3.5。Tripo 默认导出全部六种格式（GLB、USDZ、FBX、OBJ、STL、3MF），转换保持基础价；打印实际用到的切片格式是 STL 与 3MF，其余格式一并交付。",
             "pipeline": [
               {
                 "capability": "analyze-printability"
@@ -13070,7 +13085,7 @@
             "description": "用同一物体的正面加左侧、背面或右侧（2–4 张）生成 3D 模型；三视图组的图片和视角由服务端从组里取。",
             "group": "common",
             "capability": "image-to-3d",
-            "model_ids": ["tripo-v3.1-multiview"],
+            "model_ids": ["tripo-h3.5-multiview", "tripo-v3.1-multiview"],
             "tool_name": "create_model_3d_from_views",
             "tool_arguments": {}
           }
@@ -18516,7 +18531,7 @@
             "ui.harness.task_source_mode": "Model selection mode",
             "ui.harness.agent_source_help": "Name a version in the chat, or the Agent uses a compatible current model, then the only compatible source. It explains missing or ambiguous sources.",
             "ui.harness.source_kind": "Model source",
-            "ui.harness.auto_selected_service": "The only available service was selected automatically. Takes effect after saving.",
+            "ui.harness.auto_selected_service": "A service was selected automatically. Takes effect after saving.",
             "ui.harness.upload.preview": "View",
             "ui.harness.upload.preview_title": "View uploaded model",
             "ui.harness.upload.preview_help": "Drag to rotate, scroll to zoom. Viewing does not change the current object or feature settings.",
@@ -23064,7 +23079,7 @@
             "chat.model3d_usage.profiles[id=web_ar].reason": "Web and AR need fewer triangles and smaller textures; Meshy 7.5's low triangle count and 2K textures come first, with P2 as an alternative.",
             "chat.model3d_usage.profiles[id=print].label": "3D printing",
             "chat.model3d_usage.profiles[id=print].description": "A solid model for 3D printing; full detail is kept and a watertight mesh is required so it can be sliced.",
-            "chat.model3d_usage.profiles[id=print].reason": "Printing needs full detail and a watertight mesh; prefer Meshy 7.5's high-detail output, then Tripo v3.1. Tripo exports all six formats by default (GLB, USDZ, FBX, OBJ, STL, 3MF) and the conversions stay at the basic price; printing slices from STL and 3MF, and the other formats come with them.",
+            "chat.model3d_usage.profiles[id=print].reason": "Printing needs full detail and a watertight mesh; prefer Meshy 7.5's high-detail output, then Tripo H3.5. Tripo exports all six formats by default (GLB, USDZ, FBX, OBJ, STL, 3MF) and the conversions stay at the basic price; printing slices from STL and 3MF, and the other formats come with them.",
             "chat.model3d_usage.brief.fields[name=purpose].label": "Purpose",
             "chat.model3d_usage.brief.fields[name=image_use].label": "2D purpose",
             "chat.model3d_usage.brief.fields[name=image_transparent].label": "Transparent background",
@@ -23692,14 +23707,13 @@
             "Superlove 流行舞 (Superlove_Pop_Dance)": "Superlove pop dance",
             "Trimap 扩展像素": "Trimap expansion (px)",
             "Trimap 模糊半径": "Trimap blur radius",
-            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform.",
+            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform. A model above 150 MB after retexturing, rigging or segmentation cannot be converted to other formats, so that step fails after it is submitted.",
             "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; turning it on automatically switches off textures and PBR; takes longer (progress may stay at 99% for a long time).",
             "精细 (detailed，最高几何质量，额外 +15 积分)": "Detailed (highest geometry quality, +15 credits)",
             "低清图放大": "Upscale low-resolution input",
             "生成前先放大低分辨率的输入图片，适合只有小图时使用；不另收积分，默认关闭。": "Upscales a low-resolution input picture before generation, for when only a small picture is available; no extra credits, off by default.",
+            "需要四边面或智能低模时选它；其他用途优先用 Tripo H3.5。": "Choose it when you need quads or Smart Low-Poly; for other uses prefer Tripo H3.5.",
             "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。": "Quad output and Smart Low-Poly are not supported; use Tripo H3 v3.1 when they are needed.",
-            "结果暂不能接 Tripo 的换贴图、绑骨、分割和带烘焙的减面，需要这些加工时改用 Tripo H3 v3.1。": "The result cannot yet go through Tripo's retexturing, rigging, segmentation or baked decimation; use Tripo H3 v3.1 when those steps are needed.",
-            "结果暂不能接 Tripo 带烘焙的减面，需要时改用 Tripo H3 v3.1 多视图。": "The result cannot yet go through Tripo's baked decimation; use Tripo H3 v3.1 Multiview when it is needed.",
             "三角面上限最高 500 万，适合需要高几何细节的展示模型。": "Up to 5 million triangles, suited to display models that need fine geometry.",
             "可在生成前放大低分辨率的输入图片。": "Can upscale a low-resolution input picture before generation.",
             "面数高、成本高于 Tripo H3 v3.1，游戏用途需要减面。": "High face count and a higher cost than Tripo H3 v3.1; game use needs decimation.",
@@ -24283,8 +24297,8 @@
             "本人已成功的平台任务保存的静态 GLB；不接受直接上传的文件。": "The static GLB saved by one of your successful platform tasks. Directly uploaded files are not accepted.",
             "本人拥有、已经成功交付的同模板 Meshy API 设计预览任务。": "A Meshy API design preview task of the same template that you own and that has been delivered successfully.",
             "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。": "A native Tripo text-to-3D or image-to-3D model that you own and that has completed successfully. Check reports, uploaded files, and models from other services are not accepted.",
-            "本人拥有且已成功的 Tripo v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。": "A Tripo v3.1 text-to-3D, image-to-3D or multiview-to-3D model that you own and that has completed successfully. Check reports, Tripo P2 results, uploaded files, and models from other services are not accepted.",
-            "可改走的路径：要保住贴图又降面，先用 Tripo v3.1 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。": "Alternative routes: to reduce the face count and keep the textures, generate a high-detail model with Tripo v3.1 first and then run this step on it (the face count of a Tripo P2 model is set when it is generated, so generate it again to change it). An existing Meshy or Rodin model can be reduced with Meshy remesh, but remesh does not keep textures, so follow it with retexturing.",
+            "本人拥有且已成功的 Tripo H3.5 或 v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。": "A Tripo H3.5 or v3.1 text-to-3D, image-to-3D or multiview-to-3D model that you own and that has completed successfully. Check reports, Tripo P2 results, uploaded files, and models from other services are not accepted.",
+            "可改走的路径：要保住贴图又降面，先用 Tripo H3.5 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。": "Alternative routes: to reduce the face count and keep the textures, generate a high-detail model with Tripo H3.5 first and then run this step on it (the face count of a Tripo P2 model is set when it is generated, so generate it again to change it). An existing Meshy or Rodin model can be reduced with Meshy remesh, but remesh does not keep textures, so follow it with retexturing.",
             "本人拥有的 JPG、PNG 或 WebP 图片，最多 20,000,000 字节。": "A JPG, PNG, or WebP image that you own, up to 20,000,000 bytes.",
             "本人拥有的 JPG、PNG 或 WebP 图片，最多 20,000,000 字节。每边至少 32 像素，总像素不超过 178,956,970。": "A JPG, PNG, or WebP image that you own, up to 20,000,000 bytes. Each side must be at least 32 pixels, and the total pixel count must not exceed 178,956,970.",
             "本人拥有的自包含静态 GLB；不限制生成服务。直接上传限 10 MiB；本人成功任务产出的 GLB 最多 70 MiB（以 data URI 内联）。": "A self-contained static GLB that you own, from any generation service. Direct uploads are limited to 10 MiB; a GLB produced by your own successful task can be up to 70 MiB (sent inline as a data URI).",
@@ -24296,7 +24310,7 @@
             "默认导出全部六种格式（共 1 积分，官方「导出格式」只要求至少一种：https://docs.meshy.ai/en/api/convert，2026-11-23 读取）。可以只选需要的格式，价格不变。Meshy Convert 只返回各格式的模型文件，不单独返回贴图或材质库：OBJ 文件里引用了一个材质库（如 temp.mtl），但这个文件不随结果提供；OBJ 的形状和贴图坐标（UV）完整，但没有材质和贴图。所选任一格式校验失败则任务失败。": "Exports all six formats by default (1 credit in total; the official format list requires at least one: https://docs.meshy.ai/en/api/convert, read 2026-11-23). You can pick only the formats you need at the same price. Meshy Convert returns only the model file of each format, with no separate textures or material library: the OBJ references a material library (such as temp.mtl) that is not provided with the result; its shape and texture coordinates (UVs) are complete, but it has no materials or textures. The task fails if any selected format fails its check.",
             "本服务固定请求全部六种官方格式；任一格式校验失败则任务失败。": "This service always requests all six official formats; if any format fails validation, the task fails.",
             "只重建网格几何（拓扑类型和目标面数），请按不保留贴图规划：上传或其他服务生成的模型重拓扑后实测是白模，Meshy 自己生成的模型也不保证贴图完好。重拓扑没有保持尺寸的选项，结果尺寸可能与源模型不同。需要贴图时，能用就先选带烘焙的减面；已重拓扑的模型要贴图就接换贴图，要原尺寸就接精确尺寸并按源模型高度设置。顺序上重拓扑要放在换贴图之前：Meshy 不允许对保留了四边面的换贴图任务再做重拓扑。": "Rebuilds the mesh geometry only (topology type and target face count); plan for lost textures: uploaded models and models from other services came back untextured (white) after remesh in testing, and textures on Meshy's own models are not guaranteed either. Remesh has no option to keep the size, so the result may differ in size from the source. When textures matter, prefer a decimation that bakes textures when one is available; to texture a remeshed model, follow with retexture, and to restore its size, follow with exact resize set to the source model's height. Remesh comes before retexture in a chain: Meshy does not allow remeshing a retexture task that kept its quads.",
-            "带烘焙的减面：固定把源模型的贴图烘焙到减面后的三角面模型上并同步展开 UV，用于把高细节模型降到用途面数预算内且保留贴图。来源只能是本人已成功的 Tripo H3 v3.1 文生、单图生或多视图 3D 模型，不接 Tripo P2 结果、上传文件或其他服务的模型。": "Decimation with baking: always bakes the source model's textures onto the decimated triangle model and unwraps its UVs, to bring a high-detail model within the purpose's face budget while keeping its textures. The source must be your own successful Tripo H3 v3.1 text-to-3D, single-image-to-3D or multiview-to-3D model; Tripo P2 results, uploaded files and models from other services are not accepted.",
+            "带烘焙的减面：固定把源模型的贴图烘焙到减面后的三角面模型上并同步展开 UV，用于把高细节模型降到用途面数预算内且保留贴图。来源只能是本人已成功的 Tripo H3.5 或 H3 v3.1 文生、单图生或多视图 3D 模型，不接 Tripo P2 结果、上传文件或其他服务的模型。": "Decimation with baking: always bakes the source model's textures onto the decimated triangle model and unwraps its UVs, to bring a high-detail model within the purpose's face budget while keeping its textures. The source must be your own successful Tripo H3.5 or H3 v3.1 text-to-3D, single-image-to-3D or multiview-to-3D model; Tripo P2 results, uploaded files and models from other services are not accepted.",
             "本服务固定请求并保存全部六种官方格式，其中 3MF 必须显式请求。": "This service always requests and saves all six official formats; 3MF must be requested explicitly.",
             "导出贴图尺寸": "Export texture size",
             "2K（2048 像素）": "2K (2048 pixels)",
@@ -32357,6 +32371,7 @@
       "model_name": "Tripo H3 v3.1",
       "knowledge": {
         "strengths": [
+          "需要四边面或智能低模时选它；其他用途优先用 Tripo H3.5。",
           "高精度几何与纹理，适合展示和打印。",
           "支持 PBR 材质与多种导出格式。",
           "对角色和道具的比例把握较好。"
@@ -32395,7 +32410,7 @@
       "features": [
         "advanced-model-form"
       ],
-      "recommended": true,
+      "recommended": false,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -33249,7 +33264,7 @@
       },
       "default": false,
       "domain": "model-3d",
-      "display_order": 1,
+      "display_order": 4,
       "capability_order": 0
     },
     {
@@ -33945,6 +33960,7 @@
       "model_name": "Tripo H3 v3.1",
       "knowledge": {
         "strengths": [
+          "需要四边面或智能低模时选它；其他用途优先用 Tripo H3.5。",
           "高保真还原单张参考图的造型与纹理。",
           "几何质量高，适合展示和打印。",
           "支持 PBR 材质。"
@@ -33984,7 +34000,7 @@
       "features": [
         "advanced-model-form"
       ],
-      "recommended": true,
+      "recommended": false,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -34915,7 +34931,7 @@
       },
       "default": false,
       "domain": "model-3d",
-      "display_order": 1,
+      "display_order": 4,
       "capability_order": 1
     },
     {
@@ -34929,6 +34945,7 @@
       "model_name": "Tripo H3 v3.1 多视图",
       "knowledge": {
         "strengths": [
+          "需要四边面或智能低模时选它；其他用途优先用 Tripo H3.5。",
           "多视角约束提升背面和侧面的准确性。",
           "适合角色、道具等需要完整外形的资产。",
           "纹理质量高，支持 PBR。"
@@ -36691,8 +36708,7 @@
         "limitations": [
           "提示词应只描述一个物体。",
           "文本提示词长度有上限。",
-          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。",
-          "结果暂不能接 Tripo 的换贴图、绑骨、分割和带烘焙的减面，需要这些加工时改用 Tripo H3 v3.1。"
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。"
         ],
         "prompt": {
           "language": "en",
@@ -36725,7 +36741,7 @@
       "features": [
         "advanced-model-form"
       ],
-      "recommended": false,
+      "recommended": true,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -36968,7 +36984,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -37507,7 +37523,7 @@
       },
       "default": false,
       "domain": "model-3d",
-      "display_order": 4,
+      "display_order": 1,
       "capability_order": 0
     },
     {
@@ -37532,8 +37548,7 @@
         "limitations": [
           "不读取文本提示词，文字不会影响结果。",
           "不支持多视图输入。",
-          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。",
-          "结果暂不能接 Tripo 的换贴图、绑骨、分割和带烘焙的减面，需要这些加工时改用 Tripo H3 v3.1。"
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。"
         ],
         "prompt": {
           "language": "unknown",
@@ -37567,7 +37582,7 @@
       "features": [
         "advanced-model-form"
       ],
-      "recommended": false,
+      "recommended": true,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,
@@ -37897,7 +37912,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -38437,7 +38452,7 @@
       },
       "default": false,
       "domain": "model-3d",
-      "display_order": 4,
+      "display_order": 1,
       "capability_order": 1
     },
     {
@@ -38463,8 +38478,7 @@
         "limitations": [
           "不读取文本提示词，文字不会影响结果。",
           "参考图必须属于同一物体并包含正面。",
-          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。",
-          "结果暂不能接 Tripo 带烘焙的减面，需要时改用 Tripo H3 v3.1 多视图。"
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。"
         ],
         "prompt": {
           "language": "unknown",
@@ -38832,7 +38846,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -48539,7 +48553,7 @@
     },
     {
       "id": "tripo/processing/rig-check",
-      "revision": "2026-11-30.626.3",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -48586,7 +48600,9 @@
           ],
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
-            "tripo/tripo-v3.1-full/image-to-3d"
+            "tripo/tripo-v3.1-full/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d"
           ],
           "description": "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。"
         }
@@ -48614,7 +48630,7 @@
     },
     {
       "id": "tripo/processing/texture",
-      "revision": "2026-11-30.626.2",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -48660,7 +48676,9 @@
           ],
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
-            "tripo/tripo-v3.1-full/image-to-3d"
+            "tripo/tripo-v3.1-full/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d"
           ],
           "description": "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。"
         },
@@ -48999,7 +49017,7 @@
     },
     {
       "id": "tripo/processing/rigging",
-      "revision": "2026-11-30.626.2",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -49046,7 +49064,9 @@
           ],
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
-            "tripo/tripo-v3.1-full/image-to-3d"
+            "tripo/tripo-v3.1-full/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d"
           ],
           "description": "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。"
         },
@@ -49334,7 +49354,7 @@
     },
     {
       "id": "tripo/processing/rigging-v3",
-      "revision": "2026-11-30.626.2",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -49381,7 +49401,9 @@
           ],
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
-            "tripo/tripo-v3.1-full/image-to-3d"
+            "tripo/tripo-v3.1-full/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d"
           ],
           "description": "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。"
         },
@@ -54952,13 +54974,13 @@
     },
     {
       "id": "tripo/geometry/decimate-triangle",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
       "model_id": "tripo-decimate-triangle",
       "model_name": "Tripo Retopology Triangle",
-      "description": "带烘焙的减面：固定把源模型的贴图烘焙到减面后的三角面模型上并同步展开 UV，用于把高细节模型降到用途面数预算内且保留贴图。来源只能是本人已成功的 Tripo H3 v3.1 文生、单图生或多视图 3D 模型，不接 Tripo P2 结果、上传文件或其他服务的模型。",
+      "description": "带烘焙的减面：固定把源模型的贴图烘焙到减面后的三角面模型上并同步展开 UV，用于把高细节模型降到用途面数预算内且保留贴图。来源只能是本人已成功的 Tripo H3.5 或 H3 v3.1 文生、单图生或多视图 3D 模型，不接 Tripo P2 结果、上传文件或其他服务的模型。",
       "capability": "remesh",
       "domain": "processing",
       "adapter_key": "tripo.v3",
@@ -55000,10 +55022,13 @@
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
             "tripo/tripo-v3.1-full/image-to-3d",
-            "tripo/tripo-v3.1-multiview/image-to-3d"
+            "tripo/tripo-v3.1-multiview/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d",
+            "tripo/tripo-h3.5-multiview/image-to-3d"
           ],
-          "description": "本人拥有且已成功的 Tripo v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。",
-          "task_source_alternative": "可改走的路径：要保住贴图又降面，先用 Tripo v3.1 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。"
+          "description": "本人拥有且已成功的 Tripo H3.5 或 v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。",
+          "task_source_alternative": "可改走的路径：要保住贴图又降面，先用 Tripo H3.5 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。"
         },
         {
           "name": "quad",
@@ -55337,7 +55362,7 @@
     },
     {
       "id": "tripo/geometry/decimate-quad",
-      "revision": "2026-11-12.292.1",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -55385,10 +55410,13 @@
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
             "tripo/tripo-v3.1-full/image-to-3d",
-            "tripo/tripo-v3.1-multiview/image-to-3d"
+            "tripo/tripo-v3.1-multiview/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d",
+            "tripo/tripo-h3.5-multiview/image-to-3d"
           ],
-          "description": "本人拥有且已成功的 Tripo v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。",
-          "task_source_alternative": "可改走的路径：要保住贴图又降面，先用 Tripo v3.1 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。"
+          "description": "本人拥有且已成功的 Tripo H3.5 或 v3.1 文生、图生或多视图 3D 模型；不接收检查报告、Tripo P2 结果、上传文件或其他服务模型。",
+          "task_source_alternative": "可改走的路径：要保住贴图又降面，先用 Tripo H3.5 重新生成高细节模型，再用这一步做带烘焙的减面（Tripo P2 的面数在生成时设定，需要调整就重新生成）；已有的 Meshy 或 Rodin 模型可用 Meshy 重拓扑降面，但重拓扑不保留贴图，之后要接换贴图重做。"
         },
         {
           "name": "quad",
@@ -55695,7 +55723,7 @@
     },
     {
       "id": "tripo/geometry/segment",
-      "revision": "2026-12-02.626.1",
+      "revision": "2026-12-29.1459.2",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -55741,7 +55769,9 @@
           ],
           "task_offerings": [
             "tripo/tripo-v3.1-full/text-to-3d",
-            "tripo/tripo-v3.1-full/image-to-3d"
+            "tripo/tripo-v3.1-full/image-to-3d",
+            "tripo/tripo-h3.5/text-to-3d",
+            "tripo/tripo-h3.5/image-to-3d"
           ],
           "description": "本人拥有且已成功的原生 Tripo 文生或图生 3D 模型；不接收检查报告、上传文件或其他服务模型。"
         },

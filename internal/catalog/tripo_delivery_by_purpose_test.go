@@ -30,12 +30,16 @@ type exportOffering struct {
 	defaultTotal string
 }
 
-// The three Offerings that export selected formats after the model exists.
+// The Offerings that export selected formats after the model exists.
 var exportOfferings = []exportOffering{
 	{"tripo/tripo-v3.1-full/text-to-3d", schema.TextTo3D, map[string]any{"prompt": "a crate"}, "90"},
 	{"tripo/tripo-v3.1-full/image-to-3d", schema.ImageTo3D, map[string]any{"reference_assets": []string{"asset-1"}}, "100"},
 	{"tripo/tripo-v3.1-multiview/image-to-3d", schema.ImageTo3D, map[string]any{
 		"reference_assets": []string{"asset-1", "asset-2"}, "reference_views": []string{"front", "left"}}, "100"},
+	{"tripo/tripo-h3.5/text-to-3d", schema.TextTo3D, map[string]any{"prompt": "a crate"}, "105"},
+	{"tripo/tripo-h3.5/image-to-3d", schema.ImageTo3D, map[string]any{"reference_assets": []string{"asset-1"}}, "105"},
+	{"tripo/tripo-h3.5-multiview/image-to-3d", schema.ImageTo3D, map[string]any{
+		"reference_assets": []string{"asset-1", "asset-2"}, "reference_views": []string{"front", "left"}}, "105"},
 }
 
 var allFormats = []string{"GLTF", "USDZ", "FBX", "OBJ", "STL", "3MF"}

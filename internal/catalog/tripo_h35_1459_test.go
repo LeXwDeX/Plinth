@@ -9,6 +9,8 @@ package catalog_test
 
 import (
 	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -26,6 +28,8 @@ var tripoH35Offerings = map[schema.OfferingID]struct {
 	"tripo/tripo-h3.5-multiview/image-to-3d": {`"reference_assets":["a","b"]`, "generation/multiview-to-model", "tripo/tripo-v3.1-multiview/image-to-3d", true},
 }
 
+// H3.5 replaces H3.1 as the recommended Tripo model; H3.1 stays for quads and
+// Smart Low-Poly, which H3.5 does not take.
 func TestTripoH35IsOfferedBesideH311459(t *testing.T) {
 	c, err := catalog.LoadDefault()
 	if err != nil {
@@ -40,7 +44,8 @@ func TestTripoH35IsOfferedBesideH311459(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s is missing", tc.h31)
 		}
-		if !h35.Enabled || h35.Default || h35.Recommended || !h31.Enabled {
+		if !h35.Enabled || h35.Default || !h31.Enabled || h31.Recommended ||
+			h35.Recommended != (id != "tripo/tripo-h3.5-multiview/image-to-3d") {
 			t.Errorf("%s: enabled=%v default=%v recommended=%v, H3.1 enabled=%v", id, h35.Enabled, h35.Default, h35.Recommended, h31.Enabled)
 		}
 		for offering, want := range map[*schema.Offering]string{&h35: "v3.5-20261108", &h31: "v3.1-20260211"} {
@@ -151,4 +156,75 @@ func TestTripoH35IsNotTheDefaultMultiviewModel1459(t *testing.T) {
 		return
 	}
 	t.Fatal("no labelled multiview Offering")
+}
+
+// Every Tripo step that takes an H3.1 result takes the H3.5 one of the same
+// kind (the official pages name no model version of the source), and the
+// purposes that need no Smart Low-Poly recommend H3.5 instead of H3.1.
+func TestTripoH35ReplacesH31ExceptForQuadsAndSmartLowPoly1459(t *testing.T) {
+	c, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := 0
+	for _, id := range []schema.OfferingID{
+		"tripo/processing/rig-check", "tripo/processing/texture", "tripo/processing/rigging", "tripo/processing/rigging-v3",
+		"tripo/geometry/decimate-triangle", "tripo/geometry/decimate-quad", "tripo/geometry/segment",
+	} {
+		step, _ := c.Get(id)
+		for _, parameter := range step.Parameters {
+			if parameter.Name != "source_task" {
+				continue
+			}
+			steps++
+			for h35, tc := range tripoH35Offerings {
+				if slices.Contains(parameter.TaskOfferings, tc.h31) != slices.Contains(parameter.TaskOfferings, h35) {
+					t.Errorf("%s takes only one of %s and %s", id, tc.h31, h35)
+				}
+			}
+		}
+	}
+	if steps != 7 {
+		t.Fatalf("checked %d steps, want 7", steps)
+	}
+	for _, profile := range c.Application().Chat.Model3DUsage.Profiles {
+		for _, ids := range profile.RecommendedOfferings {
+			for _, id := range ids {
+				if !strings.HasPrefix(string(id), "tripo/tripo-v3.1") {
+					continue
+				}
+				if string(profile.ParameterOverrides[id]["smart_low_poly"]) != "true" {
+					t.Errorf("purpose %s recommends %s without Smart Low-Poly", profile.ID, id)
+				}
+			}
+		}
+	}
+}
+
+// The multiview function prefers H3.5 whatever the purpose is, so each purpose
+// that prepares the H3.1 result for real-time use prepares the H3.5 one too.
+func TestTripoH35MultiviewFollowsTheRealTimePurposes1459(t *testing.T) {
+	c, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"game_character", "game_prop", "web_ar"} {
+		checked := false
+		for _, profile := range c.Application().Chat.Model3DUsage.Profiles {
+			if profile.ID != id {
+				continue
+			}
+			checked = true
+			h31, h35 := profile.ParameterOverrides["tripo/tripo-v3.1-multiview/image-to-3d"], profile.ParameterOverrides["tripo/tripo-h3.5-multiview/image-to-3d"]
+			for name, value := range h31 {
+				// H3.5 has no Smart Low-Poly; the purpose's budget caps its faces.
+				if name != "smart_low_poly" && name != "face_limit" && string(h35[name]) != string(value) {
+					t.Errorf("purpose %s: H3.5 multiview %s = %s, want %s", id, name, h35[name], value)
+				}
+			}
+		}
+		if !checked {
+			t.Errorf("no purpose %s", id)
+		}
+	}
 }

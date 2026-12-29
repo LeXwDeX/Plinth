@@ -71,13 +71,13 @@ func TestOverrideCoverageRejectsMissingOverlapAndUnknownEntries(t *testing.T) {
 		},
 		"both override and not needed": {
 			change: func(profile map[string]any) {
-				profile["overrides_not_needed"] = append(profile["overrides_not_needed"].([]any), "tripo/tripo-v3.1-full/text-to-3d")
+				profile["overrides_not_needed"] = append(profile["overrides_not_needed"].([]any), "tripo/tripo-h3.5/text-to-3d")
 				overrides, _ := profile["parameter_overrides"].(map[string]any)
 				if overrides == nil {
 					overrides = map[string]any{}
 					profile["parameter_overrides"] = overrides
 				}
-				overrides["tripo/tripo-v3.1-full/text-to-3d"] = map[string]any{"face_limit": 100000}
+				overrides["tripo/tripo-h3.5/text-to-3d"] = map[string]any{"face_limit": 100000}
 			},
 			want: "同时出现在 parameter_overrides 与 overrides_not_needed",
 		},

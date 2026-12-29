@@ -23,7 +23,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
-const multiviewOfferingID = "tripo/tripo-v3.1-multiview/image-to-3d"
+const multiviewOfferingID = "tripo/tripo-h3.5-multiview/image-to-3d"
 
 type multiviewHTTP struct {
 	t        *testing.T
