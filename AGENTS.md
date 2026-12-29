@@ -1,6 +1,6 @@
 # AGENTS.md — Plinth 开发规约
 
-Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）加 React 前端（`src/`、`web/`），产品能力由 Product Schema 声明。本文件只写现行开发要求；产品规则见 `docs/product.md`，架构契约见 `docs/architecture.md`，发布流程、环境运维、授权与协作工作流见 `docs/deployment.md` 与 `docs/git-delivery.md`，其余文档见 `docs/architecture.md` §10。
+Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）加 React 前端（`src/`、`web/`），产品能力由 Product Schema 声明。本文件只写现行要求；产品规则见 `docs/product.md`，架构契约见 `docs/architecture.md`，发布流程、环境运维、授权与协作工作流见 `docs/deployment.md` 与 `docs/git-delivery.md`，其余文档见 `docs/architecture.md` §10。
 
 本文与代码、Schema 或部署状态不一致时，先核实真源，再更新文档；子树 `internal/AGENTS.md`、`src/app/AGENTS.md`、`src/lib/AGENTS.md` 因本文重写而过期时同步修正。
 
@@ -22,12 +22,12 @@ Plinth 是开源的多模型创作平台：Go 后端（`cmd/`、`internal/`）�
 | `internal/providers` 与上游协议 Adapter | 通过统一 Port 执行不可约的上游协议和私有子作业；不维护第二套公开 Task 生命周期 |
 | `internal/transport` 与 `src/**`、`web/**` | HTTP 层处理鉴权、owner 范围、兼容 API、公开投影、SSE 和 SPA 托管；前端消费公开 Schema/API，不直连上游或内置 Provider 私有配置表 |
 
-依赖方向保持 `transport → 业务服务 → Provider Port/Adapter → 上游`（运行时调用流向）；代码 import 方向因端口反转而不同：端口由业务包（调用方）定义，`internal/providers`、`internal/adapters` 实现端口并可 import 业务包，业务包不得 import 实现。Catalog 只向各层提供声明，不反向依赖业务模块；跨层传稳定 ID、版本和明确 DTO。源码与该边界冲突时按事实修复，不把架构目标写成既成事实。
+依赖方向保持 `transport → 业务服务 → Provider Port/Adapter → 上游`（运行时调用流向）；import 方向因端口反转而不同：端口由业务包定义，`internal/providers`、`internal/adapters` 实现端口并可 import 业务包，业务包不得 import 实现。Catalog 只向各层提供声明，不反向依赖业务模块；跨层传稳定 ID、版本和明确 DTO。源码与该边界冲突时按事实修复，不把架构目标写成既成事实。
 
 ## 架构约束
 
 1. **Schema 驱动**：可变产品配置（运行策略、权限、路由、Provider/Offering 参数、约束、默认值、费用、文案、UI 控件及上游映射）由 Product Schema 声明；业务状态机、通用校验和不可约的 wire 解析可写代码，不能建立前端或 Handler 的第二份产品配置。
-2. **Provider 轻代码**：同协议 Provider 优先登记连接与 Offering，并复用 Adapter；仅新 wire 协议需要隔离 Adapter 与契约测试。不得复制任务管理、状态机或页面分支，专属 Provider 逻辑在本层处理。
+2. **Provider 轻代码**：同协议 Provider 优先登记连接与 Offering，复用 Adapter；仅新 wire 协议另建 Adapter 与契约测试。不复制任务管理、状态机或页面分支。新版能力齐全即下线旧版，缺则保留（`docs/product.md` §1.1）。
 3. **统一公开任务**：生成、处理及其他独立公开 Offering 都由 `internal/generation` 管理 Task/Attempt。Provider 为履行单一公开步骤运行的上传、转换等私有子作业留在 Adapter 检查点内；HTTP、Agent 和 Processing Plan 不自行推进 Task 状态，HTTP/兼容层读 Task 与产物须经内核或其投影/资产模块，不另建旁路查询与生命周期。
 4. **UI 消费公开 Schema**：`/api/v1/schema`、扩展 Provider discovery 与任务投影向前端提供能力、控件、费用提示和状态文案；`application.runtime.configuration` 与密钥只留服务端，不进首屏和公开投影。未注册或运行配置不可用的 Offering 明示不可用，不静默换模型。前端任务状态展示只读 Product Schema `task_states`，不得另建任务状态枚举表。
 

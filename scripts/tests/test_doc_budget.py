@@ -85,7 +85,8 @@ GRANDFATHERED = {
     # +181 bytes: the price shown before processing starts is the one charged (#1449), a product rule.
     # +1255 bytes: which Skills can be picked, why not, and what a queued message or a branch keeps (#1447), product rules.
     # +430 bytes: what a turn after a choice card or an approved plan does with the Skill (#1447), product rules.
-    "docs/product.md": (363053, 3238, 74),
+    # +485 bytes: when a new Provider version replaces the old one (#1459), a product rule.
+    "docs/product.md": (363538, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
