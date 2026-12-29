@@ -1984,7 +1984,8 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 	// the two Google Nano Banana 3 Offerings (native generateContent), so 62.
 	// #1124 removes the two Gemini 3 Pro Image Offerings (taken down on the
 	// gateway; Nano Banana 3 is the only Google image model left), so 60.
-	if len(offerings) != 60 {
+	// #1459 adds the three Tripo H3.5 Offerings beside H3.1, so 63.
+	if len(offerings) != 63 {
 		t.Fatalf("offering count = %d", len(offerings))
 	}
 	for _, id := range []generation.OfferingID{

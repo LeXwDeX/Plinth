@@ -237,7 +237,9 @@ func TestAgentProjectionCompactsLargeOptionLists(t *testing.T) {
 	// on 2026-12-02, 2,348 over the old budget), so the budget moves to 132 KiB.
 	// #819 adds the two Seedream 5.5 Offerings (136,871 bytes on 2026-12-03,
 	// 1,703 over that budget), so the budget moves to 136 KiB.
-	if len(raw) > 136*1024 {
+	// #1459 adds the three Tripo H3.5 Offerings beside H3.1 (160,469 bytes on
+	// 2026-12-29), so the budget moves to 160 KiB.
+	if len(raw) > 160*1024 {
 		t.Fatalf("agent list_offerings projection = %d bytes", len(raw))
 	}
 }
@@ -369,8 +371,9 @@ func TestAgentOfferingProjectionStatesReferenceImageCapacity(t *testing.T) {
 	// and the Agent's 2D image count (#586) to 124 KiB; the native prices of #626 and the
 	// per-Offering alpha declaration of #775 to 128 KiB, and the 2026-12-02 #626 batch of
 	// native prices to 132 KiB, and the two Seedream 5.5 Offerings of #819 to
-	// 136 KiB (see the other budget above).
-	if len(raw) > 136*1024 {
+	// 136 KiB, and the three Tripo H3.5 Offerings of #1459 to 160 KiB (see the other
+	// budget above).
+	if len(raw) > 160*1024 {
 		t.Fatalf("agent list_offerings projection = %d bytes", len(raw))
 	}
 }

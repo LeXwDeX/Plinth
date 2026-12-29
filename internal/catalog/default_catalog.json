@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-25.1447.3",
+    "revision": "2026-12-29.1459.1",
     "terminology": {
       "user_facing": [
         {
@@ -23670,7 +23670,18 @@
             "Superlove 流行舞 (Superlove_Pop_Dance)": "Superlove pop dance",
             "Trimap 扩展像素": "Trimap expansion (px)",
             "Trimap 模糊半径": "Trimap blur radius",
-            "Tripo H3 v3.1 (最新)": "Tripo H3 v3.1 (Latest)",
+            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform.",
+            "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; turning it on automatically switches off textures and PBR; takes longer (progress may stay at 99% for a long time).",
+            "精细 (detailed，最高几何质量，额外 +15 积分)": "Detailed (highest geometry quality, +15 credits)",
+            "低清图放大": "Upscale low-resolution input",
+            "生成前先放大低分辨率的输入图片，适合只有小图时使用；不另收积分，默认关闭。": "Upscales a low-resolution input picture before generation, for when only a small picture is available; no extra credits, off by default.",
+            "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。": "Quad output and Smart Low-Poly are not supported; use Tripo H3 v3.1 when they are needed.",
+            "结果暂不能接 Tripo 的换贴图、绑骨、分割和带烘焙的减面，需要这些加工时改用 Tripo H3 v3.1。": "The result cannot yet go through Tripo's retexturing, rigging, segmentation or baked decimation; use Tripo H3 v3.1 when those steps are needed.",
+            "结果暂不能接 Tripo 带烘焙的减面，需要时改用 Tripo H3 v3.1 多视图。": "The result cannot yet go through Tripo's baked decimation; use Tripo H3 v3.1 Multiview when it is needed.",
+            "三角面上限最高 500 万，适合需要高几何细节的展示模型。": "Up to 5 million triangles, suited to display models that need fine geometry.",
+            "可在生成前放大低分辨率的输入图片。": "Can upscale a low-resolution input picture before generation.",
+            "面数高、成本高于 Tripo H3 v3.1，游戏用途需要减面。": "High face count and a higher cost than Tripo H3 v3.1; game use needs decimation.",
+            "Tripo H3.5 多视图": "Tripo H3.5 Multiview",
             "Tripo H3 v3.1 多视图": "Tripo H3 v3.1 Multiview",
             "与参考图按顺序一一对应的视角，数量须与参考图相同、不可重复且必须包含正面；省略时按顺序为正面、左侧、背面、右侧。": "Views matching the reference images one to one, in order. The count must equal the number of reference images, views cannot repeat, and Front is required. When omitted, the order is Front, Left, Back, Right.",
             "参考图视角": "Reference image views",
@@ -32321,7 +32332,7 @@
       "provider_order": 5,
       "model_id": "tripo-v3.1-full",
       "model_family": "tripo-v3.1",
-      "model_name": "Tripo H3 v3.1 (最新)",
+      "model_name": "Tripo H3 v3.1",
       "knowledge": {
         "strengths": [
           "高精度几何与纹理，适合展示和打印。",
@@ -33227,7 +33238,7 @@
       "provider_short_label": "TRIPO",
       "model_id": "tripo-v3.1",
       "model_family": "tripo-v3.1",
-      "model_name": "Tripo H3 v3.1 (最新)",
+      "model_name": "Tripo H3 v3.1",
       "knowledge": {
         "strengths": [
           "高精度几何与纹理，适合展示和打印。",
@@ -33909,7 +33920,7 @@
       "provider_short_label": "TRIPO",
       "model_id": "tripo-v3.1-full",
       "model_family": "tripo-v3.1",
-      "model_name": "Tripo H3 v3.1 (最新)",
+      "model_name": "Tripo H3 v3.1",
       "knowledge": {
         "strengths": [
           "高保真还原单张参考图的造型与纹理。",
@@ -35883,7 +35894,7 @@
       "provider_short_label": "TRIPO",
       "model_id": "tripo-v3.1",
       "model_family": "tripo-v3.1",
-      "model_name": "Tripo H3 v3.1 (最新)",
+      "model_name": "Tripo H3 v3.1",
       "knowledge": {
         "strengths": [
           "高保真还原单张参考图的造型与纹理。",
@@ -36637,6 +36648,2714 @@
       "capability_order": 1
     },
     {
+      "id": "tripo/tripo-h3.5/text-to-3d",
+      "revision": "2026-12-29.1459.1",
+      "provider_id": "tripo",
+      "provider_name": "Tripo3D",
+      "provider_short_label": "TRIPO",
+      "provider_order": 5,
+      "model_id": "tripo-h3.5",
+      "model_family": "tripo-h3.5",
+      "model_name": "Tripo H3.5",
+      "knowledge": {
+        "strengths": [
+          "三角面上限最高 500 万，适合需要高几何细节的展示模型。",
+          "支持 PBR 材质与多种导出格式。"
+        ],
+        "weaknesses": [
+          "复杂多物体场景容易失败。",
+          "面数高、成本高于 Tripo H3 v3.1，游戏用途需要减面。"
+        ],
+        "limitations": [
+          "提示词应只描述一个物体。",
+          "文本提示词长度有上限。",
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。",
+          "结果暂不能接 Tripo 的换贴图、绑骨、分割和带烘焙的减面，需要这些加工时改用 Tripo H3 v3.1。"
+        ],
+        "prompt": {
+          "language": "en",
+          "form": "descriptive",
+          "unit": "words",
+          "words_min": 30,
+          "words_max": 60,
+          "reads_text": true,
+          "negative_prompt": true
+        },
+        "reference_use": [
+          "none"
+        ],
+        "sources": [
+          {
+            "title": "Tripo text-to-model API",
+            "url": "https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard",
+            "checked_at": "2026-12-29"
+          },
+          {
+            "title": "Tripo pricing",
+            "url": "https://developers.tripo3d.ai/en/pricing",
+            "checked_at": "2026-12-29"
+          }
+        ]
+      },
+      "capability": "text-to-3d",
+      "adapter_key": "tripo.v3",
+      "enabled": true,
+      "features": [
+        "advanced-model-form"
+      ],
+      "recommended": false,
+      "credits_metered": true,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 3600,
+      "poll_interval_seconds": 2,
+      "retry": {
+        "max_attempts": 5,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 32,
+        "retryable": [
+          "rate_limited",
+          "upstream_unavailable",
+          "timed_out",
+          "transport"
+        ]
+      },
+      "materialize_attempts": 8,
+      "parameters": [
+        {
+          "name": "prompt",
+          "label": "提示词",
+          "type": "text",
+          "required": true,
+          "max_length": 1024,
+          "semantic": "prompt"
+        },
+        {
+          "name": "negative_prompt",
+          "label": "负向提示词",
+          "type": "text",
+          "max_length": 255,
+          "description": "描述不希望出现的内容（最多 255 字符）",
+          "presentation": {
+            "surface": "provider",
+            "control": "text"
+          },
+          "semantic": "negative-prompt"
+        },
+        {
+          "name": "texture",
+          "share_across_model_family": true,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "label": "生成纹理",
+          "type": "boolean",
+          "default": true,
+          "description": "默认生成纹理。",
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pbr",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            },
+            {
+              "when": {
+                "parameter": "texture",
+                "operator": "falsy"
+              },
+              "value": false
+            }
+          ],
+          "label": "PBR 材质",
+          "type": "boolean",
+          "default": true,
+          "description": "默认启用 PBR 材质，并启用纹理。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "auto_size",
+          "share_across_model_family": true,
+          "label": "自动真实尺寸",
+          "type": "boolean",
+          "description": "自动缩放至真实世界尺寸（单位：米），仅纹理模型可用",
+          "default": false,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "texture_quality",
+          "label": "纹理质量",
+          "type": "select",
+          "default": "extreme",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (standard)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed)"
+            },
+            {
+              "value": "extreme",
+              "label": "极致 (extreme，最高纹理档，较标准纹理额外 +20 积分)"
+            }
+          ],
+          "description": "默认使用最高的 extreme 纹理档；官方标称 8K，2026-10-19 实测原生 GLB 与导出格式的贴图均为 4096×4096。与 detailed 分属不同积分档位。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "texture_version",
+          "label": "纹理模型版本",
+          "type": "select",
+          "default": "v3.5-20260815",
+          "options": [
+            {
+              "value": "v3.5-20260815",
+              "label": "v3.5 (2026-08-15，最新)"
+            },
+            {
+              "value": "v3.0-20250812",
+              "label": "v3.0 (2025-08-12)"
+            }
+          ],
+          "description": "几何模型版本独立于纹理模型；默认明确使用最新纹理模型。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认使用当前最新纹理模型；Agent 可基于明确需求调整为本端点支持的其他版本并说明理由。"
+        },
+        {
+          "name": "geometry_quality",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": "detailed"
+            }
+          ],
+          "label": "几何质量",
+          "type": "select",
+          "default": "detailed",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (平衡速度与细节)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed，最高几何质量，额外 +15 积分)"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "face_limit",
+          "label": "面数上限",
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 5000000,
+          "maximum_when": [
+            {
+              "when": {
+                "parameter": "geometry_quality",
+                "operator": "equals",
+                "value": "standard"
+              },
+              "maximum": 2000000
+            }
+          ],
+          "default": 2000000,
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "number",
+            "step": 1000
+          },
+          "semantic": "polycount",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "model_seed",
+          "label": "模型随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定种子可复现相同几何结果",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "texture_seed",
+          "label": "纹理随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定的纹理随机种子可复现相同纹理结果（需与模型随机种子配合）",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "export_uv",
+          "label": "UV 展开",
+          "type": "boolean",
+          "default": true,
+          "description": "默认生成 UV 展开。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "generate_parts",
+          "label": "生成模式",
+          "type": "boolean",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。",
+          "default": false,
+          "options": [
+            {
+              "value": "false",
+              "label": "常规"
+            },
+            {
+              "value": "true",
+              "label": "分部件"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "notices": [
+              {
+                "when": {
+                  "parameter": "generate_parts",
+                  "operator": "truthy"
+                },
+                "message_key": "ui.tripo.mode.parts_notice",
+                "tone": "info"
+              }
+            ]
+          }
+        },
+        {
+          "name": "output_formats",
+          "label": "附加导出格式",
+          "type": "string-array",
+          "max_items": 6,
+          "options": [
+            {
+              "value": "GLTF",
+              "label": "GLTF"
+            },
+            {
+              "value": "USDZ",
+              "label": "USDZ"
+            },
+            {
+              "value": "FBX",
+              "label": "FBX"
+            },
+            {
+              "value": "OBJ",
+              "label": "OBJ"
+            },
+            {
+              "value": "STL",
+              "label": "STL"
+            },
+            {
+              "value": "3MF",
+              "label": "3MF"
+            }
+          ],
+          "description": "请求的已验证转换格式，默认六种。每种转换额外消耗 5 积分；贴图格式非 JPEG、贴图尺寸非 4K、原点移到底部中心任一开启时按进阶转换，每种 10 积分。由本次冻结输入的会话批准策略授权。GLTF 转换交付自包含的 GLB 主模型，必须选择；其余格式按用途选择，被选中的格式都是必需产物。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "multi-select"
+          },
+          "default": [
+            "GLTF",
+            "USDZ",
+            "FBX",
+            "OBJ",
+            "STL",
+            "3MF"
+          ],
+          "required": true,
+          "min_items": 1,
+          "required_items": [
+            "GLTF"
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "export_texture_format",
+          "label": "导出贴图格式",
+          "type": "select",
+          "default": "JPEG",
+          "options": [
+            {
+              "value": "JPEG",
+              "label": "JPEG（有损，上游默认）"
+            },
+            {
+              "value": "PNG",
+              "label": "PNG（无损）"
+            }
+          ],
+          "description": "格式转换导出的贴图格式。JPEG 体积小但有损，是上游默认，转换保持基础价；PNG 无损，法线贴图不会出现压缩块，但转换按进阶转换计价。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；需要无损贴图的用途（如游戏）在自己的声明里选 PNG，Agent 也可按需求说明理由选择。"
+        },
+        {
+          "name": "export_texture_size",
+          "label": "导出贴图尺寸",
+          "type": "select",
+          "default": "4k",
+          "options": [
+            {
+              "value": "2k",
+              "label": "2K（2048 像素）"
+            },
+            {
+              "value": "4k",
+              "label": "4K（4096 像素）"
+            },
+            {
+              "value": "8k",
+              "label": "8K（8192 像素）"
+            }
+          ],
+          "wire_values": {
+            "2k": 2048,
+            "4k": 4096,
+            "8k": 8192
+          },
+          "description": "格式转换导出的漫反射贴图边长。默认 4K，即上游默认，转换保持基础价；其他取值按进阶转换计价。生成的最高纹理档官方标称 8K（2026-10-19 实测原生与导出贴图均为 4096），需要不低于它时选 8K。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；用途要求更小或更大的贴图时在用途声明里写明，Agent 也可按需求说明理由调整合法取值。"
+        },
+        {
+          "name": "export_pivot_bottom_center",
+          "label": "导出原点移到底部中心",
+          "type": "boolean",
+          "default": false,
+          "description": "格式转换导出时把模型原点移到底部中心，上游默认关闭，开启时转换按进阶转换计价。游戏、实时用途按用途声明开启，便于在引擎里摆放和缩放；展示用途保持上游默认。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认保持上游原点；需要放进引擎按脚底摆放时由用途或 Agent 说明理由后开启。"
+        },
+        {
+          "name": "export_fbx_preset",
+          "label": "FBX 导出预设",
+          "type": "select",
+          "default": "blender",
+          "options": [
+            {
+              "value": "blender",
+              "label": "Blender"
+            },
+            {
+              "value": "3dsmax",
+              "label": "3ds Max"
+            },
+            {
+              "value": "mixamo",
+              "label": "Mixamo"
+            },
+            {
+              "value": "bake_scale",
+              "label": "烘焙缩放"
+            }
+          ],
+          "description": "FBX 转换的导出预设，上游默认 Blender，换预设不改变转换价格。官方页只说明“烘焙缩放”会把缩放变换烘焙进几何，其余预设的差异未写明；各引擎该选哪个预设尚未核实，目标引擎字段落地前统一用默认值。只用于 FBX 转换。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认预设；目标软件明确需要其他预设时，Agent 说明理由后调整。"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意完整 Tripo 原生积分报价",
+          "type": "boolean",
+          "description": "同意冻结报价中的生成质量附加项及所选格式转换；由执行批准卡片表达，不作为设置项展示。",
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "output_formats",
+                "operator": "present"
+              }
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "role": "model",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.gltf",
+          "delivery": "required",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.usdz",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "USDZ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.fbx",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "FBX"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.obj",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "OBJ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.stl",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "STL"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.3mf",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "3MF"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "thumbnail",
+          "variant": "rendered_image",
+          "delivery": "background",
+          "minimum": 0
+        }
+      ],
+      "post_success": {
+        "observe": true,
+        "interval_seconds": 5,
+        "deadline_seconds": 7200
+      },
+      "native_pricing": {
+        "version": 1,
+        "unit": "tripo.credit",
+        "unit_label": "Tripo credits",
+        "base_amount": "30",
+        "components": [
+          {
+            "id": "standard_texture",
+            "label": "标准纹理",
+            "amount": "10",
+            "when": {
+              "parameter": "texture",
+              "operator": "truthy"
+            }
+          },
+          {
+            "id": "detailed_texture",
+            "label": "HD 精细纹理",
+            "amount": "10",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "detailed"
+              }
+            ]
+          },
+          {
+            "id": "extreme_texture",
+            "label": "极致纹理",
+            "amount": "20",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "extreme"
+              }
+            ]
+          },
+          {
+            "id": "detailed_geometry",
+            "label": "HD 精细几何",
+            "amount": "15",
+            "when": {
+              "parameter": "geometry_quality",
+              "operator": "equals",
+              "value": "detailed"
+            }
+          },
+          {
+            "id": "generate_parts",
+            "label": "分部件生成",
+            "amount": "30",
+            "when": {
+              "parameter": "generate_parts",
+              "operator": "truthy"
+            }
+          }
+        ],
+        "selection": {
+          "id": "format_conversions",
+          "label": "附加导出格式转换",
+          "amount": "5",
+          "parameter": "output_formats",
+          "max_items": 6,
+          "upgrade": {
+            "amount": "10",
+            "when_any": [
+              {
+                "parameter": "export_texture_format",
+                "operator": "not-equals",
+                "value": "JPEG"
+              },
+              {
+                "parameter": "export_texture_size",
+                "operator": "not-equals",
+                "value": "4k"
+              },
+              {
+                "parameter": "export_pivot_bottom_center",
+                "operator": "truthy"
+              }
+            ]
+          }
+        },
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "145"
+      },
+      "asset_hosts": [
+        "tripo3d.com",
+        "tripo3d.ai"
+      ],
+      "provider_options": {
+        "pool": "generation-h",
+        "response_metadata": [
+          "normalize_scale",
+          "normalize_translation"
+        ],
+        "model": "v3.5-20261108",
+        "endpoint": "generation/text-to-model",
+        "observe_endpoint": "tasks/{task_id}",
+        "convert_endpoint": "models/convert",
+        "format_conversion": {
+          "concurrency_limit": 5
+        },
+        "native_conversion": {
+          "bindings": [
+            {
+              "parameter": "export_texture_format",
+              "wire": "texture_format",
+              "upstream_default": "JPEG"
+            },
+            {
+              "parameter": "export_texture_size",
+              "wire": "texture_size",
+              "upstream_default": 4096
+            },
+            {
+              "parameter": "export_pivot_bottom_center",
+              "wire": "pivot_to_center_bottom",
+              "upstream_default": false
+            },
+            {
+              "parameter": "export_fbx_preset",
+              "wire": "fbx_preset",
+              "formats": [
+                "FBX"
+              ],
+              "upstream_default": "blender"
+            }
+          ]
+        },
+        "response_aliases": [
+          {
+            "key": "model_url",
+            "claim_id": "model:model_url",
+            "role": "model",
+            "fields": [
+              "model_url",
+              "model"
+            ]
+          },
+          {
+            "key": "pbr_model_url",
+            "claim_id": "model:pbr_model_url",
+            "role": "model",
+            "fields": [
+              "pbr_model_url",
+              "pbr_model"
+            ]
+          },
+          {
+            "key": "base_model_url",
+            "claim_id": "model:base_model_url",
+            "role": "model",
+            "fields": [
+              "base_model_url",
+              "base_model"
+            ]
+          },
+          {
+            "key": "rendered_image_url",
+            "claim_id": "thumbnail",
+            "role": "thumbnail",
+            "variant": "rendered_image",
+            "fields": [
+              "rendered_image_url",
+              "rendered_image"
+            ]
+          },
+          {
+            "key": "generated_image_url",
+            "claim_id": "thumbnail:generated_image",
+            "role": "thumbnail",
+            "variant": "generated_image",
+            "fields": [
+              "generated_image_url",
+              "generated_image"
+            ]
+          }
+        ],
+        "pricing_status": "published",
+        "pricing_source": "https://developers.tripo3d.ai/en/pricing",
+        "pricing_checked_at": "2026-12-29",
+        "contract_scope": "constructed-from-docs",
+        "contract_source": "https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard",
+        "contract_checked_at": "2026-12-29"
+      },
+      "default": false,
+      "domain": "model-3d",
+      "display_order": 4,
+      "capability_order": 0
+    },
+    {
+      "id": "tripo/tripo-h3.5/image-to-3d",
+      "revision": "2026-12-29.1459.1",
+      "provider_id": "tripo",
+      "provider_name": "Tripo3D",
+      "provider_short_label": "TRIPO",
+      "model_id": "tripo-h3.5",
+      "model_family": "tripo-h3.5",
+      "model_name": "Tripo H3.5",
+      "knowledge": {
+        "strengths": [
+          "三角面上限最高 500 万，适合需要高几何细节的展示模型。",
+          "可在生成前放大低分辨率的输入图片。",
+          "支持 PBR 材质。"
+        ],
+        "weaknesses": [
+          "只使用一张参考图，多视角信息无法利用。",
+          "面数高、成本高于 Tripo H3 v3.1，游戏用途需要减面。"
+        ],
+        "limitations": [
+          "不读取文本提示词，文字不会影响结果。",
+          "不支持多视图输入。",
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。",
+          "结果暂不能接 Tripo 的换贴图、绑骨、分割和带烘焙的减面，需要这些加工时改用 Tripo H3 v3.1。"
+        ],
+        "prompt": {
+          "language": "unknown",
+          "form": "unknown",
+          "unit": "",
+          "words_min": 0,
+          "words_max": 0,
+          "reads_text": false,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "geometry",
+          "texture"
+        ],
+        "sources": [
+          {
+            "title": "Tripo image-to-model API",
+            "url": "https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard",
+            "checked_at": "2026-12-29"
+          },
+          {
+            "title": "Tripo pricing",
+            "url": "https://developers.tripo3d.ai/en/pricing",
+            "checked_at": "2026-12-29"
+          }
+        ]
+      },
+      "capability": "image-to-3d",
+      "adapter_key": "tripo.v3",
+      "enabled": true,
+      "features": [
+        "advanced-model-form"
+      ],
+      "recommended": false,
+      "credits_metered": true,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 3600,
+      "poll_interval_seconds": 2,
+      "retry": {
+        "max_attempts": 5,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 32,
+        "retryable": [
+          "rate_limited",
+          "upstream_unavailable",
+          "timed_out",
+          "transport"
+        ]
+      },
+      "materialize_attempts": 8,
+      "parameters": [
+        {
+          "name": "reference_assets",
+          "label": "参考图",
+          "type": "asset-array",
+          "required": true,
+          "min_items": 1,
+          "max_items": 1,
+          "media_types": [
+            "image/png",
+            "image/jpeg"
+          ],
+          "max_bytes": 20000000,
+          "semantic": "reference-image",
+          "extensions": [
+            "png",
+            "jpg",
+            "jpeg"
+          ]
+        },
+        {
+          "name": "enable_image_autofix",
+          "label": "图片增强",
+          "type": "boolean",
+          "description": "生成前用 AI 补全并优化输入图片（耗时略增）；单独的部件或残缺主体可能被补全成完整物体，默认关闭",
+          "default": false,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "upscale",
+          "label": "低清图放大",
+          "type": "boolean",
+          "default": false,
+          "description": "生成前先放大低分辨率的输入图片，适合只有小图时使用；不另收积分，默认关闭。",
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean"
+          }
+        },
+        {
+          "name": "texture",
+          "share_across_model_family": true,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "label": "生成纹理",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pbr",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            },
+            {
+              "when": {
+                "parameter": "texture",
+                "operator": "falsy"
+              },
+              "value": false
+            }
+          ],
+          "label": "PBR 材质",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "auto_size",
+          "share_across_model_family": true,
+          "label": "自动真实尺寸",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "texture_quality",
+          "label": "纹理质量",
+          "type": "select",
+          "default": "extreme",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (standard)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed)"
+            },
+            {
+              "value": "extreme",
+              "label": "极致 (extreme，最高纹理档，较标准纹理额外 +20 积分)"
+            }
+          ],
+          "description": "默认使用最高的 extreme 纹理档；官方标称 8K，2026-10-19 实测原生 GLB 与导出格式的贴图均为 4096×4096。与 detailed 分属不同积分档位。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "texture_version",
+          "label": "纹理模型版本",
+          "type": "select",
+          "default": "v3.5-20260815",
+          "options": [
+            {
+              "value": "v3.5-20260815",
+              "label": "v3.5 (2026-08-15，最新)"
+            },
+            {
+              "value": "v3.0-20250812",
+              "label": "v3.0 (2025-08-12)"
+            }
+          ],
+          "description": "几何模型版本独立于纹理模型；默认明确使用最新纹理模型。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认使用当前最新纹理模型；Agent 可基于明确需求调整为本端点支持的其他版本并说明理由。"
+        },
+        {
+          "name": "texture_alignment",
+          "label": "纹理对齐",
+          "type": "select",
+          "default": "original_image",
+          "options": [
+            {
+              "value": "original_image",
+              "label": "贴合原图 (视觉保真)"
+            },
+            {
+              "value": "geometry",
+              "label": "贴合几何 (结构准确)"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "geometry_quality",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": "detailed"
+            }
+          ],
+          "label": "几何质量",
+          "type": "select",
+          "default": "detailed",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (平衡速度与细节)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed，最高几何质量，额外 +15 积分)"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "orientation",
+          "label": "模型朝向",
+          "type": "select",
+          "default": "default",
+          "options": [
+            {
+              "value": "default",
+              "label": "默认"
+            },
+            {
+              "value": "align_image",
+              "label": "对齐原图方向"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "face_limit",
+          "label": "面数上限",
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 5000000,
+          "maximum_when": [
+            {
+              "when": {
+                "parameter": "geometry_quality",
+                "operator": "equals",
+                "value": "standard"
+              },
+              "maximum": 2000000
+            }
+          ],
+          "default": 2000000,
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "number",
+            "step": 1000
+          },
+          "semantic": "polycount",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "model_seed",
+          "label": "模型随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定种子可复现相同几何结果",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "texture_seed",
+          "label": "纹理随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定的纹理随机种子可复现相同纹理结果（需与模型随机种子配合）",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "export_uv",
+          "label": "UV 展开",
+          "type": "boolean",
+          "default": true,
+          "description": "默认生成 UV 展开。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "generate_parts",
+          "label": "生成模式",
+          "type": "boolean",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。",
+          "default": false,
+          "options": [
+            {
+              "value": "false",
+              "label": "常规"
+            },
+            {
+              "value": "true",
+              "label": "分部件"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "notices": [
+              {
+                "when": {
+                  "parameter": "generate_parts",
+                  "operator": "truthy"
+                },
+                "message_key": "ui.tripo.mode.parts_notice",
+                "tone": "info"
+              }
+            ]
+          }
+        },
+        {
+          "name": "output_formats",
+          "label": "附加导出格式",
+          "type": "string-array",
+          "max_items": 6,
+          "options": [
+            {
+              "value": "GLTF",
+              "label": "GLTF"
+            },
+            {
+              "value": "USDZ",
+              "label": "USDZ"
+            },
+            {
+              "value": "FBX",
+              "label": "FBX"
+            },
+            {
+              "value": "OBJ",
+              "label": "OBJ"
+            },
+            {
+              "value": "STL",
+              "label": "STL"
+            },
+            {
+              "value": "3MF",
+              "label": "3MF"
+            }
+          ],
+          "description": "请求的已验证转换格式，默认六种。每种转换额外消耗 5 积分；贴图格式非 JPEG、贴图尺寸非 4K、原点移到底部中心任一开启时按进阶转换，每种 10 积分。由本次冻结输入的会话批准策略授权。GLTF 转换交付自包含的 GLB 主模型，必须选择；其余格式按用途选择，被选中的格式都是必需产物。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "multi-select"
+          },
+          "default": [
+            "GLTF",
+            "USDZ",
+            "FBX",
+            "OBJ",
+            "STL",
+            "3MF"
+          ],
+          "required": true,
+          "min_items": 1,
+          "required_items": [
+            "GLTF"
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "export_texture_format",
+          "label": "导出贴图格式",
+          "type": "select",
+          "default": "JPEG",
+          "options": [
+            {
+              "value": "JPEG",
+              "label": "JPEG（有损，上游默认）"
+            },
+            {
+              "value": "PNG",
+              "label": "PNG（无损）"
+            }
+          ],
+          "description": "格式转换导出的贴图格式。JPEG 体积小但有损，是上游默认，转换保持基础价；PNG 无损，法线贴图不会出现压缩块，但转换按进阶转换计价。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；需要无损贴图的用途（如游戏）在自己的声明里选 PNG，Agent 也可按需求说明理由选择。"
+        },
+        {
+          "name": "export_texture_size",
+          "label": "导出贴图尺寸",
+          "type": "select",
+          "default": "4k",
+          "options": [
+            {
+              "value": "2k",
+              "label": "2K（2048 像素）"
+            },
+            {
+              "value": "4k",
+              "label": "4K（4096 像素）"
+            },
+            {
+              "value": "8k",
+              "label": "8K（8192 像素）"
+            }
+          ],
+          "wire_values": {
+            "2k": 2048,
+            "4k": 4096,
+            "8k": 8192
+          },
+          "description": "格式转换导出的漫反射贴图边长。默认 4K，即上游默认，转换保持基础价；其他取值按进阶转换计价。生成的最高纹理档官方标称 8K（2026-10-19 实测原生与导出贴图均为 4096），需要不低于它时选 8K。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；用途要求更小或更大的贴图时在用途声明里写明，Agent 也可按需求说明理由调整合法取值。"
+        },
+        {
+          "name": "export_pivot_bottom_center",
+          "label": "导出原点移到底部中心",
+          "type": "boolean",
+          "default": false,
+          "description": "格式转换导出时把模型原点移到底部中心，上游默认关闭，开启时转换按进阶转换计价。游戏、实时用途按用途声明开启，便于在引擎里摆放和缩放；展示用途保持上游默认。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认保持上游原点；需要放进引擎按脚底摆放时由用途或 Agent 说明理由后开启。"
+        },
+        {
+          "name": "export_fbx_preset",
+          "label": "FBX 导出预设",
+          "type": "select",
+          "default": "blender",
+          "options": [
+            {
+              "value": "blender",
+              "label": "Blender"
+            },
+            {
+              "value": "3dsmax",
+              "label": "3ds Max"
+            },
+            {
+              "value": "mixamo",
+              "label": "Mixamo"
+            },
+            {
+              "value": "bake_scale",
+              "label": "烘焙缩放"
+            }
+          ],
+          "description": "FBX 转换的导出预设，上游默认 Blender，换预设不改变转换价格。官方页只说明“烘焙缩放”会把缩放变换烘焙进几何，其余预设的差异未写明；各引擎该选哪个预设尚未核实，目标引擎字段落地前统一用默认值。只用于 FBX 转换。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认预设；目标软件明确需要其他预设时，Agent 说明理由后调整。"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意完整 Tripo 原生积分报价",
+          "type": "boolean",
+          "description": "同意冻结报价中的生成质量附加项及所选格式转换；由执行批准卡片表达，不作为设置项展示。",
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "output_formats",
+                "operator": "present"
+              }
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "role": "model",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.gltf",
+          "delivery": "required",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.usdz",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "USDZ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.fbx",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "FBX"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.obj",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "OBJ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.stl",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "STL"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.3mf",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "3MF"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "thumbnail",
+          "variant": "rendered_image",
+          "delivery": "background",
+          "minimum": 0
+        }
+      ],
+      "post_success": {
+        "observe": true,
+        "interval_seconds": 5,
+        "deadline_seconds": 7200
+      },
+      "native_pricing": {
+        "version": 1,
+        "unit": "tripo.credit",
+        "unit_label": "Tripo credits",
+        "base_amount": "30",
+        "components": [
+          {
+            "id": "standard_texture",
+            "label": "标准纹理",
+            "amount": "10",
+            "when": {
+              "parameter": "texture",
+              "operator": "truthy"
+            }
+          },
+          {
+            "id": "detailed_texture",
+            "label": "HD 精细纹理",
+            "amount": "10",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "detailed"
+              }
+            ]
+          },
+          {
+            "id": "extreme_texture",
+            "label": "极致纹理",
+            "amount": "20",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "extreme"
+              }
+            ]
+          },
+          {
+            "id": "detailed_geometry",
+            "label": "HD 精细几何",
+            "amount": "15",
+            "when": {
+              "parameter": "geometry_quality",
+              "operator": "equals",
+              "value": "detailed"
+            }
+          },
+          {
+            "id": "generate_parts",
+            "label": "分部件生成",
+            "amount": "30",
+            "when": {
+              "parameter": "generate_parts",
+              "operator": "truthy"
+            }
+          }
+        ],
+        "selection": {
+          "id": "format_conversions",
+          "label": "附加导出格式转换",
+          "amount": "5",
+          "parameter": "output_formats",
+          "max_items": 6,
+          "upgrade": {
+            "amount": "10",
+            "when_any": [
+              {
+                "parameter": "export_texture_format",
+                "operator": "not-equals",
+                "value": "JPEG"
+              },
+              {
+                "parameter": "export_texture_size",
+                "operator": "not-equals",
+                "value": "4k"
+              },
+              {
+                "parameter": "export_pivot_bottom_center",
+                "operator": "truthy"
+              }
+            ]
+          }
+        },
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "145"
+      },
+      "asset_hosts": [
+        "tripo3d.com",
+        "tripo3d.ai"
+      ],
+      "provider_options": {
+        "pool": "generation-h",
+        "response_metadata": [
+          "normalize_scale",
+          "normalize_translation"
+        ],
+        "model": "v3.5-20261108",
+        "endpoint": "generation/image-to-model",
+        "observe_endpoint": "tasks/{task_id}",
+        "convert_endpoint": "models/convert",
+        "format_conversion": {
+          "concurrency_limit": 5
+        },
+        "native_conversion": {
+          "bindings": [
+            {
+              "parameter": "export_texture_format",
+              "wire": "texture_format",
+              "upstream_default": "JPEG"
+            },
+            {
+              "parameter": "export_texture_size",
+              "wire": "texture_size",
+              "upstream_default": 4096
+            },
+            {
+              "parameter": "export_pivot_bottom_center",
+              "wire": "pivot_to_center_bottom",
+              "upstream_default": false
+            },
+            {
+              "parameter": "export_fbx_preset",
+              "wire": "fbx_preset",
+              "formats": [
+                "FBX"
+              ],
+              "upstream_default": "blender"
+            }
+          ]
+        },
+        "upload_endpoint": "files",
+        "response_aliases": [
+          {
+            "key": "model_url",
+            "claim_id": "model:model_url",
+            "role": "model",
+            "fields": [
+              "model_url",
+              "model"
+            ]
+          },
+          {
+            "key": "pbr_model_url",
+            "claim_id": "model:pbr_model_url",
+            "role": "model",
+            "fields": [
+              "pbr_model_url",
+              "pbr_model"
+            ]
+          },
+          {
+            "key": "base_model_url",
+            "claim_id": "model:base_model_url",
+            "role": "model",
+            "fields": [
+              "base_model_url",
+              "base_model"
+            ]
+          },
+          {
+            "key": "rendered_image_url",
+            "claim_id": "thumbnail",
+            "role": "thumbnail",
+            "variant": "rendered_image",
+            "fields": [
+              "rendered_image_url",
+              "rendered_image"
+            ]
+          },
+          {
+            "key": "generated_image_url",
+            "claim_id": "thumbnail:generated_image",
+            "role": "thumbnail",
+            "variant": "generated_image",
+            "fields": [
+              "generated_image_url",
+              "generated_image"
+            ]
+          }
+        ],
+        "pricing_status": "published",
+        "pricing_source": "https://developers.tripo3d.ai/en/pricing",
+        "pricing_checked_at": "2026-12-29",
+        "contract_scope": "constructed-from-docs",
+        "contract_source": "https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard",
+        "contract_checked_at": "2026-12-29"
+      },
+      "default": false,
+      "domain": "model-3d",
+      "display_order": 4,
+      "capability_order": 1
+    },
+    {
+      "id": "tripo/tripo-h3.5-multiview/image-to-3d",
+      "revision": "2026-12-29.1459.1",
+      "provider_id": "tripo",
+      "provider_name": "Tripo3D",
+      "provider_short_label": "TRIPO",
+      "model_id": "tripo-h3.5-multiview",
+      "model_family": "tripo-h3.5",
+      "model_name": "Tripo H3.5 多视图",
+      "knowledge": {
+        "strengths": [
+          "三角面上限最高 500 万，适合需要高几何细节的展示模型。",
+          "可在生成前放大低分辨率的输入图片。",
+          "支持 PBR 材质。"
+        ],
+        "weaknesses": [
+          "至少需要正面和一个侧/背视角。",
+          "视角标注错误会直接扭曲几何。",
+          "面数高、成本高于 Tripo H3 v3.1，游戏用途需要减面。"
+        ],
+        "limitations": [
+          "不读取文本提示词，文字不会影响结果。",
+          "参考图必须属于同一物体并包含正面。",
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。",
+          "结果暂不能接 Tripo 带烘焙的减面，需要时改用 Tripo H3 v3.1 多视图。"
+        ],
+        "prompt": {
+          "language": "unknown",
+          "form": "unknown",
+          "unit": "",
+          "words_min": 0,
+          "words_max": 0,
+          "reads_text": false,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "geometry",
+          "texture"
+        ],
+        "sources": [
+          {
+            "title": "Tripo multiview-to-model API",
+            "url": "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard",
+            "checked_at": "2026-12-29"
+          },
+          {
+            "title": "Tripo pricing",
+            "url": "https://developers.tripo3d.ai/en/pricing",
+            "checked_at": "2026-12-29"
+          }
+        ]
+      },
+      "capability": "image-to-3d",
+      "adapter_key": "tripo.v3",
+      "enabled": true,
+      "features": [
+        "advanced-model-form"
+      ],
+      "recommended": false,
+      "credits_metered": true,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 3600,
+      "poll_interval_seconds": 2,
+      "retry": {
+        "max_attempts": 5,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 32,
+        "retryable": [
+          "rate_limited",
+          "upstream_unavailable",
+          "timed_out",
+          "transport"
+        ]
+      },
+      "materialize_attempts": 8,
+      "parameters": [
+        {
+          "name": "reference_assets",
+          "label": "参考图（2–4 张，同一物体的不同视角）",
+          "type": "asset-array",
+          "required": true,
+          "min_items": 2,
+          "max_items": 4,
+          "media_types": [
+            "image/png",
+            "image/jpeg"
+          ],
+          "max_bytes": 20000000,
+          "semantic": "reference-image",
+          "extensions": [
+            "png",
+            "jpg",
+            "jpeg"
+          ],
+          "description": "按选择顺序依次对应正面、左侧、背面、右侧视角（可用“视角”参数改写对应关系）；正面图必须有，至少 2 张、最多 4 张，均为同一物体。"
+        },
+        {
+          "name": "reference_views",
+          "label": "参考图视角",
+          "type": "string-array",
+          "semantic": "reference-views",
+          "min_items": 2,
+          "max_items": 4,
+          "options": [
+            {
+              "value": "front",
+              "label": "正面"
+            },
+            {
+              "value": "left",
+              "label": "左侧"
+            },
+            {
+              "value": "back",
+              "label": "背面"
+            },
+            {
+              "value": "right",
+              "label": "右侧"
+            }
+          ],
+          "description": "与参考图按顺序一一对应的视角，数量须与参考图相同、不可重复且必须包含正面；省略时按顺序为正面、左侧、背面、右侧。",
+          "presentation": {
+            "surface": "provider",
+            "control": "multi-select"
+          }
+        },
+        {
+          "name": "upscale",
+          "label": "低清图放大",
+          "type": "boolean",
+          "default": false,
+          "description": "生成前先放大低分辨率的输入图片，适合只有小图时使用；不另收积分，默认关闭。",
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean"
+          }
+        },
+        {
+          "name": "texture",
+          "share_across_model_family": true,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "label": "生成纹理",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pbr",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": false
+            },
+            {
+              "when": {
+                "parameter": "texture",
+                "operator": "falsy"
+              },
+              "value": false
+            }
+          ],
+          "label": "PBR 材质",
+          "type": "boolean",
+          "default": true,
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "auto_size",
+          "share_across_model_family": true,
+          "label": "自动真实尺寸",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "texture_quality",
+          "label": "纹理质量",
+          "type": "select",
+          "default": "extreme",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (standard)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed)"
+            },
+            {
+              "value": "extreme",
+              "label": "极致 (extreme，最高纹理档，较标准纹理额外 +20 积分)"
+            }
+          ],
+          "description": "默认使用最高的 extreme 纹理档；官方标称 8K，2026-10-19 实测原生 GLB 与导出格式的贴图均为 4096×4096。与 detailed 分属不同积分档位。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "texture_version",
+          "label": "纹理模型版本",
+          "type": "select",
+          "default": "v3.5-20260815",
+          "options": [
+            {
+              "value": "v3.5-20260815",
+              "label": "v3.5 (2026-08-15，最新)"
+            },
+            {
+              "value": "v3.0-20250812",
+              "label": "v3.0 (2025-08-12)"
+            }
+          ],
+          "description": "几何模型版本独立于纹理模型；默认明确使用最新纹理模型。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              },
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认使用当前最新纹理模型；Agent 可基于明确需求调整为本端点支持的其他版本并说明理由。"
+        },
+        {
+          "name": "texture_alignment",
+          "label": "纹理对齐",
+          "type": "select",
+          "default": "original_image",
+          "options": [
+            {
+              "value": "original_image",
+              "label": "贴合原图 (视觉保真)"
+            },
+            {
+              "value": "geometry",
+              "label": "贴合几何 (结构准确)"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "geometry_quality",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "generate_parts",
+                "operator": "truthy"
+              },
+              "value": "detailed"
+            }
+          ],
+          "label": "几何质量",
+          "type": "select",
+          "default": "detailed",
+          "options": [
+            {
+              "value": "standard",
+              "label": "标准 (平衡速度与细节)"
+            },
+            {
+              "value": "detailed",
+              "label": "精细 (detailed，最高几何质量，额外 +15 积分)"
+            }
+          ],
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "orientation",
+          "label": "模型朝向",
+          "type": "select",
+          "default": "default",
+          "options": [
+            {
+              "value": "default",
+              "label": "默认"
+            },
+            {
+              "value": "align_image",
+              "label": "对齐原图方向"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "generate_parts",
+                "operator": "falsy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "face_limit",
+          "label": "面数上限",
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 5000000,
+          "maximum_when": [
+            {
+              "when": {
+                "parameter": "geometry_quality",
+                "operator": "equals",
+                "value": "standard"
+              },
+              "maximum": 2000000
+            }
+          ],
+          "default": 2000000,
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "number",
+            "step": 1000
+          },
+          "semantic": "polycount",
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "model_seed",
+          "label": "模型随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定种子可复现相同几何结果",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "texture_seed",
+          "label": "纹理随机种子",
+          "type": "number",
+          "minimum": 0,
+          "description": "固定的纹理随机种子可复现相同纹理结果（需与模型随机种子配合）",
+          "presentation": {
+            "surface": "provider",
+            "control": "number"
+          }
+        },
+        {
+          "name": "export_uv",
+          "label": "UV 展开",
+          "type": "boolean",
+          "default": true,
+          "description": "默认生成 UV 展开。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "generate_parts",
+          "label": "生成模式",
+          "type": "boolean",
+          "description": "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。",
+          "default": false,
+          "options": [
+            {
+              "value": "false",
+              "label": "常规"
+            },
+            {
+              "value": "true",
+              "label": "分部件"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "notices": [
+              {
+                "when": {
+                  "parameter": "generate_parts",
+                  "operator": "truthy"
+                },
+                "message_key": "ui.tripo.mode.parts_notice",
+                "tone": "info"
+              }
+            ]
+          }
+        },
+        {
+          "name": "output_formats",
+          "label": "附加导出格式",
+          "type": "string-array",
+          "max_items": 6,
+          "options": [
+            {
+              "value": "GLTF",
+              "label": "GLTF"
+            },
+            {
+              "value": "USDZ",
+              "label": "USDZ"
+            },
+            {
+              "value": "FBX",
+              "label": "FBX"
+            },
+            {
+              "value": "OBJ",
+              "label": "OBJ"
+            },
+            {
+              "value": "STL",
+              "label": "STL"
+            },
+            {
+              "value": "3MF",
+              "label": "3MF"
+            }
+          ],
+          "description": "请求的已验证转换格式，默认六种。每种转换额外消耗 5 积分；贴图格式非 JPEG、贴图尺寸非 4K、原点移到底部中心任一开启时按进阶转换，每种 10 积分。由本次冻结输入的会话批准策略授权。GLTF 转换交付自包含的 GLB 主模型，必须选择；其余格式按用途选择，被选中的格式都是必需产物。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "multi-select"
+          },
+          "default": [
+            "GLTF",
+            "USDZ",
+            "FBX",
+            "OBJ",
+            "STL",
+            "3MF"
+          ],
+          "required": true,
+          "min_items": 1,
+          "required_items": [
+            "GLTF"
+          ],
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认值优先保证生成质量和完整交付，不建议更改。Agent 可按需求说明理由并调整合法取值；必需格式、参数组合和交付要求仍须满足。"
+        },
+        {
+          "name": "export_texture_format",
+          "label": "导出贴图格式",
+          "type": "select",
+          "default": "JPEG",
+          "options": [
+            {
+              "value": "JPEG",
+              "label": "JPEG（有损，上游默认）"
+            },
+            {
+              "value": "PNG",
+              "label": "PNG（无损）"
+            }
+          ],
+          "description": "格式转换导出的贴图格式。JPEG 体积小但有损，是上游默认，转换保持基础价；PNG 无损，法线贴图不会出现压缩块，但转换按进阶转换计价。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；需要无损贴图的用途（如游戏）在自己的声明里选 PNG，Agent 也可按需求说明理由选择。"
+        },
+        {
+          "name": "export_texture_size",
+          "label": "导出贴图尺寸",
+          "type": "select",
+          "default": "4k",
+          "options": [
+            {
+              "value": "2k",
+              "label": "2K（2048 像素）"
+            },
+            {
+              "value": "4k",
+              "label": "4K（4096 像素）"
+            },
+            {
+              "value": "8k",
+              "label": "8K（8192 像素）"
+            }
+          ],
+          "wire_values": {
+            "2k": 2048,
+            "4k": 4096,
+            "8k": 8192
+          },
+          "description": "格式转换导出的漫反射贴图边长。默认 4K，即上游默认，转换保持基础价；其他取值按进阶转换计价。生成的最高纹理档官方标称 8K（2026-10-19 实测原生与导出贴图均为 4096），需要不低于它时选 8K。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select",
+            "visible_when": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              }
+            ]
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认，转换保持基础价；用途要求更小或更大的贴图时在用途声明里写明，Agent 也可按需求说明理由调整合法取值。"
+        },
+        {
+          "name": "export_pivot_bottom_center",
+          "label": "导出原点移到底部中心",
+          "type": "boolean",
+          "default": false,
+          "description": "格式转换导出时把模型原点移到底部中心，上游默认关闭，开启时转换按进阶转换计价。游戏、实时用途按用途声明开启，便于在引擎里摆放和缩放；展示用途保持上游默认。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "boolean"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认保持上游原点；需要放进引擎按脚底摆放时由用途或 Agent 说明理由后开启。"
+        },
+        {
+          "name": "export_fbx_preset",
+          "label": "FBX 导出预设",
+          "type": "select",
+          "default": "blender",
+          "options": [
+            {
+              "value": "blender",
+              "label": "Blender"
+            },
+            {
+              "value": "3dsmax",
+              "label": "3ds Max"
+            },
+            {
+              "value": "mixamo",
+              "label": "Mixamo"
+            },
+            {
+              "value": "bake_scale",
+              "label": "烘焙缩放"
+            }
+          ],
+          "description": "FBX 转换的导出预设，上游默认 Blender，换预设不改变转换价格。官方页只说明“烘焙缩放”会把缩放变换烘焙进几何，其余预设的差异未写明；各引擎该选哪个预设尚未核实，目标引擎字段落地前统一用默认值。只用于 FBX 转换。",
+          "presentation": {
+            "surface": "readonly",
+            "control": "select"
+          },
+          "adjustment_policy": "advised",
+          "adjustment_reason": "默认沿用上游默认预设；目标软件明确需要其他预设时，Agent 说明理由后调整。"
+        },
+        {
+          "name": "authorize_extra_credits",
+          "label": "同意完整 Tripo 原生积分报价",
+          "type": "boolean",
+          "description": "同意冻结报价中的生成质量附加项及所选格式转换；由执行批准卡片表达，不作为设置项展示。",
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean",
+            "visible_when": [
+              {
+                "parameter": "output_formats",
+                "operator": "present"
+              }
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "role": "model",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.gltf",
+          "delivery": "required",
+          "minimum": 1,
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.usdz",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "USDZ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.fbx",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "FBX"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.obj",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "OBJ"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.stl",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "STL"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "converted_model",
+          "variant": "converted.3mf",
+          "delivery": "on-demand",
+          "minimum": 1,
+          "requested_when": {
+            "parameter": "output_formats",
+            "operator": "contains",
+            "value": "3MF"
+          },
+          "max_bytes": 1073741824
+        },
+        {
+          "role": "thumbnail",
+          "variant": "rendered_image",
+          "delivery": "background",
+          "minimum": 0
+        }
+      ],
+      "post_success": {
+        "observe": true,
+        "interval_seconds": 5,
+        "deadline_seconds": 7200
+      },
+      "native_pricing": {
+        "version": 1,
+        "unit": "tripo.credit",
+        "unit_label": "Tripo credits",
+        "base_amount": "30",
+        "components": [
+          {
+            "id": "standard_texture",
+            "label": "标准纹理",
+            "amount": "10",
+            "when": {
+              "parameter": "texture",
+              "operator": "truthy"
+            }
+          },
+          {
+            "id": "detailed_texture",
+            "label": "HD 精细纹理",
+            "amount": "10",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "detailed"
+              }
+            ]
+          },
+          {
+            "id": "extreme_texture",
+            "label": "极致纹理",
+            "amount": "20",
+            "when_all": [
+              {
+                "parameter": "texture",
+                "operator": "truthy"
+              },
+              {
+                "parameter": "texture_quality",
+                "operator": "equals",
+                "value": "extreme"
+              }
+            ]
+          },
+          {
+            "id": "detailed_geometry",
+            "label": "HD 精细几何",
+            "amount": "15",
+            "when": {
+              "parameter": "geometry_quality",
+              "operator": "equals",
+              "value": "detailed"
+            }
+          },
+          {
+            "id": "generate_parts",
+            "label": "分部件生成",
+            "amount": "30",
+            "when": {
+              "parameter": "generate_parts",
+              "operator": "truthy"
+            }
+          }
+        ],
+        "selection": {
+          "id": "format_conversions",
+          "label": "附加导出格式转换",
+          "amount": "5",
+          "parameter": "output_formats",
+          "max_items": 6,
+          "upgrade": {
+            "amount": "10",
+            "when_any": [
+              {
+                "parameter": "export_texture_format",
+                "operator": "not-equals",
+                "value": "JPEG"
+              },
+              {
+                "parameter": "export_texture_size",
+                "operator": "not-equals",
+                "value": "4k"
+              },
+              {
+                "parameter": "export_pivot_bottom_center",
+                "operator": "truthy"
+              }
+            ]
+          }
+        },
+        "consent_parameter": "authorize_extra_credits",
+        "max_authorized_extra_amount": "145"
+      },
+      "asset_hosts": [
+        "tripo3d.com",
+        "tripo3d.ai"
+      ],
+      "provider_options": {
+        "pool": "generation-h",
+        "response_metadata": [
+          "normalize_scale",
+          "normalize_translation"
+        ],
+        "model": "v3.5-20261108",
+        "endpoint": "generation/multiview-to-model",
+        "observe_endpoint": "tasks/{task_id}",
+        "convert_endpoint": "models/convert",
+        "format_conversion": {
+          "concurrency_limit": 5
+        },
+        "native_conversion": {
+          "bindings": [
+            {
+              "parameter": "export_texture_format",
+              "wire": "texture_format",
+              "upstream_default": "JPEG"
+            },
+            {
+              "parameter": "export_texture_size",
+              "wire": "texture_size",
+              "upstream_default": 4096
+            },
+            {
+              "parameter": "export_pivot_bottom_center",
+              "wire": "pivot_to_center_bottom",
+              "upstream_default": false
+            },
+            {
+              "parameter": "export_fbx_preset",
+              "wire": "fbx_preset",
+              "formats": [
+                "FBX"
+              ],
+              "upstream_default": "blender"
+            }
+          ]
+        },
+        "upload_endpoint": "files",
+        "response_aliases": [
+          {
+            "key": "model_url",
+            "claim_id": "model:model_url",
+            "role": "model",
+            "fields": [
+              "model_url",
+              "model"
+            ]
+          },
+          {
+            "key": "pbr_model_url",
+            "claim_id": "model:pbr_model_url",
+            "role": "model",
+            "fields": [
+              "pbr_model_url",
+              "pbr_model"
+            ]
+          },
+          {
+            "key": "base_model_url",
+            "claim_id": "model:base_model_url",
+            "role": "model",
+            "fields": [
+              "base_model_url",
+              "base_model"
+            ]
+          },
+          {
+            "key": "rendered_image_url",
+            "claim_id": "thumbnail",
+            "role": "thumbnail",
+            "variant": "rendered_image",
+            "fields": [
+              "rendered_image_url",
+              "rendered_image"
+            ]
+          },
+          {
+            "key": "generated_image_url",
+            "claim_id": "thumbnail:generated_image",
+            "role": "thumbnail",
+            "variant": "generated_image",
+            "fields": [
+              "generated_image_url",
+              "generated_image"
+            ]
+          }
+        ],
+        "reference_wire": "multiview_inputs",
+        "pricing_status": "published",
+        "pricing_source": "https://developers.tripo3d.ai/en/pricing",
+        "pricing_checked_at": "2026-12-29",
+        "contract_scope": "constructed-from-docs",
+        "contract_source": "https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard",
+        "contract_checked_at": "2026-12-29"
+      },
+      "default": false,
+      "domain": "model-3d",
+      "display_order": 19,
+      "capability_order": 1,
+      "reference_selection_policy": "preserve"
+    },
+    {
       "id": "tripo/tripo-p2/image-to-3d",
       "revision": "2026-12-04.834.1",
       "provider_id": "tripo",
@@ -37165,6 +39884,7 @@
         "advanced-model-form"
       ],
       "recommended": false,
+      "priority": 10,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,

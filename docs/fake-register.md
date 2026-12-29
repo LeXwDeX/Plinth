@@ -18,7 +18,7 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 40 | 2 | 69 | 2026-11-25 |
+| `tripo/v3` | 27 | 41 | 2 | 70 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 32 | 1 | 58 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 37 | 6 | 50 | 2026-11-24 |
@@ -28,7 +28,7 @@
 | `gemini/generate-content-v1beta` | 2 | 9 | 3 | 14 | 2026-12-10 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 7 | 0 | 10 | 2026-11-23 |
-| 合计 | 90 | 189 | 22 | 301 | 2026-12-10 |
+| 合计 | 90 | 190 | 22 | 302 | 2026-12-10 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -254,6 +254,19 @@
 - 依据：https://developers.tripo3d.ai/en/docs/error-handling（Error handling：code 2015）
 - 核对日期：2026-12-04
 - 没有真实样本的原因：2026-12-01 退役之后没有真实请求：2015 的响应正文与 request_id 等信封细节取自错误页与生成端点的同一处理（tripo-v3/retired-v25）；退役前的 2026-11-24 免费探测没有覆盖这两个端点
+
+#### `tripo-v3/generation-h35` · request-validation · constructed
+
+- 端点：`POST /generation/text-to-model`、`POST /generation/image-to-model`、`POST /generation/multiview-to-model`
+- 行为：H3.5（model=v3.5-20261108）三个生成端点都接受。face_limit 上限 2000000，geometry_quality=detailed 时 5000000；quad=true 与 smart_low_poly=true 答 400/1004；upscale=true 只有 H3.5 接受，其他模型答 400/1004（false 忽略）；generate_parts 要求 texture=false 且 pbr=false，省略 pbr 视为 true、同样答 1004。计费：无贴图 30、标准与 fast 贴图 40、detailed 50、extreme 60，detailed 几何 +15，generate_parts +30，upscale 不加价，三个端点相同。拒绝文案为构造；1004 的模型名单文案仍是旧样本里的，不含 H3.5。任务轮询与产物沿用 H 系列已有的响应结构。
+- 依据：https://developers.tripo3d.ai/en/docs/generation-text-to-model/standard（Text to 3D Model — H Series，核对 2026-12-29（#1459））
+- 依据：https://developers.tripo3d.ai/en/docs/generation-image-to-model/standard（Image to 3D Model — H Series，核对 2026-12-29（#1459））
+- 依据：https://developers.tripo3d.ai/en/docs/generation-multiview-to-model/standard（Multiview to 3D Model — H Series，核对 2026-12-29（#1459））
+- 依据：https://developers.tripo3d.ai/en/docs/changelog（2026-12：Tripo H3.5 official release，核对 2026-12-29（#1459））
+- 依据：https://developers.tripo3d.ai/en/pricing（3D Model Generation：H3.5，核对 2026-12-29（#1459））
+- 核对日期：2026-12-29
+- 没有真实样本的原因：#1459 不允许真实调用，从未向真实上游发过 H3.5 请求；真实的拒绝文案、耗时、面数与产物大小没有证据
+- 备注：文生页面也列出 upscale，但没说明没有输入图时的作用，Plinth 的文生 Offering 不提供它。随 H3.5 发布的贴图版本 S-v1.0-20261209 未建模，Plinth 也不提供。
 
 #### `tripo-v3/generate-parts-smart-low-poly` · request-validation · constructed
 
