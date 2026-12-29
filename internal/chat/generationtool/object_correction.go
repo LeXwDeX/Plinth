@@ -87,7 +87,7 @@ func (executor *Executor) rebuildInsteadOfStep(ctx context.Context, command chat
 	} else if task, _ := selectedModelTask(command); task != "" {
 		model = handleOf(command, generation.TaskID(task))
 	}
-	if model == "" || executor.asksForNewModel(ctx, command) ||
+	if model == "" || executor.asksForAnyObject(ctx, command) ||
 		!executor.asksForModelStep(command.Tool.Capability, text) {
 		return ""
 	}

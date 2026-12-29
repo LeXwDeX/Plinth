@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
@@ -50,6 +51,16 @@ func (executor *Executor) madeByProcessing(command chat.ToolCommand, id generati
 // a turn whose text the service wrote (an approved plan, a production-list
 // item): the person already decided its steps, and its words are not theirs.
 func (executor *Executor) asksForNewModel(ctx context.Context, command chat.ToolCommand) bool {
+	return executor.asksToMake(ctx, command, executor.madeForModel)
+}
+
+// asksForAnyObject also counts a thing made for an existing model: a call that
+// makes the tail or the chair the person asked for is no rebuild of that model.
+func (executor *Executor) asksForAnyObject(ctx context.Context, command chat.ToolCommand) bool {
+	return executor.asksToMake(ctx, command, func(string, string) bool { return false })
+}
+
+func (executor *Executor) asksToMake(ctx context.Context, command chat.ToolCommand, forModel func(before, after string) bool) bool {
 	words := executor.chat.Processing.NewModelWords
 	if len(words) == 0 {
 		return true
@@ -90,9 +101,9 @@ func (executor *Executor) asksForNewModel(ctx context.Context, command chat.Tool
 				if !found {
 					break
 				}
-				if !slices.ContainsFunc(executor.chat.Processing.StepObjectWords, func(word string) bool {
-					return containsWord(executor.objectOf(after), strings.ToLower(word))
-				}) {
+				made := text[:len(text)-len(after)]
+				before := made[:strings.LastIndex(made, strings.ToLower(word))]
+				if !forModel(before, after) && !executor.namesStepObject(executor.objectOf(after)) {
 					return true
 				}
 				rest = after
@@ -124,17 +135,135 @@ func afterWord(text, word string) (string, bool) {
 	return "", false
 }
 
+// madeForModel reports that what the person asks to be made is for a model that
+// exists: "给它做一个尾巴", "make a tail for it" (#1465). before and after are the
+// lower-case text around the word that asks. A model named anywhere before it
+// counts, also in an earlier clause ("给它换个颜色，再做一个尾巴"): one question too
+// many costs less than a step paid for on the wrong model. After it "它" is
+// mostly the new thing ("做一个机器人，给它绑骨"), so only its own clause counts,
+// or words that attach it to a model.
+func (executor *Executor) madeForModel(before, after string) bool {
+	words := executor.chat.Processing.ExistingModel
+	aimed := func(text string, targets []string) bool {
+		return slices.ContainsFunc(targets, func(target string) bool {
+			target = strings.ToLower(target)
+			for rest := text; target != ""; {
+				at := strings.Index(rest, target)
+				if at < 0 {
+					break
+				}
+				named := containsWord(rest[at:], target) && !executor.namesOtherTarget(executor.clauseOf(rest[at+len(target):]))
+				rest = rest[at+len(target):]
+				if named {
+					return true
+				}
+			}
+			return false
+		})
+	}
+	before, after = blankWords(before, words.LookalikeWords), blankWords(after, words.LookalikeWords)
+	last := before
+	for end := clauseEnd(last, clauseEnds); end >= 0; end = clauseEnd(last, clauseEnds) {
+		_, size := utf8.DecodeRuneInString(last[end:])
+		last = last[end+size:]
+	}
+	opens := func(target string) bool {
+		rest, found := strings.CutPrefix(strings.TrimSpace(last), strings.ToLower(target))
+		return found && !executor.namesOtherTarget(executor.clauseOf(rest))
+	}
+	if aimed(before, words.TargetWords) || slices.ContainsFunc(words.OpeningTargetWords, opens) || aimed(after, words.AttachedTargetWords) {
+		return true
+	}
+	clause := clauseUpTo(after, slices.DeleteFunc(slices.Clone(executor.chat.Processing.ClauseBreakWords),
+		func(word string) bool { return slices.Contains(words.JoiningWords, word) }))
+	return aimed(clause, words.TrailingTargetWords) || slices.ContainsFunc(words.ClosingTargetWords, func(target string) bool {
+		return target != "" && strings.HasSuffix(strings.TrimSpace(clause), strings.ToLower(target))
+	})
+}
+
+// namesOtherTarget reports that what follows a target word names no model: its
+// noun, the last word before any FillerWords, is one of OtherTargetWords.
+func (executor *Executor) namesOtherTarget(text string) bool {
+	words := executor.chat.Processing.ExistingModel
+	text = clauseUpTo(text, words.PhraseEndWords)
+	for {
+		text = strings.TrimSpace(text)
+		if slices.ContainsFunc(words.OtherTargetWords, func(other string) bool {
+			other = strings.ToLower(other)
+			return (strings.HasSuffix(text, other) || strings.HasSuffix(text, other+"s")) && containsWord(text, other) &&
+				!slices.ContainsFunc(executor.chat.Processing.StepObjectWords, func(object string) bool { // "换贴图" is about no "图".
+					object = strings.ToLower(object)
+					return object != other && strings.HasSuffix(object, other) && strings.HasSuffix(text, object)
+				})
+		}) {
+			return true
+		}
+		at := slices.IndexFunc(words.FillerWords, func(filler string) bool {
+			return filler != "" && strings.HasSuffix(text, strings.ToLower(filler))
+		})
+		if at < 0 {
+			return false
+		}
+		text = strings.TrimSuffix(text, strings.ToLower(words.FillerWords[at]))
+	}
+}
+
+// blankWords takes words out of a lower-case text.
+func blankWords(text string, words []string) string {
+	for _, word := range words {
+		if word != "" {
+			text = strings.ReplaceAll(text, strings.ToLower(word), " ")
+		}
+	}
+	return text
+}
+
+// namesStepObject leaves out the names of whole things: a "动作人偶" is no "动作".
+func (executor *Executor) namesStepObject(text string) bool {
+	text = blankWords(text, executor.chat.Processing.ExistingModel.WholeObjectWords)
+	return slices.ContainsFunc(executor.chat.Processing.StepObjectWords, func(word string) bool {
+		return containsWord(text, strings.ToLower(word))
+	})
+}
+
+// clauseEnds end a clause; listMark only does so where it lists what to make or
+// do, not in "给它的头、手做一个护甲".
+const (
+	clauseEnds = "，。；！？,.;!?\n"
+	listMark   = "、"
+)
+
+// clauseEnd is where the first of the marks ends a clause, or -1. A mark in a
+// number ("H3.5", "1,000") ends none.
+func clauseEnd(text, marks string) int {
+	digit := func(at int) bool { return at >= 0 && at < len(text) && text[at] >= '0' && text[at] <= '9' }
+	for at, mark := range text {
+		if strings.ContainsRune(marks, mark) && !((mark == '.' || mark == ',') && digit(at-1) && digit(at+1)) {
+			return at
+		}
+	}
+	return -1
+}
+
+// clauseOf is a lower-case text up to the end of its first clause.
+func (executor *Executor) clauseOf(text string) string {
+	return clauseUpTo(text, executor.chat.Processing.ClauseBreakWords)
+}
+
+func clauseUpTo(text string, breaks []string) string {
+	if end := clauseEnd(text, clauseEnds+listMark); end >= 0 {
+		text = text[:end]
+	}
+	for _, word := range breaks {
+		text, _, _ = strings.Cut(text, strings.ToLower(word))
+	}
+	return text
+}
+
 // objectOf is the thing asked for at the start of a lower-case text: up to the
 // end of the clause, without what only describes it ("木头材质的椅子" is a chair).
 func (executor *Executor) objectOf(text string) string {
-	if end := strings.IndexAny(text, "，。；、！？,.;!?\n"); end >= 0 {
-		text = text[:end]
-	}
-	for _, word := range executor.chat.Processing.ClauseBreakWords {
-		if before, _, found := strings.Cut(text, strings.ToLower(word)); found {
-			text = before
-		}
-	}
+	text = executor.clauseOf(text)
 	if at := strings.LastIndex(text, "的"); at >= 0 && strings.TrimSpace(text[at+len("的"):]) != "" {
 		text = text[at+len("的"):]
 	}
