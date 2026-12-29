@@ -6471,10 +6471,10 @@ type ChatProcessingSchema struct {
 	// the same way, unless the rest of the clause has one of StepObjectWords
 	// ("make a new texture"), which asks for a step on an existing model.
 	// ClauseBreakWords end that clause ("make a robot and rig it").
-	ExistingModel    ChatExistingModelWords       `json:"existing_model"`
 	NewObjectWords   []string                     `json:"new_object_words,omitempty"`
 	StepObjectWords  []string                     `json:"step_object_words,omitempty"`
 	ClauseBreakWords []string                     `json:"clause_break_words,omitempty"`
+	ExistingModel    ChatExistingModelWords       `json:"existing_model"`
 	Failures         ChatProcessingFailuresSchema `json:"failures"`
 }
 

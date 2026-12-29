@@ -93,6 +93,11 @@ func (executor *Executor) asksForNewModel(ctx context.Context, command chat.Tool
 				}
 				made := text[:len(text)-len(after)]
 				before := made[:strings.LastIndex(made, strings.ToLower(word))]
+				for _, broken := range executor.chat.Processing.ClauseBreakWords {
+					if strings.HasPrefix(strings.ToLower(word), strings.ToLower(broken)) {
+						before += strings.ToLower(broken) // "再来一个" starts with the word that ends the clause.
+					}
+				}
 				if !executor.madeForModel(before, after) && !executor.namesStepObject(executor.objectOf(after)) {
 					return true
 				}
@@ -129,7 +134,7 @@ func afterWord(text, word string) (string, bool) {
 // exists: "给它做一个尾巴", "make a tail for it" (#1465). before and after are the
 // lower-case text around the word that asks.
 func (executor *Executor) madeForModel(before, after string) bool {
-	words := executor.chat.Processing.ExistingModel
+	words, breaks := executor.chat.Processing.ExistingModel, executor.chat.Processing.ClauseBreakWords
 	aimed := func(text, target string) (rest string, found bool) {
 		target = strings.ToLower(target)
 		at := strings.LastIndex(text, target)
@@ -137,30 +142,69 @@ func (executor *Executor) madeForModel(before, after string) bool {
 			return "", false
 		}
 		rest = text[at+len(target):]
-		next := strings.TrimSpace(rest)
-		return rest, !slices.ContainsFunc(words.OtherTargetWords, func(other string) bool {
-			other = strings.ToLower(other)
-			return strings.HasPrefix(next, other) && containsWord(next, other)
-		})
+		return rest, !executor.namesOtherTarget(rest)
 	}
-	if at := strings.LastIndexAny(before, clauseEnds); at >= 0 {
-		_, size := utf8.DecodeRuneInString(before[at:])
-		before = before[at+size:]
+	lead := ""
+	for end := clauseEnd(before, clauseEnds); end >= 0; end = clauseEnd(before, clauseEnds) {
+		_, size := utf8.DecodeRuneInString(before[end:])
+		lead, before = strings.TrimSpace(before[:end]), before[end+size:]
 	}
 	if slices.ContainsFunc(words.TargetWords, func(target string) bool {
+		name, found := strings.CutPrefix(lead, strings.ToLower(target))
+		return found && len(strings.Fields(name)) <= 1 && !strings.ContainsFunc(name, func(r rune) bool { return r >= utf8.RuneSelf })
+	}) {
+		before = lead + " " + before // "for this model, make a tail": the target alone before the comma.
+	}
+	before = blankWords(before, words.LookalikeWords)
+	if slices.ContainsFunc(words.TargetWords, func(target string) bool {
 		between, found := aimed(before, target)
-		return found && !slices.ContainsFunc(executor.chat.Processing.ClauseBreakWords, func(word string) bool {
-			step, _, broken := strings.Cut(between, strings.ToLower(word))
-			return broken && (!slices.Contains(words.AgainWords, word) || executor.namesStep(step))
+		return found && !slices.ContainsFunc(append(slices.Clone(breaks), listMark), func(word string) bool {
+			at := strings.LastIndex(between, strings.ToLower(word))
+			return at >= 0 && (word != listMark && !slices.Contains(words.AgainWords, word) || executor.namesStep(between[:at]))
 		})
 	}) {
 		return true
 	}
-	clause := executor.clauseOf(after)
+	clause := clauseUpTo(after, slices.DeleteFunc(slices.Clone(breaks), func(word string) bool { return slices.Contains(words.JoiningWords, word) }))
 	return slices.ContainsFunc(words.TrailingTargetWords, func(target string) bool {
 		_, found := aimed(clause, target)
 		return found
+	}) || slices.ContainsFunc(words.ClosingTargetWords, func(target string) bool {
+		return target != "" && strings.HasSuffix(strings.TrimSpace(clause), strings.ToLower(target))
 	})
+}
+
+// namesOtherTarget reports that what follows a target word names no model: its
+// noun, the last word before any FillerWords, is one of OtherTargetWords.
+func (executor *Executor) namesOtherTarget(text string) bool {
+	words := executor.chat.Processing.ExistingModel
+	text = clauseUpTo(text, words.PhraseEndWords)
+	for {
+		text = strings.TrimSpace(text)
+		if slices.ContainsFunc(words.OtherTargetWords, func(other string) bool {
+			other = strings.ToLower(other)
+			return (strings.HasSuffix(text, other) || strings.HasSuffix(text, other+"s")) && containsWord(text, other)
+		}) {
+			return true
+		}
+		at := slices.IndexFunc(words.FillerWords, func(filler string) bool {
+			return filler != "" && strings.HasSuffix(text, strings.ToLower(filler))
+		})
+		if at < 0 {
+			return false
+		}
+		text = strings.TrimSuffix(text, strings.ToLower(words.FillerWords[at]))
+	}
+}
+
+// blankWords takes words out of a lower-case text.
+func blankWords(text string, words []string) string {
+	for _, word := range words {
+		if word != "" {
+			text = strings.ReplaceAll(text, strings.ToLower(word), " ")
+		}
+	}
+	return text
 }
 
 // namesStep reports a step on a model, or what one changes, in a lower-case text.
@@ -172,25 +216,42 @@ func (executor *Executor) namesStep(text string) bool {
 
 // namesStepObject leaves out the names of whole things: a "动作人偶" is no "动作".
 func (executor *Executor) namesStepObject(text string) bool {
-	for _, whole := range executor.chat.Processing.ExistingModel.WholeObjectWords {
-		text = strings.ReplaceAll(text, strings.ToLower(whole), " ")
-	}
+	text = blankWords(text, executor.chat.Processing.ExistingModel.WholeObjectWords)
 	return slices.ContainsFunc(executor.chat.Processing.StepObjectWords, func(word string) bool {
 		return containsWord(text, strings.ToLower(word))
 	})
 }
 
-const clauseEnds = "，。；、！？,.;!?\n"
+// clauseEnds end a clause; listMark only does so where it lists what to make or
+// do, not in "给它的头、手做一个护甲".
+const (
+	clauseEnds = "，。；！？,.;!?\n"
+	listMark   = "、"
+)
+
+// clauseEnd is where the first of the marks ends a clause, or -1. A mark in a
+// number ("H3.5", "1,000") ends none.
+func clauseEnd(text, marks string) int {
+	digit := func(at int) bool { return at >= 0 && at < len(text) && text[at] >= '0' && text[at] <= '9' }
+	for at, mark := range text {
+		if strings.ContainsRune(marks, mark) && !((mark == '.' || mark == ',') && digit(at-1) && digit(at+1)) {
+			return at
+		}
+	}
+	return -1
+}
 
 // clauseOf is a lower-case text up to the end of its first clause.
 func (executor *Executor) clauseOf(text string) string {
-	if end := strings.IndexAny(text, clauseEnds); end >= 0 {
+	return clauseUpTo(text, executor.chat.Processing.ClauseBreakWords)
+}
+
+func clauseUpTo(text string, breaks []string) string {
+	if end := clauseEnd(text, clauseEnds+listMark); end >= 0 {
 		text = text[:end]
 	}
-	for _, word := range executor.chat.Processing.ClauseBreakWords {
-		if before, _, found := strings.Cut(text, strings.ToLower(word)); found {
-			text = before
-		}
+	for _, word := range breaks {
+		text, _, _ = strings.Cut(text, strings.ToLower(word))
 	}
 	return text
 }
