@@ -384,6 +384,10 @@ func TestDefaultCatalogKeepsOtherOfferingsLegacy(t *testing.T) {
 		// #188 Rodin: one required PBR GLB plus the background preview.
 		"hyper3d/rodin-gen-2.5/text-to-3d":  true,
 		"hyper3d/rodin-gen-2.5/image-to-3d": true,
+		// #1459 Tripo H3.5: the slots of H3.1.
+		"tripo/tripo-h3.5/text-to-3d":            true,
+		"tripo/tripo-h3.5/image-to-3d":           true,
+		"tripo/tripo-h3.5-multiview/image-to-3d": true,
 		// #185 geometry: original GLB plus five required exports; Smart
 		// Segmentation adds its mask slot.
 		"tripo/geometry/decimate-triangle":  true,

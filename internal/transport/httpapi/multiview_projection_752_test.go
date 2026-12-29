@@ -53,6 +53,9 @@ func TestOfferingsProjectTheNormalizedMultiviewShape(t *testing.T) {
 		"tripo/tripo-v3.1-multiview/image-to-3d": {
 			"mode": "labelled", "views": views, "required_view": "front", "min_items": float64(2), "max_items": float64(4),
 		},
+		"tripo/tripo-h3.5-multiview/image-to-3d": {
+			"mode": "labelled", "views": views, "required_view": "front", "min_items": float64(2), "max_items": float64(4),
+		},
 		"tripo/tripo-p2-multiview/image-to-3d": {
 			"mode": "labelled", "views": views, "required_view": "front", "min_items": float64(2), "max_items": float64(4),
 		},

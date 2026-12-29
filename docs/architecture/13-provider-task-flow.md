@@ -40,6 +40,8 @@ Prepare 在现有 Normalize/forced 之后求值，将完整 canonical `native_qu
 
 Tripo H 系列文生/图生的现行 Offering（#218）以 `model=v3.1-20260211`、独立 `texture_version=v3.5-20260815`、`geometry_quality=detailed` 和 `texture_quality=extreme` 为最高质量默认值。Schema 的原生基础价为无纹理文生 10、图生 20 Tripo 积分，纹理基础 +10、HD 纹理再 +10 或 8K 纹理再 +20、HD 几何 +20，其他已声明加项及每个格式转换 +5；完整六格式默认冻结估算分别为 90/100。`selection` 同时是 Adapter 私有转换读取的冻结格式参数，旧 `Cost` 快照继续走原选择/授权路径；六个必需转换槽位、提交前许可、恢复不重发和资产字节检查未放宽。Offering 修订更新使旧 Prepared/Grant 不能提交新修订，已有 Task/Grant 不迁移。官方请求、报价、批准和本地公开投影 fixture 已覆盖；测试栈 revision `80f8b4d8`（Offering revision `2026-10-17.218.1`）已验证文生/图生冻结报价 90/100，经人工批准各提交一个公开 Task 并成功交付：上游主作业 `credits_consumed` 为 60/70，六个格式转换各 5，合计 90/100；两 Task 的 `model` 与六个必需转换资产均通过鉴权下载、实际字节大小、SHA-256 和格式头校验。该证据来自测试账号单轮请求，不证明其他账号资格、余额或未来上游价格不变。
 
+H3.5（`model=v3.5-20261108`，#1459）以三条独立 Offering 与 H3.1 并存，任务流、并发池、转换与授权路径相同，参数与价格差别见 `docs/provider-schema-architecture.md`「Tripo H3.5」。
+
 
 
 ### Hyper3D 原生候选的集成边界

@@ -719,6 +719,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：Skill 可用范围（#1447）。** 没有数据库迁移，Catalog revision `2026-12-25.1447.3`。自定义 `CATALOG_FILE` 不改照常启动：做法 Skill 随时能选（用内置引导文字），画风 Skill 仍只在声明了 `skills` 的模型上可用，不能用时显示通用说明；续跑轮没套用画风时，给 Agent 的提示用内置英文。
 
+**升级说明：Tripo H3.5（#1459）。** 没有数据库迁移，Catalog revision `2026-12-29.1459.1`。自定义 `CATALOG_FILE` 不改照常启动，只是没有 H3.5；要启用，照抄三条 `tripo/tripo-h3.5*` Offering 与 `offering_texts` 里的译文。默认模型不变。
+
 - 要让 Nano Banana 支持画风 Skill，给它的六个生图 Offering 加 `"features": ["skills"]`。
 - 其余可照抄：`chat.skills` 的 `style_directive_template`、`instruction_*_template`、`style_model_reasons`、`fields.apply`，`directory.messages` 的 `too_long`、`too_long_models`，以及 `ui.workspace.skills` 的 `unavailable_*`、`switch_model`、`scope.*`、`kind.*`（中英文）。`execution_unavailable` 不再使用，可删。
 - 提示词超长策略设为 `truncate` 的，带画风 Skill 的调用改为拒绝。
