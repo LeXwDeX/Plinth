@@ -2178,7 +2178,9 @@ async function purposeRunsWithoutCard(sid, picked) {
       const cardsBefore = await tid('chat-choice-card').count();
       const sent = await sendThroughBox(sid, `${tool} [[fake:tool:${tool} ${JSON.stringify(args)}]]`);
       const made = await waitFor(async () => (await newTasks(sid, known)).find((task) => task.state === 'SUCCEEDED') || null, 150, 1500);
-      const reply = String((await lastReply(sid)).content || '');
+      // The Task can finish before the turn does; the closing line comes with the finished reply.
+      const reply = await waitFor(async () => { const text = String((await lastReply(sid)).content || ''); return text.includes(notePrefix) ? text : ''; }, 20, 500)
+        || String((await lastReply(sid)).content || '');
       const tail = reply.split('\n\n').pop();
       const cards = await tid('chat-choice-card').evaluateAll((items) => items.map((item) => item.innerText.replace(/\s+/g, ' ').trim()));
       const modelCards = cards.slice(cardsBefore).filter((card) => /gpt[\s-]*image|gemini|nano\s*banana/i.test(card));
