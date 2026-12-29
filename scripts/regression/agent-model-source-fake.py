@@ -184,8 +184,8 @@ def source(api, r):
 def words(api, r):
     s = Scene(api, "words", models=1)
     made = call("create_model_3d", prompt="a box")
-    # Asking for a step, the first create is handed back (#1463) and the second one runs.
-    new = s.say("给它做一个尾巴再换贴图", made, made, retexture("@model2"), **s.select(0))
+    # Making the tail is no rebuild of the model, so the create runs; only the paid step on it asks.
+    new = s.say("给它做一个尾巴再换贴图", made, retexture("@model2"), **s.select(0))
     r.check("1465 给它做一个尾巴：同一轮新做的模型不拿去付费加工", [t["capability"] for t in new] == ["text-to-3d"]
             and "@model2, which costs credits" in s.answer, s.answer[-400:])
     new = s.say("做一个动作人偶再换贴图", made, retexture("@model3"), **s.select(0))
