@@ -223,3 +223,22 @@ func TestAPickedOptionThatNamesItsModelIsNotAskedAgain(t *testing.T) {
 		}
 	}
 }
+
+// A call handed back to the Agent and made again in the same reply (#1463) put
+// no question to the person: their next message is no yes to its model.
+func TestACorrectedCallIsNoAnsweredQuestion(t *testing.T) {
+	for _, options := range []chat.TurnOptions{{}, firstSelected} {
+		for _, corrected := range []bool{true, false} {
+			h := twoRodins(t)
+			calls := []chat.ToolCall{{ID: "refused", Name: "process_model", Arguments: []byte(secondArguments)}}
+			if corrected {
+				calls = append(calls, chat.ToolCall{ID: "again", Name: "process_model", Arguments: []byte(secondArguments), TaskID: "rodin-3"})
+			}
+			history := append(twoRodinHistory("分割成部件"), chat.Message{Role: "assistant", Content: "@model2", ToolCalls: calls},
+				chat.Message{Role: "user", Content: "再来一次"})
+			if result, _ := h.runWith("owner-a", "session-a", "process_model", secondArguments, history, options); result.NoSubmission != corrected {
+				t.Errorf("selected %v, corrected %v: %s", len(options.Selection) > 0, corrected, result.AgentContent)
+			}
+		}
+	}
+}

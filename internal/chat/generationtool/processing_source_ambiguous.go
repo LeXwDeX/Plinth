@@ -202,8 +202,8 @@ func (executor *Executor) modelNamedOrAnswered(ctx context.Context, command chat
 		refused, offered := false, false
 		for _, message := range command.History[previous+1 : user] {
 			offered = offered || offers(message.Content)
-			for _, call := range message.ToolCalls {
-				if call.TaskID != "" {
+			for at, call := range message.ToolCalls {
+				if call.TaskID != "" || ranLater(command, message.ToolCalls, at) {
 					continue
 				}
 				// The refused call named the model, or a choice card offered it.
@@ -220,6 +220,22 @@ func (executor *Executor) modelNamedOrAnswered(ctx context.Context, command chat
 		user = previous
 	}
 	return false
+}
+
+// ranLater reports a refused call of this tool that the same reply made again
+// on the same source and ran: the Agent corrected it (#1463), so it asked the
+// person nothing and their next message is no answer to it.
+func ranLater(command chat.ToolCommand, calls []chat.ToolCall, at int) bool {
+	source := func(call chat.ToolCall) string {
+		var arguments map[string]json.RawMessage
+		if json.Unmarshal(call.Arguments, &arguments) != nil {
+			return ""
+		}
+		return rawString(arguments[command.Tool.Processing.SourceTaskArgument])
+	}
+	return calls[at].Name == command.Tool.Name && slices.ContainsFunc(calls[at+1:], func(call chat.ToolCall) bool {
+		return call.TaskID != "" && call.Name == calls[at].Name && strings.EqualFold(source(call), source(calls[at]))
+	})
 }
 
 // cardOffered reports that the answered card, or the question before it, put

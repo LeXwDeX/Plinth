@@ -104,3 +104,64 @@ func TestATextureStepWithAnotherPictureIsHandedBack_1463(t *testing.T) {
 		}
 	}
 }
+
+// The correction names the models as the person wrote them: it must not turn a
+// part into the whole model, one of several into the source, or a model that is
+// gone into the selected one.
+func TestARebuildCorrectionNamesTheModelsAsWritten_1463(t *testing.T) {
+	both := []chat.Attachment{model1463, {Handle: "@model2", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "rodin-2"}}
+	two := fixture1463(t, "参考 @model1 的风格，用 @img1 给 @model2 换贴图", "@img1")
+	two.command.History[1].Attachments = both
+	two.wantCorrected("several models", "@model1, @model2")
+	fixture1463(t, "用 @img1 给 @model1#3 换贴图", "@img1").wantCorrected("a part", "@model1#3")
+
+	gone := fixture1463(t, "用 @img1 给 @3Dv9 换贴图", "@img1", model1463)
+	gone.command.Options.UnavailableModels = []string{"@3Dv9"}
+	gone.wantSubmitted("a model that is gone is not the selected one")
+}
+
+// The English words stand alone: "split it" is not in "split item".
+func TestStepWordsAreWholeWords_1463(t *testing.T) {
+	fixture1463(t, "@img1 shows a split item, model that one", "@img1", model1463).wantSubmitted("part of a word")
+	fixture1463(t, "I want it retextured like @img1", "@img1", model1463).wantCorrected("past tense", "@model1")
+	fixture1463(t, "rig it, see @img1", "@img1", model1463).wantCorrected("the word itself", "@model1")
+}
+
+func TestATextOnlyModelOfANamedPictureIsHandedBack_1463(t *testing.T) {
+	f := fixture1463(t, "把 @img1 做成 3D", "@img1")
+	f.call(round0Of, "create_model_3d", `{"prompt":"a chair"}`)
+	f.wantCorrected("named picture", "@img1")
+}
+
+func TestAStepThatSendsNoPicture_1463(t *testing.T) {
+	const retexture, remesh = `{"source_task_id":"@model1","offering_id":"hyper3d/texture/local-model","prompt":"wood"}`,
+		`{"source_task_id":"@model1","step":"remesh"}`
+	for name, test := range map[string]struct {
+		text, tool, arguments string
+		attached              bool
+	}{
+		"texture from text":         {"@img1 那个模型换成木头", "retexture_model", retexture, false},
+		"another attached, texture": {"@img1 那个模型换成木头", "retexture_model", retexture, true},
+		"another attached, remesh":  {"@img1 那个模型减面", "process_model", remesh, true},
+	} {
+		h := newProcessingHarness(t, "auto", hyper3DGLBTasks)
+		var id generation.TaskID
+		for task := range h.gateway.tasks {
+			id = task
+		}
+		model := chat.Attachment{Handle: "@model1", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: string(id)}
+		latest := chat.Message{Role: "user", Content: test.text}
+		if test.attached {
+			latest.ImageURLs = []string{"/api/v1/input-assets/a2"}
+			latest.Attachments = []chat.Attachment{{Handle: "@img2", Kind: chat.AttachmentKindImage, Role: chat.AttachmentRoleUpload, ImageSlot: 1}}
+		}
+		history := []chat.Message{
+			{Role: "user", ImageURLs: []string{"/api/v1/input-assets/a1"}, Attachments: []chat.Attachment{
+				{Handle: "@img1", Kind: chat.AttachmentKindImage, Role: chat.AttachmentRoleUpload, ImageSlot: 1}}},
+			{Role: "assistant", Attachments: []chat.Attachment{model}}, latest}
+		result, _ := h.runWith("owner-a", "session-a", test.tool, test.arguments, history, chat.TurnOptions{Selection: []chat.Attachment{model}})
+		if strings.Contains(result.Error, "用户指的图是") {
+			t.Errorf("%s: handed back: %+v", name, result)
+		}
+	}
+}

@@ -71,23 +71,45 @@ func (executor *Executor) rebuildInsteadOfStep(ctx context.Context, command chat
 		(command.Tool.Capability != generation.TextTo3D && command.Tool.Capability != generation.ImageTo3D) {
 		return ""
 	}
+	text := strings.ToLower(command.History[latest].Content)
 	model := ""
 	if named, _ := executor.mentionedModels(ctx, command); len(named) > 0 {
-		model = named[0].Handle
+		// Every model written, and a part as a part: which of them the step
+		// works on is for the Agent to read, and its handle alone would make
+		// the source check take the wrong model for the one the person meant.
+		handles := make([]string, 0, len(named))
+		for _, attachment := range named {
+			handles = append(handles, writtenHandle(text, attachment.Handle))
+		}
+		model = strings.Join(handles, ", ")
+	} else if len(command.Options.UnavailableModels) > 0 {
+		return "" // The model they named is gone; the selected one is not it (#1461).
 	} else if task, _ := selectedModelTask(command); task != "" {
 		model = handleOf(command, generation.TaskID(task))
 	}
-	text := strings.ToLower(command.History[latest].Content)
 	if model == "" || executor.asksForNewModel(ctx, command) ||
-		!slices.ContainsFunc(schema.ModelStepWords, func(word string) bool { return strings.Contains(text, strings.ToLower(word)) }) {
+		!slices.ContainsFunc(schema.ModelStepWords, func(word string) bool { return containsWord(text, strings.ToLower(word)) }) {
 		return ""
 	}
 	return executor.fillText(command, schema.RebuildCorrection, "{model}", model)
 }
 
+// writtenHandle is a model's handle as the lower-case text writes it: with the
+// number of the part when only a part is named (@model2#3).
+func writtenHandle(text, handle string) string {
+	_, after, found := strings.Cut(text, strings.ToLower(handle)+"#")
+	digits := len(after) - len(strings.TrimLeft(after, "0123456789"))
+	if !found || digits == 0 {
+		return handle
+	}
+	return handle + "#" + after[:digits]
+}
+
 // otherPicture: the person named pictures (else selected some, else attached
 // them) and a paid 3D call sends none of those. A picture this reply made, such
 // as a cleaned-up copy, and a three-view group are the Agent's own work on them.
+// A new model made from text alone is one only when the message names a picture:
+// a selected or attached one may have nothing to do with it.
 func (executor *Executor) otherPicture(command chat.ToolCommand, latest int) string {
 	template := executor.chat.Processing.PictureCorrection
 	if template == "" || len(command.Options.ReferenceImageIndices) > 0 {
@@ -104,20 +126,29 @@ func (executor *Executor) otherPicture(command chat.ToolCommand, latest int) str
 		if processing.ReferenceArgument == "" {
 			return ""
 		}
+		// As the step does: a picture of the turn it was not given is not sent.
+		// A step without one is left alone: "the model of @img1, in wood" names
+		// the picture to say which model, not as a reference to pay for.
+		_, asked := arguments[processing.ReferenceArgument]
+		_, handles := arguments[executor.chat.Context.ReferenceHandlesArgument]
+		if !asked && !handles {
+			return ""
+		}
 		used, err = executor.selectReferencesBy(command, arguments, processing.ReferenceArgument)
 	case command.Tool.Capability == generation.ImageTo3D || command.Tool.Capability == "image-to-splat":
 		if executor.isMultiviewTool(command) && rawString(arguments[executor.chat.ThreeView.Multiview.GroupArgument]) != "" {
 			return ""
 		}
 		used, err = executor.callReferences(command, arguments)
+	case command.Tool.Capability == generation.TextTo3D:
 	default:
 		return ""
 	}
-	if err != nil || len(used) == 0 {
+	if err != nil {
 		return "" // The ordinary path refuses pictures that do not resolve.
 	}
-	wanted, handles := executor.personPictures(command, latest)
-	if len(wanted) == 0 {
+	wanted, handles, named := executor.personPictures(command, latest)
+	if len(wanted) == 0 || len(used) == 0 && !named {
 		return ""
 	}
 	made := slices.Clone(command.Turn.ImageURLs)
@@ -131,15 +162,18 @@ func (executor *Executor) otherPicture(command chat.ToolCommand, latest int) str
 }
 
 // personPictures are the addresses of the pictures the person meant and how to
-// name them. A handle that names no usable picture settles nothing.
-func (executor *Executor) personPictures(command chat.ToolCommand, latest int) (urls, handles []string) {
+// name them; named reports that the message writes them. A handle that names no
+// usable picture settles nothing.
+func (executor *Executor) personPictures(command chat.ToolCommand, latest int) (urls, handles []string, named bool) {
 	policy := executor.handlePolicy()
 	message := command.History[latest]
 	pictures := policy
 	pictures.Prefixes = maps.Clone(policy.Prefixes)
 	delete(pictures.Prefixes, chat.AttachmentKindModel)
-	if executor.chat.CanvasLayers.HandlePrefix != "" && strings.Contains(strings.ToLower(message.Content), strings.ToLower(executor.chat.CanvasLayers.HandlePrefix)) {
-		return nil, nil // A board picture was named; the board tools settle it.
+	for _, prefix := range []string{executor.chat.CanvasLayers.HandlePrefix, executor.projectHandlePrefix()} {
+		if prefix != "" && strings.Contains(strings.ToLower(message.Content), strings.ToLower(prefix)) {
+			return nil, nil, false // A board or project picture was named, not one of these.
+		}
 	}
 	add := func(token string) {
 		resolved, err := policy.ResolveHandles(command.ReferenceHistory(), command.Options.Selection, []string{token}, chat.AttachmentKindImage)
@@ -158,7 +192,7 @@ func (executor *Executor) personPictures(command chat.ToolCommand, latest int) (
 				add(strings.ToLower(token))
 			}
 		}
-		return urls, handles
+		return urls, handles, true
 	}
 	for _, attachment := range command.Options.Selection {
 		if attachment.Kind != chat.AttachmentKindImage {
@@ -180,7 +214,7 @@ func (executor *Executor) personPictures(command chat.ToolCommand, latest int) (
 	slices.Sort(handles)
 	handles = slices.Compact(handles)
 	if len(handles) == 0 {
-		return nil, nil
+		return nil, nil, false
 	}
-	return urls, handles
+	return urls, handles, false
 }

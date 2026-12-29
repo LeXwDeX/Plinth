@@ -46,7 +46,8 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	// A step on the result of this reply's own processing is a step on the
 	// model that processing started from (#25, #1462).
 	origin, settled := executor.replyOrigin(ctx, command, source)
-	answeredAnother := len(named) > 0
+	// A model that cannot be used is another one too: naming it is no yes.
+	answeredAnother := len(named) > 0 || len(command.Options.UnavailableModels) > 0
 	if settled {
 		return nil
 	}
@@ -137,8 +138,8 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 			if previous.Role == userRole {
 				break
 			}
-			for _, call := range previous.ToolCalls {
-				if call.TaskID != "" || call.Name != command.Tool.Name {
+			for at, call := range previous.ToolCalls {
+				if call.TaskID != "" || call.Name != command.Tool.Name || ranLater(command, previous.ToolCalls, at) {
 					continue
 				}
 				var earlier map[string]json.RawMessage

@@ -141,6 +141,16 @@ func TestAnUnavailableMentionNeverFallsBackToTheSelectedModel(t *testing.T) {
 			t.Fatalf("%s: %s", source, result.AgentContent)
 		}
 	}
+	// Nor when it answers the question about the model the Agent repeats.
+	h = twoRodins(t)
+	arguments := strings.Replace(unnamedArguments, "{", `{"source_task_id":"@model2",`, 1)
+	asked := append(twoRodinHistory("分割成部件"),
+		chat.Message{Role: "assistant", Content: "用 @model2？", ToolCalls: []chat.ToolCall{{ID: "earlier", Name: "process_model", Arguments: []byte(arguments)}}},
+		chat.Message{Role: "user", Content: "用 @3Dv9"})
+	if result, _ := h.runWith("owner-a", "session-a", "process_model", arguments, asked,
+		chat.TurnOptions{UnavailableModels: []string{"@3Dv9"}}); !result.NoSubmission || len(h.gateway.frozen) != 0 {
+		t.Fatalf("an unavailable model taken for a yes: %s", result.AgentContent)
+	}
 }
 
 // A plan the person approved goes on with its own steps: the service writes
