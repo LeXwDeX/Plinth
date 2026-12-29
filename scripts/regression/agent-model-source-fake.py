@@ -4,12 +4,13 @@
 段（--only 可选，逗号分隔）：
   h35      Tripo H3.5 文生、图生各走一次面板路径：默认参数报价 105 Tripo credits、任务成功、六种格式都有产物（部分在成功后才转换，等到就绪）、
            字节数与 sha256 一致。多视图另跑 three-view-to-multiview-fake.py --offering tripo/tripo-h3.5-multiview/image-to-3d。
+  default  #1459：没指定模型时 Agent 用 H3.5 做；它的结果直接接 Tripo 换贴图、绑骨检查、绑骨、分割、减面，都成功；H3.1 仍可点名，能开四边面。
   source   #1461、#1462：fake 对话模型按标记调用 retexture_model，看它实际用了哪个模型。
   correct  #1463：该加工却新建、用错图时退回一次；同一回复里原样再调用即执行；要求新做时不退回。
 调用标记写在用户消息里，会被当成用户点名，所以标记里的 @ 一律写成 JSON 转义 \\u0040，正文里的 @ 才是用户写的。
 来源以血缘图里任务的来源边为准，不看 Agent 的话。
 
-用法：python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/agent-model-source-fake.py [--only h35,source,correct]
+用法：python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/agent-model-source-fake.py [--only h35,default,source,correct]
 造数：标题带 rg-1462 的会话，每个会话 2 张小图、至多 5 个 fake 3D 任务。目标不是 fake 形态或给了 --live 时退出码 2。
 最后一行 `=== agent-model-source-fake: PASS=n FAIL=n ===`；有 FAIL 时退出码 1。
 """
@@ -120,6 +121,22 @@ def h35(api, r):
         r.check(f"h35 {capability} 六种格式都交付", FORMATS <= formats and not problems, f"{count} 个产物 {sorted(f for f in formats if f)} {problems}")
 
 
+def default(api, r):
+    s = Scene(api, "default", models=1)
+    model = s.models[0]
+    made = next(t for t in tasks(api, s.sid) if t["id"] == model)
+    r.check("1459 没指定模型时用 H3.5", made.get("offering_id") == H35 + "text-to-3d", str(made.get("offering_id")))
+    for offering, capability, extra in (
+            ("tripo/processing/texture", "retexture", {"prompt": "warm wood"}), ("tripo/processing/rig-check", "rig-check", {}),
+            ("tripo/processing/rigging-v3", "rigging", {}), ("tripo/processing/rigging", "rigging", {"rig_type": "quadruped"}),
+            ("tripo/geometry/segment", "mesh-segmentation", {}), ("tripo/geometry/decimate-triangle", "remesh", {})):
+        step = direct(api, s.sid, offering, capability, {"source_task": model, **extra})
+        task = step.get("task") or {}
+        r.check(f"1459 H3.5 的结果可接 {offering}", task.get("state") == "SUCCEEDED", f"state={task.get('state')} {step.get('err', '')}")
+    step = direct(api, s.sid, "tripo/tripo-v3.1-full/text-to-3d", "text-to-3d", {"prompt": "a plain cube", "quad": True})
+    r.check("1459 H3.1 仍可点名并开四边面", (step.get("task") or {}).get("state") == "SUCCEEDED", str(step.get("err", "")))
+
+
 def source(api, r):
     s = Scene(api, "source")
     one, two = s.models
@@ -173,7 +190,7 @@ def correct(api, r):
     r.check("1463 要求新做时不退回", [t["capability"] for t in new] == ["image-to-3d"], s.answer[:200])
 
 
-PARTS = {"h35": h35, "source": source, "correct": correct}
+PARTS = {"h35": h35, "default": default, "source": source, "correct": correct}
 
 
 def main():
