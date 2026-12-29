@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-25.1447.3",
+    "revision": "2026-12-29.1461.1",
     "terminology": {
       "user_facing": [
         {
@@ -5625,6 +5625,7 @@
         "ui.studio.composer.mention.source_canvas": "画布",
         "ui.studio.composer.mention.token_board": "画布",
         "ui.studio.composer.mention.group_canvas": "画布中",
+        "ui.studio.composer.mention.group_model": "3D 模型",
         "ui.studio.composer.mention.group_library": "素材库",
         "ui.studio.composer.drop_hint": "松开即可加入附件",
         "ui.studio.window_drop.chat_title": "对话",
@@ -7838,6 +7839,7 @@
         "reference_output_size_nearest_template": "所选模型给不了参考图的比例（参考图 {reference}），本次改用最接近的合法尺寸 {size}。回复用户时请说明这一点；用户想要别的尺寸时，可以在参数里选择。",
         "unknown_handle_template": "句柄 {handle} 无效：本会话里没有这个对象，按它的这一步没有执行。请使用历史图片标签里的句柄、当前选中对象的句柄，或 list_session_models 返回的任务；最终回复里如实告诉用户这一步没有执行，不要把工具参数写进回复。",
         "empty_selection_template": "{handle} 无效：本轮没有选中这类对象，{handle} 只在系统说明列出“当前选中对象”时可用，按它的这一步没有执行。请改用历史图片标签里明确的句柄（如 @img5）；不确定用户要哪一张时，在回复里问用户。最终回复里如实说明这一步没有执行，不要把工具参数写进回复。",
+        "unavailable_model_template": "\n\n用户这句话里用 @ 点名的 3D 模型 {tokens} 现在用不了：它已不存在，或不属于本会话。告诉用户这个模型用不了，请他在输入框用 @ 重新选一个；不要改用别的模型执行用户对它的要求。",
         "wrong_handle_kind_template": "句柄 {handle} 指向的对象类型不适用于这个参数。图片参数只接受 @img 句柄，3D 模型来源只接受 @model 句柄。",
         "result_handles_field": "handles",
         "recent_generated_image_limit": 2,
@@ -21108,6 +21110,7 @@
             "ui.studio.composer.mention.source_canvas": "Canvas",
             "ui.studio.composer.mention.token_board": "Canvas",
             "ui.studio.composer.mention.group_canvas": "On canvas",
+            "ui.studio.composer.mention.group_model": "3D models",
             "ui.studio.composer.mention.group_library": "Library",
             "ui.studio.composer.drop_hint": "Release to add as an attachment",
             "ui.studio.window_drop.chat_title": "Chat",

@@ -37,6 +37,15 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	processing := command.Tool.Processing
 	template := processing.Messages.SourceConfirmation
 	selectedTask, selectedAsset := selectedModelTask(command)
+	// #1461: the models the person named with their handles in the latest
+	// message are the ones they mean, whatever the workspace has selected.
+	named, asked := executor.mentionedModels(command)
+	if slices.ContainsFunc(append(slices.Clone(named), asked...), func(model chat.Attachment) bool { return model.TaskID == string(source.ID) }) {
+		return nil
+	}
+	if len(named) > 0 {
+		selectedTask, selectedAsset = named[0].TaskID, ""
+	}
 	if template == "" || selectedTask == "" || selectedTask == string(source.ID) {
 		return nil
 	}
@@ -112,6 +121,14 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 			selected = attachment.Handle
 		}
 	}
+	picked := selected
+	if len(named) > 0 {
+		handles := make([]string, 0, len(named))
+		for _, model := range named {
+			handles = append(handles, model.Handle)
+		}
+		selected, picked = named[0].Handle, strings.Join(handles, ", ")
+	}
 	proposed := rawString(arguments[processing.SourceTaskArgument])
 	if !names(proposed) {
 		proposed = string(source.ID)
@@ -176,7 +193,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 			}
 		}
 	}
-	question.message = executor.fillText(command, template, "{reason}", reason, "{selected}", selected, "{source}", proposed, "{step}", string(capability),
+	question.message = executor.fillText(command, template, "{reason}", reason, "{selected}", picked, "{source}", proposed, "{step}", string(capability),
 		"{options}", options)
 	return question
 }

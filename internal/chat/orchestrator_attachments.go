@@ -295,6 +295,16 @@ func (orchestrator *Orchestrator) selectionPrompt(options TurnOptions) string {
 	return prompt
 }
 
+// unavailableModelsPrompt tells the Agent which 3D models the person named with
+// `@` cannot be used (#1461), so it says so instead of taking another model.
+func (orchestrator *Orchestrator) unavailableModelsPrompt(options TurnOptions) string {
+	template := orchestrator.schema.Context.UnavailableModelTemplate
+	if template == "" || len(options.UnavailableModels) == 0 {
+		return ""
+	}
+	return strings.ReplaceAll(template, "{tokens}", strings.Join(options.UnavailableModels, " "))
+}
+
 // selectionMaskText names the frozen selection mask of a canvas turn (#244):
 // the picture it belongs to, the pixel box and coverage of the selected region
 // and the transparency meaning. It is appended after the selection block, so a

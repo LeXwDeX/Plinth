@@ -1821,7 +1821,8 @@ func validateChatAttachments(schema ChatSchema) error {
 		strings.TrimSpace(context.SelectionPickedTemplate) == "" ||
 		!strings.Contains(context.UnknownHandleTemplate, "{handle}") ||
 		!strings.Contains(context.WrongHandleKindTemplate, "{handle}") ||
-		(context.EmptySelectionTemplate != "" && !strings.Contains(context.EmptySelectionTemplate, "{handle}")) {
+		(context.EmptySelectionTemplate != "" && !strings.Contains(context.EmptySelectionTemplate, "{handle}")) ||
+		(context.UnavailableModelTemplate != "" && !strings.Contains(context.UnavailableModelTemplate, "{tokens}")) {
 		return errors.New("context 的选中对象或句柄提示模板缺少占位符")
 	}
 	if context.MaximumAttachmentsPerMessage <= 0 || context.MaximumSelection <= 0 {

@@ -25,6 +25,8 @@ type verifiedAttachments struct {
 	mentions []verifiedMention
 	// droppedMentions are the tokens left as plain text.
 	droppedMentions []string
+	// unavailableModels are the dropped tokens that claimed a 3D model.
+	unavailableModels []string
 	// picked is true when selection is the session's picked candidate and the
 	// client sent no selection of its own.
 	picked bool
@@ -667,6 +669,9 @@ func (service *Service) verifyMentions(ctx context.Context, command StartTurn, r
 		attachment, err := service.verifyTurnClaim(ctx, command, ref)
 		if err != nil || (attachment.AssetID == "" && attachment.TaskID == "" && attachment.CaptureID == "" && attachment.URL == "") {
 			result.droppedMentions = append(result.droppedMentions, token)
+			if ref.Kind == AttachmentKindModel {
+				result.unavailableModels = append(result.unavailableModels, token)
+			}
 			continue
 		}
 		result.mentions = append(result.mentions, verifiedMention{token: token, attachment: attachment, imageIndex: -1})

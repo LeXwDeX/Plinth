@@ -1733,9 +1733,9 @@ func (executor *Executor) resolveModelSource(
 			}
 		}
 		if taskID == "" && assetID == "" {
-			// "This model": nothing was named, so the selected model is the source.
-			selectedTask, selectedAsset := selectedModelTask(command)
-			taskID, assetID = selectedTask, selectedAsset
+			// "This model": the call names nothing, so the model the person
+			// named, or else the selected one, is the source.
+			taskID, assetID = executor.unnamedModelSource(command)
 		}
 	}
 	if taskID == "" && assetID == "" {

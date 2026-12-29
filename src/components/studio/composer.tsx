@@ -49,6 +49,8 @@ export interface ComposerChip {
   /** Version label such as "2D v3". */
   label: string;
   handle: string;
+  /** The object's task: a model written by its version name is told apart from it (#1461). */
+  taskId?: string;
 }
 
 /** The mask being painted on the stage's picture: shown above the box until it is used or dropped. */
@@ -212,7 +214,7 @@ export function Composer({
     ...images.map((url, index) => ({ url, index, pinned: false, number: index + base })),
     ...(pinnedImage ? [{ url: pinnedImage, index: -1, pinned: true, number: images.length + base }] : []),
   ];
-  const overriding = chip ? overridingHandle(value, chip.handle) : '';
+  const overriding = chip ? overridingHandle(value, chip.handle, mentions, chip.taskId) : '';
   const currentName = chip ? formatSchemaText(schemaText(schema, 'ui.studio.composer.chip.current'), { handle: chip.handle || chip.label }) : '';
   // #670: the Skill is named once its catalog is read; until then the name reads as loading, never as its id.
   const skillName = skill.selectedId
@@ -458,14 +460,15 @@ export function Composer({
     <li key={candidate.handle} role="option" aria-selected={index === highlighted} data-testid="composer-mention-option" data-handle={candidate.handle}
       onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => { previewFromPointer.current = true; setActiveIndex(index); setPreviewIndex(index); }} onMouseLeave={() => { if (previewFromPointer.current) setPreviewIndex((current) => current === index ? null : current); }} onClick={() => pickMention(candidate)}
       className={cn('flex h-9 cursor-pointer items-center gap-2 rounded-md px-1.5 text-xs', index === highlighted && 'bg-primary/15')}>
-      <HandlePreview handle={candidate.handle} url={candidate.kind === 'image' && !candidate.board ? candidate.url || candidate.thumbnail : ''} open={previewIndex === index} avoidRef={mentionListRef}>
+      <HandlePreview handle={candidate.handle} url={candidate.kind === 'model' ? candidate.thumbnail : !candidate.board ? candidate.url || candidate.thumbnail : ''} open={previewIndex === index} avoidRef={mentionListRef}>
         <span className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted">
           {candidate.thumbnail ? <img src={candidate.thumbnail} alt={candidate.handle} className="size-full object-cover" />
             : candidate.kind === 'model' ? <Box aria-hidden className="size-3.5 text-muted-foreground" />
               : candidate.board ? <Frame aria-hidden className="size-3.5 text-muted-foreground" /> : <ImageIcon aria-hidden className="size-3.5 text-muted-foreground" />}
         </span>
       </HandlePreview>
-      <span className="min-w-0 flex-1 truncate font-medium">{candidate.name ?? candidate.handle}</span>
+      <span className="min-w-0 flex-1 truncate font-medium">{candidate.name ?? candidate.handle}
+        {candidate.detail ? <span className="font-normal text-muted-foreground"> · {candidate.detail}</span> : null}</span>
       {candidate.name ? <span className="shrink-0 text-muted-foreground">{candidate.handle}</span> : null}
       <span className="shrink-0 rounded-sm bg-panel-raised px-1 text-[10px] leading-4 text-muted-foreground" data-testid="composer-mention-source">
         {schemaText(schema, `ui.studio.composer.mention.source_${candidate.source ?? 'history'}`)}

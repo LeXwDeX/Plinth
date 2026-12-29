@@ -6009,6 +6009,10 @@ type ChatContextSchema struct {
 	// nothing because the turn has no selected object of the wanted kind
 	// (#684). Field: {handle}. Empty keeps UnknownHandleTemplate.
 	EmptySelectionTemplate string `json:"empty_selection_template,omitempty"`
+	// UnavailableModelTemplate tells the Agent that 3D models the person named
+	// with `@` in this message cannot be used (#1461). Field: {tokens}. Empty
+	// leaves the tokens as plain text without a note.
+	UnavailableModelTemplate string `json:"unavailable_model_template,omitempty"`
 	// ResultHandlesField is the key of the tool result that lists the handles
 	// given to the pictures and models the call produced (#25), so a later
 	// step of the same reply names them without guessing. Empty omits it.

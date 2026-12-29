@@ -206,12 +206,13 @@ describe('the expanded editor closes when the send is accepted (#188)', () => {
 });
 
 describe('mention picture previews (#157)', () => {
-  it('previews image sources but not board or model entries, and closes on pointer leave', () => {
+  it('previews image sources and a model\'s picture (#1461) but not the board, and closes on pointer leave', () => {
     vi.useFakeTimers();
     render(<Editor mentions={[
       ...(['history', 'upload', 'version', 'canvas'] as const).map((source) => ({ handle: `@${source}`, kind: 'image' as const, source, thumbnail: `/api/${source}`, url: `/api/${source}` })),
+      { handle: '@model', kind: 'model', thumbnail: '/api/model' },
       { handle: '@board', kind: 'image', board: true, thumbnail: '' },
-      { handle: '@model', kind: 'model', thumbnail: '/api/model', url: '/api/model' },
+      { handle: '@bare', kind: 'model', thumbnail: '' },
     ]} />);
     const input = screen.getByRole('textbox');
     fireEvent.focus(input);
@@ -219,7 +220,7 @@ describe('mention picture previews (#157)', () => {
     for (const [index, option] of screen.getAllByRole('option').entries()) {
       fireEvent.mouseEnter(option);
       act(() => { vi.advanceTimersByTime(schema.chat.frontend.handle_preview_delay_milliseconds); });
-      if (index < 4) expect(screen.getByTestId('handle-preview').querySelector('img')?.getAttribute('src')).toBe(`/api/${['history', 'upload', 'version', 'canvas'][index]}`);
+      if (index < 5) expect(screen.getByTestId('handle-preview').querySelector('img')?.getAttribute('src')).toBe(`/api/${['history', 'upload', 'version', 'canvas', 'model'][index]}`);
       else expect(screen.queryByTestId('handle-preview')).toBeNull();
       fireEvent.mouseLeave(option);
       expect(screen.queryByTestId('handle-preview')).toBeNull();
