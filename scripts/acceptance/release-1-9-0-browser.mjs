@@ -8,7 +8,7 @@
 //           「插入到画布」，点了才放上画布。3D 版本点击仍在舞台打开，详情按钮仍是「在舞台中打开」。
 //     #587  Agent 裁图（fake 对话模型的 crop_image_regions 标记造出）出现在版本条与「全部产出」并标「裁图」，
 //           不自动上画布；对话卡片上的裁图详情可「插入到画布」、可拖到画布、可「选用」；用户上传图不能选用。
-//     #560  输入框打 @：列表分「画布中」「素材库」两段，「画布」条目第一，标题行不被上下键选中，句柄编号不变。
+//     #560  输入框打 @：列表分「画布中」「3D 模型」（#1461）「素材库」三段，「画布」条目第一，标题行不被上下键选中，句柄编号不变。
 //   批次 2（目标环境的 Product Schema 没有对应能力时记 SKIP「待批次 2」）
 //     #548  设置弹窗 Skills 页：名称加要求「生成」草稿，逐项改后保存；列表显示说明，派生说明标「建议补写」；
 //           编辑时各字段分别保存；删除。
@@ -607,19 +607,20 @@ async function item560() {
   const headings = entries.filter((entry) => entry.kind === 'heading').map((entry) => entry.text);
   const options = entries.filter((entry) => entry.kind === 'option');
   const canvasHeading = await text('ui.studio.composer.mention.group_canvas');
+  const modelHeading = await text('ui.studio.composer.mention.group_model');
   const libraryHeading = await text('ui.studio.composer.mention.group_library');
   const boardToken = `@${await text('ui.studio.composer.mention.token_board')}`;
 
-  await check('#560', `列表分「${canvasHeading}」「${libraryHeading}」两段，「画布」条目第一`, async () => ({
-    ok: headings[0] === canvasHeading && headings[1] === libraryHeading && options[0]?.handle === boardToken && entries[0]?.kind === 'heading',
+  await check('#560', `列表分「${canvasHeading}」「${modelHeading}」「${libraryHeading}」三段，「画布」条目第一`, async () => ({
+    ok: headings.join('|') === [canvasHeading, modelHeading, libraryHeading].join('|') && options[0]?.handle === boardToken && entries[0]?.kind === 'heading',
     detail: `顺序=${JSON.stringify(entries.map((entry) => entry.kind === 'heading' ? `[${entry.text}]` : entry.handle))} 截图 ${file}`,
   }));
-  await check('#560', '画布上的图在「画布中」段，未上画布的图与 3D 在「素材库」段', async () => {
+  await check('#560', '画布上的图在「画布中」段，未上画布的图在「素材库」段，3D 在「3D 模型」段', async () => {
     const firstHandle = seed.handles[seed.first] || '@img1';
     const groupOf = (name) => options.find((option) => option.handle === name)?.group;
     const modelGroups = options.filter((option) => /model|3d/i.test(option.handle)).map((option) => `${option.handle}:${option.group}`);
     return {
-      ok: groupOf(handle) === 'canvas' && groupOf(firstHandle) === 'library',
+      ok: groupOf(handle) === 'canvas' && groupOf(firstHandle) === 'library' && groupOf('@model1') === 'model',
       detail: `${handle}→${groupOf(handle)} ${firstHandle}→${groupOf(firstHandle)} 3D=${JSON.stringify(modelGroups)}`,
     };
   });
