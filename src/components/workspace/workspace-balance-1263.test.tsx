@@ -68,6 +68,15 @@ const cells = (provider: string) => {
 };
 
 describe('provider status in the balance popover (#1263)', () => {
+  it('grows with its content and draws no scrollbar, while a short window can still scroll it (#1460)', async () => {
+    show();
+    fireEvent.click(trigger());
+    await screen.findByRole('table');
+    const classes = screen.getByRole('dialog').className.split(/\s+/);
+    expect(classes.filter((name) => name.startsWith('max-h-'))).toEqual(['max-h-(--available-height)']);
+    expect(classes).toEqual(expect.arrayContaining(['overflow-y-auto', '[scrollbar-width:none]', '[&::-webkit-scrollbar]:hidden']));
+  });
+
   it('lists the balances first and then every provider, with no rate as a dash and not as 0%', async () => {
     show();
     fireEvent.click(trigger());
