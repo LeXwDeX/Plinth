@@ -128,3 +128,34 @@ func TestAModelNameWithoutAClaimIsUnavailable(t *testing.T) {
 		t.Fatalf("unavailable = %v", turn.Options.UnavailableModels)
 	}
 }
+
+// Regenerating or editing the last round deletes the message that gave a model
+// its handle; the text sent again names the model by that handle with a claim,
+// and gets a handle of the same model back.
+func TestAReplacedRoundKeepsItsMentionedModel(t *testing.T) {
+	verifier := &recordingVerifier{held: map[string]map[string]bool{}, models: map[string]bool{"task-b": true}}
+	service, repository, _ := newHandleService(t, verifier)
+	ctx := context.Background()
+	session, err := service.CreateSession(ctx, "owner-a", "Owner", "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier.held["owner-a/"+session.ID] = map[string]bool{"task-b": true}
+	assistant, err := service.StartTurn(ctx, chat.StartTurn{OwnerID: "owner-a", SessionID: session.ID, Content: "把 @model2 减面",
+		Mentions: []chat.MentionRef{{Token: "@model2", Ref: chat.AttachmentRef{Kind: chat.AttachmentKindModel, TaskID: "task-b"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := repository.GetTurn(ctx, "owner-a", session.ID, assistant.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages, err := service.ListMessages(ctx, "owner-a", session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user := messages[0]; user.Content != "把 @model1 减面" || len(user.Attachments) != 1 || user.Attachments[0].TaskID != "task-b" ||
+		user.Attachments[0].Handle != "@model1" || len(turn.Options.UnavailableModels) != 0 {
+		t.Fatalf("message = %+v, unavailable = %v", user, turn.Options.UnavailableModels)
+	}
+}

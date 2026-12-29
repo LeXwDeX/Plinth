@@ -57,6 +57,15 @@ func TestAModelMadeInThisReplyAsksUnlessThePersonWantedOne(t *testing.T) {
 		"给它做一个颜色更亮的版本":                                true,
 		"给它做一个新的拓扑":                                   true,
 		"把 @img1 做一个3D版本再分割":                          false,
+		"做一把椅子，再分割成部件":                                false,
+		"再做一只机器狗并绑骨":                                  false,
+		"生成一辆车再拆分":                                    false,
+		"design a chair and split it":                 false,
+		"给它做一套新贴图再分割":                                 true,
+		"给它做个挥手的动作":                                   true,
+		"make a waving motion for it":                 true,
+		"做一个会挥手动作的机器人再绑骨":                             false,
+		"design a new texture for it and split it":    true,
 	} {
 		h := twoRodins(t)
 		result, _ := h.runInReply("owner-a", "session-a", "process_model", secondArguments, firstRodinHistory(text), madeSecond(), firstSelected)
@@ -87,6 +96,32 @@ func TestSeveralModelsAndNoneSelectedAsksOnce(t *testing.T) {
 			chat.Message{Role: "user", Content: answer})
 		if result, _ := h.runWith("owner-a", "session-a", "process_model", secondArguments, history, chat.TurnOptions{}); result.NoSubmission {
 			t.Fatalf("%q asked again: %s", answer, result.AgentContent)
+		}
+	}
+}
+
+// A plan of free local steps has no cost to protect: only a paid one asks.
+func TestAPlanOfFreeStepsDoesNotAskForItsModel(t *testing.T) {
+	for steps, asks := range map[string]bool{
+		`[{"capability":"model-split","parameters":{"mode":"primitive"}}]`:        false,
+		`[{"capability":"remesh","parameters":{"target_polycount":20000}}]`:       true,
+		`[{"capability":"model-split","parameters":{}},{"capability":"rigging"}]`: true,
+	} {
+		h := newAgentPlanHarness(t, "auto", false)
+		source := h.gateway.tasks["model-1"]
+		for index := range source.Assets {
+			if source.Assets[index].Role == "model" {
+				source.Assets[index].MediaType = "model/gltf-binary"
+			}
+		}
+		second := source
+		second.ID = "model-2"
+		h.gateway.tasks["model-1"], h.gateway.tasks["model-2"] = source, second
+		command := h.command(`{"source_task_id":"model-1","steps":` + steps + `}`)
+		command.History = []chat.Message{{Role: "user", Content: "处理一下"}}
+		result, err := h.executor.Execute(context.Background(), command, nil)
+		if err != nil || (h.content(result)["source_confirmation_required"] == true) != asks {
+			t.Errorf("%s: %v %s", steps, err, result.AgentContent)
 		}
 	}
 }

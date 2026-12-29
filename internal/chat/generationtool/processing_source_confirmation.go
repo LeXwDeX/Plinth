@@ -280,6 +280,16 @@ func chargesForModel(offering generation.Offering) bool {
 	return bills(offering) && !zero
 }
 
+// planMayCharge reports a plan with a step that a paid service would run, or
+// could run when the step names none.
+func (executor *Executor) planMayCharge(steps []proposedProcessingStep) bool {
+	return slices.ContainsFunc(steps, func(step proposedProcessingStep) bool {
+		return slices.ContainsFunc(executor.availableOfferings(step.Capability), func(offering generation.Offering) bool {
+			return (step.OfferingID == "" || step.OfferingID == offering.ID) && chargesForModel(offering)
+		})
+	})
+}
+
 // confirmSource refuses the call with the question to put to the person.
 func (executor *Executor) confirmSource(command chat.ToolCommand, question *sourceQuestion) (chat.ToolResult, error) {
 	executor.logger.Info("agent tool call waits for the person to confirm its source", "tool", command.Tool.Name,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { editAttachments, editTarget, lastExchange, regenerateTarget, restoreAttachments, turnPayload } from '@/lib/chat/turn-actions';
+import { editAttachments, editTarget, lastExchange, regenerateTarget, replacedModelMentions, restoreAttachments, turnPayload } from '@/lib/chat/turn-actions';
 import type { ChatMessage } from '@/store/chat-store';
 
 const PREFIX = 'optimistic-';
@@ -18,6 +18,18 @@ describe('turn actions', () => {
       ],
     });
     expect(payload).toEqual({ text: 'hello', images: ['/a.png'], claims: [{ kind: 'image', imageSlot: 1, assetId: 'a1', taskId: 't1', captureId: 'c1' }] });
+  });
+
+  // #1461: the handle of a model named with `@` lives on the message that is replaced.
+  it('says again which 3D models a replaced message names', () => {
+    const messages = [
+      msg('u1', 'user', { attachments: [{ handle: '@model1', kind: 'model', taskId: 'm1' }] }),
+      msg('u2', 'user', { attachments: [{ handle: '@model2', kind: 'model', taskId: 'm2' }, { handle: '@model3', kind: 'model', taskId: 'm3' }, { handle: '@img1', kind: 'image', assetId: 'a1' }] }),
+    ];
+    const text = '@model1 @model2#3 减面，参考 @img1';
+    expect(replacedModelMentions(messages, ['u2', 'a2'], text)).toEqual([{ token: '@model2', claim: { kind: 'model', taskId: 'm2' } }]);
+    expect(replacedModelMentions(messages, undefined, text)).toEqual([]);
+    expect(replacedModelMentions(undefined, ['u2'], text)).toEqual([]);
   });
 
   it('finds the last user message with the replies after it', () => {

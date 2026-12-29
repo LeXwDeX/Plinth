@@ -93,15 +93,17 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 	if refusal != nil {
 		return executor.reject(command, refusal.message)
 	}
-	// A plan of processing steps is paid work: a plan on another model than
-	// the selected one waits for the person (#321 D).
+	// A plan of paid steps on another model than the selected one waits for
+	// the person (#321 D); one of free local steps only does not (#1462).
 	var wanted []generation.Offering
 	if messages.Service != nil {
 		wanted = executor.wantedServices(requested[0].Capability, requested[0].OfferingID,
 			executor.serviceMentions(ctx, command, requested[0].Capability))
 	}
-	if question := executor.sourceConfirmation(ctx, command, arguments, source, requested[0].Capability, wanted); question != nil {
-		return executor.confirmSource(command, question)
+	if executor.planMayCharge(requested) {
+		if question := executor.sourceConfirmation(ctx, command, arguments, source, requested[0].Capability, wanted); question != nil {
+			return executor.confirmSource(command, question)
+		}
 	}
 	if asset == "" {
 		// Match the panel's source identity even for task-reference Offerings.

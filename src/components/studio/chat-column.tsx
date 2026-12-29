@@ -119,7 +119,7 @@ import { releaseAllHolds, useSendQueueStore } from '@/store/send-queue-store';
 import { ChatHistorySkeleton } from '@/components/chat/chat-history-skeleton';
 import { lastReadStarted, recoverChatSession } from '@/lib/chat/session-recovery';
 import { resolveInitialSession, sessionFromAddress, writeSessionToAddress } from '@/lib/chat/session-url';
-import { editAttachments, editTarget, regenerateTarget, restoreAttachments, turnPayload } from '@/lib/chat/turn-actions';
+import { editAttachments, editTarget, regenerateTarget, replacedModelMentions, restoreAttachments, turnPayload } from '@/lib/chat/turn-actions';
 import { followTurnStream, type TurnFollowEnd } from '@/lib/chat/turn-follow';
 import { messagesBesideStream, readUntilSettled, refreshTasksAfterDone } from '@/lib/chat/turn-settle';
 import { refreshSessionTasks } from '@/lib/workspace/task-read';
@@ -1246,7 +1246,8 @@ export function ChatColumn() {
       // #697: attached pictures carry no purpose, so the text goes out as written (no 「附图用途」 line).
       const text = written;
       const selection = stageSelection;
-      const mentions = queuedMentions ?? (reuseImages !== undefined ? [] : mentionsForTurn(text, mentionsRef.current, pickedMentions(scope)));
+      const mentions = queuedMentions ?? [...(reuseImages !== undefined ? [] : mentionsForTurn(text, mentionsRef.current, pickedMentions(scope))),
+        ...replacedModelMentions(useChatStore.getState().messagesBySession[sessionId], replaceIds, text)];
       // #593: a picture-input Skill (three-view, four-view) is sent with or without a picture; without one the
       // Agent draws a source first, as the Skill says. No send is refused for a missing picture.
       // The same words again while the first send is still on its way (a held or doubled

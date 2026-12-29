@@ -54,6 +54,14 @@ func TestANewModelInsteadOfAStepIsHandedBackOnce_1463(t *testing.T) {
 		fixture1463(t, text, "@img1", model1463).wantSubmitted(text)
 	}
 	fixture1463(t, "用 @img1 换贴图风格建一座楼", "@img1").wantSubmitted("no model selected or named")
+
+	// "换成" before a service asks for the model from that service, not for a step.
+	for _, text := range []string{"不满意，换成 Tripo 重新生成", "换成Meshy再做一遍", "换成 Meshy"} {
+		fixture1463(t, text, "@img1", model1463).wantSubmitted(text)
+	}
+	for _, text := range []string{"换贴图，换成 Meshy 的服务", "换成 Tripo 那种木头材质，再换成红色", "换贴图 Meshy", "用 @img1 换材质Tripo"} {
+		fixture1463(t, text, "@img1", model1463).wantCorrected(text, "@model1")
+	}
 }
 
 func TestAnotherPictureThanThePersonMeantIsHandedBackOnce_1463(t *testing.T) {

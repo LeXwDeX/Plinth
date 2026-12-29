@@ -1,5 +1,6 @@
-import type { ChatAttachmentClaim } from '@/lib/chat/attachments';
+import type { ChatAttachmentClaim, ChatMentionClaim } from '@/lib/chat/attachments';
 import type { MultiviewTurnRequest } from '@/lib/chat/browser-client';
+import { mentionsToken } from '@/lib/chat/mentions';
 import type { ChatMessage } from '@/store/chat-store';
 import type { QueuedChatAttachment } from '@/store/workspace-store';
 
@@ -30,6 +31,20 @@ export function turnPayload(message: Pick<ChatMessage, 'content' | 'images' | 'a
         }]
       : []);
   return { text: message.content, images, claims, ...(message.multiview ? { multiview: message.multiview } : {}) };
+}
+
+/**
+ * #1461: the 3D models a replaced round names by the handle that round's own message gave them. Deleting the message
+ * takes the handle with it, so sending the text again says which model each handle was; the server gives it one again.
+ */
+export function replacedModelMentions(
+  messages: readonly Pick<ChatMessage, 'id' | 'attachments'>[] | undefined,
+  replaceIds: readonly string[] | undefined,
+  text: string,
+): ChatMentionClaim[] {
+  return (messages ?? []).filter((message) => replaceIds?.includes(message.id)).flatMap((message) => message.attachments ?? [])
+    .flatMap((item): ChatMentionClaim[] => (item.kind === 'model' && item.handle && item.taskId && mentionsToken(text, item.handle)
+      ? [{ token: item.handle, claim: { kind: 'model', taskId: item.taskId } }] : []));
 }
 
 export interface LastExchange {

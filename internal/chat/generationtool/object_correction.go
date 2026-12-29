@@ -88,10 +88,30 @@ func (executor *Executor) rebuildInsteadOfStep(ctx context.Context, command chat
 		model = handleOf(command, generation.TaskID(task))
 	}
 	if model == "" || executor.asksForNewModel(ctx, command) ||
-		!slices.ContainsFunc(schema.ModelStepWords, func(word string) bool { return containsWord(text, strings.ToLower(word)) }) {
+		!executor.asksForModelStep(command.Tool.Capability, text) {
 		return ""
 	}
 	return executor.fillText(command, schema.RebuildCorrection, "{model}", model)
+}
+
+// asksForModelStep reports a word for a step on a model in a lower-case text.
+// One that names no part of a model and is written right before a service that
+// makes models ("换成 Meshy") changes who makes it; "换贴图 Meshy" is a step.
+func (executor *Executor) asksForModelStep(capability generation.Capability, text string) bool {
+	var brands []string
+	for _, offering := range executor.gateway.Offerings(capability) {
+		brands = append(brands, chat.ServiceBrands(offering)...)
+	}
+	return slices.ContainsFunc(executor.chat.Processing.ModelStepWords, func(word string) bool {
+		word, rest := strings.ToLower(word), text
+		if slices.ContainsFunc(executor.chat.Processing.StepObjectWords, func(object string) bool { return strings.Contains(word, strings.ToLower(object)) }) {
+			return containsWord(text, word)
+		}
+		for _, brand := range brands {
+			rest = strings.ReplaceAll(strings.ReplaceAll(rest, word+strings.ToLower(brand), ""), word+" "+strings.ToLower(brand), "")
+		}
+		return containsWord(rest, word)
+	})
 }
 
 // writtenHandle is a model's handle as the lower-case text writes it: with the
