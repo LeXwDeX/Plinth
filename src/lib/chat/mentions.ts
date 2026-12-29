@@ -325,14 +325,20 @@ export function mentionsForTurn(
   }
   // A draft written before the model had its handle still names it by version ("@3Dv2").
   for (const candidate of candidates) {
-    if (candidate.source !== 'history' || candidate.kind !== 'model' || !candidate.name) continue;
-    const token = mentionToken(candidate.name);
-    if (handled.has(token) || candidates.some((other) => other.handle === token) || !mentionsToken(text, token)) continue;
+    const token = versionToken(candidate, candidates);
+    if (!token || handled.has(token) || !mentionsToken(text, token)) continue;
     handled.add(token);
     const claim = claimFor(candidate);
     if (claim) result.push({ token, claim });
   }
   return result;
+}
+
+/** The version name ("@3Dv2") that still means a model once it has a handle; empty when it has none or another entry took the name. */
+function versionToken(candidate: MentionCandidate, candidates: readonly MentionCandidate[]): string {
+  if (candidate.source !== 'history' || candidate.kind !== 'model' || !candidate.name) return '';
+  const token = mentionToken(candidate.name);
+  return candidates.some((other) => other.handle === token) ? '' : token;
 }
 
 /** What identifies a candidate across renumbering: its picture's identity, or its address (a pasted data URI has no identity). */
@@ -408,8 +414,12 @@ export function overridingHandle(
   currentKind: 'image' | 'model' = 'image',
 ): string {
   const typed = typedHandles(text).filter((handle) => currentKind !== 'model' || handle.startsWith('@model'));
-  const models = candidates.filter((candidate) => candidate.kind === 'model' && candidate.source === 'version' && mentionsToken(text, candidate.handle));
-  if (currentHandle !== '' && typed.includes(currentHandle)) return '';
-  if (currentTaskId !== '' && models.some((candidate) => candidate.taskId === currentTaskId)) return '';
-  return typed[typed.length - 1] ?? models[models.length - 1]?.handle ?? '';
+  const models = candidates.flatMap((candidate) => {
+    if (candidate.kind !== 'model') return [];
+    const token = candidate.source === 'version' ? candidate.handle : versionToken(candidate, candidates);
+    return token && mentionsToken(text, token) ? [{ token, candidate }] : [];
+  });
+  if (currentHandle !== '' && (typed.includes(currentHandle) || models.some(({ candidate }) => candidate.handle === currentHandle))) return '';
+  if (currentTaskId !== '' && models.some(({ candidate }) => candidate.taskId === currentTaskId)) return '';
+  return typed[typed.length - 1] ?? models[models.length - 1]?.token ?? '';
 }

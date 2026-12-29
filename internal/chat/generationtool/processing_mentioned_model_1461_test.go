@@ -113,6 +113,17 @@ func TestACardAnswerKeepsTheMentionedModel(t *testing.T) {
 			t.Fatalf("%s: %+v", arguments, result)
 		}
 	}
+	// An answer that names a model that cannot be used is no yes to @model1.
+	for _, arguments := range []string{unnamedArguments, strings.Replace(unnamedArguments, "{", `{"source_task_id":"@model1",`, 1)} {
+		h.gateway.frozen = nil
+		unavailable := command(arguments)
+		unavailable.Call.ID += "-unavailable"
+		unavailable.History = twoRodinHistory("把 @model1 分割成部件", "用 Bang，改成 @3Dv9")
+		unavailable.Options.UnavailableModels = []string{"@3Dv9"}
+		if result, _ := h.execute(unavailable); !result.NoSubmission || len(h.gateway.frozen) != 0 {
+			t.Fatalf("unavailable mention ran on @model1: %s", result.AgentContent)
+		}
+	}
 	// The model selected by now is not the one the card was about.
 	h.gateway.frozen = nil
 	other := command(strings.Replace(unnamedArguments, "{", `{"source_task_id":"@model2",`, 1))

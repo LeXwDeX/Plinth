@@ -59,6 +59,11 @@ describe('3D models in the @ list (#1461)', () => {
     const later = buildMentionCandidates({ ...sources, history: [...history, { handle: '@model4', kind: 'model', taskId: 'm2' }] });
     expect(later.some((item) => item.handle === '@3Dv2')).toBe(false);
     expect(mentionsForTurn('@3Dv2 减面', later)).toEqual([{ token: '@3Dv2', claim: { kind: 'model', taskId: 'm2' } }]);
+    // It takes the turn from another selected object, and not from the model itself.
+    expect(overridingHandle('@3Dv2 减面', '@model1', later, 'm1', 'model')).toBe('@3Dv2');
+    expect(overridingHandle('@3Dv2 减面', '@img1', later, 't1')).toBe('@3Dv2');
+    expect(overridingHandle('@3Dv2 减面', '@model4', later, 'm2', 'model')).toBe('');
+    expect(overridingHandle('@3Dv2 减面', '@model4', later, '', 'model')).toBe('');
   });
 
   it('takes the turn from another selected object, not from the model itself', () => {

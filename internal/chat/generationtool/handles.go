@@ -194,7 +194,9 @@ func (executor *Executor) mentionedModels(ctx context.Context, command chat.Tool
 		return nil, nil
 	}
 	named = modelsNamedIn(command, command.History[latest].Content)
-	if len(named) == 0 && executor.answersCard(ctx, command) {
+	// An answer that names a model that cannot be used leaves the one named before
+	// the card: it is no yes to it.
+	if len(named) == 0 && len(command.Options.UnavailableModels) == 0 && executor.answersCard(ctx, command) {
 		if earlier := executor.latestUserIndex(command.History, latest); earlier >= 0 && !command.History[earlier].ServerGenerated {
 			asked = modelsNamedIn(command, command.History[earlier].Content)
 		}
