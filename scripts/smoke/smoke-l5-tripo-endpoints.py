@@ -19,6 +19,7 @@ Chain (one request per step, fixed Offerings, prepare -> grants -> tasks; a late
   splat          image to Gaussian splat of the drawn picture
   smartseg_image Smart Segmentation of the drawn picture
   p2_text, p2_image, p2_multiview   Tripo P2 text, image and multiview to 3D: texture off, 3000 faces
+  h35_text, h35_image, h35_multiview   Tripo H3.5 text, image and multiview to 3D, the cheapest parameters (as text_geo)
   default_text   v3.1 text-to-3D with the product's defaults (extreme texture, detailed geometry, six output_formats)
 
 Pictures are drawn by the script (a flat figure of coloured parts on white), so no prompt or picture can meet a content
@@ -30,14 +31,15 @@ export formats of the processing Offerings, which the public Offering shows as m
 
   text_geo 15, rig_check 0, rig_v25 45, rig_v3 45, retarget 10, decimate 95, segment 90, quick_cap 80, complete 100,
   texture 80, glb_to_stl 5, smartseg_model 105, image 25, multiview 25, i2mv 10, edit_mv 5, splat 30 (no published
-  price; the Catalog's estimate), smartseg_image 135, p2_text 100, p2_image 100, p2_multiview 100, default_text 90
+  price; the Catalog's estimate), smartseg_image 135, p2_text 100, p2_image 100, p2_multiview 100, h35_text 35,
+  h35_image 35, h35_multiview 35, default_text 90
 
-  = about 1290 in all. Without the fixed export formats the processing steps cost their base price only and the
-  chain would be about 840 (the figure the issue was planned with); the export formats are not optional in these
+  = about 1395 in all. Without the fixed export formats the processing steps cost their base price only and the
+  chain would be about 945 (840 when the issue was planned, before the H3.5 steps); the export formats are not optional in these
   Offerings, so the base figure is not reachable.
 
 The default ceiling --max-credits is 900: a step whose bound would cross it, and every later step, is not sent, so the
-default run stops before the P2 steps and default_text. Pass --max-credits 1300 for the whole chain, or run the rest
+default run stops before the P2 steps, the H3.5 steps and default_text. Pass --max-credits 1400 for the whole chain, or run the rest
 later with --only and --seed. Check the account balance first: a Tripo task is billed when it is created.
 
 Reconciliation: each step's bound (frozen native quote, or the processing estimate) is compared with what the task
@@ -57,7 +59,7 @@ ART_AI_UPSTREAM_SHAPE (release-env.py smoke sets it). Each real run also needs t
 
   python3 scripts/release-env.py smoke dev-test -- python3 scripts/smoke/smoke-l5-tripo-endpoints.py
   ART_AI_UPSTREAM_SHAPE=fake BASE=... ADMIN_USERNAME=... ADMIN_PASSWORD=... python3 scripts/smoke/smoke-l5-tripo-endpoints.py
-  python3 scripts/release-env.py smoke dev-test -- env ART_AI_LIVE_ACK=1 python3 scripts/smoke/smoke-l5-tripo-endpoints.py --live --max-credits 1300 --report DIR
+  python3 scripts/release-env.py smoke dev-test -- env ART_AI_LIVE_ACK=1 python3 scripts/smoke/smoke-l5-tripo-endpoints.py --live --max-credits 1400 --report DIR
 
 Every POST is sent once; a failure or timeout is only observed. Re-run a failed step with --only STEP --seed
 SOURCE=TASK_ID (a new request, after reading why). Raw payloads and downloaded bytes live in a 0700 directory
@@ -88,6 +90,9 @@ MULTIVIEW_TO_3D = "tripo/tripo-v3.1-multiview/image-to-3d"
 P2_TEXT = "tripo/tripo-p2/text-to-3d"
 P2_IMAGE = "tripo/tripo-p2/image-to-3d"
 P2_MULTIVIEW = "tripo/tripo-p2-multiview/image-to-3d"
+H35_TEXT = "tripo/tripo-h3.5/text-to-3d"
+H35_IMAGE = "tripo/tripo-h3.5/image-to-3d"
+H35_MULTIVIEW = "tripo/tripo-h3.5-multiview/image-to-3d"
 RIG_CHECK = "tripo/processing/rig-check"
 RIGGING = "tripo/processing/rigging"
 RIGGING_V3 = "tripo/processing/rigging-v3"
@@ -521,6 +526,11 @@ def steps():
              lambda ctx: dict(P2_CHEAP, reference_assets=[front_picture(ctx)]) if front_picture(ctx) else None,
              verify=verify_p2("p2_image")),
         step("p2_multiview", P2_MULTIVIEW, "image-to-3d", build_multiview(P2_CHEAP), verify=verify_p2("p2_multiview")),
+        step("h35_text", H35_TEXT, "text-to-3d", lambda ctx: dict(CHEAP, prompt=CHARACTER),
+             verify=verify_geometry("h35_text", bound=GEOMETRY_FACES)),
+        step("h35_image", H35_IMAGE, "image-to-3d", build_image, verify=verify_geometry("h35_image", bound=GEOMETRY_FACES)),
+        step("h35_multiview", H35_MULTIVIEW, "image-to-3d", build_multiview(CHEAP),
+             verify=verify_geometry("h35_multiview", bound=GEOMETRY_FACES)),
         step("default_text", TEXT_TO_3D, "text-to-3d", lambda ctx: {"prompt": PROP},
              verify=verify_geometry("default_text", formats=SIX_FORMATS, textured=True)),
     ]

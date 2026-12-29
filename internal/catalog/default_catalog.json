@@ -23676,6 +23676,8 @@
             "低清图放大": "Upscale low-resolution input",
             "生成前先放大低分辨率的输入图片，适合只有小图时使用；不另收积分，默认关闭。": "Upscales a low-resolution input picture before generation, for when only a small picture is available; no extra credits, off by default.",
             "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。": "Quad output and Smart Low-Poly are not supported; use Tripo H3 v3.1 when they are needed.",
+            "结果暂不能接 Tripo 的换贴图、绑骨、分割和带烘焙的减面，需要这些加工时改用 Tripo H3 v3.1。": "The result cannot yet go through Tripo's retexturing, rigging, segmentation or baked decimation; use Tripo H3 v3.1 when those steps are needed.",
+            "结果暂不能接 Tripo 带烘焙的减面，需要时改用 Tripo H3 v3.1 多视图。": "The result cannot yet go through Tripo's baked decimation; use Tripo H3 v3.1 Multiview when it is needed.",
             "三角面上限最高 500 万，适合需要高几何细节的展示模型。": "Up to 5 million triangles, suited to display models that need fine geometry.",
             "可在生成前放大低分辨率的输入图片。": "Can upscale a low-resolution input picture before generation.",
             "面数高、成本高于 Tripo H3 v3.1，游戏用途需要减面。": "High face count and a higher cost than Tripo H3 v3.1; game use needs decimation.",
@@ -36667,7 +36669,8 @@
         "limitations": [
           "提示词应只描述一个物体。",
           "文本提示词长度有上限。",
-          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。"
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。",
+          "结果暂不能接 Tripo 的换贴图、绑骨、分割和带烘焙的减面，需要这些加工时改用 Tripo H3 v3.1。"
         ],
         "prompt": {
           "language": "en",
@@ -37507,7 +37510,8 @@
         "limitations": [
           "不读取文本提示词，文字不会影响结果。",
           "不支持多视图输入。",
-          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。"
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。",
+          "结果暂不能接 Tripo 的换贴图、绑骨、分割和带烘焙的减面，需要这些加工时改用 Tripo H3 v3.1。"
         ],
         "prompt": {
           "language": "unknown",
@@ -38437,7 +38441,8 @@
         "limitations": [
           "不读取文本提示词，文字不会影响结果。",
           "参考图必须属于同一物体并包含正面。",
-          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。"
+          "不支持四边面输出和智能低模，需要时改用 Tripo H3 v3.1。",
+          "结果暂不能接 Tripo 带烘焙的减面，需要时改用 Tripo H3 v3.1 多视图。"
         ],
         "prompt": {
           "language": "unknown",
@@ -39879,6 +39884,7 @@
         "advanced-model-form"
       ],
       "recommended": false,
+      "priority": 10,
       "credits_metered": true,
       "cancellation_supported": false,
       "idempotent_submission": false,

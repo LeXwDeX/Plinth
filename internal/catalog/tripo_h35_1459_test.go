@@ -130,3 +130,25 @@ func TestTripoH35RefusesWhatTheModelDoesNotTake1459(t *testing.T) {
 		}
 	}
 }
+
+// The multiview card and the upload panel offer the first Offering, in server
+// order, that reads view labels (defaultMultiview in agent-offerings.ts).
+// tripo-h3.5-multiview sorts before tripo-p2-multiview by ID, so P2 keeps that
+// place by its priority: adding H3.5 changes no default.
+func TestTripoH35IsNotTheDefaultMultiviewModel1459(t *testing.T) {
+	c, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, offering := range c.List(schema.ImageTo3D) {
+		spec, declared := offering.MultiviewSpec(schema.MultiviewDefaults{MinimumViews: 2, RequiredView: "front"})
+		if !declared || spec.Mode != schema.MultiviewLabelled {
+			continue
+		}
+		if offering.ID != "tripo/tripo-p2-multiview/image-to-3d" {
+			t.Errorf("the first labelled multiview Offering is %s, want Tripo P2 multiview as before #1459", offering.ID)
+		}
+		return
+	}
+	t.Fatal("no labelled multiview Offering")
+}

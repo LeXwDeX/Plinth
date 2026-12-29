@@ -43,7 +43,6 @@ Tripo H 系列文生/图生的现行 Offering（#218）以 `model=v3.1-20260211`
 H3.5（`model=v3.5-20261108`，#1459）以三条独立 Offering 与 H3.1 并存，任务流、并发池、转换与授权路径相同，参数与价格差别见 `docs/provider-schema-architecture.md`「Tripo H3.5」。
 
 
-
 ### Hyper3D 原生候选的集成边界
 
 Rodin/Bang/Texture 共用 Hyper3D 薄 Adapter 的 multipart 提交、私有 UUID/订阅键检查点、状态聚合和下载 claim；公开 Task、Prepared/Grant、重启和物化仍由 Generation 管理。Rodin 两个 Offering 默认冻结原生估算 3（#279 起纹理 2 只在 `texture_mode=extreme-high` 时计入，2K 的 `high` 档冻结 1），Bang 两个来源候选冻结 0.5，Texture 候选冻结 2，都不投影为旧整数 0 或 1。Bang 原生来源限定本人同会话、精确 Rodin Offering 与能力；`same_session` 在 Prepare 时拒绝异会话并将来源 session 冻结进 PreparedInput；本地模式由平台所有权、静态 GLB 资格和一张参考图约束，不能把跨 Provider 任务 ID 透传为 native UUID。

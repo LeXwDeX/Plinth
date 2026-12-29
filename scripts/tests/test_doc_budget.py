@@ -138,7 +138,8 @@ GRANDFATHERED = {
     # +158 bytes: the external MCP enum a custom Catalog has to extend for #1444.
     # +569 bytes: that rollback, corrected by the drill on v1.10.0 data.
     # +219 bytes: a canceled, waiting production list is paused before that rollback, and the note a carried Skill gives (#1447).
-    "docs/deployment.md": (195186, 1752, 39),
+    # +393 bytes: the upgrade note of #1459 (what a custom Catalog copies to get Tripo H3.5).
+    "docs/deployment.md": (195579, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -260,7 +261,8 @@ GRANDFATHERED = {
     "docs/architecture/12-three-party-3d.md": (155502, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
     # +600 bytes: a retired model's panel values apply to its successor on read (#1430), a data contract change.
-    "docs/architecture/13-provider-task-flow.md": (59687, 5024, 22),
+    # +219 bytes: Tripo H3.5 runs beside H3.1 on the same task flow (#1459), a pointer to provider-schema-architecture.
+    "docs/architecture/13-provider-task-flow.md": (59906, 5024, 22),
 }
 
 THIS_FILE = "scripts/tests/test_doc_budget.py"
