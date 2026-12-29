@@ -591,13 +591,13 @@ func (adapter *Adapter) route(request agents.Request, text string) (string, map[
 	case adapter.wants(request, toolModelFromViews) && viewsTo3DPattern.MatchString(text) && viewsWordPattern.MatchString(text) &&
 		len(viewHandles(text, uploads, chosen.images)) >= 2:
 		// 同一物体的多张视角图：句中点名的句柄优先，其次随这句话上传的图，最后是当前选中的图；最多 4 张。
-		return toolModelFromViews, map[string]any{"model": "tripo-v3.1-multiview", "reference_handles": viewHandles(text, uploads, chosen.images)}
+		return toolModelFromViews, map[string]any{"model": "tripo-h3.5-multiview", "reference_handles": viewHandles(text, uploads, chosen.images)}
 
 	case adapter.wants(request, toolModelFromViews) && viewsTo3DPattern.MatchString(text) && viewsWordPattern.MatchString(text) &&
 		listedThreeViewGroup(request) != "":
 		// 用户在三视图卡片上推进了视角，再让 Agent 用三视图生成 3D（#630）：
 		// 运行 ID 取自系统上下文的本会话三视图组（最新的一组），不是某个视角的 Task ID。
-		return toolModelFromViews, map[string]any{"model": "tripo-v3.1-multiview", "three_view_group": listedThreeViewGroup(request)}
+		return toolModelFromViews, map[string]any{"model": "tripo-h3.5-multiview", "three_view_group": listedThreeViewGroup(request)}
 
 	case adapter.wants(request, toolEditMultiview) && strings.Contains(text, "四视角") &&
 		!strings.Contains(text, "生成") && multiviewEditPattern.MatchString(text):

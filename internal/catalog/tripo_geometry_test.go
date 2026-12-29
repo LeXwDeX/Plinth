@@ -37,8 +37,9 @@ func TestTripoGeometryEnabledSourcesAndNormalization(t *testing.T) {
 			// The enabled ones are priced natively in Tripo credits since #626
 			// (2026-12-02 batch); the disabled quad decimation keeps its #292 cost.
 			revision := "2026-12-02.626.1"
-			if !qualified[kind] {
-				revision = "2026-11-12.292.1"
+			// Those that take a generated model accept Tripo H3.5 since #1459.
+			if kind == "decimate-triangle" || kind == "decimate-quad" || kind == "segment" {
+				revision = "2026-12-29.1459.2"
 			}
 			if !ok || o.Enabled != qualified[kind] || o.Default || o.Revision != revision {
 				t.Fatalf("geometry Offering enablement drifted from the #185 qualification: %+v", o)
@@ -93,11 +94,14 @@ func TestTripoGeometryEnabledSourcesAndNormalization(t *testing.T) {
 					t.Fatal("Complete did not require exact Segment")
 				}
 			} else if kind == "segment" {
-				if len(source.TaskOfferings) != 2 || source.TaskOfferings[0] != "tripo/tripo-v3.1-full/text-to-3d" || source.TaskOfferings[1] != "tripo/tripo-v3.1-full/image-to-3d" {
+				if !slices.Equal(source.TaskOfferings, []generation.OfferingID{
+					"tripo/tripo-v3.1-full/text-to-3d", "tripo/tripo-v3.1-full/image-to-3d", "tripo/tripo-h3.5/text-to-3d", "tripo/tripo-h3.5/image-to-3d",
+				}) {
 					t.Fatal("source allowlist expanded")
 				}
 			} else if !slices.Equal(source.TaskOfferings, []generation.OfferingID{
 				"tripo/tripo-v3.1-full/text-to-3d", "tripo/tripo-v3.1-full/image-to-3d", "tripo/tripo-v3.1-multiview/image-to-3d",
+				"tripo/tripo-h3.5/text-to-3d", "tripo/tripo-h3.5/image-to-3d", "tripo/tripo-h3.5-multiview/image-to-3d",
 			}) {
 				// The decimation page lists text, image and multiview generation
 				// tasks as a task input and names no model version (#276); a

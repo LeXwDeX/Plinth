@@ -96,7 +96,7 @@ func TestNativeTripoAvailabilityKeepsExactSourcesFullQuotesAndDelivery(t *testin
 			// is 10 per animation with no extras; the texture (30) and the rig (25)
 			// carry one advanced export (10) per format in the selection, the same
 			// total their legacy cost declaration quoted.
-			revision := map[string]string{"texture": "2026-11-30.626.2", "rigging": "2026-11-30.626.2", "animation": "2026-11-30.626.1"}[candidate.name]
+			revision := map[string]string{"texture": "2026-12-29.1459.2", "rigging": "2026-12-29.1459.2", "animation": "2026-11-30.626.1"}[candidate.name]
 			wantExtra := map[string]string{"texture": "50", "rigging": "20", "animation": "0"}[candidate.name]
 			quote, err := o.DefaultNativeQuote(nil)
 			if err != nil || quote == nil || quote.Unit != "tripo.credit" || quote.ExtraAmount != wantExtra || o.EstimatedCredits != 0 || o.Cost != nil || o.CostPolicy != nil {
@@ -162,7 +162,7 @@ func TestNativeTripoAvailabilityKeepsExactSourcesFullQuotesAndDelivery(t *testin
 			}
 			source := o.Parameters[0]
 			wantCapabilities := []schema.Capability{schema.TextTo3D, schema.ImageTo3D}
-			wantOfferings := []schema.OfferingID{"tripo/tripo-v3.1-full/text-to-3d", "tripo/tripo-v3.1-full/image-to-3d"}
+			wantOfferings := []schema.OfferingID{"tripo/tripo-v3.1-full/text-to-3d", "tripo/tripo-v3.1-full/image-to-3d", "tripo/tripo-h3.5/text-to-3d", "tripo/tripo-h3.5/image-to-3d"}
 			if candidate.name == "animation" {
 				wantCapabilities = []schema.Capability{schema.Rigging}
 				wantOfferings = []schema.OfferingID{"tripo/processing/rigging-v3"}

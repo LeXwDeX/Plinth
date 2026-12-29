@@ -85,8 +85,8 @@ GRANDFATHERED = {
     # +181 bytes: the price shown before processing starts is the one charged (#1449), a product rule.
     # +1255 bytes: which Skills can be picked, why not, and what a queued message or a branch keeps (#1447), product rules.
     # +430 bytes: what a turn after a choice card or an approved plan does with the Skill (#1447), product rules.
-    # +485 bytes: when a new Provider version replaces the old one (#1459), a product rule.
-    "docs/product.md": (363538, 3238, 74),
+    # +539 bytes: when a new Provider version replaces the old one (#1459), a product rule.
+    "docs/product.md": (363592, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -172,8 +172,9 @@ GRANDFATHERED = {
     # +154 bytes: a list also pauses when the Agent reports a canceled item itself, and a presence pause does not
     # hide the stop (#1444), an execution contract change.
     # +139 bytes: the same pause for a failure found beside a canceled Task, and what answers the stop (#1444).
-    # +176 bytes: a blocked item with a canceled Task starts no other item (#1444), an execution contract change.
-    "docs/architecture/03-backend-modules.md": (381905, 3488, 138),
+    # +176 bytes: a blocked item with a canceled Task starts no other item (#1444), an execution contract change;
+    # +106 bytes: the Tripo steps take H3.5 sources (#1459).
+    "docs/architecture/03-backend-modules.md": (382011, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.
@@ -237,8 +238,9 @@ GRANDFATHERED = {
     # +446 bytes: the read-only quote of a processing plan (#1449), an interface contract.
     # +139 bytes: refused sketches take no place in the concept count (#1447), an execution contract change.
     # +2771 bytes: which 3D model a processing step uses and when it asks first (#1461, #1462), an execution contract.
-    # +310 bytes: what the picture and rebuild corrections name and skip (#1463), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1040422, 7256, 388),
+    # +310 bytes: what the picture and rebuild corrections name and skip (#1463), an execution contract;
+    # +72 bytes: the order of an operation's model_ids (#1459).
+    "docs/architecture/07-generation-processing.md": (1040494, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

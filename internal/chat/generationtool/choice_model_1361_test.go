@@ -20,7 +20,7 @@ const (
 	nano2x1361    = "meshy/nano-banana-2/"
 	meshy71x1361  = "meshy/meshy-7.5/text-to-3d"
 	tripoP2x1361  = "tripo/tripo-p2/text-to-3d"
-	tripoH3x1361  = "tripo/tripo-v3.1-full/text-to-3d"
+	tripoH3x1361  = "tripo/tripo-h3.5/text-to-3d"
 	textOnly1361  = `{"prompt":"a wooden chair"}`
 	correct1361   = "按卡上的步骤重新调用一次"
 	unchosen1361  = "不在所选范围内"

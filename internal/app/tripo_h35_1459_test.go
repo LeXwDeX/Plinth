@@ -81,3 +81,44 @@ func TestTripoH35IsDeliveredFromSubmissionToDelivery1459(t *testing.T) {
 		})
 	}
 }
+
+// Every enabled Tripo step takes an H3.5 result: the kernel accepts the source,
+// and the request names the source's upstream task.
+func TestTripoStepsTakeAnH35Model1459(t *testing.T) {
+	for _, step := range []struct {
+		offering   generation.OfferingID
+		capability generation.Capability
+		endpoint   string
+		input      string
+	}{
+		{"tripo/processing/texture", generation.Retexture, "/models/texture", `,"prompt":"silver","authorize_extra_credits":true`},
+		{"tripo/processing/rig-check", "rig-check", "/animations/rig-check", ``},
+		{"tripo/processing/rigging", generation.Rigging, "/animations/rig", `,"rig_type":"quadruped","authorize_extra_credits":true`},
+		{"tripo/processing/rigging-v3", generation.Rigging, "/animations/rig", `,"authorize_extra_credits":true`},
+		{"tripo/geometry/segment", "mesh-segmentation", "/mesh/segment", `,"authorize_extra_credits":true`},
+		{"tripo/geometry/decimate-triangle", generation.Remesh, "/mesh/decimate", `,"authorize_extra_credits":true`},
+	} {
+		t.Run(string(step.offering), func(t *testing.T) {
+			harness, _, log := lowPolyHarness(t)
+			source := submitStep(t, harness, generation.TextTo3D, "tripo/tripo-h3.5/text-to-3d",
+				`{"prompt":"a robot","authorize_extra_credits":true,"output_formats":["GLTF"]}`, "h35-source", map[string]string{"output_formats": "only the GLB feeds the step"})
+			sourceTask := harness.runUntilTerminal(t, "owner-acme", source.TaskID)
+			if sourceTask.State != generation.TaskSucceeded {
+				t.Fatalf("source state = %s, failure = %#v", sourceTask.State, sourceTask.Failure)
+			}
+			accepted := submitStep(t, harness, step.capability, step.offering,
+				`{"source_task":"`+string(sourceTask.ID)+`"`+step.input+`}`, "h35-step", nil)
+			task := harness.runUntilTerminal(t, "owner-acme", accepted.TaskID)
+			if task.State != generation.TaskSucceeded {
+				t.Fatalf("state = %s, failure = %#v", task.State, task.Failure)
+			}
+			requests := log.bodies(step.endpoint)
+			if len(requests) != 1 {
+				t.Fatalf("%s requests = %v, want one", step.endpoint, requests)
+			}
+			if input, _ := requests[0]["input"].(string); input == "" || input == string(sourceTask.ID) {
+				t.Errorf("input = %q, want the source's upstream task id", input)
+			}
+		})
+	}
+}

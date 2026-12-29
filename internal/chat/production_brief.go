@@ -951,7 +951,8 @@ func (service *Service) fixedFunctionOffering(fixed, capability string) (generat
 }
 
 // onlyFunctionOffering is the service the page fixes by itself when an option
-// switches to a function (switch_operation) that one available service runs:
+// switches to a function (switch_operation) that one available service runs, or
+// that lists its models (the first available one):
 // the person sees no other price than the card's, so the card quotes that
 // service and not the session's own model (#1361). With several services the
 // person picks one in the function panel.
@@ -964,6 +965,15 @@ func (service *Service) onlyFunctionOffering(action *ChoiceAction, capability st
 		running = slices.DeleteFunc(running, func(offering generation.Offering) bool {
 			return !slices.Contains(models, offering.ModelID)
 		})
+		// The operation lists its models in order of preference, and the page
+		// takes the first one that is available (harnessAutoSelectOffering).
+		for _, model := range models {
+			first := slices.DeleteFunc(slices.Clone(running), func(offering generation.Offering) bool { return offering.ModelID != model })
+			if len(first) > 0 {
+				running = first
+				break
+			}
+		}
 	}
 	if len(running) != 1 {
 		return generation.Offering{}, false

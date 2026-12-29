@@ -26,7 +26,7 @@ func TestTripoRigV3EnabledKeepsAcceptedRigAvailable(t *testing.T) {
 	// 25 for the rig, 10 for its GLB export and 10 for its FBX export (#305),
 	// quoted natively in Tripo credits since #626.
 	quote, err := candidate.EvaluateNativeQuote(json.RawMessage(`{"source_task":"source","output_formats":["GLTF","FBX"],"authorize_extra_credits":true}`))
-	if !candidate.Enabled || candidate.Capability != schema.Rigging || candidate.Revision != "2026-11-30.626.2" || err != nil || quote.Unit != "tripo.credit" || quote.BaseAmount != "25" || quote.ExtraAmount != "20" || quote.TotalAmount != "45" {
+	if !candidate.Enabled || candidate.Capability != schema.Rigging || candidate.Revision != "2026-12-29.1459.2" || err != nil || quote.Unit != "tripo.credit" || quote.BaseAmount != "25" || quote.ExtraAmount != "20" || quote.TotalAmount != "45" {
 		t.Fatalf("Rig v3 availability or quote changed: %+v %+v %v", candidate.Revision, quote, err)
 	}
 	var wire struct {
@@ -45,7 +45,7 @@ func TestTripoRigV3EnabledKeepsAcceptedRigAvailable(t *testing.T) {
 		t.Fatalf("latest Rig route or export changed: %+v", wire)
 	}
 	source := candidate.Parameters[0]
-	if !source.SameProvider || source.TaskSourceKind != schema.TaskSourceUpstreamJob || !slices.Equal(source.TaskOfferings, []schema.OfferingID{"tripo/tripo-v3.1-full/text-to-3d", "tripo/tripo-v3.1-full/image-to-3d"}) {
+	if !source.SameProvider || source.TaskSourceKind != schema.TaskSourceUpstreamJob || !slices.Equal(source.TaskOfferings, []schema.OfferingID{"tripo/tripo-v3.1-full/text-to-3d", "tripo/tripo-v3.1-full/image-to-3d", "tripo/tripo-h3.5/text-to-3d", "tripo/tripo-h3.5/image-to-3d"}) {
 		t.Fatalf("latest Rig source widened: %+v", source)
 	}
 	// The output format stays frozen; the skeleton type and naming are the user's
