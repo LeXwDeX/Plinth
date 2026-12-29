@@ -189,3 +189,17 @@ func TestProjectPaletteJoinsTheProviderPromptOfAProjectTurn(t *testing.T) {
 		t.Fatalf("a skipped turn must inject nothing: %q", prompt)
 	}
 }
+
+// #1463: a project picture named beside a selected one is the picture meant.
+func TestANamedProjectPictureIsNotCorrectedToTheSelectedOne(t *testing.T) {
+	executor, command := projectTestExecutor(t)
+	command.Options.Selection = []chat.Attachment{{Handle: "@img1", Kind: chat.AttachmentKindImage, URL: "selected-url"}}
+	command.Tool.Capability = generation.ImageTo3D
+	command.Call.Arguments = []byte(`{"reference_handles":["@project1"]}`)
+	for content, back := range map[string]bool{"把 @project1 做成 3D": false, "把这张做成 3D": true} {
+		command.History = []chat.Message{{Role: executor.chat.Roles.User, Content: content}}
+		if text := executor.otherPicture(command, 0); (text != "") != back {
+			t.Errorf("%s: %q", content, text)
+		}
+	}
+}

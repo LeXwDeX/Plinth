@@ -13,6 +13,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
+	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
@@ -21,6 +22,8 @@ func TestFreeProcessingKeepsRequestedTargetFormat(t *testing.T) {
 	for _, target := range []string{"FBX", "STL", "gltf", "GLTF"} {
 		t.Run(target, func(t *testing.T) {
 			h := newProcessingHarness(t, "auto", meshyCatalogTasks)
+			// The session has several models and none is selected: a free step does not ask which (#1462).
+			h.nothingSelected = true
 			product, err := catalog.LoadDefault()
 			if err != nil {
 				t.Fatal(err)
@@ -34,6 +37,7 @@ func TestFreeProcessingKeepsRequestedTargetFormat(t *testing.T) {
 			source := h.gateway.tasks["tripo-1"]
 			source.Assets[0].MediaType = "model/gltf-binary"
 			h.gateway.tasks[source.ID] = source
+			h.gateway.tasks["model-1"].Assets[0].MediaType = "model/gltf-binary"
 			// Only the free local converters are in play (the service converters
 			// are off), and no route passes the kernel's input check, so only
 			// the ordinary Offering order is left (#1048 keeps it from choosing
@@ -53,7 +57,8 @@ func TestFreeProcessingKeepsRequestedTargetFormat(t *testing.T) {
 			if h.executor, err = generationtool.New(config); err != nil {
 				t.Fatal(err)
 			}
-			result, _ := h.run("convert_model_format", fmt.Sprintf(`{"source_task_id":"tripo-1","format":%q}`, target))
+			result, _ := h.runAs("owner-a", "session-a", "convert_model_format", fmt.Sprintf(`{"source_task_id":"tripo-1","format":%q}`, target),
+				[]chat.Message{{Role: "user", Content: "转换格式"}})
 			if strings.EqualFold(target, "gltf") {
 				// The route provides glTF whatever the case of the request
 				// (#1048 review): the fixed target is not a conflict here.

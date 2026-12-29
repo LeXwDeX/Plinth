@@ -74,11 +74,11 @@ describe('every chip above the composer is one component of one size', () => {
   });
 
   it('says a typed handle takes the turn, greys the object chip, and lets the send leave the object out', () => {
-    expect(composer).toContain('overridingHandle(value, chip.handle)');
+    expect(composer).toContain('overridingHandle(value, chip.handle, mentions, chip.taskId, chip.kind)');
     expect(composer).toContain("'ui.studio.composer.chip.override'");
     expect(composer).toMatch(/muted=\{overriding !== ''\}/);
     const chat = source('./chat-column.tsx');
-    expect(chat).toContain("overridingHandle(written, chipHandleRef.current) !== ''");
+    expect(chat).toContain("overridingHandle(written, chipHandleRef.current, mentionsRef.current, sessionObject.taskId, sessionObject.kind) !== ''");
   });
 
   // #697: the purpose control is gone; nothing about a purpose is shown, sent or written into the message.

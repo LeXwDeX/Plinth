@@ -114,4 +114,29 @@ describe('mention list sections (#560)', () => {
     expect(within(screen.getByRole('listbox')).queryAllByRole('group')).toEqual([]);
     expect(screen.getAllByRole('option')).toHaveLength(4);
   });
+
+  // #1461: a 3D model is told apart by its picture, version, what it is and its handle, and is picked by keyboard or mouse.
+  it('shows and picks 3D models in a section of their own', () => {
+    const list: ComposerProps['mentions'] = [
+      mentions[0],
+      { handle: '@model2', kind: 'model', name: '3D v2', detail: '绑骨', aliases: ['绑骨', '3D 模型'], taskId: 'm2', source: 'history', group: 'model', thumbnail: '/thumb-m2' },
+      { handle: '@3Dv3', kind: 'model', name: '3D v3', taskId: 'm3', source: 'version', group: 'model', thumbnail: '' },
+      mentions[2],
+    ];
+    const input = openList(list) as HTMLTextAreaElement;
+    expect(within(screen.getByRole('listbox')).getAllByTestId('composer-mention-group-heading').map((heading) => heading.textContent)).toEqual(['画布中', '3D 模型', '素材库']);
+    const option = screen.getAllByRole('option')[1];
+    expect(option.textContent).toContain('3D v2');
+    expect(option.textContent).toContain('绑骨');
+    expect(option.textContent).toContain('@model2');
+    expect(option.querySelector('img')?.getAttribute('src')).toBe('/thumb-m2');
+    fireEvent.click(option);
+    expect(input.value).toBe('@model2 ');
+    fireEvent.change(input, { target: { value: '@模型', selectionStart: 3 } });
+    expect(screen.getAllByRole('option').map((item) => item.getAttribute('data-handle'))).toEqual(['@model2']);
+    fireEvent.change(input, { target: { value: '@3Dv3', selectionStart: 5 } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input.value).toBe('@3Dv3 ');
+    expect(send).not.toHaveBeenCalled();
+  });
 });

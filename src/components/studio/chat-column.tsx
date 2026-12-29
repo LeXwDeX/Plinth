@@ -139,7 +139,8 @@ import { hydrateSessionTasks } from '@/lib/workspace/task-hydration';
 import { projectNativeTaskDetail } from '@/lib/workspace/task-projection';
 import { handleOfObject } from '@/lib/workspace/object-handle';
 import { captureSessionScope, isCurrentSessionScope, sameSessionScope, selectionForSession, type SessionScope } from '@/lib/workspace/session-scope';
-import { versionLabel } from '@/lib/workspace/version-label';
+import { versionCaption, versionLabel } from '@/lib/workspace/version-label';
+import { outputVersionTiles } from '@/lib/workspace/versions';
 import type { ResultTarget } from '@/lib/workspace/result-target';
 import { latestToolCallCount } from '@/lib/chat/tool-call-count';
 import { cn } from '@/lib/utils';
@@ -1148,7 +1149,7 @@ export function ChatColumn() {
       // #557: the selected object is the default target. A deselected object, or a handle written in the text
       // (which wins over the selection; the chip says so), leaves the object and the artboard out of the turn.
       const skipped = sessionObject != null
-        && (deselectedObjectRef.current === objectKey(sessionObject) || overridingHandle(written, chipHandleRef.current) !== '');
+        && (deselectedObjectRef.current === objectKey(sessionObject) || overridingHandle(written, chipHandleRef.current, mentionsRef.current, sessionObject.taskId, sessionObject.kind) !== '');
       // #644: the board is the turn's source only on a canvas turn (以画板为主). Then the dashed artboard is
       // rasterised at the chosen output pixels like every other delivery (export, inpaint, merge) and uploaded as
       // an input asset. Every other turn works on the conversation (the current object's own picture, the
@@ -2350,6 +2351,7 @@ export function ChatColumn() {
         : tile?.thumbnailUrl ? previewAssetUrl(tile.thumbnailUrl) : '',
       label: versionLabel(schema, tile, sessionSelection.kind),
       handle: sessionSelection.handle ?? handleOfObject(sessionMessages, sessionSelection),
+      taskId: sessionSelection.taskId,
     };
   }, [previewAssetUrl, schema, sessionMessages, sessionSelection, versions]);
   // The branch chip belongs to the version it was made for: another version on the stage drops it.
@@ -2401,6 +2403,17 @@ export function ChatColumn() {
         url: asset.url,
       }));
     });
+    // #1461: every finished 3D model on the version line, newest first; a splat or a raw import file is no model to process.
+    const models = outputVersionTiles(versions.tiles)
+      .filter((tile) => tile.domain === 'model' && tile.status === 'ready' && tile.assets.some((asset) => asset.kind === 'model'))
+      .reverse()
+      .map((tile) => ({
+        name: versionLabel(schema, tile, 'model'),
+        taskId: tile.taskId,
+        taskIds: tile.taskIds,
+        detail: versionCaption(schema, tile, versions.tiles) || schema.capabilities.find((item) => item.id === tile.capability)?.label_cn || '',
+        aliases: [schemaText(schema, 'ui.studio.composer.mention.group_model')],
+      }));
     // #560: a hidden layer can still be named but lists in the library. Visible layers keep their numbers; hidden
     // ones are numbered after them, so hiding a layer does not renumber the layers still shown.
     const pictureLayers = [...(canvasNodes ?? [])]
@@ -2416,6 +2429,7 @@ export function ChatColumn() {
       }));
     const listed = buildMentionCandidates({
       history: mentionCandidates(sessionMessages),
+      models,
       uploads: attachedNow.map((url, index) => ({ url, name: uploadName(index), claim: pendingSources[url] })),
       versions: versionImages,
       layers,

@@ -852,6 +852,8 @@ func (executor *Executor) proposalAnswered(ctx context.Context, command chat.Too
 			token := rawString(earlier[processing.SourceTaskArgument])
 			earlierSource := token
 			switch {
+			case token == "" && len(modelsNamedIn(command, asked.Content)) == 1:
+				earlierSource = modelsNamedIn(command, asked.Content)[0].TaskID
 			case token == "" || policy.IsSelectionAlias(token):
 				earlierSource, _ = selectedModelTask(command)
 			case handles[token] != "":

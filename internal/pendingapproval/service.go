@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -137,6 +138,9 @@ type Config struct {
 	// display name for a failed Task's upstream HTTP error text
 	// (catalog.ProviderDisplayNames). Nil keeps the failure class text.
 	ProviderNames map[string]string
+	// ModelVersions reads the version numbers the page shows for a session's
+	// Tasks, for the source model of a finished step. Nil names it by handle.
+	ModelVersions generationtool.ModelVersions
 	// DefaultLocale is the Schema's default language. A turn frozen before
 	// locales existed has an empty locale; it must not inherit the request
 	// language of whatever sweep happens to pick it up.
@@ -164,6 +168,7 @@ type Service struct {
 	providerNames        map[string]string
 	defaultLocale        string
 	resumeConsentWait    func(ownerID, sessionID string) bool
+	modelVersions        generationtool.ModelVersions
 
 	locks [64]sync.Mutex
 	// The cursors page the background sweep through decided-but-unsettled
@@ -195,7 +200,7 @@ func New(config Config) (*Service, error) {
 		operations: config.Operations, grants: config.Grants, gateway: config.Gateway,
 		chat: config.Chat, schema: config.Schema, clock: config.Clock, tools: tools, texts: config.Texts,
 		defaultLocale: config.DefaultLocale, providerNames: config.ProviderNames,
-		resumeConsentWait: config.ResumeConsentWait,
+		resumeConsentWait: config.ResumeConsentWait, modelVersions: config.ModelVersions,
 	}, nil
 }
 
@@ -1270,6 +1275,7 @@ func (s *Service) report(ctx context.Context, op generationtool.Operation, task 
 		if note, template := s.referenceNote(ctx, op, capability, noteOffering), s.schema.PendingApprovals.Messages.SucceededWithNote; note != "" && template != "" {
 			posted.Content = strings.NewReplacer("{model}", model, "{note}", note).Replace(s.text(ctx, template))
 		}
+		posted.Content = s.withSourceModel(ctx, op, messages, posted.Content)
 		posted.ImageURLs = generationtool.ResultAssetURLs(s.schema, tool, task)
 		modelTasks := map[string]bool{}
 		if tool.ResultAttachmentKind == chat.AttachmentKindModel {
@@ -1285,6 +1291,32 @@ func (s *Service) report(ctx context.Context, op generationtool.Operation, task 
 		return outcome, err
 	}
 	return outcome, s.settleOperation(ctx, op)
+}
+
+// withSourceModel adds the 3D model a processing step ran on to its finished
+// text (#1462), read from the operation frozen with the step and named as the
+// conversation does. A model without a handle here leaves the text as it is.
+func (s *Service) withSourceModel(ctx context.Context, op generationtool.Operation, messages []chat.Message, content string) string {
+	texts := s.schema.PendingApprovals.Messages
+	if texts.SourceModel == "" || op.CorrectionTaskID == "" {
+		return content
+	}
+	attachment, ok := sessionAttachment(messages, func(a chat.Attachment) bool {
+		return a.Kind == chat.AttachmentKindModel && a.TaskID == op.CorrectionTaskID
+	})
+	if !ok {
+		return content
+	}
+	source := attachment.Handle
+	if template := s.schema.Context.ModelVersionTemplate; s.modelVersions != nil && template != "" && texts.SourceVersion != "" {
+		// An unreadable version never blocks the paid result.
+		versions, err := s.modelVersions(ctx, generation.OwnerID(op.OwnerID), op.SessionID)
+		if version := versions[generation.TaskID(op.CorrectionTaskID)]; err == nil && version > 0 {
+			source = strings.NewReplacer("{handle}", source, "{version}", strings.ReplaceAll(template, "{version}", strconv.Itoa(version))).
+				Replace(s.text(ctx, texts.SourceVersion))
+		}
+	}
+	return strings.NewReplacer("{result}", content, "{source}", source).Replace(s.text(ctx, texts.SourceModel))
 }
 
 // failureText is what the person reads when an approved step's Task failed

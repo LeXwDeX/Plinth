@@ -25,9 +25,11 @@ func bangResult(h *processingHarness) generation.Task {
 }
 
 func againHarness(t *testing.T) *processingHarness {
-	return newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
+	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 		return []generation.Task{rodinTask(h), bangResult(h)}
 	})
+	h.nothingSelected = true
+	return h
 }
 
 func againHistory(userText string) []chat.Message {

@@ -10,10 +10,10 @@ export type MentionSource = 'history' | 'upload' | 'version' | 'canvas';
 
 /**
  * Where the `@` list shows a candidate (#560): `canvas` is a picture shown by a visible layer of the session's
- * canvas (and the canvas entry itself); `library` is every other picture or model of the session, including a
- * picture that was taken off the canvas, a hidden layer and every 3D model.
+ * canvas (and the canvas entry itself); `model` is every 3D model (#1461); `library` is every other picture of the
+ * session, including one that was taken off the canvas and a hidden layer.
  */
-export type MentionGroup = 'canvas' | 'library';
+export type MentionGroup = 'canvas' | 'model' | 'library';
 
 /** The objects of a session an `@` can name: one entry per referenceable image or model. */
 export interface MentionCandidate {
@@ -27,6 +27,8 @@ export interface MentionCandidate {
   source?: MentionSource;
   /** The name the list shows ("上传的图 1", "2D v3", "图层 2"); history objects show their handle. */
   name?: string;
+  /** What a 3D model is, beside its version ("绑骨"). */
+  detail?: string;
   /** Other names of the same image, found by typing them (a canvas layer that shows a version). */
   aliases?: string[];
   /** Every source the same image was found in (history first). A hidden layer is a `canvas` source too. */
@@ -100,7 +102,21 @@ export interface LayerMentionImage {
   hidden?: boolean;
 }
 
+/** A finished 3D model of the session's version line (its own or one inherited from the session it branched from). */
+export interface ModelMention {
+  /** The version label ("3D v2"). */
+  name: string;
+  taskId: string;
+  /** Every task of the version: a chat handle of any of them names this model. */
+  taskIds: readonly string[];
+  detail?: string;
+  /** Words the filter also finds the model by (the section's own name). */
+  aliases?: readonly string[];
+}
+
 export interface MentionSources {
+  /** #1461: the models an `@` can name; one the chat already shows keeps its server handle. */
+  models?: readonly ModelMention[];
   history: readonly MentionCandidate[];
   uploads: readonly PendingMentionImage[];
   versions: readonly VersionMentionImage[];
@@ -135,9 +151,9 @@ export function mentionIdentity(item: Identity): string {
  * picture is one candidate: when it is found in several places the earliest source keeps it (so a
  * stable server handle wins) and the other names become aliases the filter also matches.
  *
- * #560: the list comes in two sections, the pictures a visible canvas layer shows first (`group: 'canvas'`),
- * then the rest of the session (`group: 'library'`); each section keeps the order above. Grouping only moves
- * entries: every handle is the one it would have without it.
+ * #560: the list comes in sections, the pictures a visible canvas layer shows first (`group: 'canvas'`),
+ * then the 3D models (`group: 'model'`, #1461), then the rest of the session (`group: 'library'`); each section keeps
+ * the order above. Grouping only moves entries: every handle is the one it would have without it.
  */
 export function buildMentionCandidates(sources: MentionSources): MentionCandidate[] {
   const result: MentionCandidate[] = [];
@@ -166,7 +182,20 @@ export function buildMentionCandidates(sources: MentionSources): MentionCandidat
     result.push(candidate);
     if (identity) byIdentity.set(identity, candidate);
   };
-  for (const candidate of sources.history) add({ ...candidate, source: 'history', sources: ['history'], group: 'library' }, undefined);
+  const models = sources.models ?? [];
+  const described = (model: ModelMention | undefined): Partial<MentionCandidate> => (model
+    ? { name: model.name, ...(model.detail ? { detail: model.detail } : {}), aliases: [...(model.detail ? [model.detail] : []), ...(model.aliases ?? [])] }
+    : {});
+  for (const candidate of sources.history) {
+    const model = candidate.kind === 'model' ? models.find((item) => item.taskIds.includes(candidate.taskId ?? '')) : undefined;
+    add({ ...candidate, ...described(model), source: 'history', sources: ['history'], group: candidate.kind === 'model' ? 'model' : 'library' }, undefined);
+  }
+  // A model made in the processing panel or imported has no chat handle yet: like a version's picture it is
+  // written by name and gets its handle from the server when the turn is sent.
+  for (const model of models) {
+    if (sources.history.some((candidate) => candidate.kind === 'model' && model.taskIds.includes(candidate.taskId ?? ''))) continue;
+    add({ handle: mentionToken(model.name), kind: 'model', taskId: model.taskId, ...described(model), source: 'version', sources: ['version'], group: 'model' }, undefined);
+  }
   sources.uploads.forEach((item, index) => {
     add({
       handle: mentionToken(item.name), kind: 'image', url: item.url, name: item.name, source: 'upload', sources: ['upload'], group: 'library', slot: index + 1,
@@ -185,8 +214,14 @@ export function buildMentionCandidates(sources: MentionSources): MentionCandidat
       name: item.name, source: 'canvas', sources: ['canvas'], group: item.hidden ? 'library' : 'canvas',
     }, item.name);
   }
-  // A stable sort: each section keeps the order the entries were found in.
-  return [...result.filter((candidate) => candidate.group === 'canvas'), ...result.filter((candidate) => candidate.group !== 'canvas')];
+  // Each section keeps the order the entries were found in, but the models follow the version line whether or not
+  // they have a handle; a model that is not on it comes last.
+  const place = (candidate: MentionCandidate) => {
+    const index = models.findIndex((model) => model.taskIds.includes(candidate.taskId ?? ''));
+    return index < 0 ? models.length : index;
+  };
+  const of = (group: MentionGroup) => result.filter((candidate) => candidate.group === group);
+  return [...of('canvas'), ...of('model').sort((left, right) => place(left) - place(right)), ...of('library')];
 }
 
 /**
@@ -232,7 +267,9 @@ export function mentionsBoard(text: string, candidates: readonly MentionCandidat
 
 /** The claim that names a candidate to the server (the turn's `selection`); uploads travel as message images instead. */
 export function mentionClaim(candidate: MentionCandidate): ChatAttachmentClaim | null {
-  if (candidate.kind !== 'image' || candidate.board) return null;
+  // A model is named by its task alone: the server picks the task's main file, as the stage does.
+  if (candidate.kind === 'model') return candidate.taskId ? { kind: 'model', taskId: candidate.taskId } : null;
+  if (candidate.board) return null;
   const claim: ChatAttachmentClaim = { kind: 'image' };
   if (candidate.captureId) claim.captureId = candidate.captureId;
   if (candidate.taskId) claim.taskId = candidate.taskId;
@@ -276,7 +313,9 @@ export function mentionsForTurn(
     handled.add(pick.handle);
     const key = mentionKey(pick);
     const current = key ? candidates.find((candidate) => candidate.source !== 'history' && mentionKey(candidate) === key) : undefined;
-    const claim = current ? claimFor(current) : null;
+    // A model's task never changes, so the pick itself says which one it is even when the list no longer has it;
+    // the server then tells the Agent that the model cannot be used.
+    const claim = current ? claimFor(current) : pick.kind === 'model' ? claimFor(pick) : null;
     if (claim) result.push({ token: pick.handle, claim });
   }
   for (const candidate of candidates) {
@@ -284,11 +323,21 @@ export function mentionsForTurn(
     const claim = claimFor(candidate);
     if (claim) result.push({ token: candidate.handle, claim });
   }
+  // A draft written before the model had its handle still names it by version ("@3Dv2").
+  for (const candidate of candidates) {
+    if (candidate.source !== 'history' || candidate.kind !== 'model' || !candidate.name) continue;
+    const token = mentionToken(candidate.name);
+    if (handled.has(token) || candidates.some((other) => other.handle === token) || !mentionsToken(text, token)) continue;
+    handled.add(token);
+    const claim = claimFor(candidate);
+    if (claim) result.push({ token, claim });
+  }
   return result;
 }
 
 /** What identifies a candidate across renumbering: its picture's identity, or its address (a pasted data URI has no identity). */
 function mentionKey(candidate: MentionCandidate): string {
+  if (candidate.kind === 'model') return candidate.taskId ? `model:${candidate.taskId}` : '';
   return mentionIdentity(candidate) || (candidate.url ? `src:${candidate.url}` : '');
 }
 
@@ -349,10 +398,18 @@ export function typedHandles(text: string): string[] {
  * it is not the selected object's own. A written handle is the turn's target and wins over the
  * selection (#557), also when the selected object has no handle of its own (the board, a capture not
  * sent yet): such an object cannot be the one written. Empty when nothing is written or when the
- * text names the selected object.
+ * text names the selected object. A 3D model that has no handle yet is written by its version name
+ * (#1461) and counts like a handle; `currentTaskId` tells whether it is the selected object.
+ * A selected 3D model gives way only to another model: a picture written beside it is a reference for
+ * the step on that model, not another target (#1462).
  */
-export function overridingHandle(text: string, currentHandle: string): string {
-  const typed = typedHandles(text);
-  if (typed.length === 0 || (currentHandle !== '' && typed.includes(currentHandle))) return '';
-  return typed[typed.length - 1];
+export function overridingHandle(
+  text: string, currentHandle: string, candidates: readonly MentionCandidate[] = [], currentTaskId = '',
+  currentKind: 'image' | 'model' = 'image',
+): string {
+  const typed = typedHandles(text).filter((handle) => currentKind !== 'model' || handle.startsWith('@model'));
+  const models = candidates.filter((candidate) => candidate.kind === 'model' && candidate.source === 'version' && mentionsToken(text, candidate.handle));
+  if (currentHandle !== '' && typed.includes(currentHandle)) return '';
+  if (currentTaskId !== '' && models.some((candidate) => candidate.taskId === currentTaskId)) return '';
+  return typed[typed.length - 1] ?? models[models.length - 1]?.handle ?? '';
 }
