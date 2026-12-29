@@ -6449,7 +6449,16 @@ type ChatToolProcessingRevisionSchema struct {
 // projected to the browser, and it declares every category and action the
 // runtime may report.
 type ChatProcessingSchema struct {
-	Failures ChatProcessingFailuresSchema `json:"failures"`
+	// NewModelWords are the words by which a message asks for a model to be
+	// made (#1462). A paid step on a model the same reply made asks first when
+	// the person's message has none of them. Empty disables that question.
+	NewModelWords []string `json:"new_model_words,omitempty"`
+	// NewObjectWords ask for something to be made ("make a chair") and count
+	// the same way, unless the rest of the clause has one of StepObjectWords
+	// ("make a new texture"), which asks for a step on an existing model.
+	NewObjectWords  []string                     `json:"new_object_words,omitempty"`
+	StepObjectWords []string                     `json:"step_object_words,omitempty"`
+	Failures        ChatProcessingFailuresSchema `json:"failures"`
 }
 
 type ChatProcessingFailuresSchema struct {
@@ -6511,7 +6520,11 @@ type ChatToolProcessingMessages struct {
 	// {selected}, {source}, {step} and {reason} are substituted; {reason} is
 	// SelectedSourceIncompatible when no available service accepts the
 	// selected model for the step, otherwise empty. Empty disables the check.
-	SourceConfirmation         string `json:"source_confirmation,omitempty"`
+	SourceConfirmation string `json:"source_confirmation,omitempty"`
+	// SourceChoice refuses a paid step when nothing is selected or named and
+	// the session has several models the step takes (#1462). {step}, {source}
+	// and {models} are substituted. Empty disables the check.
+	SourceChoice               string `json:"source_choice,omitempty"`
 	SelectedSourceIncompatible string `json:"selected_source_incompatible,omitempty"`
 	// SelectedServiceRefused joins {reason} when the service the person (or
 	// the call) asked for cannot take the selected model: {reasons} is each

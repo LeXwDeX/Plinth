@@ -85,7 +85,7 @@ GRANDFATHERED = {
     # +181 bytes: the price shown before processing starts is the one charged (#1449), a product rule.
     # +1255 bytes: which Skills can be picked, why not, and what a queued message or a branch keeps (#1447), product rules.
     # +430 bytes: what a turn after a choice card or an approved plan does with the Skill (#1447), product rules.
-    "docs/product.md": (362028, 3238, 74),
+    "docs/product.md": (362873, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -182,7 +182,7 @@ GRANDFATHERED = {
     # +35 bytes: the line of an ended task wraps (#1437).
     # +541 bytes: the pause of a button that became a confirmation, and where an unsent message is kept (#1441), a frontend data flow change.
     # +683 bytes: where the processing panel gets its price and shows a refusal (#1449), a frontend data flow change.
-    "docs/architecture/04-frontend.md": (210945, 9008, 56),
+    "docs/architecture/04-frontend.md": (211838, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -234,7 +234,7 @@ GRANDFATHERED = {
     # +81 bytes: a production plan the person approved ends that hold, and its steps are held too (#1444).
     # +446 bytes: the read-only quote of a processing plan (#1449), an interface contract.
     # +139 bytes: refused sketches take no place in the concept count (#1447), an execution contract change.
-    "docs/architecture/07-generation-processing.md": (1036698, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1038521, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

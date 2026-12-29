@@ -214,7 +214,7 @@ export function Composer({
     ...images.map((url, index) => ({ url, index, pinned: false, number: index + base })),
     ...(pinnedImage ? [{ url: pinnedImage, index: -1, pinned: true, number: images.length + base }] : []),
   ];
-  const overriding = chip ? overridingHandle(value, chip.handle, mentions, chip.taskId) : '';
+  const overriding = chip ? overridingHandle(value, chip.handle, mentions, chip.taskId, chip.kind) : '';
   const currentName = chip ? formatSchemaText(schemaText(schema, 'ui.studio.composer.chip.current'), { handle: chip.handle || chip.label }) : '';
   // #670: the Skill is named once its catalog is read; until then the name reads as loading, never as its id.
   const skillName = skill.selectedId

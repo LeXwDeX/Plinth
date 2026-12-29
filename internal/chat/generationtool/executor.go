@@ -440,6 +440,7 @@ func (executor *Executor) Execute(
 	}
 	ctx = withCallSkill(ctx, skill)
 	result, err := executor.execute(ctx, command, observe)
+	executor.attachSourceModel(ctx, command, &result)
 	executor.attachStepStanding(ctx, command, &result, state)
 	executor.attachCallSkill(command, &result, *skill)
 	return result, err

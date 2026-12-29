@@ -1677,6 +1677,9 @@ func validateChatToolProcessing(tool ChatToolSchema, capabilityDomains map[schem
 			!strings.Contains(confirmation, "{reason}") || strings.TrimSpace(messages.SelectedSourceIncompatible) == "") {
 		return nil, errors.New("messages.source_confirmation 须包含 {selected}、{source} 与 {reason}，并声明 selected_source_incompatible")
 	}
+	if choice := messages.SourceChoice; choice != "" && !strings.Contains(choice, "{models}") {
+		return nil, errors.New("messages.source_choice 须包含 {models}")
+	}
 	if refused := messages.SelectedServiceRefused; refused != "" &&
 		(!strings.Contains(refused, "{reasons}") || !strings.Contains(messages.SourceConfirmation, "{options}") || messages.Service == nil) {
 		return nil, errors.New("messages.selected_service_refused 须包含 {reasons}，source_confirmation 须包含 {options}，并声明 service")

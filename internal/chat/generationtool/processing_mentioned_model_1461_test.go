@@ -17,11 +17,13 @@ const unnamedArguments = `{"step":"mesh-segmentation","offering_id":"hyper3d/ban
 
 // twoRodins holds two models the same step accepts.
 func twoRodins(t *testing.T) *processingHarness {
-	return newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
+	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 		second := rodinTask(h)
 		second.ID = "rodin-2"
 		return []generation.Task{rodinTask(h), second}
 	})
+	h.nothingSelected = true
+	return h
 }
 
 func twoRodinHistory(texts ...string) []chat.Message {

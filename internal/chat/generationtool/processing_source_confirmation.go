@@ -46,16 +46,23 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	if len(named) > 0 {
 		selectedTask, selectedAsset = named[0].TaskID, ""
 	}
-	if template == "" || selectedTask == "" || selectedTask == string(source.ID) {
+	// A step on the result of this reply's own processing is a step on the
+	// model that processing started from (#25, #1462).
+	origin := executor.replyOrigin(ctx, command, source)
+	if origin.ID != source.ID && slices.ContainsFunc(append(slices.Clone(named), asked...), func(model chat.Attachment) bool { return model.TaskID == string(origin.ID) }) {
 		return nil
 	}
-	for _, call := range command.Turn.ToolCalls {
-		if call.TaskID == string(source.ID) {
-			// This reply made the model for the person's request: the next
-			// step on it needs no question about the selected one (#25).
-			return nil
-		}
+	if selectedTask == "" {
+		return executor.ambiguousSource(ctx, command, source, origin, capability)
 	}
+	if template == "" || selectedTask == string(origin.ID) {
+		return nil
+	}
+	if madeInReply(command, origin.ID) && executor.asksForNewModel(command) {
+		// This reply made the model because the person asked for one (#25).
+		return nil
+	}
+	source = origin
 	handles := map[string]string{}
 	for _, message := range command.ReferenceHistory() {
 		for _, attachment := range message.Attachments {

@@ -1149,7 +1149,7 @@ export function ChatColumn() {
       // #557: the selected object is the default target. A deselected object, or a handle written in the text
       // (which wins over the selection; the chip says so), leaves the object and the artboard out of the turn.
       const skipped = sessionObject != null
-        && (deselectedObjectRef.current === objectKey(sessionObject) || overridingHandle(written, chipHandleRef.current, mentionsRef.current, sessionObject.taskId) !== '');
+        && (deselectedObjectRef.current === objectKey(sessionObject) || overridingHandle(written, chipHandleRef.current, mentionsRef.current, sessionObject.taskId, sessionObject.kind) !== '');
       // #644: the board is the turn's source only on a canvas turn (以画板为主). Then the dashed artboard is
       // rasterised at the chosen output pixels like every other delivery (export, inpaint, merge) and uploaded as
       // an input asset. Every other turn works on the conversation (the current object's own picture, the

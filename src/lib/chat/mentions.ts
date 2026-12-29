@@ -400,11 +400,14 @@ export function typedHandles(text: string): string[] {
  * sent yet): such an object cannot be the one written. Empty when nothing is written or when the
  * text names the selected object. A 3D model that has no handle yet is written by its version name
  * (#1461) and counts like a handle; `currentTaskId` tells whether it is the selected object.
+ * A selected 3D model gives way only to another model: a picture written beside it is a reference for
+ * the step on that model, not another target (#1462).
  */
 export function overridingHandle(
   text: string, currentHandle: string, candidates: readonly MentionCandidate[] = [], currentTaskId = '',
+  currentKind: 'image' | 'model' = 'image',
 ): string {
-  const typed = typedHandles(text);
+  const typed = typedHandles(text).filter((handle) => currentKind !== 'model' || handle.startsWith('@model'));
   const models = candidates.filter((candidate) => candidate.kind === 'model' && candidate.source === 'version' && mentionsToken(text, candidate.handle));
   if (currentHandle !== '' && typed.includes(currentHandle)) return '';
   if (currentTaskId !== '' && models.some((candidate) => candidate.taskId === currentTaskId)) return '';
