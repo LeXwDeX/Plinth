@@ -23670,7 +23670,7 @@
             "Superlove 流行舞 (Superlove_Pop_Dance)": "Superlove pop dance",
             "Trimap 扩展像素": "Trimap expansion (px)",
             "Trimap 模糊半径": "Trimap blur radius",
-            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit.",
+            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform.",
             "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; turning it on automatically switches off textures and PBR; takes longer (progress may stay at 99% for a long time).",
             "精细 (detailed，最高几何质量，额外 +15 积分)": "Detailed (highest geometry quality, +15 credits)",
             "低清图放大": "Upscale low-resolution input",
@@ -36946,7 +36946,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -37875,7 +37875,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -38810,7 +38810,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
