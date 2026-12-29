@@ -139,8 +139,8 @@ GRANDFATHERED = {
     # +158 bytes: the external MCP enum a custom Catalog has to extend for #1444.
     # +569 bytes: that rollback, corrected by the drill on v1.10.0 data.
     # +219 bytes: a canceled, waiting production list is paused before that rollback, and the note a carried Skill gives (#1447).
-    # +393 bytes: the upgrade note of #1459 (what a custom Catalog copies to get Tripo H3.5).
-    "docs/deployment.md": (195579, 1752, 39),
+    # +709 bytes: the upgrade note of #1459 (what a custom Catalog copies to get Tripo H3.5 and its processing steps).
+    "docs/deployment.md": (195895, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -263,7 +263,8 @@ GRANDFATHERED = {
     # +788 bytes: the same rule for the views of a three-view group (#1421), an execution contract.
     # +1693 bytes: which oversized formats a succeeded Task may lack, and why (#1395), a data contract change.
     # +284 bytes: the time each file of a Task was settled (#1358), a data contract change.
-    "docs/architecture/12-three-party-3d.md": (155502, 3323, 58),
+    # +107 bytes: the export options the purposes give the H3.5 multiview model (#1459), a data contract change.
+    "docs/architecture/12-three-party-3d.md": (155609, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
     # +600 bytes: a retired model's panel values apply to its successor on read (#1430), a data contract change.
     # +219 bytes: Tripo H3.5 runs beside H3.1 on the same task flow (#1459), a pointer to provider-schema-architecture.

@@ -33,8 +33,8 @@ export interface ChoiceActionCanvas {
  * - clear_operation: harnessClearSelection keeps the enabled operations and every other setting; nothing is saved when
  *   no function is selected.
  * - switch_operation: harnessOperationSelection fixes the function (and adds it to the enabled operations). The server
- *   refuses a function without a service, so the service is the one harnessAutoSelectOffering adopts: the only available
- *   one. With several or none the person has to choose in the 功能 panel (the rejection says so); once they saved that
+ *   refuses a function without a service, so the service is the one harnessAutoSelectOffering adopts: the first available
+ *   model the function lists, else the only available one. With several or none the person has to choose in the 功能 panel (the rejection says so); once they saved that
  *   selection, answering the card needs no save at all.
  *
  * - continue_on_canvas (#709): saves nothing. It hands the person's previous words to the send, which goes out as a

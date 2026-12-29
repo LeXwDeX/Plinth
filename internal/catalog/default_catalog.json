@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-29.1459.4",
+    "revision": "2026-12-29.1459.5",
     "terminology": {
       "user_facing": [
         {
@@ -3020,7 +3020,7 @@
         "ui.harness.task_source_mode": "模型选择方式",
         "ui.harness.agent_source_help": "可在对话里指定版本；否则用兼容的当前模型，再用唯一兼容来源。找不到或多个来源不明确时会说明。",
         "ui.harness.source_kind": "模型来源",
-      "ui.harness.auto_selected_service": "已自动选择唯一可用服务。保存后生效。",
+      "ui.harness.auto_selected_service": "已自动选择服务。保存后生效。",
       "ui.harness.upload.preview": "查看",
       "ui.harness.upload.preview_title": "查看上传模型",
       "ui.harness.upload.preview_help": "拖动旋转，滚轮缩放。查看不会更改当前对象或功能设置。",
@@ -11886,6 +11886,12 @@
                 "export_texture_size": "2k",
                 "export_pivot_bottom_center": true
               },
+              "tripo/tripo-h3.5-multiview/image-to-3d": {
+                "texture_quality": "standard",
+                "export_texture_format": "PNG",
+                "export_texture_size": "2k",
+                "export_pivot_bottom_center": true
+              },
               "meshy/meshy-t2.5/text-to-3d": {
                 "target_polycount": 20000,
                 "pose_mode": "a-pose"
@@ -12037,6 +12043,12 @@
                 "export_texture_size": "2k",
                 "export_pivot_bottom_center": true
               },
+              "tripo/tripo-h3.5-multiview/image-to-3d": {
+                "texture_quality": "standard",
+                "export_texture_format": "PNG",
+                "export_texture_size": "2k",
+                "export_pivot_bottom_center": true
+              },
               "meshy/meshy-t2.5/text-to-3d": {
                 "target_polycount": 8000
               },
@@ -12155,6 +12167,9 @@
               "tripo/tripo-v3.1-multiview/image-to-3d": {
                 "face_limit": 20000,
                 "smart_low_poly": true,
+                "texture_quality": "standard"
+              },
+              "tripo/tripo-h3.5-multiview/image-to-3d": {
                 "texture_quality": "standard"
               },
               "meshy/meshy-7.5/text-to-3d": {
@@ -18516,7 +18531,7 @@
             "ui.harness.task_source_mode": "Model selection mode",
             "ui.harness.agent_source_help": "Name a version in the chat, or the Agent uses a compatible current model, then the only compatible source. It explains missing or ambiguous sources.",
             "ui.harness.source_kind": "Model source",
-            "ui.harness.auto_selected_service": "The only available service was selected automatically. Takes effect after saving.",
+            "ui.harness.auto_selected_service": "A service was selected automatically. Takes effect after saving.",
             "ui.harness.upload.preview": "View",
             "ui.harness.upload.preview_title": "View uploaded model",
             "ui.harness.upload.preview_help": "Drag to rotate, scroll to zoom. Viewing does not change the current object or feature settings.",
@@ -23692,7 +23707,7 @@
             "Superlove 流行舞 (Superlove_Pop_Dance)": "Superlove pop dance",
             "Trimap 扩展像素": "Trimap expansion (px)",
             "Trimap 模糊半径": "Trimap blur radius",
-            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform.",
+            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform. A model above 150 MB after retexturing, rigging or segmentation cannot be converted to other formats, so that step fails after it is submitted.",
             "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; turning it on automatically switches off textures and PBR; takes longer (progress may stay at 99% for a long time).",
             "精细 (detailed，最高几何质量，额外 +15 积分)": "Detailed (highest geometry quality, +15 credits)",
             "低清图放大": "Upscale low-resolution input",
@@ -36969,7 +36984,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -37897,7 +37912,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -38831,7 +38846,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
           "presentation": {
             "surface": "readonly",
             "control": "number",

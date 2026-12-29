@@ -200,3 +200,31 @@ func TestTripoH35ReplacesH31ExceptForQuadsAndSmartLowPoly1459(t *testing.T) {
 		}
 	}
 }
+
+// The multiview function prefers H3.5 whatever the purpose is, so each purpose
+// that prepares the H3.1 result for real-time use prepares the H3.5 one too.
+func TestTripoH35MultiviewFollowsTheRealTimePurposes1459(t *testing.T) {
+	c, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"game_character", "game_prop", "web_ar"} {
+		checked := false
+		for _, profile := range c.Application().Chat.Model3DUsage.Profiles {
+			if profile.ID != id {
+				continue
+			}
+			checked = true
+			h31, h35 := profile.ParameterOverrides["tripo/tripo-v3.1-multiview/image-to-3d"], profile.ParameterOverrides["tripo/tripo-h3.5-multiview/image-to-3d"]
+			for name, value := range h31 {
+				// H3.5 has no Smart Low-Poly; the purpose's budget caps its faces.
+				if name != "smart_low_poly" && name != "face_limit" && string(h35[name]) != string(value) {
+					t.Errorf("purpose %s: H3.5 multiview %s = %s, want %s", id, name, h35[name], value)
+				}
+			}
+		}
+		if !checked {
+			t.Errorf("no purpose %s", id)
+		}
+	}
+}
