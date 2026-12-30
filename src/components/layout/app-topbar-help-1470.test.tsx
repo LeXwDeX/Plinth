@@ -53,6 +53,20 @@ describe('user guide page (#1470)', () => {
     expect(screen.queryByTestId('guide-language-note')).toBeNull();
   });
 
+  it('goes to a heading again when its link is clicked a second time', () => {
+    window.history.replaceState(null, '', '/help?chapter=04-model-3d');
+    render(<HelpPage />);
+    const link = screen.getByRole('link', { name: '4.2 文生 3D' });
+    const heading = screen.getByRole('heading', { level: 2, name: '4.2 文生 3D' });
+    const scrolled = vi.fn();
+    heading.scrollIntoView = scrolled;
+    fireEvent.click(link);
+    expect(scrolled).toHaveBeenCalled();
+    scrolled.mockClear();
+    fireEvent.click(link);
+    expect(scrolled).toHaveBeenCalled();
+  });
+
   it('falls back to the introduction and says so, and tells other languages it is Chinese', () => {
     const localization = (state.schema as ProductSchema).localization!;
     localization.active_locale = 'en';

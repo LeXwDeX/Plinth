@@ -5,6 +5,17 @@ import type { MarkdownBlock, MarkdownInline } from '@/lib/chat/markdown';
 import { guideChapters, guidePicture, guideSections, headingAnchor, plainText, resolveGuideLink } from './guide';
 
 const directory = new URL('../../../docs/guide/', import.meta.url);
+/** Written out in full: a commit that only changes .md files runs the tests that name them (scripts/host-ci/run.py). */
+const chapterFiles = [
+  'docs/guide/README.md',
+  'docs/guide/01-basics.md',
+  'docs/guide/02-standard-workflow.md',
+  'docs/guide/03-image-2d.md',
+  'docs/guide/04-model-3d.md',
+  'docs/guide/05-2d-to-3d.md',
+  'docs/guide/06-delivery.md',
+  'docs/guide/appendix.md',
+];
 const file = (name: string) => readFileSync(new URL(name, directory));
 
 function inlines(blocks: MarkdownBlock[]): MarkdownInline[] {
@@ -31,7 +42,8 @@ describe('the user guide (#1470)', () => {
     const names = guideChapters.map((chapter) => chapter.name);
     expect(names[0]).toBe('README');
     expect(names.at(-1)).toBe('appendix');
-    expect([...names].sort()).toEqual(readdirSync(directory).filter((name) => name.endsWith('.md')).map((name) => name.slice(0, -3)).sort());
+    expect(names.map((name) => `docs/guide/${name}.md`)).toEqual(chapterFiles);
+    expect([...chapterFiles].sort()).toEqual(readdirSync(directory).filter((name) => name.endsWith('.md')).map((name) => `docs/guide/${name}`).sort());
   });
 
   it.each(guideChapters.map((chapter) => [chapter.name, chapter] as const))('%s: every link, anchor and picture resolves', (name, chapter) => {

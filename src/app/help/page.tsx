@@ -15,6 +15,13 @@ function subscribe(callback: () => void) {
   return () => events.forEach((name) => window.removeEventListener(name, callback));
 }
 
+function scrollToAnchor() {
+  let anchor = '';
+  try { anchor = decodeURIComponent(window.location.hash.slice(1)); } catch { /* A broken address opens the top of the chapter. */ }
+  const target = (anchor && document.getElementById(anchor)) || document.getElementById('guide-top');
+  target?.scrollIntoView();
+}
+
 /** The user guide (#1470): the chapters on the left, with the headings of the open one, and the chapter itself. */
 export default function HelpPage() {
   const { schema, text } = useProductSchema();
@@ -23,12 +30,12 @@ export default function HelpPage() {
   const base = schema.runtime.frontend.client_routes.help ?? '';
   const chapter = guideChapters.find((entry) => entry.name === requested) ?? guideChapters[0];
 
+  useEffect(scrollToAnchor, [chapter.name, hash]);
+  // A link to the address already open changes neither of them, and still goes back to its heading.
   useEffect(() => {
-    let anchor = '';
-    try { anchor = decodeURIComponent(hash.slice(1)); } catch { /* A broken address opens the top of the chapter. */ }
-    const target = (anchor && document.getElementById(anchor)) || document.getElementById('guide-top');
-    target?.scrollIntoView();
-  }, [chapter.name, hash]);
+    window.addEventListener('art-ai:navigate', scrollToAnchor);
+    return () => window.removeEventListener('art-ai:navigate', scrollToAnchor);
+  }, []);
 
   // The guide is written in the default language; every other one says so.
   const localization = schema.localization;

@@ -34,7 +34,7 @@
 
 <img src="images/approval-mode.webp" alt="顶栏的批准方式菜单：自动、审批、严格" width="340" height="444">
 
-切到「严格」后，每个付费步骤都会先出一张卡，写明模型、预计消耗和提示词，点「批准」才开始：
+切到「严格」后，Agent 的每个付费步骤都会先出一张卡，写明模型、预计消耗和提示词，点「批准」才开始：
 
 <img src="images/approval-card.webp" alt="等待批准的卡片" width="427" height="231">
 
