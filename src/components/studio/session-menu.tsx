@@ -94,7 +94,7 @@ export function SessionTitle({ session }: { session: ChatSession }) {
             if (intent === 'save') { event.preventDefault(); void commit(); }
             if (intent === 'cancel') { event.preventDefault(); setDraft(null); }
           }}
-          className="h-7 min-w-0 flex-1 rounded-md border border-ring bg-background px-2 text-[13px] text-foreground outline-none"
+          className="h-7 min-w-0 flex-1 rounded-md border border-ring bg-background px-2 max-[360px]:px-1 text-[13px] text-foreground outline-none"
         />
         {/* The pencil keeps its slot while the field is open, so the menu arrow does not move. */}
         <button
@@ -102,7 +102,7 @@ export function SessionTitle({ session }: { session: ChatSession }) {
           disabled
           aria-label={formatSchemaText(schemaText(schema, 'ui.common.label_value'), { label, value: session.title })}
           data-testid="studio-session-rename"
-          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-50"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-50 max-[360px]:hidden"
         >
           <Pencil aria-hidden className="size-3" />
         </button>
@@ -110,22 +110,23 @@ export function SessionTitle({ session }: { session: ChatSession }) {
     );
   }
   return (
-    <span className="flex w-72 max-w-full min-w-0 items-center gap-1">
+    <span className="relative flex w-72 max-w-full min-w-0 items-center gap-1">
       <HintTooltip name={session.title} className="min-w-0 flex-1">
-        <span className="flex h-7 min-w-0 flex-col justify-center px-2">
+        <span className="flex h-7 min-w-0 flex-col justify-center px-2 max-[360px]:px-0.5">
           <span data-testid="studio-session-name" className="block truncate text-[13px] font-medium leading-4 text-foreground">{session.title}</span>
           <SessionBranchSource session={session} />
         </span>
       </HintTooltip>
-      <HintTooltip name={label} className="shrink-0">
+      {/* #1470: below 360px the pencil would take the title's last pixels, so the title itself is the rename button there. */}
+      <HintTooltip name={label} className="shrink-0 max-[360px]:absolute max-[360px]:inset-0">
         <button
           type="button"
           onClick={() => setDraft(session.title)}
           aria-label={formatSchemaText(schemaText(schema, 'ui.common.label_value'), { label, value: session.title })}
           data-testid="studio-session-rename"
-          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring max-[360px]:size-full max-[360px]:hover:bg-transparent"
         >
-          <Pencil aria-hidden className="size-3" />
+          <Pencil aria-hidden className="size-3 max-[360px]:hidden" />
         </button>
       </HintTooltip>
     </span>
