@@ -1014,6 +1014,19 @@ func (service *Service) otherModelsInChoiceText(quote choiceStepQuote, action *C
 	return named
 }
 
+// NamedTwin returns the Offering of others that a person's text names, sold by
+// another provider under chosen's title (#1471: Nano Banana 3 of Google and of
+// Meshy). None when the text names chosen just as clearly.
+func NamedTwin(text string, chosen generation.Offering, others []generation.Offering) (generation.Offering, bool) {
+	words, title := modelWords(text), modelWords(modelTitle(chosen))
+	for _, other := range others {
+		if modelWords(modelTitle(other)) == title && namesSameTitledModel(words, title, chosen, other) {
+			return other, !namesSameTitledModel(words, title, other, chosen)
+		}
+	}
+	return generation.Offering{}, false
+}
+
 // namesSameTitledModel reports whether an option's text (as modelWords) names
 // other, which another provider sells under the quoted model's title (#1471:
 // Nano Banana 3 of Google and of Meshy). The title alone does not tell them

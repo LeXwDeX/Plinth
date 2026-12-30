@@ -11,9 +11,10 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
-// #1463: two paid 3D calls the source check of processing steps (#1462) never
-// sees. The Agent makes a new model although the person asked for a step on an
-// existing one, or it sends a picture the person did not mean. Like #753 the
+// #1463: paid calls the source check of processing steps (#1462) never sees.
+// The Agent makes a new model although the person asked for a step on an
+// existing one, sends a picture the person did not mean, or runs a model from
+// another provider than the one they named (#1471). Like #753 the
 // call goes back to the Agent once and the person sees nothing of it; the same
 // call in a later round runs. Everything read here is stored with the turn, so
 // a replay after a restart decides the same.
@@ -77,7 +78,43 @@ func (executor *Executor) objectMismatch(ctx context.Context, command chat.ToolC
 	if text := executor.otherPart(ctx, command, latest); text != "" {
 		return text
 	}
+	if text := executor.otherSeller(command, latest); text != "" {
+		return text
+	}
 	return executor.otherPicture(command, latest)
+}
+
+// otherSeller: the message names a model by the provider that sells it, and the
+// call would run the model of the same title from another one (#1471). The model
+// IDs of the two look alike, so the Agent takes the wrong one. A model the
+// person picked for the session is left alone.
+func (executor *Executor) otherSeller(command chat.ToolCommand, latest int) string {
+	if command.Tool.Processing != nil || command.Tool.ModelArgument == "" {
+		return ""
+	}
+	var arguments map[string]json.RawMessage
+	if json.Unmarshal(command.Call.Arguments, &arguments) != nil {
+		return ""
+	}
+	// The step runs with or without pictures; either way the ids differ alike.
+	for _, capability := range []generation.Capability{command.Tool.FallbackCapability, command.Tool.Capability} {
+		if capability == "" {
+			continue
+		}
+		choice, err := executor.chooseOffering(command, capability, arguments, modelInput{}, "")
+		if err != nil || choice.Offering.ID == "" || choice.Source == "user" {
+			continue
+		}
+		available := slices.DeleteFunc(slices.Clone(executor.gateway.Offerings(capability)), func(offering generation.Offering) bool {
+			return !offering.Enabled || !executor.gateway.OfferingAvailable(offering.ID)
+		})
+		if named, found := chat.NamedTwin(command.History[latest].Content, choice.Offering, available); found {
+			return executor.fillText(command, executor.chat.Presentation.Messages.ModelChoiceConflict,
+				"{locked}", executor.localized(command, OfferingModelName(named))+" (model="+named.ModelID+")",
+				"{requested}", executor.localized(command, OfferingModelName(choice.Offering)))
+		}
+	}
+	return ""
 }
 
 // rebuildInsteadOfStep: a selected or named model, words that ask for a step
