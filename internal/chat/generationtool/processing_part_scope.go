@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
@@ -367,11 +368,14 @@ func (executor *Executor) otherPart(ctx context.Context, command chat.ToolComman
 		return ""
 	}
 	var arguments map[string]json.RawMessage
-	processing := command.Tool.Processing
-	if json.Unmarshal(command.Call.Arguments, &arguments) != nil ||
-		rawString(arguments[processing.SourceTaskArgument]) == "" && rawString(arguments[processing.SourceAssetArgument]) == "" {
+	if json.Unmarshal(command.Call.Arguments, &arguments) != nil {
 		return ""
 	}
+	if name := command.Tool.Processing.SourceAssetsArgument; name != "" && arguments[name] != nil {
+		return "" // A merge names its files itself, not one source.
+	}
+	// A call that names no source runs on the selected model, whose part the
+	// person may have written after its version ("3D v2 #3").
 	source, _, rejection, err := executor.resolveProcessingSource(ctx, command, arguments)
 	if err != nil || rejection != nil {
 		return "" // The ordinary path refuses a source that does not resolve.
@@ -484,9 +488,12 @@ func (executor *Executor) choosesPart(ctx context.Context, command chat.ToolComm
 
 // writesNumber finds a number that stands alone in a text. One in a word or in
 // another number ("3D", "v3", "3.5", "3%"), or that counts something ("3 个", "3 天"), is
-// none; "part3" is one.
+// none; "part3" and an ordinal of a part ("第 3 个", "第三个部件") are.
 func writesNumber(text string, number int) bool {
 	text, digits := strings.ToLower(text), strconv.Itoa(number)
+	if numerals := []rune("一二三四五六七八九十"); number <= len(numerals) {
+		text = strings.ReplaceAll(text, "第"+string(numerals[number-1])+"个", "第"+digits+"个")
+	}
 	word := func(char byte) bool { return char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || char == '_' }
 	for offset := 0; ; {
 		at := strings.Index(text[offset:], digits)
@@ -502,5 +509,16 @@ func writesNumber(text string, number int) bool {
 		if counted, _ := utf8.DecodeRuneInString(strings.TrimLeft(after, " ")); !strings.ContainsRune("个张种次遍套份倍天秒分小周月年万千百元积米厘毫", counted) {
 			return true
 		}
+		if strings.HasSuffix(strings.TrimRight(before, " "), "第") && endsPartOrdinal(strings.TrimLeft(after, " ")) {
+			return true
+		}
 	}
+}
+
+// endsPartOrdinal reads what follows the number of an ordinal: "第 3 个" alone
+// or before a word for a part, never "第 3 个方案", "第 3 个版本" or "第 3 张图".
+func endsPartOrdinal(after string) bool {
+	rest, found := strings.CutPrefix(after, "个")
+	next, _ := utf8.DecodeRuneInString(strings.TrimLeft(rest, " "))
+	return found && (!unicode.IsLetter(next) && !unicode.IsDigit(next) || strings.ContainsRune("部零吧", next))
 }

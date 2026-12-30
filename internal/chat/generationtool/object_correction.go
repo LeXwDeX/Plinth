@@ -51,10 +51,10 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 		}
 		// A call on a part or the whole insists only when the same one was handed
 		// back: a rebuild or another part corrected before is no yes to it (#1466).
-		// Nor is a model of another provider one to a wrong picture, or the
-		// other way round (#1471).
+		// Nor is the part corrected before one to a wrong picture. Nor is a model
+		// of another provider, or the other way round (#1471).
 		earlier := executor.earlierMismatch(ctx, command, call, latest, mismatch)
-		if earlier != "" && (part == "" || earlier == part) &&
+		if earlier != "" && (part == "" && earlier != executor.earlierMismatch(ctx, command, call, latest, executor.otherPart) || earlier == part) &&
 			(text == seller) == (earlier == executor.earlierMismatch(ctx, command, call, latest, otherSeller)) {
 			return chat.ToolResult{}, false
 		}
