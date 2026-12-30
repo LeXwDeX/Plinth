@@ -861,7 +861,9 @@ func TestAPaidRevisionOfAFreePlanOnTheFirstPartIsAskedOnce_1466(t *testing.T) {
 	}{
 		{"@model2#1 改用付费的重拓扑", false, true}, {"改用付费的重拓扑", false, false}, {"把第 1 步改成付费的重拓扑", false, false},
 		{"1 号", true, true}, {"@model2#1", true, true}, {"1 号", false, false}, {"3 号", true, false},
-		{"把第 1 步改掉", true, false}, {"不要 1 号，用 3 号", true, false}, {"@model2#1 和 #3", true, false}, {"整个 @model2", true, false},
+		{"把第 1 步改掉", true, false}, {"不要 1 号，用 3 号", true, false}, {"不要 1 号", true, false}, {"别用第 1 个部件", true, false},
+		{"不要 @model2#1", true, false}, {"不要 @model2#1", false, false}, {"不要再问了，1 号", true, true},
+		{"@model2#1 和 #3", true, false}, {"整个 @model2", true, false},
 	} {
 		h := newAgentPlanHarness(t, "manual", true)
 		h.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))

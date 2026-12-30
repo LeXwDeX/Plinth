@@ -531,7 +531,7 @@ func (executor *Executor) splitRevisionQuestion(ctx context.Context, command cha
 // meansFirstPart tells a plan on the first part of a split model from one on the
 // whole, which stores the same file: the person's latest message writes that
 // part and no other, or answers with its number after a paid revision of this
-// free plan was refused.
+// free plan was refused. A part they declined ("不要 1 号") is not meant.
 func (executor *Executor) meansFirstPart(ctx context.Context, command chat.ToolCommand, source generation.Task, planID string,
 	pays func(reviseProcessingArguments) bool) bool {
 	latest := executor.latestUserIndex(command.History, len(command.History))
@@ -539,6 +539,9 @@ func (executor *Executor) meansFirstPart(ctx context.Context, command chat.ToolC
 		return false
 	}
 	text := command.History[latest].Content
+	if executor.declines(text, handleOf(command, source.ID)) || executor.declines(text, "1") {
+		return false
+	}
 	other := func(part int) bool { return part != 1 }
 	if written, whole := executor.partsWritten(ctx, command, source, text); len(written) > 0 || whole {
 		return !whole && !slices.ContainsFunc(written, other)
@@ -555,6 +558,22 @@ func (executor *Executor) meansFirstPart(ctx context.Context, command chat.ToolC
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// declines reports a negation shortly before any mention of name in a text.
+func (executor *Executor) declines(text, name string) bool {
+	text, name = chat.ASCIILower(text), chat.ASCIILower(name)
+	for offset := 0; name != ""; {
+		at := strings.Index(text[offset:], name)
+		if at < 0 {
+			return false
+		}
+		if executor.negatedAt(text, offset+at) {
+			return true
+		}
+		offset += at + len(name)
 	}
 	return false
 }
