@@ -716,3 +716,27 @@ func TestAPlanDoesNotPayForThePartOfItsOwnSplit_1466(t *testing.T) {
 		}
 	}
 }
+
+// The page selects a split model with its first file, which is no choice of a
+// part; another file of it is one, and is not asked about again.
+func TestASelectedPartIsTheSourceOfACallWithoutOne_1466(t *testing.T) {
+	for _, source := range []string{"", `,"source_task_id":"@selected"`} {
+		for asset, runs := range map[string]bool{"split-1-model-1": false, "split-1-model-3": true} {
+			for text, names := range map[string]bool{"换贴图": false, "给 @model2 换贴图": true} {
+				if names && source != "" {
+					continue
+				}
+				h := splitHarness(t)
+				options := chat.TurnOptions{Selection: []chat.Attachment{{Handle: "@model2", Kind: chat.AttachmentKindModel,
+					Role: chat.AttachmentRoleGenerated, TaskID: "split-1", AssetID: asset}}}
+				result, _ := h.runWith("owner-a", "session-a", "retexture_model",
+					`{"offering_id":"meshy/processing/retexture","prompt":"mossy"`+source+`}`, partHistory(text, "", ""), options)
+				if want := runs && !names; result.NoSubmission == want {
+					t.Errorf("%s %q %q: %s", asset, source, text, result.AgentContent)
+				} else if want && !strings.Contains(string(h.gateway.frozen[0].Input), asset) {
+					t.Errorf("%s %q: another file was used: %s", asset, source, h.gateway.frozen[0].Input)
+				}
+			}
+		}
+	}
+}

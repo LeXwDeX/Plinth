@@ -24,7 +24,30 @@ func (executor *Executor) callPart(command chat.ToolCommand, arguments map[strin
 	if _, _, part, ok := executor.partToken(rawString(arguments[processing.SourceTaskArgument])); ok {
 		return part
 	}
-	return assetPart(source, rawString(arguments[processing.SourceAssetArgument]))
+	if part := assetPart(source, rawString(arguments[processing.SourceAssetArgument])); part > 0 {
+		return part
+	}
+	return executor.selectedPart(command, arguments, source)
+}
+
+// selectedPart is the part the selection stands for in a call that names no
+// source of its own. The page selects a split model with its first file, so that
+// file means the whole model; only a later one is a part somebody picked.
+func (executor *Executor) selectedPart(command chat.ToolCommand, arguments map[string]json.RawMessage, source generation.Task) int {
+	processing := command.Tool.Processing
+	token := rawString(arguments[processing.SourceTaskArgument])
+	if rawString(arguments[processing.SourceAssetArgument]) != "" || token != "" && !executor.handlePolicy().IsSelectionAlias(token) {
+		return 0
+	}
+	latest := executor.latestUserIndex(command.History, len(command.History))
+	if token == "" && latest >= 0 && len(modelsNamedIn(command, command.History[latest].Content)) > 0 {
+		return 0 // The model they named is the source, not the selected file.
+	}
+	task, asset := selectedModelTask(command)
+	if part := assetPart(source, asset); task == string(source.ID) && part > 1 {
+		return part
+	}
+	return 0
 }
 
 // assetPart is the number of the part a file of a split result is; 0 for a

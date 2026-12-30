@@ -1707,7 +1707,7 @@ func (executor *Executor) resolveProcessingSource(
 func (executor *Executor) resolveModelSource(
 	ctx context.Context, command chat.ToolCommand, taskID, assetID string, contract modelSourceContract,
 ) (generation.Task, generation.AssetID, *processingRejection, error) {
-	explicitAsset := assetID != ""
+	explicitAsset, calledTask := assetID != "", taskID
 	notFound := &processingRejection{message: contract.SourceNotFound}
 	policy := executor.handlePolicy()
 	// A chat handle names a model, not one of its files: the file it recorded
@@ -1808,6 +1808,13 @@ func (executor *Executor) resolveModelSource(
 			return generation.Task{}, "", &processingRejection{
 				message: executor.handleFailure(command, &chat.UnknownHandleError{Handle: partToken, Reason: "unknown"}).Error(),
 			}, nil
+		}
+	}
+	if !explicitAsset && policy.IsSelectionAlias(calledTask) {
+		// The conversation records a split model with its first file; the
+		// selection may be another part of it (#1466).
+		if selected, asset := selectedModelTask(command); selected == string(task.ID) && assetPart(task, asset) > 1 {
+			assetID = asset
 		}
 	}
 	if handleNamesModel || assetID == "" {
