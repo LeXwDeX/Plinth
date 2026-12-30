@@ -36,6 +36,10 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 	if text == "" {
 		return chat.ToolResult{}, false
 	}
+	otherSeller := func(_ context.Context, command chat.ToolCommand, latest int) string {
+		return executor.otherSeller(command, latest)
+	}
+	seller := executor.otherSeller(command, latest)
 	round := chat.ToolCallRound(command.Call.ID)
 	if limit := executor.chat.Agent.MaxToolRoundsPerTurn; limit > 0 && round+1 >= limit {
 		// Handed back this late, the step would not run in this reply at all.
@@ -47,7 +51,11 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 		}
 		// A call on a part or the whole insists only when the same one was handed
 		// back: a rebuild or another part corrected before is no yes to it (#1466).
-		if earlier := executor.earlierMismatch(ctx, command, call, latest, mismatch); earlier != "" && (part == "" || earlier == part) {
+		// Nor is a model of another provider one to a wrong picture, or the
+		// other way round (#1471).
+		earlier := executor.earlierMismatch(ctx, command, call, latest, mismatch)
+		if earlier != "" && (part == "" || earlier == part) &&
+			(text == seller) == (earlier == executor.earlierMismatch(ctx, command, call, latest, otherSeller)) {
 			return chat.ToolResult{}, false
 		}
 	}
@@ -87,9 +95,11 @@ func (executor *Executor) objectMismatch(ctx context.Context, command chat.ToolC
 // otherSeller: the message names a model by the provider that sells it, and the
 // call would run the model of the same title from another one (#1471). The model
 // IDs of the two look alike, so the Agent takes the wrong one. A model the
-// person picked for the session is left alone.
+// person picked for the session is left alone, and one they declined ("not
+// Meshy's") is not named.
 func (executor *Executor) otherSeller(command chat.ToolCommand, latest int) string {
-	if command.Tool.Processing != nil || command.Tool.ModelArgument == "" {
+	template := executor.chat.Processing.SellerCorrection
+	if template == "" || command.Tool.Processing != nil || command.Tool.ModelArgument == "" {
 		return ""
 	}
 	var arguments map[string]json.RawMessage
@@ -108,9 +118,16 @@ func (executor *Executor) otherSeller(command chat.ToolCommand, latest int) stri
 		available := slices.DeleteFunc(slices.Clone(executor.gateway.Offerings(capability)), func(offering generation.Offering) bool {
 			return !offering.Enabled || !executor.gateway.OfferingAvailable(offering.ID)
 		})
-		if named, found := chat.NamedTwin(command.History[latest].Content, choice.Offering, available); found {
-			return executor.fillText(command, executor.chat.Presentation.Messages.ModelChoiceConflict,
-				"{locked}", executor.localized(command, OfferingModelName(named))+" (model="+named.ModelID+")",
+		// The page shows names in the person's language: "Nano Banana 3 (Latest)".
+		text := strings.ToLower(command.History[latest].Content)
+		for _, offering := range append(slices.Clone(available), choice.Offering) {
+			if shown := strings.ToLower(executor.localized(command, offering.ModelName)); shown != "" {
+				text = strings.ReplaceAll(text, shown, strings.ToLower(offering.ModelName))
+			}
+		}
+		if named, found := chat.NamedTwin(text, choice.Offering, available, executor.negatedAt); found {
+			return executor.fillText(command, template,
+				"{named}", executor.localized(command, OfferingModelName(named))+" (model="+named.ModelID+")",
 				"{requested}", executor.localized(command, OfferingModelName(choice.Offering)))
 		}
 	}

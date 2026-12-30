@@ -51,11 +51,13 @@ OVERSIZE = {
     # +33: optional texts and word lists of existing structs, with their comments (#1461, #1462, #1463).
     # +2: one optional route of an existing struct, with its comment (#1470).
     # +5: one optional field of an existing struct, with its comment (#1471).
-    "internal/catalog/schema_types.go": 8677,
+    # +3: the text that hands back a model of the wrong provider (#1471).
+    "internal/catalog/schema_types.go": 8680,
     # +5: the check that views outside the view order come after it, in the existing function (#1391).
     # +3: the call of the echo spellings' check, which has its own file (#1405).
     # +14: the placeholder checks of those texts, in the existing functions (#1461, #1462, #1463).
-    "internal/catalog/chat_validation.go": 4912,
+    # +3: its placeholder check (#1471).
+    "internal/catalog/chat_validation.go": 4915,
     # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
     # +6: a correction that breaks off or says nothing ends the reply as it was before it (#1430).
     # +5: the calls that settle a turn's Skill, which are in skill_tool.go, and one field of an existing struct (#1447).

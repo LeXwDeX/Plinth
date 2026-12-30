@@ -1016,15 +1016,53 @@ func (service *Service) otherModelsInChoiceText(quote choiceStepQuote, action *C
 
 // NamedTwin returns the Offering of others that a person's text names, sold by
 // another provider under chosen's title (#1471: Nano Banana 3 of Google and of
-// Meshy). None when the text names chosen just as clearly.
-func NamedTwin(text string, chosen generation.Offering, others []generation.Offering) (generation.Offering, bool) {
-	words, title := modelWords(text), modelWords(modelTitle(chosen))
+// Meshy). None when the text names chosen just as clearly. A mention that
+// declined reports at its offset ("not Meshy's Nano Banana 3") names nothing.
+func NamedTwin(text string, chosen generation.Offering, others []generation.Offering, declined func(text string, at int) bool) (generation.Offering, bool) {
+	// A line break ends a clause, and modelWords folds it into a space.
+	words, title := modelWords(strings.ReplaceAll(text, "\n", "；")), modelWords(modelTitle(chosen))
 	for _, other := range others {
-		if modelWords(modelTitle(other)) == title && namesSameTitledModel(words, title, chosen, other) {
-			return other, !namesSameTitledModel(words, title, other, chosen)
+		if other.ProviderID == chosen.ProviderID || modelWords(modelTitle(other)) != title {
+			continue
+		}
+		kept := withoutDeclined(words, title, declined, chosen, other)
+		if namesSameTitledModel(kept, title, chosen, other) {
+			return other, !namesSameTitledModel(kept, title, other, chosen)
 		}
 	}
 	return generation.Offering{}, false
+}
+
+// withoutDeclined cuts the declined mentions of same-titled models out of a
+// text (as modelWords): the model ID or the title, with the brand before it.
+func withoutDeclined(words, title string, declined func(text string, at int) bool, offerings ...generation.Offering) string {
+	var names, brands []string
+	for _, offering := range offerings {
+		names = append(names, modelWords(offering.ModelID))
+		for _, brand := range ServiceBrands(offering) {
+			brands = append(brands, ASCIILower(brand))
+		}
+	}
+	for _, name := range append(names, title) {
+		offsets := WordOffsets(words, name)
+		for index := len(offsets) - 1; index >= 0; index-- {
+			at := offsets[index]
+			start, before := at, strings.TrimRight(words[:at], " ")
+			for _, link := range []string{"的", "'s", "’s"} {
+				before = strings.TrimSuffix(before, link)
+			}
+			before = strings.TrimRight(before, " ")
+			for _, brand := range brands {
+				if strings.HasSuffix(before, brand) {
+					start = min(start, len(before)-len(brand))
+				}
+			}
+			if declined(words, start) {
+				words = words[:start] + ";" + words[at+len(name):]
+			}
+		}
+	}
+	return words
 }
 
 // namesSameTitledModel reports whether an option's text (as modelWords) names

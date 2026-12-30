@@ -6466,6 +6466,9 @@ type ChatProcessingSchema struct {
 	// PartCorrection ({parts}, {source}) hands a step back once when the person
 	// meant parts of a split model and the call names the whole or another part (#1466).
 	PartCorrection string `json:"part_correction,omitempty"`
+	// SellerCorrection ({named}, {requested}) hands a call back once when the message
+	// names a model by its provider and the call runs the same-titled one of another (#1471).
+	SellerCorrection string `json:"seller_correction,omitempty"`
 	// SplitSource ({source}, {parts}) asks which part a paid step should work on when
 	// its call names a whole split model but the service takes one file (#1466).
 	SplitSource string `json:"split_source,omitempty"`

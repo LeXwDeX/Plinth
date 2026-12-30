@@ -146,7 +146,7 @@ GRANDFATHERED = {
     # +282 bytes: how to go back from v1.10.3 to v1.10.2 (#1466).
     # +368 bytes: the upgrade and rollback note of #1470 (an optional route and its texts).
     # +921 bytes: the upgrade and rollback note of #1471 (what a custom Catalog copies, and a field older images refuse).
-    "docs/deployment.md": (197466, 1752, 39),
+    "docs/deployment.md": (197564, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -257,7 +257,7 @@ GRANDFATHERED = {
     # an execution contract.
     # +1671 bytes: what each saved record of a removed model does after an upgrade, and two services of one name (#1471), an execution contract.
     # #1471: a step on the model of the provider the person named, +1 entry.
-    "docs/architecture/07-generation-processing.md": (1044948, 7256, 389),
+    "docs/architecture/07-generation-processing.md": (1045058, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).
