@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-30.1471.2",
+    "revision": "2026-12-30.1471.3",
     "terminology": {
       "user_facing": [
         {
@@ -9440,7 +9440,7 @@
               },
               "model": {
                 "type": "string",
-                "description": "Optional image model to run, by model id or Offering id. The session's explicit 2D pick wins over it; pass the model a craft brief names for the step and the model you told the person you would use; omit it when nobody named one and let the 2D purpose recommend one. When redoing or correcting a result of this session, pass the model that made it unless the person asks otherwise, and say so before switching models."
+                "description": "Optional image model to run, by model id or Offering id. The session's explicit 2D pick wins over it; pass the model a craft brief names for the step and the model you told the person you would use; omit it when nobody named one and let the 2D purpose recommend one. When redoing or correcting a result of this session, pass the model that made it unless the person asks otherwise, and say so before switching models. Two providers may sell one model under ids that look alike; when the person names the model with its provider, take the id from list_offerings, never from memory."
               },
               "reference_image_indices": {
                 "type": "array",
@@ -11058,7 +11058,7 @@
               },
               "model": {
                 "type": "string",
-                "description": "Optional image model to run, by model id or Offering id, chosen by the same layers as refine_image. The session's explicit 2D pick wins over it; omit it when the person has not asked for a particular model and let the 2D purpose recommend one."
+                "description": "Optional image model to run, by model id or Offering id, chosen by the same layers as refine_image. The session's explicit 2D pick wins over it; omit it when the person has not asked for a particular model and let the 2D purpose recommend one. Two providers may sell one model under ids that look alike; when the person names the model with its provider, take the id from list_offerings, never from memory."
               },
               "reference_handles": {
                 "type": "array",

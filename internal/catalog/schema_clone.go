@@ -53,7 +53,8 @@ func cloneAssetList(source *AssetListSchema) *AssetListSchema {
 		review.ReturnReasons = make([]AssetListReturnReasonSchema, len(source.Review.ReturnReasons))
 		for index, reason := range source.Review.ReturnReasons {
 			review.ReturnReasons[index] = reason
-			review.ReturnReasons[index].Kinds = append([]string(nil), reason.Kinds...)
+			// Empty means every kind; the page reads it as a list, never null (#1474).
+			review.ReturnReasons[index].Kinds = append([]string{}, reason.Kinds...)
 		}
 		if source.Review.Archive != nil {
 			archive := *source.Review.Archive
