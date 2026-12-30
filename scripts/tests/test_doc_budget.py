@@ -248,7 +248,9 @@ GRANDFATHERED = {
     # +128 bytes: the result names the part, and a model without parts has none (#1466), an execution contract.
     # +348 bytes: a paid step never runs on a whole split model (#1466), an execution contract.
     # +99 bytes: nor on what a free step or the same plan made of it (#1466), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1041665, 7256, 388),
+    # +1125 bytes, one line over 500 characters: which Task a call and a stop find after a redrawn front view (#1469),
+    # an execution contract.
+    "docs/architecture/07-generation-processing.md": (1042814, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).
