@@ -45,7 +45,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	}
 	// A step on the result of this reply's own processing is a step on the
 	// model that processing started from (#25, #1462).
-	origin, settled := executor.replyOrigin(ctx, command, source)
+	origin, part, settled := executor.replyOrigin(ctx, command, arguments, source)
 	// A model that cannot be used is another one too: naming it is no yes.
 	answeredAnother := len(named) > 0 || len(command.Options.UnavailableModels) > 0
 	if settled {
@@ -54,7 +54,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	if origin.ID != source.ID && slices.ContainsFunc(append(slices.Clone(named), asked...), func(model chat.Attachment) bool { return model.TaskID == string(origin.ID) }) {
 		return nil
 	}
-	if len(named) == 0 && len(asked) > 0 && !executor.cardOffered(ctx, command, origin.ID) {
+	if len(named) == 0 && len(asked) > 0 && !executor.cardOffered(ctx, command, origin) {
 		// The answer of a card goes on with the model named before the card,
 		// not with the one the workspace has selected by now.
 		named = asked
@@ -70,7 +70,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 		selectedTask, selectedAsset = unavailable[0], ""
 	}
 	if selectedTask == "" {
-		return executor.ambiguousSource(ctx, command, arguments, source, origin, capability)
+		return executor.ambiguousSource(ctx, command, source, origin, part, capability)
 	}
 	if template == "" || selectedTask == string(origin.ID) {
 		return nil
@@ -78,10 +78,6 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	if madeInReply(command, origin.ID) && executor.asksForNewModel(ctx, command) {
 		// This reply made the model because the person asked for one (#25).
 		return nil
-	}
-	part := 0
-	if origin.ID == source.ID {
-		part = executor.callPart(command, arguments, source)
 	}
 	source = origin
 	handles := map[string]string{}
@@ -133,33 +129,10 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	if latest >= 0 && !answeredAnother {
 		// The person answered the question this tool asked about the model in
 		// the Agent's previous reply (a call on it that submitted nothing).
-		// A call without a source ran on the one model that message named.
-		var before []chat.Attachment
-		if user := executor.latestUserIndex(command.History, latest); user >= 0 {
-			before = modelsNamedIn(command, command.History[user].Content)
-		}
-		for index := latest - 1; index >= 0; index-- {
-			previous := command.History[index]
-			if previous.Role == userRole {
-				break
-			}
-			for at, call := range previous.ToolCalls {
-				if call.TaskID != "" || call.Name != command.Tool.Name || ranLater(command, previous.ToolCalls, at) {
-					continue
-				}
-				var earlier map[string]json.RawMessage
-				if json.Unmarshal(call.Arguments, &earlier) != nil {
-					continue
-				}
-				token := rawString(earlier[processing.SourceTaskArgument])
-				unnamed := token == "" && rawString(earlier[processing.SourceAssetArgument]) == ""
-				// The answer settles the part that was asked about, not the
-				// whole model or another part (#1466).
-				if executor.callNames(command, earlier, source) && executor.callPart(command, earlier, source) == part ||
-					unnamed && len(before) == 1 && before[0].TaskID == string(source.ID) {
-					return nil
-				}
-			}
+		// The answer settles the part that was asked about, not the whole model
+		// or another part (#1466).
+		if slices.Contains(executor.refusedParts(command, latest, source), part) {
+			return nil
 		}
 		// #321 H: the person answered the question a call of this tool
 		// proposed this very model in (the model the refused one was made

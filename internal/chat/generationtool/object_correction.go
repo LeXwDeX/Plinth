@@ -21,10 +21,16 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 	latest := executor.latestUserIndex(command.History, len(command.History))
 	options := command.Options
 	if latest < 0 || command.History[latest].ServerGenerated || options.PlanContinuation != "" || options.InputSource != "" ||
-		options.Multiview != nil || executor.answersCard(ctx, command) {
+		options.Multiview != nil {
 		return chat.ToolResult{}, false
 	}
-	text := executor.objectMismatch(ctx, command, latest)
+	mismatch := executor.objectMismatch
+	if executor.answersCard(ctx, command) {
+		// A card's answer says nothing new about pictures or a new model, but it
+		// goes on with the part the card was opened for (#1466).
+		mismatch = executor.otherPart
+	}
+	text := mismatch(ctx, command, latest)
 	if text == "" {
 		return chat.ToolResult{}, false
 	}
@@ -34,7 +40,7 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 		return chat.ToolResult{}, false
 	}
 	for _, call := range command.EarlierCalls {
-		if chat.ToolCallRound(call.ID) < round && executor.mismatchedBefore(ctx, command, call, latest) {
+		if chat.ToolCallRound(call.ID) < round && executor.mismatchedBefore(ctx, command, call, latest, mismatch) {
 			return chat.ToolResult{}, false
 		}
 	}
@@ -44,12 +50,13 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 	return chat.ToolResult{Error: text, NoSubmission: true, NotFailure: true}, true
 }
 
-func (executor *Executor) mismatchedBefore(ctx context.Context, command chat.ToolCommand, call chat.ToolCall, latest int) bool {
+func (executor *Executor) mismatchedBefore(ctx context.Context, command chat.ToolCommand, call chat.ToolCall, latest int,
+	mismatch func(context.Context, chat.ToolCommand, int) string) bool {
 	for _, tool := range executor.chat.Tools {
 		if tool.Name == call.Name {
 			command.Tool = tool
 			command.Call.ID, command.Call.Name, command.Call.Arguments = call.ID, call.Name, call.Arguments
-			return executor.objectMismatch(ctx, command, latest) != ""
+			return mismatch(ctx, command, latest) != ""
 		}
 	}
 	return false
@@ -147,12 +154,11 @@ func (executor *Executor) asksForModelStep(capability generation.Capability, tex
 // writtenHandle is a model's handle as the lower-case text writes it: with the
 // number of the part when only a part is named (@model2#3).
 func writtenHandle(text, handle string) string {
-	_, after, found := strings.Cut(text, strings.ToLower(handle)+"#")
-	digits := len(after) - len(strings.TrimLeft(after, "0123456789"))
-	if !found || digits == 0 {
+	parts, _ := writtenParts(text, handle)
+	if len(parts) == 0 {
 		return handle
 	}
-	return handle + "#" + after[:digits]
+	return partName(handle, parts[0])
 }
 
 // otherPicture: the person named pictures (else selected some, else attached

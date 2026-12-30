@@ -9,6 +9,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // #1466: a part of a split model (@model2#3) is not the whole model. A question
@@ -22,13 +23,35 @@ func (executor *Executor) callPart(command chat.ToolCommand, arguments map[strin
 	if _, _, part, ok := executor.handlePolicy().ParsePart(rawString(arguments[processing.SourceTaskArgument])); ok {
 		return part
 	}
-	id := rawString(arguments[processing.SourceAssetArgument])
+	return assetPart(source, rawString(arguments[processing.SourceAssetArgument]))
+}
+
+// assetPart is the number of the part a file of a split result is; 0 for a
+// file of any other model.
+func assetPart(source generation.Task, id string) int {
 	if id == "" || !slices.ContainsFunc(source.Assets, func(asset generation.Asset) bool { return asset.Role == "parts_manifest" }) {
 		return 0
 	}
 	for _, asset := range source.Assets {
 		if string(asset.ID) == id && asset.Role == modelRole {
 			return asset.Ordinal
+		}
+	}
+	return 0
+}
+
+// madeFromPart is the part of parent a processing result was made from, read
+// from its frozen input like parentModel; 0 is the whole model.
+func madeFromPart(task, parent generation.Task) int {
+	var input map[string]json.RawMessage
+	if json.Unmarshal(task.Input, &input) != nil {
+		return 0
+	}
+	for _, parameter := range task.Offering.Parameters {
+		if role, isSource := schema.SourceParameterRole(parameter); isSource && role == schema.SemanticSourceAsset {
+			if part := assetPart(parent, rawString(input[parameter.Name])); part > 0 {
+				return part
+			}
 		}
 	}
 	return 0
@@ -73,17 +96,52 @@ func partName(handle string, part int) string {
 }
 
 // refusedParts are the parts of the model (0 the whole) the calls of this tool
-// named in the reply before the person's latest message, submitting nothing.
+// named in the reply before the person's latest message, submitting nothing. A
+// call without a source is about what the message before that reply names. A
+// call on the whole model that a later round replaced with one on a part was
+// handed back to the Agent: nobody asked the person about it. Nor about one
+// outside the only parts that message writes: the parts it writes stay meant.
 func (executor *Executor) refusedParts(command chat.ToolCommand, latest int, source generation.Task) []int {
 	var parts []int
-	for _, message := range command.History[executor.latestUserIndex(command.History, latest)+1 : latest] {
+	user := executor.latestUserIndex(command.History, latest)
+	var written []int
+	whole := false
+	if user >= 0 {
+		written, whole = writtenParts(command.History[user].Content, handleOf(command, source.ID))
+	}
+	for _, message := range command.History[user+1 : latest] {
+		wholeRound, partRound := -1, -1
 		for at, call := range message.ToolCalls {
 			var arguments map[string]json.RawMessage
-			if call.TaskID != "" || call.Name != command.Tool.Name || ranLater(command, message.ToolCalls, at) ||
-				json.Unmarshal(call.Arguments, &arguments) != nil || !executor.callNames(command, arguments, source) {
+			if call.TaskID != "" || call.Name != command.Tool.Name || executor.ranLater(command, message.ToolCalls, at, source) ||
+				json.Unmarshal(call.Arguments, &arguments) != nil {
 				continue
 			}
-			parts = append(parts, executor.callPart(command, arguments, source))
+			if executor.callNames(command, arguments, source) {
+				part := executor.callPart(command, arguments, source)
+				if len(written) > 0 && !whole && !slices.Contains(written, part) {
+					parts = append(parts, written...)
+				} else if part > 0 {
+					parts, partRound = append(parts, part), max(partRound, chat.ToolCallRound(call.ID))
+				} else {
+					wholeRound = max(wholeRound, chat.ToolCallRound(call.ID))
+				}
+				continue
+			}
+			processing := command.Tool.Processing
+			if user < 0 || rawString(arguments[processing.SourceTaskArgument]) != "" || rawString(arguments[processing.SourceAssetArgument]) != "" {
+				continue
+			}
+			before := modelsNamedIn(command, command.History[user].Content)
+			if len(before) != 1 || before[0].TaskID != string(source.ID) {
+				continue
+			}
+			if parts = append(parts, written...); whole {
+				parts = append(parts, 0)
+			}
+		}
+		if wholeRound >= 0 && wholeRound >= partRound {
+			parts = append(parts, 0)
 		}
 	}
 	return parts
@@ -102,7 +160,13 @@ func writtenParts(text, handle string) (parts []int, whole bool) {
 		if after != "" && after[0] >= '0' && after[0] <= '9' {
 			continue // Another model: @model12 is not @model1.
 		}
+		// The composer writes a space after a picked model ("@model2 #3"), and a
+		// Chinese keyboard may write a full-width sign.
+		after = strings.TrimLeft(after, " \u00a0\u3000")
 		number, isPart := strings.CutPrefix(after, "#")
+		if !isPart {
+			number, isPart = strings.CutPrefix(after, "＃")
+		}
 		digits := number[:len(number)-len(strings.TrimLeft(number, "0123456789"))]
 		if part, err := strconv.Atoi(digits); isPart && err == nil && part > 0 {
 			parts = append(parts, part)
@@ -133,7 +197,15 @@ func (executor *Executor) otherPart(ctx context.Context, command chat.ToolComman
 	text := command.History[latest].Content
 	meant, whole := writtenParts(text, handle)
 	if len(meant) == 0 && !whole && len(modelsNamedIn(command, text)) == 0 && len(command.Options.UnavailableModels) == 0 {
+		labels := executor.versionLabels(ctx, command.OwnerID, command.SessionID)
+		if namesVersion(text, labels[source.ID]) || namesAnotherVersion(text, source.ID, labels) ||
+			executor.pickedOptionNames(ctx, command, source.ID, labels) {
+			return "" // They named a model by its version, or picked an option that does.
+		}
 		meant = executor.refusedParts(command, latest, source)
+		if earlier := executor.latestUserIndex(command.History, latest); len(meant) == 0 && earlier >= 0 && executor.answersCard(ctx, command) {
+			meant, whole = writtenParts(command.History[earlier].Content, handle)
+		}
 	}
 	if whole || len(meant) == 0 || slices.Contains(meant, 0) || slices.Contains(meant, executor.callPart(command, arguments, source)) {
 		return ""
