@@ -144,8 +144,9 @@ GRANDFATHERED = {
     # +219 bytes: a canceled, waiting production list is paused before that rollback, and the note a carried Skill gives (#1447).
     # +709 bytes: the upgrade note of #1459 (what a custom Catalog copies to get Tripo H3.5 and its processing steps).
     # +282 bytes: how to go back from v1.10.3 to v1.10.2 (#1466).
+    # +368 bytes: the upgrade and rollback note of #1470 (an optional route and its texts).
     # +921 bytes: the upgrade and rollback note of #1471 (what a custom Catalog copies, and a field older images refuse).
-    "docs/deployment.md": (197098, 1752, 39),
+    "docs/deployment.md": (197466, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -191,7 +192,8 @@ GRANDFATHERED = {
     # +35 bytes: the line of an ended task wraps (#1437).
     # +541 bytes: the pause of a button that became a confirmation, and where an unsent message is kept (#1441), a frontend data flow change.
     # +683 bytes: where the processing panel gets its price and shows a refusal (#1449), a frontend data flow change.
-    "docs/architecture/04-frontend.md": (211838, 9008, 56),
+    # +511 bytes: how the user guide reaches the page (#1470), a frontend data flow.
+    "docs/architecture/04-frontend.md": (212349, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -251,8 +253,10 @@ GRANDFATHERED = {
     # +128 bytes: the result names the part, and a model without parts has none (#1466), an execution contract.
     # +348 bytes: a paid step never runs on a whole split model (#1466), an execution contract.
     # +99 bytes: nor on what a free step or the same plan made of it (#1466), an execution contract.
+    # +1125 bytes, one line over 500 characters: which Task a call and a stop find after a redrawn front view (#1469),
+    # an execution contract.
     # +1584 bytes: what each saved record of a removed model does after an upgrade, and two services of one name (#1471), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1043249, 7256, 388),
+    "docs/architecture/07-generation-processing.md": (1044398, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

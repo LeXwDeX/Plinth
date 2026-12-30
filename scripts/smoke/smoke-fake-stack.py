@@ -2421,6 +2421,51 @@ def scenario_three_view(work, api, offerings):
     _three_view_budget_and_strict(work, api, offerings)
     _three_view_auto(work, api, offerings)
     _three_view_heavy_front(work, api, offerings)
+    _three_view_front_redraw(api)
+
+
+def _three_view_front_redraw(api):
+    """A front view the consistency check refuses is drawn once more, while the chat call
+    keeps the first attempt's Task. The turn must go on after the redraw and end by
+    itself, and a stop during or after the redraw must end it too: before the fix both
+    met a checkpoint conflict, and the reply stayed pending for good. The reference is
+    fifteen loose blocks, more parts than a front view may have, so the fake's picture
+    of it is refused every time."""
+    blocks = [((x, y, x + 10, y + 10), (52, 58, 70)) for x in (16, 43, 70) for y in (24, 56, 88, 120, 150)]
+    picture = upload_asset(api, "loose-blocks.png", make_picture(96, 192, (255, 255, 255), blocks), "image/png")
+    if not picture:
+        record("three-view front redraw: upload the reference picture", False, "upload refused")
+        return
+    marker = "[[fake:tool:create_three_view " + json.dumps(
+        {"reference_image_indices": [1], "subject_type": "humanoid", "purpose": "design_sheet"}) + "]]"
+    for stop in (False, True):
+        label = "three-view front redraw, stopped" if stop else "three-view front redraw"
+        session = new_session(api)
+        api.json("PUT", f"/api/v1/chat/sessions/{session}/approval", {"approvalMode": "auto"})
+        status, _ = _send_chat(api, session, {"content": "生成三视图 " + marker, "creative_domain": "image",
+                                               "ai_model": THREE_VIEW_IMAGE,
+                                               "image_urls": [f"/api/v1/assets/{picture}"]})
+        if status not in (200, 201, 202):
+            record(f"{label}: start the views", False, f"send {status}")
+            continue
+        front, stopped = {}, None
+        end = time.time() + 60
+        while time.time() < end:
+            slots = (_three_view_group(api, session) or {}).get("slots") or []
+            front = next((slot for slot in slots if slot.get("key") == "front"), {})
+            if front.get("attempt") == 1:
+                break
+            time.sleep(0.05)
+        if stop:
+            # The turn may end between the read and the stop; then there is nothing to stop.
+            stopped = api.json("POST", f"/api/chat/sessions/{session}/turn/cancel", {})[1].get("stopped")
+        done = _quality_turn_done(api, session, timeout=30)
+        replies = [item for item in _quality_messages(api, session) if item.get("role") == "assistant"]
+        pending = bool(replies and replies[-1].get("isPending"))
+        tasks = len(session_tasks(api, session))
+        record(f"{label}: the turn ends and the reply is no longer pending",
+               front.get("attempt") == 1 and done and bool(replies) and not pending and tasks == 2,
+               f"front attempt {front.get('attempt')}, stopped {stopped}, done {done}, pending {pending}, tasks {tasks}")
 
 
 def _three_view_auto_arm(work, api, picture_url, label, optional=()):

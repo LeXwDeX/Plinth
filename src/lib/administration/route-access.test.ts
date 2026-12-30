@@ -31,6 +31,7 @@ describe('administration route access', () => {
     expect(route('/', true)).toEqual({ kind: 'workspace' });
     expect(route(schema.runtime.frontend.client_routes.account, false)).toEqual({ kind: 'account' });
     expect(route(schema.runtime.frontend.client_routes.account, true)).toEqual({ kind: 'account' });
+    expect(route('/help', false)).toEqual({ kind: 'help' });
     expect(route('/login', false)).toEqual({ kind: 'login' });
   });
 

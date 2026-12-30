@@ -41,7 +41,7 @@ GENERATED_HEAD_LINES = 10
 # in the same PR and say why in the PR. Lowering a number after a file shrank is welcome but not required. Delete
 # an entry once its file is within LINE_LIMIT. A file that crosses the limit later does not belong here: split it.
 OVERSIZE = {
-    "scripts/smoke/smoke-fake-stack.py": 11206,
+    "scripts/smoke/smoke-fake-stack.py": 11251,
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
     # +2: the optional query of #1401 and its comment in the existing query type.
@@ -49,8 +49,9 @@ OVERSIZE = {
     # +4: two optional texts of an existing struct (#1356).
     # +5: one optional message field of an existing struct (#1395).
     # +33: optional texts and word lists of existing structs, with their comments (#1461, #1462, #1463).
+    # +2: one optional route of an existing struct, with its comment (#1470).
     # +5: one optional field of an existing struct, with its comment (#1471).
-    "internal/catalog/schema_types.go": 8675,
+    "internal/catalog/schema_types.go": 8677,
     # +5: the check that views outside the view order come after it, in the existing function (#1391).
     # +3: the call of the echo spellings' check, which has its own file (#1405).
     # +14: the placeholder checks of those texts, in the existing functions (#1461, #1462, #1463).
@@ -77,7 +78,8 @@ OVERSIZE = {
     # +1: the route of #1300 in the existing route type.
     # +2: the optional query of #1401 and its comment in the existing query type.
     # +2: the optional field of #1447 and its comment in the existing Skill field type.
-    "src/lib/product-schema.ts": 2857,
+    # +2: one optional route of an existing type, with its comment (#1470).
+    "src/lib/product-schema.ts": 2859,
     "internal/adapters/sqlite/chat_repository.go": 2683,
     # +3: the call of the new-board-picture check, which has its own file (#753).
     # +1: the calls of the rules of a carried style Skill, which are in skill_carry.go (#1447).

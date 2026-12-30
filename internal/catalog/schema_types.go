@@ -8127,8 +8127,10 @@ type ImageUploadConversion struct {
 
 type FrontendClientRoutesSchema struct {
 	Account string `json:"account"`
-	Home    string `json:"home"`
-	Login   string `json:"login"`
+	// Help is the page of the user guide (#1470). Optional: without it the top bar has no entry.
+	Help  string `json:"help,omitempty"`
+	Home  string `json:"home"`
+	Login string `json:"login"`
 }
 
 type TaskProgressRuntimeSchema struct {

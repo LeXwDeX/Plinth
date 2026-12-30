@@ -3449,13 +3449,13 @@ func (orchestrator *Orchestrator) executeTools(
 	// again. The first suspension is stored with the call; once the Schema
 	// request timeout has passed since then the turn stops replaying and ends
 	// failed (#516). A Task that was accepted stays with the kernel.
-	suspendUnconfirmed := func(callID string) error {
+	suspendUnconfirmed := func(callID string, cause error) error {
 		now := time.Now()
 		since, found := turn.Checkpoint.unconfirmedSince(callID)
 		if !found {
 			since = now
-			turn.Checkpoint.Unconfirmed = append(turn.Checkpoint.Unconfirmed,
-				UnconfirmedCall{CallID: callID, Since: since})
+			turn.Checkpoint.Unconfirmed = append(turn.Checkpoint.Unconfirmed, UnconfirmedCall{CallID: callID, Since: since})
+			orchestrator.noteUnconfirmedCall(command, callID, cause)
 			if err := persist(orchestrator.service.TurnRunningState()); err != nil {
 				return err
 			}
@@ -3538,7 +3538,7 @@ func (orchestrator *Orchestrator) executeTools(
 					if errors.Is(readErr, ErrTurnCheckpointConflict) {
 						return results, imageURLs, taskBindings, readErr
 					}
-					return results, imageURLs, taskBindings, suspendUnconfirmed(call.ID)
+					return results, imageURLs, taskBindings, suspendUnconfirmed(call.ID, readErr)
 				}
 				if candidate != "" {
 					boundTaskID = candidate
@@ -3689,7 +3689,7 @@ func (orchestrator *Orchestrator) executeTools(
 			// restart can read its durable grant/idempotency binding and observe
 			// the original paid Task. Never plan a fresh paid call here. The
 			// replays are bounded (#516): see suspendUnconfirmed.
-			return results, imageURLs, taskBindings, suspendUnconfirmed(call.ID)
+			return results, imageURLs, taskBindings, suspendUnconfirmed(call.ID, err)
 		}
 		turn.Checkpoint.clearUnconfirmed(call.ID)
 		if err != nil && result.AwaitTask && result.TaskID != "" {

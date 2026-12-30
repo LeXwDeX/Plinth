@@ -894,9 +894,11 @@ func (e *Executor) existingThreeView(ctx context.Context, command chat.ToolComma
 }
 
 // resolveThreeViewState reads the run, the step named by the call's bound Task
-// (or the first step), and its exact grant. A Task bound to the grant while the
-// Skill step binding was lost is recovered only when the grant really names
-// that Task; any other Task is a different call's (#243).
+// (or the first step), and its exact grant. The call keeps its first Task, which
+// is an earlier attempt of the front view once the check had it redrawn. A Task
+// bound to the grant while the Skill step binding was lost is recovered only
+// when the grant really names that Task; any other Task is a different call's
+// (#243).
 func (e *Executor) resolveThreeViewState(ctx context.Context, command chat.ToolCommand) (skillrun.Run, skillrun.Execution, executiongrant.Grant, error) {
 	run, execution, grant, err := e.skillRuntime.ResolveAgentStepAt(ctx, generation.OwnerID(command.OwnerID),
 		command.SessionID, threeViewRunKey(command), command.AssistantMessageID, command.BoundTaskID)
@@ -925,8 +927,7 @@ func (e *Executor) readThreeView(ctx context.Context, command chat.ToolCommand) 
 		return run, execution, grant, err
 	}
 	if !e.threeViewRecipeKnown(run.RecipeID) || execution.Step.Spec.Capability != generation.ImageToImage ||
-		(command.FrozenIdempotencyKey != "" && execution.Step.Spec.Key == run.Steps[0].Spec.Key &&
-			command.FrozenIdempotencyKey != execution.IdempotencyKey) ||
+		(command.FrozenIdempotencyKey != "" && !run.OwnsPaidIdentity(command.FrozenIdempotencyKey)) ||
 		(command.BoundTaskID != "" && command.BoundTaskID != grant.TaskID) {
 		return skillrun.Run{}, skillrun.Execution{}, executiongrant.Grant{}, chat.ErrTurnCheckpointConflict
 	}
@@ -942,20 +943,20 @@ func (e *Executor) TaskIdentityForCall(ctx context.Context, command chat.ToolCom
 	if e.skillRuntime == nil {
 		return chat.ToolTaskIdentity{}, skillrun.ErrInvalid
 	}
-	// The call's frozen identity must be this run's first step; a persisted
-	// Task must belong to this run, even when it is an older view of a
-	// continuation (#243). Both refusals are checkpoint conflicts, not a reason
-	// to cancel this call's current view.
+	// The call's frozen identity must be a step of this run (any attempt: a
+	// redraw gives the step a new one, and a Stop that is retried froze the view
+	// it found in flight); a persisted Task must belong to this run, even when it
+	// is an older view of a continuation (#243). Both refusals are checkpoint
+	// conflicts, not a reason to cancel this call's current view.
 	if command.FrozenIdempotencyKey != "" {
-		_, first, _, err := e.skillRuntime.ResolveAgentStep(ctx, generation.OwnerID(command.OwnerID),
-			command.SessionID, threeViewRunKey(command), command.AssistantMessageID)
+		run, err := e.skillRuntime.Runs.GetByIdempotency(ctx, generation.OwnerID(command.OwnerID), threeViewRunKey(command))
 		if errors.Is(err, skillrun.ErrMissing) {
 			return chat.ToolTaskIdentity{}, nil
 		}
 		if err != nil {
-			return chat.ToolTaskIdentity{}, errors.Join(chat.ErrTurnCheckpointConflict, err)
+			return chat.ToolTaskIdentity{}, err
 		}
-		if first.IdempotencyKey != command.FrozenIdempotencyKey {
+		if !run.OwnsPaidIdentity(command.FrozenIdempotencyKey) {
 			return chat.ToolTaskIdentity{}, chat.ErrTurnCheckpointConflict
 		}
 	}
@@ -965,7 +966,7 @@ func (e *Executor) TaskIdentityForCall(ctx context.Context, command chat.ToolCom
 			return chat.ToolTaskIdentity{}, nil
 		}
 		if err != nil {
-			return chat.ToolTaskIdentity{}, chat.ErrTurnCheckpointConflict
+			return chat.ToolTaskIdentity{}, errors.Join(chat.ErrTurnCheckpointConflict, err)
 		}
 		if grant.Status != executiongrant.Bound || grant.TaskID != command.BoundTaskID {
 			return chat.ToolTaskIdentity{}, chat.ErrTurnCheckpointConflict
@@ -974,7 +975,7 @@ func (e *Executor) TaskIdentityForCall(ctx context.Context, command chat.ToolCom
 	// Stop must cancel the view in flight, which may be a later one of a budget
 	// continuation rather than the first (#243).
 	_, execution, grant, err := e.skillRuntime.ResolveAgentCurrentStep(ctx, generation.OwnerID(command.OwnerID),
-		command.SessionID, threeViewRunKey(command), command.AssistantMessageID)
+		command.SessionID, threeViewRunKey(command), command.AssistantMessageID, command.BoundTaskID)
 	if errors.Is(err, skillrun.ErrMissing) {
 		return chat.ToolTaskIdentity{}, nil
 	}
