@@ -1985,12 +1985,14 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 	// #1124 removes the two Gemini 3 Pro Image Offerings (taken down on the
 	// gateway; Nano Banana 3 is the only Google image model left), so 60.
 	// #1459 adds the three Tripo H3.5 Offerings beside H3.1, so 63.
-	if len(offerings) != 63 {
+	// #1471 puts the two Meshy Nano Banana 3 Offerings in place of the four of
+	// Nano Banana Pro and Nano Banana 2, so 61.
+	if len(offerings) != 61 {
 		t.Fatalf("offering count = %d", len(offerings))
 	}
 	for _, id := range []generation.OfferingID{
-		"meshy/nano-banana-pro/text-to-image",
-		"meshy/nano-banana-2/image-to-image",
+		"meshy/nano-banana-3/text-to-image",
+		"meshy/nano-banana-3/image-to-image",
 
 		"openai/gpt-image-2/text-to-image",
 		"gemini/gemini-nano-banana-3/image-to-image",
@@ -2851,7 +2853,7 @@ func TestTextToImageParameterDependenciesComeFromOfferingSchema(t *testing.T) {
 			t.Errorf("%s aspect_ratio dependency = %#v", offering.ID, aspectRatio.Presentation)
 		}
 	}
-	if checked != 2 {
+	if checked != 1 {
 		t.Fatalf("multi-view text-to-image offerings checked = %d", checked)
 	}
 }
@@ -2930,7 +2932,7 @@ func TestImageToImageBehaviorAndNoticesComeFromProductSchema(t *testing.T) {
 			t.Errorf("%s aspect_ratio notices = %#v", offering.ID, aspectRatio.Presentation.Notices)
 		}
 	}
-	if checked != 2 {
+	if checked != 1 {
 		t.Fatalf("multi-view image-to-image offerings checked = %d", checked)
 	}
 }

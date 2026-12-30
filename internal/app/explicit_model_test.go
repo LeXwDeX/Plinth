@@ -52,8 +52,8 @@ func TestExplicitModel3DValidNamesAnEnabled3DOfferingOnly(t *testing.T) {
 func TestExplicitModelImageValidNamesAnEnabledImageOfferingOnly(t *testing.T) {
 	offerings := []generation.Offering{
 		{
-			ID: "meshy/nano-banana-pro/text-to-image", ProviderID: "meshy",
-			ModelID: "nano-banana-pro", Domain: generation.DomainImage, Enabled: true,
+			ID: "meshy/nano-banana-3/text-to-image", ProviderID: "meshy",
+			ModelID: "nano-banana-3", Domain: generation.DomainImage, Enabled: true,
 		},
 		{
 			ID: "openai/gpt-image-2/text-to-image", ProviderID: "openai",
@@ -65,9 +65,9 @@ func TestExplicitModelImageValidNamesAnEnabledImageOfferingOnly(t *testing.T) {
 		},
 	}
 	for _, model := range []string{
-		"nano-banana-pro",
-		"meshy/nano-banana-pro/text-to-image",
-		"meshy/nano-banana-pro",
+		"nano-banana-3",
+		"meshy/nano-banana-3/text-to-image",
+		"meshy/nano-banana-3",
 	} {
 		if !explicitModelImageValid(offerings, model) {
 			t.Fatalf("a valid image pick %q was refused", model)

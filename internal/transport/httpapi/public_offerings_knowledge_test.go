@@ -38,7 +38,7 @@ func TestPublicOfferingsProjectOnlyTheThreeKnowledgeStatements(t *testing.T) {
 	_, handler, _ := newHTTPHarness(t)
 	defaultBody := getWithLocale(t, handler, "/api/v1/offerings", "")
 	englishBody := getWithLocale(t, handler, "/api/v1/offerings", "en")
-	const id = "meshy/nano-banana-pro/text-to-image"
+	const id = "meshy/nano-banana-3/text-to-image"
 
 	chinese := offeringKnowledge(t, defaultBody, id)
 	if chinese == nil || len(chinese.Strengths) == 0 || len(chinese.Weaknesses) == 0 || len(chinese.Limitations) == 0 {

@@ -46,7 +46,7 @@ func TestParameterReportMarksAValueThatWasNotSent1194(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	offering, found := product.Get("meshy/nano-banana-pro/text-to-image")
+	offering, found := product.Get("meshy/nano-banana-3/text-to-image")
 	if !found {
 		t.Fatal("offering missing")
 	}

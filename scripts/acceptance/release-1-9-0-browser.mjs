@@ -2147,7 +2147,7 @@ async function itemF612() {
       });
     }
 
-    // A purpose the person set (illustration recommends Gemini / Nano Banana Pro) against a workspace GPT Image pick.
+    // A purpose the person set (illustration recommends Gemini / Meshy Nano Banana 3) against a workspace GPT Image pick.
     // Since #810 the picker's value is only a display value: no card, no question, the step runs on the purpose's
     // recommendation and the reply names the model that ran. The pick is made here, the clash is played in a new
     // session (no lock of its own) whose picture and brief are seeded through the API.

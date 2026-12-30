@@ -93,7 +93,7 @@ func pixelSizeOffering() generation.Offering {
 }
 
 func ratioOffering() generation.Offering {
-	return generation.Offering{ID: "meshy/nano-banana-pro/image-to-image", Capability: generation.ImageToImage, Parameters: []generation.Parameter{
+	return generation.Offering{ID: "meshy/nano-banana-3/image-to-image", Capability: generation.ImageToImage, Parameters: []generation.Parameter{
 		{Name: "prompt", Type: "text", Semantic: generation.SemanticPrompt},
 		{Name: "aspect_ratio", Type: "select", Semantic: generation.SemanticOutputSize, Default: json.RawMessage(`"1:1"`),
 			Options: []generation.ParameterOption{{Value: "1:1"}, {Value: "4:3"}, {Value: "3:4"}, {Value: "16:9"}, {Value: "9:16"}}},

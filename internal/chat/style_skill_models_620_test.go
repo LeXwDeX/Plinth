@@ -14,7 +14,7 @@ func TestStyleSkillModelsReadTheSchemaFeature(t *testing.T) {
 	offerings := []generation.Offering{
 		{ID: "openai/gpt-image-2/text-to-image", ModelID: "gpt-image-2.6", Enabled: true, Features: []string{"skills"}},
 		{ID: "openai/gpt-image-2/image-to-image", ModelID: "gpt-image-2.6", Enabled: true, Features: []string{"skills"}},
-		{ID: "meshy/nano-banana-pro/text-to-image", ModelID: "nano-banana-pro", Enabled: true},
+		{ID: "meshy/nano-banana-3/text-to-image", ModelID: "nano-banana-3", Enabled: true},
 		{ID: "openai/gpt-image-old/text-to-image", ModelID: "gpt-image-old", Enabled: false, Features: []string{"skills"}},
 		{ID: "openai/gpt-image-off/text-to-image", ModelID: "gpt-image-off", Enabled: true, Features: []string{"skills"}},
 	}

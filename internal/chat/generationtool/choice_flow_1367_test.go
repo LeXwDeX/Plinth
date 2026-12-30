@@ -153,7 +153,7 @@ func TestAServiceWithoutAShownCostIsNotHeld_1381(t *testing.T) {
 	flow := newCardFlow1378(t, imagePurpose1378("model3d_input"))
 	redraw := twoOptions1378("重画", "")
 	flow.wantOpen(flow.ask("refine_image", "text-to-image", redraw...))
-	flow.wantShown("a", "meshy.credit", "9")
+	flow.wantShown("a", "meshy.credit", "4")
 	flow.options.ExplicitModelImage, flow.picked.ExplicitModelImage = gptModel1367, gptModel1367
 	if !flow.clickRuns(flow.pick("a", "call-1", textOnly1361), "refine_image", "text-to-image", textOnly1361, redraw...) {
 		t.Fatal("ran a service without a shown cost on a card that showed one")
@@ -165,7 +165,7 @@ func TestAServiceWithoutAShownCostIsNotHeld_1381(t *testing.T) {
 	flow = newCardFlow1378(t, imagePurpose1378("icon_prop"))
 	options := twoOptions1378("画图标", "")
 	flow.wantOpen(flow.ask("refine_image", "text-to-image", options...))
-	flow.options.ExplicitModelImage, flow.picked.ExplicitModelImage = "nano-banana-2", "nano-banana-2"
+	flow.options.ExplicitModelImage, flow.picked.ExplicitModelImage = "nano-banana-3", "nano-banana-3"
 	if !flow.clickRuns(flow.pick("a", "call-1", textOnly1361), "refine_image", "text-to-image", textOnly1361, options...) {
 		t.Fatal("ran at a price the card did not show")
 	}
@@ -175,7 +175,7 @@ func TestAServiceWithoutAShownCostIsNotHeld_1381(t *testing.T) {
 // lower number is shown first, whoever changed the model, and one more pick
 // runs it.
 func TestAPlatformCreditCostIsShownBeforeItRuns_1367(t *testing.T) {
-	const metered, metered2 = "meshy/nano-banana-2/text-to-image", "nano-banana-2"
+	const metered, metered2 = "meshy/nano-banana-3/text-to-image", "nano-banana-3"
 	for _, tc := range []struct{ name, locked, called string }{{"the person locks it", metered2, ""}, {"the Agent names it", "", metered2}} {
 		t.Run(tc.name, func(t *testing.T) {
 			flow := newCardFlow1378(t, imagePurpose1378("icon_prop"))

@@ -171,8 +171,9 @@ func TestRetiredGenerationModelsNameAnOfferedSuccessor(t *testing.T) {
 		// meshy-7 → meshy-7.5 (#329, #1391), gpt-image-2.5-sunburst → 2.6 (#224) and
 		// doubao-seedream-4-5-251128 → 5.5 (#840) and gemini-3-pro-image →
 		// gemini-nano-banana-3 (#1124); #1391 adds meshy-7.1 and
-		// meshy-7.1-multiview → their 7.5 models.
-		if len(entries) != 6 {
+		// meshy-7.1-multiview → their 7.5 models; #1471 adds nano-banana-pro and
+		// nano-banana-2 → nano-banana-3.
+		if len(entries) != 8 {
 			t.Fatalf("retired models = %v", entries)
 		}
 		if gpt := entries[3].(map[string]any); gpt["provider_id"] != "openai" || gpt["model_id"] != "gpt-image-2.5-sunburst" || gpt["successor_model_id"] != "gpt-image-2.6-sunburst" {
@@ -255,5 +256,36 @@ func TestRetiredModelMessagesAreDeclared(t *testing.T) {
 				t.Fatalf("template without {from}/{to} accepted or wrong error: %v", err)
 			}
 		})
+	}
+}
+
+// #1471: offering_ids names only Offerings that left the Catalog, each once, for
+// a capability the successor offers.
+func TestRetiredOfferingIDsAreChecked1471(t *testing.T) {
+	t.Parallel()
+	entry := func(document map[string]any, index int) map[string]any {
+		frontend := document["application"].(map[string]any)["runtime"].(map[string]any)["frontend"].(map[string]any)
+		return frontend["retired_generation_models"].([]any)[index].(map[string]any)
+	}
+	for name, tc := range map[string]struct {
+		change func(map[string]any)
+		want   string
+	}{
+		"an Offering still in the Catalog": {func(document map[string]any) {
+			entry(document, 6)["offering_ids"].(map[string]any)["text-to-image"] = "meshy/nano-banana-3/text-to-image"
+		}, "仍然存在"},
+		"the same id twice": {func(document map[string]any) {
+			entry(document, 7)["offering_ids"].(map[string]any)["text-to-image"] = "meshy/nano-banana-pro/text-to-image"
+		}, "重复登记"},
+		"an empty id": {func(document map[string]any) {
+			entry(document, 6)["offering_ids"].(map[string]any)["text-to-image"] = ""
+		}, "空"},
+		"a capability the successor lacks": {func(document map[string]any) {
+			entry(document, 6)["offering_ids"].(map[string]any)["text-to-3d"] = "meshy/nano-banana-pro/text-to-3d"
+		}, "没有启用的 text-to-3d"},
+	} {
+		if err := mutateDefaultCatalog(t, tc.change); err == nil || !strings.Contains(err.Error(), "retired_generation_models") || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
 	}
 }

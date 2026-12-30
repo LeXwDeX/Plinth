@@ -457,7 +457,8 @@ class PartsTests(unittest.TestCase):
                                     ("flat_text 加强扁平描述再画一次", False, False), ("不换模型，再画一次", False, False),
                                     ("不需要更换模型，再画一次", False, False), ("无需换模型", False, False), ("不满意就换模型", True, True)):
             self.assertEqual((self.m.names_model(text, gpt), self.m.names_model(text, seedream)), (chosen, other), text)
-        self.assertFalse(self.m.names_model("用 Nano Banana 3 重画", task("c", offering="meshy/nano-banana-2/image-to-image")))
+        self.assertFalse(self.m.names_model("用 Nano Banana 3 重画", task("c", offering="meshy/nano-banana-3/image-to-image")))
+        self.assertTrue(self.m.names_model("改用 Nano Banana 3 (Meshy) 重画", task("c", offering="meshy/nano-banana-3/image-to-image")))
         result = self.result([gpt, seedream, task("c")], [], {}, chosen={"a"})
         self.assertEqual((result["switches"], result["own_switches"]), (2, ["jimeng/seedream-5-5/image-to-image"]))
 

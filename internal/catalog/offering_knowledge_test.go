@@ -60,8 +60,9 @@ func TestDefaultCatalogGivesEveryEnabledGenerationOfferingKnowledge(t *testing.T
 	// #840 retires the two Seedream 4.5 Offerings (#933 removes them): 26 before, 24 now;
 	// #1119 adds the two Nano Banana 3 Offerings: 26; #1124 removes the two Gemini 3 Pro
 	// Image Offerings: 24. #1459 adds the three Tripo H3.5 Offerings: 27.
-	if count != 27 {
-		t.Fatalf("enabled generation offerings = %d, want 27", count)
+	// #1471 puts the two Meshy Nano Banana 3 Offerings in place of four: 25.
+	if count != 25 {
+		t.Fatalf("enabled generation offerings = %d, want 25", count)
 	}
 }
 
@@ -171,7 +172,7 @@ func TestOfferingKnowledgeInvalidDeclarationsFailLoading(t *testing.T) {
 			err := mutateDefaultCatalog(t, func(document map[string]any) {
 				for _, item := range document["offerings"].([]any) {
 					offering := item.(map[string]any)
-					if offering["id"] == "meshy/nano-banana-pro/text-to-image" {
+					if offering["id"] == "meshy/nano-banana-3/text-to-image" {
 						tc.change(offering["knowledge"].(map[string]any))
 						return
 					}
@@ -233,7 +234,7 @@ func TestImageOfferingsDeclareWhetherTheyOutputAlpha(t *testing.T) {
 		}
 	}
 	for _, id := range []string{
-		"meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image",
+		"meshy/nano-banana-3/text-to-image", "meshy/nano-banana-3/image-to-image",
 	} {
 		if native[id] {
 			t.Fatalf("%s cannot be declared native: it has no transparent background parameter", id)

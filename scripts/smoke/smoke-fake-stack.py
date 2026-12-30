@@ -254,7 +254,7 @@ HYPER3D_TEXTURE = "hyper3d/texture/local-model"
 # provider -> (text-to-image, image-to-image); the matting service has one Offering.
 IMAGE_OFFERINGS = {
     # Meshy's Nano Banana images use Meshy's own text-to-image / image-to-image routes (the Meshy fake).
-    "meshy": ("meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-pro/image-to-image"),
+    "meshy": ("meshy/nano-banana-3/text-to-image", "meshy/nano-banana-3/image-to-image"),
     "openai": ("openai/gpt-image-2/text-to-image", "openai/gpt-image-2/image-to-image"),
     # Nano Banana 3 rides the native generateContent connection (GEMINI_NATIVE_BASE_URL, #1119). It is the only
     # Google image model since gemini-3-pro-image was removed (#1124); the chat/completions Gemini connection is gone.
@@ -3928,11 +3928,11 @@ def scenario_image_purpose(api, offerings, work):
 
     # (d) the explicit 2D lock wins: a different named model is refused before
     # submission, and a later call without a model runs the locked one.
-    lock = api.json("PUT", f"/api/v1/chat/sessions/{session}/model2d", {"explicit_model_2d": "nano-banana-2"})
-    record("#239 2D lock writes", lock[0] == 200 and "nano-banana-2" in json.dumps(lock[1]),
+    lock = api.json("PUT", f"/api/v1/chat/sessions/{session}/model2d", {"explicit_model_2d": "nano-banana-3"})
+    record("#239 2D lock writes", lock[0] == 200 and "nano-banana-3" in json.dumps(lock[1]),
            f"status={lock[0]} body={lock[1]}")
     before_tasks = {item.get("id") for item in session_tasks(api, session)}
-    conflict = ('[[fake:tool:refine_image {"model":"nano-banana-pro","prompt":"a red cube"}]]')
+    conflict = ('[[fake:tool:refine_image {"model":"gemini-nano-banana-3","prompt":"a red cube"}]]')
     _image_message(api, session, "用另一个模型画 " + conflict)
     no_task = {item.get("id") for item in session_tasks(api, session)} == before_tasks
     contents = _checkpoint_completed_contents(work, "main", session)
@@ -3952,7 +3952,7 @@ def scenario_image_purpose(api, offerings, work):
                 task = wait_task(api, fresh[0]["id"], 90)
                 break
             time.sleep(0.5)
-        record("#239 locked 2D model runs", task.get("offering_id") == "meshy/nano-banana-2/text-to-image",
+        record("#239 locked 2D model runs", task.get("offering_id") == "meshy/nano-banana-3/text-to-image",
                f"offering={task.get('offering_id')} state={task.get('state')}")
 
     # (e) a single-subject, solid-background picture passes the 3d_input
@@ -5661,7 +5661,7 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
     try:
         status, body = api.json("GET", "/api/v1/offerings")
         offerings = {item["id"]: item for item in body.get("offerings", [])}
-        knowledge = (offerings.get("meshy/nano-banana-pro/text-to-image") or {}).get("knowledge") or {}
+        knowledge = (offerings.get("meshy/nano-banana-3/text-to-image") or {}).get("knowledge") or {}
         ok = (status == 200 and knowledge.get("strengths") and knowledge.get("weaknesses")
               and knowledge.get("limitations")
               and "prompt" not in knowledge and "reference_use" not in knowledge and "sources" not in knowledge)
@@ -5669,11 +5669,11 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
                f"{len(offerings)} public offerings; knowledge keys={sorted(knowledge)}")
         status, english_body = api.json("GET", "/api/v1/offerings", headers={"Accept-Language": "en"})
         english = {item["id"]: item for item in (english_body.get("offerings") or [])}
-        translated = (english.get("meshy/nano-banana-pro/text-to-image") or {}).get("knowledge") or {}
+        translated = (english.get("meshy/nano-banana-3/text-to-image") or {}).get("knowledge") or {}
         translated_strengths = translated.get("strengths") or []
         record("#249 public Offering knowledge follows the request language",
-               status == 200 and translated_strengths[:1] ==
-               ["Strong prompt following with stable complex compositions and multi-subject relations."],
+               status == 200 and bool(translated_strengths)
+               and translated_strengths[0].startswith("Google's Nano Banana 3 served by Meshy;"),
                f"status={status} strengths={translated_strengths[:1]}")
         record("#249 a disabled Offering leaves the public list", disabled_id not in offerings,
                f"disabled={disabled_id} present={disabled_id in offerings}")
@@ -5735,7 +5735,7 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
         if ids_only is None or image_view is None or model_view is None:
             record("#249 list_offerings turn", False, "turn did not finish")
         else:
-            sample = image_view.get("meshy/nano-banana-pro/text-to-image", {})
+            sample = image_view.get("meshy/nano-banana-3/text-to-image", {})
             sample_knowledge = sample.get("knowledge") or {}
             record("#249 list_offerings projects knowledge",
                    bool(sample_knowledge.get("strengths")) and bool(sample_knowledge.get("prompt"))

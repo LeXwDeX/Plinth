@@ -38,7 +38,7 @@ var (
 	targetFormats    = []string{"glb", "obj", "fbx", "stl", "usdz", "3mf"}
 	resolutions      = []string{"2k", "4k", "8k"}
 	imageModels      = []string{
-		"nano-banana", "nano-banana-2", "nano-banana-2-lite", "nano-banana-2-1", "nano-banana-pro",
+		"nano-banana", "nano-banana-2", "nano-banana-2-lite", "nano-banana-2-1", "nano-banana-3", "nano-banana-pro",
 		"gpt-image-2", "gpt-image-2-5-flare", "gpt-image-2-5-sunburst", "gpt-image-2-6-flare", "gpt-image-2-6-sunburst",
 	}
 	aspectRatios = []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"}

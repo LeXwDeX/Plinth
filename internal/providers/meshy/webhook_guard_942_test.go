@@ -169,7 +169,7 @@ func TestV1WebhookPayloadToAV2OfferingIsDroppedWithAReason942(t *testing.T) {
 // keeps its results under output, where the v1 Offering reads none; without the
 // guard it completes with no artifacts.
 func TestV2WebhookPayloadToAV1OfferingIsDroppedWithAReason942(t *testing.T) {
-	adapter, offering, job, payload := deliveredTaskAs(t, "meshy/nano-banana-pro/text-to-image", `{"prompt":"a small robot"}`, "v2", true)
+	adapter, offering, job, payload := deliveredTaskAs(t, "meshy/nano-banana-3/text-to-image", `{"prompt":"a small robot"}`, "v2", true)
 	if !bytes.Contains(payload, []byte(`"output"`)) {
 		t.Fatalf("the fake's v2 webhook delivered a v1 body: %s", payload)
 	}
@@ -254,7 +254,7 @@ func TestMatchingWebhookVersionStillCompletesTheTask942(t *testing.T) {
 		v1                             bool
 	}{
 		{"v2 webhook, v2 Offering", "meshy/meshy-7.5/text-to-3d", `{"prompt":"a small robot"}`, "v2", false},
-		{"v1 webhook, v1 Offering", "meshy/nano-banana-pro/text-to-image", `{"prompt":"a small robot"}`, "v1", true},
+		{"v1 webhook, v1 Offering", "meshy/nano-banana-3/text-to-image", `{"prompt":"a small robot"}`, "v1", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter, offering, job, payload := deliveredTaskAs(t, generation.OfferingID(tc.offering), tc.input, tc.version, tc.v1)

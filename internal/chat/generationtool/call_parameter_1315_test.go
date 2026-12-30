@@ -18,7 +18,7 @@ import (
 const (
 	call1315Gemini   = "gemini/gemini-nano-banana-3/image-to-image"
 	call1315GPT      = "openai/gpt-image-2/image-to-image"
-	call1315Meshy    = "meshy/nano-banana-pro/image-to-image"
+	call1315Meshy    = "meshy/nano-banana-3/image-to-image"
 	call1315Seedream = "jimeng/seedream-5-5/image-to-image"
 )
 

@@ -42,7 +42,7 @@ func newViewWorld1421(t *testing.T) *viewWorld1421 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	offering, found := product.Get("meshy/nano-banana-2/image-to-image")
+	offering, found := product.Get("meshy/nano-banana-3/image-to-image")
 	if !found {
 		t.Fatal("no Meshy image-to-image Offering")
 	}

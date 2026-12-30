@@ -9,6 +9,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // #1361, #1362: the turn that answers a direction card runs the step whose
@@ -16,8 +17,7 @@ import (
 // under automatic approval, where a call that passes is submitted at once.
 
 const (
-	nanoPro1361   = "meshy/nano-banana-pro/"
-	nano2x1361    = "meshy/nano-banana-2/"
+	nano31361     = "meshy/nano-banana-3/"
 	meshy71x1361  = "meshy/meshy-7.5/text-to-3d"
 	tripoP2x1361  = "tripo/tripo-p2/text-to-3d"
 	tripoH3x1361  = "tripo/tripo-h3.5/text-to-3d"
@@ -41,8 +41,7 @@ func pickedCard1361(t *testing.T, mode string, step chat.ChoiceStep, quoted gene
 	if !found {
 		t.Fatalf("offering %s is missing", quoted)
 	}
-	// Without the gateway's picture model the session's own is Nano Banana Pro,
-	// priced in the same unit as Nano Banana 2.
+	// Without the gateway's picture model the session's own is Meshy Nano Banana 3.
 	h.gateway.unavailable = map[generation.OfferingID]bool{
 		"gemini/gemini-nano-banana-3/text-to-image": true, "gemini/gemini-nano-banana-3/image-to-image": true}
 	// The kernel freezes the quote of the normalized input, which the card's is
@@ -57,6 +56,16 @@ func pickedCard1361(t *testing.T, mode string, step chat.ChoiceStep, quoted gene
 		}
 	}
 	return &cardRun1361{processingHarness: h, scope: scope}
+}
+
+// showed makes the card's price this many Meshy credits, as a cheaper model's was.
+func (run *cardRun1361) showed(credits string) {
+	run.t.Helper()
+	micros, err := schema.ParseNativeAmount(credits)
+	if err != nil {
+		run.t.Fatal(err)
+	}
+	run.scope.Quote = &budget.Amount{Unit: "meshy.credit", Micros: micros}
 }
 
 func (run *cardRun1361) call(id, tool, arguments string, options chat.TurnOptions) chat.ToolResult {
@@ -92,12 +101,12 @@ func imageStep1361(capability, model string) chat.ChoiceStep {
 // The reported case: the option said "redraw" as an edit of the picture, the
 // Agent redrew without one, and the person had to pick again.
 func TestARedrawRunsWithOrWithoutTheReferencePicture_1362(t *testing.T) {
-	run := pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), nanoPro1361+"image-to-image")
-	run.wantRun(run.call("call-1", "refine_image", textOnly1361, chat.TurnOptions{}), nanoPro1361+"text-to-image")
+	run := pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), nano31361+"image-to-image")
+	run.wantRun(run.call("call-1", "refine_image", textOnly1361, chat.TurnOptions{}), nano31361+"text-to-image")
 
 	// The same when the option names the model: it stays that model.
-	run = pickedCard1361(t, "auto", imageStep1361("image-to-image", "nano-banana-2"), nano2x1361+"image-to-image")
-	run.wantRun(run.call("call-1", "refine_image", textOnly1361, chat.TurnOptions{}), nano2x1361+"text-to-image")
+	run = pickedCard1361(t, "auto", imageStep1361("image-to-image", "nano-banana-3"), nano31361+"image-to-image")
+	run.wantRun(run.call("call-1", "refine_image", textOnly1361, chat.TurnOptions{}), nano31361+"text-to-image")
 }
 
 // The session's own picture model is a gateway one without native credits: its
@@ -112,16 +121,16 @@ func TestARedrawOnAGatewayModelRuns_1362(t *testing.T) {
 // #549 stays: the other shape is no way to a dearer picture, to a second
 // model, to another tool or to a 3D step.
 func TestTheOtherImageShapeIsNoWayAroundTheCard_1362(t *testing.T) {
-	// The card showed Nano Banana 2 (6 credits); the call would run Nano Banana
-	// Pro (9).
-	run := pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), nano2x1361+"image-to-image")
+	// The card showed 3 credits; the call would run Nano Banana 3 (4).
+	run := pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), nano31361+"image-to-image")
+	run.showed("3")
 	result := run.call("call-1", "refine_image", textOnly1361, chat.TurnOptions{})
 	run.wantRefused(result, correct1361)
 	if !strings.Contains(result.AgentContent, noModelText61) {
 		t.Fatalf("the correction does not show the card's step: %s", result.AgentContent)
 	}
 	// Another tool that also draws pictures is not the chosen one.
-	run = pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), nanoPro1361+"image-to-image")
+	run = pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), nano31361+"image-to-image")
 	run.wantRefused(run.call("call-1", "create_concept_sketch", textOnly1361, chat.TurnOptions{}), unchosen1361)
 	// A 3D tool with two shapes keeps the strict rule: their prices differ.
 	run = pickedCard1361(t, "auto", chat.ChoiceStep{Tool: "create_model_3d_from_image", Capability: "image-to-3d"}, meshy71x1361)
@@ -131,7 +140,7 @@ func TestTheOtherImageShapeIsNoWayAroundTheCard_1362(t *testing.T) {
 // A run that waits on its approval card is the one run of the option, in
 // whichever shape: a second call raises no second card.
 func TestTheOtherImageShapeStillRunsOnce_1362(t *testing.T) {
-	run := pickedCard1361(t, "manual", imageStep1361("image-to-image", ""), nanoPro1361+"image-to-image")
+	run := pickedCard1361(t, "manual", imageStep1361("image-to-image", ""), nano31361+"image-to-image")
 	first := run.call("call-1", "refine_image", textOnly1361, chat.TurnOptions{})
 	if len(run.gateway.frozen) != 1 || strings.Contains(first.AgentContent, correct1361) {
 		t.Fatalf("first call = %+v; want its approval card", first)
@@ -197,10 +206,11 @@ func TestAnOptionWithoutAModelKeepsItsPrice_1361(t *testing.T) {
 	run.wantRefused(run.call("call-1", "create_model_3d", `{"prompt":"a chair","model":"meshy-7.5"}`, chat.TurnOptions{}), correct1361)
 
 	image := imageStep1361("text-to-image", "")
-	run = pickedCard1361(t, "auto", image, nano2x1361+"text-to-image")
-	run.wantRefused(run.call("call-1", "refine_image", `{"prompt":"a chair","model":"nano-banana-pro"}`, chat.TurnOptions{}), correct1361)
-	run = pickedCard1361(t, "auto", image, nanoPro1361+"text-to-image")
-	run.wantRun(run.call("call-1", "refine_image", `{"prompt":"a chair","model":"nano-banana-2"}`, chat.TurnOptions{}), nano2x1361+"text-to-image")
+	run = pickedCard1361(t, "auto", image, nano31361+"text-to-image")
+	run.showed("3")
+	run.wantRefused(run.call("call-1", "refine_image", `{"prompt":"a chair","model":"nano-banana-3"}`, chat.TurnOptions{}), correct1361)
+	run = pickedCard1361(t, "auto", image, nano31361+"text-to-image")
+	run.wantRun(run.call("call-1", "refine_image", `{"prompt":"a chair","model":"nano-banana-3"}`, chat.TurnOptions{}), nano31361+"text-to-image")
 }
 
 // A processing tool takes its service as offering_id: the option's one runs
@@ -228,7 +238,8 @@ func TestThePickedOptionRunsTheServiceItNames_1361(t *testing.T) {
 
 // A Catalog written before the correction text keeps the #549 wording.
 func TestAMismatchWithoutItsTextUsesTheOldRefusal_1361(t *testing.T) {
-	run := pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), nano2x1361+"image-to-image")
+	run := pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), nano31361+"image-to-image")
+	run.showed("3")
 	run.scope.MismatchCorrection = ""
 	run.wantRefused(run.call("call-1", "refine_image", textOnly1361, chat.TurnOptions{}), unchosen1361)
 }

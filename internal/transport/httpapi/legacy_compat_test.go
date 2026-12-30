@@ -130,18 +130,18 @@ func TestLegacyProviderDiscoveryIsProjectedFromUnifiedSchema(t *testing.T) {
 	if err := json.NewDecoder(response.Body).Decode(&discovered); err != nil {
 		t.Fatal(err)
 	}
-	if discovered.DefaultModel != "nano-banana-pro" ||
-		len(discovered.Providers) != 5 { // #819 adds Seedream 5.5 to the five image-to-image providers, #933 removes Seedream 4.5, #1119 adds Nano Banana 3, #1124 removes Gemini 3 Pro Image
+	if discovered.DefaultModel != "nano-banana-3" ||
+		len(discovered.Providers) != 4 { // #819 adds Seedream 5.5 to the five image-to-image providers, #933 removes Seedream 4.5, #1119 adds Nano Banana 3, #1124 removes Gemini 3 Pro Image, #1471 leaves one Meshy model
 		t.Fatalf("discovered = %#v", discovered)
 	}
 	first := discovered.Providers[0]
-	if first.ID != "nano-banana-pro" ||
-		first.Name != "Nano Banana Pro (高质量)" ||
+	if first.ID != "nano-banana-3" ||
+		first.Name != "Nano Banana 3 (Meshy)" ||
 		// Priced in Meshy credits since #626 (2026-12-02 batch): the native quote
 		// replaces the legacy estimate.
 		first.EstimatedCredits != 0 ||
 		first.NativeQuotes[generation.ImageToImage].Unit != "meshy.credit" ||
-		first.NativeQuotes[generation.ImageToImage].TotalAmount != "9" ||
+		first.NativeQuotes[generation.ImageToImage].TotalAmount != "4" ||
 		first.Recommended {
 		t.Fatalf("first provider = %#v", first)
 	}
@@ -203,8 +203,7 @@ func TestLegacyProviderDiscoveryPreservesDefaultProjectionAndOptInExtensions(
 		id          string
 		providerKey string
 	}{
-		{"nano-banana-pro", "meshy"},
-		{"nano-banana-2", "meshy"},
+		{"nano-banana-3", "meshy"},
 		{"gpt-image-2.6-sunburst", "openai"},
 		{"doubao-seedream-5-5-261028", "jimeng"},
 		{"gemini-nano-banana-3", "gemini"}, // #1119; #1124: the only Google image model, in the Pro entry's place
