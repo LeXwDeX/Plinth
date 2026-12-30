@@ -8,8 +8,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/processing"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
@@ -466,6 +468,59 @@ func (executor *Executor) splitSourceQuestion(ctx context.Context, command chat.
 // known once the split has run.
 func (executor *Executor) splitPlanText(command chat.ToolCommand) string {
 	return executor.fillText(command, executor.chat.Processing.SplitSource, "{source}", string(generation.ModelSplit), "{parts}", "#1, #2 …")
+}
+
+// splitRevisionQuestion refuses a revision that has a paid step work on a whole
+// split model: the step it brings is paid after a split of the plan, splits
+// before a paid step, or is the first paid one of a plan on a split model. Free
+// steps take the whole, so that plan was made without asking which part. "" else.
+func (executor *Executor) splitRevisionQuestion(ctx context.Context, command chat.ToolCommand, plan processing.Plan,
+	arguments reviseProcessingArguments, contingency *budget.PlanContingency) (string, error) {
+	is := func(kind func(generation.Offering) bool) func(processing.Step) bool {
+		return func(step processing.Step) bool {
+			return step.State != processing.Skipped && slices.ContainsFunc(executor.availableOfferings(step.Capability), func(offering generation.Offering) bool {
+				return offering.ID == step.OfferingID && kind(offering)
+			})
+		}
+	}
+	paid, split := is(chargesForModel), is(splits)
+	before, after := arguments.StepIndex, arguments.StepIndex+1
+	switch arguments.Operation {
+	case processing.OperationReplace:
+	case processing.OperationInsert:
+		before = after // It goes in after the step it names.
+	default:
+		return "", nil
+	}
+	if after > len(plan.Steps) {
+		return "", nil // The revision itself refuses this one.
+	}
+	going := plan
+	going.State = processing.Running // Only the step the revision brings, not the rest of a stopped plan.
+	brought := stepsAfterRevision(going, arguments, contingency)
+	pays := slices.ContainsFunc(brought, paid)
+	if pays && slices.ContainsFunc(plan.Steps[:before], split) ||
+		slices.ContainsFunc(brought, split) && slices.ContainsFunc(plan.Steps[after:], paid) {
+		return executor.splitPlanText(command), nil
+	}
+	if !pays || slices.ContainsFunc(plan.Steps, paid) {
+		return "", nil
+	}
+	source, err := executor.gateway.Get(ctx, plan.OwnerID, plan.SourceTaskID)
+	if err != nil {
+		return "", err
+	}
+	if assetPart(source, string(plan.SourceAssetID)) > 1 {
+		return "", nil
+	}
+	for _, tool := range executor.chat.Tools {
+		if tool.Processing != nil && tool.Processing.Plan != nil {
+			command.Tool = tool
+			named, _ := json.Marshal(plan.SourceTaskID)
+			return executor.splitSourceQuestion(ctx, command, map[string]json.RawMessage{tool.Processing.SourceTaskArgument: named}, source), nil
+		}
+	}
+	return "", nil
 }
 
 // splits reports a service whose result is a split model.
