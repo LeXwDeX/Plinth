@@ -79,6 +79,11 @@ func (executor *Executor) ReviseProcessingPlan(ctx context.Context, command chat
 			approvedPlan = &summary.Plan
 		}
 	}
+	if text, err := executor.splitRevisionQuestion(ctx, command, plan, arguments, contingency); err != nil {
+		return chat.ToolResult{NoSubmission: true}, err
+	} else if text != "" {
+		return asking(executor.reject(command, text))
+	}
 	if result, held, err := executor.planHold(ctx, command, stepsAfterRevision(plan, arguments, contingency)); held {
 		return result, err
 	}

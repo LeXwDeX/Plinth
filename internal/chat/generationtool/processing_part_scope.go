@@ -8,8 +8,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/processing"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
@@ -466,6 +468,52 @@ func (executor *Executor) splitSourceQuestion(ctx context.Context, command chat.
 // known once the split has run.
 func (executor *Executor) splitPlanText(command chat.ToolCommand) string {
 	return executor.fillText(command, executor.chat.Processing.SplitSource, "{source}", string(generation.ModelSplit), "{parts}", "#1, #2 …")
+}
+
+// splitRevisionQuestion refuses a revision that brings the first paid step into
+// a plan on a whole split model. Free steps take the whole, so such a plan was
+// made without asking which part; one with a paid step asked then. "" else.
+func (executor *Executor) splitRevisionQuestion(ctx context.Context, command chat.ToolCommand, plan processing.Plan,
+	arguments reviseProcessingArguments, contingency *budget.PlanContingency) (string, error) {
+	if arguments.Operation != processing.OperationReplace && arguments.Operation != processing.OperationInsert {
+		return "", nil
+	}
+	is := func(step processing.Step, kind func(generation.Offering) bool) bool {
+		return slices.ContainsFunc(executor.availableOfferings(step.Capability), func(offering generation.Offering) bool {
+			return offering.ID == step.OfferingID && kind(offering)
+		})
+	}
+	paid := func(step processing.Step) bool { return is(step, chargesForModel) }
+	if !slices.ContainsFunc(stepsAfterRevision(plan, arguments, contingency), paid) {
+		return "", nil
+	}
+	before := arguments.StepIndex
+	if arguments.Operation == processing.OperationInsert {
+		before++ // It goes in after the step it names.
+	}
+	for _, step := range plan.Steps[:min(before, len(plan.Steps))] {
+		if step.State != processing.Skipped && is(step, splits) {
+			return executor.splitPlanText(command), nil
+		}
+	}
+	if slices.ContainsFunc(plan.Steps, paid) {
+		return "", nil
+	}
+	source, err := executor.gateway.Get(ctx, plan.OwnerID, plan.SourceTaskID)
+	if err != nil {
+		return "", err
+	}
+	if assetPart(source, string(plan.SourceAssetID)) > 1 {
+		return "", nil
+	}
+	for _, tool := range executor.chat.Tools {
+		if tool.Processing != nil && tool.Processing.Plan != nil {
+			command.Tool = tool
+			named, _ := json.Marshal(plan.SourceTaskID)
+			return executor.splitSourceQuestion(ctx, command, map[string]json.RawMessage{tool.Processing.SourceTaskArgument: named}, source), nil
+		}
+	}
+	return "", nil
 }
 
 // splits reports a service whose result is a split model.

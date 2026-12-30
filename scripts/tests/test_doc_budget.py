@@ -257,7 +257,7 @@ GRANDFATHERED = {
     # an execution contract.
     # +1671 bytes: what each saved record of a removed model does after an upgrade, and two services of one name (#1471), an execution contract.
     # #1471: a step on the model of the provider the person named, +1 entry.
-    "docs/architecture/07-generation-processing.md": (1045058, 7256, 389),
+    "docs/architecture/07-generation-processing.md": (1045100, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

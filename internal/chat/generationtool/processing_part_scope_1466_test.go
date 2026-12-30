@@ -815,3 +815,46 @@ func TestAFreeStepOnTheSelectedSplitModelIsOnTheWhole_1466(t *testing.T) {
 		}
 	}
 }
+
+// The free plan of a whole split model asked nothing, so a revision that brings
+// a paid step into it asks which part.
+func TestAPaidRevisionOfAFreePlanAsksWhichPart_1466(t *testing.T) {
+	const free, paid = `{"capability":"format-conversion","parameters":{}}`, `"capability":"remesh","offering_id":"meshy/processing/remesh","parameters":{}`
+	for _, test := range []struct{ name, source, steps, index, revision, asks string }{
+		{"整个模型改成付费", `"split-1"`, free, "0", paid, "split-1#1 … split-1#3"},
+		{"整个模型仍然免费", `"split-1"`, free, "0", `"capability":"format-conversion","offering_id":"local/static-glb/to-gltf","parameters":{}`, ""},
+		{"第 3 个部件改成付费", `"split-1","source_asset_id":"split-1-model-3"`, free, "0", paid, ""},
+		{"没拆分的模型改成付费", `"model-1"`, free, "0", paid, ""},
+		{"计划里拆分后的一步改成付费", `"model-1"`, `{"capability":"model-split","parameters":{}},` + free, "1", paid, "#1, #2 …"},
+	} {
+		h := newAgentPlanHarness(t, "manual", true)
+		h.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))
+		h.processingHarness.gateway.tasks["model-1"] = savedGLBTask("model-1")
+		_, plan := h.propose(`{"source_task_id":` + test.source + `,"steps":[` + test.steps + `]}`)
+		result, err := h.executor.ReviseProcessingPlan(context.Background(), reviseCommand(`{"plan_id":"`+plan.ID+
+			`","expected_plan_version":`+jsonNumber(plan.Version)+`,"operation":"replace","step_index":`+test.index+
+			`,`+test.revision+`,"reason":"换一步"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(result.Error, test.asks) || test.asks == "" && result.Error != "" {
+			t.Errorf("%s: %s %s", test.name, result.Error, result.AgentContent)
+		}
+		if changed := h.get(plan.ID).Version != plan.Version; changed == (test.asks != "") {
+			t.Errorf("%s: plan changed = %v", test.name, changed)
+		}
+	}
+}
+
+// A free service could run the step, but the person named a paid one: the plan
+// asks which part though its call names no service.
+func TestAPlanStepLeftToANamedPaidServiceAsksWhichPart_1466(t *testing.T) {
+	h := newAgentPlanHarness(t, "manual", true)
+	h.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))
+	command := h.command(`{"source_task_id":"@model2","steps":[{"capability":"format-conversion","parameters":{}}]}`)
+	command.History = partHistory("用 Meshy 给 @model2 转格式", "", "")
+	result, err := h.executor.Execute(context.Background(), command, nil)
+	if err != nil || !strings.Contains(result.Error, "@model2#1 … @model2#3") {
+		t.Fatalf("%v %s %s", err, result.Error, result.AgentContent)
+	}
+}
