@@ -87,8 +87,8 @@ func TestShippedShortEdgesAreTheDeclaredOnes(t *testing.T) {
 	}
 	// Nano Banana has no resolution parameter: nothing in the Schema shows what
 	// it delivers, so it is never counted as reaching a requirement.
-	nano, _ := product.Get("meshy/nano-banana-pro/text-to-image")
-	if short, proven := catalog.Image2DShortEdge(nano, profiles["concept_art"].ParameterOverrides["meshy/nano-banana-pro/text-to-image"], usage.OutputResolutions); proven {
+	nano, _ := product.Get("meshy/nano-banana-3/text-to-image")
+	if short, proven := catalog.Image2DShortEdge(nano, profiles["concept_art"].ParameterOverrides["meshy/nano-banana-3/text-to-image"], usage.OutputResolutions); proven {
 		t.Fatalf("Nano Banana was shown to reach %d without a declaration", short)
 	}
 }
@@ -194,7 +194,7 @@ func TestImage2DResolutionValidationRefusesUnprovableDeclarations(t *testing.T) 
 	}{
 		{"a first recommendation with no resolution in the Schema", func(chat, _ map[string]any) {
 			// Nano Banana first: it has no frame size and no tier table.
-			shapes(chat, 0)["text-to-image"] = []any{"meshy/nano-banana-pro/text-to-image", "gemini/gemini-nano-banana-3/text-to-image"}
+			shapes(chat, 0)["text-to-image"] = []any{"meshy/nano-banana-3/text-to-image", "gemini/gemini-nano-banana-3/text-to-image"}
 		}, "没有可证明的分辨率"},
 		{"a first recommendation that falls short", func(chat, _ map[string]any) {
 			// Nano Banana 3 at 1K and 3:4 is 846 pixels, below the illustration minimum.
@@ -208,7 +208,7 @@ func TestImage2DResolutionValidationRefusesUnprovableDeclarations(t *testing.T) 
 			profile(chat, 0)["resolution_unverified_offerings"] = []any{"gemini/gemini-nano-banana-3/text-to-image"}
 		}, "不应列入"},
 		{"an acknowledgement of a recommendation that is not first", func(chat, _ map[string]any) {
-			profile(chat, 4)["resolution_unverified_offerings"] = []any{"meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image"}
+			profile(chat, 4)["resolution_unverified_offerings"] = []any{"meshy/nano-banana-3/text-to-image", "openai/gpt-image-2/text-to-image"}
 		}, "不是该用途任何输入形态的首推"},
 		{"the pose purpose without its acknowledgement", func(chat, _ map[string]any) {
 			delete(profile(chat, 4), "resolution_unverified_offerings")

@@ -167,6 +167,8 @@ func TestImageGenerationRules(t *testing.T) {
 		"3:2 on a GPT Image model":         {text(map[string]any{"ai_model": "gpt-image-2", "aspect_ratio": "3:2"}), http.StatusAccepted},
 		"3:2 on nano-banana":               {text(map[string]any{"ai_model": "nano-banana", "aspect_ratio": "3:2"}), http.StatusBadRequest},
 		"2:3 on nano-banana-pro":           {text(map[string]any{"ai_model": "nano-banana-pro", "aspect_ratio": "2:3"}), http.StatusBadRequest},
+		"nano-banana-3 with a pose":        {text(map[string]any{"ai_model": "nano-banana-3", "pose_mode": "a-pose", "remove_background": true}), http.StatusAccepted},
+		"3:2 on nano-banana-3":             {text(map[string]any{"ai_model": "nano-banana-3", "aspect_ratio": "3:2"}), http.StatusBadRequest},
 		"2:3 on nano-banana-2-lite":        {text(map[string]any{"ai_model": "nano-banana-2-lite", "aspect_ratio": "2:3"}), http.StatusBadRequest},
 		"an aspect ratio outside the enum": {text(map[string]any{"aspect_ratio": "21:9"}), http.StatusBadRequest},
 		"multi-view with aspect_ratio":     {text(map[string]any{"generate_multi_view": true, "aspect_ratio": "1:1"}), http.StatusBadRequest},
@@ -199,6 +201,7 @@ func TestImageGenerationRules(t *testing.T) {
 	runPosts(t, f, "/image-to-image", map[string]postCase{
 		"one reference":                         {edit(map[string]any{"reference_image_urls": reference(1)}), http.StatusAccepted},
 		"five references":                       {edit(map[string]any{"reference_image_urls": reference(5)}), http.StatusAccepted},
+		"five references on nano-banana-3":      {edit(map[string]any{"ai_model": "nano-banana-3", "reference_image_urls": reference(5)}), http.StatusAccepted},
 		"six references":                        {edit(map[string]any{"reference_image_urls": reference(6)}), http.StatusBadRequest},
 		"an empty reference list":               {edit(map[string]any{"reference_image_urls": []string{}}), http.StatusBadRequest},
 		"neither references nor a task":         {edit(nil), http.StatusBadRequest},

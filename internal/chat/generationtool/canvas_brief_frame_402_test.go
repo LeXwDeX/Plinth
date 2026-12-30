@@ -21,7 +21,7 @@ func TestCanvasTurnIgnoresTheBriefFrameAndDoesNotAskForAnotherCanvas_402(t *test
 	_, schema := handleExecutor(t)
 	executor := Executor{chat: schema}
 	brief := chat.ProductionBrief{"image_use": json.RawMessage(`"concept_art"`)}
-	offering := ratioOffering() // meshy/nano-banana-pro/image-to-image: concept art freezes aspect_ratio 16:9 here
+	offering := ratioOffering() // meshy/nano-banana-3/image-to-image: concept art freezes aspect_ratio 16:9 here
 	build := func(command chat.ToolCommand) (map[string]any, json.RawMessage) {
 		t.Helper()
 		raw, _, err := executor.buildInput(context.Background(), command, offering, map[string]json.RawMessage{}, "merge", nil, nil, nil, nil)

@@ -33,7 +33,7 @@ func TestSubmissionGateBlocksNewTaskWithoutCreatingOne(t *testing.T) {
 	h.ensureSession(t, ctx, h.repository, h.clock, "owner-a", "session-a")
 	prepared, err := h.module.PrepareInput(ctx, generation.PrepareInputCommand{
 		OwnerID: "owner-a", SessionID: "session-a", Capability: generation.TextToImage,
-		OfferingID: "meshy/nano-banana-pro/text-to-image", Input: json.RawMessage(`{"prompt":"paint"}`),
+		OfferingID: "meshy/nano-banana-3/text-to-image", Input: json.RawMessage(`{"prompt":"paint"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func TestSubmissionGateAllowsExistingTaskReplay(t *testing.T) {
 	h.ensureSession(t, ctx, h.repository, h.clock, "owner-a", "session-a")
 	prepared, err := h.module.PrepareInput(ctx, generation.PrepareInputCommand{
 		OwnerID: "owner-a", SessionID: "session-a", Capability: generation.TextToImage,
-		OfferingID: "meshy/nano-banana-pro/text-to-image", Input: json.RawMessage(`{"prompt":"paint"}`),
+		OfferingID: "meshy/nano-banana-3/text-to-image", Input: json.RawMessage(`{"prompt":"paint"}`),
 	})
 	if err != nil {
 		t.Fatal(err)

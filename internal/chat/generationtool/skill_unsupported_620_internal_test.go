@@ -16,7 +16,7 @@ func TestAgentStyleSkillRefusalNamesTheModelsThatApplyIt(t *testing.T) {
 	executor, refine, configuration := skillChoiceRig(t)
 	feature := executor.chat.Skills.Feature
 	executor.gateway = &choiceTestGateway{offerings: []generation.Offering{
-		{ID: "meshy/nano-banana-pro/text-to-image", ModelID: "nano-banana-pro", Capability: generation.TextToImage, Enabled: true},
+		{ID: "meshy/nano-banana-3/text-to-image", ModelID: "nano-banana-3", Capability: generation.TextToImage, Enabled: true},
 		{ID: "openai/gpt-image-2/text-to-image", ModelID: "gpt-image-2.6", Capability: generation.TextToImage, Enabled: true, Features: []string{feature}},
 		{ID: "openai/gpt-image-2/image-to-image", ModelID: "gpt-image-2.6", Capability: generation.ImageToImage, Enabled: true, Features: []string{feature}},
 	}}
@@ -27,7 +27,7 @@ func TestAgentStyleSkillRefusalNamesTheModelsThatApplyIt(t *testing.T) {
 		t.Fatalf("refusal = %q", refusal)
 	}
 	executor.gateway = &choiceTestGateway{offerings: []generation.Offering{
-		{ID: "meshy/nano-banana-pro/text-to-image", ModelID: "nano-banana-pro", Capability: generation.TextToImage, Enabled: true},
+		{ID: "meshy/nano-banana-3/text-to-image", ModelID: "nano-banana-3", Capability: generation.TextToImage, Enabled: true},
 	}}
 	if refusal := executor.skillUnsupported(chat.ToolCommand{}, skill, generation.Offering{}, generation.TextToImage); !strings.Contains(refusal, directory.Messages.NoStyleModel) {
 		t.Fatalf("no style model: refusal = %q", refusal)

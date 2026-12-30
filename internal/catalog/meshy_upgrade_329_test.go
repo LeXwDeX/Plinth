@@ -159,16 +159,14 @@ func TestMeshy329SmartTopologyOfferings(t *testing.T) {
 func TestMeshy329PricesFollowOfficialTable(t *testing.T) {
 	taskCatalog := meshy329Catalog(t)
 	for id, credits := range map[generation.OfferingID]int{
-		"meshy/meshy-7.5/text-to-3d":           40, // preview 20 + Ultra 5 + refine 8K 15
-		"meshy/meshy-7.5/image-to-3d":          40, // 8K textures 35 + Ultra 5
-		"meshy/nano-banana-pro/text-to-image":  9,
-		"meshy/nano-banana-pro/image-to-image": 9,
-		"meshy/nano-banana-2/text-to-image":    6,
-		"meshy/nano-banana-2/image-to-image":   6,
-		"meshy/processing/retexture":           15, // 8K
-		"meshy/processing/remesh":              5,
-		"meshy/processing/rigging":             5,
-		"meshy/processing/animation":           3,
+		"meshy/meshy-7.5/text-to-3d":         40, // preview 20 + Ultra 5 + refine 8K 15
+		"meshy/meshy-7.5/image-to-3d":        40, // 8K textures 35 + Ultra 5
+		"meshy/nano-banana-3/text-to-image":  4,
+		"meshy/nano-banana-3/image-to-image": 4,
+		"meshy/processing/retexture":         15, // 8K
+		"meshy/processing/remesh":            5,
+		"meshy/processing/rigging":           5,
+		"meshy/processing/animation":         3,
 	} {
 		offering := meshy329Offering(t, taskCatalog, id)
 		got := offering.EstimatedCredits

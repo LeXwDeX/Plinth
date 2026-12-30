@@ -187,7 +187,7 @@ func TestDirectPrepareAppliesTheStyleLockOnlyToDeclaredImageCapabilities(t *test
 	}
 	trimmed := styleLock187Prepare(t, handler, cookie, map[string]any{
 		"session_id": lockedSession, "capability": "image-to-image",
-		"offering_id": "meshy/nano-banana-pro/image-to-image",
+		"offering_id": "meshy/nano-banana-3/image-to-image",
 		"input":       map[string]any{"prompt": "make the cube blue", "reference_assets": pictures},
 	})
 	var trimmedView struct {

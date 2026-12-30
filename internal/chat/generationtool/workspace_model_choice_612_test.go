@@ -47,7 +47,7 @@ func newWorkspaceModelHarness(t *testing.T) *workspaceModelHarness {
 	gateway := capabilityGateway{&fakeGateway{
 		tasks: []generation.Task{{ID: "sketch-task", State: generation.TaskSucceeded, Progress: 100}},
 	}}
-	for _, model := range []string{"gemini/gemini-nano-banana-3", "meshy/nano-banana-pro", "meshy/nano-banana-2"} {
+	for _, model := range []string{"gemini/gemini-nano-banana-3", "meshy/nano-banana-3", "jimeng/seedream-5-5"} {
 		for _, capability := range []generation.Capability{generation.TextToImage, generation.ImageToImage} {
 			offering, ok := product.Get(generation.OfferingID(model + "/" + string(capability)))
 			if !ok {
@@ -159,7 +159,7 @@ func TestAWorkspaceValueThePurposeDoesNotRecommendDoesNotStopTheCall(t *testing.
 				}
 				h.gateway.tasks[0].Offering = recommended
 				result, err := executor.Execute(context.Background(),
-					h.command(tool, capability, "nano-banana-2", conceptArtBrief(), "call-1"), nil)
+					h.command(tool, capability, "doubao-seedream-5-5-261028", conceptArtBrief(), "call-1"), nil)
 				if err != nil {
 					t.Fatal(err)
 				}

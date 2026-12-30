@@ -72,14 +72,12 @@ func TestMeshyStepsLeaveATimedOutJobToThePerson(t *testing.T) {
 		source     string // the step whose result this one takes
 		input      string
 	}{
-		"meshy/nano-banana-2/text-to-image":    {generation.TextToImage, "/text-to-image", "", `{"prompt":"a fox"}`},
-		"meshy/nano-banana-pro/text-to-image":  {generation.TextToImage, "/text-to-image", "", `{"prompt":"a fox"}`},
-		"meshy/nano-banana-2/image-to-image":   {generation.ImageToImage, "/image-to-image", "picture", `{"prompt":"a fox","reference_assets":["SOURCE"]}`},
-		"meshy/nano-banana-pro/image-to-image": {generation.ImageToImage, "/image-to-image", "picture", `{"prompt":"a fox","reference_assets":["SOURCE"]}`},
-		"meshy/processing/remesh":              {generation.Remesh, "/remesh", "model", `{"source_task":"SOURCE"}`},
-		"meshy/processing/retexture":           {generation.Retexture, "/retexture", "model", `{"source_task":"SOURCE","prompt":"rusty","authorize_extra_credits":true}`},
-		"meshy/processing/rigging":             {generation.Rigging, "/rigging", "model", `{"source_task":"SOURCE"}`},
-		"meshy/processing/animation":           {generation.Animation, "/animations", "rig", `{"source_task":"SOURCE","action_id":0}`},
+		"meshy/nano-banana-3/text-to-image":  {generation.TextToImage, "/text-to-image", "", `{"prompt":"a fox"}`},
+		"meshy/nano-banana-3/image-to-image": {generation.ImageToImage, "/image-to-image", "picture", `{"prompt":"a fox","reference_assets":["SOURCE"]}`},
+		"meshy/processing/remesh":            {generation.Remesh, "/remesh", "model", `{"source_task":"SOURCE"}`},
+		"meshy/processing/retexture":         {generation.Retexture, "/retexture", "model", `{"source_task":"SOURCE","prompt":"rusty","authorize_extra_credits":true}`},
+		"meshy/processing/rigging":           {generation.Rigging, "/rigging", "model", `{"source_task":"SOURCE"}`},
+		"meshy/processing/animation":         {generation.Animation, "/animations", "rig", `{"source_task":"SOURCE","action_id":0}`},
 	} {
 		t.Run(string(offering), func(t *testing.T) {
 			h, upstream := meshyHarness(t, step.route, func(_ int32, request *http.Request) {

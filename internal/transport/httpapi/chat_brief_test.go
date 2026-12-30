@@ -244,8 +244,8 @@ func TestChatSessionExplicitModel2DIsAValidatedPerSessionLock(t *testing.T) {
 		t.Fatalf("a new session has no explicit 2D model: %d %s", read.Code, read.Body.String())
 	}
 	put := grantTestRequest(t, handler, cookie, http.MethodPut, path,
-		`{"explicit_model_2d":"meshy/nano-banana-pro/text-to-image"}`, "")
-	if put.Code != http.StatusOK || !strings.Contains(put.Body.String(), `"explicit_model_2d":"meshy/nano-banana-pro/text-to-image"`) {
+		`{"explicit_model_2d":"meshy/nano-banana-3/text-to-image"}`, "")
+	if put.Code != http.StatusOK || !strings.Contains(put.Body.String(), `"explicit_model_2d":"meshy/nano-banana-3/text-to-image"`) {
 		t.Fatalf("lock: %d %s", put.Code, put.Body.String())
 	}
 	for _, body := range []string{
@@ -264,7 +264,7 @@ func TestChatSessionExplicitModel2DIsAValidatedPerSessionLock(t *testing.T) {
 		t.Fatalf("clear: %d %s", cleared.Code, cleared.Body.String())
 	}
 	foreign := grantTestRequest(t, handler, cookie, http.MethodPut, explicitModel2DPath("no-such-session"),
-		`{"explicit_model_2d":"meshy/nano-banana-pro/text-to-image"}`, "")
+		`{"explicit_model_2d":"meshy/nano-banana-3/text-to-image"}`, "")
 	if foreign.Code != http.StatusNotFound {
 		t.Fatalf("missing session = %d %s", foreign.Code, foreign.Body.String())
 	}

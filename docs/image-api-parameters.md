@@ -1,8 +1,8 @@
 # 图片生成 API 参数与 Schema 接入
 
-核对日期：2026-09-27。范围为 catalog 已登记的图片模型：2026-09-27 核对时是五个模型共十个 Offering；2026-12-10 起 Nano Banana 3（#1119，见「Nano Banana 3（原生 generateContent）」一节）取代已下线的 Gemini 3 Pro Image（#1124），现为 Meshy Nano Banana Pro 与 2、GPT Image 2.6 Sunburst、Nano Banana 3、Seedream 5.5，Offering 以 Catalog 为准。新增模型仍需配置模型身份、接线及可用性，不能由通用协议执行器推断。
+核对日期：2026-09-27。范围为 catalog 已登记的图片模型：2026-09-27 核对时是五个模型共十个 Offering；2026-12-10 起 Nano Banana 3（#1119，见「Nano Banana 3（原生 generateContent）」一节）取代已下线的 Gemini 3 Pro Image（#1124），2026-12-30 起 Meshy 的 Nano Banana 3 取代 Meshy Nano Banana Pro 与 2（#1471），现为 Meshy Nano Banana 3、GPT Image 2.6 Sunburst、Nano Banana 3、Seedream 5.5，Offering 以 Catalog 为准。新增模型仍需配置模型身份、接线及可用性，不能由通用协议执行器推断。
 
-质量参数（产品设计宗旨「最新 API、最高质量」，见 `provider-schema-architecture.md`）由后端固定（`fixed`），用户与 Agent 不能选择（即梦 `size` 除外，见本段后文）。GPT 固定 `quality=max`、`output_format=png`；Nano Banana 3 的 `image_size` 默认 4K；Seedream 5.5 `size` 只列每个比例的最高档（默认 2880x2880）；已删除的 4.5 曾用 `forced_when` 把低档升到同比例最高档（#840、#933）；Meshy `nano-banana-2` 两个 Offering 启用（上游无质量参数）。下文 2026-09-27 及更早的探针记录是历史证据，其中的默认值（如 Gemini 1K、GPT WebP、Seedream 2K）不是现行配置。
+质量参数（产品设计宗旨「最新 API、最高质量」，见 `provider-schema-architecture.md`）由后端固定（`fixed`），用户与 Agent 不能选择（即梦 `size` 除外，见本段后文）。GPT 固定 `quality=max`、`output_format=png`；Nano Banana 3 的 `image_size` 默认 4K；Seedream 5.5 `size` 只列每个比例的最高档（默认 2880x2880）；已删除的 4.5 曾用 `forced_when` 把低档升到同比例最高档（#840、#933）；Meshy `nano-banana-3` 没有质量或分辨率参数，官方也没有给出像素尺寸。下文 2026-09-27 及更早的探针记录是历史证据，其中的默认值（如 Gemini 1K、GPT WebP、Seedream 2K）不是现行配置。
 
 当前启用身份（OpenAI 与 Google 在两类能力上各只有一个活跃模型；Meshy 两类能力仍各有两个活跃身份）：
 
@@ -15,7 +15,7 @@
 
 | 系列 | 当前协议 | 尺寸 / 比例 | 其他生成参数 |
 | --- | --- | --- | --- |
-| Meshy Nano Banana Pro / 2 | OpenAPI v1 text-to-image / image-to-image | 1:1、4:3、3:4、16:9、9:16；多视图时省略比例 | 多视图、去背景、文生图姿态、最多 5 张参考图 |
+| Meshy Nano Banana 3（`nano-banana-3`，4 Meshy credits，#1471） | OpenAPI v2 text-to-image / image-to-image | 1:1、4:3、3:4、16:9、9:16；多视图时省略比例；文生图带姿态时官方恒出 3:4，也省略比例 | 多视图、去背景、文生图姿态、最多 5 张参考图 |
 | GPT Image 2.6 Sunburst | 文生图 JSON `images/generations`；图生图 multipart `images/edits` | auto、预设与自定义 WxH；边长为 16 倍数、最长 3840、比例至 3:1、总像素 655360–8294400 | quality（含 xhigh / max）、n、PNG/JPEG/WebP、压缩、背景、moderation、16 张参考图、PNG 蒙版 |
 | Nano Banana 3 | Google 原生 `generateContent`（`v1beta/models/gemini-nano-banana-3:generateContent`，`x-goog-api-key`） | 10 种比例（1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9）；1K / 2K / 4K（官方表另有 1:4、4:1、1:8、8:1 与 8K，平台不开放） | `contents[0].parts` 放提示词与参考图 `inlineData`；`generationConfig.imageConfig` 放 `aspectRatio` 与 `imageSize`；最多 14 张参考图；真实探测覆盖 1K 文生图与图生图、2K 3:4 文生图，以及 4K 的 1:1、16:9、3:4 文生图与 1:1 图生图（#1119、#1124） |
 | Seedream 5.5 | Ark v3 images/generations | 只发明确 WxH，默认 2880x2880；总像素 921600–8294400，没有 4K 档 | 固定 PNG 与无水印、`background` 可选透明、无组图、最多 10 张参考图（#819；按官方文档构造，未做真实调用） |
@@ -83,7 +83,7 @@ App 端到端抽查（dev-test 生产同构测试环境，镜像 `a5e941e`）：
 
 **（历史记录，#1124 已移除）** Gemini 3 Pro Image 曾与 Nano Banana 3 一样用十种比例与 1K/2K/4K 档位，默认 1:1/4K（官方默认是 1K，平台按“最新 API、最高质量”默认 4K，2026-11-23 核对 https://aistudio.google.com/docs/image-generation），`image_size` 带 `adjustment_policy: advised`，由 `imagewire` 写入 `eca_image_config`。现在这十种比例与三档由 Nano Banana 3 的 Offering 声明，工作台经 `useProviders` 读取 extended 投影，由 `SchemaParameters` 展示；Chat/Canvas 共用 `ChatInput` 与浏览器客户端，同名选项经工具的 Schema override 映射进入 generation，UI 不直接提交上游私有信封。
 
-GPT Image 2 文生图和图生图、Seedream 4.5、Meshy Nano Banana Pro/2 已各完成两次真实生成并校验落盘哈希。GPT 实际为 1536×1024 WebP / 1024×1536 PNG；Seedream 为 2560×1440 / 2048×2048。探针与部署后站点任务验收分别记录，不将直接请求网关的成功冒充为站点任务成功。dev-test 脱敏结果位于 `production/reports/live-images-20260909/`。2026-09-17 的 2.5 Sunburst / Gemini Pro（已移除）最小探针见上节「声明与实测边界」。旧站点（2026-09-09 记录）的 GPT 图生图走 JSON `images[].image_url`，与线上契约（multipart）不一致；以 S2 实测的 multipart 为准，不把历史记录当作现行协议依据。
+GPT Image 2 文生图和图生图、Seedream 4.5、Meshy Nano Banana Pro/2（已由 Nano Banana 3 取代，后者没有真实样本）已各完成两次真实生成并校验落盘哈希。GPT 实际为 1536×1024 WebP / 1024×1536 PNG；Seedream 为 2560×1440 / 2048×2048。探针与部署后站点任务验收分别记录，不将直接请求网关的成功冒充为站点任务成功。dev-test 脱敏结果位于 `production/reports/live-images-20260909/`。2026-09-17 的 2.5 Sunburst / Gemini Pro（已移除）最小探针见上节「声明与实测边界」。旧站点（2026-09-09 记录）的 GPT 图生图走 JSON `images[].image_url`，与线上契约（multipart）不一致；以 S2 实测的 multipart 为准，不把历史记录当作现行协议依据。
 
 回归测试覆盖 Chat 请求路径/认证、1/3/14 张参考图、文字与图片混合返回、data URI 解码、文字响应不得成为图片成功，以及拒绝请求不自动回退。Schema 驱动的参数回归还覆盖：新增声明参数无需改 Handler/Adapter 即进入上游请求体、GPT 图生图 multipart 的 `image[]` 与 `mask` 分片、质量 xhigh / max 校验、声明资产大小限制、历史任务快照模型身份读取，以及 Chat `parameters` 映射的解析与拒绝。OpenAI 和 Seedream 的现有协议保持各自 Schema 声明。
 

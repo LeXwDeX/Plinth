@@ -18,8 +18,8 @@ import (
 	meshyopenapiv2 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/meshy/openapi-v2"
 )
 
-// #947: the four Meshy picture Offerings (nano-banana-pro and nano-banana-2,
-// text-to-image and image-to-image) create on /openapi/v2/{text,image}-to-image and
+// #947: the Meshy picture Offerings (nano-banana-3 since #1471, text-to-image and
+// image-to-image) create on /openapi/v2/{text,image}-to-image and
 // read the unified task object on /openapi/v2/tasks/{id}, results in
 // output.image_urls (Meshy stops v1 on 2027-03-15). The v2 pages replace
 // remove_background with background, whose default is transparent: the Offerings
@@ -36,10 +36,8 @@ type picture947Case struct {
 
 func picture947Cases() []picture947Case {
 	return []picture947Case{
-		{"meshy/nano-banana-pro/text-to-image", `{"prompt":"a small robot"}`, "text-to-image", "nano-banana-pro", false},
-		{"meshy/nano-banana-2/text-to-image", `{"prompt":"a small robot"}`, "text-to-image", "nano-banana-2", false},
-		{"meshy/nano-banana-pro/image-to-image", `{"prompt":"make it grey","reference_assets":["asset-1"]}`, "image-to-image", "nano-banana-pro", true},
-		{"meshy/nano-banana-2/image-to-image", `{"prompt":"make it grey","reference_assets":["asset-1"]}`, "image-to-image", "nano-banana-2", true},
+		{"meshy/nano-banana-3/text-to-image", `{"prompt":"a small robot"}`, "text-to-image", "nano-banana-3", false},
+		{"meshy/nano-banana-3/image-to-image", `{"prompt":"make it grey","reference_assets":["asset-1"]}`, "image-to-image", "nano-banana-3", true},
 	}
 }
 
@@ -203,7 +201,7 @@ func TestPictureBackgroundAndMultiViewWireOnV2947(t *testing.T) {
 // task below is created straight on the fake's v1 route.
 func TestFrozenV1PictureTaskIsStillReadOnTheV1Route947(t *testing.T) {
 	upstream := newRecordingUpstream(t, fakeupstream.ScenarioNone, 0)
-	payload, _ := json.Marshal(map[string]any{"ai_model": "nano-banana-pro", "prompt": "a small robot", "aspect_ratio": "1:1"})
+	payload, _ := json.Marshal(map[string]any{"ai_model": "nano-banana-3", "prompt": "a small robot", "aspect_ratio": "1:1"})
 	create, _ := http.NewRequest(http.MethodPost, upstream.server.URL+"/meshy/openapi/v1/text-to-image", bytes.NewReader(payload))
 	create.Header.Set("Content-Type", "application/json")
 	create.Header.Set("Authorization", "Bearer test")
@@ -219,7 +217,7 @@ func TestFrozenV1PictureTaskIsStillReadOnTheV1Route947(t *testing.T) {
 	if err := json.Unmarshal(raw, &created); err != nil || created.Result == "" {
 		t.Fatalf("v1 create = %d %s", response.StatusCode, raw)
 	}
-	_, offering := upgradeOffering(t, "meshy/nano-banana-pro/text-to-image", upstream.server)
+	_, offering := upgradeOffering(t, "meshy/nano-banana-3/text-to-image", upstream.server)
 	adapter := upstream.adapter(t)
 	done := observeUntilDone(t, adapter, generation.ObserveRequest{
 		TaskID: "task-947-old", AttemptID: "attempt-947-old", Offering: frozenAsV1(t, offering),

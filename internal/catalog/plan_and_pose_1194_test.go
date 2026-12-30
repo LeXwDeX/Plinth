@@ -32,8 +32,8 @@ func TestPlanUpgradeTextsOfferAWayOn1194(t *testing.T) {
 				t.Errorf("%s does not say %q: %q", name, needle, text)
 			}
 		}
-		// No shipped Offering is documented to pass once the pose is dropped (nano-banana-pro needs the plan
-		// without one, the free plan refuses every create), so the person is never told to clear it.
+		// No shipped Offering is documented to pass once the pose is dropped (nano-banana-3 needs no Pro plan
+		// with or without one, the free plan refuses every create), so the person is never told to clear it.
 		if strings.HasSuffix(name, "public") && (strings.Contains(text, "姿势") || strings.Contains(strings.ToLower(text), "pose")) {
 			t.Errorf("%s sends the person to the pose setting: %q", name, text)
 		}
@@ -72,8 +72,8 @@ func TestPlanUpgradeTextsOfferAWayOn1194(t *testing.T) {
 	}
 }
 
-// #1194: with a pose, Meshy ignores aspect_ratio on the two Nano Banana
-// text-to-image Offerings: the control is locked and the value is not sent.
+// #1194: with a pose, Meshy ignores aspect_ratio on the Nano Banana
+// text-to-image Offering: the control is locked and the value is not sent.
 func TestNanoBananaPoseLocksAndOmitsAspectRatio1194(t *testing.T) {
 	checked := 0
 	for _, offering := range shippedProduct(t).List(generation.TextToImage) {
@@ -105,7 +105,7 @@ func TestNanoBananaPoseLocksAndOmitsAspectRatio1194(t *testing.T) {
 			}
 		}
 	}
-	if checked != 2 {
-		t.Fatalf("checked %d aspect_ratio parameters, want the two Nano Banana Offerings", checked)
+	if checked != 1 {
+		t.Fatalf("checked %d aspect_ratio parameters, want the one Nano Banana Offering", checked)
 	}
 }

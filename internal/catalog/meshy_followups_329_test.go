@@ -43,7 +43,7 @@ func TestRetiredModelOfferingIsRefusedWithSuccessor(t *testing.T) {
 // Catalog to normalize a turn's model picks (#329 follow-up C).
 func TestRetiredModelSuccessorsNameBothModels(t *testing.T) {
 	successors := meshy329Catalog(t).RetiredModelSuccessors()
-	if len(successors) != 6 {
+	if len(successors) != 8 {
 		t.Fatalf("successors = %+v", successors)
 	}
 	if gpt := successors[3]; gpt.ModelID != "gpt-image-2.5-sunburst" || gpt.SuccessorModelID != "gpt-image-2.6-sunburst" ||

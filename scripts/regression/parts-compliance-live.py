@@ -482,7 +482,9 @@ def names_model(text, task):
     if re.search(r"(?:换|改用)(?:一?个|一种|其他|别的|另一个|成)*模型|\b(?:another|other|different) (?:image )?model\b", text, re.I):
         return True
     names = {str(task.get("model_id") or ""), (str(task.get("offering_id") or "").split("/") + [""])[1]}
-    # The brand is enough, but "Nano Banana 3" is another model than Nano Banana 2.
+    # The brand is enough, except for Nano Banana: Google and Meshy both serve a Nano Banana 3, and the bare name is Google's.
+    if str(task.get("offering_id") or "").startswith("meshy/") and "meshy" not in text.lower():
+        return False
     keys = {model_key(name if "banana" in name else re.split(r"[-_ ]?\d", name)[0]) for name in names}
     return any(key and key in model_key(text) for key in keys)
 

@@ -689,8 +689,8 @@ func TestPurposeParametersKeepTheirProvenanceOnlyWhenTheySuppliedTheValue(t *tes
 // pick wins, then the Agent's model argument, then the 2D purpose, then the
 // workspace pick and the Offering default.
 const (
-	imageProTextID  = "meshy/nano-banana-pro/text-to-image"
-	imageProImageID = "meshy/nano-banana-pro/image-to-image"
+	imageProTextID  = "meshy/nano-banana-3/text-to-image"
+	imageProImageID = "meshy/nano-banana-3/image-to-image"
 	imageGptTextID  = "openai/gpt-image-2/text-to-image"
 )
 
@@ -795,7 +795,7 @@ func TestChooseOfferingFollowsThe2DModelChoiceLayers(t *testing.T) {
 	// The purpose recommends the Pro model; the workspace pick is the same, so
 	// the purpose chooses and carries its reason.
 	choice, err := executor.chooseOffering(
-		imageTestCommand(imageTestBrief("illustration"), "nano-banana-pro", "", ""),
+		imageTestCommand(imageTestBrief("illustration"), "nano-banana-3", "", ""),
 		generation.TextToImage, nil, modelInput{}, "")
 	if err != nil || choice.Refusal != "" || choice.Offering.ID != imageProTextID ||
 		choice.Source != "profile" || choice.Profile != "illustration" || choice.Reason == "" {
@@ -819,13 +819,13 @@ func TestChooseOfferingFollowsThe2DModelChoiceLayers(t *testing.T) {
 	}
 	// The explicit 2D pick wins over the Agent and the purpose.
 	choice, err = executor.chooseOffering(
-		imageTestCommand(imageTestBrief("illustration"), "", "nano-banana-pro", "gpt-image-2"),
+		imageTestCommand(imageTestBrief("illustration"), "", "nano-banana-3", "gpt-image-2"),
 		generation.TextToImage, arguments, modelInput{}, "")
 	if err != nil || choice.Refusal == "" {
 		t.Fatalf("explicit conflict = %+v %v", choice, err)
 	}
 	choice, err = executor.chooseOffering(
-		imageTestCommand(imageTestBrief("illustration"), "", "nano-banana-pro", ""),
+		imageTestCommand(imageTestBrief("illustration"), "", "nano-banana-3", ""),
 		generation.TextToImage, nil, modelInput{}, "")
 	if err != nil || choice.Refusal != "" || choice.Offering.ID != imageProTextID || choice.Source != "user" {
 		t.Fatalf("locked choice = %+v %v", choice, err)
@@ -843,7 +843,7 @@ func imageTestArguments(model string) map[string]json.RawMessage {
 // reply's closing line says which model ran.
 func TestChooseThreeViewModelFollowsTheLockThePurposeAndTheDefault(t *testing.T) {
 	const (
-		proImage = "meshy/nano-banana-pro/image-to-image"
+		proImage = "meshy/nano-banana-3/image-to-image"
 		gptImage = "openai/gpt-image-2/image-to-image"
 	)
 	usage := imageTestUsage()
@@ -977,7 +977,7 @@ func TestModelChoiceOfNamesTheImageSource(t *testing.T) {
 	if choice == nil || choice.Source != "profile" || choice.Profile != "illustration" || choice.Reason == "" {
 		t.Fatalf("profile model choice = %+v", choice)
 	}
-	command.Options.ExplicitModelImage = "nano-banana-pro"
+	command.Options.ExplicitModelImage = "nano-banana-3"
 	if choice := executor.modelChoiceOf(command, offering, input); choice == nil || choice.Source != "user" {
 		t.Fatalf("locked model choice = %+v", choice)
 	}
@@ -1004,7 +1004,7 @@ func TestModelChoiceOfNamesTheLockForItsFamilysShape(t *testing.T) {
 // the Schema's default purpose stood in, the person's lock, the Offering default.
 func TestChooseThreeViewModelReportsTheModelLine1104(t *testing.T) {
 	const (
-		proImage = "meshy/nano-banana-pro/image-to-image"
+		proImage = "meshy/nano-banana-3/image-to-image"
 		gptImage = "openai/gpt-image-2/image-to-image"
 	)
 	usage := imageTestUsage()
@@ -1027,9 +1027,9 @@ func TestChooseThreeViewModelReportsTheModelLine1104(t *testing.T) {
 		want    chat.ModelUse
 	}{
 		"a purpose the person named": {threeView(imageTestBrief("illustration"), ""),
-			chat.ModelUse{Model: "nano-banana-pro", Source: "profile", Profile: "角色立绘"}},
+			chat.ModelUse{Model: "nano-banana-3", Source: "profile", Profile: "角色立绘"}},
 		"the default purpose standing in for none": {threeView(chat.ProductionBrief{}, ""),
-			chat.ModelUse{Model: "nano-banana-pro", Source: "profile", Profile: "概念设定图", Inferred: true}},
+			chat.ModelUse{Model: "nano-banana-3", Source: "profile", Profile: "概念设定图", Inferred: true}},
 		"the person's lock": {threeView(imageTestBrief("illustration"), gptImage),
 			chat.ModelUse{Model: "gpt-image-2", Source: "user"}},
 	} {

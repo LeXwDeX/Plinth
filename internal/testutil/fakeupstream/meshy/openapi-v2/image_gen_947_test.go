@@ -18,12 +18,12 @@ import (
 // and the OpenAPI schemas read on 2026-12-09. No real v2 sample exists for either
 // route, so every answer below is constructed from the pages.
 
-// catalogTextImage is the body the Catalog's nano-banana-pro text-to-image
+// catalogTextImage is the body the Catalog's nano-banana-3 text-to-image
 // Offering builds by default (#947): ai_model, the 1:1 ratio, background opaque
 // (the v1 default of remove_background false), multi-view off.
 func catalogTextImage(extra map[string]any) map[string]any {
 	body := map[string]any{
-		"ai_model": "nano-banana-pro", "prompt": "a robot", "aspect_ratio": "1:1", "background": "opaque", "generate_multi_view": false,
+		"ai_model": "nano-banana-3", "prompt": "a robot", "aspect_ratio": "1:1", "background": "opaque", "generate_multi_view": false,
 	}
 	for field, value := range extra {
 		body[field] = value
@@ -34,7 +34,7 @@ func catalogTextImage(extra map[string]any) map[string]any {
 func catalogEditImage(t *testing.T, extra map[string]any) map[string]any {
 	t.Helper()
 	body := map[string]any{
-		"ai_model": "nano-banana-2", "prompt": "plain grey", "aspect_ratio": "1:1", "background": "opaque", "generate_multi_view": false,
+		"ai_model": "nano-banana-3", "prompt": "plain grey", "aspect_ratio": "1:1", "background": "opaque", "generate_multi_view": false,
 		"reference_image_urls": []string{pictureURI(t, 64)},
 	}
 	for field, value := range extra {
@@ -61,13 +61,13 @@ func TestTextToImageIsOneV2TaskReadOnTheUnifiedRoute(t *testing.T) {
 		t.Fatalf("create = %d %v", status, created)
 	}
 	id := created["id"].(string)
-	if _, alias := created["result"]; alias || created["output"] != nil || created["input"].(map[string]any)["ai_model"] != "nano-banana-pro" {
+	if _, alias := created["result"]; alias || created["output"] != nil || created["input"].(map[string]any)["ai_model"] != "nano-banana-3" {
 		t.Fatalf("the v2 create answers the task object alone, echoing the request: %v", created)
 	}
 	if got := header.Get("Location"); !strings.HasSuffix(got, "/tasks/"+id) || header.Get("Retry-After") == "" {
 		t.Fatalf("create headers = %v", header)
 	}
-	if created["consumed_credits"].(float64) != 9 {
+	if created["consumed_credits"].(float64) != 4 {
 		t.Fatalf("consumed_credits = %v", created["consumed_credits"])
 	}
 	statuses, done := finishOnTasks(t, f, id)
@@ -111,7 +111,7 @@ func TestTextToImageRequestRules(t *testing.T) {
 		"no ai_model":                            {catalogTextImage(map[string]any{"ai_model": nil}), "parameter_missing"},
 		"no prompt":                              {catalogTextImage(map[string]any{"prompt": nil}), "parameter_missing"},
 		"whitespace prompt":                      {catalogTextImage(map[string]any{"prompt": "  "}), "parameter_invalid_value"},
-		"ai_model outside the ten":               {catalogTextImage(map[string]any{"ai_model": "nano-banana-3"}), "parameter_invalid_value"},
+		"ai_model outside the eleven":            {catalogTextImage(map[string]any{"ai_model": "nano-banana-4"}), "parameter_invalid_value"},
 		"ai_model is case sensitive":             {catalogTextImage(map[string]any{"ai_model": "Nano-Banana-Pro"}), "parameter_invalid_value"},
 		"nano-banana-2":                          {catalogTextImage(map[string]any{"ai_model": "nano-banana-2"}), ""},
 		"a GPT Image model":                      {catalogTextImage(map[string]any{"ai_model": "gpt-image-2"}), ""},
@@ -335,7 +335,7 @@ func TestPosedNanoBananaPictureIsAlwaysThreeByFour(t *testing.T) {
 func TestImageCreditsFollowThePricingPage(t *testing.T) {
 	f := imageFixture(t)
 	for model, want := range map[string]float64{
-		"nano-banana": 3, "nano-banana-2": 6, "nano-banana-2-lite": 3, "nano-banana-2-1": 4, "nano-banana-pro": 9, "gpt-image-2": 9,
+		"nano-banana": 3, "nano-banana-2": 6, "nano-banana-2-lite": 3, "nano-banana-2-1": 4, "nano-banana-3": 4, "nano-banana-pro": 9, "gpt-image-2": 9,
 	} {
 		_, _, created := f.Do("POST", Prefix+"/text-to-image", key, catalogTextImage(map[string]any{"ai_model": model}))
 		if created["consumed_credits"].(float64) != want {

@@ -33,14 +33,9 @@ const migrated945Revision = "2026-12-09.945.1"
 // GLB only (#1049) and it creates on the v2 route (#945).
 const riggingGLBRevision = meshy75SourcesRevision
 
-// migrated947Revision is the revision of the Meshy picture Offerings moved
-// to the v2 task routes (#947): their price stays the 626 flat one, only the
-// wire changed.
-const migrated947Revision = "2026-12-09.947.1"
-
-// posed1194Revision is the revision of the two text-to-image ones since a pose
-// locks and omits their aspect ratio (#1194); the price is unchanged.
-const posed1194Revision = "2026-12-22.1194.1"
+// nanoBanana1471Revision is the revision of the two Meshy Nano Banana 3 picture
+// Offerings, which replaced Nano Banana Pro and Nano Banana 2 (#1471).
+const nanoBanana1471Revision = "2026-12-30.1471.1"
 
 // revisionOf626 is the revision a 626 Offering carries now.
 func revisionOf626(id generation.OfferingID) string {
@@ -50,10 +45,8 @@ func revisionOf626(id generation.OfferingID) string {
 		return meshy75SourcesRevision
 	case "meshy/processing/animation", "meshy/prime/text-to-motion":
 		return migrated945Revision
-	case "meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-2/text-to-image":
-		return posed1194Revision
-	case "meshy/nano-banana-pro/image-to-image", "meshy/nano-banana-2/image-to-image":
-		return migrated947Revision
+	case "meshy/nano-banana-3/text-to-image", "meshy/nano-banana-3/image-to-image":
+		return nanoBanana1471Revision
 	}
 	return nativeBatch626Revision
 }
@@ -63,17 +56,15 @@ func revisionOf626(id generation.OfferingID) string {
 // model delivery, whose per-run and per-task bound is counted in legacy credits
 // and cannot bound a native quote (see TestMeshyConvertStaysTheLegacyBoundedAutoRoute).
 var meshyFixed626 = map[generation.OfferingID]string{
-	"meshy/nano-banana-pro/text-to-image":  "9",
-	"meshy/nano-banana-2/text-to-image":    "6",
-	"meshy/nano-banana-pro/image-to-image": "9",
-	"meshy/nano-banana-2/image-to-image":   "6",
-	"meshy/processing/remesh":              "5",
-	"meshy/processing/rigging":             "5",
-	"meshy/processing/animation":           "3",
-	"meshy/processing/uv-unwrap":           "5",
-	"meshy/processing/resize":              "1",
-	"meshy/processing/multi-color-print":   "10",
-	"meshy/prime/text-to-motion":           "10",
+	"meshy/nano-banana-3/text-to-image":  "4",
+	"meshy/nano-banana-3/image-to-image": "4",
+	"meshy/processing/remesh":            "5",
+	"meshy/processing/rigging":           "5",
+	"meshy/processing/animation":         "3",
+	"meshy/processing/uv-unwrap":         "5",
+	"meshy/processing/resize":            "1",
+	"meshy/processing/multi-color-print": "10",
+	"meshy/prime/text-to-motion":         "10",
 }
 
 // Tripo geometry: the operation's base price plus one advanced export (10) for

@@ -80,15 +80,15 @@ func Credits(typ string, request map[string]any) (int64, bool) {
 	return 0, false
 }
 
-// imageCredits is the per-request image generation price: 3, 6, 3, 4 and 9 for
-// the five nano-banana models, and 9 (text) or 12 (image) for a GPT Image model.
+// imageCredits is the per-request image generation price: 3, 6, 3, 4, 4 and 9 for
+// the six nano-banana models (nano-banana-3 read 2026-12-30, #1471), and 9 (text) or 12 (image) for a GPT Image model.
 func imageCredits(request map[string]any, edit bool) int64 {
 	switch stringOf(request, "ai_model") {
 	case "nano-banana", "nano-banana-2-lite":
 		return 3
 	case "nano-banana-2":
 		return 6
-	case "nano-banana-2-1":
+	case "nano-banana-2-1", "nano-banana-3":
 		return 4
 	case "nano-banana-pro":
 		return 9

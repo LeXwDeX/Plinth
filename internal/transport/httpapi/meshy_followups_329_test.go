@@ -92,6 +92,15 @@ func TestDirectPreparationTellsWhichPicturesAndRefusesRetiredModels(t *testing.T
 		!strings.Contains(detail, "is no longer offered") || strings.ContainsAny(detail, "已停用积分") {
 		t.Fatalf("English retired offering = %d %v", code, body)
 	}
+	// #1471: the same for a model whose Offerings left the Catalog.
+	for locale, name := range map[string]string{"zh-CN": "Nano Banana Pro (高质量)", "en": "Nano Banana Pro (High quality)"} {
+		code, body = prepareIn(locale, "text-to-image", "meshy/nano-banana-pro/text-to-image", `{"prompt":"castle"}`)
+		detail, _ = body["detail"].(string)
+		if code != http.StatusBadRequest || body["code"] != "invalid_input" || body["user_facing"] != true ||
+			!strings.Contains(detail, name) || !strings.Contains(detail, "Nano Banana 3 (Meshy)") {
+			t.Fatalf("%s removed offering = %d %v", locale, code, body)
+		}
+	}
 }
 
 // #329 follow-up C: a session whose last 3D turn used the retired Meshy 7

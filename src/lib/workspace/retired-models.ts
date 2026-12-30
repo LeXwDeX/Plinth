@@ -31,3 +31,11 @@ export function retiredModelSwitch(
   const successor = entry && choices.find((choice) => choice.model_id === entry.successor_model_id);
   return entry && successor ? { from: entry.model_name, to: successor.model_id, toName: successor.model_name } : null;
 }
+
+/** The display name of a finished task's model that is no longer offered (#1471); undefined when it is not retired. */
+export function retiredModelName(
+  retired: readonly RetiredGenerationModel[] | undefined,
+  task: { providerId: string; modelId: string } | null,
+): string | undefined {
+  return retired?.find((item) => item.provider_id === task?.providerId && item.model_id === task.modelId)?.model_name;
+}

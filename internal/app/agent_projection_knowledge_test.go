@@ -30,11 +30,11 @@ func TestAgentOfferingsProjectionCarriesOfferingKnowledge(t *testing.T) {
 	found := false
 	for _, capability := range projection.Capabilities {
 		for _, offering := range capability.Offerings {
-			if offering.OfferingID != "meshy/nano-banana-pro/text-to-image" {
+			if offering.OfferingID != "meshy/nano-banana-3/text-to-image" {
 				continue
 			}
 			found = true
-			declared, ok := product.Get(generation.OfferingID("meshy/nano-banana-pro/text-to-image"))
+			declared, ok := product.Get(generation.OfferingID("meshy/nano-banana-3/text-to-image"))
 			if !ok || declared.Knowledge == nil {
 				t.Fatal("catalog knowledge missing")
 			}
