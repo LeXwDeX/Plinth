@@ -3,10 +3,12 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/skillrun"
 	"github.com/LeXwDeX/Plinth/internal/threeview"
@@ -31,6 +33,10 @@ func startRedrawnFront(t *testing.T, mode string) (*continuationFixture, func(ch
 		return executor.Execute(ctx, command, func(chat.ToolObservation) error { return nil })
 	}
 	first, err := execute(command)
+	if err == nil && first.Suspend { // the strict mode asks for the front view
+		f.approveByPerson(t, f.toolRun(t).Steps[0].GrantRequestID)
+		first, err = execute(command)
+	}
 	if err != nil || !first.AwaitTask || first.TaskID == "" {
 		t.Fatalf("front: %+v err=%v", first, err)
 	}
@@ -46,18 +52,29 @@ func startRedrawnFront(t *testing.T, mode string) (*continuationFixture, func(ch
 }
 
 func TestReplayAfterTheFrontRedrawGoesOnWithTheFirstTask(t *testing.T) {
-	f, execute, _, command, redraw := startRedrawnFront(t, "auto")
-	f.finish(t, redraw, "asset-front-redrawn")
-	for _, view := range []string{"left", "back"} {
-		result, err := execute(command)
-		if err != nil || !result.AwaitTask || result.TaskID == "" {
-			t.Fatalf("%s: %+v err=%v, want the next view submitted", view, result, err)
+	for _, mode := range []string{"auto", "manual"} {
+		for arguments, views := range map[string][]string{
+			`{"subject_type":"humanoid"}`:                      {"left", "back"},
+			`{"subject_type":"humanoid","include_right":true}`: {"left", "back", "right"},
+		} {
+			t.Run(fmt.Sprintf("%s/%d views", mode, len(views)+1), func(t *testing.T) {
+				f, execute, _, command, redraw := startRedrawnFront(t, mode)
+				command.Call.Arguments = []byte(arguments)
+				f.finish(t, redraw, "asset-front-redrawn")
+				for _, view := range views {
+					result, err := execute(command)
+					if err != nil || !result.AwaitTask || result.TaskID == "" {
+						t.Fatalf("%s: %+v err=%v, want the next view submitted", view, result, err)
+					}
+					f.finish(t, result.TaskID, "asset-"+view)
+				}
+				final, err := execute(command)
+				if err != nil || final.AwaitTask || !strings.Contains(final.AgentContent, "completed") ||
+					f.gateway.submits != len(views)+2 {
+					t.Fatalf("final: %+v err=%v submits=%d, want one redraw and every view once", final, err, f.gateway.submits)
+				}
+			})
 		}
-		f.finish(t, result.TaskID, "asset-"+view)
-	}
-	final, err := execute(command)
-	if err != nil || final.AwaitTask || !strings.Contains(final.AgentContent, "completed") || f.gateway.submits != 4 {
-		t.Fatalf("final: %+v err=%v submits=%d, want one redraw and three views", final, err, f.gateway.submits)
 	}
 }
 
@@ -141,5 +158,61 @@ func TestStopPassesOverAViewThePersonStarted(t *testing.T) {
 	}
 	if task, err := f.runtime.Generation.Get(ctx, "owner-a", generation.TaskID(identity.TaskID)); err != nil || !task.State.Terminal() {
 		t.Fatalf("task = %+v err=%v, want an ended Task", task, err)
+	}
+}
+
+// The redraw's Task was accepted, but the run's step never recorded it (the
+// process ended, or the write failed, between the two): its grant still names
+// the Task, so Stop finds the redraw instead of the ended first attempt.
+func TestStopFindsARedrawTheStepDidNotRecord(t *testing.T) {
+	f, _, identify, command, redraw := startRedrawnFront(t, "auto")
+	run := f.toolRun(t)
+	if _, err := f.repo.db.Exec(`UPDATE skill_run_steps SET task_id=NULL, phase=? WHERE run_id=? AND step_key='front'`,
+		skillrun.GrantPending, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, redrawn, _ := skillrun.StepIdentityAt(run.ID, "front", 1)
+	want := chat.ToolTaskIdentity{TaskID: redraw, IdempotencyKey: redrawn}
+	if identity, err := identify(command); err != nil || identity != want {
+		t.Fatalf("stop = %+v err=%v, want the redraw in flight %+v", identity, err, want)
+	}
+}
+
+// The person refused the front view's card and then started that view on the
+// card themselves while the turn still runs: the call never had a Task, and the
+// view is the person's, so Stop has nothing to cancel and does not get stuck.
+func TestStopAfterThePersonRestartsADeniedFront(t *testing.T) {
+	ctx := context.Background()
+	f := newContinuationFixtureWithMode(t, false, "manual")
+	executor, command := f.toolFor(t, `{"subject_type":"humanoid"}`)
+	observe := func(chat.ToolObservation) error { return nil }
+	if asked, err := executor.Execute(ctx, command, observe); err != nil || !asked.Suspend {
+		t.Fatalf("front: %+v err=%v, want a card", asked, err)
+	}
+	run := f.toolRun(t)
+	if _, err := f.repo.DecideExecutionGrant(ctx, "owner-a", run.Steps[0].GrantRequestID, "owner-a", executiongrant.Deny); err != nil {
+		t.Fatal(err)
+	}
+	if denied, err := executor.Execute(ctx, command, observe); err != nil || denied.Suspend || denied.AwaitTask {
+		t.Fatalf("denied front: %+v err=%v, want the call ended", denied, err)
+	}
+	group, err := f.views.Advance(ctx, perspectivePerson, "session-a", run.ID, "front", threeview.Retry, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if front := slotOf(group, "front"); front.TaskID == "" {
+		t.Fatalf("front = %+v, want the person's own Task", front)
+	}
+	_, denied, _ := skillrun.StepIdentityAt(run.ID, "front", 0)
+	// The first stop, and one tried again with the identity the first recorded.
+	for _, key := range []string{"", denied} {
+		command.FrozenIdempotencyKey = key
+		identity, err := executor.TaskIdentityForCall(ctx, command)
+		if err != nil || identity.TaskID != "" {
+			t.Fatalf("stop with key %q = %+v err=%v, want no Task", key, identity, err)
+		}
+		if key != "" && identity.IdempotencyKey != denied {
+			t.Fatalf("stop with key %q = %+v, want the denied attempt's identity", key, identity)
+		}
 	}
 }

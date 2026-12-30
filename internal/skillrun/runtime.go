@@ -96,6 +96,13 @@ func (r *Runtime) ResolveAgentStepAt(ctx context.Context, owner generation.Owner
 			return run, execution, grant, nil
 		}
 	}
+	return r.resolveAgentStepKey(ctx, run, turnID, stepKey)
+}
+
+// resolveAgentStepKey reads the current attempt of one step of the run and
+// verifies its exact grant (see ResolveAgentStep).
+func (r *Runtime) resolveAgentStepKey(ctx context.Context, run Run, turnID, stepKey string) (Run, Execution, executiongrant.Grant, error) {
+	owner, session := run.OwnerID, run.SessionID
 	execution, err := r.Runs.ResolveExecution(ctx, owner, run.ID, stepKey)
 	if err != nil {
 		return Run{}, Execution{}, executiongrant.Grant{}, err
@@ -185,6 +192,34 @@ func (r *Runtime) earlierAgentAttempt(ctx context.Context, run Run, turnID, task
 	return Execution{}, none, ErrMissing
 }
 
+// agentAttemptBefore finds the newest attempt this turn's Agent asked for of a
+// step a person has started again on the card. Its approval was refused or its
+// Task ended, or the step could not have been started again. ErrMissing means the
+// turn never asked for the step.
+func (r *Runtime) agentAttemptBefore(ctx context.Context, run Run, step Step, turnID string) (Execution, executiongrant.Grant, error) {
+	reader, ok := r.Grants.Grants.(executiongrant.OperationGrantReader)
+	if !ok {
+		return Execution{}, executiongrant.Grant{}, ErrMissing
+	}
+	for attempt := step.Attempt - 1; attempt >= 0; attempt-- {
+		operation, key, planStep := StepIdentityAt(run.ID, step.Spec.Key, attempt)
+		grant, found, err := reader.GetExecutionGrantByOperation(ctx, string(run.OwnerID), run.SessionID, operation, planStep)
+		if err != nil {
+			return Execution{}, executiongrant.Grant{}, err
+		}
+		if !found || grant.Source != executiongrant.AgentPending || grant.TriggerTurnID != turnID {
+			continue
+		}
+		if grant.IdempotencyKey != key || grant.Harness != run.Harness {
+			return Execution{}, executiongrant.Grant{}, ErrConflict
+		}
+		return Execution{Harness: run.Harness, RunID: run.ID, OwnerID: run.OwnerID, SessionID: run.SessionID,
+			Step:        Step{Spec: step.Spec, Attempt: attempt, GrantRequestID: grant.RequestID, TaskID: generation.TaskID(grant.TaskID)},
+			OperationID: operation, IdempotencyKey: key, PlanStepID: planStep}, grant, nil
+	}
+	return Execution{}, executiongrant.Grant{}, ErrMissing
+}
+
 // OwnsPaidIdentity reports whether key is the paid identity of an attempt the
 // run has made of one of its steps, the current one included.
 func (run Run) OwnsPaidIdentity(key string) bool {
@@ -224,11 +259,13 @@ func frozenSources(run Run, execution Execution, normalized json.RawMessage) []g
 
 // ResolveAgentCurrentStep finds the run step whose Task is still in flight, so
 // stopping a turn cancels the view the Agent is actually waiting for rather
-// than only the first one (#243). A view a person started on the card while the
-// turn runs is not the turn's to cancel, so it is passed over. When nothing of
-// the turn is in flight it falls back to the call's own Task (boundTaskID, which
-// may be an attempt a redraw replaced), then to the first step, which is what
-// Stop used before continuations existed.
+// than only the first one (#243). A step that lost its Task binding is read by
+// its bound grant. A view a person started on the card while the turn runs is not
+// the turn's to cancel, so it is passed over. When nothing of the turn is in
+// flight it falls back to the call's own Task (boundTaskID, which may be an
+// attempt a redraw replaced), then to the first step, which is what Stop used
+// before continuations existed, or to the turn's own last attempt of it when a
+// person has started that step again.
 func (r *Runtime) ResolveAgentCurrentStep(ctx context.Context, owner generation.OwnerID,
 	session, runKey, turnID, boundTaskID string,
 ) (Run, Execution, executiongrant.Grant, error) {
@@ -242,11 +279,27 @@ func (r *Runtime) ResolveAgentCurrentStep(ctx context.Context, owner generation.
 	if run.OwnerID != owner || run.SessionID != session || run.IdempotencyKey != runKey {
 		return Run{}, Execution{}, executiongrant.Grant{}, ErrConflict
 	}
-	for _, step := range run.Steps {
-		if step.TaskID == "" {
+	firstIsPersons := false
+	for index, step := range run.Steps {
+		taskID, person := step.TaskID, false
+		if step.GrantRequestID != "" {
+			grant, err := r.Grants.Grants.GetExecutionGrant(ctx, string(owner), step.GrantRequestID)
+			if err != nil {
+				return Run{}, Execution{}, executiongrant.Grant{}, err
+			}
+			person = grant.Source == executiongrant.HumanBrowser
+			// The Task was accepted, but the step did not record it.
+			if taskID == "" && grant.Status == executiongrant.Bound {
+				taskID = generation.TaskID(grant.TaskID)
+			}
+		}
+		if index == 0 {
+			firstIsPersons = person
+		}
+		if taskID == "" || person {
 			continue
 		}
-		task, err := r.Generation.Get(ctx, owner, step.TaskID)
+		task, err := r.Generation.Get(ctx, owner, taskID)
 		if err != nil {
 			return Run{}, Execution{}, executiongrant.Grant{}, err
 		}
@@ -254,22 +307,20 @@ func (r *Runtime) ResolveAgentCurrentStep(ctx context.Context, owner generation.
 		case generation.TaskSucceeded, generation.TaskFailed, generation.TaskCanceled:
 			continue
 		}
-		if step.GrantRequestID != "" {
-			grant, err := r.Grants.Grants.GetExecutionGrant(ctx, string(owner), step.GrantRequestID)
-			if err != nil {
-				return Run{}, Execution{}, executiongrant.Grant{}, err
-			}
-			if grant.Source == executiongrant.HumanBrowser {
-				continue
-			}
-		}
-		return r.ResolveAgentStepAt(ctx, owner, session, runKey, turnID, string(step.TaskID))
+		return r.resolveAgentStepKey(ctx, run, turnID, step.Spec.Key)
 	}
 	if boundTaskID != "" {
 		run, execution, grant, err := r.ResolveAgentStepAt(ctx, owner, session, runKey, turnID, boundTaskID)
 		if !errors.Is(err, ErrMissing) {
 			return run, execution, grant, err
 		}
+	}
+	if firstIsPersons {
+		execution, grant, err := r.agentAttemptBefore(ctx, run, run.Steps[0], turnID)
+		if err != nil {
+			return Run{}, Execution{}, executiongrant.Grant{}, err
+		}
+		return run, execution, grant, nil
 	}
 	return r.ResolveAgentStep(ctx, owner, session, runKey, turnID)
 }
