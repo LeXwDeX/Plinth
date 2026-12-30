@@ -2424,6 +2424,25 @@ def scenario_three_view(work, api, offerings):
     _three_view_front_redraw(api)
 
 
+def _restart_front(api, session, seconds=20):
+    """Draws the front view again as the person does on its card, once the stop has settled."""
+    status, state, before, end = None, None, len(session_tasks(api, session)), time.time() + seconds
+    while time.time() < end:
+        group = _three_view_group(api, session) or {}
+        front = next((slot for slot in group.get("slots") or [] if slot.get("key") == "front"), {})
+        state = front.get("status")
+        if state == "succeeded":
+            break
+        action = "retry" if front.get("retryable") else "start" if front.get("startable") else None
+        if action:
+            status, _ = api.json("POST", f"/api/v1/chat/sessions/{session}/three-views/{group.get('run_id')}/views/front",
+                                 {"action": action, "attempt": front.get("attempt", 0)})
+            if status == 200:
+                break
+        time.sleep(0.5)
+    return status, state, before, len(session_tasks(api, session))
+
+
 def _three_view_front_redraw(api):
     """A front view the consistency check refuses is drawn once more, while the chat call
     keeps the first attempt's Task. The turn must go on after the redraw and end by
@@ -2463,9 +2482,17 @@ def _three_view_front_redraw(api):
         replies = [item for item in _quality_messages(api, session) if item.get("role") == "assistant"]
         pending = bool(replies and replies[-1].get("isPending"))
         tasks = len(session_tasks(api, session))
+        # A stop may land before the redraw is submitted; then there is only the first Task.
         record(f"{label}: the turn ends and the reply is no longer pending",
-               front.get("attempt") == 1 and done and bool(replies) and not pending and tasks == 2,
+               front.get("attempt") == 1 and done and bool(replies) and not pending
+               and (tasks == 2 or (bool(stopped) and tasks == 1)),
                f"front attempt {front.get('attempt')}, stopped {stopped}, done {done}, pending {pending}, tasks {tasks}")
+        if stopped:
+            # The redraw may have finished before the stop reached it; then its picture is there.
+            status, state, before, after = _restart_front(api, session)
+            record(f"{label}: the person can draw the front view again",
+                   (status == 200 and after == before + 1) or (status is None and state == "succeeded" and tasks == 2),
+                   f"status {status}, front {state}, tasks {before} -> {after}")
 
 
 def _three_view_auto_arm(work, api, picture_url, label, optional=()):

@@ -548,6 +548,13 @@ func (r *Runtime) requestGrant(ctx context.Context, principal executiongrant.Pri
 	if execution.Step.Phase != Prepared {
 		return Run{}, executiongrant.Grant{}, ErrConflict
 	}
+	// Once the grant is stored the step must record it too (#1469): the sweep
+	// closes only grants a step names, and one left behind refuses every later
+	// start of the step. So a Stop does not end this halfway.
+	if err := ctx.Err(); err != nil {
+		return Run{}, executiongrant.Grant{}, err
+	}
+	ctx = context.WithoutCancel(ctx)
 	grant, err := r.Grants.Prepare(ctx, executiongrant.PrepareCommand{
 		Principal: principal, SessionID: execution.SessionID, Harness: execution.Harness,
 		OfferingID:        string(execution.Step.Spec.OfferingID),
@@ -568,15 +575,21 @@ func (r *Runtime) requestGrant(ctx context.Context, principal executiongrant.Pri
 	// pending one has never been in front of a person. Once the step records
 	// it, the decision is final for the policy (#665). A step that needs a
 	// human stays pending.
-	grant, err = r.Grants.ApplyPolicy(ctx, grant)
-	if err != nil {
-		return Run{}, executiongrant.Grant{}, err
+	requestID := grant.RequestID
+	grant, policyErr := r.Grants.ApplyPolicy(ctx, grant)
+	if policyErr != nil && !errors.Is(policyErr, executiongrant.ErrState) {
+		return Run{}, executiongrant.Grant{}, policyErr
 	}
 	run, err := r.Runs.AttachGrant(ctx, GrantCommand{
 		StepCommand: StepCommand{OwnerID: owner, RunID: runID, StepKey: stepKey,
 			OperationID: execution.OperationID, IdempotencyKey: execution.IdempotencyKey},
-		GrantRequestID: grant.RequestID,
+		GrantRequestID: requestID,
 	})
+	if policyErr != nil {
+		// The turn was stopped before the policy decided. The step names the
+		// pending grant now, so the sweep denies it and a person can try again.
+		return Run{}, executiongrant.Grant{}, errors.Join(policyErr, err)
+	}
 	return run, grant, err
 }
 
