@@ -38,7 +38,8 @@
 
 | 想要什么 | 选哪个 |
 |---|---|
-| 概念图、立绘 | Nano Banana 3 |
+| 概念图、立绘 | Nano Banana 3 (最新) |
+| 准备拿去建模的图 | Nano Banana 3 (Meshy) |
 | 图标、透明底、贴图素材 | GPT Image 2.6 |
 | 局部重绘 | GPT Image 2.6，只有它支持 |
 | 展示用的精细模型 | Tripo H3.5 |
@@ -46,6 +47,8 @@
 | 游戏角色 | Tripo P2 |
 | 游戏道具 | Meshy T2.5 |
 | 网页、AR、3D 打印 | Meshy 7.5 |
+
+Nano Banana 3 有两家：「Nano Banana 3 (最新)」由 Gemini 提供，「Nano Banana 3 (Meshy)」由 Meshy 提供，每张 4 Meshy credits。想指定哪一家，就在对话里写「Nano Banana 3 (Meshy)」或「Gemini 的 Nano Banana 3」。
 
 画风 Skill 不能配 Seedream 5.5 用。多角度图转 3D 能用哪些模型，见 [5.4](05-2d-to-3d.md#54-三视图转-3d)。
 

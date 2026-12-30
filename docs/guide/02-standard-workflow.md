@@ -49,7 +49,7 @@
 - 风格来源三选一：继承项目、本会话、不注入。两套参考图不会合并。
 - 项目的风格指南会带进项目里的**每一次**生图，在提示词里写「不要描边」也未必压得住。某场对话要用别的画风时，把风格来源改成「本会话」或「不注入」，或者另建一个项目。
 - 风格说明只影响 2D 生图，不会写进 3D 生成。要让模型的风格一致，先把输入图的风格做一致。
-- 画风类 Skill 能用于 GPT Image 和 Nano Banana，不能用于 Seedream 5.5，也不作用于三视图和 3D。
+- 画风类 Skill 能用于 GPT Image 和 Nano Banana 3，不能用于 Seedream 5.5，也不作用于三视图和 3D。
 
 <img src="images/skills.webp" alt="Skills 页：可用模型说明、我的 Skill 列表和创建 Skill" width="760" height="244">
 
