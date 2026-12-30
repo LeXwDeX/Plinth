@@ -29,17 +29,14 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 	if executor.answersCard(ctx, command) {
 		// A card's answer says nothing new about pictures or a new model, but it
 		// goes on with the part the card was opened for (#1466).
-		mismatch = executor.otherPart
+		mismatch = func(ctx context.Context, command chat.ToolCommand, latest int) (correctionKind, string) {
+			return correctedPart, executor.otherPart(ctx, command, latest)
+		}
 	}
-	part := executor.otherPart(ctx, command, latest)
-	text := mismatch(ctx, command, latest)
+	kind, text := mismatch(ctx, command, latest)
 	if text == "" {
 		return chat.ToolResult{}, false
 	}
-	otherSeller := func(_ context.Context, command chat.ToolCommand, latest int) string {
-		return executor.otherSeller(command, latest)
-	}
-	seller := executor.otherSeller(command, latest)
 	round := chat.ToolCallRound(command.Call.ID)
 	if limit := executor.chat.Agent.MaxToolRoundsPerTurn; limit > 0 && round+1 >= limit {
 		// Handed back this late, the step would not run in this reply at all.
@@ -49,13 +46,11 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 		if chat.ToolCallRound(call.ID) >= round {
 			continue
 		}
-		// A call on a part or the whole insists only when the same one was handed
-		// back: a rebuild or another part corrected before is no yes to it (#1466).
-		// Nor is the part corrected before one to a wrong picture. Nor is a model
-		// of another provider, or the other way round (#1471).
-		earlier := executor.earlierMismatch(ctx, command, call, latest, mismatch)
-		if earlier != "" && (part == "" && earlier != executor.earlierMismatch(ctx, command, call, latest, executor.otherPart) || earlier == part) &&
-			(text == seller) == (earlier == executor.earlierMismatch(ctx, command, call, latest, otherSeller)) {
+		// A call insists only on what it was handed back for: a rebuild, part or
+		// provider corrected before is no yes to a wrong picture, and the other
+		// way round (#1466, #1471). Another part is a new mistake as well.
+		if before, earlier := executor.earlierMismatch(ctx, command, call, latest, mismatch); earlier != "" && before == kind &&
+			(kind != correctedPart || earlier == text) {
 			return chat.ToolResult{}, false
 		}
 	}
@@ -67,7 +62,7 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 
 // earlierMismatch is the correction an earlier call of the reply got; "" for none.
 func (executor *Executor) earlierMismatch(ctx context.Context, command chat.ToolCommand, call chat.ToolCall, latest int,
-	mismatch func(context.Context, chat.ToolCommand, int) string) string {
+	mismatch func(context.Context, chat.ToolCommand, int) (correctionKind, string)) (correctionKind, string) {
 	for _, tool := range executor.chat.Tools {
 		if tool.Name == call.Name {
 			command.Tool = tool
@@ -75,21 +70,31 @@ func (executor *Executor) earlierMismatch(ctx context.Context, command chat.Tool
 			return mismatch(ctx, command, latest)
 		}
 	}
-	return ""
+	return 0, ""
 }
 
+// correctionKind is what a call was handed back for.
+type correctionKind int
+
+const (
+	correctedRebuild correctionKind = iota + 1
+	correctedPart
+	correctedSeller
+	correctedPicture
+)
+
 // objectMismatch is the correction a call needs; "" when it fits.
-func (executor *Executor) objectMismatch(ctx context.Context, command chat.ToolCommand, latest int) string {
+func (executor *Executor) objectMismatch(ctx context.Context, command chat.ToolCommand, latest int) (correctionKind, string) {
 	if text := executor.rebuildInsteadOfStep(ctx, command, latest); text != "" {
-		return text
+		return correctedRebuild, text
 	}
 	if text := executor.otherPart(ctx, command, latest); text != "" {
-		return text
+		return correctedPart, text
 	}
 	if text := executor.otherSeller(command, latest); text != "" {
-		return text
+		return correctedSeller, text
 	}
-	return executor.otherPicture(command, latest)
+	return correctedPicture, executor.otherPicture(command, latest)
 }
 
 // otherSeller: the message names a model by the provider that sells it, and the

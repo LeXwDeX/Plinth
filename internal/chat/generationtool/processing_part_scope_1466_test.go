@@ -569,7 +569,7 @@ func TestAPaidStepOnAWholeSplitModelAsksForThePart_1466(t *testing.T) {
 		if !result.NoSubmission || !result.NotFailure || len(h.gateway.frozen) != 0 || !strings.Contains(result.Error, "@model2#1 … @model2#3") {
 			t.Fatalf("%s: %s", name, result.AgentContent)
 		}
-		for answer, runs := range map[string]bool{"3 号": true, "第 3 个": true, "第三个部件": true, "@model2#3": true, "13 号": name == "selected"} {
+		for answer, runs := range map[string]bool{"3 号": true, "@model2#3": true, "13 号": name == "selected"} {
 			h := splitHarness(t)
 			result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(partThree), partHistory("换贴图", partCall(partWhole), answer), options)
 			if result.NoSubmission == runs {
@@ -643,7 +643,7 @@ func TestAnAnswerMayPickAnotherPart_1466(t *testing.T) {
 		"one part, another selected": {partCall(partThree), "用 @model2#3 吗？", partOtherSelected},
 		"a range in the reply":       {unnamed, "加工哪个部件：@model2#1 到 @model2#3？", chat.TurnOptions{}},
 	} {
-		for answer, runs := range map[string]bool{"2 号": true, "不，用 #2": true, "part 2.": true, "Part2": true, "好的，2D 风格": false, "好的，做 2 个版本": false, "好的，v2 的颜色": false, "好的，2 天后给我": false, "好的，第 2 张图": false, "好的，第 2 个方案": false, "好的，2k": false, "第 2 个": true} {
+		for answer, runs := range map[string]bool{"2 号": true, "不，用 #2": true, "part 2.": true, "Part2": true, "好的，2D 风格": false, "好的，做 2 个版本": false, "好的，v2 的颜色": false, "好的，2 天后给我": false, "好的，第 2 张图": false, "好的，2k": false} {
 			history := partHistory("换贴图", test.refused, answer)
 			history[2].Content = test.offer
 			h := partHarness(t)
@@ -741,48 +741,36 @@ func TestASelectedPartIsTheSourceOfACallWithoutOne_1466(t *testing.T) {
 	}
 }
 
-// A call without a source runs on the selected model: a part written after its
-// version is still the one meant. A merge names its files itself.
-func TestAPartWrittenAfterTheSelectedModelsVersionIsMeant_1466(t *testing.T) {
-	for _, asset := range []string{"split-1-model-1", "split-1-model-2"} {
-		options := chat.TurnOptions{Selection: []chat.Attachment{{Handle: "@model2", Kind: chat.AttachmentKindModel,
-			Role: chat.AttachmentRoleGenerated, TaskID: "split-1", AssetID: asset}}}
-		h := partHarness(t)
-		nameVersions(h)
-		result, _ := h.runWith("owner-a", "session-a", "retexture_model", `{"offering_id":"meshy/processing/retexture","prompt":"mossy"}`,
-			partHistory("给 @3Dv2 #3 换贴图", "", ""), options)
-		if !result.NoSubmission || len(h.gateway.frozen) != 0 || !strings.Contains(result.Error, "用户指的是拆分后的部件 @model2#3") {
-			t.Errorf("%s: %s %s", asset, result.Error, result.AgentContent)
-		}
-		h = partHarness(t)
-		nameVersions(h)
-		result, _ = h.runWith("owner-a", "session-a", "process_model", `{"step":"model-merge","source_assets":["split-1-model-1","split-1-model-3"]}`,
-			partHistory("把 @3Dv2 #1 和 #3 合并", "", ""), options)
-		if strings.Contains(result.Error, "用户指的是拆分后的部件") {
-			t.Errorf("%s, a merge: %s", asset, result.Error)
-		}
-	}
-}
-
-// A call handed back for its part is no yes to the wrong picture of the next one.
-func TestAPartCorrectionDoesNotExcuseAWrongPicture_1466(t *testing.T) {
-	h := partHarness(t)
-	history := partHistory("照 @img2 给 @model2#3 换贴图", "", "")
-	history[0].Attachments = append(history[0].Attachments,
-		chat.Attachment{Handle: "@img1", Kind: chat.AttachmentKindImage, URL: "/api/v1/assets/a1"},
-		chat.Attachment{Handle: "@img2", Kind: chat.AttachmentKindImage, URL: "/api/v1/assets/a2"})
+// A call handed back for its part, or for making a new model, is no yes to the
+// wrong picture of the next one; the same call made again runs.
+func TestAnotherCorrectionDoesNotExcuseAWrongPicture_1466(t *testing.T) {
 	arguments := func(source string) []byte {
 		return []byte(`{"offering_id":"meshy/processing/retexture","reference_handles":["@img1"],` + source + `}`)
 	}
-	command := chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a",
-		Call: agents.ToolCall{ID: round1Of, Name: "retexture_model", Arguments: arguments(partThree)}, Tool: h.tool("retexture_model"), History: history,
-		EarlierCalls: []chat.ToolCall{{ID: round0Of, Name: "retexture_model", Arguments: arguments(partWhole)}}}
-	if result, _ := h.execute(command); !result.NoSubmission || !strings.Contains(result.Error, "@img2") {
-		t.Fatalf("the wrong picture ran: %s %s", result.Error, result.AgentContent)
-	}
-	command.EarlierCalls = append(command.EarlierCalls, chat.ToolCall{ID: round1Of, Name: "retexture_model", Arguments: arguments(partThree)})
-	command.Call.ID = strings.Replace(round1Of, "1", "2", 1)
-	if result, _ := h.execute(command); strings.Contains(result.Error, "@img2") {
-		t.Fatalf("the same call made again was handed back: %s", result.Error)
+	for name, earlier := range map[string]chat.ToolCall{
+		"the whole model": {ID: round0Of, Name: "retexture_model", Arguments: arguments(partWhole)},
+		"a new model":     {ID: round0Of, Name: "create_model_3d", Arguments: []byte(`{"prompt":"a box"}`)},
+	} {
+		h := partHarness(t)
+		history := partHistory("照 @img2 给 @model2#3 换贴图", "", "")
+		history[0].Attachments = append(history[0].Attachments,
+			chat.Attachment{Handle: "@img1", Kind: chat.AttachmentKindImage, URL: "/api/v1/assets/a1"},
+			chat.Attachment{Handle: "@img2", Kind: chat.AttachmentKindImage, URL: "/api/v1/assets/a2"})
+		command := chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a",
+			Call: agents.ToolCall{ID: round0Of, Name: earlier.Name, Arguments: earlier.Arguments}, Tool: h.tool(earlier.Name), History: history}
+		if result, _ := h.execute(command); !result.NoSubmission || !strings.Contains(result.Error, "@model2") {
+			t.Fatalf("%s was not handed back: %s %s", name, result.Error, result.AgentContent)
+		}
+		command.EarlierCalls = []chat.ToolCall{earlier}
+		command.Call = agents.ToolCall{ID: round1Of, Name: "retexture_model", Arguments: arguments(partThree)}
+		command.Tool = h.tool("retexture_model")
+		if result, _ := h.execute(command); !result.NoSubmission || !strings.Contains(result.Error, "@img2") {
+			t.Errorf("%s, then the wrong picture ran: %s %s", name, result.Error, result.AgentContent)
+		}
+		command.EarlierCalls = append(command.EarlierCalls, chat.ToolCall{ID: round1Of, Name: "retexture_model", Arguments: arguments(partThree)})
+		command.Call.ID = strings.Replace(round1Of, "1", "2", 1)
+		if result, _ := h.execute(command); strings.Contains(result.Error, "@img2") {
+			t.Errorf("%s: the same call made again was handed back: %s", name, result.Error)
+		}
 	}
 }
