@@ -849,7 +849,7 @@ func (executor *Executor) proposalAnswered(ctx context.Context, command chat.Too
 			if step != capability {
 				continue
 			}
-			token := rawString(earlier[processing.SourceTaskArgument])
+			token := executor.wholeHandle(rawString(earlier[processing.SourceTaskArgument]))
 			earlierSource := token
 			switch {
 			case token == "" && len(modelsNamedIn(command, asked.Content)) == 1:

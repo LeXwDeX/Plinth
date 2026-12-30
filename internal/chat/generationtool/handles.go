@@ -238,8 +238,8 @@ func (executor *Executor) namesPartOf(command chat.ToolCommand, handle string) b
 			}
 			continue
 		}
-		_, after, found := strings.Cut(text, strings.ToLower(handle)+"#")
-		return found && after != "" && after[0] >= '1' && after[0] <= '9'
+		parts, _ := writtenParts(text, handle)
+		return len(parts) > 0
 	}
 	return false
 }
