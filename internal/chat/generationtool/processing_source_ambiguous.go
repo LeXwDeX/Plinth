@@ -291,8 +291,8 @@ func containsWord(text, word string) bool {
 
 // ambiguousSource asks which model a paid step should use when the person
 // selected and named none and the session has several the step takes.
-func (executor *Executor) ambiguousSource(ctx context.Context, command chat.ToolCommand, source, origin generation.Task,
-	capability generation.Capability) *sourceQuestion {
+func (executor *Executor) ambiguousSource(ctx context.Context, command chat.ToolCommand, arguments map[string]json.RawMessage,
+	source, origin generation.Task, capability generation.Capability) *sourceQuestion {
 	processing := command.Tool.Processing
 	template := processing.Messages.SourceChoice
 	latest := executor.latestUserIndex(command.History, len(command.History))
@@ -308,26 +308,35 @@ func (executor *Executor) ambiguousSource(ctx context.Context, command chat.Tool
 		return nil
 	}
 	labels := executor.versionLabels(ctx, command.OwnerID, command.SessionID)
-	name := func(task generation.Task) string {
+	name := func(task generation.Task, part int) string {
+		handle := partName(handleOf(command, task.ID), part)
 		if label := labels[task.ID]; label != "" {
-			return handleOf(command, task.ID) + " (" + label + ")"
+			return handle + " (" + label + ")"
 		}
-		return handleOf(command, task.ID)
+		return handle
 	}
-	listed, others := []string{name(origin)}, 0
+	part := 0
+	if origin.ID == source.ID {
+		part = executor.callPart(command, arguments, source)
+	}
+	// An answer about a part settles that part only (#1466).
+	refused := executor.refusedParts(command, latest, origin)
+	settled := len(refused) == 0 || slices.Contains(refused, part) || mentions(strings.ToLower(command.History[latest].Content), strings.ToLower(handleOf(command, origin.ID)))
+	listed, others := []string{name(origin, part)}, 0
 	for _, task := range tasks {
 		if task.ID == origin.ID || madeInReply(command, task.ID) || len(executor.compatibleOfferings(capability, task, "", processing)) == 0 {
 			continue
 		}
-		listed = append(listed, name(task))
+		listed = append(listed, name(task, 0))
 		others++
 	}
-	if others == 0 || executor.pickedOptionNames(ctx, command, origin.ID, labels) || executor.modelNamedOrAnswered(ctx, command, latest, origin.ID, labels) {
+	if others == 0 || executor.pickedOptionNames(ctx, command, origin.ID, labels) || settled && executor.modelNamedOrAnswered(ctx, command, latest, origin.ID, labels) {
 		return nil
 	}
 	view := sourceView(command, executor.modelDelivery, source, "", processing.SourceVariantPreference, labels, executor.localizeText(command))
+	view["handle"] = partName(handleOf(command, source.ID), part)
 	return &sourceQuestion{proposed: view, message: executor.fillText(command, template, "{step}", string(capability),
-		"{source}", name(origin), "{models}", strings.Join(listed, ", "))}
+		"{source}", name(origin, part), "{models}", strings.Join(listed, ", "))}
 }
 
 // modelNamedOrAnswered reports that the person wrote the model's version

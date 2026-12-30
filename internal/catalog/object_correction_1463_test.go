@@ -15,6 +15,8 @@ func TestShippedObjectCorrections_1463(t *testing.T) {
 	for text, wants := range map[string][]string{
 		app.Chat.Processing.RebuildCorrection:         {"还没有提交", "{model}", "retexture_model", "原样再调用一次"},
 		app.Chat.Processing.PictureCorrection:         {"还没有提交", "{pictures}", "原样再调用一次"},
+		app.Chat.Processing.PartCorrection:            {"还没有提交", "{parts}", "{source}", "原样再调用一次"},
+		english["chat.processing.part_correction"]:    {"not submitted", "{parts}", "{source}", "the same arguments"},
 		english["chat.processing.rebuild_correction"]: {"not submitted", "{model}", "retexture_model", "the same arguments"},
 		english["chat.processing.picture_correction"]: {"not submitted", "{pictures}", "the same arguments"},
 	} {
@@ -33,5 +35,10 @@ func TestShippedObjectCorrections_1463(t *testing.T) {
 	broken.Chat.Processing.PictureCorrection = "换图"
 	if err := catalog.ValidateApplicationSchema(broken); err == nil || !strings.Contains(err.Error(), "picture_correction") {
 		t.Errorf("a correction without {pictures} is accepted: %v", err)
+	}
+	broken = app
+	broken.Chat.Processing.PartCorrection = "改用部件 {parts}"
+	if err := catalog.ValidateApplicationSchema(broken); err == nil || !strings.Contains(err.Error(), "part_correction") {
+		t.Errorf("a correction without {source} is accepted: %v", err)
 	}
 }

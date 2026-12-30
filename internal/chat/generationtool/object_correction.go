@@ -60,6 +60,9 @@ func (executor *Executor) objectMismatch(ctx context.Context, command chat.ToolC
 	if text := executor.rebuildInsteadOfStep(ctx, command, latest); text != "" {
 		return text
 	}
+	if text := executor.otherPart(ctx, command, latest); text != "" {
+		return text
+	}
 	return executor.otherPicture(command, latest)
 }
 

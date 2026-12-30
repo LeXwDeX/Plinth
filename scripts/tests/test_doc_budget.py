@@ -86,7 +86,8 @@ GRANDFATHERED = {
     # +1255 bytes: which Skills can be picked, why not, and what a queued message or a branch keeps (#1447), product rules.
     # +430 bytes: what a turn after a choice card or an approved plan does with the Skill (#1447), product rules.
     # +539 bytes: when a new Provider version replaces the old one (#1459), a product rule.
-    "docs/product.md": (363592, 3238, 74),
+    # +71 bytes: a yes to a part is no yes to the whole model (#1466), a product rule.
+    "docs/product.md": (363663, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -140,7 +141,8 @@ GRANDFATHERED = {
     # +569 bytes: that rollback, corrected by the drill on v1.10.0 data.
     # +219 bytes: a canceled, waiting production list is paused before that rollback, and the note a carried Skill gives (#1447).
     # +709 bytes: the upgrade note of #1459 (what a custom Catalog copies to get Tripo H3.5 and its processing steps).
-    "docs/deployment.md": (195895, 1752, 39),
+    # +282 bytes: how to go back from v1.10.3 to v1.10.2 (#1466).
+    "docs/deployment.md": (196177, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -241,7 +243,8 @@ GRANDFATHERED = {
     # +310 bytes: what the picture and rebuild corrections name and skip (#1463), an execution contract;
     # +72 bytes: the order of an operation's model_ids (#1459).
     # +207 bytes: what is made for an existing model is no new model (#1465), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1040701, 7256, 388),
+    # +368 bytes: a part of a split model is not the whole model (#1466), an execution contract.
+    "docs/architecture/07-generation-processing.md": (1041069, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

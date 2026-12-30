@@ -86,6 +86,9 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 	if decoder.Decode(&requested) != nil || len(requested) == 0 || len(requested) > processing.MaxPlanSteps {
 		return executor.reject(command, executor.fillText(command, messages.InvalidInput, "{detail}", config.Plan.StepsArgument))
 	}
+	if result, back := executor.objectCorrection(ctx, command); back {
+		return result, nil
+	}
 	source, asset, refusal, err := executor.resolveProcessingSource(ctx, command, arguments)
 	if err != nil {
 		return chat.ToolResult{NoSubmission: true}, err

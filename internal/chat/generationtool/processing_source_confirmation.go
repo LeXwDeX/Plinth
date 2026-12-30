@@ -70,7 +70,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 		selectedTask, selectedAsset = unavailable[0], ""
 	}
 	if selectedTask == "" {
-		return executor.ambiguousSource(ctx, command, source, origin, capability)
+		return executor.ambiguousSource(ctx, command, arguments, source, origin, capability)
 	}
 	if template == "" || selectedTask == string(origin.ID) {
 		return nil
@@ -78,6 +78,10 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	if madeInReply(command, origin.ID) && executor.asksForNewModel(ctx, command) {
 		// This reply made the model because the person asked for one (#25).
 		return nil
+	}
+	part := 0
+	if origin.ID == source.ID {
+		part = executor.callPart(command, arguments, source)
 	}
 	source = origin
 	handles := map[string]string{}
@@ -89,6 +93,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 		}
 	}
 	names := func(raw string) bool {
+		raw = executor.wholeHandle(raw)
 		return raw != "" && (raw == string(source.ID) || handles[raw] == string(source.ID))
 	}
 	userRole := executor.chat.Roles.User
@@ -147,7 +152,11 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 					continue
 				}
 				token := rawString(earlier[processing.SourceTaskArgument])
-				if names(token) || token == "" && len(before) == 1 && before[0].TaskID == string(source.ID) {
+				unnamed := token == "" && rawString(earlier[processing.SourceAssetArgument]) == ""
+				// The answer settles the part that was asked about, not the
+				// whole model or another part (#1466).
+				if executor.callNames(command, earlier, source) && executor.callPart(command, earlier, source) == part ||
+					unnamed && len(before) == 1 && before[0].TaskID == string(source.ID) {
 					return nil
 				}
 			}
@@ -175,7 +184,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	} else if len(unavailable) > 0 {
 		picked = strings.Join(unavailable, ", ")
 	}
-	proposed := rawString(arguments[processing.SourceTaskArgument])
+	proposed := executor.wholeHandle(rawString(arguments[processing.SourceTaskArgument]))
 	if !names(proposed) {
 		proposed = string(source.ID)
 		for handle, task := range handles {
@@ -184,6 +193,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 			}
 		}
 	}
+	proposed = partName(proposed, part)
 	question := &sourceQuestion{}
 	prefer := processing.SourceVariantPreference
 	question.proposed = sourceView(command, executor.modelDelivery, source, "", prefer, labels, executor.localizeText(command))

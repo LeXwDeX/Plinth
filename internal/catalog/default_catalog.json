@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-29.1465.12",
+    "revision": "2026-12-30.1466.1",
     "terminology": {
       "user_facing": [
         {
@@ -8114,6 +8114,7 @@
         "new_model_words": ["新模型", "新的模型", "做一个3D", "做一个 3D", "做个3D", "做个 3D", "生成一个3D", "生成一个 3D", "建模", "生成模型", "重新生成模型", "转3D", "转 3D", "转成3D", "转成 3D", "变成3D", "变成 3D", "做成3D", "做成 3D", "生成3D", "生成 3D", "做成模型", "变成模型", "转成模型", "图生3D", "图生 3D", "文生3D", "文生 3D", "new model", "another model", "new 3d", "make a model", "make a 3d", "create a model", "create a 3d", "generate a model", "generate a 3d", "to 3d", "into 3d", "into a model", "into a 3d", "image-to-3d"],
         "rebuild_correction": "这一步还没有提交。用户要的是在 {model} 上加工，这次调用却会从头做一个新模型，形状会变。改用加工工具：换贴图用 retexture_model，减面、绑骨、拆分等用 process_model，来源写 {model}，图片作参考。用户确实要重新做一个模型时，原样再调用一次即可，会照常执行。这次退回不用告诉用户。",
         "model_step_words": ["换贴图", "换个贴图", "换一套贴图", "重做贴图", "改贴图", "贴图换", "贴图改", "换材质", "换纹理", "换成", "换上", "减面", "绑骨", "拆成", "拆分", "分割", "重拓扑", "retexture", "retextured", "re-texture", "new texture", "change the texture", "change its texture", "remesh", "remeshed", "decimate", "decimated", "split it", "split this", "rig it", "rig this"],
+        "part_correction": "这一步还没有提交。用户指的是拆分后的部件 {parts}，这次调用用的却是 {source}，加工范围不一样。对照用户的话核对：指的是部件就改用部件的句柄再调用；他要的确实是 {source}，原样再调用一次即可，会照常往下走。这次退回不用告诉用户。",
         "picture_correction": "这一步还没有提交。用户写明、选中或附上的图是 {pictures}，这次调用一张都没有用。对照用户的话核对他指的是哪张：是其中的图就改用它再调用；话里指的是别的图（例如选中着一张，说的却是“第一张”），或现在这张就是用那张图处理出来的，原样再调用一次即可，会照常执行，并在回复里说明用了哪张。这次退回不用告诉用户。",
         "existing_model": {
           "target_words": ["它需要", "它缺", "它还缺", "to it", "on it", "to this model", "给它", "为它", "替它", "帮它", "在它", "往它", "给他", "给她", "给这", "给那", "为这", "为那", "给该", "给此", "帮这个", "在这个", "为该", "给模型", "给角色", "在模型", "给原模型", "给原来的", "给刚才的", "给刚刚的", "给上一个", "给当前", "给第一个", "给第二个", "给我的模型", "给我的角色", "给@model", "给 @model", "为@model", "为 @model", "在@model", "在 @model", "给3d v", "给 3d v", "给3dv", "给 3dv", "为3d v", "为 3d v", "为3dv", "为 3dv", "给选中", "给之前的", "给现有", "for it", "for this", "for that model", "for the model", "for the character", "for the selected model", "for @model", "for 3d v", "for 3dv", "给我这", "给我选中", "给我的机器人", "给上面", "给前面", "给后面", "给机器人", "给人物", "给主角", "给小猫", "给小狗", "给猫", "给狗", "给龙", "给恐龙", "给怪物", "给椅子", "给车", "for the", "for that", "for him", "for her", "for my model", "for my character", "for my robot", "for our model", "for our character", "它还差", "它少", "它没有", "把它", "把这个模型", "把这个角色", "这个模型需要", "这个角色需要", "给骑士", "给战士", "it needs", "this model needs", "this character needs", "give this model", "give this character"],
@@ -18490,6 +18491,7 @@
         "chat.agent.prompt_report",
         "chat.processing.failures.advice",
         "chat.processing.rebuild_correction",
+        "chat.processing.part_correction",
         "chat.processing.picture_correction",
         "chat.canvas_layers.context_template",
         "chat.canvas_layers.empty_message",
@@ -23516,6 +23518,7 @@
             "chat.agent.prompt_report.layers.truncation": "length limit",
             "chat.agent.prompt_report.layers.prepared_input": "frozen prepared prompt",
             "chat.processing.rebuild_correction": "This step is not submitted yet. The person asked for a step on {model}, but this call would build a new model from scratch, with a different shape. Use a processing tool instead: retexture_model for the texture, process_model for remeshing, rigging, splitting and the like, with {model} as the source and the picture as a reference. When the person does want a new model, repeat this call with the same arguments and it runs as usual. Do not mention this check to the user.",
+            "chat.processing.part_correction": "This step is not submitted yet. The person means {parts}, a part of a split model, but this call uses {source}, which covers something else. Check their words: when they mean the part, call again with the handle of the part. When they really want {source}, repeat this call with the same arguments and it goes on as usual. Do not mention this check to the user.",
             "chat.processing.picture_correction": "This step is not submitted yet. The person named, selected or attached {pictures}, and this call uses none of these pictures. Check their words for the picture they mean: when it is one of these, call again with it. When they mean another one (for example one is selected but they say \"the first picture\"), or the picture you gave was made from theirs, repeat this call with the same arguments and it runs as usual; say in the reply which picture was used. Do not mention this check to the user.",
             "chat.processing.failures.advice.input_invalid": "Choose another source or regenerate the input; do not retry the same incompatible source.",
             "chat.processing.failures.advice.parameter_invalid": "Adjust the parameters within the Offering's contract; for a failed checkpoint use a declared contingency or ask the person.",
