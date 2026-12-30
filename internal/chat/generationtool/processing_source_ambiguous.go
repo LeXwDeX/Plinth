@@ -319,12 +319,12 @@ func (executor *Executor) ambiguousSource(ctx context.Context, command chat.Tool
 		return handle
 	}
 	// An answer about a part settles that part only (#1466).
-	refused := executor.refusedParts(command, latest, origin)
+	refused := executor.refusedParts(ctx, command, latest, origin)
 	if len(refused) == 0 {
-		refused = executor.offeredParts(command, latest, origin)
+		refused = executor.offeredParts(ctx, command, latest, origin)
 	}
 	answer := command.History[latest].Content
-	settled := len(refused) == 0 || slices.Contains(refused, part) || choosesPart(answer, refused, part) || namesVersion(answer, labels[origin.ID]) ||
+	settled := len(refused) == 0 || slices.Contains(refused, part) || executor.choosesPart(ctx, command, answer, refused, part) || namesVersion(answer, labels[origin.ID]) ||
 		mentions(strings.ToLower(answer), strings.ToLower(handleOf(command, origin.ID)))
 	listed, others := []string{name(origin, part)}, 0
 	for _, task := range tasks {
@@ -443,7 +443,7 @@ func (executor *Executor) cardOffered(ctx context.Context, command chat.ToolComm
 func (executor *Executor) pickedOptionNames(ctx context.Context, command chat.ToolCommand, id generation.TaskID, part int,
 	labels map[generation.TaskID]string) bool {
 	text, handle := executor.pickedOptionText(ctx, command), handleOf(command, id)
-	if parts, whole := writtenParts(text, handle); len(parts) > 0 && !whole && executor.modelHasParts(ctx, command, string(id)) {
+	if parts, whole := writtenPartsOf(text, handle, labels[id]); len(parts) > 0 && !whole && executor.modelHasParts(ctx, command, string(id)) {
 		return slices.Contains(parts, part)
 	}
 	return mentions(text, strings.ToLower(handle)) || namesVersion(text, labels[id])

@@ -1121,6 +1121,13 @@ func (executor *Executor) executeProcessing(
 				candidates = accepted
 			}
 		}
+		if requested == "" && allCharge(candidates) {
+			// Before the questions about the model and the service: a yes or a
+			// pick for the whole split model could not run (#1466).
+			if text := executor.splitSourceQuestion(ctx, command, arguments, source); text != "" {
+				return asking(executor.reject(command, text))
+			}
+		}
 		if requested == "" && len(mentions.named) == 0 {
 			// #839: the provider that made the model runs the step; with no
 			// service of it, ask on one explanation card instead of running
@@ -1241,7 +1248,7 @@ func (executor *Executor) executeProcessing(
 		}
 	}
 	if chargesForModel(chosen.offering) {
-		if text := executor.splitSourceQuestion(command, arguments, source); text != "" {
+		if text := executor.splitSourceQuestion(ctx, command, arguments, source); text != "" {
 			return asking(executor.reject(command, text))
 		}
 		var wanted []generation.Offering

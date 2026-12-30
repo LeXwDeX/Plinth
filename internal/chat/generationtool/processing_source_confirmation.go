@@ -131,7 +131,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 		// the Agent's previous reply (a call on it that submitted nothing).
 		// The answer settles the part that was asked about, not the whole model
 		// or another part (#1466).
-		if refused := executor.refusedParts(command, latest, source); slices.Contains(refused, part) || choosesPart(command.History[latest].Content, refused, part) {
+		if refused := executor.refusedParts(ctx, command, latest, source); slices.Contains(refused, part) || executor.choosesPart(ctx, command, command.History[latest].Content, refused, part) {
 			return nil
 		}
 		// #321 H: the person answered the question a call of this tool
