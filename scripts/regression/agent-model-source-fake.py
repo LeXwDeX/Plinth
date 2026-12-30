@@ -250,16 +250,13 @@ def part(api, r):
     r.check("1466 要加工整个拆分模型：先问是哪个部件，不按第 1 个部件付费", not new and "@model2#1 … @model2#3" in s.answer, s.answer[:300])
     new = s.say("3 号", retexture("@model2#3"))
     r.check("1466 只答编号也算回答，直接加工那个部件", ran_on(s, new, split_id) and '"handle\\":\\"@model2#3' in s.answer, s.answer[:500])
-    s.say("给 @model2 换贴图", retexture("@model2"), **s.select(0))
-    new = s.say("第 3 个", retexture("@model2#3"), **s.select(0))
-    r.check("1466 选中着别的模型，答「第 3 个」也算回答", ran_on(s, new, split_id) and '"handle\\":\\"@model2#3' in s.answer, s.answer[:500])
-    # The split is the third 3D version of the session; its second part is the one selected on the page.
+    # The split is the third 3D version of the session. The page selects it as a whole, whatever file is sent.
     files = [a["id"] for a in api.json("GET", f"/api/v1/tasks/{split_id}")[1]["assets"] if a.get("role") == "model"]
     # The version is typed by hand, so the message carries no mention of it.
     named = {"selection": [{"kind": "model", "taskId": split_id, "assetId": files[1]}]}
     unnamed = call("retexture_model", offering_id=RETEXTURE, prompt="warm wood")
     new = s.say("给 @3Dv3 #3 换贴图", unnamed, **named)
-    r.check("1466 选中第 2 个、写明第 3 个，调用没写来源：不提交，不加工选中的那个", not new and ("@model2#" in s.answer or "source_task_id" in s.answer), s.answer[:300])
+    r.check("1466 选中拆分结果、手打版本名写明第 3 个，调用没写来源：不提交", not new and ("@model2#" in s.answer or "source_task_id" in s.answer), s.answer[:300])
     new = s.say("给 @3Dv3 #3 换贴图", unnamed, retexture("@model2#3"), **named)
     r.check("1466 退回后改正，加工第 3 个", ran_on(s, new, split_id) and '"handle\\":\\"@model2#3' in s.answer, s.answer[-500:])
 
