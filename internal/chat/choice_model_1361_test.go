@@ -127,7 +127,7 @@ func TestAnOptionWithAModelItCannotRunIsRefused_1361(t *testing.T) {
 	create := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: "meshy-7.5"}
 	unknown, wrongStep, noModels := create, create, create
 	unknown.Model = "meshy-99"
-	wrongStep.Model = "nano-banana-pro"
+	wrongStep.Model = "nano-banana-3"
 	noModels.Tool, noModels.Capability = "convert_model_as", "format-conversion"
 	for _, tc := range []struct {
 		name        string
@@ -138,7 +138,7 @@ func TestAnOptionWithAModelItCannotRunIsRefused_1361(t *testing.T) {
 		want        string
 	}{
 		{"unknown", unknown, gameBrief1361(), nil, "", `"meshy-99" is not available`},
-		{"a model of another step", wrongStep, gameBrief1361(), nil, "", `"nano-banana-pro" is not available`},
+		{"a model of another step", wrongStep, gameBrief1361(), nil, "", `"nano-banana-3" is not available`},
 		{"not available now", create, gameBrief1361(), nil, "meshy/meshy-7.5/text-to-3d", `"meshy-7.5" is not available`},
 		{"the person locked another", create, locked, nil, "", "the person locked the 3D model to tripo-p2-text"},
 		{"a fixed function runs another", create, fixed, nil, "", "the selected function runs tripo/tripo-p2/text-to-3d"},

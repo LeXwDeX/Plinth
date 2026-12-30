@@ -591,8 +591,8 @@ func (c *Catalog) selectOffering(
 ) (schemacontract.Offering, error) {
 	if offeringID != "" {
 		offering, ok := c.byID[offeringID]
-		if ok && !offering.Enabled {
-			if refusal := c.retiredOfferingRefusal(offering); refusal != nil {
+		if !ok || !offering.Enabled {
+			if refusal := c.retiredOfferingRefusal(offeringID); refusal != nil {
 				return schemacontract.Offering{}, refusal
 			}
 		}

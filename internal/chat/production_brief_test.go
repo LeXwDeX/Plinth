@@ -74,8 +74,8 @@ func testImage2DUsage() catalog.ChatImage2DUsageSchema {
 				ID: "concept_art", Label: "概念设定图", Description: "多主体概念图。",
 				Reason: "概念图优先构图与氛围。",
 				RecommendedOfferings: map[string][]string{
-					"text-to-image":  {"meshy/nano-banana-pro/text-to-image"},
-					"image-to-image": {"meshy/nano-banana-pro/image-to-image"},
+					"text-to-image":  {"meshy/nano-banana-3/text-to-image"},
+					"image-to-image": {"meshy/nano-banana-3/image-to-image"},
 				},
 				Requirements: catalog.ChatImage2DRequirements{
 					AspectRatio: "16:9", MinimumShortEdge: 1024, Background: "any", Subjects: "multiple",
@@ -85,7 +85,7 @@ func testImage2DUsage() catalog.ChatImage2DUsageSchema {
 				ID: "illustration", Label: "角色立绘", Description: "单角色立绘。",
 				Reason: "立绘需要稳定的身份与竖画幅。",
 				RecommendedOfferings: map[string][]string{
-					"text-to-image": {"meshy/nano-banana-pro/text-to-image"},
+					"text-to-image": {"meshy/nano-banana-3/text-to-image"},
 				},
 				Requirements: catalog.ChatImage2DRequirements{
 					AspectRatio: "2:3", MinimumShortEdge: 1536, Background: "any", Subjects: "single",

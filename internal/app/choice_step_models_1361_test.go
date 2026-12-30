@@ -24,8 +24,8 @@ func TestChoiceStepModelsFollowTheShippedToolArguments1361(t *testing.T) {
 		tool, capability string
 		with, without    []string
 	}{
-		{"refine_image", "image-to-image", []string{"nano-banana-pro", "doubao-seedream-5-5-261028"}, []string{"meshy-7.5"}},
-		{"refine_image", "text-to-image", []string{"nano-banana-pro", "doubao-seedream-5-5-261028"}, nil},
+		{"refine_image", "image-to-image", []string{"nano-banana-3", "doubao-seedream-5-5-261028"}, []string{"meshy-7.5"}},
+		{"refine_image", "text-to-image", []string{"nano-banana-3", "doubao-seedream-5-5-261028"}, nil},
 		// A disabled Offering, one that is not available now and one the tool
 		// excludes are not offered.
 		{"create_model_3d_from_image", "image-to-3d", []string{"meshy-7.5", "tripo-p2"},

@@ -36,7 +36,7 @@ func TestImageInputPublicContractAndLookupCopies(t *testing.T) {
 	if *specialParameter(t, o, "source_image").ImageInput != want {
 		t.Fatal("caller mutated stored image constraint")
 	}
-	old, _ := c.Get("meshy/nano-banana-pro/image-to-image")
+	old, _ := c.Get("meshy/nano-banana-3/image-to-image")
 	for _, p := range old.Parameters {
 		if p.ImageInput != nil {
 			t.Fatal("historical image contract was rewritten")

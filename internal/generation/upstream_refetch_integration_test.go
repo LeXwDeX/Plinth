@@ -368,7 +368,7 @@ func failDeliveredResult(t *testing.T, h *harness, port *countingPort) generatio
 	port.answerMediaType("text/html")
 	accepted, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID: "owner-a", Capability: generation.TextToImage,
-		OfferingID: "meshy/nano-banana-pro/text-to-image", Input: []byte(`{"prompt":"stool"}`),
+		OfferingID: "meshy/nano-banana-3/text-to-image", Input: []byte(`{"prompt":"stool"}`),
 	})
 	if err != nil {
 		t.Fatal(err)

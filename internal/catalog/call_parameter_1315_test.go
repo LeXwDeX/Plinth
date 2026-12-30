@@ -76,7 +76,7 @@ func TestPerCallSettingsAreValidated1315(t *testing.T) {
 			offerings(tool)[gemini] = map[string]any{"image_size": "3K"}
 		}, gemini},
 		{"an Offering that cannot draw the value", func(tool map[string]any) {
-			offerings(tool)["meshy/nano-banana-pro/image-to-image"] = map[string]any{"aspect_ratio": "1:1"}
+			offerings(tool)["meshy/nano-banana-3/image-to-image"] = map[string]any{"aspect_ratio": "1:1"}
 		}, "不属于 Offering"},
 		{"a default that repeats the argument itself", func(tool map[string]any) {
 			offerings(tool)[gemini] = map[string]any{"background": "auto"}

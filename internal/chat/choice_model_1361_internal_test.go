@@ -131,13 +131,19 @@ func TestAnOptionTextThatNamesAnotherModel_1361(t *testing.T) {
 		{"换 Meshy T2.5 智能拓扑再试一次", "create", "tripo/tripo-p2/image-to-3d", true},
 		{"用 Rodin Gen-2.5 文生 3D 另出一版", "create", "tripo/tripo-v3.1-full/text-to-3d", true},
 		{"Switch to rodin gen 2.5", "create", "tripo/tripo-v3.1-full/text-to-3d", true},
-		{"豆包 Seedream 5.5 重画正面图", "refine_image", "meshy/nano-banana-pro/image-to-image", true},
+		{"豆包 Seedream 5.5 重画正面图", "refine_image", "meshy/nano-banana-3/image-to-image", true},
 		{"改用 meshy-7.5 重做", "create", "tripo/tripo-p2/image-to-3d", true}, // a hyphen reads as a space
 		// The model that is quoted, in any of its shapes, is not another one.
 		{"继续用 Tripo P2 出一版", "create", "tripo/tripo-p2/image-to-3d", false},
 		{"用 Meshy 7.5 多视图重做", "create", "meshy/meshy-7.5/image-to-3d", false},
+		// Two providers sell Nano Banana 3 (#1471): the full name says which one,
+		// the shared title does not.
+		{"换成 Nano Banana 3 (Meshy) 重画", "refine_image", "gemini/gemini-nano-banana-3/image-to-image", true},
+		{"继续用 Nano Banana 3 重画", "refine_image", "gemini/gemini-nano-banana-3/image-to-image", false},
+		{"继续用 Nano Banana 3 重画", "refine_image", "meshy/nano-banana-3/image-to-image", false},
+		{"换成 Nano Banana 3 重画", "refine_image", "openai/gpt-image-2/image-to-image", true},
 		// No model, a bare brand, or a longer name.
-		{"重画概念图，不参考前两张", "refine_image", "meshy/nano-banana-pro/image-to-image", false},
+		{"重画概念图，不参考前两张", "refine_image", "meshy/nano-banana-3/image-to-image", false},
 		{"换 Meshy 再出一版", "create", "tripo/tripo-p2/image-to-3d", false},
 		{"Meshy 7.52 beta", "create", "tripo/tripo-p2/image-to-3d", false},
 		// Not one of the services this tool takes.

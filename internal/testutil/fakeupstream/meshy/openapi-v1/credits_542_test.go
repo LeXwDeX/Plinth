@@ -28,6 +28,8 @@ func TestConsumedCreditsFollowTheRequestOptions(t *testing.T) {
 		"nano-banana-2 text":                                   {"/text-to-image", map[string]any{"ai_model": "nano-banana-2", "prompt": "p"}, 6},
 		"nano-banana-2-lite text":                              {"/text-to-image", map[string]any{"ai_model": "nano-banana-2-lite", "prompt": "p"}, 3},
 		"nano-banana-2-1 text":                                 {"/text-to-image", map[string]any{"ai_model": "nano-banana-2-1", "prompt": "p"}, 4},
+		"nano-banana-3 text":                                   {"/text-to-image", map[string]any{"ai_model": "nano-banana-3", "prompt": "p"}, 4},
+		"nano-banana-3 image":                                  {"/image-to-image", map[string]any{"ai_model": "nano-banana-3", "prompt": "p", "reference_image_urls": views[:1]}, 4},
 		"nano-banana-pro text, real":                           {"/text-to-image", map[string]any{"ai_model": "nano-banana-pro", "prompt": "p"}, 9},
 		"gpt-image text":                                       {"/text-to-image", map[string]any{"ai_model": "gpt-image-2", "prompt": "p"}, 9},
 		"nano-banana-pro image, real":                          {"/image-to-image", map[string]any{"ai_model": "nano-banana-pro", "prompt": "p", "reference_image_urls": views[:1]}, 9},

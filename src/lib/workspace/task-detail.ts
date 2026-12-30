@@ -9,6 +9,7 @@ import type { AgentParameterState, AgentParamValues } from '@/lib/agent-params';
 import { formatSchemaText, parameterConditionMatches, schemaCountMessage, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { findTaskState, projectNotices, projectQueueNotice, projectRetryNotice, projectTaskAssets, type TrackedAsset, type TrackedNotice, type TrackedQueueNotice, type TrackedRetryNotice } from '@/lib/workspace/task-projection';
 import { ratioOfSize } from '@/lib/workspace/generation-params';
+import { retiredModelName } from '@/lib/workspace/retired-models';
 import { primaryParent, type VersionTiles } from '@/lib/workspace/versions';
 import { versionLabel } from '@/lib/workspace/version-label';
 import { formatNativePrice, parseNativeQuote, type NativeQuote } from '@/lib/pricing';
@@ -320,7 +321,7 @@ export function buildDetailRows(schema: ProductSchema, facts: DetailFacts): Deta
     rows.push({ key: 'source', label: field(schema, 'source'), value: source?.label || schemaText(schema, 'ui.result.detail.unknown_source'), ...(source?.parentKey ? { parentKey: source.parentKey } : {}) });
     add('step', capability?.label_cn || capability?.label || '');
   }
-  const model = offering?.model_name || task?.modelId || '';
+  const model = offering?.model_name || retiredModelName(schema.runtime.frontend.retired_generation_models, task) || task?.modelId || '';
   const provider = offering?.provider_name || task?.providerId || '';
   add('model', [model, provider && provider !== model ? provider : ''].filter(Boolean).join(' · '));
 

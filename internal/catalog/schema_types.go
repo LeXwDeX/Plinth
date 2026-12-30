@@ -8105,6 +8105,11 @@ type RetiredGenerationModel struct {
 	// ModelName is the retired Offerings' model_name, for the notice.
 	ModelName        string `json:"model_name"`
 	SuccessorModelID string `json:"successor_model_id"`
+	// OfferingIDs names the Offerings the model had, by capability, once they
+	// are removed from the Catalog (#1471): a lock, plan pin or request saved
+	// under one of these ids still moves to the successor or is refused naming
+	// it. A disabled Offering that is kept needs no entry here.
+	OfferingIDs map[schemacontract.Capability]schemacontract.OfferingID `json:"offering_ids,omitempty"`
 }
 
 type ImageUploadSchema struct {

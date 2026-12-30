@@ -550,7 +550,7 @@ export interface ProductSchema {
         max_retry_after_milliseconds: number;
       };
       /** #329: generation models no longer offered and the model that replaces each. */
-      retired_generation_models?: Array<{ provider_id: string; model_id: string; model_name: string; successor_model_id: string }>;
+      retired_generation_models?: Array<{ provider_id: string; model_id: string; model_name: string; successor_model_id: string; offering_ids?: Record<string, string> }>;
       display_locale: string;
       task_api_prefix: string;
       spinner_frame_milliseconds: number;

@@ -7,7 +7,8 @@ import (
 
 // The v2 Text to Image and Image to Image creates (https://docs.meshy.ai/api/v2/
 // text-to-image and /image-to-image, with the OpenAPI v2 TextToImageRequest and
-// ImageToImageRequest schemas, read 2026-12-09, #947). Nothing here was observed
+// ImageToImageRequest schemas, read 2026-12-09, #947; nano-banana-3 read
+// 2026-12-30, #1471). Nothing here was observed
 // from the real service (constructed): no real v2 request of either endpoint
 // was run, so every rule is the page's text and every refusal text is ours
 // unless it is quoted. The refusals carry the v2 error body {type, code,
@@ -142,7 +143,8 @@ func ImageGenV2CodedError(request map[string]any, edit bool) (string, string) {
 // ImageGenV2NeedsPro reports whether the Text to Image page (read 2026-12-22)
 // says a request needs a Pro plan: nano-banana-pro, or pose_mode with
 // nano-banana. The page names no plan for the other models with a pose
-// (nano-banana-2 among them), so they are not refused here (#1194).
+// (nano-banana-2 among them), so they are not refused here (#1194), and the
+// Changelog says nano-banana-3 needs no Pro plan (2026-12-17, #1471).
 func ImageGenV2NeedsPro(request map[string]any) bool {
 	model := stringOf(request, "ai_model")
 	return model == "nano-banana-pro" || model == "nano-banana" && has(request, "pose_mode")

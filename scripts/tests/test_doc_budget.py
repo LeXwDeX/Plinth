@@ -88,7 +88,8 @@ GRANDFATHERED = {
     # +539 bytes: when a new Provider version replaces the old one (#1459), a product rule.
     # +71 bytes: a yes to a part is no yes to the whole model (#1466), a product rule.
     # +81 bytes: a paid step works on one part at a time and asks which (#1466), a product rule.
-    "docs/product.md": (363744, 3238, 74),
+    # +287 bytes: which picture models of Google are offered, and what moves to Nano Banana 3 (#1471), a product rule.
+    "docs/product.md": (364031, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -143,7 +144,8 @@ GRANDFATHERED = {
     # +219 bytes: a canceled, waiting production list is paused before that rollback, and the note a carried Skill gives (#1447).
     # +709 bytes: the upgrade note of #1459 (what a custom Catalog copies to get Tripo H3.5 and its processing steps).
     # +282 bytes: how to go back from v1.10.3 to v1.10.2 (#1466).
-    "docs/deployment.md": (196177, 1752, 39),
+    # +921 bytes: the upgrade and rollback note of #1471 (what a custom Catalog copies, and a field older images refuse).
+    "docs/deployment.md": (197098, 1752, 39),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -177,7 +179,8 @@ GRANDFATHERED = {
     # +139 bytes: the same pause for a failure found beside a canceled Task, and what answers the stop (#1444).
     # +176 bytes: a blocked item with a canceled Task starts no other item (#1444), an execution contract change;
     # +106 bytes: the Tripo steps take H3.5 sources (#1459).
-    "docs/architecture/03-backend-modules.md": (382011, 3488, 138),
+    # +111 bytes: removed Offering ids a retirement entry lists (#1471), a data contract change.
+    "docs/architecture/03-backend-modules.md": (382122, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.
@@ -248,7 +251,8 @@ GRANDFATHERED = {
     # +128 bytes: the result names the part, and a model without parts has none (#1466), an execution contract.
     # +348 bytes: a paid step never runs on a whole split model (#1466), an execution contract.
     # +99 bytes: nor on what a free step or the same plan made of it (#1466), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1041665, 7256, 388),
+    # +1584 bytes: what each saved record of a removed model does after an upgrade, and two services of one name (#1471), an execution contract.
+    "docs/architecture/07-generation-processing.md": (1043249, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

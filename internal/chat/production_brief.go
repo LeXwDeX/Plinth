@@ -1003,8 +1003,13 @@ func (service *Service) otherModelsInChoiceText(quote choiceStepQuote, action *C
 			continue
 		}
 		title := modelWords(modelTitle(offering))
-		if title != quoted && slices.Contains(models, offering.ModelID) && !slices.Contains(named, offering.ModelID) &&
-			(namesModel(words, title) || namesModel(words, modelWords(offering.ModelID))) {
+		names := namesModel(words, title) || namesModel(words, modelWords(offering.ModelID))
+		if title == quoted {
+			// Two providers sell a model under one title (#1471: Nano Banana 3 of
+			// Google and of Meshy): only the full name tells them apart.
+			names = offering.ProviderID != quote.offering.ProviderID && namesModel(words, modelWords(offering.ModelName))
+		}
+		if names && slices.Contains(models, offering.ModelID) && !slices.Contains(named, offering.ModelID) {
 			named = append(named, offering.ModelID)
 		}
 	}

@@ -21,8 +21,7 @@ func TestAlphaFlattenDeclaredOnlyWhereTransparencyIsUnverified(t *testing.T) {
 	keepTransparent := white
 	keepTransparent.KeepWhen = []schema.ParameterCondition{{Parameter: "background", Operator: "equals", Value: json.RawMessage(`"transparent"`)}}
 	flattened := map[string]schema.AlphaFlatten{
-		"meshy/nano-banana-pro/image-to-image": white,
-		"meshy/nano-banana-2/image-to-image":   white,
+		"meshy/nano-banana-3/image-to-image": white,
 		// #1119: the native generateContent Offering flattens: the gateway's
 		// handling of transparent inline images is not verified.
 		"gemini/gemini-nano-banana-3/image-to-image": white,

@@ -31,7 +31,7 @@ func TestAMovedGemini3ProImageLockIsRefusedNotReplacedWhenNanoBanana3CannotRun(t
 	}
 	nanoBanana3 := choiceTestOffering("gemini/"+successor+"/text-to-image", successor, generation.TextToImage)
 	nanoBanana3.Domain = generation.DomainImage
-	other := choiceTestOffering("meshy/nano-banana-pro/text-to-image", "nano-banana-pro", generation.TextToImage)
+	other := choiceTestOffering("meshy/nano-banana-3/text-to-image", "nano-banana-3", generation.TextToImage)
 	other.Domain = generation.DomainImage
 	other.Default = true
 

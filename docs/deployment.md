@@ -726,6 +726,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：Tripo H3.5（#1459）。** 没有数据库迁移，Catalog revision `2026-12-30.1466.2`。自定义 `CATALOG_FILE` 不改照常启动，但没有 H3.5；要启用，照抄三条 `tripo/tripo-h3.5*` Offering 与 `offering_texts` 里的译文，并给 `tripo/tripo-p2-multiview/image-to-3d` 加 `"priority": 10`，否则多视图默认会换成 H3.5；再把它们加进各 `tripo/processing/*`、`tripo/geometry/*` 步骤里列着对应 H3.1 Offering 的 `task_offerings`，否则这些加工不收 H3.5 的结果。内置 Catalog 的展示、打印用途与「三视图生成」改为首选 H3.5；自定义的要跟随，照抄 `chat.model3d_usage` 与 `chat.harness` 的对应声明。
 
+**升级说明：Meshy Nano Banana 3 取代 Pro 与 2（#1471）。** 没有数据库迁移，Catalog revision `2026-12-30.1471.1`。`retired_generation_models` 新增可选字段 `offering_ids`。自定义 `CATALOG_FILE` 不改照常启动，仍用旧模型；要换，照抄两个 `meshy/nano-banana-3/*` Offering 与译文、`retired_generation_models` 的两条登记、`provider_discovery` 与 `chat.image2d_usage` 里的对应声明，并删掉四个旧 Offering。升级前已提交的旧模型任务照常跑完，不重发；等待确认的旧步骤按下文「停服前核对」处理，不扣费。没开始的制作清单项按新模型重新报价，清单里保存的旧估价显示为未定价。回滚须连升级前的 Catalog 一起换回：旧镜像不认识 `offering_ids`，会拒绝启动。
+
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql
@@ -759,7 +761,7 @@ SELECT state, count(*) FROM go_chat_turns WHERE state NOT IN ('done', 'error') G
 - **有行就先处理**：等计划、任务和对话轮次跑完；等待确认、待批准的由用户本人批准或拒绝，运维不代为决定。第 3 条的 `SUCCEEDED` 行和第 4 条的行，到 Catalog 声明的期限会自动收尾。任务成功后要等下一轮扫描（默认 5 分钟）才有自动补齐记录，所以第 3 条变空后隔一轮再把五条都查一遍；自定义 Catalog 关闭了自动补齐的，第 4 条不用查。第 3、4、5 条不为空时停服，之后一旦回滚可能重复提交（见下）。
 - **处理后仍在的，只记录，不拦停服**：用户不想继续的加工计划（没有取消入口，拒绝后仍是等待确认）；批准后提交没有成功、一直停在 `approved` 的授权；第 3 条已空、隔一轮扫描仍停在 `PENDING` 或 `RUNNING` 的计划（来源或步骤的任务已被删除，不会再推进）。升级后用户点继续、重试或再次生成时，系统先确认旧步骤从未提交，再按现价重新准备；确认不了的不提交，也不扣费。
 
-**从 v1.10.3 回滚到 v1.10.2。** 迁移相同，可以保留数据，自定义 Catalog 一起换回；没有实际演练过。旧版没有 H3.5：用它做的模型仍能查看，但会话里保存的 H3.5 选择、没提交的 H3.5 步骤不可用，也不能接 Tripo 加工。
+**从 v1.10.3 回滚到 v1.10.2。** 迁移相同，可以保留数据，自定义 Catalog 一起换回；没有实际演练过。旧版没有 Meshy Nano Banana 3：用它做的图仍能查看，保存的选择要重新选（#1471）。旧版没有 H3.5：用它做的模型仍能查看，但会话里保存的 H3.5 选择、没提交的 H3.5 步骤不可用，也不能接 Tripo 加工。
 
 **从 v1.10.2 回滚到 v1.10.0。** 两版的数据库迁移相同，**可以保留数据回滚，不要恢复升级前的备份**：恢复会丢掉升级后新建、可能已经付费的任务记录。
 
