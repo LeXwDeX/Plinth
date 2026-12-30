@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -156,6 +158,21 @@ func TestLargeUSDCInspectionsRunOneAtATime1395(t *testing.T) {
 	}
 }
 
+// canceledOnWait ends as soon as someone waits for it: storing and scanning only
+// poll Err, and the large slot is the first to ask for Done. A deadline would have
+// to guess how long the 128 MiB before that take (over 2 s under -race on a busy runner).
+type canceledOnWait struct {
+	context.Context
+	cancel context.CancelFunc
+	waited atomic.Bool
+}
+
+func (c *canceledOnWait) Done() <-chan struct{} {
+	c.waited.Store(true)
+	c.cancel()
+	return c.Context.Done()
+}
+
 // A wait that is canceled is no verdict on the file: the same bytes are stored on
 // the next pass.
 func TestWaitForTheLargeUSDCSlotEndsWithItsContext1395(t *testing.T) {
@@ -174,12 +191,16 @@ func TestWaitForTheLargeUSDCSlotEndsWithItsContext1395(t *testing.T) {
 		return err
 	}
 	largeUSDCSlot <- struct{}{}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	ctx := &canceledOnWait{Context: parent, cancel: cancel}
 	err = put(ctx)
 	<-largeUSDCSlot
+	if !ctx.waited.Load() {
+		t.Fatalf("the file never waited for the large slot: %v", err)
+	}
 	var diagnosed generation.DiagnosedAssetStorageError
-	if !errors.As(err, &diagnosed) || diagnosed.StorageDiagnostic().Stage != "inspect_unavailable" {
+	if !errors.As(err, &diagnosed) || diagnosed.StorageDiagnostic().Stage != "inspect_unavailable" || !strings.Contains(err.Error(), "等待大型 USDC 检查时被取消") {
 		t.Fatalf("canceled wait = %v", err)
 	}
 	if failure, ok := generation.AssetStoreRejection(err, "model", "usdz"); !ok || !failure.Retryable {
