@@ -103,7 +103,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	labels := executor.versionLabels(ctx, command.OwnerID, command.SessionID)
 	if latest >= 0 {
 		// The person named the model in their latest message, by its version too.
-		if namesVersion(command.History[latest].Content, labels[source.ID]) || executor.pickedOptionNames(ctx, command, source.ID, labels) {
+		if namesVersion(command.History[latest].Content, labels[source.ID]) || executor.pickedOptionNames(ctx, command, source.ID, part, labels) {
 			return nil
 		}
 		message := command.History[latest]
@@ -158,7 +158,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 		picked = strings.Join(unavailable, ", ")
 	}
 	proposed := executor.wholeHandle(rawString(arguments[processing.SourceTaskArgument]))
-	if !names(proposed) {
+	if !names(proposed) || part > 0 && proposed == string(source.ID) {
 		proposed = string(source.ID)
 		for handle, task := range handles {
 			if task == string(source.ID) {
@@ -169,7 +169,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	proposed = partName(proposed, part)
 	question := &sourceQuestion{}
 	prefer := processing.SourceVariantPreference
-	question.proposed = sourceView(command, executor.modelDelivery, source, "", prefer, labels, executor.localizeText(command))
+	question.proposed = sourceView(command, executor.modelDelivery, source, partFile(source, part), prefer, labels, executor.localizeText(command))
 	question.proposed["handle"] = proposed
 	reason, options := "", ""
 	localize := executor.localizeText(command)

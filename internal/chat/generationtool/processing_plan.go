@@ -59,6 +59,10 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 	if json.Unmarshal(command.Call.Arguments, &arguments) != nil || arguments == nil {
 		return executor.reject(command, executor.fillText(command, messages.InvalidInput, "{detail}", "arguments must be an object"))
 	}
+	// Before the other refusals, as for a single step (#1466).
+	if result, back := executor.objectCorrection(ctx, command); back {
+		return result, nil
+	}
 	choice := config.Choice
 	useDefault := false
 	for name, value := range arguments {
@@ -85,9 +89,6 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&requested) != nil || len(requested) == 0 || len(requested) > processing.MaxPlanSteps {
 		return executor.reject(command, executor.fillText(command, messages.InvalidInput, "{detail}", config.Plan.StepsArgument))
-	}
-	if result, back := executor.objectCorrection(ctx, command); back {
-		return result, nil
 	}
 	source, asset, refusal, err := executor.resolveProcessingSource(ctx, command, arguments)
 	if err != nil {

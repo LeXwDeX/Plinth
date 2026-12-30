@@ -648,7 +648,7 @@ func (executor *Executor) serviceQuestion(ctx context.Context, command chat.Tool
 	processing := command.Tool.Processing
 	messages := processing.Messages.Service
 	prefer := processing.SourceVariantPreference
-	sourceHandle := handleOf(command, source.ID)
+	sourceHandle := executor.calledHandle(command, source)
 	labels := executor.versionLabels(ctx, command.OwnerID, command.SessionID)
 	localize := executor.localizeText(command)
 	text := func(value string) string {
@@ -681,6 +681,9 @@ func (executor *Executor) serviceQuestion(ctx context.Context, command chat.Tool
 		"step":                            string(capability),
 		"source":                          sourceView(command, executor.modelDelivery, source, asset, prefer, labels, localize),
 		"requested_services":              requested,
+	}
+	if view, ok := content["source"].(map[string]any); ok {
+		view["handle"] = sourceHandle
 	}
 	if len(refusing) > 0 {
 		if parent, accepting, ok := executor.proposedSource(ctx, command, source, refusing); ok {
@@ -924,7 +927,7 @@ func (executor *Executor) noServiceText(ctx context.Context, command chat.ToolCo
 	if asset == "" {
 		asset = preferredModelAsset(source, prefer)
 	}
-	sourceHandle := handleOf(command, source.ID)
+	sourceHandle := executor.calledHandle(command, source)
 	localize := executor.localizeText(command)
 	text := func(value string) string {
 		if localize == nil {

@@ -20,7 +20,7 @@ import (
 // handle, or the file of a split result it names. 0 is the whole model.
 func (executor *Executor) callPart(command chat.ToolCommand, arguments map[string]json.RawMessage, source generation.Task) int {
 	processing := command.Tool.Processing
-	if _, _, part, ok := executor.handlePolicy().ParsePart(rawString(arguments[processing.SourceTaskArgument])); ok {
+	if _, _, part, ok := executor.partToken(rawString(arguments[processing.SourceTaskArgument])); ok {
 		return part
 	}
 	return assetPart(source, rawString(arguments[processing.SourceAssetArgument]))
@@ -57,6 +57,34 @@ func madeFromPart(task, parent generation.Task) int {
 	return 0
 }
 
+// SourceHandle names the source a processing Task really worked on, read from
+// its frozen input: the model's handle, with the number of the part if one.
+func SourceHandle(handle string, task, source generation.Task) string {
+	return partName(handle, madeFromPart(task, source))
+}
+
+// stepPart is the part of parent that a step of this reply worked on: the one its
+// call names, else the one in the Task's frozen input. The file bound for a
+// whole split model is its first part's, so the input alone would say part 1.
+func (executor *Executor) stepPart(command chat.ToolCommand, task, parent generation.Task) int {
+	for _, call := range command.Turn.ToolCalls {
+		if call.TaskID != string(task.ID) {
+			continue
+		}
+		for _, tool := range executor.chat.Tools {
+			var arguments map[string]json.RawMessage
+			if tool.Name != call.Name || tool.Processing == nil || json.Unmarshal(call.Arguments, &arguments) != nil {
+				continue
+			}
+			command.Tool = tool
+			if executor.callNames(command, arguments, parent) {
+				return executor.callPart(command, arguments, parent)
+			}
+		}
+	}
+	return madeFromPart(task, parent)
+}
+
 // callNames reports that a call's arguments name the model, a part or a file of it.
 func (executor *Executor) callNames(command chat.ToolCommand, arguments map[string]json.RawMessage, source generation.Task) bool {
 	processing := command.Tool.Processing
@@ -78,13 +106,37 @@ func (executor *Executor) callNames(command chat.ToolCommand, arguments map[stri
 	return false
 }
 
+// partToken splits a source token that names a part: @model2#3, or <task id>#3
+// for a model without a handle, which is how partName writes it.
+func (executor *Executor) partToken(token string) (whole, kind string, part int, ok bool) {
+	policy := executor.handlePolicy()
+	if kind, number, part, ok := policy.ParsePart(token); ok {
+		return policy.Format(kind, number), kind, part, true
+	}
+	whole, digits, found := strings.Cut(strings.TrimSpace(token), "#")
+	part, err := strconv.Atoi(digits)
+	if !found || whole == "" || strings.HasPrefix(whole, "@") || err != nil || part < 1 || strconv.Itoa(part) != digits {
+		return "", "", 0, false
+	}
+	return whole, chat.AttachmentKindModel, part, true
+}
+
 // wholeHandle is a source token without the number of the part.
 func (executor *Executor) wholeHandle(token string) string {
-	policy := executor.handlePolicy()
-	if kind, number, _, ok := policy.ParsePart(token); ok {
-		return policy.Format(kind, number)
+	if whole, _, _, ok := executor.partToken(token); ok {
+		return whole
 	}
 	return token
+}
+
+// partFile is the saved file of a part of a split model; "" for the whole.
+func partFile(source generation.Task, part int) generation.AssetID {
+	for _, asset := range source.Assets {
+		if part > 0 && asset.Role == modelRole && asset.Ordinal == part && asset.StorageKey != "" {
+			return asset.ID
+		}
+	}
+	return ""
 }
 
 // partName writes a part of a model as the Agent names it.
@@ -93,6 +145,17 @@ func partName(handle string, part int) string {
 		return handle
 	}
 	return handle + "#" + strconv.Itoa(part)
+}
+
+// calledHandle is how the conversation names what a call works on: the model,
+// or its part when the call names one.
+func (executor *Executor) calledHandle(command chat.ToolCommand, source generation.Task) string {
+	handle := handleOf(command, source.ID)
+	var arguments map[string]json.RawMessage
+	if command.Tool.Processing == nil || json.Unmarshal(command.Call.Arguments, &arguments) != nil || !executor.callNames(command, arguments, source) {
+		return handle
+	}
+	return partName(handle, executor.callPart(command, arguments, source))
 }
 
 // refusedParts are the parts of the model (0 the whole) the calls of this tool
@@ -107,7 +170,7 @@ func (executor *Executor) refusedParts(command chat.ToolCommand, latest int, sou
 	var written []int
 	whole := false
 	if user >= 0 {
-		written, whole = writtenParts(command.History[user].Content, handleOf(command, source.ID))
+		written, whole = partsWritten(source, command.History[user].Content, handleOf(command, source.ID))
 	}
 	for _, message := range command.History[user+1 : latest] {
 		wholeRound, partRound := -1, -1
@@ -147,9 +210,90 @@ func (executor *Executor) refusedParts(command chat.ToolCommand, latest int, sou
 	return parts
 }
 
+// offeredParts are the parts of the model (0 the whole) that the reply before
+// the person's latest message writes in its text or on a card, after a call of
+// this tool that submitted nothing: a call without a source is refused, and the
+// Agent asks about a part in its own words.
+func (executor *Executor) offeredParts(command chat.ToolCommand, latest int, source generation.Task) []int {
+	var parts []int
+	refused, handle := false, handleOf(command, source.ID)
+	add := func(text string) {
+		written, whole := partsWritten(source, text, handle)
+		if parts = append(parts, written...); whole {
+			parts = append(parts, 0)
+		}
+	}
+	for _, message := range command.History[executor.latestUserIndex(command.History, latest)+1 : latest] {
+		add(message.Content)
+		for at, call := range message.ToolCalls {
+			if call.TaskID != "" || executor.ranLater(command, message.ToolCalls, at, source) {
+				continue
+			}
+			refused = refused || call.Name == command.Tool.Name
+			add(string(call.Arguments))
+		}
+	}
+	if !refused {
+		return nil
+	}
+	return parts
+}
+
+// hasParts reports a model saved as several parts: a split result, or more than
+// one model file in the same format (other formats of one model are no parts).
+func hasParts(source generation.Task) bool {
+	saved := map[string]bool{}
+	for _, asset := range source.Assets {
+		if asset.Role == "parts_manifest" || asset.Role == modelRole && asset.StorageKey != "" && saved[asset.Variant] {
+			return true
+		}
+		saved[asset.Variant] = saved[asset.Variant] || asset.Role == modelRole && asset.StorageKey != ""
+	}
+	return false
+}
+
+// modelHasParts is hasParts of a Task by its ID; false when it cannot be read.
+func (executor *Executor) modelHasParts(ctx context.Context, command chat.ToolCommand, id string) bool {
+	task, err := executor.gateway.Get(ctx, generation.OwnerID(command.OwnerID), generation.TaskID(id))
+	return err == nil && hasParts(task)
+}
+
+// partsWritten is writtenParts for a known model: "#2" after a model without
+// parts is something else ("@model2 #2 号配色"), so the text names the model.
+func partsWritten(source generation.Task, text, handle string) (parts []int, whole bool) {
+	parts, whole = writtenParts(text, handle)
+	if len(parts) > 0 && !hasParts(source) {
+		return nil, true
+	}
+	return parts, whole
+}
+
+// writtenPart reads the number of a part at the start of a lower-case text.
+// After a space or a separator a "#" may start something else: a colour
+// (#8b4513, #336699) or a tag (#3d) is no part.
+func writtenPart(text string, apart bool) (part int, rest string, ok bool) {
+	number, found := strings.CutPrefix(text, "#")
+	if !found {
+		number, found = strings.CutPrefix(text, "＃")
+	}
+	rest = strings.TrimLeft(number, "0123456789")
+	digits := number[:len(number)-len(rest)]
+	part, err := strconv.Atoi(digits)
+	if !found || err != nil || part < 1 {
+		return 0, text, false
+	}
+	if apart && (len(digits) > 2 || rest != "" && (rest[0] == '_' || rest[0] >= 'a' && rest[0] <= 'z')) {
+		return 0, text, false
+	}
+	return part, rest, true
+}
+
 // writtenParts are the parts of the model a text names; whole reports that it
-// also names the model itself.
+// also names the model itself. "@model2#1 和 #3" names two parts.
 func writtenParts(text, handle string) (parts []int, whole bool) {
+	if handle == "" {
+		return nil, false
+	}
 	rest, handle := strings.ToLower(text), strings.ToLower(handle)
 	for {
 		_, after, found := strings.Cut(rest, handle)
@@ -162,16 +306,14 @@ func writtenParts(text, handle string) (parts []int, whole bool) {
 		}
 		// The composer writes a space after a picked model ("@model2 #3"), and a
 		// Chinese keyboard may write a full-width sign.
-		after = strings.TrimLeft(after, " \u00a0\u3000")
-		number, isPart := strings.CutPrefix(after, "#")
-		if !isPart {
-			number, isPart = strings.CutPrefix(after, "＃")
-		}
-		digits := number[:len(number)-len(strings.TrimLeft(number, "0123456789"))]
-		if part, err := strconv.Atoi(digits); isPart && err == nil && part > 0 {
-			parts = append(parts, part)
-		} else {
-			whole = true
+		near := strings.TrimLeft(after, " \u00a0\u3000")
+		part, tail, isPart := writtenPart(near, near != after)
+		whole = whole || !isPart
+		for isPart {
+			parts, rest = append(parts, part), tail
+			next := strings.TrimLeft(tail, " \u00a0\u3000,，、/&+和与及跟以还有")
+			next = strings.TrimLeft(strings.TrimPrefix(next, "and "), " ")
+			part, tail, isPart = writtenPart(next, true)
 		}
 	}
 }
@@ -195,18 +337,42 @@ func (executor *Executor) otherPart(ctx context.Context, command chat.ToolComman
 	}
 	handle := handleOf(command, source.ID)
 	text := command.History[latest].Content
-	meant, whole := writtenParts(text, handle)
+	meant, whole := partsWritten(source, text, handle)
 	if len(meant) == 0 && !whole && len(modelsNamedIn(command, text)) == 0 && len(command.Options.UnavailableModels) == 0 {
 		labels := executor.versionLabels(ctx, command.OwnerID, command.SessionID)
-		if namesVersion(text, labels[source.ID]) || namesAnotherVersion(text, source.ID, labels) ||
-			executor.pickedOptionNames(ctx, command, source.ID, labels) {
+		// A part may be written after the version too: "3D v2#3", "3Dv2 #3".
+		label := labels[source.ID]
+		for _, name := range []string{label, strings.Join(strings.Fields(label), "")} {
+			if parts, too := partsWritten(source, text, name); len(parts) > 0 {
+				meant, whole = append(meant, parts...), whole || too
+			}
+		}
+		if len(meant) > 0 {
+			return executor.partCorrection(command, arguments, source, meant, whole)
+		}
+		if namesVersion(text, label) || namesAnotherVersion(text, source.ID, labels) ||
+			executor.pickedOptionNames(ctx, command, source.ID, executor.callPart(command, arguments, source), labels) {
 			return "" // They named a model by its version, or picked an option that does.
 		}
-		meant = executor.refusedParts(command, latest, source)
+		// The option they picked may write the part in its description only.
+		if meant, _ = partsWritten(source, executor.pickedOptionText(ctx, command), handle); len(meant) == 0 {
+			meant = executor.refusedParts(command, latest, source)
+		}
 		if earlier := executor.latestUserIndex(command.History, latest); len(meant) == 0 && earlier >= 0 && executor.answersCard(ctx, command) {
-			meant, whole = writtenParts(command.History[earlier].Content, handle)
+			meant, whole = partsWritten(source, command.History[earlier].Content, handle)
+		}
+		if len(meant) == 0 && !whole {
+			meant = executor.offeredParts(command, latest, source)
 		}
 	}
+	return executor.partCorrection(command, arguments, source, meant, whole)
+}
+
+// partCorrection is the text that hands a call back when it works on none of
+// the parts the person meant; "" when it does, or when they meant the whole.
+func (executor *Executor) partCorrection(command chat.ToolCommand, arguments map[string]json.RawMessage, source generation.Task,
+	meant []int, whole bool) string {
+	template, handle := executor.chat.Processing.PartCorrection, handleOf(command, source.ID)
 	if whole || len(meant) == 0 || slices.Contains(meant, 0) || slices.Contains(meant, executor.callPart(command, arguments, source)) {
 		return ""
 	}

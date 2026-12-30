@@ -1275,7 +1275,7 @@ func (s *Service) report(ctx context.Context, op generationtool.Operation, task 
 		if note, template := s.referenceNote(ctx, op, capability, noteOffering), s.schema.PendingApprovals.Messages.SucceededWithNote; note != "" && template != "" {
 			posted.Content = strings.NewReplacer("{model}", model, "{note}", note).Replace(s.text(ctx, template))
 		}
-		posted.Content = s.withSourceModel(ctx, op, messages, posted.Content)
+		posted.Content = s.withSourceModel(ctx, op, task, messages, posted.Content)
 		posted.ImageURLs = generationtool.ResultAssetURLs(s.schema, tool, task)
 		modelTasks := map[string]bool{}
 		if tool.ResultAttachmentKind == chat.AttachmentKindModel {
@@ -1296,7 +1296,7 @@ func (s *Service) report(ctx context.Context, op generationtool.Operation, task 
 // withSourceModel adds the 3D model a processing step ran on to its finished
 // text (#1462), read from the operation frozen with the step and named as the
 // conversation does. A model without a handle here leaves the text as it is.
-func (s *Service) withSourceModel(ctx context.Context, op generationtool.Operation, messages []chat.Message, content string) string {
+func (s *Service) withSourceModel(ctx context.Context, op generationtool.Operation, task generation.Task, messages []chat.Message, content string) string {
 	texts := s.schema.PendingApprovals.Messages
 	if texts.SourceModel == "" || op.CorrectionTaskID == "" {
 		return content
@@ -1308,6 +1308,11 @@ func (s *Service) withSourceModel(ctx context.Context, op generationtool.Operati
 		return content
 	}
 	source := attachment.Handle
+	// One part of a split model is not the whole of it (#1466); a source that
+	// cannot be read keeps the model's handle and never blocks the result.
+	if model, err := s.gateway.Get(ctx, generation.OwnerID(op.OwnerID), generation.TaskID(op.CorrectionTaskID)); err == nil {
+		source = generationtool.SourceHandle(source, task, model)
+	}
 	if template := s.schema.Context.ModelVersionTemplate; s.modelVersions != nil && template != "" && texts.SourceVersion != "" {
 		// An unreadable version never blocks the paid result.
 		versions, err := s.modelVersions(ctx, generation.OwnerID(op.OwnerID), op.SessionID)

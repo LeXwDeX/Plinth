@@ -4,9 +4,12 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite/sqlitetest"
 	"github.com/LeXwDeX/Plinth/internal/agents"
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
@@ -279,6 +282,251 @@ func TestAPlanMergeOrBranchKeepsThePartScope_1466(t *testing.T) {
 		result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(source), partHistory("换贴图", partCall(partThree), "好的"), chat.TurnOptions{})
 		if result.NoSubmission != back || back && !strings.Contains(result.Error, "@model2#3") {
 			t.Errorf("branch, %s: %+v", source, result)
+		}
+	}
+}
+
+func TestAColourOrATagAfterAModelIsNoPart_1466(t *testing.T) {
+	for _, text := range []string{"给 @model2 #8b4513 的贴图", "给 @model2 #336699 的贴图", "@model2 #3D打印 换贴图"} {
+		h := partHarness(t)
+		if result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(partWhole), partHistory(text, "", ""), chat.TurnOptions{}); result.NoSubmission {
+			t.Errorf("%q: %s %s", text, result.Error, result.AgentContent)
+		}
+	}
+}
+
+func TestPartsListedAfterOneHandleAreAllMeant_1466(t *testing.T) {
+	for _, text := range []string{"给 @model2#1 和 #3 换贴图", "@model2#1、#3 换贴图", "retexture @model2 #1, #2 and #3"} {
+		for source, back := range map[string]bool{partThree: false, partWhole: true} {
+			h := partHarness(t)
+			result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(source), partHistory(text, "", ""), chat.TurnOptions{})
+			if result.NoSubmission != back || back && !strings.Contains(result.Error, "@model2#3") {
+				t.Errorf("%q, %s: %s %s", text, source, result.Error, result.AgentContent)
+			}
+		}
+	}
+}
+
+// The Agent called without a source, was refused, and asked about the part in
+// its own words: the yes is about that part.
+func TestAPartOfferedInTheReplysTextIsNotTheWholeModel_1466(t *testing.T) {
+	unnamed := `{"offering_id":"meshy/processing/retexture","prompt":"mossy"}`
+	for offer, wholeRuns := range map[string]bool{"要给 @model2#3 换贴图吗？": false, "要给 @model2 换贴图吗？": true} {
+		history := partHistory("换贴图", "", "")
+		history = append(history, chat.Message{Role: "assistant", Content: offer,
+			ToolCalls: []chat.ToolCall{{ID: "earlier", Name: "retexture_model", Arguments: []byte(unnamed)}}}, chat.Message{Role: "user", Content: "好的"})
+		for source, runs := range map[string]bool{partWhole: wholeRuns, partThree: !wholeRuns} {
+			h := partHarness(t)
+			first := agents.ToolCall{ID: round0Of, Name: "retexture_model", Arguments: []byte(partCall(source))}
+			command := chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a",
+				Call: first, Tool: h.tool("retexture_model"), History: history}
+			result, _ := h.execute(command)
+			if result.NoSubmission == runs {
+				t.Errorf("%q, %s: %s %s", offer, source, result.Error, result.AgentContent)
+			}
+			if runs || source != partWhole {
+				continue
+			}
+			command.EarlierCalls = []chat.ToolCall{{ID: first.ID, Name: first.Name, Arguments: first.Arguments}}
+			command.Call.ID = round1Of
+			if result, _ = h.execute(command); len(h.gateway.frozen) != 0 || h.content(result)["source_confirmation_required"] != true {
+				t.Errorf("%q insisted: %s", offer, result.AgentContent)
+			}
+		}
+	}
+}
+
+// An option may write the part in its description only: the answer carries the label.
+func TestAPickedOptionForAPartIsNotTheWholeModel_1466(t *testing.T) {
+	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
+		for source, back := range map[string]bool{partWhole: true, `"source_task_id":"@model2#2"`: true, partThree: false} {
+			h := partHarness(t)
+			repo, err := sqlitetest.Open(h.databasePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = repo.Close() })
+			h.config.Choices = repo
+			if h.executor, err = generationtool.New(h.config); err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC()
+			if _, err := repo.InsertMessageIfAbsent(context.Background(), "owner-a", chat.Message{ID: "turn-0", SessionID: "session-a",
+				Role: "assistant", Content: "reply", CreatedAt: now}, now); err != nil {
+				t.Fatal(err)
+			}
+			card, err := repo.CreateChoice(context.Background(), chat.Choice{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-0",
+				CallID: "ask", Kind: "next_step", Options: []chat.ChoiceOption{{ID: "a", Label: "换贴图", Description: "只换 @model2#3"}}, CreatedAt: now})
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := agents.ToolCall{ID: round0Of, Name: "retexture_model", Arguments: []byte(partCall(source))}
+			command := chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a", Options: options, Call: first,
+				Tool: h.tool("retexture_model"), History: partHistory("选择：换贴图", "", ""),
+				ChoiceScope: &chat.ChoiceScope{ChoiceID: card.ID, OptionID: "a", OptionLabel: "换贴图"}}
+			result, _ := h.execute(command)
+			// The scope has no price, so the right call waits for the person's approval.
+			if strings.Contains(result.Error, "@model2#3") != back || !back && result.Error != "" {
+				t.Errorf("%s, %s: %+v", name, source, result)
+			}
+			if !back {
+				continue
+			}
+			command.EarlierCalls = []chat.ToolCall{{ID: first.ID, Name: first.Name, Arguments: first.Arguments}}
+			command.Call.ID = round1Of
+			if result, _ = h.execute(command); len(h.gateway.frozen) != 0 || h.content(result)["source_confirmation_required"] != true {
+				t.Errorf("%s, %s insisted: %+v", name, source, result)
+			}
+		}
+	}
+}
+
+// Whatever name the question gives the part, a call with it works, and the
+// question describes the file of that part.
+func TestTheProposedNameOfAPartCanBeCalled_1466(t *testing.T) {
+	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
+		for _, handle := range []string{"@model2", ""} {
+			history := func(refused string) []chat.Message {
+				history := partHistory("换贴图", refused, "好的")
+				if handle == "" {
+					history[0].Attachments = history[0].Attachments[:1]
+				}
+				return history
+			}
+			want := handle + "#3"
+			if handle == "" {
+				want = "split-1#3"
+			}
+			call := partCall(`"source_task_id":"split-1",` + partFile)
+			h := partHarness(t)
+			h.gateway.tasks["split-1"].Assets[2].Size = 2048
+			result, _ := h.runWith("owner-a", "session-a", "retexture_model", call, history(""), options)
+			proposed, _ := h.content(result)["proposed_source"].(map[string]any)
+			if proposed["handle"] != want || proposed["size"] != "2.05 KB" {
+				t.Fatalf("%s, %q: %s", name, handle, result.AgentContent)
+			}
+			h = partHarness(t)
+			result, _ = h.runWith("owner-a", "session-a", "retexture_model", partCall(`"source_task_id":"`+want+`"`), history(call), options)
+			if result.NoSubmission || len(h.gateway.frozen) != 1 || !strings.Contains(string(h.gateway.frozen[0].Input), "split-1-model-3") {
+				t.Fatalf("%s, %q: %s", name, handle, result.AgentContent)
+			}
+		}
+	}
+}
+
+// The main file of a split model is its first part: a free step the reply ran on
+// the whole model is still a step on the whole, which the person agreed to.
+func TestAFreeStepOnTheWholeModelKeepsTheAnswer_1466(t *testing.T) {
+	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
+		h := newProcessingHarness(t, "auto", func(*processingHarness) []generation.Task {
+			made := savedGLBTask("made-1")
+			made.Offering.Parameters = []generation.Parameter{{Name: "source_asset_id", Type: "asset", Semantic: schema.SemanticSourceAsset}}
+			made.Input = []byte(`{"source_asset_id":"split-1-model-1"}`)
+			return []generation.Task{savedGLBTask("model-1"), splitTask("split-1", partsManifestJSON(t)), made}
+		})
+		h.nothingSelected = true
+		turn := chat.Message{Role: "assistant", ToolCalls: []chat.ToolCall{{ID: round0Of, Name: "process_model", TaskID: "made-1",
+			Arguments: []byte(`{"step":"format-conversion",` + partWhole + `}`)}}}
+		if result, _ := h.runInReply("owner-a", "session-a", "retexture_model", partCall(`"source_task_id":"made-1"`),
+			partHistory("换贴图", partCall(partWhole), "好的"), turn, options); result.NoSubmission {
+			t.Errorf("%s: asked twice: %s", name, result.AgentContent)
+		}
+	}
+}
+
+func TestTheResultNamesThePartItWorkedOn_1466(t *testing.T) {
+	h := partHarness(t)
+	result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(partThree), partHistory("给 @model2#3 换贴图", "", ""), chat.TurnOptions{})
+	if source, _ := h.content(result)["source_model"].(map[string]any); source["handle"] != "@model2#3" {
+		t.Errorf("a step: %s", result.AgentContent)
+	}
+	plan := newAgentPlanHarness(t, "manual", true)
+	plan.nothingSelected = true
+	plan.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))
+	command := plan.command(`{` + partThree + `,"steps":[{"capability":"remesh","parameters":{"target_polycount":20000}}]}`)
+	command.History = partHistory("给 @model2#3 减面", "", "")
+	result, _ = plan.execute(command)
+	if source, _ := plan.content(result)["source_model"].(map[string]any); source["handle"] != "@model2#3" {
+		t.Errorf("a plan: %s", result.AgentContent)
+	}
+}
+
+// Only the same call made again insists: another wrong one, or one after a call
+// that was refused for something else, is still handed back.
+func TestOnlyTheSameCallInsists_1466(t *testing.T) {
+	for name, first := range map[string]chat.ToolCall{
+		"another part": {Name: "retexture_model", Arguments: []byte(partCall(partWhole))},
+		"a rebuild":    {Name: "create_model_3d", Arguments: []byte(`{"prompt":"a box"}`)},
+		"a bad name":   {Name: "retexture_model", Arguments: []byte(partCall(partWhole + `,"bogus":1`))},
+	} {
+		h := partHarness(t)
+		command := chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a",
+			Call: agents.ToolCall{ID: round0Of, Name: first.Name, Arguments: first.Arguments}, Tool: h.tool(first.Name),
+			History: partHistory("给 @model2#3 换贴图", "", "")}
+		result, _ := h.execute(command)
+		if !result.NoSubmission || !strings.Contains(result.Error, "@model2#3") {
+			t.Fatalf("%s: the first call: %s", name, result.Error)
+		}
+		if name == "a bad name" {
+			continue
+		}
+		wrong := partCall(`"source_task_id":"@model2#1"`)
+		first.ID = round0Of
+		command.EarlierCalls = []chat.ToolCall{first}
+		command.Call = agents.ToolCall{ID: round1Of, Name: "retexture_model", Arguments: []byte(wrong)}
+		command.Tool = h.tool("retexture_model")
+		if result, _ = h.execute(command); !result.NoSubmission || len(h.gateway.frozen) != 0 || !strings.Contains(result.Error, "@model2#3") {
+			t.Errorf("%s: part 1 ran: %s", name, result.AgentContent)
+		}
+	}
+	plan := newAgentPlanHarness(t, "manual", true)
+	plan.nothingSelected = true
+	plan.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))
+	command := plan.command(`{` + partWhole + `,"steps":[]}`)
+	command.Call.ID, command.History = round0Of, partHistory("给 @model2#3 减面", "", "")
+	if result, _ := plan.execute(command); !strings.Contains(result.Error, "@model2#3") {
+		t.Errorf("a plan without steps: %s", result.Error)
+	}
+}
+
+func TestAPartWrittenAfterTheVersionIsNotTheWholeModel_1466(t *testing.T) {
+	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
+		for text, wholeBack := range map[string]bool{"给 3D v2#3 换贴图": true, "给 3Dv2 #3 换贴图": true, "给 3D v2 换贴图": false} {
+			for source, back := range map[string]bool{partWhole: wholeBack, partThree: false} {
+				h := partHarness(t)
+				h.executor.SetModelVersions(func(context.Context, generation.OwnerID, string) (map[generation.TaskID]int, error) {
+					return map[generation.TaskID]int{"model-1": 1, "split-1": 2}, nil
+				})
+				result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(source), partHistory(text, "", ""), options)
+				if result.NoSubmission != back || back && !strings.Contains(result.Error, "@model2#3") {
+					t.Errorf("%s, %q, %s: %s %s", name, text, source, result.Error, result.AgentContent)
+				}
+			}
+		}
+	}
+}
+
+func TestAQuestionAboutTheServiceNamesThePart_1466(t *testing.T) {
+	for source, want := range map[string]string{partThree: "@model2#3", partFile: "@model2#3", partWhole: "@model2"} {
+		h := partHarness(t)
+		result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(source), partHistory("用 Hyper3D 换贴图", "", ""), chat.TurnOptions{})
+		view, _ := h.content(result)["source"].(map[string]any)
+		if h.content(result)["service_confirmation_required"] != true || view["handle"] != want || !strings.Contains(result.Error, "on "+want+" ") {
+			t.Errorf("%s: %s", source, result.AgentContent)
+		}
+	}
+}
+
+// "#2" after a model without parts is something else: the step runs as before.
+func TestANumberAfterAModelWithoutPartsIsNoPart_1466(t *testing.T) {
+	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
+		for _, call := range []string{partCall(partWhole), `{"offering_id":"meshy/processing/retexture","prompt":"mossy"}`} {
+			h := partHarness(t)
+			h.gateway.tasks["split-1"] = savedGLBTask("split-1")
+			result, _ := h.runWith("owner-a", "session-a", "retexture_model", call, partHistory("给 @model2 #2 号配色换贴图", "", ""), options)
+			if source, _ := h.content(result)["source_model"].(map[string]any); result.NoSubmission || source["handle"] != "@model2" {
+				t.Errorf("%s, %s: %s %s", name, call, result.Error, result.AgentContent)
+			}
 		}
 	}
 }

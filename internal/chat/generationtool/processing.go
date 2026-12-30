@@ -1007,6 +1007,11 @@ func (executor *Executor) executeProcessing(
 	if err := json.Unmarshal(command.Call.Arguments, &arguments); err != nil || arguments == nil {
 		return executor.reject(command, executor.fillText(command, messages.InvalidInput, "{detail}", "arguments must be a JSON object"))
 	}
+	// Before the other refusals: a call they refused was never handed back, and
+	// the corrected one would pass for insisting (#1466).
+	if result, back := executor.objectCorrection(ctx, command); back {
+		return result, nil
+	}
 	capability := command.Tool.Capability
 	if processing.StepArgument != "" {
 		step := rawString(arguments[processing.StepArgument])
@@ -1051,9 +1056,6 @@ func (executor *Executor) executeProcessing(
 		if !allowed[argument] || argument == "" {
 			return executor.reject(command, executor.fillText(command, messages.ArgumentUnsupported, "{argument}", argument))
 		}
-	}
-	if result, back := executor.objectCorrection(ctx, command); back {
-		return result, nil
 	}
 	owner := generation.OwnerID(command.OwnerID)
 	if processing.SourceAssetsArgument != "" {
@@ -1707,12 +1709,15 @@ func (executor *Executor) resolveModelSource(
 	if policy.Enabled() {
 		handleToken := taskID
 		// @modelN#k names the k-th part of a split result: the saved model
-		// asset of that Task whose role ordinal is k.
-		if kind, number, ordinal, isPart := policy.ParsePart(taskID); isPart {
+		// asset of that Task whose role ordinal is k. <task id>#k is the same
+		// part of a model without a handle (#1466).
+		whole, kind, ordinal, isPart := executor.partToken(taskID)
+		if isPart {
 			if kind != chat.AttachmentKindModel || assetID != "" {
 				return generation.Task{}, "", notFound, nil
 			}
-			handleToken, part, partToken = policy.Format(kind, number), ordinal, taskID
+			handleToken, part, partToken = whole, ordinal, taskID
+			taskID = whole
 		}
 		// A model handle (or the selection alias) stands for the Task of a
 		// model the server recorded for this session. The Task is still

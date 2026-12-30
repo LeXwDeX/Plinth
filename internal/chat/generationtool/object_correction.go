@@ -30,6 +30,7 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 		// goes on with the part the card was opened for (#1466).
 		mismatch = executor.otherPart
 	}
+	part := executor.otherPart(ctx, command, latest)
 	text := mismatch(ctx, command, latest)
 	if text == "" {
 		return chat.ToolResult{}, false
@@ -40,7 +41,12 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 		return chat.ToolResult{}, false
 	}
 	for _, call := range command.EarlierCalls {
-		if chat.ToolCallRound(call.ID) < round && executor.mismatchedBefore(ctx, command, call, latest, mismatch) {
+		if chat.ToolCallRound(call.ID) >= round {
+			continue
+		}
+		// A call on a part or the whole insists only when the same one was handed
+		// back: a rebuild or another part corrected before is no yes to it (#1466).
+		if earlier := executor.earlierMismatch(ctx, command, call, latest, mismatch); earlier != "" && (part == "" || earlier == part) {
 			return chat.ToolResult{}, false
 		}
 	}
@@ -50,16 +56,17 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 	return chat.ToolResult{Error: text, NoSubmission: true, NotFailure: true}, true
 }
 
-func (executor *Executor) mismatchedBefore(ctx context.Context, command chat.ToolCommand, call chat.ToolCall, latest int,
-	mismatch func(context.Context, chat.ToolCommand, int) string) bool {
+// earlierMismatch is the correction an earlier call of the reply got; "" for none.
+func (executor *Executor) earlierMismatch(ctx context.Context, command chat.ToolCommand, call chat.ToolCall, latest int,
+	mismatch func(context.Context, chat.ToolCommand, int) string) string {
 	for _, tool := range executor.chat.Tools {
 		if tool.Name == call.Name {
 			command.Tool = tool
 			command.Call.ID, command.Call.Name, command.Call.Arguments = call.ID, call.Name, call.Arguments
-			return mismatch(ctx, command, latest) != ""
+			return mismatch(ctx, command, latest)
 		}
 	}
-	return false
+	return ""
 }
 
 // objectMismatch is the correction a call needs; "" when it fits.
@@ -89,7 +96,11 @@ func (executor *Executor) rebuildInsteadOfStep(ctx context.Context, command chat
 		// the source check take the wrong model for the one the person meant.
 		handles := make([]string, 0, len(named))
 		for _, attachment := range named {
-			handles = append(handles, writtenHandle(text, attachment.Handle))
+			handle := writtenHandle(text, attachment.Handle)
+			if handle != attachment.Handle && !strings.Contains(text, strings.ToLower(handle)) && !executor.modelHasParts(ctx, command, attachment.TaskID) {
+				handle = attachment.Handle // "@model2 #2 号配色" is no part (#1466).
+			}
+			handles = append(handles, handle)
 		}
 		model = strings.Join(handles, ", ")
 	} else if len(command.Options.UnavailableModels) > 0 {

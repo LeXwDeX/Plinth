@@ -34,7 +34,7 @@ func (executor *Executor) replyOrigin(ctx context.Context, command chat.ToolComm
 			break
 		}
 		settled = settled || (chargesForModel(source.Offering) && executor.madeByProcessing(command, source.ID))
-		source, part = parent, madeFromPart(source, parent)
+		source, part = parent, executor.stepPart(command, source, parent)
 	}
 	return source, part, settled
 }
@@ -320,6 +320,9 @@ func (executor *Executor) ambiguousSource(ctx context.Context, command chat.Tool
 	}
 	// An answer about a part settles that part only (#1466).
 	refused := executor.refusedParts(command, latest, origin)
+	if len(refused) == 0 {
+		refused = executor.offeredParts(command, latest, origin)
+	}
 	answer := command.History[latest].Content
 	settled := len(refused) == 0 || slices.Contains(refused, part) || namesVersion(answer, labels[origin.ID]) ||
 		mentions(strings.ToLower(answer), strings.ToLower(handleOf(command, origin.ID)))
@@ -331,10 +334,14 @@ func (executor *Executor) ambiguousSource(ctx context.Context, command chat.Tool
 		listed = append(listed, name(task, 0))
 		others++
 	}
-	if others == 0 || executor.pickedOptionNames(ctx, command, origin.ID, labels) || settled && executor.modelNamedOrAnswered(ctx, command, latest, origin, labels) {
+	if others == 0 || executor.pickedOptionNames(ctx, command, origin.ID, part, labels) || settled && executor.modelNamedOrAnswered(ctx, command, latest, origin, labels) {
 		return nil
 	}
-	view := sourceView(command, executor.modelDelivery, source, "", processing.SourceVariantPreference, labels, executor.localizeText(command))
+	file := generation.AssetID("")
+	if origin.ID == source.ID {
+		file = partFile(source, part)
+	}
+	view := sourceView(command, executor.modelDelivery, source, file, processing.SourceVariantPreference, labels, executor.localizeText(command))
 	if origin.ID == source.ID {
 		view["handle"] = partName(handleOf(command, source.ID), part)
 	}
@@ -431,26 +438,38 @@ func (executor *Executor) cardOffered(ctx context.Context, command chat.ToolComm
 }
 
 // pickedOptionNames reports that the option the person picked on a card names
-// the model in its text. The answer's message carries the option's label only.
-func (executor *Executor) pickedOptionNames(ctx context.Context, command chat.ToolCommand, id generation.TaskID, labels map[generation.TaskID]string) bool {
+// the model in its text. One that writes only parts of it names those parts,
+// not the whole model or another part (#1466).
+func (executor *Executor) pickedOptionNames(ctx context.Context, command chat.ToolCommand, id generation.TaskID, part int,
+	labels map[generation.TaskID]string) bool {
+	text, handle := executor.pickedOptionText(ctx, command), handleOf(command, id)
+	if parts, whole := writtenParts(text, handle); len(parts) > 0 && !whole && executor.modelHasParts(ctx, command, string(id)) {
+		return slices.Contains(parts, part)
+	}
+	return mentions(text, strings.ToLower(handle)) || namesVersion(text, labels[id])
+}
+
+// pickedOptionText is the lower-case text of the option the person picked on a
+// card, "" without one. The answer's message carries the option's label only.
+func (executor *Executor) pickedOptionText(ctx context.Context, command chat.ToolCommand) string {
 	scope := command.ChoiceScope
 	if scope == nil || scope.ChoiceID == "" || executor.choices == nil {
-		return false
+		return ""
 	}
 	cards, err := executor.choices.ListChoices(ctx, command.OwnerID, command.SessionID, executor.chat.Choice.ListLimit)
 	if err != nil {
 		executor.logger.Warn("choice cards unavailable for the source check", "session_id", command.SessionID, "error", err)
-		return false
+		return ""
 	}
 	for _, card := range cards {
 		if card.ID != scope.ChoiceID {
 			continue
 		}
-		option, found := card.Option(scope.OptionID)
-		text := strings.ToLower(option.Title() + "\n" + option.Description)
-		return found && (mentions(text, strings.ToLower(handleOf(command, id))) || namesVersion(text, labels[id]))
+		if option, found := card.Option(scope.OptionID); found {
+			return strings.ToLower(option.Title() + "\n" + option.Description)
+		}
 	}
-	return false
+	return ""
 }
 
 // namesVersion reports a version label ("3D v2", "3Dv2") written in the text.
@@ -483,6 +502,7 @@ func (executor *Executor) attachSourceModel(ctx context.Context, command chat.To
 		return
 	}
 	var source generation.Task
+	part := 0
 	owner := generation.OwnerID(command.OwnerID)
 	if result.TaskID != "" {
 		task, err := executor.gateway.Get(ctx, owner, generation.TaskID(result.TaskID))
@@ -493,18 +513,19 @@ func (executor *Executor) attachSourceModel(ctx context.Context, command chat.To
 		if !ok {
 			return
 		}
-		source = parent
+		source, part = parent, madeFromPart(task, parent)
 	} else if planned := rawString(payload["source_task_id"]); planned != "" {
 		task, err := executor.gateway.Get(ctx, owner, generation.TaskID(planned))
 		if err != nil || !executor.taskInSession(ctx, command.OwnerID, command.SessionID, task) {
 			return
 		}
-		source = task
+		source, part = task, assetPart(task, rawString(payload["source_asset_id"]))
 	} else {
 		return
 	}
-	view := sourceView(command, executor.modelDelivery, source, "", command.Tool.Processing.SourceVariantPreference,
+	view := sourceView(command, executor.modelDelivery, source, partFile(source, part), command.Tool.Processing.SourceVariantPreference,
 		executor.versionLabels(ctx, command.OwnerID, command.SessionID), executor.localizeText(command))
+	view["handle"] = partName(handleOf(command, source.ID), part)
 	encoded, err := json.Marshal(view)
 	if err != nil {
 		return
