@@ -117,7 +117,25 @@ describe('a step parameter that follows the session purpose (#292)', () => {
       await waitFor(() => expect(screen.getByLabelText(sizeLabel).textContent).toContain(label));
       const body = await confirm();
       expect(body.steps[0].input).toMatchObject({ export_texture_size: value });
+      await waitFor(() => expect(screen.queryByLabelText(sizeLabel)).toBeNull());
+      fireEvent.click(screen.getByRole('checkbox'));
     }
+  });
+
+  it('leaves no step chosen once its plan is accepted, and keeps it after a refusal (#1472)', async () => {
+    renderPanel();
+    const chosen = () => screen.queryByLabelText(sizeLabel) !== null;
+    await chooseSize('2K（2048 像素）');
+    mock.fetch.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ detail: 'refused' }) });
+    await confirm();
+    await screen.findByText('refused');
+    expect(chosen()).toBe(true);
+    mock.fetch.mockClear();
+    await confirm();
+    await waitFor(() => expect(chosen()).toBe(false));
+    // Chosen again, the step still has what was filled in.
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(shown()).toBe('2K（2048 像素）');
   });
 
   it('can be given back to the purpose after a pick', async () => {
@@ -167,6 +185,8 @@ describe('the untouched size says what the session purpose gives it before the s
     await chooseSize('8K（8192 像素）');
     await waitFor(() => expect(shown()).toBe('8K（8192 像素）'));
     expect((await confirm()).steps[0].input).toMatchObject({ export_texture_size: '8k' });
+    await waitFor(() => expect(screen.queryByLabelText(sizeLabel)).toBeNull());
+    fireEvent.click(screen.getByRole('checkbox'));
     await chooseSize(resolved('2K（2048 像素）'));
     await waitFor(() => expect(shown()).toBe(resolved('2K（2048 像素）')));
   });

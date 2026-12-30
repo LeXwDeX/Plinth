@@ -134,7 +134,7 @@ export function AppTopbar({ start, leading, actions, testId = 'app-topbar' }: Ap
   const release = serviceReleaseLabel(schema);
   return (
     <header
-      className="group/topbar relative z-sticky flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-panel px-2 md:gap-3 md:px-3"
+      className="group/topbar relative z-sticky flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-panel px-2 max-[360px]:gap-0.5 max-[360px]:px-1 md:gap-3 md:px-3"
       data-testid={testId}
     >
       {start}
