@@ -105,8 +105,12 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 			executor.serviceMentions(ctx, command, requested[0].Capability))
 	}
 	if executor.planMayCharge(requested) {
-		if text := executor.splitSourceQuestion(ctx, command, arguments, source); text != "" {
-			return asking(executor.reject(command, text))
+		if executor.planMustCharge(requested) {
+			// A plan that a free service may run is checked on the service each
+			// step gets below: a free step takes a whole split model (#1466).
+			if text := executor.splitSourceQuestion(ctx, command, arguments, source); text != "" {
+				return asking(executor.reject(command, text))
+			}
 		}
 		if question := executor.sourceConfirmation(ctx, command, arguments, source, requested[0].Capability, wanted); question != nil {
 			return executor.confirmSource(command, question)
@@ -194,9 +198,14 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 				compatible, chosen, found = accepted, accepted[0], true
 			}
 		}
-		if split && allCharge(compatible) {
+		if allCharge(compatible) {
 			// Before the questions about the service, as for a single step (#1466).
-			return asking(executor.reject(command, executor.splitPlanText(command)))
+			if split {
+				return asking(executor.reject(command, executor.splitPlanText(command)))
+			}
+			if text := executor.splitSourceQuestion(ctx, command, arguments, source); text != "" {
+				return asking(executor.reject(command, text))
+			}
 		}
 		// The services the declined check below offers: the ones checked above,
 		// before the same-provider rule narrows them.
@@ -287,8 +296,13 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 			}
 			return executor.reject(command, executor.fillText(command, messages.NoOffering, "{step}", string(step.Capability)))
 		}
-		if split && chargesForModel(chosen.offering) {
-			return asking(executor.reject(command, executor.splitPlanText(command)))
+		if chargesForModel(chosen.offering) {
+			if split {
+				return asking(executor.reject(command, executor.splitPlanText(command)))
+			}
+			if text := executor.splitSourceQuestion(ctx, command, arguments, source); text != "" {
+				return asking(executor.reject(command, text))
+			}
 		}
 		var input map[string]json.RawMessage
 		if json.Unmarshal(step.Parameters, &input) != nil || input == nil {

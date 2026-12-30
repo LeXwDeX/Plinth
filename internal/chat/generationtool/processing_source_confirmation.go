@@ -273,6 +273,19 @@ func (executor *Executor) planMayCharge(steps []proposedProcessingStep) bool {
 	})
 }
 
+// planMustCharge reports a plan with a step that only paid services can run.
+func (executor *Executor) planMustCharge(steps []proposedProcessingStep) bool {
+	return slices.ContainsFunc(steps, func(step proposedProcessingStep) bool {
+		var running []selectedOffering
+		for _, offering := range executor.availableOfferings(step.Capability) {
+			if step.OfferingID == "" || step.OfferingID == offering.ID {
+				running = append(running, selectedOffering{offering: offering})
+			}
+		}
+		return allCharge(running)
+	})
+}
+
 // confirmSource refuses the call with the question to put to the person.
 func (executor *Executor) confirmSource(command chat.ToolCommand, question *sourceQuestion) (chat.ToolResult, error) {
 	executor.logger.Info("agent tool call waits for the person to confirm its source", "tool", command.Tool.Name,

@@ -88,8 +88,9 @@ func SourceHandle(handle string, task, source generation.Task) string {
 }
 
 // stepPart is the part of parent that a step of this reply worked on: the one its
-// call names, else the one in the Task's frozen input. The file bound for a
-// whole split model is its first part's, so the input alone would say part 1.
+// call names, or the selected one when it names no source, else the one in the
+// Task's frozen input. The file bound for a whole split model is its first
+// part's, so the input alone would say part 1.
 func (executor *Executor) stepPart(command chat.ToolCommand, task, parent generation.Task) int {
 	for _, call := range command.Turn.ToolCalls {
 		if call.TaskID != string(task.ID) {
@@ -101,7 +102,9 @@ func (executor *Executor) stepPart(command chat.ToolCommand, task, parent genera
 				continue
 			}
 			command.Tool = tool
-			if executor.callNames(command, arguments, parent) {
+			token := rawString(arguments[tool.Processing.SourceTaskArgument])
+			unnamed := rawString(arguments[tool.Processing.SourceAssetArgument]) == "" && (token == "" || executor.handlePolicy().IsSelectionAlias(token))
+			if unnamed || executor.callNames(command, arguments, parent) {
 				return executor.callPart(command, arguments, parent)
 			}
 		}

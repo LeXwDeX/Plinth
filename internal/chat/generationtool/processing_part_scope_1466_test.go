@@ -774,3 +774,44 @@ func TestAnotherCorrectionDoesNotExcuseAWrongPicture_1466(t *testing.T) {
 		}
 	}
 }
+
+// A free step takes a whole split model in a plan too, though a paid service
+// could run the same step; the paid one still asks which part.
+func TestAFreePlanStepRunsOnAWholeSplitModel_1466(t *testing.T) {
+	for service, refused := range map[string]bool{"": false, `"offering_id":"meshy/processing/convert",`: true} {
+		plan := newAgentPlanHarness(t, "manual", true)
+		plan.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))
+		result, err := plan.executor.Execute(context.Background(),
+			plan.command(`{"source_task_id":"split-1","steps":[{"capability":"format-conversion",`+service+`"parameters":{}}]}`), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(result.Error, "split-1#1 … split-1#3") != refused || !refused && result.Error != "" {
+			t.Errorf("%q: %s %s", service, result.Error, result.AgentContent)
+		}
+	}
+}
+
+// A free step on the selected split model names no source; the paid step on its
+// result still asks which part, unless a part was selected.
+func TestAFreeStepOnTheSelectedSplitModelIsOnTheWhole_1466(t *testing.T) {
+	for _, source := range []string{"", `,"source_task_id":"@selected"`} {
+		for asset, runs := range map[string]bool{"split-1-model-1": false, "split-1-model-3": true} {
+			h := newProcessingHarness(t, "auto", func(*processingHarness) []generation.Task {
+				made := savedGLBTask("made-1")
+				made.Offering.Parameters = []generation.Parameter{{Name: "source_asset_id", Type: "asset", Semantic: schema.SemanticSourceAsset}}
+				made.Input = []byte(`{"source_asset_id":"` + asset + `"}`)
+				return []generation.Task{savedGLBTask("model-1"), splitTask("split-1", partsManifestJSON(t)), made}
+			})
+			options := chat.TurnOptions{Selection: []chat.Attachment{{Handle: "@model2", Kind: chat.AttachmentKindModel,
+				Role: chat.AttachmentRoleGenerated, TaskID: "split-1", AssetID: asset}}}
+			turn := chat.Message{Role: "assistant", ToolCalls: []chat.ToolCall{{ID: round0Of, Name: "process_model", TaskID: "made-1",
+				Arguments: []byte(`{"step":"format-conversion"` + source + `}`)}}}
+			result, _ := h.runInReply("owner-a", "session-a", "retexture_model", partCall(`"source_task_id":"made-1"`),
+				partHistory("转成 glTF 再换贴图", "", ""), turn, options)
+			if result.NoSubmission == runs || !runs && !strings.Contains(result.Error, "@model2#1 … @model2#3") {
+				t.Errorf("%s %q: %s %s", asset, source, result.Error, result.AgentContent)
+			}
+		}
+	}
+}
