@@ -826,6 +826,8 @@ func TestAPaidRevisionOfAFreePlanAsksWhichPart_1466(t *testing.T) {
 		{"第 3 个部件改成付费", `"split-1","source_asset_id":"split-1-model-3"`, free, "0", paid, ""},
 		{"没拆分的模型改成付费", `"model-1"`, free, "0", paid, ""},
 		{"计划里拆分后的一步改成付费", `"model-1"`, `{"capability":"model-split","parameters":{}},` + free, "1", paid, "#1, #2 …"},
+		{"付费步骤之前改成拆分", `"model-1"`, free + `,{` + paid + `}`, "0", `"capability":"model-split","offering_id":"local/model-parts/split","parameters":{}`, "#1, #2 …"},
+		{"付费步骤之后改成拆分", `"model-1"`, `{` + paid + `},` + free, "1", `"capability":"model-split","offering_id":"local/model-parts/split","parameters":{}`, ""},
 	} {
 		h := newAgentPlanHarness(t, "manual", true)
 		h.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))
