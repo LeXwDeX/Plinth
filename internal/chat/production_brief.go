@@ -1005,15 +1005,46 @@ func (service *Service) otherModelsInChoiceText(quote choiceStepQuote, action *C
 		title := modelWords(modelTitle(offering))
 		names := namesModel(words, title) || namesModel(words, modelWords(offering.ModelID))
 		if title == quoted {
-			// Two providers sell a model under one title (#1471: Nano Banana 3 of
-			// Google and of Meshy): only the full name tells them apart.
-			names = offering.ProviderID != quote.offering.ProviderID && namesModel(words, modelWords(offering.ModelName))
+			names = namesSameTitledModel(words, title, quote.offering, offering)
 		}
 		if names && slices.Contains(models, offering.ModelID) && !slices.Contains(named, offering.ModelID) {
 			named = append(named, offering.ModelID)
 		}
 	}
 	return named
+}
+
+// namesSameTitledModel reports whether an option's text (as modelWords) names
+// other, which another provider sells under the quoted model's title (#1471:
+// Nano Banana 3 of Google and of Meshy). The title alone does not tell them
+// apart; the full name, the model ID, or the title with a brand the quoted one
+// does not have written right next to it does. A brand elsewhere in the text
+// may speak of another step ("then make it 3D with Meshy").
+func namesSameTitledModel(words, title string, quoted, other generation.Offering) bool {
+	if other.ProviderID == quoted.ProviderID {
+		return false
+	}
+	// "Nano Banana 3（Meshy）" and "Meshy 的 Nano Banana 3" are written with or
+	// without spaces, and in English as "Meshy's Nano Banana 3".
+	tight := strings.NewReplacer(" (", "(", " （", "(", "（", "(", " ）", ")", "）", ")", " 的 ", "的", " 的", "的", "的 ", "的", "'s ", " ", "’s ", " ")
+	words = tight.Replace(words)
+	if namesModel(words, tight.Replace(modelWords(other.ModelName))) {
+		return true
+	}
+	if id := modelWords(other.ModelID); id != title && namesModel(words, id) {
+		return true
+	}
+	own := ServiceBrands(quoted)
+	for _, brand := range ServiceBrands(other) {
+		if slices.ContainsFunc(own, func(name string) bool { return strings.EqualFold(name, brand) }) {
+			continue
+		}
+		brand = ASCIILower(brand)
+		if namesModel(words, brand+" "+title) || namesModel(words, brand+"的"+title) || namesModel(words, title+"("+brand) {
+			return true
+		}
+	}
+	return false
 }
 
 // namesOtherService reports whether the text of a processing option names

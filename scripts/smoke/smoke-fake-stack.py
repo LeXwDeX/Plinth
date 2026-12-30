@@ -3932,7 +3932,7 @@ def scenario_image_purpose(api, offerings, work):
     record("#239 2D lock writes", lock[0] == 200 and "nano-banana-3" in json.dumps(lock[1]),
            f"status={lock[0]} body={lock[1]}")
     before_tasks = {item.get("id") for item in session_tasks(api, session)}
-    conflict = ('[[fake:tool:refine_image {"model":"gpt-image-2","prompt":"a red cube"}]]')
+    conflict = ('[[fake:tool:refine_image {"model":"gemini-nano-banana-3","prompt":"a red cube"}]]')
     _image_message(api, session, "用另一个模型画 " + conflict)
     no_task = {item.get("id") for item in session_tasks(api, session)} == before_tasks
     contents = _checkpoint_completed_contents(work, "main", session)

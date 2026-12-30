@@ -136,9 +136,19 @@ func TestAnOptionTextThatNamesAnotherModel_1361(t *testing.T) {
 		// The model that is quoted, in any of its shapes, is not another one.
 		{"继续用 Tripo P2 出一版", "create", "tripo/tripo-p2/image-to-3d", false},
 		{"用 Meshy 7.5 多视图重做", "create", "meshy/meshy-7.5/image-to-3d", false},
-		// Two providers sell Nano Banana 3 (#1471): the full name says which one,
-		// the shared title does not.
+		// Two providers sell Nano Banana 3 (#1471): the full name, the model ID or
+		// the provider next to the title says which one, the shared title does not.
 		{"换成 Nano Banana 3 (Meshy) 重画", "refine_image", "gemini/gemini-nano-banana-3/image-to-image", true},
+		{"换成 Nano Banana 3（Meshy）重画", "refine_image", "gemini/gemini-nano-banana-3/image-to-image", true},
+		{"改用 Meshy 的 Nano Banana 3 重画", "refine_image", "gemini/gemini-nano-banana-3/image-to-image", true},
+		{"Redraw with Meshy Nano Banana 3", "refine_image", "gemini/gemini-nano-banana-3/image-to-image", true},
+		{"Redraw with Meshy's Nano Banana 3", "refine_image", "gemini/gemini-nano-banana-3/image-to-image", true},
+		{"改用 Gemini Nano Banana 3 重画", "refine_image", "meshy/nano-banana-3/image-to-image", true},
+		{"改用 gemini-nano-banana-3 重画", "refine_image", "meshy/nano-banana-3/image-to-image", true},
+		{"换成 Nano Banana 3 (最新) 重画", "refine_image", "meshy/nano-banana-3/image-to-image", true},
+		{"继续用 Nano Banana 3（Meshy）重画", "refine_image", "meshy/nano-banana-3/image-to-image", false},
+		{"继续用 gemini-nano-banana-3 重画", "refine_image", "gemini/gemini-nano-banana-3/image-to-image", false},
+		{"用 Nano Banana 3 重画，再用 Meshy 做成 3D", "refine_image", "gemini/gemini-nano-banana-3/image-to-image", false},
 		{"继续用 Nano Banana 3 重画", "refine_image", "gemini/gemini-nano-banana-3/image-to-image", false},
 		{"继续用 Nano Banana 3 重画", "refine_image", "meshy/nano-banana-3/image-to-image", false},
 		{"换成 Nano Banana 3 重画", "refine_image", "openai/gpt-image-2/image-to-image", true},

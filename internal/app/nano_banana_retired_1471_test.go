@@ -5,18 +5,24 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/adapters/catalogrecipes"
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite"
+	inputassets "github.com/LeXwDeX/Plinth/internal/assets/input"
+	"github.com/LeXwDeX/Plinth/internal/assets/local"
 	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/executiongrant"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
+	"github.com/LeXwDeX/Plinth/internal/skillrun"
 )
 
 const (
@@ -34,13 +40,13 @@ func catalogBefore1471(t *testing.T) *catalog.Catalog {
 		t.Fatal(err)
 	}
 	for _, raw := range document["offerings"].([]any) {
-		if offering := raw.(map[string]any); offering["id"] == nano31471 {
+		if offering := raw.(map[string]any); offering["model_id"] == "nano-banana-3" {
 			old := maps.Clone(offering)
-			old["id"], old["model_id"], old["model_name"], old["default"] = nanoPro1471, "nano-banana-pro", "Nano Banana Pro", false
+			old["id"] = strings.Replace(offering["id"].(string), "nano-banana-3", "nano-banana-pro", 1)
+			old["model_id"], old["model_name"], old["default"] = "nano-banana-pro", "Nano Banana Pro", false
 			old["display_order"] = 1
 			old["native_pricing"] = map[string]any{"version": 1, "unit": "meshy.credit", "unit_label": "Meshy credits", "base_amount": "9"}
 			document["offerings"] = append(document["offerings"].([]any), old)
-			break
 		}
 	}
 	application := document["application"].(map[string]any)
@@ -178,5 +184,133 @@ func TestSavedRecordsOfARemovedModelReachItsSuccessor1471(t *testing.T) {
 		if step := summary.Plan.Steps[index]; step.OfferingID != want || !summary.Plan.Allows(step.Capability, want) {
 			t.Errorf("step %d pin = %q, want %q", index, step.OfferingID, want)
 		}
+	}
+}
+
+// #1471: a three-view group froze the removed Offering in every step. After the
+// upgrade the group still opens with its finished view, a step that was not sent
+// is refused naming the model to use and is not charged, and a new group runs.
+func TestAThreeViewGroupOfARemovedModelAcrossAnUpgrade1471(t *testing.T) {
+	const oldID, newID = "meshy/nano-banana-pro/image-to-image", "meshy/nano-banana-3/image-to-image"
+	ctx := context.Background()
+	s := newUpgradeStack(t)
+	shipped := s.product
+	s.product = catalogBefore1471(t)
+	s.open("before")
+
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 64, 64))); err != nil {
+		t.Fatal(err)
+	}
+	files, err := local.New(filepath.Join(s.root, "assets"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs, err := inputassets.NewWithConfig(s.repo, files, inputassets.Config{ProviderAssetRoute: s.product.Application().Runtime.HTTP.Routes.ProviderAsset})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := inputs.Upload(ctx, "owner-a", &picture, "image/png", 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := func() *skillrun.Runtime {
+		t.Helper()
+		runs, err := skillrun.NewService(s.repo, catalogrecipes.New(s.product))
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := skillrun.NewRuntime(runs, s.module, s.grants)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	create := func(groups *skillrun.Runtime, offering, key string) skillrun.Run {
+		t.Helper()
+		revision := ""
+		for _, recipe := range s.product.Application().Chat.Skills.Recipes {
+			if recipe.ID == "image-three-view" {
+				revision = recipe.Revision
+			}
+		}
+		run, err := groups.Create(ctx, skillrun.CreateCommand{OwnerID: "owner-a", SessionID: "session-a", RecipeID: "image-three-view",
+			ExpectedRevision: revision, SelectedOfferingID: generation.OfferingID(offering), SourceAssetID: source.ID, IdempotencyKey: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return run
+	}
+	approve := func(groups *skillrun.Runtime, run skillrun.Run) {
+		t.Helper()
+		if _, _, err := groups.PrepareStep(ctx, "owner-a", run.ID, "front"); err != nil {
+			t.Fatal(err)
+		}
+		_, grant, err := groups.RequestGrant(ctx, upgradeHuman, run.ID, "front")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if grant.Status == executiongrant.Pending {
+			s.approve(grant.RequestID)
+		}
+	}
+	finish := func(groups *skillrun.Runtime, run skillrun.Run) skillrun.Run {
+		t.Helper()
+		_, accepted, err := groups.SubmitStep(ctx, "owner-a", run.ID, "front")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 30 {
+			if _, err := s.module.ReconcileOnce(ctx, generation.CoordinatorConfig{WorkerID: "upgrade", LeaseFor: time.Minute, BatchSize: 10}); err != nil {
+				t.Fatal(err)
+			}
+			s.clock.Advance(time.Minute)
+			if task, err := s.module.Get(ctx, "owner-a", accepted.TaskID); err != nil || task.State == generation.TaskSucceeded {
+				break
+			}
+		}
+		done, err := groups.SyncOutput(ctx, "owner-a", run.ID, "front")
+		if err != nil || done.Steps[0].Phase != skillrun.OutputReady {
+			t.Fatalf("the front view = %+v, %v", done.Steps[0], err)
+		}
+		if done, err = groups.Review(ctx, skillrun.ReviewCommand{OwnerID: "owner-a", RunID: run.ID, StepKey: "front", Decision: skillrun.Accepted}); err != nil {
+			t.Fatal(err)
+		}
+		return done
+	}
+	before := runtime()
+	half, approved := create(before, oldID, "half-1471"), create(before, oldID, "approved-1471")
+	approve(before, half)
+	half = finish(before, half)
+	approve(before, approved)
+
+	s.product = shipped
+	s.open("after")
+	after := runtime()
+	if shown, err := after.Get(ctx, "owner-a", half.ID); err != nil || shown.Steps[0].OutputAssetID == "" || shown.Steps[0].OutputAssetID != half.Steps[0].OutputAssetID {
+		t.Fatalf("the old group = %+v, %v", shown, err)
+	}
+	if _, _, err := after.SubmitStep(ctx, "owner-a", approved.ID, "front"); !generation.IsCode(err, generation.ErrConflict) {
+		t.Errorf("the approved step = %v, want a refusal before the submission", err)
+	}
+	restarted, err := after.RestartStep(ctx, "owner-a", approved.ID, "front", 0)
+	if err != nil || restarted.Steps[0].Phase != skillrun.Planned {
+		t.Fatalf("the approved step is stuck: %+v, %v", restarted, err)
+	}
+	for id, step := range map[string]string{half.ID: half.Steps[1].Spec.Key, approved.ID: "front"} {
+		_, _, err := after.PrepareStep(ctx, "owner-a", id, step)
+		var refusal *schema.Error
+		if !errors.As(err, &refusal) || refusal.Code != schema.ErrInvalidInput || !refusal.UserFacing || !strings.Contains(refusal.Detail, "Nano Banana 3 (Meshy)") {
+			t.Errorf("%s = %v, want a refusal that names the model to use", step, err)
+		}
+	}
+	if s.provider.starts[generation.ImageToImage] != 1 || s.taskCount() != 1 {
+		t.Fatalf("sent %d times, %d tasks", s.provider.starts[generation.ImageToImage], s.taskCount())
+	}
+	again := create(after, newID, "again-1471")
+	approve(after, again)
+	finish(after, again)
+	if s.provider.starts[generation.ImageToImage] != 2 {
+		t.Fatalf("sent %d times", s.provider.starts[generation.ImageToImage])
 	}
 }
