@@ -488,12 +488,14 @@ func (executor *Executor) splitRevisionQuestion(ctx context.Context, command cha
 	switch arguments.Operation {
 	case processing.OperationReplace:
 	case processing.OperationInsert:
-		before = after // It goes in after the step it names.
 	default:
 		return "", nil
 	}
 	if after > len(plan.Steps) {
 		return "", nil // The revision itself refuses this one.
+	}
+	if arguments.Operation == processing.OperationInsert && plan.Steps[arguments.StepIndex].State != processing.Failed {
+		before = after // It goes in after the step it names; one that failed made nothing, and the repair replaces it.
 	}
 	going := plan
 	going.State = processing.Running // Only the step the revision brings, not the rest of a stopped plan.
@@ -510,7 +512,10 @@ func (executor *Executor) splitRevisionQuestion(ctx context.Context, command cha
 	if err != nil {
 		return "", err
 	}
-	if assetPart(source, string(plan.SourceAssetID)) > 1 {
+	if assetPart(source, string(plan.SourceAssetID)) > 1 ||
+		executor.meansFirstPart(ctx, command, source, plan.ID, func(earlier reviseProcessingArguments) bool {
+			return slices.ContainsFunc(stepsAfterRevision(going, earlier, contingency), paid)
+		}) {
 		return "", nil
 	}
 	for _, tool := range executor.chat.Tools {
@@ -521,6 +526,37 @@ func (executor *Executor) splitRevisionQuestion(ctx context.Context, command cha
 		}
 	}
 	return "", nil
+}
+
+// meansFirstPart tells a plan on the first part of a split model from one on the
+// whole, which stores the same file: the person's latest message writes that
+// part and no other, or answers with its number after a paid revision of this
+// free plan was refused.
+func (executor *Executor) meansFirstPart(ctx context.Context, command chat.ToolCommand, source generation.Task, planID string,
+	pays func(reviseProcessingArguments) bool) bool {
+	latest := executor.latestUserIndex(command.History, len(command.History))
+	if latest < 0 || command.History[latest].ServerGenerated {
+		return false
+	}
+	text := command.History[latest].Content
+	other := func(part int) bool { return part != 1 }
+	if written, whole := executor.partsWritten(ctx, command, source, text); len(written) > 0 || whole {
+		return !whole && !slices.ContainsFunc(written, other)
+	}
+	if !writesNumber(text, 1) || slices.ContainsFunc(source.Assets, func(asset generation.Asset) bool {
+		return asset.Role == modelRole && asset.Ordinal > 1 && writesNumber(text, asset.Ordinal)
+	}) {
+		return false
+	}
+	for _, message := range command.History[executor.latestUserIndex(command.History, latest)+1 : latest] {
+		for _, call := range message.ToolCalls {
+			var earlier reviseProcessingArguments
+			if call.Name == command.Call.Name && json.Unmarshal(call.Arguments, &earlier) == nil && earlier.PlanID == planID && pays(earlier) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // splits reports a service whose result is a split model.
@@ -557,7 +593,7 @@ func writesNumber(text string, number int) bool {
 			after != "" && (word(after[0]) || after[0] == '%') || len(after) > 1 && after[0] == '.' && word(after[1]) {
 			continue
 		}
-		if counted, _ := utf8.DecodeRuneInString(strings.TrimLeft(after, " ")); !strings.ContainsRune("个张种次遍套份倍天秒分小周月年万千百元积米厘毫", counted) {
+		if counted, _ := utf8.DecodeRuneInString(strings.TrimLeft(after, " ")); !strings.ContainsRune("个张种次遍套份倍步天秒分小周月年万千百元积米厘毫", counted) {
 			return true
 		}
 	}

@@ -8,9 +8,11 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite/sqlitetest"
 	"github.com/LeXwDeX/Plinth/internal/agents"
+	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/processing"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
@@ -844,6 +846,82 @@ func TestAPaidRevisionOfAFreePlanAsksWhichPart_1466(t *testing.T) {
 		}
 		if changed := h.get(plan.ID).Version != plan.Version; changed == (test.asks != "") {
 			t.Errorf("%s: plan changed = %v", test.name, changed)
+		}
+	}
+}
+
+// A plan on the first part stores the same file as one on the whole model. The
+// person who wrote that part, or answers the question with its number, is not
+// asked again.
+func TestAPaidRevisionOfAFreePlanOnTheFirstPartIsAskedOnce_1466(t *testing.T) {
+	for _, test := range []struct {
+		text  string
+		asked bool
+		runs  bool
+	}{
+		{"@model2#1 改用付费的重拓扑", false, true}, {"改用付费的重拓扑", false, false}, {"把第 1 步改成付费的重拓扑", false, false},
+		{"1 号", true, true}, {"@model2#1", true, true}, {"1 号", false, false}, {"3 号", true, false},
+		{"把第 1 步改掉", true, false}, {"不要 1 号，用 3 号", true, false}, {"@model2#1 和 #3", true, false}, {"整个 @model2", true, false},
+	} {
+		h := newAgentPlanHarness(t, "manual", true)
+		h.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))
+		_, plan := h.propose(`{"source_task_id":"split-1","source_asset_id":"split-1-model-1","steps":[{"capability":"format-conversion","parameters":{}}]}`)
+		command := reviseCommand(`{"plan_id":"` + plan.ID + `","expected_plan_version":` + jsonNumber(plan.Version) +
+			`,"operation":"replace","step_index":0,"capability":"remesh","offering_id":"meshy/processing/remesh","parameters":{},"reason":"换一步"}`)
+		command.History = partHistory(test.text, "", "")
+		if test.asked {
+			command.History = append(partHistory("改用付费的重拓扑", "", ""), chat.Message{Role: "assistant", Content: "要加工哪个部件？",
+				ToolCalls: []chat.ToolCall{{ID: "earlier", Name: command.Call.Name, Arguments: command.Call.Arguments}}},
+				chat.Message{Role: "user", Content: test.text})
+		}
+		result, err := h.executor.ReviseProcessingPlan(context.Background(), command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if changed := h.get(plan.ID).Version != plan.Version; changed != test.runs || test.runs == (result.Error != "") {
+			t.Errorf("%q asked=%v: plan changed = %v: %s", test.text, test.asked, changed, result.Error)
+		}
+	}
+}
+
+// A split that failed made no parts: its approved paid repair works on the model
+// before it. One that ran did, so the repair after it asks which part.
+func TestAPaidRepairOfAFailedSplitRuns_1466(t *testing.T) {
+	for _, failed := range []bool{true, false} {
+		h := newAgentPlanHarness(t, "manual", true)
+		h.processingHarness.gateway.tasks["model-1"] = savedGLBTask("model-1")
+		ctx, repo, now := context.Background(), h.processingHarness.gateway.repo, time.Now().UTC()
+		h.grants.Budgets = repo
+		stored, err := repo.CreateProductionBudget(ctx, budget.ProductionBudget{ID: "pb-1466", OwnerID: "owner-a", SessionID: "session-a",
+			Plan: budget.Plan{Title: "制作计划", Steps: []budget.PlanStep{{Capability: "model-split", Estimate: budget.Legacy(1)}},
+				Contingencies: []budget.PlanContingency{{ID: "repair", Trigger: []string{"task_failed", "checkpoint_failed"},
+					Step: budget.PlanStep{Capability: "remesh", OfferingID: "meshy/processing/remesh", Estimate: budget.Legacy(5)}}}},
+			Limits: []budget.Amount{budget.Legacy(100)}, State: budget.StatePending, CreatedAt: now})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := repo.DecideProductionBudget(ctx, "owner-a", stored.ID, "human-a", true, now.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		_, plan := h.propose(`{"source_task_id":"model-1","steps":[{"capability":"model-split","parameters":{}}]}`)
+		plan = h.get(plan.ID)
+		if failed {
+			plan.State, plan.Failure = processing.Failed, processing.ReasonTaskFailed
+			plan.Steps[0].State, plan.Steps[0].Failure = processing.Failed, processing.ReasonTaskFailed
+		} else {
+			plan.State, plan.Failure = processing.Paused, processing.ReasonCheckpointFailed
+			plan.Steps[0].State, plan.Steps[0].Failure = processing.Succeeded, processing.ReasonCheckpointFailed
+		}
+		if err := repo.SaveProcessingPlan(ctx, plan); err != nil {
+			t.Fatal(err)
+		}
+		result, err := h.executor.ReviseProcessingPlan(ctx, reviseCommand(`{"plan_id":"`+plan.ID+`","expected_plan_version":`+
+			jsonNumber(h.get(plan.ID).Version)+`,"operation":"insert","step_index":0,"contingency_id":"repair","parameters":{"target_polycount":10000},"reason":"修复"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if steps := len(h.get(plan.ID).Steps); failed != (steps == 2) || failed == strings.Contains(result.Error, "#1, #2 …") {
+			t.Errorf("failed=%v: %d steps: %s %s", failed, steps, result.Error, result.AgentContent)
 		}
 	}
 }
