@@ -321,6 +321,7 @@ setup, checks and commit conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Document | Contents |
 |---|---|
+| [docs/guide/](docs/guide/README.md) | User guide with screenshots for pictures, 3D models and batches (in Chinese); also behind the question mark in the top bar |
 | [docs/provider-configuration.md](docs/provider-configuration.md) | Environment variables for Providers and the Agent model |
 | [docs/self-deploy-security.md](docs/self-deploy-security.md) | Security settings before exposing the service (HTTPS, reverse proxy, rate limits) |
 | [docs/partner-deployment.md](docs/partner-deployment.md) | Guide for partners who self-host: uniform deployment, DEBUG logs, sanitized upstream capture and the diagnostics bundle (Chinese, with an English summary) |

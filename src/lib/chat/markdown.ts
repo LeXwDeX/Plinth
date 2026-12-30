@@ -46,9 +46,12 @@ export function safeLinkHref(url: string): string | null {
   }
 }
 
-export function parseMarkdown(source: string, options: { streaming?: boolean } = {}): MarkdownBlock[] {
+/** Decides the address of a link; null keeps only its words. A reply uses `safeLinkHref`. */
+export type LinkResolver = (url: string) => string | null;
+
+export function parseMarkdown(source: string, options: { streaming?: boolean; resolveLink?: LinkResolver } = {}): MarkdownBlock[] {
   const lines = source.replace(/\r\n?/g, '\n').split('\n').map(expandIndentTabs);
-  return inlineBlocks(rawBlocks(lines, 0), options.streaming === true);
+  return inlineBlocks(rawBlocks(lines, 0), options.streaming === true, options.resolveLink ?? safeLinkHref);
 }
 
 // ---------------------------------------------------------------------------------------------- blocks
@@ -259,18 +262,18 @@ function readList(lines: string[], start: number, first: Marker, depth: number, 
   return index;
 }
 
-function inlineBlocks(blocks: RawBlock[], streaming: boolean): MarkdownBlock[] {
+function inlineBlocks(blocks: RawBlock[], streaming: boolean, resolve: LinkResolver): MarkdownBlock[] {
   return blocks.map((block, index) => {
     const tail = streaming && index === blocks.length - 1;
     switch (block.type) {
       case 'paragraph':
-        return { type: 'paragraph', children: parseInline(block.text, tail) };
+        return { type: 'paragraph', children: parseInline(block.text, tail, resolve) };
       case 'heading':
-        return { type: 'heading', level: block.level, children: parseInline(block.text, tail) };
+        return { type: 'heading', level: block.level, children: parseInline(block.text, tail, resolve) };
       case 'list':
         return {
           type: 'list', ordered: block.ordered, start: block.start,
-          items: block.items.map((item, itemIndex) => inlineBlocks(item, tail && itemIndex === block.items.length - 1)),
+          items: block.items.map((item, itemIndex) => inlineBlocks(item, tail && itemIndex === block.items.length - 1, resolve)),
         };
       case 'table': {
         const last = block.rows.length - 1;
@@ -278,9 +281,9 @@ function inlineBlocks(blocks: RawBlock[], streaming: boolean): MarkdownBlock[] {
         const open = last >= 0 ? block.rows[last].findLastIndex((cell) => cell !== '') : -1;
         return {
           type: 'table', align: block.align,
-          header: block.header.map((cell) => tableInline(cell, false)),
+          header: block.header.map((cell) => tableInline(cell, false, resolve)),
           rows: block.rows.map((row, rowIndex) => row.map((cell, cellIndex) =>
-            tableInline(cell, tail && rowIndex === last && cellIndex === open))),
+            tableInline(cell, tail && rowIndex === last && cellIndex === open, resolve))),
         };
       }
       default:
@@ -290,14 +293,14 @@ function inlineBlocks(blocks: RawBlock[], streaming: boolean): MarkdownBlock[] {
 }
 
 /** A table cell holds text, inline code, bold and links; emphasis only shows its words. */
-function tableInline(source: string, streaming: boolean): MarkdownInline[] {
+function tableInline(source: string, streaming: boolean, resolve: LinkResolver): MarkdownInline[] {
   const plain = (nodes: MarkdownInline[]): MarkdownInline[] => nodes.flatMap((node): MarkdownInline[] => {
     if (node.type === 'em') return plain(node.children);
     if (node.type === 'strong' || node.type === 'link') return [{ ...node, children: plain(node.children) }];
     return [node];
   });
   const merged: MarkdownInline[] = [];
-  for (const node of plain(parseInline(source, streaming))) {
+  for (const node of plain(parseInline(source, streaming, resolve))) {
     const previous = merged[merged.length - 1];
     if (node.type === 'text' && previous?.type === 'text') merged[merged.length - 1] = { type: 'text', text: previous.text + node.text };
     else merged.push(node);
@@ -346,7 +349,7 @@ function charAfter(text: string, index: number): string {
   return String.fromCodePoint(text.codePointAt(index)!);
 }
 
-function parseInline(source: string, streaming: boolean, links = true): MarkdownInline[] {
+function parseInline(source: string, streaming: boolean, resolve: LinkResolver, links = true): MarkdownInline[] {
   // While streaming, a mark at the very end may be the first half of a pair: hold it back.
   const text = streaming ? source.replace(/[*_`]+$/, '') : source;
   const nodes: Node[] = [];
@@ -390,8 +393,8 @@ function parseInline(source: string, streaming: boolean, links = true): Markdown
       const picture = char === '!';
       const link = matchLink(text, picture ? index + 1 : index);
       if (link) {
-        const words = parseInline(link.label, false, false);
-        const href = picture ? null : safeLinkHref(link.url);
+        const words = parseInline(link.label, false, resolve, false);
+        const href = picture ? null : resolve(link.url);
         flush();
         if (href) push({ type: 'link', href, children: words });
         else for (const word of words) push(word);
@@ -402,7 +405,7 @@ function parseInline(source: string, streaming: boolean, links = true): Markdown
         const partial = partialLinkTail(text, picture ? index + 1 : index);
         if (partial !== null) {
           flush();
-          for (const word of parseInline(partial, false, false)) push(word);
+          for (const word of parseInline(partial, false, resolve, false)) push(word);
           index = text.length;
           continue;
         }

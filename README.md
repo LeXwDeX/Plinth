@@ -270,6 +270,7 @@ WEB_ASSETS_ROOT=build/go-web go run ./cmd/art-ai
 
 | 文档 | 内容 |
 |---|---|
+| [docs/guide/](docs/guide/README.md) | 使用教程：图片、3D 模型与批量制作的操作步骤，站内点顶栏问号也能打开 |
 | [docs/provider-configuration.md](docs/provider-configuration.md) | Provider 与 Agent 模型的环境变量 |
 | [docs/self-deploy-security.md](docs/self-deploy-security.md) | 对外提供服务前的安全配置（HTTPS、反向代理、限流） |
 | [docs/partner-deployment.md](docs/partner-deployment.md) | 合作方部署指南：统一部署方式、DEBUG 日志、脱敏录制与诊断包 |

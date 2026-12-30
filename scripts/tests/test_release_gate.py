@@ -647,6 +647,11 @@ class RevisionValidityTests(unittest.TestCase):
     def test_the_candidate_itself_needs_no_lookup(self):
         self.assertEqual(self.evaluate({}, rows=passing_rows())["status"], "pass")
 
+    def test_the_user_guide_is_a_runtime_artifact(self):
+        """#1470: docs/guide is built into the /help page."""
+        self.assertEqual(gate.runtime_files(["docs/guide/README.md", "docs/guide/images/a.webp", "docs/product.md"]),
+                         ["docs/guide/README.md", "docs/guide/images/a.webp"])
+
     def test_runtime_files_is_the_exemption_rule(self):
         files = ["docs/a.md", "README.md", "scripts/x.py", ".github/w.yml", ".claude/a.md", "src/a.ts",
                  "internal/x/README.md", "go.mod"]
