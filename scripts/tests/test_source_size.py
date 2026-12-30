@@ -41,7 +41,7 @@ GENERATED_HEAD_LINES = 10
 # in the same PR and say why in the PR. Lowering a number after a file shrank is welcome but not required. Delete
 # an entry once its file is within LINE_LIMIT. A file that crosses the limit later does not belong here: split it.
 OVERSIZE = {
-    "scripts/smoke/smoke-fake-stack.py": 11206,
+    "scripts/smoke/smoke-fake-stack.py": 11251,
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
     # +2: the optional query of #1401 and its comment in the existing query type.

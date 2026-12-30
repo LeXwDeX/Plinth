@@ -260,3 +260,12 @@ func (orchestrator *Orchestrator) consentWaiting(ownerID, sessionID string) bool
 	_, waiting := orchestrator.consentWaits[orchestrator.turnKey(ownerID, sessionID)]
 	return waiting
 }
+
+// noteUnconfirmedCall logs why a paid call's outcome could not be read when the
+// turn first suspends on it: the person only sees a turn that goes on, and the
+// replays that follow say nothing until the turn ends failed (#516).
+func (orchestrator *Orchestrator) noteUnconfirmedCall(command ProcessTurn, callID string, cause error) {
+	orchestrator.logger.Warn("付费调用的提交结果无法确认，回合挂起等待重放",
+		"session_id", command.SessionID, "assistant_message_id", command.AssistantMessageID,
+		"call_id", callID, "error", cause)
+}
