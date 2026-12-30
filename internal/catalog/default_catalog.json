@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-30.1466.2",
+    "revision": "2026-12-30.1470.1",
     "terminology": {
       "user_facing": [
         {
@@ -2773,7 +2773,8 @@
         "client_routes": {
           "home": "/",
           "login": "/login",
-          "account": "/account"
+          "account": "/account",
+          "help": "/help"
         },
         "provider_metadata_cache_ttl_milliseconds": 300000,
         "task_history_refresh_milliseconds": 30000,
@@ -4920,6 +4921,14 @@
         "ui.account.empty_uploads": "暂无上传资源",
         "ui.account.empty_outputs": "暂无产物",
         "ui.account.back_to_workspace": "返回创作工作台",
+        "ui.help.entry": "使用教程",
+        "ui.help.entry_hint": "在新标签页打开，当前页面不受影响",
+        "ui.help.chapters": "章节",
+        "ui.help.chapter_missing": "没有这一章，已显示导读",
+        "ui.help.language_note": "教程目前只有中文。",
+        "ui.help.copy": "复制",
+        "ui.help.copied": "已复制",
+        "ui.help.copy_failed": "复制失败，请手动选中复制。",
         "ui.account.fullscreen": "全屏查看",
         "ui.account.close": "关闭",
         "ui.account.preview_unavailable": "该文件暂不支持预览，请下载后查看",
@@ -20452,6 +20461,14 @@
             "ui.account.empty_uploads": "No uploaded resources yet",
             "ui.account.empty_outputs": "No outputs yet",
             "ui.account.back_to_workspace": "Back to workspace",
+            "ui.help.entry": "User guide",
+            "ui.help.entry_hint": "Opens in a new tab; this page stays as it is",
+            "ui.help.chapters": "Chapters",
+            "ui.help.chapter_missing": "There is no such chapter; showing the introduction",
+            "ui.help.language_note": "The guide is only available in Chinese for now.",
+            "ui.help.copy": "Copy",
+            "ui.help.copied": "Copied",
+            "ui.help.copy_failed": "Copy failed. Select the text and copy it manually.",
             "ui.account.fullscreen": "View fullscreen",
             "ui.account.close": "Close",
             "ui.account.preview_unavailable": "Preview isn't supported for this file. Download it to view",

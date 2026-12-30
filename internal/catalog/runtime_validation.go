@@ -758,6 +758,10 @@ func validateRuntime(schema RuntimeSchema) error {
 		strings.TrimSpace(frontend.AdvancedModelFormFeature) == "" {
 		return errors.New("frontend 的缓存与刷新间隔必须大于 0")
 	}
+	if help := frontend.ClientRoutes.Help; help != "" && (!strings.HasPrefix(help, "/") || strings.HasPrefix(help, "//") ||
+		help == frontend.ClientRoutes.Home || help == frontend.ClientRoutes.Login || help == frontend.ClientRoutes.Account) {
+		return errors.New("frontend.client_routes.help 必须是与其他页面不同的站内路径")
+	}
 	if err := validateSessionReadRetry(frontend.SessionReadRetry); err != nil {
 		return fmt.Errorf("frontend.session_read_retry: %w", err)
 	}

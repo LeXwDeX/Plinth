@@ -15,6 +15,7 @@ import { projectProductRoute } from '@/lib/administration/route-access';
 // it is tried once more and then the error boundary asks for a page reload instead of a retry that cannot work.
 const WorkspacePage = reloadableLazy(() => import('@/app/workspace/page'));
 const AccountPage = reloadableLazy(() => import('@/app/account/page'));
+const HelpPage = reloadableLazy(() => import('@/app/help/page'));
 const LoginPage = reloadableLazy(() => import('@/app/login/page'));
 
 const administrationPages: Record<string, ComponentType> = {
@@ -46,6 +47,8 @@ export function ProductRouter() {
     page = <WorkspacePage />;
   } else if (route.kind === 'account') {
     page = <MainLayout sidebar={false}><AccountPage /></MainLayout>;
+  } else if (route.kind === 'help') {
+    page = <MainLayout sidebar={false}><HelpPage /></MainLayout>;
   } else if (route.kind === 'login') {
     page = <LoginPage />;
   } else if (route.kind === 'administration') {

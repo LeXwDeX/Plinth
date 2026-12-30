@@ -162,6 +162,9 @@ func projectClientPaths(
 	paths := make(map[string]struct{})
 	paths[application.Runtime.Frontend.ClientRoutes.Home] = struct{}{}
 	paths[application.Runtime.Frontend.ClientRoutes.Login] = struct{}{}
+	if help := application.Runtime.Frontend.ClientRoutes.Help; help != "" {
+		paths[help] = struct{}{}
+	}
 	for _, item := range application.Content.Navigation {
 		paths[item.Href] = struct{}{}
 	}

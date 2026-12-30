@@ -499,6 +499,8 @@ export interface ProductSchema {
       favicon_path: string;
       client_routes: {
         account: string;
+        /** #1470: the user guide; absent hides its entry. */
+        help?: string;
         home: string;
         login: string;
       };
