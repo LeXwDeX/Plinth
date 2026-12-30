@@ -259,6 +259,12 @@ def part(api, r):
     r.check("1466 选中拆分结果、手打版本名写明第 3 个，调用没写来源：不提交", not new and ("@model2#" in s.answer or "source_task_id" in s.answer), s.answer[:300])
     new = s.say("给 @3Dv3 #3 换贴图", unnamed, retexture("@model2#3"), **named)
     r.check("1466 退回后改正，加工第 3 个", ran_on(s, new, split_id) and '"handle\\":\\"@model2#3' in s.answer, s.answer[-500:])
+    free = [{"capability": "format-conversion", "parameters": {}}]
+    new = s.say("把 @model2 转成 glTF", call("plan_model_processing", source_task_id="@model2", steps=free, use_default_offering=True))
+    r.check("1466 整个拆分模型只做免费转换的计划：能建立，不问部件", not new and "加工计划已建立" in s.answer, s.answer[:300])
+    paid = free + [{"capability": "retexture", "offering_id": RETEXTURE, "parameters": {"prompt": "warm wood"}}]
+    new = s.say("把 @model2 转成 glTF 再换贴图", call("plan_model_processing", source_task_id="@model2", steps=paid, use_default_offering=True))
+    r.check("1466 计划里先免费转换再付费换贴图：先问部件，不建立", not new and "加工计划已建立" not in s.answer and "@model2#1 … @model2#3" in s.answer, s.answer[:300])
 
 
 PARTS = {"h35": h35, "default": default, "quad": quad, "source": source, "words": words, "correct": correct, "part": part}
