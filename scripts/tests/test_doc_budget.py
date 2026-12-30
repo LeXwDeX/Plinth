@@ -87,7 +87,8 @@ GRANDFATHERED = {
     # +430 bytes: what a turn after a choice card or an approved plan does with the Skill (#1447), product rules.
     # +539 bytes: when a new Provider version replaces the old one (#1459), a product rule.
     # +71 bytes: a yes to a part is no yes to the whole model (#1466), a product rule.
-    "docs/product.md": (363663, 3238, 74),
+    # +81 bytes: a paid step works on one part at a time and asks which (#1466), a product rule.
+    "docs/product.md": (363744, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -245,7 +246,8 @@ GRANDFATHERED = {
     # +207 bytes: what is made for an existing model is no new model (#1465), an execution contract.
     # +389 bytes: a part of a split model is not the whole model (#1466), an execution contract.
     # +128 bytes: the result names the part, and a model without parts has none (#1466), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1041218, 7256, 388),
+    # +348 bytes: a paid step never runs on a whole split model (#1466), an execution contract.
+    "docs/architecture/07-generation-processing.md": (1041566, 7256, 388),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

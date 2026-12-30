@@ -724,7 +724,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 - 提示词超长策略设为 `truncate` 的，带画风 Skill 的调用改为拒绝。
 - 旧镜像不认识这些字段，回到 v1.10.0 须一并换回升级前的自定义 Catalog；只加了 `features` 的，旧镜像会因缺 `quality` 参数拒绝启动，也要换回。
 
-**升级说明：Tripo H3.5（#1459）。** 没有数据库迁移，Catalog revision `2026-12-30.1466.1`。自定义 `CATALOG_FILE` 不改照常启动，但没有 H3.5；要启用，照抄三条 `tripo/tripo-h3.5*` Offering 与 `offering_texts` 里的译文，并给 `tripo/tripo-p2-multiview/image-to-3d` 加 `"priority": 10`，否则多视图默认会换成 H3.5；再把它们加进各 `tripo/processing/*`、`tripo/geometry/*` 步骤里列着对应 H3.1 Offering 的 `task_offerings`，否则这些加工不收 H3.5 的结果。内置 Catalog 的展示、打印用途与「三视图生成」改为首选 H3.5；自定义的要跟随，照抄 `chat.model3d_usage` 与 `chat.harness` 的对应声明。
+**升级说明：Tripo H3.5（#1459）。** 没有数据库迁移，Catalog revision `2026-12-30.1466.2`。自定义 `CATALOG_FILE` 不改照常启动，但没有 H3.5；要启用，照抄三条 `tripo/tripo-h3.5*` Offering 与 `offering_texts` 里的译文，并给 `tripo/tripo-p2-multiview/image-to-3d` 加 `"priority": 10`，否则多视图默认会换成 H3.5；再把它们加进各 `tripo/processing/*`、`tripo/geometry/*` 步骤里列着对应 H3.1 Offering 的 `task_offerings`，否则这些加工不收 H3.5 的结果。内置 Catalog 的展示、打印用途与「三视图生成」改为首选 H3.5；自定义的要跟随，照抄 `chat.model3d_usage` 与 `chat.harness` 的对应声明。
 
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 

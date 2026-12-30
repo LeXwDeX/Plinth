@@ -17,7 +17,25 @@ import (
 // #1466: a paid step agreed for one part of a split model never runs on the
 // whole model or on another part, and one answer about a part is enough.
 
+// Without the question about a whole split model, which has its own test, so
+// that these cases reach the checks behind it.
 func partHarness(t *testing.T) *processingHarness {
+	h := splitHarness(t)
+	h.withoutSplitQuestion()
+	return h
+}
+
+func (h *processingHarness) withoutSplitQuestion() {
+	h.t.Helper()
+	h.config.Chat.Processing.SplitSource = ""
+	executor, err := generationtool.New(h.config)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.executor = executor
+}
+
+func splitHarness(t *testing.T) *processingHarness {
 	t.Helper()
 	h := newProcessingHarness(t, "auto", func(*processingHarness) []generation.Task {
 		return []generation.Task{savedGLBTask("model-1"), splitTask("split-1", partsManifestJSON(t))}
@@ -527,6 +545,47 @@ func TestANumberAfterAModelWithoutPartsIsNoPart_1466(t *testing.T) {
 			if source, _ := h.content(result)["source_model"].(map[string]any); result.NoSubmission || source["handle"] != "@model2" {
 				t.Errorf("%s, %s: %s %s", name, call, result.Error, result.AgentContent)
 			}
+		}
+	}
+}
+
+// A service takes one file, so a paid step never runs on a whole split model:
+// it would be paid as the whole and change the first part only.
+func TestAPaidStepOnAWholeSplitModelAsksForThePart_1466(t *testing.T) {
+	selected := chat.TurnOptions{Selection: []chat.Attachment{
+		{Handle: "@model2", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "split-1", AssetID: "split-1-model-1"}}}
+	for name, options := range map[string]chat.TurnOptions{"selected": selected, "another selected": partOtherSelected, "nothing selected": {}} {
+		h := splitHarness(t)
+		result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(partWhole), partHistory("给 @model2 换贴图", "", ""), options)
+		if !result.NoSubmission || !result.NotFailure || len(h.gateway.frozen) != 0 || !strings.Contains(result.Error, "@model2#1 … @model2#3") {
+			t.Fatalf("%s: %s", name, result.AgentContent)
+		}
+		for answer, runs := range map[string]bool{"3 号": true, "@model2#3": true, "13 号": name == "selected"} {
+			h := splitHarness(t)
+			result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(partThree), partHistory("换贴图", partCall(partWhole), answer), options)
+			if result.NoSubmission == runs {
+				t.Errorf("%s, answer %q: %s", name, answer, result.AgentContent)
+			}
+		}
+		h = splitHarness(t)
+		// Saying yes again does not run it on the first part either.
+		if result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(partWhole), partHistory("换贴图", partCall(partWhole), "好的"), options); !result.NoSubmission || len(h.gateway.frozen) != 0 {
+			t.Errorf("%s: a yes ran the whole split model: %s", name, result.AgentContent)
+		}
+	}
+	h := splitHarness(t)
+	if result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(`"source_task_id":"@model1"`), partHistory("给 @model1 换贴图", "", ""), chat.TurnOptions{}); result.NoSubmission {
+		t.Errorf("an ordinary model was refused: %s", result.AgentContent)
+	}
+	plan := newAgentPlanHarness(t, "manual", true)
+	plan.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))
+	for source, refused := range map[string]bool{"split-1": true, "split-1#3": false} {
+		result, err := plan.executor.Execute(context.Background(), plan.command(`{"source_task_id":"`+source+`","steps":[{"capability":"remesh","parameters":{"target_polycount":20000}}]}`), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(result.Error, "split-1#1 … split-1#3") != refused {
+			t.Errorf("plan on %s: %q %s", source, result.Error, result.AgentContent)
 		}
 	}
 }

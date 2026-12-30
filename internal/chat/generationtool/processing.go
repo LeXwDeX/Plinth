@@ -1241,6 +1241,9 @@ func (executor *Executor) executeProcessing(
 		}
 	}
 	if chargesForModel(chosen.offering) {
+		if text := executor.splitSourceQuestion(command, arguments, source); text != "" {
+			return asking(executor.reject(command, text))
+		}
 		var wanted []generation.Offering
 		if processing.Messages.Service != nil {
 			requested := generation.OfferingID("")

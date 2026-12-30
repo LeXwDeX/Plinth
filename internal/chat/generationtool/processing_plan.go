@@ -105,6 +105,9 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 			executor.serviceMentions(ctx, command, requested[0].Capability))
 	}
 	if executor.planMayCharge(requested) {
+		if text := executor.splitSourceQuestion(command, arguments, source); text != "" {
+			return asking(executor.reject(command, text))
+		}
 		if question := executor.sourceConfirmation(ctx, command, arguments, source, requested[0].Capability, wanted); question != nil {
 			return executor.confirmSource(command, question)
 		}

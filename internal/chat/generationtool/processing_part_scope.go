@@ -384,3 +384,33 @@ func (executor *Executor) partCorrection(command chat.ToolCommand, arguments map
 	return executor.fillText(command, template, "{parts}", strings.Join(names, ", "),
 		"{source}", partName(handle, executor.callPart(command, arguments, source)))
 }
+
+// splitSourceQuestion is the text that refuses a paid step on a whole split
+// model: a step takes one file of it, so it would work on the first part only
+// and be paid as if it were the whole. "" for any other source.
+func (executor *Executor) splitSourceQuestion(command chat.ToolCommand, arguments map[string]json.RawMessage, source generation.Task) string {
+	template := executor.chat.Processing.SplitSource
+	if template == "" || executor.callPart(command, arguments, source) > 0 ||
+		!slices.ContainsFunc(source.Assets, func(asset generation.Asset) bool { return asset.Role == "parts_manifest" }) {
+		return ""
+	}
+	var parts []int
+	for _, asset := range source.Assets {
+		if asset.Role == modelRole && asset.StorageKey != "" {
+			parts = append(parts, asset.Ordinal)
+		}
+	}
+	slices.Sort(parts)
+	if parts = slices.Compact(parts); len(parts) < 2 {
+		return "" // One part is the whole model.
+	}
+	handle := handleOf(command, source.ID)
+	names := partName(handle, parts[0]) + " … " + partName(handle, parts[len(parts)-1])
+	return executor.fillText(command, template, "{source}", handle, "{parts}", names)
+}
+
+// choosesPart: the person was asked about the whole split model and their
+// answer has the number of the part ("3 号").
+func choosesPart(answer string, asked []int, part int) bool {
+	return part > 0 && slices.Contains(asked, 0) && slices.Contains(strings.FieldsFunc(answer, func(r rune) bool { return r < '0' || r > '9' }), strconv.Itoa(part))
+}

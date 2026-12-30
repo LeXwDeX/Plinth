@@ -6466,6 +6466,9 @@ type ChatProcessingSchema struct {
 	// PartCorrection ({parts}, {source}) hands a step back once when the person
 	// meant parts of a split model and the call names the whole or another part (#1466).
 	PartCorrection string `json:"part_correction,omitempty"`
+	// SplitSource ({source}, {parts}) asks which part a paid step should work on when
+	// its call names a whole split model but the service takes one file (#1466).
+	SplitSource string `json:"split_source,omitempty"`
 	// NewModelWords are the words by which a message asks for a model to be
 	// made (#1462). A paid step on a model the same reply made asks first when
 	// the person's message has none of them. Empty disables that question.
