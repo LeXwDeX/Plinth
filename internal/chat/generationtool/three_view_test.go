@@ -108,8 +108,9 @@ func runModelFromImagesWith(t *testing.T, views generationtool.ThreeViews, urls 
 	now := time.Date(2026, 10, 8, 10, 0, 0, 0, time.UTC)
 	executor, err := generationtool.New(generationtool.Config{
 		Gateway: gateway, References: resolver, Chat: application.Chat, TaskStates: application.TaskStates,
-		Clock: func() time.Time { return now },
-		Sleep: func(_ context.Context, duration time.Duration) error { now = now.Add(duration); return nil },
+		InputAssetRoute: application.Runtime.HTTP.Routes.AssetItem,
+		Clock:           func() time.Time { return now },
+		Sleep:           func(_ context.Context, duration time.Duration) error { now = now.Add(duration); return nil },
 	})
 	if err != nil {
 		t.Fatal(err)

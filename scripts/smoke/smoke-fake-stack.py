@@ -5520,7 +5520,7 @@ def scenario_agent_quality(api, offerings, report_dir="", work="", only=()):
                + ("" if not failed else "; " + "; ".join(f"{check['id']}: {check['detail']}" for check in failed)))
     revision, dirty = _quality_git_state()
     report = quality.summarize(cases, "trajectory-fake", revision, dirty,
-                               {"path": os.path.relpath(path, REPO), "version": data["version"], "sha256": digest})
+                               {"path": os.path.relpath(path, REPO), "version": data["version"], "sha256": digest}, shape="fake")
     directory = report_dir or os.path.join(tempfile.gettempdir(), "plinth-agent-quality")
     json_path, markdown_path = quality.write_report(report, directory, "agent-quality-trajectory")
     print(f"# agent quality report: {json_path} and {markdown_path}", flush=True)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
@@ -62,6 +63,35 @@ func (executor *Executor) viewURL(taskID, assetID string) (string, bool) {
 	return strings.ReplaceAll(executor.inputAsset, "{assetID}", url.PathEscape(assetID)), true
 }
 
+// uploadedViewSource is ModelSource for a picture the person put in place of a
+// view (#1443): it has no Task, so the session's listed groups are searched for
+// its address. A picture that stands for no view is not a member.
+func (executor *Executor) uploadedViewSource(ctx context.Context, command chat.ToolCommand, reference string) (ModelSource, bool, error) {
+	groups, err := executor.threeViews.Groups(ctx, command.OwnerID, command.SessionID)
+	if err != nil {
+		return ModelSource{}, false, err
+	}
+	for _, group := range groups {
+		if !slices.ContainsFunc(group.Views, func(view chat.ThreeViewViewFact) bool {
+			address, named := executor.viewURL("", view.AssetID)
+			return view.AssetID != "" && named && address == reference
+		}) {
+			continue
+		}
+		views, err := executor.threeViews.GroupViews(ctx, command.OwnerID, command.SessionID, group.RunID)
+		if err != nil {
+			return ModelSource{}, false, err
+		}
+		for _, view := range views {
+			if view.View == executor.chat.ThreeView.ModelSourceStepKey {
+				return ModelSource{Available: true, TaskID: view.TaskID, AssetID: view.AssetID}, true, nil
+			}
+		}
+		return ModelSource{}, true, nil // the front view is not finished
+	}
+	return ModelSource{}, false, nil
+}
+
 // modelSourceReferences replaces every reference picture that is a view of a
 // three-view group by the group's front view. A model is made from the front
 // view alone, whichever view the person pointed at, and the views that do not
@@ -104,12 +134,14 @@ func (executor *Executor) modelSourceReferences(ctx context.Context, command cha
 	}
 	for index, reference := range references {
 		origin := origins[index]
-		taskID, generated := executor.taskOfAssetURL(reference)
-		if !generated {
-			add(referenceCandidate{URL: reference, Origin: origin})
-			continue
+		var source ModelSource
+		var member bool
+		var err error
+		if taskID, generated := executor.taskOfAssetURL(reference); generated {
+			source, member, err = executor.threeViews.ModelSource(ctx, command.OwnerID, command.SessionID, taskID)
+		} else {
+			source, member, err = executor.uploadedViewSource(ctx, command, reference)
 		}
-		source, member, err := executor.threeViews.ModelSource(ctx, command.OwnerID, command.SessionID, taskID)
 		if err != nil {
 			return referenceSelection{}, "", err
 		}

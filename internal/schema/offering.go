@@ -456,6 +456,10 @@ type ExecutionMessages struct {
 	// InputImageTooLarge is the byte-limit refusal for an input file at
 	// request encoding (#801): {label}, {size} and {limit}.
 	InputImageTooLarge string `json:"input_image_too_large,omitempty"`
+	// InputImageFlattenedTooLarge is the refusal for a transparent image that
+	// is over the byte limit once alpha_flatten was applied (#1485): {label},
+	// {index} (its place in the parameter), {size} and {limit}.
+	InputImageFlattenedTooLarge string `json:"input_image_flattened_too_large,omitempty"`
 	// InputParameterInvalid is the refusal for one input parameter with an
 	// invalid value; {label} is the parameter's public Schema label.
 	// InputParametersInvalid is the same refusal when no public label exists.

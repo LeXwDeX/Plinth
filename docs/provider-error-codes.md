@@ -221,6 +221,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 |---|---|---|---|---|---|
 | 参考图字节数超过参数 `max_bytes` | 参数 `max_bytes` | `invalid_input` | 否 | 否 | `runtime.generation_messages.input_image_too_large`（提示压缩或缩图） |
 | 参考图像素超过 `alpha_flatten.max_pixels`（铺底适用时：没有命中 `keep_when`，且不是 JPEG） | 参数 `alpha_flatten` | `invalid_input` | 否 | 否 | `runtime.generation_messages.input_image_pixels`（写明实际尺寸、上限与建议缩图尺寸；这是平台本地的解码内存保护上限，不是上游官方限制，文案说「平台处理图片的上限」，#812） |
+| 透明参考图铺底后，PNG 与 JPEG（参数接受时）都超过 `max_bytes`（#1485；只在请求编码时才知道，Task 已建，未向上游提交） | 参数 `alpha_flatten`、`max_bytes` | `invalid_input` | 否 | 否 | `runtime.generation_messages.input_image_flattened_too_large`（写明第几张图与缩小宽高） |
 
 修复前，这两种情况在 multipart 管道里失败，`httpjson` 把它读成 `transport`（「读取本地上传文件失败，尚未向上游提交」，界面显示「无法连接上游服务」，可重试）。其他在管道里才发现的本地错误（例如图片无法解码）仍按 `transport` 归类，尚未处理。
 

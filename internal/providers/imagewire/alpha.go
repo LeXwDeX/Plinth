@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"image"
 	_ "image/gif"
-	_ "image/jpeg"
+	"image/jpeg"
 	"image/png"
 	"io"
 	"path"
@@ -21,12 +21,18 @@ import (
 	_ "golang.org/x/image/webp"
 )
 
+// flattenedJPEGQualities are tried in order when the flattened PNG is over the
+// parameter's max_bytes (#1485): the steps the shipped image_fitting uses.
+var flattenedJPEGQualities = []int{95, 90, 85, 80, 75}
+
 // flattenAlpha applies a parameter's alpha_flatten declaration (#271) to one source image. The board
 // uploads PNG with alpha, where empty canvas is transparent; an upstream that is declared not to take
 // transparent pixels gets the source composited over the declared colour as an opaque PNG instead. A
 // source without any non-opaque pixel (every JPEG, an opaque PNG) keeps its stored bytes unchanged,
 // and so does every source when the input matches one of the declaration's keep_when conditions.
-func flattenAlpha(data []byte, asset generation.InputAsset, p generation.Parameter, input map[string]any) ([]byte, generation.InputAsset, error) {
+// A flattened PNG over max_bytes is sent as JPEG when the parameter takes JPEG (#1485); index is the
+// picture's place in the parameter, for the refusal when that does not fit either.
+func flattenAlpha(offering generation.Offering, data []byte, asset generation.InputAsset, index int, p generation.Parameter, input map[string]any) ([]byte, generation.InputAsset, error) {
 	policy := p.AlphaFlatten
 	if policy == nil {
 		return data, asset, nil
@@ -65,15 +71,31 @@ func flattenAlpha(data []byte, asset generation.InputAsset, p generation.Paramet
 	if err := png.Encode(&encoded, flat); err != nil {
 		return nil, asset, err
 	}
+	mediaType, extension, smallest := "image/png", ".png", encoded.Len()
+	if imagefit.Accepts(p.MediaTypes, "image/jpeg") {
+		for _, quality := range flattenedJPEGQualities {
+			if int64(encoded.Len()) <= p.MaxBytes {
+				break
+			}
+			encoded.Reset()
+			if err := jpeg.Encode(&encoded, flat, &jpeg.Options{Quality: quality}); err != nil {
+				return nil, asset, err
+			}
+			mediaType, extension, smallest = "image/jpeg", ".jpg", min(smallest, encoded.Len())
+		}
+	}
 	if int64(encoded.Len()) > p.MaxBytes {
-		return nil, asset, fmt.Errorf("参数 %s 铺底后的图片超过大小限制", p.Name)
+		values := schema.InputRefusalValues{Label: strings.TrimSpace(p.Label), Index: int64(index + 1),
+			Size: schema.SizeText(int64(smallest), true), Limit: schema.SizeText(p.MaxBytes, false)}
+		return nil, asset, inputLimitRefusal(offering, schema.InputRefusalImageFlattenedTooLarge, values,
+			fmt.Sprintf("第 %d 张图片铺上底色后为 %s，超过 %s 上限", values.Index, values.Size, values.Limit))
 	}
 	// The wire carries a new picture: say what it is, and claim no digest of the stored one.
-	asset.MediaType = "image/png"
+	asset.MediaType = mediaType
 	asset.Size = int64(encoded.Len())
 	asset.SHA256 = ""
 	if name := strings.TrimSpace(asset.OriginalFilename); name != "" {
-		asset.OriginalFilename = strings.TrimSuffix(name, path.Ext(name)) + ".png"
+		asset.OriginalFilename = strings.TrimSuffix(name, path.Ext(name)) + extension
 	}
 	return encoded.Bytes(), asset, nil
 }
@@ -181,7 +203,8 @@ func inputLimitRefusal(offering generation.Offering, reason schema.InputRefusalR
 	diagnostic := "输入" + fact
 	if values.Label != "" {
 		diagnostic = "「" + values.Label + "」的" + fact
-	} else if reason == schema.InputRefusalImageTooLarge || reason == schema.InputRefusalImagePixels {
+	} else if reason == schema.InputRefusalImageTooLarge || reason == schema.InputRefusalImagePixels ||
+		reason == schema.InputRefusalImageFlattenedTooLarge {
 		reason, values = schema.InputRefusalParameters, schema.InputRefusalValues{}
 	}
 	if refusal := offering.ExecutionMessages.InputRefusal(reason, values); refusal != nil {
