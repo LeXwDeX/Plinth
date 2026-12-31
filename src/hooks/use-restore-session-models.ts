@@ -4,7 +4,7 @@ import useSWR from 'swr';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { useWorkspaceOfferings } from '@/hooks/use-workspace-offerings';
 import { createChatBrowserClient } from '@/lib/chat/browser-client';
-import { restorableSessionModels } from '@/lib/workspace/session-models';
+import { restorableSessionModels, sessionPickField } from '@/lib/workspace/session-models';
 import { useChatStore } from '@/store/chat-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
@@ -12,6 +12,7 @@ import { useWorkspaceStore } from '@/store/workspace-store';
  * #318: when a session opens in a browser that has no model picked for a
  * domain, take the model last sent in that session (from the session read),
  * if it is still offered. Local picks win; each session is restored once.
+ * Only for a server that keeps no pick per session: otherwise the session's own pick is shown as it opens (#1452).
  */
 export function useRestoreSessionModels(): void {
   const { schema } = useProductSchema();
@@ -22,7 +23,7 @@ export function useRestoreSessionModels(): void {
   const image = useWorkspaceOfferings(schema, 'image');
   const model3d = useWorkspaceOfferings(schema, 'model-3d');
   const restoredFor = useRef<string | null>(null);
-  const missing = modelByDomain.image === null || modelByDomain['model-3d'] === null;
+  const missing = (['image', 'model-3d'] as const).some((domain) => modelByDomain[domain] === null && !sessionPickField(schema, domain));
   const wanted = activeSessionId !== null && missing && restoredFor.current !== activeSessionId;
   const { data: session } = useSWR(
     wanted && schema.chat.api.response_fields.generation_models ? ['session-models', schema.revision, activeSessionId] : null,
@@ -44,6 +45,7 @@ export function useRestoreSessionModels(): void {
       retired,
     );
     for (const [domain, model] of Object.entries(restored) as [keyof typeof restored, string][]) {
+      if (sessionPickField(schema, domain)) continue;
       // The server reports a retired model as its successor and names the retired one (#329 follow-up); an older
       // server reports the retired model itself.
       const recorded = session.generationModelsRetired?.[domain] ?? session.generationModels?.[domain];

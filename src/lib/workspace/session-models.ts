@@ -1,7 +1,17 @@
+import type { ProductSchema } from '@/lib/product-schema';
 import type { RetiredGenerationModel } from '@/lib/workspace/retired-models';
 import type { WorkspaceDomain } from '@/store/workspace-store';
 
 const DOMAINS: WorkspaceDomain[] = ['image', 'model-3d'];
+
+/** #1452: the session member with the person's pick for a domain, or undefined when the server keeps none per session. */
+export function sessionPickField(schema: ProductSchema, domain: WorkspaceDomain): string | undefined {
+  const { routes } = schema.runtime.http;
+  const fields = schema.chat.api.response_fields;
+  return domain === 'image'
+    ? (routes.chat_session_model2d && fields.explicit_model_2d) || undefined
+    : (routes.chat_session_model3d && fields.explicit_model_3d) || undefined;
+}
 
 /**
  * #318: the models to restore when a session is opened. The session read

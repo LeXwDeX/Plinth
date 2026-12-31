@@ -81,6 +81,15 @@ describe('session menu read state (#1174)', () => {
     expect(fake.listSessionPage).toHaveBeenCalledWith(expect.objectContaining({ excludeSession: 'a', limit: 1 }));
   });
 
+  it('still opens another session while none is open because its read keeps failing (#1446)', async () => {
+    useChatStore.setState({ sessions: [], activeSessionId: null });
+    fake.listSessionPage.mockResolvedValue(page([session('b')]));
+    mount();
+    fireEvent.click(screen.getByTestId('studio-session-menu'));
+    fireEvent.click(await screen.findByText('title-b'));
+    expect(useChatStore.getState().activeSessionId).toBe('b');
+  });
+
   it('has no dot when nothing else is unread', async () => {
     mount();
     await waitFor(() => expect(fake.listSessionPage).toHaveBeenCalled());

@@ -14,7 +14,8 @@ describe('session style lock in the chat column (#154)', () => {
     expect(chat).toContain('useStyleLock(chatClient, activeSessionId)');
     expect(chat).toContain("styleLock.lock.enabled && (styleLock.lock.text.trim() !== '' || styleLock.lock.references.length > 0)");
     expect(chat).toContain('...(extra?.styleLockSkipped ? { styleLockSkipped: true } : {})');
-    expect(chat).toContain('if (extra?.styleLockSkipped) setStyleLockSkipped(false);');
+    // #1442: a queued turn that goes out has its own exemption; the one in the box is for the next message.
+    expect(chat).toContain('if (extra?.styleLockSkipped && !queued) setStyleLockSkipped(false);');
     expect(chat).toContain('useEffect(() => { setStyleLockSkipped(false); }, [activeSessionId]);');
   });
 

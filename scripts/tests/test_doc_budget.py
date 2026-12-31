@@ -89,7 +89,8 @@ GRANDFATHERED = {
     # +71 bytes: a yes to a part is no yes to the whole model (#1466), a product rule.
     # +81 bytes: a paid step works on one part at a time and asks which (#1466), a product rule.
     # +287 bytes: which picture models of Google are offered, and what moves to Nano Banana 3 (#1471), a product rule.
-    "docs/product.md": (364031, 3238, 74),
+    # +151 bytes: a model pick belongs to its session (#1452), and unsaved list changes are kept (#1442), product rules.
+    "docs/product.md": (364182, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -185,7 +186,8 @@ GRANDFATHERED = {
     # +176 bytes: a blocked item with a canceled Task starts no other item (#1444), an execution contract change;
     # +106 bytes: the Tripo steps take H3.5 sources (#1459).
     # +111 bytes: removed Offering ids a retirement entry lists (#1471), a data contract change.
-    "docs/architecture/03-backend-modules.md": (382122, 3488, 138),
+    # +392 bytes: where the unsaved changes of a list are kept and who restores them (#1442), a frontend data flow change.
+    "docs/architecture/03-backend-modules.md": (382514, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.
@@ -266,7 +268,8 @@ GRANDFATHERED = {
     # +210 bytes: a stop between a grant and its step (#1469), an execution contract.
     # +82 bytes: the longest-edge limit of a reference picture (#1480), an execution contract.
     # +112 bytes: transparent pixels are composited in the selection preview and the region crop (#1480), a data contract.
-    "docs/architecture/07-generation-processing.md": (1045543, 7256, 389),
+    # +184 bytes: the shown model follows the session's lock (#1452) and one write path (#1440), a frontend data flow change.
+    "docs/architecture/07-generation-processing.md": (1045727, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

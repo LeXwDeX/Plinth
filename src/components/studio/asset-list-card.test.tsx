@@ -54,6 +54,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   useStudioStore.setState({ assetBoard: null });
 });
 
@@ -624,6 +625,61 @@ describe('AssetListCard draft editing (#331)', () => {
     // The editor closes on the stored list.
     await waitFor(() => expect(screen.queryByTestId('asset-list-save')).toBeNull());
     expect(screen.getByTestId('asset-list-edit')).toBeTruthy();
+  });
+
+  it('opens unsaved changes again after the card was gone, and saves them on the version they were made on (#1442)', async () => {
+    const edit = vi.fn(async () => editable({ version: 2 }));
+    const first = renderCard({ detail: editable() });
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.change(screen.getByTestId('asset-list-item-name-0'), { target: { value: '新主角' } });
+    first.view.unmount();
+
+    const second = renderCard({ detail: editable(), edit });
+    expect((screen.getByTestId('asset-list-item-name-0') as HTMLInputElement).value).toBe('新主角');
+    fireEvent.click(screen.getByTestId('asset-list-save'));
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(1));
+    expect(lastEditPayload(edit)).toMatchObject({ expected_version: 1, items: [{ name: '新主角' }, { name: '长剑' }] });
+    await waitFor(() => expect(screen.queryByTestId('asset-list-save')).toBeNull());
+    second.view.unmount();
+    renderCard({ detail: editable({ version: 2 }) });
+    expect(screen.queryByTestId('asset-list-save')).toBeNull();
+  });
+
+  it('opens nothing again after a cancel, without a change, or once the list was decided (#1442)', () => {
+    const again = (next: AssetListDetail) => { cleanup(); renderCard({ detail: next }); return screen.queryByTestId('asset-list-save') !== null; };
+    renderCard({ detail: editable() });
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    expect(again(editable())).toBe(false);
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.change(screen.getByTestId('asset-list-item-name-0'), { target: { value: '新主角' } });
+    fireEvent.click(screen.getByTestId('asset-list-cancel'));
+    expect(again(editable())).toBe(false);
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.change(screen.getByTestId('asset-list-item-name-0'), { target: { value: '新主角' } });
+    expect(again(editable({ status: 'confirmed', effective_status: 'confirmed' }))).toBe(false);
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it('locks changes opened again on a list that moved on, and reloads it on demand (#1442)', () => {
+    const first = renderCard({ detail: editable() });
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.change(screen.getByTestId('asset-list-item-name-0'), { target: { value: '新主角' } });
+    first.view.unmount();
+    renderCard({ detail: editable({ version: 2 }) });
+    expect((screen.getByTestId('asset-list-save') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('asset-list-edit-reload'));
+    expect((screen.getByTestId('asset-list-item-name-0') as HTMLInputElement).value).toBe('主角');
+  });
+
+  it('opens the changes in one of two cards of the same list, in strict mode too (#1442)', () => {
+    const first = renderCard({ detail: editable() });
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.change(screen.getByTestId('asset-list-item-name-0'), { target: { value: '新主角' } });
+    first.view.unmount();
+    const card = <AssetListCard detail={editable()} schema={schema} projectId="proj" client={clientWith(vi.fn())} />;
+    render(<React.StrictMode>{card}{card}</React.StrictMode>);
+    expect(screen.getAllByTestId('asset-list-save')).toHaveLength(1);
+    expect(screen.getAllByTestId('asset-list-edit')).toHaveLength(1);
   });
 
   it('deletes an item before saving, keeping at least one', async () => {

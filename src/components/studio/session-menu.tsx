@@ -532,10 +532,11 @@ export function SessionMenu() {
       .catch(() => {});
     return () => controller.abort();
   }, [missing, activeSessionId, schema]);
-  if (!session) return null;
+  if (!session && activeSessionId !== null) return null;
   return (
     <div className="flex min-w-14 items-center">
-      <SessionTitle key={session.id} session={session} />
+      {/* #1446: with no session open (its read keeps failing) the list still opens another one. */}
+      {session ? <SessionTitle key={session.id} session={session} /> : null}
       <Popover.Root open={open} onOpenChange={setOpen}>
         <HintTooltip name={schemaText(schema, 'ui.studio.session.menu_label')} className="shrink-0">
           <Popover.Trigger

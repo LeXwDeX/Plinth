@@ -181,6 +181,22 @@ export async function flushExplicitModel(domain: ExplicitModelDomain, sessionId:
   }
 }
 
+/**
+ * #1452: the model to show for a domain when a session opens. It is the pick the server holds for that session
+ * (`stored`), so the page never shows another session's pick. A pick of this page that is still being written is newer
+ * than `stored`. Undefined leaves the shown model alone: a pick made before any session was open goes to the session
+ * that sends first.
+ */
+export function openedExplicitModel(domain: ExplicitModelDomain, sessionId: string, stored: string | null): string | null | undefined {
+  if (beforeSession.has(domain)) return undefined;
+  const key = lockKey(domain, sessionId);
+  const state = locks.get(key);
+  if (state?.running) return state.wanted || null;
+  // The server's answer replaces what this page last wrote, so picking that model again is written again.
+  locks.delete(key);
+  return stored;
+}
+
 /** Whether anything of one domain still needs a write; exposed for the send wiring and tests. */
 export function explicitModelPending(domain: ExplicitModelDomain, sessionId?: string | null): boolean {
   if (sessionId) {
