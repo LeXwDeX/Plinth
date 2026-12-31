@@ -356,7 +356,7 @@ func TestListSessionModelsKeepsTheModelWhenThePartsManifestIsUnreadable(t *testi
 // worker: the step is normalized from Catalog defaults and submitted only with
 // its frozen source.
 func TestAgentPlanRunsALocalSplitStep(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", false)
 	source := h.gateway.tasks["model-1"]
 	for index := range source.Assets {

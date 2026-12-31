@@ -100,7 +100,7 @@ func TestRechargeGuardCountsAProcessingStepByItsOwnCapability(t *testing.T) {
 
 // A step of an Agent processing plan is judged the same way when its turn comes.
 func TestRechargeGuardCountsAPlanStepByItsOwnCapability(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for _, test := range []struct {
 		name  string
 		steps string

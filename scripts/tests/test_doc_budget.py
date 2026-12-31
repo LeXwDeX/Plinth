@@ -59,7 +59,8 @@ GRANDFATHERED = {
     # +301 bytes: the unfinished-only query of the public Task list and its fallback (#1401), an interface contract.
     # +259 bytes: when an outdated frozen input is prepared again, a pointer to 07 (#1358), an execution contract.
     # +83 bytes: the last read-only observation at the post-success deadline (#1442), an execution contract.
-    "docs/architecture.md": (162467, 1518, 27),
+    # +407 bytes: the two cases where a required format may be missing (#1467), a pointer to 12, a delivery contract.
+    "docs/architecture.md": (162874, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).

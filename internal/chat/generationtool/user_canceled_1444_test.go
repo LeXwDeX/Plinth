@@ -219,7 +219,7 @@ func TestCanceledTaskResultNamesThePersonAndTheCharge1444(t *testing.T) {
 // A plan view gives the same text for a step the person stopped, and neither a
 // new plan nor a revision sets paid steps going in that turn.
 func TestProcessingPlanAfterThePersonCanceled1444(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", false)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
