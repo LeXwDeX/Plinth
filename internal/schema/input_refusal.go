@@ -49,6 +49,10 @@ const (
 	// the parameter's declared byte limit at request encoding (#801); Label,
 	// Size and Limit are filled.
 	InputRefusalImageTooLarge InputRefusalReason = "input_image_too_large"
+	// InputRefusalImageFlattenedTooLarge: a transparent input image, within
+	// the limit as stored, is over it once laid on the declared colour and
+	// encoded again (#1485); Label, Index, Size and Limit are filled.
+	InputRefusalImageFlattenedTooLarge InputRefusalReason = "input_image_flattened_too_large"
 	// InputRefusalParameter: one declared input parameter has an invalid
 	// value; Label is its public Schema label.
 	InputRefusalParameter InputRefusalReason = "input_parameter_invalid"
@@ -76,6 +80,7 @@ const (
 // with SizeText, and Formats is the declared list joined for reading.
 type InputRefusalValues struct {
 	Label     string
+	Index     int64 // the picture's place in its parameter, from 1
 	Size      string
 	Limit     string
 	MediaType string
@@ -159,6 +164,13 @@ func (messages ExecutionMessages) InputRefusal(reason InputRefusalReason, values
 			return nil
 		}
 		pairs = []string{"{label}", values.Label, "{size}", values.Size, "{limit}", values.Limit}
+	case InputRefusalImageFlattenedTooLarge:
+		template = messages.InputImageFlattenedTooLarge
+		if values.Label == "" || values.Index <= 0 || values.Size == "" || values.Limit == "" {
+			return nil
+		}
+		pairs = []string{"{label}", values.Label, "{index}", strconv.FormatInt(values.Index, 10),
+			"{size}", values.Size, "{limit}", values.Limit}
 	case InputRefusalImagePixels:
 		template = messages.InputImagePixels
 		if values.Label == "" || values.Width <= 0 || values.Height <= 0 || values.MaxPixels <= 0 {

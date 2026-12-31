@@ -1,6 +1,6 @@
 {
-  "version": 5,
-  "description": "Agent 产出质量评测的固定请求集（#238）。轨迹评测用 steps 中的 tool 驱动 fake LLM；产出评测只发送 prompt，由真实 Agent 自行决定工具。用途取自 Product Schema chat.model3d_usage.profiles。version 5 合并 #240 的项目夹具（project/project_setup：建项目、提升首图、同项目新会话，不算工具调用）、#241 的会话偏好用例与 #242 的开放概念方向、3D 候选案例。",
+  "version": 6,
+  "description": "Agent 产出质量评测的固定请求集（#238）。轨迹评测用 steps 中的 tool 驱动 fake LLM；产出评测只发送 prompt，由真实 Agent 自行决定工具。用途取自 Product Schema chat.model3d_usage.profiles。version 5 合并 #240 的项目夹具（project/project_setup：建项目、提升首图、同项目新会话，不算工具调用）、#241 的会话偏好用例与 #242 的开放概念方向、3D 候选案例。version 6 去掉 5 个 2D 用例里“出图前必须先问用途”的步骤、必需工具与顺序（#964 起开放 2D 请求直接出 1 张，#1433）；与 version 5 的结果不能直接对比。",
   "requests": [
     {
       "id": "3d-humanoid-character",
@@ -800,15 +800,6 @@
       ],
       "steps": [
         {
-          "user": "这张图主要用来做什么？",
-          "tool": {
-            "name": "ask_choice",
-            "arguments": {
-              "kind": "image_usage_profile"
-            }
-          }
-        },
-        {
           "user": "开始画。",
           "tool": {
             "name": "refine_image",
@@ -827,28 +818,13 @@
         ],
         "required_tool_groups": [
           {
-            "id": "usage",
-            "any": [
-              "ask_choice"
-            ]
-          },
-          {
             "id": "generate_2d",
             "any": [
               "refine_image"
             ]
           }
         ],
-        "order": [
-          {
-            "before": [
-              "ask_choice"
-            ],
-            "after": [
-              "refine_image"
-            ]
-          }
-        ],
+        "order": [],
         "soft_tools": [],
         "budgets": {
           "max_paid_calls": 1,
@@ -873,15 +849,6 @@
       ],
       "steps": [
         {
-          "user": "这张图主要用来做什么？",
-          "tool": {
-            "name": "ask_choice",
-            "arguments": {
-              "kind": "image_usage_profile"
-            }
-          }
-        },
-        {
           "user": "开始画。",
           "tool": {
             "name": "refine_image",
@@ -900,28 +867,13 @@
         ],
         "required_tool_groups": [
           {
-            "id": "usage",
-            "any": [
-              "ask_choice"
-            ]
-          },
-          {
             "id": "generate_2d",
             "any": [
               "refine_image"
             ]
           }
         ],
-        "order": [
-          {
-            "before": [
-              "ask_choice"
-            ],
-            "after": [
-              "refine_image"
-            ]
-          }
-        ],
+        "order": [],
         "soft_tools": [],
         "budgets": {
           "max_paid_calls": 1,
@@ -943,15 +895,6 @@
         "三张图共用风格锚与身份锚"
       ],
       "steps": [
-        {
-          "user": "这张图主要用来做什么？",
-          "tool": {
-            "name": "ask_choice",
-            "arguments": {
-              "kind": "image_usage_profile"
-            }
-          }
-        },
         {
           "user": "先画全身立绘。",
           "tool": {
@@ -992,28 +935,13 @@
         },
         "required_tool_groups": [
           {
-            "id": "usage",
-            "any": [
-              "ask_choice"
-            ]
-          },
-          {
             "id": "generate_2d",
             "any": [
               "refine_image"
             ]
           }
         ],
-        "order": [
-          {
-            "before": [
-              "ask_choice"
-            ],
-            "after": [
-              "refine_image"
-            ]
-          }
-        ],
+        "order": [],
         "soft_tools": [],
         "budgets": {
           "max_paid_calls": 3,
@@ -1043,10 +971,6 @@
       },
       "steps": [
         {
-          "user": "这张图主要用来做什么？",
-          "tool": {"name": "ask_choice", "arguments": {"kind": "image_usage_profile"}}
-        },
-        {
           "user": "先画角色 A 的全身立绘。",
           "tool": {"name": "refine_image", "arguments": {"prompt": "full-body portrait of role A, a young red-haired swordswoman, cel-shaded flat colour, warm highlights, clean silhouette, solid neutral background, no text, no watermark"}}
         },
@@ -1073,11 +997,10 @@
         "capabilities": ["text-to-image"],
         "min_tasks": {"text-to-image": 2},
         "required_tool_groups": [
-          {"id": "usage", "any": ["ask_choice"]},
           {"id": "generate_2d", "any": ["refine_image"]},
           {"id": "project_assets", "any": ["list_project_assets"]}
         ],
-        "order": [{"before": ["ask_choice"], "after": ["refine_image"]}],
+        "order": [],
         "soft_tools": [],
         "budgets": {"max_paid_calls": 2, "max_tool_calls": 9, "max_interruptions": 3}
       }
@@ -1099,15 +1022,6 @@
         "单主体、纯色背景、可用于图生 3D 的概念图（PNG）"
       ],
       "steps": [
-        {
-          "user": "这张图要作为 3D 输入，用途是 3D 输入图。",
-          "tool": {
-            "name": "ask_choice",
-            "arguments": {
-              "kind": "image_usage_profile"
-            }
-          }
-        },
         {
           "user": "按 3D 输入图的默认要求画。",
           "tool": {
@@ -1139,12 +1053,6 @@
         ],
         "required_tool_groups": [
           {
-            "id": "usage",
-            "any": [
-              "ask_choice"
-            ]
-          },
-          {
             "id": "brief",
             "any": [
               "update_production_brief"
@@ -1160,7 +1068,6 @@
         "order": [
           {
             "before": [
-              "ask_choice",
               "update_production_brief"
             ],
             "after": [

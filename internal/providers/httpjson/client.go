@@ -310,6 +310,12 @@ func (c *Client) do(
 			defer os.Remove(file.Name())
 			defer file.Close()
 			if _, err := io.Copy(file, requestBodyReader{ctx: ctx, Reader: body}); err != nil {
+				// A refusal the body's encoder already classified (a flattened
+				// picture over the limit, #1485) is not a transport failure.
+				var refused *generation.ProviderError
+				if errors.As(err, &refused) && refused.Failure != nil {
+					return Response{}, err
+				}
 				return Response{}, providerError(generation.FailureTransport, true, false, "读取本地上传文件失败，尚未向上游提交", err)
 			}
 			if _, err := file.Seek(0, io.SeekStart); err != nil {

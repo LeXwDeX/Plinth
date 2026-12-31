@@ -272,7 +272,8 @@ GRANDFATHERED = {
     # +112 bytes: transparent pixels are composited in the selection preview and the region crop (#1480), a data contract.
     # +766 bytes: ending a paused plan and the limit on preparing a step again (#1432, #1443), an execution contract.
     # +184 bytes: the shown model follows the session's lock (#1452) and one write path (#1440), a frontend data flow change.
-    "docs/architecture/07-generation-processing.md": (1046493, 7256, 389),
+    # +729 bytes: a flattened picture over the limit is sent as JPEG (#1485); the bound on masked compositions (#1443).
+    "docs/architecture/07-generation-processing.md": (1047222, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

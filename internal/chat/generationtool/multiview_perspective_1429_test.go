@@ -1,9 +1,11 @@
 package generationtool_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/chat/generationtool"
 )
@@ -90,4 +92,43 @@ func TestAnUnlistedGroupsPerspectiveViewIsRefused1429(t *testing.T) {
 	scenario.pictures = []string{groupFrontURL, groupPerspectiveURL}
 	run := runMultiviewIn(t, scenario, views, `{"model":"rodin-gen-2.5","reference_handles":["@img1","@img2"]}`, nil)
 	wantRefusedWith(t, run, strings.ReplaceAll(run.chat.ThreeView.Messages.ViewExcluded, "{view}", "透视图"), "unlisted group")
+}
+
+// #1443: a picture the person put in place of a view has no Task. Pointing at
+// it for a single-image model still sends the front view, as pointing at the
+// generated one does; another upload is sent as it is.
+func TestAnUploadedViewIsReplacedByTheFrontView1443(t *testing.T) {
+	const uploaded, other = "/api/v1/assets/upload-perspective", "/api/v1/assets/own-upload"
+	const key = "owner-a/session-a"
+	run := runModelFromImages(t, perspectiveGroup(true), []string{uploaded})
+	if run.err != nil || run.result.NoSubmission || !slices.Equal(run.resolver.urls, []string{groupFrontURL}) {
+		t.Fatalf("made from %v, want the front view: %+v %v", run.resolver.urls, run.result, run.err)
+	}
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if note := run.content["reference_note"]; note != product.Application().Chat.ThreeView.ModelSourceNote {
+		t.Errorf("reference_note = %v", note)
+	}
+
+	run = runModelFromImages(t, perspectiveGroup(true), []string{other})
+	if run.err != nil || !slices.Equal(run.resolver.urls, []string{other}) {
+		t.Fatalf("an ordinary upload was replaced by %v, %v", run.resolver.urls, run.err)
+	}
+
+	// The front view was replaced as well: its own upload stands for it.
+	views := perspectiveGroup(true)
+	views.groups[key+"/run-1"][0] = generationtool.GroupView{View: "front", AssetID: "upload-front"}
+	run = runModelFromImages(t, views, []string{uploaded})
+	if run.err != nil || !slices.Equal(run.resolver.urls, []string{"/api/v1/assets/upload-front"}) {
+		t.Fatalf("made from %v, want the uploaded front view: %v", run.resolver.urls, run.err)
+	}
+
+	views = perspectiveGroup(true)
+	views.groups[key+"/run-1"] = views.groups[key+"/run-1"][1:]
+	run = runModelFromImages(t, views, []string{uploaded})
+	if run.err != nil || !run.result.NoSubmission || run.gateway.submitted.OfferingID != "" {
+		t.Fatalf("an unfinished front view still produced a paid task: %+v %v", run.result, run.err)
+	}
 }

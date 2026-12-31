@@ -137,13 +137,13 @@ func writeMultipartForm(
 			if p.Type == "asset" && len(assets) > 1 {
 				assets = assets[:1]
 			}
-			for _, asset := range assets {
+			for index, asset := range assets {
 				if p.AlphaFlatten != nil {
 					data, err := readAsset(ctx, resolver, asset, p)
 					if err != nil {
 						return err
 					}
-					data, flat, err := flattenAlpha(data, asset, p, input)
+					data, flat, err := flattenAlpha(request, data, asset, index, p, input)
 					if err != nil {
 						return err
 					}
@@ -275,7 +275,7 @@ func templateParameter(offering generation.Offering, input map[string]any, field
 }
 
 // checkUploadFilenames names every file part the form will carry before any
-// byte is written. Alpha flattening may turn a stored picture into PNG, so the
+// byte is written. Alpha flattening may turn a stored picture into PNG or JPEG, so the
 // written part is named again from the asset it actually carries.
 func checkUploadFilenames(request generation.StartRequest, input map[string]any) error {
 	for _, p := range request.Offering.Parameters {
@@ -427,7 +427,7 @@ func Build(ctx context.Context, request generation.StartRequest, resolver genera
 				assets = assets[:1]
 			}
 			values := make([]any, 0, len(assets))
-			for _, asset := range assets {
+			for index, asset := range assets {
 				if p.MaxBytes <= 0 {
 					return nil, fmt.Errorf("参数 %s 缺少资产大小约束", p.Name)
 				}
@@ -435,7 +435,7 @@ func Build(ctx context.Context, request generation.StartRequest, resolver genera
 				if err != nil {
 					return nil, err
 				}
-				data, asset, err := flattenAlpha(data, asset, p, input)
+				data, asset, err := flattenAlpha(request, data, asset, index, p, input)
 				if err != nil {
 					return nil, err
 				}
