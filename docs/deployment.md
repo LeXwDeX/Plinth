@@ -943,3 +943,5 @@ RECOVERY
 4. 在快照目录里按 README 构建（`go build ./...`、`pnpm install --frozen-lockfile` 与 `pnpm build`）并复查 `python3 scripts/make-public-snapshot.py check --tree <快照目录>`，再进入人工确认的发布步骤。
 
 `dev_ops.md`、内部 Compose 文件和发布/冒烟脚本都在仓库里，因此它们必须保持干净：环境细节只在本地环境文件；构建与 CI 都只用公共 npm `registry.npmjs.org`（#257，不再有内网镜像覆盖）。仓库里的守门测试与扫描器本身用拼接或字符类书写被拒绝的标识，不含明文，因此扫描不设白名单。截图等二进制文件也按字节扫描。
+
+**回滚说明：结束过的格式转换（v1.10.4）。** 无新增迁移，可直接回滚到 v1.10.3。手动结束过的单步转换，该格式在旧版不能再转，升级后恢复；多步计划若以 `plan_ended_unverified` 结束在转换步骤，旧版可能自动重复付费，有则勿回滚。
