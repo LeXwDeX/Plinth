@@ -179,12 +179,19 @@ describe('buildDetailRows', () => {
   });
 
   it('shows the delivered frame, not a chosen ratio that was not sent (#1194: a posed Nano Banana picture)', () => {
-    const wires = defaultCatalog.offerings.find((item) => item.id === 'meshy/nano-banana-pro/text-to-image')?.parameters;
+    const wires = defaultCatalog.offerings.find((item) => item.id === 'meshy/nano-banana-3/text-to-image')?.parameters;
     const nano = offering({ parameters: wires as unknown as OfferingWire['parameters'] });
     const rows = (parameters: Record<string, unknown>) => labelsOf(buildDetailRows(schema, {
       task: parseTaskDetail({ ...wire, input: { prompt: 'p', parameters } }), offering: nano, measured: { width: 1536, height: 2048 } }));
     expect(rows({ aspect_ratio: '16:9', pose_mode: 'a-pose' })).toMatchObject({ size: '1536x2048', ratio: '3:4' });
     expect(rows({ aspect_ratio: '16:9' }).size).toContain('16:9');
+  });
+
+  it('names a removed model of an old task as it was called (#1471)', () => {
+    const old = parseTaskDetail({ ...wire, offering_id: 'meshy/nano-banana-pro/text-to-image', provider_id: 'meshy', model_id: 'nano-banana-pro' });
+    expect(labelsOf(buildDetailRows(schema, { task: old, offering: undefined })).model).toBe('Nano Banana Pro (高质量) · meshy');
+    const unknown = parseTaskDetail({ ...wire, provider_id: 'other', model_id: 'nano-banana-pro' });
+    expect(labelsOf(buildDetailRows(schema, { task: unknown, offering: undefined })).model).toBe('nano-banana-pro · other');
   });
 
   it('lists model, size, ratio, count, declared parameters, credits and times; skips hidden, asset and prompt parameters', () => {

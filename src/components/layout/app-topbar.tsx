@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Box, LogOut, Settings2, UserRound } from 'lucide-react';
+import { Box, CircleHelp, LogOut, Settings2, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { LocaleMenuGroup } from '@/components/common/locale-switcher';
@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { buttonVariants } from '@/components/ui/button';
 import { WorkspaceBalance } from '@/components/workspace/workspace-balance';
 import { useAuth } from '@/hooks/use-auth';
 import { createAuthenticationBrowserClient } from '@/lib/authentication/browser-client';
@@ -88,6 +89,28 @@ function UserMenu() {
   );
 }
 
+/** #1470: the user guide, between the brand and the page's own controls. A new tab, so the work on this page stays open. */
+function HelpEntry() {
+  const { schema } = useProductSchema();
+  const href = schema.runtime.frontend.client_routes.help;
+  if (!href) return null;
+  const label = schemaText(schema, 'ui.help.entry');
+  return (
+    <HintTooltip name={label} hint={schemaText(schema, 'ui.help.entry_hint')} className="shrink-0">
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener"
+        aria-label={label}
+        className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+        data-testid="app-help-entry"
+      >
+        <CircleHelp aria-hidden="true" />
+      </a>
+    </HintTooltip>
+  );
+}
+
 interface AppTopbarProps {
   /** Controls before the brand, such as the menu toggle that opens the admin navigation on small screens. */
   start?: ReactNode;
@@ -111,7 +134,7 @@ export function AppTopbar({ start, leading, actions, testId = 'app-topbar' }: Ap
   const release = serviceReleaseLabel(schema);
   return (
     <header
-      className="group/topbar relative z-sticky flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-panel px-2 md:gap-3 md:px-3"
+      className="group/topbar relative z-sticky flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-panel px-2 max-[360px]:gap-0.5 max-[360px]:px-1 md:gap-3 md:px-3"
       data-testid={testId}
     >
       {start}
@@ -129,6 +152,7 @@ export function AppTopbar({ start, leading, actions, testId = 'app-topbar' }: Ap
           ) : null}
         </span>
       </Link>
+      <HelpEntry />
       {leading ? (
         <>
           <span className="hidden h-5 w-px shrink-0 bg-border md:block" aria-hidden="true" />

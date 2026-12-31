@@ -161,7 +161,7 @@ func TestNanoBanana3TakesOverTheGoogleRecommendation(t *testing.T) {
 		if !found || !offering.Enabled || !offering.Recommended {
 			t.Fatalf("%s = %+v (found %t), want enabled and recommended", id, offering, found)
 		}
-		// The default 2D model stays Meshy Nano Banana Pro.
+		// The default 2D model stays Meshy Nano Banana 3.
 		if offering.Default {
 			t.Fatalf("%s is a default Offering", id)
 		}
@@ -173,8 +173,8 @@ func TestNanoBanana3TakesOverTheGoogleRecommendation(t *testing.T) {
 	if textToImage.ProviderOrder != 3 {
 		t.Fatalf("provider_order = %d, want 3 (the Google slot between OpenAI 2 and Jimeng 4)", textToImage.ProviderOrder)
 	}
-	if pro, _ := product.Get("meshy/nano-banana-pro/text-to-image"); !pro.Default {
-		t.Fatal("Meshy Nano Banana Pro is no longer the default 2D model")
+	if nano, _ := product.Get("meshy/nano-banana-3/text-to-image"); !nano.Default {
+		t.Fatal("Meshy Nano Banana 3 is no longer the default 2D model")
 	}
 
 	usage := product.Application().Chat.Image2DUsage
@@ -188,8 +188,8 @@ func TestNanoBanana3TakesOverTheGoogleRecommendation(t *testing.T) {
 		seen++
 		for shape, id := range map[string]string{"text-to-image": nanoBanana3TextToImg, "image-to-image": nanoBanana3ImageToImg} {
 			recommended := profile.RecommendedOfferings[shape]
-			if len(recommended) != 2 || recommended[0] != id || recommended[1] != "meshy/nano-banana-pro/"+shape {
-				t.Fatalf("%s %s = %v, want Nano Banana 3 then Meshy Nano Banana Pro", profile.ID, shape, recommended)
+			if len(recommended) != 2 || recommended[0] != id || recommended[1] != "meshy/nano-banana-3/"+shape {
+				t.Fatalf("%s %s = %v, want Nano Banana 3 then Meshy Nano Banana 3", profile.ID, shape, recommended)
 			}
 			override := profile.ParameterOverrides[id]
 			if string(override["aspect_ratio"]) != `"`+ratio+`"` || string(override["image_size"]) != `"4K"` {

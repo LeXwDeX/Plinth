@@ -3,6 +3,7 @@ import type { ProductSchema } from '@/lib/product-schema';
 export type ProductRoute =
   | { kind: 'workspace' }
   | { kind: 'account' }
+  | { kind: 'help' }
   | { kind: 'login' }
   | { kind: 'administration'; key: string }
   | { kind: 'not-found' }
@@ -34,6 +35,9 @@ export function projectProductRoute({
   }
   if (pathname === routes.account) {
     return { kind: 'account' };
+  }
+  if (routes.help && pathname === routes.help) {
+    return { kind: 'help' };
   }
   const matched = matchAdministrationRoute(
     schema,

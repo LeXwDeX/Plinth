@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#1459、#1461、#1462、#1463、#1465 dev-test 回归（fake 上游，零费用；只走 API）。
+"""#1459、#1461、#1462、#1463、#1465、#1466 dev-test 回归（fake 上游，零费用；只走 API）。
 
 段（--only 可选，逗号分隔）：
   h35      Tripo H3.5 文生、图生各走一次面板路径：默认参数报价 105 Tripo credits、任务成功、六种格式都有产物（部分在成功后才转换，等到就绪）、
@@ -9,14 +9,16 @@
   source   #1461、#1462：fake 对话模型按标记调用 retexture_model，看它实际用了哪个模型。
   words    #1465：「给它做一个尾巴」不算要求新做，同一轮新做的模型不拿去付费加工；「做一个动作人偶」算新做，不多问。
   correct  #1463：该加工却新建、用错图时退回一次；同一回复里原样再调用即执行；要求新做时不退回。
+  part     #1466：拆分后只加工用户指的那个部件；同意加工部件不等于同意加工整个模型；要加工整个拆分模型时先问是哪个部件。
 调用标记写在用户消息里，会被当成用户点名，所以标记里的 @ 一律写成 JSON 转义 \\u0040，正文里的 @ 才是用户写的。
 来源以血缘图里任务的来源边为准，不看 Agent 的话。
 
-用法：python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/agent-model-source-fake.py [--only h35,default,quad,source,words,correct]
+用法：python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/agent-model-source-fake.py [--only h35,default,quad,source,words,correct,part]
 造数：标题带 rg-1462 的会话，每个会话 2 张小图、至多 5 个 fake 3D 任务。目标不是 fake 形态或给了 --live 时退出码 2。
 最后一行 `=== agent-model-source-fake: PASS=n FAIL=n ===`；有 FAIL 时退出码 1。
 """
 import argparse
+import importlib.util
 import json
 import os
 import struct
@@ -210,7 +212,62 @@ def correct(api, r):
     r.check("1463 要求新做时不退回", [t["capability"] for t in new] == ["image-to-3d"], s.answer[:200])
 
 
-PARTS = {"h35": h35, "default": default, "quad": quad, "source": source, "words": words, "correct": correct}
+def three_part_model(api, sid):
+    """A static model of three parts that is a Task output of the session; the generated fake models cannot be split."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "smoke", "smoke-fake-stack.py")
+    spec = importlib.util.spec_from_file_location("smoke_fake_stack", path)
+    stack = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(stack)
+    data = stack.make_static_glb([(name, (0.5, 0.5, 0.5, 1.0)) for name in ("arm", "leg", "torso")])
+    asset = upload(api, "three.glb", data, "model/gltf-binary")
+    gltf = direct(api, sid, stack.LOCAL_STATIC_GLB_TO_GLTF, "format-conversion", {"source_asset": asset})
+    glb = direct(api, sid, stack.LOCAL_STATIC_GLTF_TO_GLB, "format-conversion", {"source_task": gltf.get("task_id")})
+    return (glb.get("task") or {}).get("id"), gltf.get("err") or glb.get("err")
+
+
+def part(api, r):
+    s = Scene(api, "part", models=1)
+    whole, why = three_part_model(api, s.sid)
+    s.say("把这个模型拆成部件", call("process_model", step="model-split", source_task_id=whole, mode="node", min_part_ratio=0, max_parts=8))
+    split = next((t for t in tasks(api, s.sid) if t["capability"] == "model-split"), {})
+    r.check("1466 拆分成功", split.get("state") == "SUCCEEDED", f"{why} {split.get('state')} {s.answer[:300]}")
+    if split.get("state") != "SUCCEEDED":
+        return
+    s.models.append(split["id"])
+    split_id, wood = split["id"], "换贴图，木纹"
+    new = s.say("给 @model2#1 换贴图", retexture("@model2"))
+    r.check("1466 写明部件却要加工整个模型：退回，不提交", not new and "这一步还没有提交" in s.answer and "@model2#1" in s.answer, s.answer[:300])
+    new = s.say("给 @model2#1 换贴图", retexture("@model2"), retexture("@model2#1"))
+    r.check("1466 退回后改正，只加工那个部件，结果写明部件", ran_on(s, new, split_id) and '"handle\\":\\"@model2#1' in s.answer, s.answer[-500:])
+    new = s.say(wood, retexture("@model2#3"), **s.select(0))
+    r.check("1466 改用别的模型的部件：先问，问题写明部件", not new and "@model2#3" in s.answer and "Nothing was submitted" in s.answer, s.answer[:300])
+    new = s.say("好的", retexture("@model2#3"), **s.select(0))
+    r.check("1466 同意一次即执行，加工的是那个部件", ran_on(s, new, split_id) and '"handle\\":\\"@model2#3' in s.answer, s.answer[:500])
+    s.say(wood, retexture("@model2#2"), **s.select(0))
+    new = s.say("好的", retexture("@model2"), retexture("@model2"), **s.select(0))
+    r.check("1466 同意加工部件，不拿去加工整个模型", not new and "@model2#1 … @model2#3" in s.answer, s.answer[-300:])
+    new = s.say("给 @model2 换贴图", retexture("@model2"))
+    r.check("1466 要加工整个拆分模型：先问是哪个部件，不按第 1 个部件付费", not new and "@model2#1 … @model2#3" in s.answer, s.answer[:300])
+    new = s.say("3 号", retexture("@model2#3"))
+    r.check("1466 只答编号也算回答，直接加工那个部件", ran_on(s, new, split_id) and '"handle\\":\\"@model2#3' in s.answer, s.answer[:500])
+    # The split is the third 3D version of the session. The page selects it as a whole, whatever file is sent.
+    files = [a["id"] for a in api.json("GET", f"/api/v1/tasks/{split_id}")[1]["assets"] if a.get("role") == "model"]
+    # The version is typed by hand, so the message carries no mention of it.
+    named = {"selection": [{"kind": "model", "taskId": split_id, "assetId": files[1]}]}
+    unnamed = call("retexture_model", offering_id=RETEXTURE, prompt="warm wood")
+    new = s.say("给 @3Dv3 #3 换贴图", unnamed, **named)
+    r.check("1466 选中拆分结果、手打版本名写明第 3 个，调用没写来源：不提交", not new and ("@model2#" in s.answer or "source_task_id" in s.answer), s.answer[:300])
+    new = s.say("给 @3Dv3 #3 换贴图", unnamed, retexture("@model2#3"), **named)
+    r.check("1466 退回后改正，加工第 3 个", ran_on(s, new, split_id) and '"handle\\":\\"@model2#3' in s.answer, s.answer[-500:])
+    free = [{"capability": "format-conversion", "parameters": {}}]
+    new = s.say("把 @model2 转成 glTF", call("plan_model_processing", source_task_id="@model2", steps=free, use_default_offering=True))
+    r.check("1466 整个拆分模型只做免费转换的计划：能建立，不问部件", not new and "加工计划已建立" in s.answer, s.answer[:300])
+    paid = free + [{"capability": "retexture", "offering_id": RETEXTURE, "parameters": {"prompt": "warm wood"}}]
+    new = s.say("把 @model2 转成 glTF 再换贴图", call("plan_model_processing", source_task_id="@model2", steps=paid, use_default_offering=True))
+    r.check("1466 计划里先免费转换再付费换贴图：先问部件，不建立", not new and "加工计划已建立" not in s.answer and "@model2#1 … @model2#3" in s.answer, s.answer[:300])
+
+
+PARTS = {"h35": h35, "default": default, "quad": quad, "source": source, "words": words, "correct": correct, "part": part}
 
 
 def main():

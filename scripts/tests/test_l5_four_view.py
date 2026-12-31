@@ -42,11 +42,11 @@ class ModelsTest(unittest.TestCase):
     def test_a_6_credit_image_model_prefers_the_known_offering(self):
         offerings = [
             offering("openai/gpt-image-2/text-to-image", "gpt-image-2.6-sunburst", estimated_credits=6),
-            offering("meshy/nano-banana-2/text-to-image", "nano-banana-2", estimated_credits=6),
+            offering("meshy/nano-banana-3/text-to-image", "nano-banana-3", estimated_credits=6),
         ]
         self.assertEqual(m.image_model_for_cost(offerings)["id"], "openai/gpt-image-2/text-to-image")
         offerings[0]["estimated_credits"] = 9
-        self.assertEqual(m.image_model_for_cost(offerings)["id"], "meshy/nano-banana-2/text-to-image")
+        self.assertEqual(m.image_model_for_cost(offerings)["id"], "meshy/nano-banana-3/text-to-image")
         self.assertIsNone(m.image_model_for_cost([offering("x/y/text-to-image", "y", estimated_credits=9)]))
 
     def test_unavailable_or_priceless_offerings_are_not_chosen(self):

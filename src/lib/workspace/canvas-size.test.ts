@@ -176,7 +176,7 @@ describe('the canvas is a ratio (#653)', () => {
   });
 
   it('names the nearest ratio when the model has none of the canvas ratio', () => {
-    const banana = schemaOffering('meshy/nano-banana-pro/image-to-image');
+    const banana = schemaOffering('meshy/nano-banana-3/image-to-image');
     expect(canvasRatioTurnOutput(banana, effectiveOfferingValues(banana, {}), { width: 2048, height: 878 }, ratioPixels))
       .toMatchObject({ value: '16:9', nearest: true, ratio: '21:9', outputRatio: '16:9' });
     const gptImage = schemaOffering('openai/gpt-image-2/image-to-image');

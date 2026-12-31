@@ -351,7 +351,7 @@ async function itemC4() {
   const picture = await seedPicture(sid, '蓝色球');
   await openSession(sid);
   await putOnBoard(picture);
-  const banana = await chooseImageModel(/nano[\s-]*banana/i);
+  const banana = await chooseImageModel(/nano[\s-]*banana.*meshy/i);
   if (!banana) { record('SKIP', 'c4', '无该比例时的提示', '2D 模型列表里没有 Nano Banana'); return; }
   const { field, canvas } = await inputSourceField();
   const ratio = await pickRatio('21:9');

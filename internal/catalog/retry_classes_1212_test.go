@@ -11,8 +11,7 @@ import (
 // timeoutIsThePersons are the Meshy steps that do not resend a timed-out job
 // (#1357): the refund of such a job was never checked against the account.
 var timeoutIsThePersons = []schema.OfferingID{
-	"meshy/nano-banana-2/text-to-image", "meshy/nano-banana-2/image-to-image",
-	"meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-pro/image-to-image",
+	"meshy/nano-banana-3/text-to-image", "meshy/nano-banana-3/image-to-image",
 	"meshy/processing/remesh", "meshy/processing/retexture", "meshy/processing/rigging", "meshy/processing/animation",
 }
 
@@ -22,7 +21,7 @@ var timeoutIsThePersons = []schema.OfferingID{
 //   - transport: the create never got a connection (httpjson), or only a free
 //     step before it failed;
 //   - timed_out at Meshy: a task that ended with task_error.type timeout is
-//     refunded (errors page), except on the 8 steps of timeoutIsThePersons; at
+//     refunded (errors page), except on the 6 steps of timeoutIsThePersons; at
 //     Tripo: only the free file upload can end so;
 //   - the synchronous picture providers list neither upstream_unavailable nor
 //     timed_out: whether such an answer was billed is not documented.

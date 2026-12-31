@@ -218,7 +218,7 @@ func (executor *Executor) unnamedModelSource(ctx context.Context, command chat.T
 	case len(named) > 1 || len(command.Options.UnavailableModels) > 0:
 		return "", ""
 	case len(named) == 1:
-		if executor.namesPartOf(command, named[0].Handle) {
+		if executor.namesPartOf(ctx, command, named[0]) {
 			return "", ""
 		}
 		return named[0].TaskID, ""
@@ -228,7 +228,8 @@ func (executor *Executor) unnamedModelSource(ctx context.Context, command chat.T
 
 // namesPartOf reports whether the person's latest message, or the one before
 // it when a card's answer goes on with that one, writes a part of the model.
-func (executor *Executor) namesPartOf(command chat.ToolCommand, handle string) bool {
+func (executor *Executor) namesPartOf(ctx context.Context, command chat.ToolCommand, model chat.Attachment) bool {
+	handle := model.Handle
 	latest := executor.latestUserIndex(command.History, len(command.History))
 	for user := latest; user >= 0; user = executor.latestUserIndex(command.History, user) {
 		text := strings.ToLower(command.History[user].Content)
@@ -238,8 +239,9 @@ func (executor *Executor) namesPartOf(command chat.ToolCommand, handle string) b
 			}
 			continue
 		}
-		_, after, found := strings.Cut(text, strings.ToLower(handle)+"#")
-		return found && after != "" && after[0] >= '1' && after[0] <= '9'
+		parts, _ := writtenParts(text, handle)
+		// "@model2 #2 号配色" is no part of a model without parts (#1466).
+		return len(parts) > 0 && (strings.Contains(text, strings.ToLower(handle)+"#") || executor.modelHasParts(ctx, command, model.TaskID))
 	}
 	return false
 }

@@ -96,7 +96,7 @@ func TestShippedImage2DModel3DInputDeclaresThePosedFrame(t *testing.T) {
 		t.Fatalf("model3d_input requirements = %+v, want aspect_ratio 3:4 and pose a-pose", input.Requirements)
 	}
 	ids := input.RecommendedOfferings["text-to-image"]
-	if len(ids) != 2 {
+	if len(ids) != 1 {
 		t.Fatalf("model3d_input text-to-image recommendations = %v", ids)
 	}
 	for _, id := range ids {
@@ -246,11 +246,11 @@ func TestImage2DUsageValidationRefusesUnsafeDeclarations(t *testing.T) {
 		}, "default_profile"},
 		{"unknown shape", func(chat map[string]any, _ map[string]any) {
 			profile(chat, 0)["recommended_offerings"].(map[string]any)["text-to-3d"] =
-				[]any{"meshy/nano-banana-pro/text-to-image"}
+				[]any{"meshy/nano-banana-3/text-to-image"}
 		}, "未知输入形态"},
 		{"offering of the wrong shape", func(chat map[string]any, _ map[string]any) {
 			profile(chat, 0)["recommended_offerings"].(map[string]any)["text-to-image"] =
-				[]any{"meshy/nano-banana-pro/image-to-image"}
+				[]any{"meshy/nano-banana-3/image-to-image"}
 		}, "不是"},
 		{"override of a hidden parameter", func(chat map[string]any, _ map[string]any) {
 			// The size keeps the concept-art frame requirement satisfied, so the
@@ -262,7 +262,7 @@ func TestImage2DUsageValidationRefusesUnsafeDeclarations(t *testing.T) {
 		}, "可公开调整"},
 		{"unknown override value", func(chat map[string]any, _ map[string]any) {
 			profile(chat, 0)["parameter_overrides"] = map[string]any{
-				"meshy/nano-banana-pro/text-to-image": map[string]any{"aspect_ratio": "5:7"},
+				"meshy/nano-banana-3/text-to-image": map[string]any{"aspect_ratio": "5:7"},
 			}
 		}, "aspect_ratio"},
 		{"a transparent background no recommendation can express", func(chat map[string]any, document map[string]any) {
@@ -298,7 +298,7 @@ func TestImage2DUsageValidationRefusesUnsafeDeclarations(t *testing.T) {
 		}, "画幅"},
 		{"a frame requirement only the default misses", func(chat map[string]any, _ map[string]any) {
 			delete(profile(chat, 0)["parameter_overrides"].(map[string]any),
-				"meshy/nano-banana-pro/text-to-image")
+				"meshy/nano-banana-3/text-to-image")
 		}, "画幅"},
 		{"3D input requirement back to a square the posed overrides do not freeze", func(chat map[string]any, _ map[string]any) {
 			// #1074: a Nano Banana text-to-image with pose_mode is always 3:4, so a
@@ -315,7 +315,7 @@ func TestImage2DUsageValidationRefusesUnsafeDeclarations(t *testing.T) {
 					continue
 				}
 				overrides := profile(chat, index)["parameter_overrides"].(map[string]any)
-				overrides["meshy/nano-banana-2/text-to-image"].(map[string]any)["aspect_ratio"] = "1:1"
+				overrides["meshy/nano-banana-3/text-to-image"].(map[string]any)["aspect_ratio"] = "1:1"
 			}
 		}, "画幅"},
 		{"a missing requirement translation", func(chat map[string]any, document map[string]any) {

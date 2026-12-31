@@ -59,6 +59,10 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 	if json.Unmarshal(command.Call.Arguments, &arguments) != nil || arguments == nil {
 		return executor.reject(command, executor.fillText(command, messages.InvalidInput, "{detail}", "arguments must be an object"))
 	}
+	// Before the other refusals, as for a single step (#1466).
+	if result, back := executor.objectCorrection(ctx, command); back {
+		return result, nil
+	}
 	choice := config.Choice
 	useDefault := false
 	for name, value := range arguments {
@@ -101,6 +105,13 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 			executor.serviceMentions(ctx, command, requested[0].Capability))
 	}
 	if executor.planMayCharge(requested) {
+		if executor.planMustCharge(requested) {
+			// A plan that a free service may run is checked on the service each
+			// step gets below: a free step takes a whole split model (#1466).
+			if text := executor.splitSourceQuestion(ctx, command, arguments, source); text != "" {
+				return asking(executor.reject(command, text))
+			}
+		}
 		if question := executor.sourceConfirmation(ctx, command, arguments, source, requested[0].Capability, wanted); question != nil {
 			return executor.confirmSource(command, question)
 		}
@@ -133,6 +144,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 		offering   generation.OfferingID
 	}
 	var answered []settled
+	split := false // An earlier step of this plan splits the model.
 	for stepIndex, step := range requested {
 		if _, known := config.Steps[string(step.Capability)]; !known {
 			return executor.reject(command, executor.fillText(command, messages.StepUnknown, "{step}", string(step.Capability)))
@@ -184,6 +196,15 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 				return executor.serviceQuestion(ctx, command, step.Capability, previous, chosenAsset, wanted, false, nil, compatible)
 			case step.OfferingID == "" && len(mentions.named) > 0:
 				compatible, chosen, found = accepted, accepted[0], true
+			}
+		}
+		if allCharge(compatible) {
+			// Before the questions about the service, as for a single step (#1466).
+			if split {
+				return asking(executor.reject(command, executor.splitPlanText(command)))
+			}
+			if text := executor.splitSourceQuestion(ctx, command, arguments, source); text != "" {
+				return asking(executor.reject(command, text))
 			}
 		}
 		// The services the declined check below offers: the ones checked above,
@@ -275,6 +296,14 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 			}
 			return executor.reject(command, executor.fillText(command, messages.NoOffering, "{step}", string(step.Capability)))
 		}
+		if chargesForModel(chosen.offering) {
+			if split {
+				return asking(executor.reject(command, executor.splitPlanText(command)))
+			}
+			if text := executor.splitSourceQuestion(ctx, command, arguments, source); text != "" {
+				return asking(executor.reject(command, text))
+			}
+		}
 		var input map[string]json.RawMessage
 		if json.Unmarshal(step.Parameters, &input) != nil || input == nil {
 			return executor.reject(command, executor.fillText(command, messages.InvalidInput, "{detail}", "parameters must be an object"))
@@ -337,6 +366,7 @@ func (executor *Executor) executeProcessingPlan(ctx context.Context, command cha
 			}
 		}
 		create.Steps = append(create.Steps, requestedStep)
+		split = executor.chat.Processing.SplitSource != "" && (split || splits(chosen.offering))
 		previous = previewProcessingOutput(chosen.offering, owner, command.SessionID)
 		provider = chat.SourceProvider(chosen.offering.ProviderID, allOfferings)
 		chosenAsset = ""

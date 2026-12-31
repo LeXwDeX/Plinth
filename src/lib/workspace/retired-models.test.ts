@@ -69,3 +69,19 @@ describe('the shipped retirement of Meshy 7.1 (#1391)', () => {
     expect(retiredModelSwitch(shipped, model, offered)).toEqual({ from, to, toName });
   });
 });
+
+// #1471: Meshy's Nano Banana 3 takes the place of Nano Banana Pro and Nano Banana 2, whose Offerings left the Catalog.
+describe('the shipped retirement of Nano Banana Pro and Nano Banana 2 (#1471)', () => {
+  const shipped = catalog.application.runtime.frontend.retired_generation_models as RetiredGenerationModel[];
+
+  it.each([
+    ['nano-banana-pro', 'Nano Banana Pro (高质量)'],
+    ['nano-banana-2', 'Nano Banana 2 (新版)'],
+  ])('moves a saved %s pick to Nano Banana 3 of Meshy for both picture shapes', (model, from) => {
+    for (const capability of ['text-to-image', 'image-to-image']) {
+      const offered = catalog.offerings.filter((offering) => offering.enabled && offering.capability === capability);
+      expect(offered.some((offering) => offering.model_id === model)).toBe(false);
+      expect(retiredModelSwitch(shipped, model, offered)).toEqual({ from, to: 'nano-banana-3', toName: 'Nano Banana 3 (Meshy)' });
+    }
+  });
+});

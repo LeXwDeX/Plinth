@@ -19,13 +19,15 @@ func TestPlanTooLowAnswersPlanUpgradeRequired(t *testing.T) {
 		body    map[string]any
 		refused bool
 	}{
-		"nano-banana-pro":            {"/text-to-image", catalogTextImage(nil), true},
-		"nano-banana-pro posed":      {"/text-to-image", catalogTextImage(map[string]any{"pose_mode": "a-pose"}), true},
+		"nano-banana-pro":            {"/text-to-image", catalogTextImage(map[string]any{"ai_model": "nano-banana-pro"}), true},
+		"nano-banana-pro posed":      {"/text-to-image", catalogTextImage(map[string]any{"ai_model": "nano-banana-pro", "pose_mode": "a-pose"}), true},
 		"nano-banana posed":          {"/text-to-image", catalogTextImage(map[string]any{"ai_model": "nano-banana", "pose_mode": "a-pose"}), true},
 		"nano-banana without a pose": {"/text-to-image", catalogTextImage(map[string]any{"ai_model": "nano-banana"}), false},
 		"nano-banana-2 posed":        {"/text-to-image", catalogTextImage(map[string]any{"ai_model": "nano-banana-2", "pose_mode": "a-pose"}), false},
 		"nano-banana-pro edit":       {"/image-to-image", catalogEditImage(t, map[string]any{"ai_model": "nano-banana-pro"}), true},
-		"nano-banana-2 edit":         {"/image-to-image", catalogEditImage(t, nil), false},
+		"nano-banana-2 edit":         {"/image-to-image", catalogEditImage(t, map[string]any{"ai_model": "nano-banana-2"}), false},
+		"nano-banana-3 posed":        {"/text-to-image", catalogTextImage(map[string]any{"pose_mode": "a-pose"}), false},
+		"nano-banana-3 edit":         {"/image-to-image", catalogEditImage(t, nil), false},
 	} {
 		status, _, body := f.Do("POST", Prefix+tc.path, key, tc.body, fakeupstream.ScenarioHeader, string(fakeupstream.ScenarioPlanTooLow))
 		if !tc.refused {
@@ -39,7 +41,7 @@ func TestPlanTooLowAnswersPlanUpgradeRequired(t *testing.T) {
 		}
 	}
 	// Without the scenario the same requests are accepted: the fake's account is Pro.
-	if status, _, body := f.Do("POST", Prefix+"/text-to-image", key, catalogTextImage(map[string]any{"pose_mode": "a-pose"})); status != http.StatusAccepted {
+	if status, _, body := f.Do("POST", Prefix+"/text-to-image", key, catalogTextImage(map[string]any{"ai_model": "nano-banana-pro", "pose_mode": "a-pose"})); status != http.StatusAccepted {
 		t.Errorf("default account = %d %v", status, body)
 	}
 }

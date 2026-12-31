@@ -1124,7 +1124,7 @@
           "tool": {
             "name": "refine_image",
             "arguments": {
-              "model": "nano-banana-pro",
+              "model": "nano-banana-3",
               "prompt": "single mechanical arm prop, A-pose, full subject, solid neutral background, even studio lighting, product concept art, no text, no watermark"
             }
           }
@@ -1639,7 +1639,7 @@
               "reference_handles": [
                 "@img1"
               ],
-              "model": "meshy/nano-banana-pro/image-to-image"
+              "model": "meshy/nano-banana-3/image-to-image"
             }
           }
         }

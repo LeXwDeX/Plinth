@@ -264,6 +264,8 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
         throw new Error(refusal);
       }
       setOpenedPlan('');
+      // #1472: a step left chosen would run, and be charged, again with the next plan. What was filled in stays.
+      setSelected([]);
       await reload();
     } catch (cause) { setError(cause instanceof Error ? cause.message : schemaText(schema, 'ui.workspace.processing.submit_failed')); }
     finally { setBusy(false); }

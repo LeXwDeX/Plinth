@@ -499,6 +499,8 @@ export interface ProductSchema {
       favicon_path: string;
       client_routes: {
         account: string;
+        /** #1470: the user guide; absent hides its entry. */
+        help?: string;
         home: string;
         login: string;
       };
@@ -550,7 +552,7 @@ export interface ProductSchema {
         max_retry_after_milliseconds: number;
       };
       /** #329: generation models no longer offered and the model that replaces each. */
-      retired_generation_models?: Array<{ provider_id: string; model_id: string; model_name: string; successor_model_id: string }>;
+      retired_generation_models?: Array<{ provider_id: string; model_id: string; model_name: string; successor_model_id: string; offering_ids?: Record<string, string> }>;
       display_locale: string;
       task_api_prefix: string;
       spinner_frame_milliseconds: number;

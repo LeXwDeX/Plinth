@@ -45,7 +45,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	}
 	// A step on the result of this reply's own processing is a step on the
 	// model that processing started from (#25, #1462).
-	origin, settled := executor.replyOrigin(ctx, command, source)
+	origin, part, settled := executor.replyOrigin(ctx, command, arguments, source)
 	// A model that cannot be used is another one too: naming it is no yes.
 	answeredAnother := len(named) > 0 || len(command.Options.UnavailableModels) > 0
 	if settled {
@@ -54,7 +54,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	if origin.ID != source.ID && slices.ContainsFunc(append(slices.Clone(named), asked...), func(model chat.Attachment) bool { return model.TaskID == string(origin.ID) }) {
 		return nil
 	}
-	if len(named) == 0 && len(asked) > 0 && !executor.cardOffered(ctx, command, origin.ID) {
+	if len(named) == 0 && len(asked) > 0 && !executor.cardOffered(ctx, command, origin) {
 		// The answer of a card goes on with the model named before the card,
 		// not with the one the workspace has selected by now.
 		named = asked
@@ -70,7 +70,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 		selectedTask, selectedAsset = unavailable[0], ""
 	}
 	if selectedTask == "" {
-		return executor.ambiguousSource(ctx, command, source, origin, capability)
+		return executor.ambiguousSource(ctx, command, source, origin, part, capability)
 	}
 	if template == "" || selectedTask == string(origin.ID) {
 		return nil
@@ -89,6 +89,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 		}
 	}
 	names := func(raw string) bool {
+		raw = executor.wholeHandle(raw)
 		return raw != "" && (raw == string(source.ID) || handles[raw] == string(source.ID))
 	}
 	userRole := executor.chat.Roles.User
@@ -102,7 +103,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	labels := executor.versionLabels(ctx, command.OwnerID, command.SessionID)
 	if latest >= 0 {
 		// The person named the model in their latest message, by its version too.
-		if namesVersion(command.History[latest].Content, labels[source.ID]) || executor.pickedOptionNames(ctx, command, source.ID, labels) {
+		if namesVersion(command.History[latest].Content, labels[source.ID]) || executor.pickedOptionNames(ctx, command, source.ID, part, labels) {
 			return nil
 		}
 		message := command.History[latest]
@@ -128,29 +129,10 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	if latest >= 0 && !answeredAnother {
 		// The person answered the question this tool asked about the model in
 		// the Agent's previous reply (a call on it that submitted nothing).
-		// A call without a source ran on the one model that message named.
-		var before []chat.Attachment
-		if user := executor.latestUserIndex(command.History, latest); user >= 0 {
-			before = modelsNamedIn(command, command.History[user].Content)
-		}
-		for index := latest - 1; index >= 0; index-- {
-			previous := command.History[index]
-			if previous.Role == userRole {
-				break
-			}
-			for at, call := range previous.ToolCalls {
-				if call.TaskID != "" || call.Name != command.Tool.Name || ranLater(command, previous.ToolCalls, at) {
-					continue
-				}
-				var earlier map[string]json.RawMessage
-				if json.Unmarshal(call.Arguments, &earlier) != nil {
-					continue
-				}
-				token := rawString(earlier[processing.SourceTaskArgument])
-				if names(token) || token == "" && len(before) == 1 && before[0].TaskID == string(source.ID) {
-					return nil
-				}
-			}
+		// The answer settles the part that was asked about, not the whole model
+		// or another part (#1466).
+		if refused := executor.refusedParts(ctx, command, latest, source); slices.Contains(refused, part) || executor.choosesPart(ctx, command, command.History[latest].Content, refused, part) {
+			return nil
 		}
 		// #321 H: the person answered the question a call of this tool
 		// proposed this very model in (the model the refused one was made
@@ -175,8 +157,8 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 	} else if len(unavailable) > 0 {
 		picked = strings.Join(unavailable, ", ")
 	}
-	proposed := rawString(arguments[processing.SourceTaskArgument])
-	if !names(proposed) {
+	proposed := executor.wholeHandle(rawString(arguments[processing.SourceTaskArgument]))
+	if !names(proposed) || part > 0 && proposed == string(source.ID) {
 		proposed = string(source.ID)
 		for handle, task := range handles {
 			if task == string(source.ID) {
@@ -184,9 +166,10 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 			}
 		}
 	}
+	proposed = partName(proposed, part)
 	question := &sourceQuestion{}
 	prefer := processing.SourceVariantPreference
-	question.proposed = sourceView(command, executor.modelDelivery, source, "", prefer, labels, executor.localizeText(command))
+	question.proposed = sourceView(command, executor.modelDelivery, source, partFile(source, part), prefer, labels, executor.localizeText(command))
 	question.proposed["handle"] = proposed
 	reason, options := "", ""
 	localize := executor.localizeText(command)
@@ -287,6 +270,19 @@ func (executor *Executor) planMayCharge(steps []proposedProcessingStep) bool {
 		return slices.ContainsFunc(executor.availableOfferings(step.Capability), func(offering generation.Offering) bool {
 			return (step.OfferingID == "" || step.OfferingID == offering.ID) && chargesForModel(offering)
 		})
+	})
+}
+
+// planMustCharge reports a plan with a step that only paid services can run.
+func (executor *Executor) planMustCharge(steps []proposedProcessingStep) bool {
+	return slices.ContainsFunc(steps, func(step proposedProcessingStep) bool {
+		var running []selectedOffering
+		for _, offering := range executor.availableOfferings(step.Capability) {
+			if step.OfferingID == "" || step.OfferingID == offering.ID {
+				running = append(running, selectedOffering{offering: offering})
+			}
+		}
+		return allCharge(running)
 	})
 }
 

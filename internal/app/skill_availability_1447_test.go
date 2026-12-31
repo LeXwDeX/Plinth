@@ -277,7 +277,7 @@ func TestSkillAvailabilityFollowsTheSchemaForEveryImageModel1447(t *testing.T) {
 		}
 	}
 	for model, supported := range map[string]bool{
-		"gpt-image-2.6-sunburst": true, "nano-banana-pro": true, "nano-banana-2": true, "gemini-nano-banana-3": true, "doubao-seedream-5-5-261028": false,
+		"gpt-image-2.6-sunburst": true, "nano-banana-3": true, "gemini-nano-banana-3": true, "doubao-seedream-5-5-261028": false,
 	} {
 		if got, listed := want[model]; listed && got != supported {
 			t.Errorf("%s declares the Skill feature = %v, want %v", model, got, supported)
@@ -449,7 +449,7 @@ func TestStyleSkillOnAnUnsupportedModelIsRefusedBeforeSubmission1447(t *testing.
 		if len(pictures) != 0 || rig.tasks() != 0 {
 			t.Errorf("%s: %d picture requests, %d tasks", name, len(pictures), rig.tasks())
 		}
-		if !strings.Contains(answer, rig.app.schema.Chat.Skills.StyleModelReason(seedream)) || !strings.Contains(answer, "nano-banana-pro") {
+		if !strings.Contains(answer, rig.app.schema.Chat.Skills.StyleModelReason(seedream)) || !strings.Contains(answer, "nano-banana-3") {
 			t.Errorf("%s: the Agent was not told why: %s", name, answer[max(0, len(answer)-1500):])
 		}
 	}

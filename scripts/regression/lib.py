@@ -299,7 +299,8 @@ def three_view_marker(four=False):
 def replies(api, sid):
     _, body = api.json("GET", f"/api/chat/sessions/{sid}/messages")
     messages = body if isinstance(body, list) else (body.get("messages") or body.get("data") or [])
-    done = [m for m in messages if m.get("role") == "assistant" and str(m.get("content") or "").strip()
+    # A turn still running already carries the text written before its tool calls, so the flag decides.
+    done = [m for m in messages if m.get("role") == "assistant" and not m.get("isPending") and str(m.get("content") or "").strip()
             and not str(m.get("content") or "").startswith("__GENERATING__")]
     return done, messages
 

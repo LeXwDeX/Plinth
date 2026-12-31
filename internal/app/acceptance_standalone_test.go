@@ -67,7 +67,7 @@ func TestAcceptanceStandaloneBindsInputAndKeepsOneStartAcrossRestart(t *testing.
 		offering   generation.OfferingID
 	}{
 		{generation.TextTo3D, "meshy/meshy-7.5/text-to-3d"},
-		{generation.TextToImage, "meshy/nano-banana-pro/text-to-image"},
+		{generation.TextToImage, "meshy/nano-banana-3/text-to-image"},
 	} {
 		t.Run(string(entry.capability), func(t *testing.T) {
 			r := newAcceptanceTestRig(t)

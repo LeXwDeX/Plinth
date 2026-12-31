@@ -1003,12 +1003,99 @@ func (service *Service) otherModelsInChoiceText(quote choiceStepQuote, action *C
 			continue
 		}
 		title := modelWords(modelTitle(offering))
-		if title != quoted && slices.Contains(models, offering.ModelID) && !slices.Contains(named, offering.ModelID) &&
-			(namesModel(words, title) || namesModel(words, modelWords(offering.ModelID))) {
+		names := namesModel(words, title) || namesModel(words, modelWords(offering.ModelID))
+		if title == quoted {
+			names = namesSameTitledModel(words, title, quote.offering, offering)
+		}
+		if names && slices.Contains(models, offering.ModelID) && !slices.Contains(named, offering.ModelID) {
 			named = append(named, offering.ModelID)
 		}
 	}
 	return named
+}
+
+// NamedTwin returns the Offering of others that a person's text names, sold by
+// another provider under chosen's title (#1471: Nano Banana 3 of Google and of
+// Meshy). None when the text names chosen just as clearly. A mention that
+// declined reports at its offset ("not Meshy's Nano Banana 3") names nothing.
+func NamedTwin(text string, chosen generation.Offering, others []generation.Offering, declined func(text string, at int) bool) (generation.Offering, bool) {
+	// A line break ends a clause, and modelWords folds it into a space.
+	words, title := modelWords(strings.ReplaceAll(text, "\n", "；")), modelWords(modelTitle(chosen))
+	for _, other := range others {
+		if other.ProviderID == chosen.ProviderID || modelWords(modelTitle(other)) != title {
+			continue
+		}
+		kept := withoutDeclined(words, title, declined, chosen, other)
+		if namesSameTitledModel(kept, title, chosen, other) {
+			return other, !namesSameTitledModel(kept, title, other, chosen)
+		}
+	}
+	return generation.Offering{}, false
+}
+
+// withoutDeclined cuts the declined mentions of same-titled models out of a
+// text (as modelWords): the model ID or the title, with the brand before it.
+func withoutDeclined(words, title string, declined func(text string, at int) bool, offerings ...generation.Offering) string {
+	var names, brands []string
+	for _, offering := range offerings {
+		names = append(names, modelWords(offering.ModelID))
+		for _, brand := range ServiceBrands(offering) {
+			brands = append(brands, ASCIILower(brand))
+		}
+	}
+	for _, name := range append(names, title) {
+		offsets := WordOffsets(words, name)
+		for index := len(offsets) - 1; index >= 0; index-- {
+			at := offsets[index]
+			start, before := at, strings.TrimRight(words[:at], " ")
+			for _, link := range []string{"的", "'s", "’s"} {
+				before = strings.TrimSuffix(before, link)
+			}
+			before = strings.TrimRight(before, " ")
+			for _, brand := range brands {
+				if strings.HasSuffix(before, brand) {
+					start = min(start, len(before)-len(brand))
+				}
+			}
+			if declined(words, start) {
+				words = words[:start] + ";" + words[at+len(name):]
+			}
+		}
+	}
+	return words
+}
+
+// namesSameTitledModel reports whether an option's text (as modelWords) names
+// other, which another provider sells under the quoted model's title (#1471:
+// Nano Banana 3 of Google and of Meshy). The title alone does not tell them
+// apart; the full name, the model ID, or the title with a brand the quoted one
+// does not have written right next to it does. A brand elsewhere in the text
+// may speak of another step ("then make it 3D with Meshy").
+func namesSameTitledModel(words, title string, quoted, other generation.Offering) bool {
+	if other.ProviderID == quoted.ProviderID {
+		return false
+	}
+	// "Nano Banana 3（Meshy）" and "Meshy 的 Nano Banana 3" are written with or
+	// without spaces, and in English as "Meshy's Nano Banana 3".
+	tight := strings.NewReplacer(" (", "(", " （", "(", "（", "(", " ）", ")", "）", ")", " 的 ", "的", " 的", "的", "的 ", "的", "'s ", " ", "’s ", " ")
+	words = tight.Replace(words)
+	if namesModel(words, tight.Replace(modelWords(other.ModelName))) {
+		return true
+	}
+	if id := modelWords(other.ModelID); id != title && namesModel(words, id) {
+		return true
+	}
+	own := ServiceBrands(quoted)
+	for _, brand := range ServiceBrands(other) {
+		if slices.ContainsFunc(own, func(name string) bool { return strings.EqualFold(name, brand) }) {
+			continue
+		}
+		brand = ASCIILower(brand)
+		if namesModel(words, brand+" "+title) || namesModel(words, brand+"的"+title) || namesModel(words, title+"("+brand) {
+			return true
+		}
+	}
+	return false
 }
 
 // namesOtherService reports whether the text of a processing option names

@@ -254,7 +254,7 @@ HYPER3D_TEXTURE = "hyper3d/texture/local-model"
 # provider -> (text-to-image, image-to-image); the matting service has one Offering.
 IMAGE_OFFERINGS = {
     # Meshy's Nano Banana images use Meshy's own text-to-image / image-to-image routes (the Meshy fake).
-    "meshy": ("meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-pro/image-to-image"),
+    "meshy": ("meshy/nano-banana-3/text-to-image", "meshy/nano-banana-3/image-to-image"),
     "openai": ("openai/gpt-image-2/text-to-image", "openai/gpt-image-2/image-to-image"),
     # Nano Banana 3 rides the native generateContent connection (GEMINI_NATIVE_BASE_URL, #1119). It is the only
     # Google image model since gemini-3-pro-image was removed (#1124); the chat/completions Gemini connection is gone.
@@ -2421,6 +2421,78 @@ def scenario_three_view(work, api, offerings):
     _three_view_budget_and_strict(work, api, offerings)
     _three_view_auto(work, api, offerings)
     _three_view_heavy_front(work, api, offerings)
+    _three_view_front_redraw(api)
+
+
+def _restart_front(api, session, seconds=20):
+    """Draws the front view again as the person does on its card, once the stop has settled."""
+    status, state, before, end = None, None, len(session_tasks(api, session)), time.time() + seconds
+    while time.time() < end:
+        group = _three_view_group(api, session) or {}
+        front = next((slot for slot in group.get("slots") or [] if slot.get("key") == "front"), {})
+        state = front.get("status")
+        if state == "succeeded":
+            break
+        action = "retry" if front.get("retryable") else "start" if front.get("startable") else None
+        if action:
+            status, _ = api.json("POST", f"/api/v1/chat/sessions/{session}/three-views/{group.get('run_id')}/views/front",
+                                 {"action": action, "attempt": front.get("attempt", 0)})
+            if status == 200:
+                break
+        time.sleep(0.5)
+    return status, state, before, len(session_tasks(api, session))
+
+
+def _three_view_front_redraw(api):
+    """A front view the consistency check refuses is drawn once more, while the chat call
+    keeps the first attempt's Task. The turn must go on after the redraw and end by
+    itself, and a stop during or after the redraw must end it too: before the fix both
+    met a checkpoint conflict, and the reply stayed pending for good. The reference is
+    fifteen loose blocks, more parts than a front view may have, so the fake's picture
+    of it is refused every time."""
+    blocks = [((x, y, x + 10, y + 10), (52, 58, 70)) for x in (16, 43, 70) for y in (24, 56, 88, 120, 150)]
+    picture = upload_asset(api, "loose-blocks.png", make_picture(96, 192, (255, 255, 255), blocks), "image/png")
+    if not picture:
+        record("three-view front redraw: upload the reference picture", False, "upload refused")
+        return
+    marker = "[[fake:tool:create_three_view " + json.dumps(
+        {"reference_image_indices": [1], "subject_type": "humanoid", "purpose": "design_sheet"}) + "]]"
+    for stop in (False, True):
+        label = "three-view front redraw, stopped" if stop else "three-view front redraw"
+        session = new_session(api)
+        api.json("PUT", f"/api/v1/chat/sessions/{session}/approval", {"approvalMode": "auto"})
+        status, _ = _send_chat(api, session, {"content": "生成三视图 " + marker, "creative_domain": "image",
+                                               "ai_model": THREE_VIEW_IMAGE,
+                                               "image_urls": [f"/api/v1/assets/{picture}"]})
+        if status not in (200, 201, 202):
+            record(f"{label}: start the views", False, f"send {status}")
+            continue
+        front, stopped = {}, None
+        end = time.time() + 60
+        while time.time() < end:
+            slots = (_three_view_group(api, session) or {}).get("slots") or []
+            front = next((slot for slot in slots if slot.get("key") == "front"), {})
+            if front.get("attempt") == 1:
+                break
+            time.sleep(0.05)
+        if stop:
+            # The turn may end between the read and the stop; then there is nothing to stop.
+            stopped = api.json("POST", f"/api/chat/sessions/{session}/turn/cancel", {})[1].get("stopped")
+        done = _quality_turn_done(api, session, timeout=30)
+        replies = [item for item in _quality_messages(api, session) if item.get("role") == "assistant"]
+        pending = bool(replies and replies[-1].get("isPending"))
+        tasks = len(session_tasks(api, session))
+        # A stop may land before the redraw is submitted; then there is only the first Task.
+        record(f"{label}: the turn ends and the reply is no longer pending",
+               front.get("attempt") == 1 and done and bool(replies) and not pending
+               and (tasks == 2 or (bool(stopped) and tasks == 1)),
+               f"front attempt {front.get('attempt')}, stopped {stopped}, done {done}, pending {pending}, tasks {tasks}")
+        if stopped:
+            # The redraw may have finished before the stop reached it; then its picture is there.
+            status, state, before, after = _restart_front(api, session)
+            record(f"{label}: the person can draw the front view again",
+                   (status == 200 and after == before + 1) or (status is None and state == "succeeded" and tasks == 2),
+                   f"status {status}, front {state}, tasks {before} -> {after}")
 
 
 def _three_view_auto_arm(work, api, picture_url, label, optional=()):
@@ -3883,11 +3955,11 @@ def scenario_image_purpose(api, offerings, work):
 
     # (d) the explicit 2D lock wins: a different named model is refused before
     # submission, and a later call without a model runs the locked one.
-    lock = api.json("PUT", f"/api/v1/chat/sessions/{session}/model2d", {"explicit_model_2d": "nano-banana-2"})
-    record("#239 2D lock writes", lock[0] == 200 and "nano-banana-2" in json.dumps(lock[1]),
+    lock = api.json("PUT", f"/api/v1/chat/sessions/{session}/model2d", {"explicit_model_2d": "nano-banana-3"})
+    record("#239 2D lock writes", lock[0] == 200 and "nano-banana-3" in json.dumps(lock[1]),
            f"status={lock[0]} body={lock[1]}")
     before_tasks = {item.get("id") for item in session_tasks(api, session)}
-    conflict = ('[[fake:tool:refine_image {"model":"nano-banana-pro","prompt":"a red cube"}]]')
+    conflict = ('[[fake:tool:refine_image {"model":"gemini-nano-banana-3","prompt":"a red cube"}]]')
     _image_message(api, session, "用另一个模型画 " + conflict)
     no_task = {item.get("id") for item in session_tasks(api, session)} == before_tasks
     contents = _checkpoint_completed_contents(work, "main", session)
@@ -3907,7 +3979,7 @@ def scenario_image_purpose(api, offerings, work):
                 task = wait_task(api, fresh[0]["id"], 90)
                 break
             time.sleep(0.5)
-        record("#239 locked 2D model runs", task.get("offering_id") == "meshy/nano-banana-2/text-to-image",
+        record("#239 locked 2D model runs", task.get("offering_id") == "meshy/nano-banana-3/text-to-image",
                f"offering={task.get('offering_id')} state={task.get('state')}")
 
     # (e) a single-subject, solid-background picture passes the 3d_input
@@ -5616,7 +5688,7 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
     try:
         status, body = api.json("GET", "/api/v1/offerings")
         offerings = {item["id"]: item for item in body.get("offerings", [])}
-        knowledge = (offerings.get("meshy/nano-banana-pro/text-to-image") or {}).get("knowledge") or {}
+        knowledge = (offerings.get("meshy/nano-banana-3/text-to-image") or {}).get("knowledge") or {}
         ok = (status == 200 and knowledge.get("strengths") and knowledge.get("weaknesses")
               and knowledge.get("limitations")
               and "prompt" not in knowledge and "reference_use" not in knowledge and "sources" not in knowledge)
@@ -5624,11 +5696,11 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
                f"{len(offerings)} public offerings; knowledge keys={sorted(knowledge)}")
         status, english_body = api.json("GET", "/api/v1/offerings", headers={"Accept-Language": "en"})
         english = {item["id"]: item for item in (english_body.get("offerings") or [])}
-        translated = (english.get("meshy/nano-banana-pro/text-to-image") or {}).get("knowledge") or {}
+        translated = (english.get("meshy/nano-banana-3/text-to-image") or {}).get("knowledge") or {}
         translated_strengths = translated.get("strengths") or []
         record("#249 public Offering knowledge follows the request language",
-               status == 200 and translated_strengths[:1] ==
-               ["Strong prompt following with stable complex compositions and multi-subject relations."],
+               status == 200 and bool(translated_strengths)
+               and translated_strengths[0].startswith("Google's Nano Banana 3 served by Meshy;"),
                f"status={status} strengths={translated_strengths[:1]}")
         record("#249 a disabled Offering leaves the public list", disabled_id not in offerings,
                f"disabled={disabled_id} present={disabled_id in offerings}")
@@ -5690,7 +5762,7 @@ def scenario_offering_knowledge(work, stack_binary, processes, catalog):
         if ids_only is None or image_view is None or model_view is None:
             record("#249 list_offerings turn", False, "turn did not finish")
         else:
-            sample = image_view.get("meshy/nano-banana-pro/text-to-image", {})
+            sample = image_view.get("meshy/nano-banana-3/text-to-image", {})
             sample_knowledge = sample.get("knowledge") or {}
             record("#249 list_offerings projects knowledge",
                    bool(sample_knowledge.get("strengths")) and bool(sample_knowledge.get("prompt"))

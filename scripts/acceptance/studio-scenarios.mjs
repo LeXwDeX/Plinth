@@ -758,11 +758,11 @@ scenarios.s1 = async (page) => {
     return `版本条：${tiles.join(' / ')}`;
   }, { needs: ['6'], key: true });
 
-  await step(page, S, '8', '改 2D 模型为 Nano Banana Pro，舞台头点“局部重绘”', '提示不支持蒙版并提供一键切换；切换后进入蒙版', async () => {
+  await step(page, S, '8', '改 2D 模型为 Nano Banana 3 (Meshy)，舞台头点“局部重绘”', '提示不支持蒙版并提供一键切换；切换后进入蒙版', async () => {
     // Back to the picked candidate (@img5) in 2D v1.
     await page.locator('[data-testid=version-tile] button').first().click();
     await page.waitForTimeout(900);
-    await pickModel(page, 'image', 'Nano Banana Pro');
+    await pickModel(page, 'image', 'Nano Banana 3 (Meshy)');
     await page.getByLabel('局部重绘').first().click();
     const dialog = page.getByRole('dialog').filter({ hasText: '不支持局部重绘' });
     await dialog.waitFor({ timeout: 5000 });

@@ -1053,6 +1053,15 @@ func validateChatProcessing(processing ChatProcessingSchema) error {
 	if text := processing.RebuildCorrection; text != "" && !strings.Contains(text, "{model}") {
 		return errors.New("chat.processing.rebuild_correction 须包含 {model}")
 	}
+	if text := processing.PartCorrection; text != "" && (!strings.Contains(text, "{parts}") || !strings.Contains(text, "{source}")) {
+		return errors.New("chat.processing.part_correction 须包含 {parts} 与 {source}")
+	}
+	if text := processing.SellerCorrection; text != "" && (!strings.Contains(text, "{named}") || !strings.Contains(text, "{requested}")) {
+		return errors.New("chat.processing.seller_correction 须包含 {named} 与 {requested}")
+	}
+	if text := processing.SplitSource; text != "" && (!strings.Contains(text, "{parts}") || !strings.Contains(text, "{source}")) {
+		return errors.New("chat.processing.split_source 须包含 {parts} 与 {source}")
+	}
 	if text := processing.PictureCorrection; text != "" && !strings.Contains(text, "{pictures}") {
 		return errors.New("chat.processing.picture_correction 须包含 {pictures}")
 	}

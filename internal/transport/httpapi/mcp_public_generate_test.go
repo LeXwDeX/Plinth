@@ -579,6 +579,10 @@ func TestMCPRetiredServiceNamesItsSuccessor_1430(t *testing.T) {
 		"text":               {"create_model", "meshy/meshy-7.1/text-to-3d", "meshy/meshy-7.5/text-to-3d", map[string]any{"prompt": "x"}},
 		"image":              {"create_model", "meshy/meshy-7.1/image-to-3d", "meshy/meshy-7.5/image-to-3d", map[string]any{"images": []any{picture}}},
 		"another capability": {"generate_image", "meshy/meshy-7.1/text-to-3d", "", map[string]any{"prompt": "x"}},
+		// #1471: the same for a service that left the Catalog.
+		"removed text":               {"generate_image", "meshy/nano-banana-pro/text-to-image", "meshy/nano-banana-3/text-to-image", map[string]any{"prompt": "x"}},
+		"removed edit":               {"generate_image", "meshy/nano-banana-2/image-to-image", "meshy/nano-banana-3/image-to-image", map[string]any{"prompt": "x", "images": []any{picture}}},
+		"removed another capability": {"create_model", "meshy/nano-banana-pro/text-to-image", "", map[string]any{"prompt": "x"}},
 	} {
 		before := f.countRows(`SELECT COUNT(*) FROM generation_tasks`)
 		test.args["service"], test.args["idempotency_key"] = test.service, idem("retired")
@@ -587,7 +591,7 @@ func TestMCPRetiredServiceNamesItsSuccessor_1430(t *testing.T) {
 			t.Errorf("%s = %s", name, result.raw)
 		}
 		if test.successor == "" {
-			if strings.Contains(result.raw, "meshy-7.5") {
+			if strings.Contains(result.raw, "meshy-7.5") || strings.Contains(result.raw, "nano-banana-3") {
 				t.Errorf("%s pointed to a service of another capability: %s", name, result.raw)
 			}
 		} else if !strings.Contains(result.raw, test.service) || !strings.Contains(result.raw, test.successor) {
@@ -1371,7 +1375,7 @@ func TestMCPGenerateImageMaskIsRefusedBeforeStarting(t *testing.T) {
 		"jpeg first picture":     {map[string]any{"prompt": "x", "images": []any{jpegReference, reference}, "mask": mask}, "mask_format_mismatch"},
 		"another owner's mask":   {map[string]any{"prompt": "x", "images": []any{reference}, "mask": foreign}, "image_not_found"},
 		"no picture":             {map[string]any{"prompt": "x", "mask": small}, "mask_not_supported"},
-		"service without a mask": {map[string]any{"prompt": "x", "images": []any{reference}, "mask": small, "service": "meshy/nano-banana-pro/image-to-image"}, "mask_not_supported"},
+		"service without a mask": {map[string]any{"prompt": "x", "images": []any{reference}, "mask": small, "service": "meshy/nano-banana-3/image-to-image"}, "mask_not_supported"},
 	} {
 		args := test.args
 		args["idempotency_key"] = idem("mask-refused")

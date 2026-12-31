@@ -14,12 +14,12 @@ import (
 
 // #1081: the list the person confirms states what all its steps cost per unit,
 // from the current Catalog, and how many steps have no usable quote. A service
-// that is gone or disabled quotes nothing, whatever price it still declares.
+// that is gone (#1471: Nano Banana Pro) or disabled quotes nothing, whatever price it still declares.
 func TestAssetListReadStatesTheEstimatePerUnit1081(t *testing.T) {
 	t.Parallel()
 	harness := newAssetListHTTPHarness(t)
 	next := 0
-	offerings := []string{"meshy/meshy-7.5/text-to-3d", "tripo/tripo-v3.1-full/text-to-3d", "retired/text-to-3d", "tripo/tripo-v3.1/text-to-3d"}
+	offerings := []string{"meshy/meshy-7.5/text-to-3d", "tripo/tripo-v3.1-full/text-to-3d", "meshy/nano-banana-pro/text-to-image", "tripo/tripo-v3.1/text-to-3d"}
 	harness.seed = assetListSeedServiceWith(t, harness.repository, func() time.Time { return time.Now().UTC() },
 		func(string) string { next++; return offerings[(next-1)%len(offerings)] })
 	list := harness.propose(t, "owner-a", harness.projectID, harness.sessionID, "Pack", []assetlist.ItemInput{

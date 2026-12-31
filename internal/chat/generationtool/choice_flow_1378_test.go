@@ -396,8 +396,9 @@ func TestAnApprovalCardAlreadyShowsThePrice_1378(t *testing.T) {
 			t.Fatalf("%s: result = %+v submits=%d", mode, result, run.gateway.submitCount)
 		}
 	}
-	run := pickedCard1361(t, "manual", imageStep1361("text-to-image", ""), nano2x1361+"text-to-image")
-	result := run.call("call-1", "refine_image", `{"prompt":"a chair","model":"nano-banana-pro"}`, chat.TurnOptions{})
+	run := pickedCard1361(t, "manual", imageStep1361("text-to-image", ""), nano31361+"text-to-image")
+	run.showed("3")
+	result := run.call("call-1", "refine_image", `{"prompt":"a chair","model":"nano-banana-3"}`, chat.TurnOptions{})
 	if !result.NoSubmission || !strings.Contains(result.AgentContent, correct1361) {
 		t.Fatalf("result = %+v; want the correction", result)
 	}

@@ -3231,7 +3231,7 @@
       ],
       "category": "request-validation",
       "status": "constructed",
-      "behavior": "ai_model 必填且取十个之一，aspect_ratio 七值且 3:2、2:3 只给 GPT Image 模型，generate_multi_view 与 aspect_ratio 冲突；图生图接受 1–5 张 reference_image_urls 或成功任务的 input_task_id（任务优先）（#542）。",
+      "behavior": "ai_model 必填且取十一个之一（nano-banana-3 自 2026-12-17 起可用，#1471），aspect_ratio 七值且 3:2、2:3 只给 GPT Image 模型，generate_multi_view 与 aspect_ratio 冲突；图生图接受 1–5 张 reference_image_urls 或成功任务的 input_task_id（任务优先）（#542）。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/en/api/text-to-image",
@@ -3240,11 +3240,15 @@
         {
           "source": "https://docs.meshy.ai/en/api/image-to-image",
           "section": "Image to image"
+        },
+        {
+          "source": "https://docs.meshy.ai/en/api/changelog",
+          "section": "2026-12-17：Added Nano Banana 3（2026-12-30 读取，#1471）"
         }
       ],
-      "checked_at": "2026-11-25",
+      "checked_at": "2026-12-30",
       "why_not_real": "拒绝从未向真实 API 请求过，拒绝文案为构造",
-      "note": "2026-11-25 复核与 Text to image、Image to image 页一致。"
+      "note": "2026-11-25 复核与 Text to image、Image to image 页一致。2026-12-30 复读：新增 nano-banana-3，参数与 nano-banana-2-1 相同（Changelog 2026-12-17）；页面拒绝 3:2、2:3 的名单没写到它，但写明这两个比例只给 GPT Image 模型，fake 按后者拒绝。"
     },
     {
       "id": "meshy-openapi-v1/image-to-3d-request",
@@ -3843,14 +3847,18 @@
       ],
       "category": "pricing",
       "status": "constructed",
-      "behavior": "Catalog 自 #626（2026-12-02 批）起为 11 个 Meshy 固定价 Offering 声明 native_pricing（meshy.credit，只有基础价，无附加项、无同意参数）：nano-banana-pro 文生图与图生图 9、nano-banana-2 文生图与图生图 6、remesh 5、rigging 5、animation 3（每次一个动作）、uv-unwrap 5、resize 1、multi-color-print 10、prime text-to-motion 10；revision 2026-12-02.626.1。提交时冻结的原生报价即这一个基础价；fake 的 consumed_credits 与之同表（core.Credits）。meshy/processing/convert（1）自 #1081（2026-12-23）起同样声明 native_pricing（meshy.credit，基础 1），自动补齐的上限改按该单位封顶。",
+      "behavior": "Catalog 自 #626（2026-12-02 批）起为 11 个 Meshy 固定价 Offering 声明 native_pricing（meshy.credit，只有基础价，无附加项、无同意参数）：nano-banana-pro 文生图与图生图 9、nano-banana-2 文生图与图生图 6、remesh 5、rigging 5、animation 3（每次一个动作）、uv-unwrap 5、resize 1、multi-color-print 10、prime text-to-motion 10；revision 2026-12-02.626.1。提交时冻结的原生报价即这一个基础价；fake 的 consumed_credits 与之同表（core.Credits）。meshy/processing/convert（1）自 #1081（2026-12-23）起同样声明 native_pricing（meshy.credit，基础 1），自动补齐的上限改按该单位封顶。nano-banana-pro 与 nano-banana-2 的四个 Offering 自 #1471 起删除，换成 nano-banana-3 文生图与图生图各 4（revision 2026-12-30.1471.1），这组固定价 Offering 因此少两个。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/en/api/pricing",
           "section": "Pricing：Nano Banana Pro 9、Nano Banana 2 6（文生图与图生图）、Remesh 5、Auto-Rigging 5、Animation 3、UV Unwrap 5、Resize 1、Multi-Color Print 10、Text to Motion 10，2026-12-02 复核（#626）"
+        },
+        {
+          "source": "https://docs.meshy.ai/en/api/pricing",
+          "section": "Pricing：Nano Banana 3 文生图与图生图 4（2026-12-30 读取，#1471）"
         }
       ],
-      "checked_at": "2026-12-02",
+      "checked_at": "2026-12-30",
       "why_not_real": "这批没有发起真实调用。单项价格在 pricing-observed（nano-banana-pro 9、remesh 5、rigging 5、动画 3、resize 1，real）与 pricing-568-unrecorded（其余，constructed）里出现过，但都早于原生报价冻结；没有一次提交时冻结的 meshy.credit 报价与上游 consumed_credits 对账的真实样本"
     },
     {
@@ -7553,7 +7561,7 @@
       ],
       "category": "request-validation",
       "status": "constructed",
-      "behavior": "v2 文生图（#947）：ai_model（nano-banana、nano-banana-2、nano-banana-2-lite、nano-banana-2-1、nano-banana-pro 与五个 GPT Image 名，区分大小写）与 prompt 必填（缺失答 400 parameter_missing，全空白或不在枚举内答 400 parameter_invalid_value）；v1 的 remove_background 已移除，哪怕给 false 也答 400 parameter_unknown 并提示改用 background；页面没有定义的字段答 parameter_unknown；background 取 transparent（默认）或 opaque；aspect_ratio 取七种，3:2 与 2:3 只收 GPT Image 系（nano-banana 答 400）；generate_multi_view 为 true 时不得带 aspect_ratio（页面原文 aspect_ratio cannot be set when generate_multi_view is true）也不得带 background opaque（页面原文 background cannot be opaque when generate_multi_view is true），都答 400 parameters_conflict；pose_mode 取 a-pose 或 t-pose。拒绝码里页面只写了状态与文案的，码是构造的（parameters_conflict、parameter_invalid_value 取自 Errors 页的码表）。",
+      "behavior": "v2 文生图（#947）：ai_model（nano-banana、nano-banana-2、nano-banana-2-lite、nano-banana-2-1、nano-banana-3（#1471）、nano-banana-pro 与五个 GPT Image 名，区分大小写）与 prompt 必填（缺失答 400 parameter_missing，全空白或不在枚举内答 400 parameter_invalid_value）；v1 的 remove_background 已移除，哪怕给 false 也答 400 parameter_unknown 并提示改用 background；页面没有定义的字段答 parameter_unknown；background 取 transparent（默认）或 opaque；aspect_ratio 取七种，3:2 与 2:3 只收 GPT Image 系（nano-banana 答 400）；generate_multi_view 为 true 时不得带 aspect_ratio（页面原文 aspect_ratio cannot be set when generate_multi_view is true）也不得带 background opaque（页面原文 background cannot be opaque when generate_multi_view is true），都答 400 parameters_conflict；pose_mode 取 a-pose 或 t-pose。拒绝码里页面只写了状态与文案的，码是构造的（parameters_conflict、parameter_invalid_value 取自 Errors 页的码表）。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/api/v2/text-to-image",
@@ -7566,11 +7574,15 @@
         {
           "source": "https://docs.meshy.ai/api/v2/errors.md",
           "section": "Request error codes（2026-12-09 读取，#947）"
+        },
+        {
+          "source": "https://docs.meshy.ai/en/api/changelog",
+          "section": "2026-12-17：nano-banana-3 可用于 v1 与 v2，参数同 nano-banana-2-1，每次 4 积分，不需要 Pro 套餐，带 pose_mode 时保留所选模型（2026-12-30 读取，#1471）"
         }
       ],
-      "checked_at": "2026-12-09",
+      "checked_at": "2026-12-30",
       "why_not_real": "v2 文生图没有真实请求过；v1 同端点只有创建与轮询的真实样本，没有这些拒绝的真实文案",
-      "note": "nano-banana-pro 与带 pose_mode 的 nano-banana 在低于 Pro 的套餐上答 402，fake 以注入场景 plan-too-low 模拟（见 meshy-openapi-v2/plan-upgrade-402）；ai_model 取值、aspect_ratio 枚举、3:2 的限制与两条互斥文案均出自页面。"
+      "note": "nano-banana-pro 与带 pose_mode 的 nano-banana 在低于 Pro 的套餐上答 402，fake 以注入场景 plan-too-low 模拟（见 meshy-openapi-v2/plan-upgrade-402）；nano-banana-3 不要求 Pro 套餐（Changelog 2026-12-17）；ai_model 取值、aspect_ratio 枚举、3:2 的限制与两条互斥文案均出自页面。"
     },
     {
       "id": "meshy-openapi-v2/image-to-image-request",
@@ -7619,9 +7631,13 @@
         {
           "source": "https://docs.meshy.ai/api/v2/tasks.md",
           "section": "The task object（2026-12-09 读取，#947）"
+        },
+        {
+          "source": "https://docs.meshy.ai/en/api/changelog",
+          "section": "2026-12-17：nano-banana-3 可用于 v1 与 v2，参数同 nano-banana-2-1，每次 4 积分，不需要 Pro 套餐，带 pose_mode 时保留所选模型（2026-12-30 读取，#1471）"
         }
       ],
-      "checked_at": "2026-12-09",
+      "checked_at": "2026-12-30",
       "why_not_real": "v2 图片任务没有真实请求过；真实 v1 样本只有 nano-banana-pro 与 nano-banana-2 的 1:1 单图",
       "note": "fake 的透明底是按页面“Meshy 移除背景、返回透明 PNG”画的；真实输出是否带 alpha、抠图质量没有样本（页面还写移除失败时任务仍成功并返回原图，fake 不模拟失败）。"
     },
@@ -7635,7 +7651,7 @@
       ],
       "category": "pricing",
       "status": "constructed",
-      "behavior": "按 Pricing 页（2026-12-09 读取）计价：文生图 nano-banana 3、nano-banana-2 6、nano-banana-2-lite 3、nano-banana-2-1 4、nano-banana-pro 9、GPT Image 系 9；图生图同价，GPT Image 系为 12。与 v1 同端点的真实价格（nano-banana-pro 9、nano-banana-2 6）一致，迁移页写明“Credits don't change”；Catalog 两个模型的 native_pricing 基础价 9 与 6 不变。",
+      "behavior": "按 Pricing 页（2026-12-09 读取）计价：文生图 nano-banana 3、nano-banana-2 6、nano-banana-2-lite 3、nano-banana-2-1 4、nano-banana-3 4（2026-12-30 读取，#1471）、nano-banana-pro 9、GPT Image 系 9；图生图同价，GPT Image 系为 12。与 v1 同端点的真实价格（nano-banana-pro 9、nano-banana-2 6）一致，迁移页写明“Credits don't change”；Catalog 自 #1471 起只有 nano-banana-3，native_pricing 基础价 4。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/api/pricing.md",
@@ -7644,10 +7660,14 @@
         {
           "source": "https://docs.meshy.ai/api/migrate-to-v2/reference",
           "section": "Text to Image and Image to Image：Credits don't change（2026-12-09 读取，#947）"
+        },
+        {
+          "source": "https://docs.meshy.ai/en/api/changelog",
+          "section": "2026-12-17：nano-banana-3 可用于 v1 与 v2，参数同 nano-banana-2-1，每次 4 积分，不需要 Pro 套餐，带 pose_mode 时保留所选模型（2026-12-30 读取，#1471）"
         }
       ],
-      "checked_at": "2026-12-09",
-      "why_not_real": "v2 路由没有真实扣费过；v1 同 Offering 的价格有真实样本（nano-banana-pro 9、nano-banana-2 6）"
+      "checked_at": "2026-12-30",
+      "why_not_real": "v2 路由没有真实扣费过；v1 同 Offering 的价格有真实样本（nano-banana-pro 9、nano-banana-2 6），nano-banana-3 没有真实样本"
     },
     {
       "id": "meshy-openapi-v2/plan-upgrade-402",
@@ -7659,7 +7679,7 @@
       ],
       "category": "error-code-and-text",
       "status": "constructed",
-      "behavior": "注入场景 plan-too-low（账号低于 Pro）时，页面写明需要 Pro 的请求答 402，错误体为 {type: permission_denied, code: plan_upgrade_required, message, doc_url: null}：nano-banana-pro（文生图带不带 pose_mode 都是，图生图同样），以及带 pose_mode 的 nano-banana；其余请求照常受理。不注入时账号视为 Pro。页面没有写带 pose_mode 的 nano-banana-2 等模型需要什么套餐，fake 不拒绝；免费套餐拒绝大多数创建请求的行为没有模拟。",
+      "behavior": "注入场景 plan-too-low（账号低于 Pro）时，页面写明需要 Pro 的请求答 402，错误体为 {type: permission_denied, code: plan_upgrade_required, message, doc_url: null}：nano-banana-pro（文生图带不带 pose_mode 都是，图生图同样），以及带 pose_mode 的 nano-banana；其余请求照常受理，nano-banana-3 带不带 pose_mode 都受理（#1471）。不注入时账号视为 Pro。页面没有写带 pose_mode 的 nano-banana-2 等模型需要什么套餐，fake 不拒绝；免费套餐拒绝大多数创建请求的行为没有模拟。",
       "basis": [
         {
           "source": "https://docs.meshy.ai/api/v2/errors.md",
@@ -7668,9 +7688,13 @@
         {
           "source": "https://docs.meshy.ai/api/v2/text-to-image",
           "section": "pose_mode 与 Failure modes：402 的套餐条件（2026-12-22 读取，#1194）"
+        },
+        {
+          "source": "https://docs.meshy.ai/en/api/changelog",
+          "section": "2026-12-17：nano-banana-3 可用于 v1 与 v2，参数同 nano-banana-2-1，每次 4 积分，不需要 Pro 套餐，带 pose_mode 时保留所选模型（2026-12-30 读取，#1471）"
         }
       ],
-      "checked_at": "2026-12-22",
+      "checked_at": "2026-12-30",
       "why_not_real": "没有用低于 Pro 的套餐真实请求过；页面只给出状态、type 与 code，message 是构造的",
       "note": "普通余额不足（insufficient-balance）与 Key 额度（key-quota）场景不变。"
     },

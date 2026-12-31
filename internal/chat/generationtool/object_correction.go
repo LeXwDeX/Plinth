@@ -11,9 +11,10 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
-// #1463: two paid 3D calls the source check of processing steps (#1462) never
-// sees. The Agent makes a new model although the person asked for a step on an
-// existing one, or it sends a picture the person did not mean. Like #753 the
+// #1463: paid calls the source check of processing steps (#1462) never sees.
+// The Agent makes a new model although the person asked for a step on an
+// existing one, sends a picture the person did not mean, or runs a model from
+// another provider than the one they named (#1471). Like #753 the
 // call goes back to the Agent once and the person sees nothing of it; the same
 // call in a later round runs. Everything read here is stored with the turn, so
 // a replay after a restart decides the same.
@@ -21,10 +22,18 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 	latest := executor.latestUserIndex(command.History, len(command.History))
 	options := command.Options
 	if latest < 0 || command.History[latest].ServerGenerated || options.PlanContinuation != "" || options.InputSource != "" ||
-		options.Multiview != nil || executor.answersCard(ctx, command) {
+		options.Multiview != nil {
 		return chat.ToolResult{}, false
 	}
-	text := executor.objectMismatch(ctx, command, latest)
+	mismatch := executor.objectMismatch
+	if executor.answersCard(ctx, command) {
+		// A card's answer says nothing new about pictures or a new model, but it
+		// goes on with the part the card was opened for (#1466).
+		mismatch = func(ctx context.Context, command chat.ToolCommand, latest int) (correctionKind, string) {
+			return correctedPart, executor.otherPart(ctx, command, latest)
+		}
+	}
+	kind, text := mismatch(ctx, command, latest)
 	if text == "" {
 		return chat.ToolResult{}, false
 	}
@@ -34,7 +43,14 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 		return chat.ToolResult{}, false
 	}
 	for _, call := range command.EarlierCalls {
-		if chat.ToolCallRound(call.ID) < round && executor.mismatchedBefore(ctx, command, call, latest) {
+		if chat.ToolCallRound(call.ID) >= round {
+			continue
+		}
+		// A call insists only on what it was handed back for: a rebuild, part or
+		// provider corrected before is no yes to a wrong picture, and the other
+		// way round (#1466, #1471). Another part is a new mistake as well.
+		if before, earlier := executor.earlierMismatch(ctx, command, call, latest, mismatch); earlier != "" && before == kind &&
+			(kind != correctedPart || earlier == text) {
 			return chat.ToolResult{}, false
 		}
 	}
@@ -44,23 +60,83 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 	return chat.ToolResult{Error: text, NoSubmission: true, NotFailure: true}, true
 }
 
-func (executor *Executor) mismatchedBefore(ctx context.Context, command chat.ToolCommand, call chat.ToolCall, latest int) bool {
+// earlierMismatch is the correction an earlier call of the reply got; "" for none.
+func (executor *Executor) earlierMismatch(ctx context.Context, command chat.ToolCommand, call chat.ToolCall, latest int,
+	mismatch func(context.Context, chat.ToolCommand, int) (correctionKind, string)) (correctionKind, string) {
 	for _, tool := range executor.chat.Tools {
 		if tool.Name == call.Name {
 			command.Tool = tool
 			command.Call.ID, command.Call.Name, command.Call.Arguments = call.ID, call.Name, call.Arguments
-			return executor.objectMismatch(ctx, command, latest) != ""
+			return mismatch(ctx, command, latest)
 		}
 	}
-	return false
+	return 0, ""
 }
 
+// correctionKind is what a call was handed back for.
+type correctionKind int
+
+const (
+	correctedRebuild correctionKind = iota + 1
+	correctedPart
+	correctedSeller
+	correctedPicture
+)
+
 // objectMismatch is the correction a call needs; "" when it fits.
-func (executor *Executor) objectMismatch(ctx context.Context, command chat.ToolCommand, latest int) string {
+func (executor *Executor) objectMismatch(ctx context.Context, command chat.ToolCommand, latest int) (correctionKind, string) {
 	if text := executor.rebuildInsteadOfStep(ctx, command, latest); text != "" {
-		return text
+		return correctedRebuild, text
 	}
-	return executor.otherPicture(command, latest)
+	if text := executor.otherPart(ctx, command, latest); text != "" {
+		return correctedPart, text
+	}
+	if text := executor.otherSeller(command, latest); text != "" {
+		return correctedSeller, text
+	}
+	return correctedPicture, executor.otherPicture(command, latest)
+}
+
+// otherSeller: the message names a model by the provider that sells it, and the
+// call would run the model of the same title from another one (#1471). The model
+// IDs of the two look alike, so the Agent takes the wrong one. A model the
+// person picked for the session is left alone, and one they declined ("not
+// Meshy's") is not named.
+func (executor *Executor) otherSeller(command chat.ToolCommand, latest int) string {
+	template := executor.chat.Processing.SellerCorrection
+	if template == "" || command.Tool.Processing != nil || command.Tool.ModelArgument == "" {
+		return ""
+	}
+	var arguments map[string]json.RawMessage
+	if json.Unmarshal(command.Call.Arguments, &arguments) != nil {
+		return ""
+	}
+	// The step runs with or without pictures; either way the ids differ alike.
+	for _, capability := range []generation.Capability{command.Tool.FallbackCapability, command.Tool.Capability} {
+		if capability == "" {
+			continue
+		}
+		choice, err := executor.chooseOffering(command, capability, arguments, modelInput{}, "")
+		if err != nil || choice.Offering.ID == "" || choice.Source == "user" {
+			continue
+		}
+		available := slices.DeleteFunc(slices.Clone(executor.gateway.Offerings(capability)), func(offering generation.Offering) bool {
+			return !offering.Enabled || !executor.gateway.OfferingAvailable(offering.ID)
+		})
+		// The page shows names in the person's language: "Nano Banana 3 (Latest)".
+		text := strings.ToLower(command.History[latest].Content)
+		for _, offering := range append(slices.Clone(available), choice.Offering) {
+			if shown := strings.ToLower(executor.localized(command, offering.ModelName)); shown != "" {
+				text = strings.ReplaceAll(text, shown, strings.ToLower(offering.ModelName))
+			}
+		}
+		if named, found := chat.NamedTwin(text, choice.Offering, available, executor.negatedAt); found {
+			return executor.fillText(command, template,
+				"{named}", executor.localized(command, OfferingModelName(named))+" (model="+named.ModelID+")",
+				"{requested}", executor.localized(command, OfferingModelName(choice.Offering)))
+		}
+	}
+	return ""
 }
 
 // rebuildInsteadOfStep: a selected or named model, words that ask for a step
@@ -79,7 +155,11 @@ func (executor *Executor) rebuildInsteadOfStep(ctx context.Context, command chat
 		// the source check take the wrong model for the one the person meant.
 		handles := make([]string, 0, len(named))
 		for _, attachment := range named {
-			handles = append(handles, writtenHandle(text, attachment.Handle))
+			handle := writtenHandle(text, attachment.Handle)
+			if handle != attachment.Handle && !strings.Contains(text, strings.ToLower(handle)) && !executor.modelHasParts(ctx, command, attachment.TaskID) {
+				handle = attachment.Handle // "@model2 #2 号配色" is no part (#1466).
+			}
+			handles = append(handles, handle)
 		}
 		model = strings.Join(handles, ", ")
 	} else if len(command.Options.UnavailableModels) > 0 {
@@ -144,12 +224,11 @@ func (executor *Executor) asksForModelStep(capability generation.Capability, tex
 // writtenHandle is a model's handle as the lower-case text writes it: with the
 // number of the part when only a part is named (@model2#3).
 func writtenHandle(text, handle string) string {
-	_, after, found := strings.Cut(text, strings.ToLower(handle)+"#")
-	digits := len(after) - len(strings.TrimLeft(after, "0123456789"))
-	if !found || digits == 0 {
+	parts, _ := writtenParts(text, handle)
+	if len(parts) == 0 {
 		return handle
 	}
-	return handle + "#" + after[:digits]
+	return partName(handle, parts[0])
 }
 
 // otherPicture: the person named pictures (else selected some, else attached

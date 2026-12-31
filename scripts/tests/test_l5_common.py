@@ -214,16 +214,16 @@ class ChoiceCards(unittest.TestCase):
 class ChoiceOption(unittest.TestCase):
     def card(self, **extra):
         return {"id": "ch1", "options": [{"id": "default", "arguments": {"model": "gpt-image"}},
-                                         {"id": "want", "arguments": {"model": "nano-banana-pro"}}], **extra}
+                                         {"id": "want", "arguments": {"model": "nano-banana-3"}}], **extra}
 
     def test_prefers_the_requested_model(self):
         self.assertEqual(c.choice_option(self.card(allow_default=True, default_option_id="default"),
-                                         "nano-banana-pro"),
+                                         "nano-banana-3"),
                          ({"choice_id": "ch1", "option_id": "want"}, "want"))
 
     def test_option_arguments_may_be_a_json_string(self):
-        card = {"id": "ch", "options": [{"id": "want", "arguments": '{"model": "nano-banana-pro"}'}]}
-        self.assertEqual(c.choice_option(card, "nano-banana-pro"),
+        card = {"id": "ch", "options": [{"id": "want", "arguments": '{"model": "nano-banana-3"}'}]}
+        self.assertEqual(c.choice_option(card, "nano-banana-3"),
                          ({"choice_id": "ch", "option_id": "want"}, "want"))
 
     def test_falls_back_to_default_then_recommended(self):
@@ -262,9 +262,9 @@ class RecordingClient:
 class ModelLock(unittest.TestCase):
     def test_locks_the_2d_picker(self):
         client = RecordingClient()
-        c.Live(client, None, None).lock_model_2d("s1", "nano-banana-pro")
+        c.Live(client, None, None).lock_model_2d("s1", "nano-banana-3")
         self.assertEqual(client.calls, [("PUT", "/api/v1/chat/sessions/s1/model2d",
-                                         {"explicit_model_2d": "nano-banana-pro"})])
+                                         {"explicit_model_2d": "nano-banana-3"})])
 
     def test_rejects_a_failed_lock(self):
         with self.assertRaises(RuntimeError):
@@ -351,19 +351,19 @@ class GenReport:
 
 
 class Generate(unittest.TestCase):
-    OFFERING = {"id": "meshy/nano-banana-pro/text-to-image", "model_id": "nano-banana-pro",
+    OFFERING = {"id": "meshy/nano-banana-3/text-to-image", "model_id": "nano-banana-3",
                 "parameters": [{"name": "aspect_ratio", "semantic": "output-size", "options": [{"value": "3:4"}]}]}
 
     def test_locks_the_model_and_reports_the_ratio(self):
-        task = {"id": "t1", "model_id": "nano-banana-pro", "offering_id": "meshy/nano-banana-pro/text-to-image",
+        task = {"id": "t1", "model_id": "nano-banana-3", "offering_id": "meshy/nano-banana-3/text-to-image",
                 "capability": "text-to-image", "state": "SUCCEEDED"}
         live, report = GenerateLive(task, (896, 1200)), GenReport()
         self.assertIs(d.generate(live, report, "s1", self.OFFERING, "portrait", "3:4"), task)
-        self.assertEqual(live.locks, [("s1", "nano-banana-pro")])
+        self.assertEqual(live.locks, [("s1", "nano-banana-3")])
         items = {item: ok for item, ok, _ in report.items}
-        self.assertTrue(items["nano-banana-pro portrait 3:4 used the requested model"])
-        self.assertTrue(items["nano-banana-pro portrait 3:4 size parameter reached the frozen task input"])
-        self.assertTrue(items["nano-banana-pro portrait 3:4 pixel ratio matches option"])
+        self.assertTrue(items["nano-banana-3 portrait 3:4 used the requested model"])
+        self.assertTrue(items["nano-banana-3 portrait 3:4 size parameter reached the frozen task input"])
+        self.assertTrue(items["nano-banana-3 portrait 3:4 pixel ratio matches option"])
 
     def test_fails_the_model_check_for_another_model(self):
         task = {"id": "t1", "model_id": "gpt-image-2.6-sunburst", "offering_id": "openai/gpt-image-2/text-to-image",
@@ -371,7 +371,7 @@ class Generate(unittest.TestCase):
         report = GenReport()
         d.generate(GenerateLive(task, (1152, 2048)), report, "s1", self.OFFERING, "portrait", "3:4")
         items = {item: ok for item, ok, _ in report.items}
-        self.assertFalse(items["nano-banana-pro portrait 3:4 used the requested model"])
+        self.assertFalse(items["nano-banana-3 portrait 3:4 used the requested model"])
 
 
 class Waiting(unittest.TestCase):
@@ -917,14 +917,14 @@ class Artifacts(unittest.TestCase):
 class Models(unittest.TestCase):
     OFFERINGS = [
         {"id": "openai/gpt-image-2/text-to-image", "model_id": "gpt-image-2.6-sunburst", "available": True},
-        {"id": "meshy/nano-banana-pro/text-to-image", "model_id": "nano-banana-pro", "available": False},
+        {"id": "meshy/nano-banana-3/text-to-image", "model_id": "nano-banana-3", "available": False},
         {"id": "gemini/x/text-to-image", "model_id": "gemini-3", "available": True},
     ]
 
     def test_model_id_not_offering_id(self):
         self.assertEqual(c.pick_model_id(self.OFFERINGS), "gpt-image-2.6-sunburst")
         self.assertEqual(c.pick_model_id(self.OFFERINGS, ("gemini",)), "gemini-3")
-        self.assertEqual(c.pick_model_id(self.OFFERINGS, ("nano-banana-pro",)), "gpt-image-2.6-sunburst")
+        self.assertEqual(c.pick_model_id(self.OFFERINGS, ("nano-banana-3",)), "gpt-image-2.6-sunburst")
         self.assertIsNone(c.pick_model_id([]))
         self.assertIsNone(c.pick_model_id([{"id": "a", "available": True}]))
 

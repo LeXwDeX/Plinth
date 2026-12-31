@@ -224,7 +224,7 @@ test('needsClickDeclaration asks for a 3D re-roll or retry even in a manual sess
 
 test('taskStartsThreeD reads the Offering Provider and capability, and treats an unknown task as 3D', () => {
   assert.equal(taskStartsThreeD({ offering_id: 'tripo/v3.1/image-to-model', capability: 'image-to-3d' }), true);
-  assert.equal(taskStartsThreeD({ offering_id: 'meshy/nano-banana-2/text-to-image', capability: 'text-to-image' }), false);
+  assert.equal(taskStartsThreeD({ offering_id: 'meshy/nano-banana-3/text-to-image', capability: 'text-to-image' }), false);
   assert.equal(taskStartsThreeD({ offering_id: 'openai/gpt-image-2/text-to-image', capability: 'text-to-image' }), false);
   assert.equal(taskStartsThreeD({ offering_id: 'matting/x/background-removal', capability: 'background-removal' }), false);
   assert.equal(taskStartsThreeD({ offering_id: 'tripo/v3.1/image-to-multiview', capability: 'image-to-multiview' }), true);

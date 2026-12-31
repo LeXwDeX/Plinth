@@ -3,7 +3,7 @@
 
 Chain (one request per step, fixed Offerings, prepare -> grants -> tasks):
 
-  t2i (nano-banana-2, T-pose humanoid) > i2i (side view of the t2i picture)
+  t2i (nano-banana-3, T-pose humanoid) > i2i (side view of the t2i picture)
   > t25_text (meshy-t2.5 text-to-3D: preview and refine inside one Task)
   > t25_image (meshy-t2.5 image-to-3D from the t2i picture, 2k)
   > multiview (meshy-7.5 multi-image, t2i + i2i, 2k geometry, 8K texture; if the service refuses 8K with a
@@ -14,10 +14,10 @@ Chain (one request per step, fixed Offerings, prepare -> grants -> tasks):
   > motion (text-to-motion, independent)
 
 Spending (Meshy credits; the Catalog's estimates, which the frozen quotes replace where a quote exists), by step:
-t2i 6, i2i 6, t25_text 15, t25_image 20, multiview 40, remesh 5, convert 1, retexture 10, rigging 5,
-animation 3, uv_unwrap 5, resize 1, analyze 0, multi_color 10, motion 10: about 137 in all. (Before #633 this
+t2i 4, i2i 4, t25_text 15, t25_image 20, multiview 40, remesh 5, convert 1, retexture 10, rigging 5,
+animation 3, uv_unwrap 5, resize 1, analyze 0, multi_color 10, motion 10: about 133 in all. (Before #633 this
 line gave the bare numbers in step order, which does not follow the chain above, so multi_color read as 0.)
-The audit's list price for the same chain is about 132 (t2.5 image-to-3D 15); the retexture step is sent at 2K, and
+The audit's list price for the same chain is about 128 (t2.5 image-to-3D 15); the retexture step is sent at 2K, and
 since #1025 its frozen quote is the official 10 (2K and 4K 10, 8K 15), no longer the old fixed 15. The unit price of a
 credit, and the price of the t2.5 refine step, are not listed by Meshy. The default ceiling --max-credits is 160:
 a step whose frozen quote would cross it, and every later step, is not sent. The 40-credit multi-image step is
@@ -88,8 +88,8 @@ PROVIDER = "meshy"
 UNIT = "Meshy credits"
 DEFAULT_CEILING = 160
 
-T2I = "meshy/nano-banana-2/text-to-image"
-I2I = "meshy/nano-banana-2/image-to-image"
+T2I = "meshy/nano-banana-3/text-to-image"
+I2I = "meshy/nano-banana-3/image-to-image"
 T25_TEXT = "meshy/meshy-t2.5/text-to-3d"
 T25_IMAGE = "meshy/meshy-t2.5/image-to-3d"
 MULTIVIEW = "meshy/meshy-7.5-multiview/image-to-3d"

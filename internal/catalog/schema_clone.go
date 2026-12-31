@@ -4,6 +4,7 @@ package catalog
 import (
 	"encoding/json"
 	schemacontract "github.com/LeXwDeX/Plinth/internal/schema"
+	"maps"
 	"reflect"
 	"slices"
 	"sync"
@@ -52,7 +53,8 @@ func cloneAssetList(source *AssetListSchema) *AssetListSchema {
 		review.ReturnReasons = make([]AssetListReturnReasonSchema, len(source.Review.ReturnReasons))
 		for index, reason := range source.Review.ReturnReasons {
 			review.ReturnReasons[index] = reason
-			review.ReturnReasons[index].Kinds = append([]string(nil), reason.Kinds...)
+			// Empty means every kind; the page reads it as a list, never null (#1474).
+			review.ReturnReasons[index].Kinds = append([]string{}, reason.Kinds...)
 		}
 		if source.Review.Archive != nil {
 			archive := *source.Review.Archive
@@ -745,6 +747,10 @@ func cloneApplication(source ApplicationSchema) ApplicationSchema {
 		len(source.Runtime.InputAssets.TypeRules),
 	)
 	result.Runtime.Frontend.RetiredGenerationModels = append([]RetiredGenerationModel(nil), source.Runtime.Frontend.RetiredGenerationModels...)
+	for index := range result.Runtime.Frontend.RetiredGenerationModels {
+		entry := &result.Runtime.Frontend.RetiredGenerationModels[index]
+		entry.OfferingIDs = maps.Clone(entry.OfferingIDs)
+	}
 	result.ProviderDeprecations = cloneProviderDeprecations(source.ProviderDeprecations)
 	result.Runtime.Frontend.ImageUpload.Conversions = make(
 		[]ImageUploadConversion, len(source.Runtime.Frontend.ImageUpload.Conversions),

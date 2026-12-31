@@ -6463,6 +6463,15 @@ type ChatProcessingSchema struct {
 	RebuildCorrection string   `json:"rebuild_correction,omitempty"`
 	ModelStepWords    []string `json:"model_step_words,omitempty"`
 	PictureCorrection string   `json:"picture_correction,omitempty"`
+	// PartCorrection ({parts}, {source}) hands a step back once when the person
+	// meant parts of a split model and the call names the whole or another part (#1466).
+	PartCorrection string `json:"part_correction,omitempty"`
+	// SellerCorrection ({named}, {requested}) hands a call back once when the message
+	// names a model by its provider and the call runs the same-titled one of another (#1471).
+	SellerCorrection string `json:"seller_correction,omitempty"`
+	// SplitSource ({source}, {parts}) asks which part a paid step should work on when
+	// its call names a whole split model but the service takes one file (#1466).
+	SplitSource string `json:"split_source,omitempty"`
 	// NewModelWords are the words by which a message asks for a model to be
 	// made (#1462). A paid step on a model the same reply made asks first when
 	// the person's message has none of them. Empty disables that question.
@@ -8099,6 +8108,11 @@ type RetiredGenerationModel struct {
 	// ModelName is the retired Offerings' model_name, for the notice.
 	ModelName        string `json:"model_name"`
 	SuccessorModelID string `json:"successor_model_id"`
+	// OfferingIDs names the Offerings the model had, by capability, once they
+	// are removed from the Catalog (#1471): a lock, plan pin or request saved
+	// under one of these ids still moves to the successor or is refused naming
+	// it. A disabled Offering that is kept needs no entry here.
+	OfferingIDs map[schemacontract.Capability]schemacontract.OfferingID `json:"offering_ids,omitempty"`
 }
 
 type ImageUploadSchema struct {
@@ -8116,8 +8130,10 @@ type ImageUploadConversion struct {
 
 type FrontendClientRoutesSchema struct {
 	Account string `json:"account"`
-	Home    string `json:"home"`
-	Login   string `json:"login"`
+	// Help is the page of the user guide (#1470). Optional: without it the top bar has no entry.
+	Help  string `json:"help,omitempty"`
+	Home  string `json:"home"`
+	Login string `json:"login"`
 }
 
 type TaskProgressRuntimeSchema struct {

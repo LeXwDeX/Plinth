@@ -1,7 +1,7 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "146f5927c0f5a239d1ecfea2b511f67f6bb5840491097ea1674065624311d4a0",
+  "catalog_sha256": "110fcea50254ce8e5dc20d5bd59f8bd77768b9eb7cb265dfdcfce6eb52787bcf",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
@@ -100,25 +100,27 @@
       "derived": 1,
       "disabled": 29,
       "disabled-zero-egress": 29,
-      "enabled": 63,
+      "enabled": 61,
       "local-no-wire": 7,
-      "missing": 2,
-      "partial": 19,
-      "real": 34,
-      "total": 92
+      "missing": 4,
+      "partial": 17,
+      "real": 32,
+      "total": 90
     },
     "units": {
       "derived": 39,
       "disabled-zero-egress": 11,
       "local-no-wire": 5,
-      "missing": 2,
-      "real": 150,
-      "total": 207
+      "missing": 4,
+      "real": 143,
+      "total": 202
     }
   },
   "incomplete": [
     "hyper3d.rodin.v1|rigging|declared:rigging",
-    "jimeng-images.v1|image-to-image|declared:api/v3/images/generations"
+    "jimeng-images.v1|image-to-image|declared:api/v3/images/generations",
+    "meshy.v2|image-to-image|declared:image-to-image",
+    "meshy.v2|text-to-image|declared:text-to-image"
   ],
   "units": [
     {
@@ -1172,6 +1174,22 @@
     {
       "adapter_key": "meshy.v2",
       "capability": "(scenario)",
+      "endpoint": "DELETE /openapi/v1/text-to-image/{id}",
+      "hosts": [
+        "api.meshy.ai"
+      ],
+      "protocols": [
+        "none"
+      ],
+      "evidence": "real",
+      "evidence_files": [
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
+      ],
+      "offerings": []
+    },
+    {
+      "adapter_key": "meshy.v2",
+      "capability": "(scenario)",
       "endpoint": "DELETE /openapi/v1/uv-unwrap/{id}",
       "hosts": [
         "api.meshy.ai"
@@ -1198,6 +1216,22 @@
       "evidence": "real",
       "evidence_files": [
         "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-processing-2026-11-20.candidate.json"
+      ],
+      "offerings": []
+    },
+    {
+      "adapter_key": "meshy.v2",
+      "capability": "(scenario)",
+      "endpoint": "GET /openapi/v1/balance",
+      "hosts": [
+        "api.meshy.ai"
+      ],
+      "protocols": [
+        "json"
+      ],
+      "evidence": "real",
+      "evidence_files": [
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
       ],
       "offerings": []
     },
@@ -1236,6 +1270,22 @@
     {
       "adapter_key": "meshy.v2",
       "capability": "(scenario)",
+      "endpoint": "GET /openapi/v1/image-to-3d/not-an-id",
+      "hosts": [
+        "api.meshy.ai"
+      ],
+      "protocols": [
+        "json"
+      ],
+      "evidence": "real",
+      "evidence_files": [
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
+      ],
+      "offerings": []
+    },
+    {
+      "adapter_key": "meshy.v2",
+      "capability": "(scenario)",
       "endpoint": "GET /openapi/v1/image-to-3d/not-an-id/stream",
       "hosts": [
         "api.meshy.ai"
@@ -1254,6 +1304,7 @@
       "capability": "(scenario)",
       "endpoint": "GET /openapi/v1/image-to-3d/{id}",
       "hosts": [
+        "api.meshy.ai",
         "example.test"
       ],
       "protocols": [
@@ -1262,7 +1313,8 @@
       "evidence": "real",
       "evidence_files": [
         "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-processing-2026-11-20.candidate.json",
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-real-round-2026-11-24.candidate.json"
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-real-round-2026-11-24.candidate.json",
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
       ],
       "offerings": []
     },
@@ -1287,6 +1339,7 @@
       "capability": "(scenario)",
       "endpoint": "GET /openapi/v1/image-to-image/{id}",
       "hosts": [
+        "api.meshy.ai",
         "example.test"
       ],
       "protocols": [
@@ -1294,7 +1347,8 @@
       ],
       "evidence": "real",
       "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-image-to-image-2026-11-23.candidate.json"
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-image-to-image-2026-11-23.candidate.json",
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-image-to-image.candidate.json"
       ],
       "offerings": []
     },
@@ -1417,6 +1471,7 @@
       "capability": "(scenario)",
       "endpoint": "GET /openapi/v1/text-to-image/{id}",
       "hosts": [
+        "api.meshy.ai",
         "example.test"
       ],
       "protocols": [
@@ -1424,7 +1479,8 @@
       ],
       "evidence": "real",
       "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-processing-2026-11-20.candidate.json"
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-processing-2026-11-20.candidate.json",
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
       ],
       "offerings": []
     },
@@ -1500,6 +1556,7 @@
       "capability": "(scenario)",
       "endpoint": "POST /openapi/v1/image-to-3d",
       "hosts": [
+        "api.meshy.ai",
         "example.test"
       ],
       "protocols": [
@@ -1507,7 +1564,8 @@
       ],
       "evidence": "real",
       "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-processing-2026-11-20.candidate.json"
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-processing-2026-11-20.candidate.json",
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
       ],
       "offerings": []
     },
@@ -1516,6 +1574,7 @@
       "capability": "(scenario)",
       "endpoint": "POST /openapi/v1/image-to-image",
       "hosts": [
+        "api.meshy.ai",
         "example.test"
       ],
       "protocols": [
@@ -1523,7 +1582,8 @@
       ],
       "evidence": "real",
       "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-image-to-image-2026-11-23.candidate.json"
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-image-to-image-2026-11-23.candidate.json",
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-image-to-image.candidate.json"
       ],
       "offerings": []
     },
@@ -1548,6 +1608,7 @@
       "capability": "(scenario)",
       "endpoint": "POST /openapi/v1/remesh",
       "hosts": [
+        "api.meshy.ai",
         "example.test"
       ],
       "protocols": [
@@ -1555,7 +1616,8 @@
       ],
       "evidence": "real",
       "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-processing-2026-11-20.candidate.json"
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-processing-2026-11-20.candidate.json",
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
       ],
       "offerings": []
     },
@@ -1613,6 +1675,7 @@
       "capability": "(scenario)",
       "endpoint": "POST /openapi/v1/text-to-image",
       "hosts": [
+        "api.meshy.ai",
         "example.test"
       ],
       "protocols": [
@@ -1620,7 +1683,8 @@
       ],
       "evidence": "real",
       "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-processing-2026-11-20.candidate.json"
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-processing-2026-11-20.candidate.json",
+        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
       ],
       "offerings": []
     },
@@ -2030,53 +2094,13 @@
     {
       "adapter_key": "meshy.v2",
       "capability": "image-to-image",
-      "endpoint": "GET /openapi/v1/image-to-image/{id}",
-      "hosts": [
-        "api.meshy.ai"
-      ],
-      "protocols": [
-        "json"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-image-to-image.candidate.json"
-      ],
+      "endpoint": "declared:image-to-image",
+      "evidence": "missing",
+      "evidence_files": [],
       "offerings": [
         {
-          "id": "meshy/nano-banana-2/image-to-image",
-          "model_id": "nano-banana-2",
-          "enabled": true
-        },
-        {
-          "id": "meshy/nano-banana-pro/image-to-image",
-          "model_id": "nano-banana-pro",
-          "enabled": true
-        }
-      ]
-    },
-    {
-      "adapter_key": "meshy.v2",
-      "capability": "image-to-image",
-      "endpoint": "POST /openapi/v1/image-to-image",
-      "hosts": [
-        "api.meshy.ai"
-      ],
-      "protocols": [
-        "json"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-image-to-image.candidate.json"
-      ],
-      "offerings": [
-        {
-          "id": "meshy/nano-banana-2/image-to-image",
-          "model_id": "nano-banana-2",
-          "enabled": true
-        },
-        {
-          "id": "meshy/nano-banana-pro/image-to-image",
-          "model_id": "nano-banana-pro",
+          "id": "meshy/nano-banana-3/image-to-image",
+          "model_id": "nano-banana-3",
           "enabled": true
         }
       ]
@@ -2998,215 +3022,13 @@
     {
       "adapter_key": "meshy.v2",
       "capability": "text-to-image",
-      "endpoint": "DELETE /openapi/v1/text-to-image/{id}",
-      "hosts": [
-        "api.meshy.ai"
-      ],
-      "protocols": [
-        "none"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
-      ],
+      "endpoint": "declared:text-to-image",
+      "evidence": "missing",
+      "evidence_files": [],
       "offerings": [
         {
-          "id": "meshy/nano-banana-2/text-to-image",
-          "model_id": "nano-banana-2",
-          "enabled": true
-        },
-        {
-          "id": "meshy/nano-banana-pro/text-to-image",
-          "model_id": "nano-banana-pro",
-          "enabled": true
-        }
-      ]
-    },
-    {
-      "adapter_key": "meshy.v2",
-      "capability": "text-to-image",
-      "endpoint": "GET /openapi/v1/balance",
-      "hosts": [
-        "api.meshy.ai"
-      ],
-      "protocols": [
-        "json"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
-      ],
-      "offerings": [
-        {
-          "id": "meshy/nano-banana-2/text-to-image",
-          "model_id": "nano-banana-2",
-          "enabled": true
-        },
-        {
-          "id": "meshy/nano-banana-pro/text-to-image",
-          "model_id": "nano-banana-pro",
-          "enabled": true
-        }
-      ]
-    },
-    {
-      "adapter_key": "meshy.v2",
-      "capability": "text-to-image",
-      "endpoint": "GET /openapi/v1/image-to-3d/not-an-id",
-      "hosts": [
-        "api.meshy.ai"
-      ],
-      "protocols": [
-        "json"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
-      ],
-      "offerings": [
-        {
-          "id": "meshy/nano-banana-2/text-to-image",
-          "model_id": "nano-banana-2",
-          "enabled": true
-        },
-        {
-          "id": "meshy/nano-banana-pro/text-to-image",
-          "model_id": "nano-banana-pro",
-          "enabled": true
-        }
-      ]
-    },
-    {
-      "adapter_key": "meshy.v2",
-      "capability": "text-to-image",
-      "endpoint": "GET /openapi/v1/image-to-3d/{id}",
-      "hosts": [
-        "api.meshy.ai"
-      ],
-      "protocols": [
-        "json"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
-      ],
-      "offerings": [
-        {
-          "id": "meshy/nano-banana-2/text-to-image",
-          "model_id": "nano-banana-2",
-          "enabled": true
-        },
-        {
-          "id": "meshy/nano-banana-pro/text-to-image",
-          "model_id": "nano-banana-pro",
-          "enabled": true
-        }
-      ]
-    },
-    {
-      "adapter_key": "meshy.v2",
-      "capability": "text-to-image",
-      "endpoint": "GET /openapi/v1/text-to-image/{id}",
-      "hosts": [
-        "api.meshy.ai"
-      ],
-      "protocols": [
-        "json"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
-      ],
-      "offerings": [
-        {
-          "id": "meshy/nano-banana-2/text-to-image",
-          "model_id": "nano-banana-2",
-          "enabled": true
-        },
-        {
-          "id": "meshy/nano-banana-pro/text-to-image",
-          "model_id": "nano-banana-pro",
-          "enabled": true
-        }
-      ]
-    },
-    {
-      "adapter_key": "meshy.v2",
-      "capability": "text-to-image",
-      "endpoint": "POST /openapi/v1/image-to-3d",
-      "hosts": [
-        "api.meshy.ai"
-      ],
-      "protocols": [
-        "json"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
-      ],
-      "offerings": [
-        {
-          "id": "meshy/nano-banana-2/text-to-image",
-          "model_id": "nano-banana-2",
-          "enabled": true
-        },
-        {
-          "id": "meshy/nano-banana-pro/text-to-image",
-          "model_id": "nano-banana-pro",
-          "enabled": true
-        }
-      ]
-    },
-    {
-      "adapter_key": "meshy.v2",
-      "capability": "text-to-image",
-      "endpoint": "POST /openapi/v1/remesh",
-      "hosts": [
-        "api.meshy.ai"
-      ],
-      "protocols": [
-        "json"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
-      ],
-      "offerings": [
-        {
-          "id": "meshy/nano-banana-2/text-to-image",
-          "model_id": "nano-banana-2",
-          "enabled": true
-        },
-        {
-          "id": "meshy/nano-banana-pro/text-to-image",
-          "model_id": "nano-banana-pro",
-          "enabled": true
-        }
-      ]
-    },
-    {
-      "adapter_key": "meshy.v2",
-      "capability": "text-to-image",
-      "endpoint": "POST /openapi/v1/text-to-image",
-      "hosts": [
-        "api.meshy.ai"
-      ],
-      "protocols": [
-        "json"
-      ],
-      "evidence": "real",
-      "evidence_files": [
-        "internal/testutil/fakeupstream/meshy/openapi-v1/testdata/meshy-openapi-v1-text-to-image.candidate.json"
-      ],
-      "offerings": [
-        {
-          "id": "meshy/nano-banana-2/text-to-image",
-          "model_id": "nano-banana-2",
-          "enabled": true
-        },
-        {
-          "id": "meshy/nano-banana-pro/text-to-image",
-          "model_id": "nano-banana-pro",
+          "id": "meshy/nano-banana-3/text-to-image",
+          "model_id": "nano-banana-3",
           "enabled": true
         }
       ]
@@ -5138,59 +4960,23 @@
       ]
     },
     {
-      "id": "meshy/nano-banana-2/image-to-image",
-      "model_id": "nano-banana-2",
+      "id": "meshy/nano-banana-3/image-to-image",
+      "model_id": "nano-banana-3",
       "adapter_key": "meshy.v2",
       "enabled": true,
-      "evidence": "real",
+      "evidence": "missing",
       "units": [
-        "meshy.v2|image-to-image|GET /openapi/v1/image-to-image/{id}",
-        "meshy.v2|image-to-image|POST /openapi/v1/image-to-image"
+        "meshy.v2|image-to-image|declared:image-to-image"
       ]
     },
     {
-      "id": "meshy/nano-banana-2/text-to-image",
-      "model_id": "nano-banana-2",
+      "id": "meshy/nano-banana-3/text-to-image",
+      "model_id": "nano-banana-3",
       "adapter_key": "meshy.v2",
       "enabled": true,
-      "evidence": "real",
+      "evidence": "missing",
       "units": [
-        "meshy.v2|text-to-image|DELETE /openapi/v1/text-to-image/{id}",
-        "meshy.v2|text-to-image|GET /openapi/v1/balance",
-        "meshy.v2|text-to-image|GET /openapi/v1/image-to-3d/not-an-id",
-        "meshy.v2|text-to-image|GET /openapi/v1/image-to-3d/{id}",
-        "meshy.v2|text-to-image|GET /openapi/v1/text-to-image/{id}",
-        "meshy.v2|text-to-image|POST /openapi/v1/image-to-3d",
-        "meshy.v2|text-to-image|POST /openapi/v1/remesh",
-        "meshy.v2|text-to-image|POST /openapi/v1/text-to-image"
-      ]
-    },
-    {
-      "id": "meshy/nano-banana-pro/image-to-image",
-      "model_id": "nano-banana-pro",
-      "adapter_key": "meshy.v2",
-      "enabled": true,
-      "evidence": "partial",
-      "units": [
-        "meshy.v2|image-to-image|GET /openapi/v1/image-to-image/{id}",
-        "meshy.v2|image-to-image|POST /openapi/v1/image-to-image"
-      ]
-    },
-    {
-      "id": "meshy/nano-banana-pro/text-to-image",
-      "model_id": "nano-banana-pro",
-      "adapter_key": "meshy.v2",
-      "enabled": true,
-      "evidence": "partial",
-      "units": [
-        "meshy.v2|text-to-image|DELETE /openapi/v1/text-to-image/{id}",
-        "meshy.v2|text-to-image|GET /openapi/v1/balance",
-        "meshy.v2|text-to-image|GET /openapi/v1/image-to-3d/not-an-id",
-        "meshy.v2|text-to-image|GET /openapi/v1/image-to-3d/{id}",
-        "meshy.v2|text-to-image|GET /openapi/v1/text-to-image/{id}",
-        "meshy.v2|text-to-image|POST /openapi/v1/image-to-3d",
-        "meshy.v2|text-to-image|POST /openapi/v1/remesh",
-        "meshy.v2|text-to-image|POST /openapi/v1/text-to-image"
+        "meshy.v2|text-to-image|declared:text-to-image"
       ]
     },
     {

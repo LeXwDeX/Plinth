@@ -1007,6 +1007,11 @@ func (executor *Executor) executeProcessing(
 	if err := json.Unmarshal(command.Call.Arguments, &arguments); err != nil || arguments == nil {
 		return executor.reject(command, executor.fillText(command, messages.InvalidInput, "{detail}", "arguments must be a JSON object"))
 	}
+	// Before the other refusals: a call they refused was never handed back, and
+	// the corrected one would pass for insisting (#1466).
+	if result, back := executor.objectCorrection(ctx, command); back {
+		return result, nil
+	}
 	capability := command.Tool.Capability
 	if processing.StepArgument != "" {
 		step := rawString(arguments[processing.StepArgument])
@@ -1051,9 +1056,6 @@ func (executor *Executor) executeProcessing(
 		if !allowed[argument] || argument == "" {
 			return executor.reject(command, executor.fillText(command, messages.ArgumentUnsupported, "{argument}", argument))
 		}
-	}
-	if result, back := executor.objectCorrection(ctx, command); back {
-		return result, nil
 	}
 	owner := generation.OwnerID(command.OwnerID)
 	if processing.SourceAssetsArgument != "" {
@@ -1117,6 +1119,13 @@ func (executor *Executor) executeProcessing(
 			case requested == "" && len(mentions.named) > 0:
 				// The services the person named are the only candidates.
 				candidates = accepted
+			}
+		}
+		if requested == "" && allCharge(candidates) {
+			// Before the questions about the model and the service: a yes or a
+			// pick for the whole split model could not run (#1466).
+			if text := executor.splitSourceQuestion(ctx, command, arguments, source); text != "" {
+				return asking(executor.reject(command, text))
 			}
 		}
 		if requested == "" && len(mentions.named) == 0 {
@@ -1239,6 +1248,9 @@ func (executor *Executor) executeProcessing(
 		}
 	}
 	if chargesForModel(chosen.offering) {
+		if text := executor.splitSourceQuestion(ctx, command, arguments, source); text != "" {
+			return asking(executor.reject(command, text))
+		}
 		var wanted []generation.Offering
 		if processing.Messages.Service != nil {
 			requested := generation.OfferingID("")
@@ -1695,7 +1707,7 @@ func (executor *Executor) resolveProcessingSource(
 func (executor *Executor) resolveModelSource(
 	ctx context.Context, command chat.ToolCommand, taskID, assetID string, contract modelSourceContract,
 ) (generation.Task, generation.AssetID, *processingRejection, error) {
-	explicitAsset := assetID != ""
+	explicitAsset, calledTask := assetID != "", taskID
 	notFound := &processingRejection{message: contract.SourceNotFound}
 	policy := executor.handlePolicy()
 	// A chat handle names a model, not one of its files: the file it recorded
@@ -1707,12 +1719,15 @@ func (executor *Executor) resolveModelSource(
 	if policy.Enabled() {
 		handleToken := taskID
 		// @modelN#k names the k-th part of a split result: the saved model
-		// asset of that Task whose role ordinal is k.
-		if kind, number, ordinal, isPart := policy.ParsePart(taskID); isPart {
+		// asset of that Task whose role ordinal is k. <task id>#k is the same
+		// part of a model without a handle (#1466).
+		whole, kind, ordinal, isPart := executor.partToken(taskID)
+		if isPart {
 			if kind != chat.AttachmentKindModel || assetID != "" {
 				return generation.Task{}, "", notFound, nil
 			}
-			handleToken, part, partToken = policy.Format(kind, number), ordinal, taskID
+			handleToken, part, partToken = whole, ordinal, taskID
+			taskID = whole
 		}
 		// A model handle (or the selection alias) stands for the Task of a
 		// model the server recorded for this session. The Task is still
@@ -1793,6 +1808,13 @@ func (executor *Executor) resolveModelSource(
 			return generation.Task{}, "", &processingRejection{
 				message: executor.handleFailure(command, &chat.UnknownHandleError{Handle: partToken, Reason: "unknown"}).Error(),
 			}, nil
+		}
+	}
+	if !explicitAsset && policy.IsSelectionAlias(calledTask) {
+		// The conversation records a split model with its first file; the
+		// selection may be another part of it (#1466).
+		if selected, asset := selectedModelTask(command); selected == string(task.ID) && assetPart(task, asset) > 1 {
+			assetID = asset
 		}
 	}
 	if handleNamesModel || assetID == "" {
