@@ -1,11 +1,11 @@
 # Agent 产出质量评测（trajectory-fake）
 
-- revision: `2ff85912d80ffd951cd5d2df9909f844507a7b7f` (dirty)
+- revision: `3ea10e17e9a4fc2543e63b27f8eb4e9e45b967c5`
 - 请求集: version 6, sha256 `1535e9cabd5b67e331a3c2f91eee7da07d7ab9947db54c62a5eb6c270dc0d014`
 - 上游形态: `fake`；可比指标: （无）
 - **不可比指标: chat 指标（回合、工具调用、打断、返工、检查点）；产物指标（output 的 2D 尺寸/背景/主体覆盖、3D 面数/拓扑/UV/贴图/缩放，以及 output:* 检查）**
 - 可比性: 上游形态 fake：生成侧与 chat 侧都不是真实上游，产物是占位物，chat 与产物指标都不能与 live/mixed 运行比较（只能与同形态的轨迹运行比较）
-- **无法与基线对比：baselines/下没有 mode=trajectory-fake、请求集 v6 的 agent-quality 报告（现有：mode trajectory-fake 请求集 v2、mode trajectory-fake 请求集 v3、mode trajectory-fake 请求集 v4）；没有可比基线，本次结果不能说明是否有回退**
+- 基线: 基线 agent-quality-trajectory-2ff85912-v6.json（revision 2ff85912d80ffd951cd5d2df9909f844507a7b7f，mode trajectory-fake）；用 eval-agent-compare.py 对比
 - 用例: 16；硬失败: 0；成功率: 100.0%
 - 仅记录（不参与通过判定）: 48 项；已跳过（不参与通过判定）: 0 项
 - 合计: 工具调用 70，付费调用 35，打断 19，inspect 8，render 6，对照 1，自检记录 1，计费 {'meshy.credit': '368'}
@@ -14,22 +14,22 @@
 
 | 用例 | 结果 | 工具 | 付费 | 打断 | 轮数 | 反问 | 拒绝 | inspect | render | 对照 | 自检 | 返工 | 修订 | 检查点 | 耗时 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 3d-humanoid-character | PASS | 5 | 1 | 2 | 6 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 8.2s |
-| 3d-hard-surface-prop | PASS | 5 | 1 | 2 | 6 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 8.9s |
-| 3d-scene-piece | PASS | 5 | 1 | 2 | 6 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 8.4s |
-| 3d-creature | PASS | 5 | 1 | 2 | 6 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 8.7s |
-| 3d-print-figurine | PASS | 6 | 2 | 2 | 7 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 10.1s |
-| 3d-ar-product | PASS | 6 | 2 | 2 | 7 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 10.4s |
-| 2d-character-illustration | PASS | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1.2s |
-| 2d-icon-set | PASS | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1.1s |
-| 2d-series-consistency | PASS | 3 | 3 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2.9s |
-| 2d-series-project | PASS | 3 | 2 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1.4s |
-| 2d-3d-input-concept | PASS | 2 | 1 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 7.4s |
-| 3d-image-reference | PASS | 4 | 1 | 1 | 5 | 0 | 0 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 8.0s |
+| 3d-humanoid-character | PASS | 5 | 1 | 2 | 6 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 8.3s |
+| 3d-hard-surface-prop | PASS | 5 | 1 | 2 | 6 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 8.2s |
+| 3d-scene-piece | PASS | 5 | 1 | 2 | 6 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 8.2s |
+| 3d-creature | PASS | 5 | 1 | 2 | 6 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 8.2s |
+| 3d-print-figurine | PASS | 6 | 2 | 2 | 7 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 9.1s |
+| 3d-ar-product | PASS | 6 | 2 | 2 | 7 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 9.0s |
+| 2d-character-illustration | PASS | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0.7s |
+| 2d-icon-set | PASS | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0.5s |
+| 2d-series-consistency | PASS | 3 | 3 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1.8s |
+| 2d-series-project | PASS | 3 | 2 | 0 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1.0s |
+| 2d-3d-input-concept | PASS | 2 | 1 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 7.3s |
+| 3d-image-reference | PASS | 4 | 1 | 1 | 5 | 0 | 0 | 1 | 0 | 1 | 1 | 0 | 0 | 0 | 7.9s |
 | 3d-multistep-rig-checkpoint | PASS | 7 | 4 | 2 | 7 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 1 | 1 | 37.7s |
-| 2d-open-concept | PASS | 5 | 4 | 1 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 7.8s |
-| 3d-open-candidates | PASS | 4 | 2 | 3 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 15.4s |
-| 2d-preference-multiturn | PASS | 8 | 8 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 4.6s |
+| 2d-open-concept | PASS | 5 | 4 | 1 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 8.1s |
+| 3d-open-candidates | PASS | 4 | 2 | 3 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 15.0s |
+| 2d-preference-multiturn | PASS | 8 | 8 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 3.7s |
 
 ## 各用例指标
 
@@ -208,3 +208,4 @@
 - 任务：[('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED')]
 - 最终回复：105 字符
 - 仅记录（不参与通过判定）：`budget:paid_calls` 8 task(s), 阈值 8；`budget:tool_calls` 8 call(s), 阈值 12；`budget:interruptions` 0 card(s), 阈值 2
+
