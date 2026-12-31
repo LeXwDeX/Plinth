@@ -137,6 +137,23 @@ describe('the 加工 panel opened from a step of an earlier plan (#1355)', () =>
     expect(screen.queryByText(messages['ui.workspace.processing.plan_end'])).toBeNull();
   });
 
+  it('keeps showing the plan it ended, not a later conversion, and drops an earlier refusal to continue (#1432)', async () => {
+    const paused: ProcessingPlan = { ...plan('own', 'PAUSED', false), failure: 'plan_submit_unknown', origin: 'browser', steps: [{
+      ...plan('own', 'PAUSED', false).steps[0], task_id: undefined, failure: 'plan_submit_unknown', resumable: true }] };
+    const ended: ProcessingPlan = { ...paused, state: 'FAILED', version: 4, failure: 'plan_ended_unverified', steps: [{ ...paused.steps[0], state: 'FAILED', resumable: false, failure: 'plan_ended_unverified' }] };
+    mock.plans = [{ ...plan('auto', 'SUCCEEDED', false), origin: 'delivery' }, paused];
+    mock.reload.mockImplementation(async (update?: (plans: unknown[]) => unknown[]) => { if (update) mock.plans = update(mock.plans); });
+    render(<ModelProcessingPanel selection={selection} />);
+    fetched.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ detail: 'cannot continue' }) });
+    await act(async () => { fireEvent.click(screen.getByText(messages['ui.workspace.processing.plan_reconcile'])); });
+    expect(screen.getByRole('alert').textContent).toContain('cannot continue');
+    fetched.mockResolvedValue({ ok: true, json: async () => ended });
+    await act(async () => { fireEvent.click(screen.getByText(messages['ui.workspace.processing.plan_end'])); });
+    expect(screen.getByTestId('processing-plan-step-0').dataset.state).toBe('FAILED');
+    expect(screen.getByTestId('processing-plan-failure').textContent).toContain(messages['ui.unavailable.reason.processing.plan_ended_unverified']);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('asks once for a plan that is gone, not with every poll, and again when a card asks for it again (#1441)', async () => {
     mock.plans = [plan('new', 'SUCCEEDED', false)];
     open('old');

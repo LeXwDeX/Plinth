@@ -260,10 +260,11 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
       }
       const body = JSON.stringify({ session_id: sessionID, source_task_id: selection.taskId, source_asset_id: selection.assetId, steps: planSteps });
       // The same request again keeps its key, so a lost answer never makes a second plan. Once the plan it made is
-      // listed and holds the model no more, the person asks for another one (#1442).
+      // listed as over, the person asks for another one (#1442). A paused one, also one that only waits for the
+      // person, is still that request: it may be running by now, and the server answers with it.
       const last = lastSubmit.current;
       const made = plans?.find((plan) => plan.id === last?.planId);
-      const key = last?.body === body && !(made && !planHoldsModel(made)) ? last.key : randomKey();
+      const key = last?.body === body && !(made?.state === 'SUCCEEDED' || made?.state === 'FAILED') ? last.key : randomKey();
       lastSubmit.current = { body, key };
       const response = await fetch(schema.runtime.http.routes.processing_plans, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body });
       if (!response.ok) {
@@ -340,6 +341,9 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
     setBusy(true); setError('');
     try {
       const updated = await endProcessingPlan(schema, currentPlan);
+      resume.clearError();
+      // The ended plan leads no more; keep it shown when another one would take its place, so the person reads how it ended.
+      if (leadingPlan(modelPlans?.map((plan) => plan.id === updated.id ? updated : plan))?.id !== updated.id) setOpenedPlan(updated.id);
       await reload((existing) => existing?.map((plan) => plan.id === updated.id ? updated : plan), { revalidate: false });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : schemaText(schema, 'ui.workspace.processing.submit_failed'));

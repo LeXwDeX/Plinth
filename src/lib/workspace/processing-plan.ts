@@ -132,11 +132,16 @@ export function planCanGoOn(plan: ProcessingPlan | null | undefined): boolean {
 
 /**
  * The plan a model shows by itself: its newest one, but a format conversion the platform started does not take the
- * place of a plan of the person that still runs or waits (#1455). `plans` are the model's own, newest first.
+ * place of a plan of the person that still runs or waits (#1455). One that is paused with paid work possibly
+ * outstanding needs the person and holds the model, so it does, unless their own plan holds the model too.
+ * `plans` are the model's own, newest first.
  */
 export function leadingPlan(plans: readonly ProcessingPlan[] | undefined): ProcessingPlan | undefined {
   const own = plans?.find((plan) => plan.origin !== 'delivery');
-  return planHoldsModel(own) || planCanGoOn(own) ? own : plans?.[0];
+  if (planHoldsModel(own)) return own;
+  const newest = plans?.[0];
+  const needsPerson = newest?.state === 'PAUSED' && planHoldsModel(newest);
+  return planCanGoOn(own) && !needsPerson ? own : newest;
 }
 
 /** The person may end a paused plan instead of continuing it, also while its service is off (#1432). */

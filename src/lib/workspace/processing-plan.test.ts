@@ -205,6 +205,19 @@ describe('the plan a model shows by itself (#1455)', () => {
       expect(leadingPlan([delivery('SUCCEEDED'), delivery('RUNNING'), waiting])?.id).toBe('own');
     }
   });
+  it('does not hide a conversion that is paused with paid work possibly outstanding, unless the plan of the person holds the model too', () => {
+    const stuck = plan({ id: 'delivery', origin: 'delivery', failure: 'plan_submit_unknown' }, [step({ failure: 'plan_submit_unknown' })]);
+    for (const waiting of [own({ failure: 'plan_consent_required' }, { failure: 'plan_consent_required' }),
+      own({ state: 'FAILED' }, { state: 'FAILED', retryable: true, resumable: false })]) {
+      expect(leadingPlan([stuck, waiting])?.id).toBe('delivery');
+    }
+    expect(leadingPlan([stuck, own({ failure: 'plan_submit_unknown' }, { failure: 'plan_submit_unknown' })])?.id).toBe('own');
+  });
+  it('takes a plan read without an origin for one of the person', () => {
+    const old = own({ origin: undefined, failure: 'plan_consent_required' }, { failure: 'plan_consent_required' });
+    expect(leadingPlan([delivery('SUCCEEDED'), old])?.id).toBe('own');
+    expect(leadingPlan([own({ origin: undefined, state: 'SUCCEEDED' }, { state: 'SUCCEEDED' }), old])?.state).toBe('SUCCEEDED');
+  });
   it('shows the newest plan otherwise', () => {
     const done = own({ state: 'SUCCEEDED' }, { state: 'SUCCEEDED', resumable: false });
     expect(leadingPlan([delivery('RUNNING'), done])?.id).toBe('delivery');

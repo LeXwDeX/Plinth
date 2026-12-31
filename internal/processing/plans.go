@@ -99,8 +99,9 @@ const (
 	// ReasonRevisionOutsidePlan refuses a revision that is not covered by the
 	// approved steps, contingencies or budget (#251).
 	ReasonRevisionOutsidePlan = "plan_revision_outside_plan"
-	// ReasonEnded: the person ended a paused plan whose step was never
-	// submitted (#1432). ReasonEndedUnverified: its earlier Task was canceled or
+	// ReasonEnded: the person ended a paused plan whose step's present attempt
+	// was never submitted (#1432); an earlier attempt of it may have run and
+	// failed or been canceled. ReasonEndedUnverified: its earlier Task was canceled or
 	// its record is gone, so that run may have been charged. Neither goes on.
 	ReasonEnded           = "plan_ended"
 	ReasonEndedUnverified = "plan_ended_unverified"

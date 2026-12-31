@@ -190,6 +190,18 @@ describe('the same request again (#1442)', () => {
     expect(keys()[3]).not.toBe(keys()[0]);
   });
 
+  it('keeps the key while the plan it made waits for the person', async () => {
+    created = { status: 201, body: made('PENDING') };
+    await choose('remesh');
+    await submit();
+    plan = { ...made('PAUSED'), failure: 'plan_consent_required' };
+    plan.steps[0] = { ...plan.steps[0], failure: 'plan_consent_required', resumable: true };
+    await again();
+    await screen.findByTestId('processing-plan-step-0');
+    await again();
+    expect(new Set(keys()).size).toBe(1);
+  });
+
   it('keeps the key while the answer was lost', async () => {
     created = { status: 502, body: {} };
     await choose('remesh');

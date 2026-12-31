@@ -33,3 +33,17 @@ func TestAnEndedPlanGivesItsFormatsBack1432(t *testing.T) {
 		}
 	}
 }
+
+// A conversion step of a longer plan that was ended without its Task's record
+// may have been charged: the platform does not pay for its formats by itself.
+// One that was never submitted leaves them to the platform.
+func TestTheEndedStepOfALongerPlanIsNotPaidForAgain1432(t *testing.T) {
+	for reason, pays := range map[string]bool{processing.ReasonEnded: true, processing.ReasonEndedUnverified: false} {
+		f := canceledDirect1345(t, generation.CanceledUncharged)
+		delete(f.tasks, "direct-canceled")
+		plannedConvert1345(f, processing.Failed, reason, processing.Failed, processing.Pending)
+		if paid := f.paidFor1345(t, "fbx"); paid != pays {
+			t.Fatalf("%s: the platform paid for fbx = %v, want %v", reason, paid, pays)
+		}
+	}
+}
