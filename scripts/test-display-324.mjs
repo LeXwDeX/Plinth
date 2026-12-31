@@ -233,16 +233,16 @@ async function checks(engine, browser, [width, height]) {
     const harness = page.locator('[data-testid=harness-panel]');
     await harness.getByRole('radio', { name: new RegExp(application.chat.harness.operations.find((item) => item.id === 'mesh-segmentation').label) }).check({ timeout: 20000 });
     // The service and the source are groups of their own, closed until they are opened.
-    for (const group of ['offering', 'source']) {
+    const openGroup = async (group) => {
       const row = harness.locator(`[data-testid=harness-section-${group}] > button`);
       await row.waitFor({ timeout: 10000 });
       if (await row.getAttribute('aria-expanded') !== 'true') await row.click();
-    }
-    const service = harness.locator('[data-testid=harness-section-offering]').getByRole('combobox');
-    await waitFor(async () => (await service.innerText()).includes(offeringName(TRIPO_SEGMENT)) || null, 'default harness service', 10000).catch(async () => {
-      await service.click();
-      await page.getByRole('option', { name: new RegExp(offeringName(TRIPO_SEGMENT)) }).click();
-    });
+    };
+    // Several services can segment, so none is chosen by itself, and the source group only comes with a chosen service.
+    await openGroup('offering');
+    await harness.locator('[data-testid=harness-section-offering]').getByRole('combobox').click();
+    await page.getByRole('option', { name: new RegExp(offeringName(TRIPO_SEGMENT)) }).click();
+    await openGroup('source');
     const stageSource = harness.getByRole('button', { name: text('ui.harness.use_current') });
     if (await stageSource.count()) await stageSource.click();
     await harness.getByRole('button', { name: text('ui.harness.save') }).click();
@@ -387,13 +387,19 @@ async function checks(engine, browser, [width, height]) {
     await panel.locator('[data-testid=processing-refused-retexture]').waitFor({ timeout: 10000 });
     const none = panel.locator('[data-testid=processing-cost]');
     assert.equal(await none.getAttribute('data-kind'), 'none');
-    assert.equal((await none.innerText()).trim(), text('ui.studio.processing.cost_none'));
+    // The notice names the reason before the detail (#94).
+    const unrunnable = fill(text('ui.unavailable.label'), { reason: text('ui.unavailable.reason.processing.step_unrunnable') });
+    assert.equal((await none.innerText()).replace(/\s+/g, ' ').trim(), `${unrunnable} ${text('ui.studio.processing.cost_none')}`);
     // Retexture after segmentation works on the segmented result, so it is priced again then; alone it is not.
     await panel.getByRole('checkbox', { name: label('retexture') }).uncheck();
     await panel.getByRole('checkbox', { name: label('mesh-segmentation') }).check();
+    // Tripo Segment takes only Tripo's own tasks, so on this Rodin model the check names Smart Segmentation and its price.
+    const service = panel.locator('[data-testid=processing-offering-mesh-segmentation], [data-testid=processing-provider-mesh-segmentation]').first();
+    await service.getByRole('combobox').click();
+    await page.getByRole('option', { name: new RegExp(offeringName(TRIPO_SMART)) }).click();
     // Segmentation is priced natively (#626): it is listed with its price and no legacy total remains.
     const native = panel.locator('[data-testid=processing-cost-native]');
-    await waitFor(async () => (await native.count()) > 0 && (await native.innerText()).includes(nativeLine('mesh-segmentation', segmentAmount)) || null,
+    await waitFor(async () => (await native.count()) > 0 && (await native.innerText()).includes(nativeLine('mesh-segmentation', smartAmount)) || null,
       'segmentation not priced', 10000);
     const total = (await native.innerText()).replace(/\s+/g, ' ').trim();
     assert.equal(await none.count(), 0, `a legacy credit line beside the native price: ${total}`);
