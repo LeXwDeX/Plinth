@@ -200,7 +200,7 @@ func (f *multiviewHTTP) assistantCalled(tool string) bool {
 // source), the pictures attached to the message are the Offering's reference
 // assets, in the order they were attached.
 func TestHarnessMultiviewOperationTakesThePicturesAttachedToTheMessage(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	f := newMultiviewHTTP(t)
 	var offering generation.Offering
 	for _, candidate := range f.app.generation.Offerings(generation.ImageTo3D) {
@@ -244,7 +244,7 @@ func TestHarnessMultiviewOperationTakesThePicturesAttachedToTheMessage(t *testin
 // #27 in free mode (no Feature saved): two views of one object reach the same
 // tool; a single picture still goes to the ordinary image-to-3D tool.
 func TestFreeModeMultiviewPicturesChooseTheMultiviewTool(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	f := newMultiviewHTTP(t)
 	frontID, frontURL := f.upload("front.png", 20)
 	backID, backURL := f.upload("back.png", 200)

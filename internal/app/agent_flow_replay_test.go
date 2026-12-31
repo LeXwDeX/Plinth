@@ -758,7 +758,7 @@ func (s *replayStack) chatRequest(index int) chatRequest {
 }
 
 func TestAgentFlowSampleRunsThroughTheWholeStack(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	exchanges, policy := loadAgentFlowLiveCandidate(t)
 	stack := newReplayStack(t, exchanges, policy)
 	session := stack.newSession()
@@ -908,7 +908,7 @@ func firstTurn(t *testing.T) ([]wirefixture.Exchange, wirefixture.Policy) {
 // The person refuses the card, in English: nothing is submitted, the chat says
 // so in the turn's language, and the English copy differs from the default.
 func TestAgentFlowRefusedApprovalSubmitsNothingAndAnswersInTheTurnLanguage(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	exchanges, policy := firstTurn(t)
 	stack := newReplayStack(t, exchanges, policy)
 	stack.language = "en"
@@ -954,7 +954,7 @@ func TestAgentFlowRefusedApprovalSubmitsNothingAndAnswersInTheTurnLanguage(t *te
 // Nobody decides in time: the sweep tells the chat the approval expired, and a
 // late approval is refused without any submission.
 func TestAgentFlowExpiredApprovalCannotBeApprovedLate(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	exchanges, policy := firstTurn(t)
 	stack := newReplayStack(t, exchanges, policy)
 	session := stack.newSession()
@@ -987,7 +987,7 @@ func TestAgentFlowExpiredApprovalCannotBeApprovedLate(t *testing.T) {
 // submission finds an exhausted replay, the Task fails as an ambiguous
 // submission that is not retried blindly, and the replay reports the failure.
 func TestAgentFlowUnrecordedUpstreamRequestFailsTheReplayAndNeverResubmits(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	exchanges, policy := firstTurn(t)
 	stack := newReplayStack(t, exchanges, policy)
 	session := stack.newSession()

@@ -183,7 +183,7 @@ func (s *extraCreditStack) assistantTexts(session string) []string {
 // answered that the step was not submitted and the user must find a consent
 // checkbox. One approval card now carries the whole consent.
 func TestExtraExportFormatsAskForApprovalOnACardInManualMode(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	stack := newExtraCreditStack(t)
 	session := stack.newSession("manual")
 	stack.ask(session, extraCreditPrompt)
@@ -264,7 +264,7 @@ func TestExtraExportFormatsAskForApprovalOnACardInManualMode(t *testing.T) {
 }
 
 func TestRefusingTheExtraCreditCardSubmitsNothingAndTheChatProposesAnAlternative(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	stack := newExtraCreditStack(t)
 	session := stack.newSession("manual")
 	stack.ask(session, extraCreditPrompt)
@@ -299,7 +299,7 @@ func TestRefusingTheExtraCreditCardSubmitsNothingAndTheChatProposesAnAlternative
 }
 
 func TestAutoModeApprovesTheExtraCreditsItselfAndShowsThemInTheCredits(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	stack := newExtraCreditStack(t)
 	session := stack.newSession("auto")
 	stack.ask(session, extraCreditPrompt)
@@ -342,7 +342,7 @@ func TestAutoModeApprovesTheExtraCreditsItselfAndShowsThemInTheCredits(t *testin
 // the flag was hidden) cannot stop the card from appearing, and nothing is
 // charged before the person approves it.
 func TestTripoRequestWithNoPriorConsentShowsTheCardEvenWithStaleSessionSettings(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	stack := newExtraCreditStack(t)
 	session := stack.newSession("manual")
 	put := appChatRequest(stack.application.server.Handler, http.MethodPut, "/api/v1/agent/params?scope="+session,

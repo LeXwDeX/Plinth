@@ -25,7 +25,7 @@ import (
 // is prepared (nothing executed, nothing paid) with the picture as the
 // required reference image and the model file as the source.
 func TestAgentToolSubmitsHyper3DTextureWithTheChatImageAndModel(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	root := t.TempDir()
 	application, err := New(Config{
 		Environment:               "development",

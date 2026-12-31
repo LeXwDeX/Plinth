@@ -101,7 +101,7 @@ func TestPlanRetryWaitsForTheKernelsRefetch1356(t *testing.T) {
 // Deleting the failed Task does not end its refetch: a retry that was already
 // approved still waits for it, and is not paid once the result came for free.
 func TestAnApprovedPlanRetryIsHeldAfterItsFailedTaskWasDeleted1356(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for _, end := range []string{"failed", "deleted", "delivered"} {
 		t.Run(end, func(t *testing.T) {
 			ctx := context.Background()

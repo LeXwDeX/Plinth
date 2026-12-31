@@ -320,7 +320,7 @@ func TestAgentPlanSourceHandleKeepsTheSelectedAsset(t *testing.T) {
 }
 
 func TestAgentPlanPreservesShippedBudgetApprovalPolicy(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "budget", false)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
@@ -331,7 +331,7 @@ func TestAgentPlanPreservesShippedBudgetApprovalPolicy(t *testing.T) {
 }
 
 func TestAgentPlanHumanConsentGatesEveryStepAndUsesPlanIdentity(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "manual", true)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
@@ -383,7 +383,7 @@ func TestAgentPlanHumanConsentGatesEveryStepAndUsesPlanIdentity(t *testing.T) {
 }
 
 func TestAgentPlanAutoPolicyAndMiddleFailureKeepUpstreamTasks(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", true)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
@@ -427,7 +427,7 @@ func TestAgentPlanAutoPolicyAndMiddleFailureKeepUpstreamTasks(t *testing.T) {
 }
 
 func TestAgentPlanObservationIsReadOnlyOwnerAndSessionScoped(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "manual", true)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()

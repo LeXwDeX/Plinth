@@ -239,7 +239,7 @@ func TestLongCallRenewsLeaseAcrossWorkers(t *testing.T) {
 	}
 }
 func TestRenewalConflictCancelsCallWithoutResubmission(t *testing.T) {
-	t.Parallel()
+	// 不并行（#1490）：等待有墙钟上限，与同包用例抢 CPU 会误报超时。
 	adapter := &coordinatorAdapter{slow: make(chan struct{}), release: make(chan struct{}), cancelCause: make(chan error, 1)}
 	h := newHarness(t, adapter, nil)
 	repo := &leaseRepo{Repository: h.repository}
