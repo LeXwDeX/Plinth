@@ -305,7 +305,8 @@ function SessionList({ onClose }: { onClose: () => void }) {
   };
 
   const open = (session: ChatSession) => {
-    openSession(session);
+    // The rows of the last read stay on screen while the list is read again, and when that read failed.
+    openSession(session, isValidating || failed);
     onClose();
   };
 

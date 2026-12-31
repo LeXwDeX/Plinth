@@ -39,9 +39,14 @@ export function usePickGenerationModel(): (domain: ExplicitModelDomain, model: s
       model: model ?? '',
       previous,
       write: explicitModelWrite(client, domain),
-      onFailure: (accepted) => {
-        // #1452: another session is open by now and shows its own model.
-        if (sessionId === null || useChatStore.getState().activeSessionId === sessionId) setModel(domain, accepted || null);
+      onFailure: (accepted, _failed, target) => {
+        const { activeSessionId, sessions } = useChatStore.getState();
+        // #1452: when another session is open by now, it shows its own model. The pick the server holds for this one is
+        // what goes back; `accepted` may be what was shown before any session was open.
+        if (activeSessionId === target) {
+          const stored = sessions.find((item) => item.id === target)?.explicitModels?.[domain];
+          setModel(domain, (stored === undefined ? accepted : stored) || null);
+        }
         toast.error(schemaText(schema, 'ui.studio.picker.lock_failed'));
       },
     });

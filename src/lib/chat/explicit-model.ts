@@ -15,7 +15,8 @@ export type ExplicitModelDomain = 'image' | 'model-3d';
 
 export type ExplicitModelWrite = (sessionId: string, model: string) => Promise<unknown>;
 
-export type ExplicitModelFailure = (previous: string | null, failed: string) => void;
+/** `sessionId` is the session the write was for: a pick made before any session was open learns it only when it is sent. */
+export type ExplicitModelFailure = (previous: string | null, failed: string, sessionId: string) => void;
 
 export interface ExplicitModelPick {
   /** The session the pick belongs to; null until a new chat has been created. */
@@ -71,7 +72,7 @@ function start(state: SessionLock, sessionId: string): void {
         if (state.wanted !== target) continue;
         state.failed = { error };
         try {
-          state.onFailure?.(state.previous, target);
+          state.onFailure?.(state.previous, target, sessionId);
         } catch {
           // A failed rollback callback must not wedge the writer.
         }
@@ -125,6 +126,8 @@ export function pickExplicitModel(domain: ExplicitModelDomain, input: ExplicitMo
     });
     return;
   }
+  // A pick in an open session is newer than one still waiting for a session: the next send must not write the older one.
+  beforeSession.delete(domain);
   const sessionId = input.sessionId;
   const key = lockKey(domain, sessionId);
   const existing = locks.get(key);

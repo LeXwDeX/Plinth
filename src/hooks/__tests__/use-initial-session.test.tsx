@@ -45,6 +45,20 @@ it('keeps the address, says so and opens the named session once it can be read (
   expect(listSessionPage).not.toHaveBeenCalled();
 });
 
+it('leaves an ended login to its own banner and does not promise a retry', async () => {
+  getSession.mockRejectedValue(Object.assign(new ChatBrowserError('', 401), { serverAnswered: true }));
+  renderHook(() => useInitialSession(client, schema));
+  await pass(60_000);
+  expect(getSession).toHaveBeenCalledTimes(1);
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(window.location.search).toBe('?session=named');
+  // Signed in again in another tab: coming back reads it once more.
+  getSession.mockResolvedValue(session('named'));
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await pass(0);
+  expect(active()).toBe('named');
+});
+
 it('stops trying once the person opened another session', async () => {
   getSession.mockRejectedValue(new TypeError('Failed to fetch'));
   renderHook(() => useInitialSession(client, schema));
@@ -53,6 +67,11 @@ it('stops trying once the person opened another session', async () => {
   await pass(60_000);
   expect(getSession).toHaveBeenCalledTimes(1);
   expect(active()).toBe('other');
+  // Deleting it is the menu's business: page load does not open or create a session a second time.
+  act(() => useChatStore.getState().removeSession('other'));
+  await pass(60_000);
+  expect(getSession).toHaveBeenCalledTimes(1);
+  expect(createSession).not.toHaveBeenCalled();
 });
 
 it('creates a session once when there is none, and does not repeat a creation that failed', async () => {

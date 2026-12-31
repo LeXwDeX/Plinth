@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 
-import type { ChatBrowserClient } from '@/lib/chat/browser-client';
+import { ChatBrowserError, type ChatBrowserClient } from '@/lib/chat/browser-client';
 import { startSessionReadRetry } from '@/lib/chat/session-read-retry';
 import { resolveInitialSession, sessionFromAddress } from '@/lib/chat/session-url';
 import { schemaText, type ProductSchema } from '@/lib/product-schema';
@@ -19,7 +19,13 @@ export function useInitialSession(client: ChatBrowserClient, schema: ProductSche
   const activeSessionId = useChatStore((state) => state.activeSessionId);
   const sessionsLoaded = useChatStore((state) => state.sessionsLoaded);
   useEffect(() => {
-    if (activeSessionId || sessionsLoaded) return;
+    if (sessionsLoaded) return;
+    if (activeSessionId) {
+      // Opened from the menu while the first read kept failing: page load is over, so deleting this session later does
+      // not start it again beside the menu's own next or new session.
+      useChatStore.getState().setSessionsLoaded(true);
+      return;
+    }
     const requested = sessionFromAddress();
     const failedText = schemaText(schema, 'ui.workspace.agent.session_failed');
     let failed = false;
@@ -31,6 +37,11 @@ export function useInitialSession(client: ChatBrowserClient, schema: ProductSche
         } catch (error) {
           if (!signal.aborted) {
             failed = true;
+            // The login ended: the connectivity banner says so, and only a new login helps. Read again on focus only.
+            if (error instanceof ChatBrowserError && error.serverAnswered && error.status === 401) {
+              toast.dismiss(RETRY_TOAST);
+              return;
+            }
             toast.error((requested && schemaText(schema, 'ui.chat.toast.open_session_retrying')) || failedText, {
               id: RETRY_TOAST,
               duration: Infinity,

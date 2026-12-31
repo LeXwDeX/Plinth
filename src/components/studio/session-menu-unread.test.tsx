@@ -90,6 +90,27 @@ describe('session menu read state (#1174)', () => {
     expect(useChatStore.getState().activeSessionId).toBe('b');
   });
 
+  it('does not take a model pick back when the rows on screen were read before it was stored (#1452)', async () => {
+    const picks = (image: string | null) => ({ explicitModels: { image, 'model-3d': null } });
+    const rows = [session('a', picks(null)), session('b', picks(null))];
+    useChatStore.setState({ sessions: rows, activeSessionId: 'b' });
+    fake.listSessionPage.mockImplementation(async (query: { excludeSession?: string }) => page(query.excludeSession ? [] : rows));
+    mount();
+    const open = async (id: string) => {
+      fireEvent.click(screen.getByTestId('studio-session-menu'));
+      fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^title-${id}`) }));
+      expect(useChatStore.getState().activeSessionId).toBe(id);
+    };
+    await open('a');
+    act(() => useChatStore.getState().updateSessionModel('a', 'image', 'picked'));
+    // From here on the list cannot be read (slow, or a rate limit): the rows of the last read stay on screen.
+    fake.listSessionPage.mockImplementation(() => new Promise(() => undefined));
+    await open('b');
+    expect(useWorkspaceStore.getState().modelByDomain.image).toBeNull();
+    await open('a');
+    expect(useWorkspaceStore.getState().modelByDomain.image).toBe('picked');
+  });
+
   it('has no dot when nothing else is unread', async () => {
     mount();
     await waitFor(() => expect(fake.listSessionPage).toHaveBeenCalled());

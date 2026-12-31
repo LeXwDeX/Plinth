@@ -98,6 +98,38 @@ describe('the model shown belongs to the open session (#1452)', () => {
     expect(chat().sessions[0].explicitModels?.image).toBe('early');
   });
 
+  it('sends the pick made in the open session, not an older one made before any session was open', async () => {
+    const { result } = renderHook(() => usePickGenerationModel());
+    act(() => result.current('image', 'early'));
+    chat().addSession(session('a', 'old'));
+    act(() => result.current('image', 'later'));
+    await flushExplicitModelImage('a', explicitModelWrite(fake, 'image'));
+    expect(fake.setExplicitModelImage.mock.calls).toEqual([['a', 'later']]);
+    openSession(session('b', 'gpt'));
+    expect(shown()).toBe('gpt');
+  });
+
+  it('puts back the model of the session a failed early pick was sent in, and only while that one is open', async () => {
+    useWorkspaceStore.getState().setModel('image', 'of-another-session');
+    const { result } = renderHook(() => usePickGenerationModel());
+    act(() => result.current('image', 'early'));
+    chat().addSession(session('a', 'old'));
+    fake.setExplicitModelImage.mockRejectedValue(new Error('offline'));
+    await expect(flushExplicitModelImage('a', explicitModelWrite(fake, 'image'))).rejects.toThrow();
+    expect(shown()).toBe('old');
+
+    let fail: (error: Error) => void = () => undefined;
+    fake.setExplicitModelImage.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+    act(() => useChatStore.setState({ activeSessionId: null }));
+    act(() => result.current('image', 'early'));
+    openSession(session('a', 'old'));
+    const sending = flushExplicitModelImage('a', explicitModelWrite(fake, 'image'));
+    openSession(session('b', 'gpt'));
+    fail(new Error('offline'));
+    await expect(sending).rejects.toThrow();
+    expect(shown()).toBe('gpt');
+  });
+
   it('leaves the shown model alone for a server that keeps no picks per session', () => {
     useWorkspaceStore.getState().setModel('image', 'local');
     chat().addSession({ id: 'a', title: 'a', createdAt: '', updatedAt: '' });

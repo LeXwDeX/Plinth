@@ -377,6 +377,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       sessions: s.sessions.map((ss) => (ss.id === id && ss.explicitModels
         ? { ...ss, explicitModels: { ...ss.explicitModels, [domain]: model } }
         : ss)),
+      // An open session list read before this has the previous pick: it is read again.
+      sessionListRevision: s.sessionListRevision + 1,
     })),
   updateSessionBrief: (id, brief) =>
     set((s) => ({
