@@ -90,12 +90,13 @@ func TestFormatsNotExportedFromAnOversizedResult1467(t *testing.T) {
 	}
 }
 
-// The person and the Agent read the formats, the declared limit and the way on.
+// The person and the Agent read the formats, the declared limit, that the export settings
+// changed nothing in the GLB they get, and the way on.
 func TestSourceOversizeSentence1467(t *testing.T) {
 	texts := defaultTexts(t)
 	for locale, words := range map[string][]string{
-		"zh-CN": {"150 MB", "FBX、3MF", "没有导出", "减面", "另计费"},
-		"en":    {"150 MB", "FBX, 3MF", "not exported", "charged separately"},
+		"zh-CN": {"150 MB", "FBX、3MF", "没有导出", "导出贴图尺寸、原点位置等导出设置对它不生效", "重新生成", "另计费"},
+		"en":    {"150 MB", "FBX, 3MF", "not exported", "export texture size and the pivot do not apply", "generated again", "charged separately"},
 	} {
 		for _, formats := range [][]string{{"fbx", "3mf"}, nil} {
 			text := texts.TaskNoticeText(locale, "formats_source_oversize", nil, 150_000_000, formats...)

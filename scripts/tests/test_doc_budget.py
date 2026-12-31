@@ -95,8 +95,8 @@ GRANDFATHERED = {
     # +333 bytes: the free refetch of an earlier attempt (#1435) and confirming a list at the total shown (#1442), product rules.
     # +0.4 KB: list replacement and refused cards, the card's model, the style Skill of three views (#1477, #1422, #1445, #1456).
     # +352 bytes: which answers pick a part and which refuse it (#1475, #1467, #1476, #1473), a product rule.
-    # +305 bytes: what a Tripo result over 150 MB means for the person (#1467), a product rule.
-    "docs/product.md": (365905, 3238, 74),
+    # +386 bytes: what a Tripo result over 150 MB means for the person (#1467), a product rule.
+    "docs/product.md": (365986, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -314,8 +314,8 @@ GRANDFATHERED = {
     # +284 bytes: the time each file of a Task was settled (#1358), a data contract change.
     # +107 bytes: the export options the purposes give the H3.5 multiview model (#1459), a data contract change.
     # +867 bytes: which earlier attempt can still be fetched (#1435) and the last read at the deadline (#1442), execution contracts.
-    # +954 bytes: how the kernel checks that a result was too large to export from (#1467), a delivery contract.
-    "docs/architecture/12-three-party-3d.md": (157430, 3323, 58),
+    # +986 bytes: how the kernel checks that a result was too large to export from (#1467), a delivery contract.
+    "docs/architecture/12-three-party-3d.md": (157462, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
     # +600 bytes: a retired model's panel values apply to its successor on read (#1430), a data contract change.
     # +219 bytes: Tripo H3.5 runs beside H3.1 on the same task flow (#1459), a pointer to provider-schema-architecture.

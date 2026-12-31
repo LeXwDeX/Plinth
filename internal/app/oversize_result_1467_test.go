@@ -67,6 +67,53 @@ func TestProcessedGLBOverTheExportLimitIsDelivered1467(t *testing.T) {
 					t.Errorf("%s was fetched %d times", path, counts[path])
 				}
 			}
+			// The missing exports do not keep the next step from running.
+			next := map[string]struct {
+				id         string
+				capability generation.Capability
+				input      string
+			}{
+				"tripo/processing/rigging-v3": {"tripo/processing/animation", generation.Animation, `"animation_action":"preset:walk"`},
+				"tripo/geometry/segment":      {"tripo/geometry/complete", "mesh-completion", `"authorize_extra_credits":true`},
+			}[step.id]
+			if next.id == "" {
+				return
+			}
+			accepted = submitStep(t, stack.harness, next.capability, generation.OfferingID(next.id), `{"source_task":"`+string(task.ID)+`",`+next.input+`}`, "next", nil)
+			if task := stack.harness.runUntilTerminal(t, "owner-acme", accepted.TaskID); task.State != generation.TaskSucceeded {
+				t.Fatalf("%s: %s %+v", next.id, task.State, task.Failure)
+			}
 		})
+	}
+}
+
+// A plan may convert the result of an earlier step. No enabled conversion takes a
+// Tripo result over the export limit, so that step ends before it is paid.
+func TestNoConversionTakesAnOversizedTripoResult1467(t *testing.T) {
+	loaded, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conversions := 0
+	for _, conversion := range loaded.List(generation.FormatConversion) {
+		if !conversion.Enabled {
+			continue
+		}
+		conversions++
+		for _, id := range []generation.OfferingID{"tripo/processing/texture", "tripo/processing/rigging-v3", "tripo/geometry/segment", "tripo/geometry/smartsegment-model"} {
+			step, exists := loaded.Get(id)
+			if !exists {
+				t.Fatal(id)
+			}
+			source := generation.Task{ID: "step", State: generation.TaskSucceeded, Capability: step.Capability, Offering: step}
+			source.Assets = []generation.Asset{{ID: "glb", TaskID: "step", Role: "model", Variant: "glb", MediaType: "model/gltf-binary", Required: true,
+				StorageKey: "glb", SHA256: strings.Repeat("a", 64), Size: 150_000_001}}
+			if binding, err := generation.BindModelSource(conversion, source, "", nil); err == nil {
+				t.Errorf("%s takes the oversized result of %s: %+v", conversion.ID, id, binding)
+			}
+		}
+	}
+	if conversions == 0 {
+		t.Fatal("no enabled conversion")
 	}
 }

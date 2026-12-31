@@ -380,6 +380,28 @@ func TestInspectModelFailsAConvertedGLBWhoseTexturesAreOverTheBudget(t *testing.
 	}
 }
 
+// A rig over the export limit (#1467) was never exported: its GLB is the upstream's
+// own file, whatever texture size the step was asked for. Sizing the step again would
+// be charged and give the same file, so the fix does not name it.
+func TestInspectModelDoesNotOfferToSizeAnUnexportedGLBAgain(t *testing.T) {
+	task, contents := rigTask(t, 8192, map[string]any{"export_texture_size": "2k"})
+	assets := task.Assets[:0:0]
+	for _, asset := range task.Assets {
+		if asset.Variant != "fbx" {
+			assets = append(assets, asset)
+		}
+	}
+	task.Assets = assets
+	task.Notices = []generation.TaskNotice{{Code: "formats_source_oversize", Formats: []string{"fbx"}, LimitBytes: 150000000}}
+	item := reviewUsageItem(t, inspectRig(t, task, contents, map[string]any{"purpose": "game_character", "target_platform": "mobile"}), "texture_size")
+	if item["status"] != "fail" || item["actual"] != float64(8192) {
+		t.Fatalf("texture_size = %v, want the GLB's own failure of 8192 pixels", item)
+	}
+	if hint, _ := item["fix_hint"].(string); hint == "" || strings.Contains(hint, "导出贴图尺寸") || !strings.Contains(hint, "重新生成") {
+		t.Fatalf("fix hint %q, want the general fix and not the export size of a step that exported nothing", hint)
+	}
+}
+
 // The plan checkpoint reads the same GLB the same way: nothing stands in for the
 // sized file itself, while the original file, which no parameter sizes, is judged by
 // the exports the purpose sized and the sized edge names them.
