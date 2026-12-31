@@ -36,11 +36,8 @@ func TestTripoGeometryEnabledSourcesAndNormalization(t *testing.T) {
 			// the GLB export.
 			// The enabled ones are priced natively in Tripo credits since #626
 			// (2026-12-02 batch); the disabled quad decimation keeps its #292 cost.
-			revision := "2026-12-02.626.1"
-			// Those that take a generated model accept Tripo H3.5 since #1459.
-			if kind == "decimate-triangle" || kind == "decimate-quad" || kind == "segment" {
-				revision = "2026-12-29.1459.2"
-			}
+			// All of them deliver a GLB of up to 1 GiB since #1467.
+			revision := "2027-01-01.1467.1"
 			if !ok || o.Enabled != qualified[kind] || o.Default || o.Revision != revision {
 				t.Fatalf("geometry Offering enablement drifted from the #185 qualification: %+v", o)
 			}

@@ -104,11 +104,11 @@ func TestComposeTaskNoticeBuildsTheSentenceFromSchemaMessages(t *testing.T) {
 		{"a code the Schema has no text for", "", "no_such_notice", []int{1}, ""},
 		{"no code", "", "", []int{1}, ""},
 	} {
-		if got := texts.TaskNoticeText(test.locale, test.code, test.inputs); got != test.want {
+		if got := texts.TaskNoticeText(test.locale, test.code, test.inputs, 0); got != test.want {
 			t.Errorf("%s: %q, want %q", test.name, got, test.want)
 		}
 	}
-	if got := (*catalog.TextLocalizer)(nil).TaskNoticeText("en", "partial_inputs", []int{1}); got != "" {
+	if got := (*catalog.TextLocalizer)(nil).TaskNoticeText("en", "partial_inputs", []int{1}, 0); got != "" {
 		t.Errorf("a nil localizer composed %q", got)
 	}
 	// A Schema without the sentence that names positions says the generic one.
@@ -118,7 +118,7 @@ func TestComposeTaskNoticeBuildsTheSentenceFromSchemaMessages(t *testing.T) {
 		}
 		return ""
 	}
-	if got := catalog.ComposeTaskNotice(generic, "partial_inputs", []int{2}); got != "Some pictures failed." {
+	if got := catalog.ComposeTaskNotice(generic, "partial_inputs", []int{2}, 0); got != "Some pictures failed." {
 		t.Errorf("without the named sentence: %q", got)
 	}
 }

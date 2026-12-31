@@ -48,6 +48,8 @@ type agentNoticeView struct {
 	Inputs  []int  `json:"inputs,omitempty"`
 	// Formats are the formats the notice is about (#1395).
 	Formats []string `json:"formats,omitempty"`
+	// limitBytes fills the size limit in Message (#1467).
+	limitBytes int64
 }
 
 // agentUpstreamQueueView is a running Task's upstream queue: Ahead is the
@@ -310,7 +312,7 @@ func buildAgentTaskViewIn(task generation.Task, chatSchema catalog.ChatSchema,
 	}
 	for index := range view.Notices {
 		notice := &view.Notices[index]
-		notice.Message = texts.TaskNoticeText(locale, notice.Code, notice.Inputs, notice.Formats...)
+		notice.Message = texts.TaskNoticeText(locale, notice.Code, notice.Inputs, notice.limitBytes, notice.Formats...)
 	}
 	return view
 }
@@ -362,7 +364,7 @@ func buildAgentTaskView(task generation.Task, chatSchema catalog.ChatSchema) age
 	}
 	if task.State == generation.TaskSucceeded {
 		for _, notice := range task.Notices {
-			view.Notices = append(view.Notices, agentNoticeView{Code: notice.Code, Inputs: notice.Inputs, Formats: notice.Formats})
+			view.Notices = append(view.Notices, agentNoticeView{Code: notice.Code, Inputs: notice.Inputs, Formats: notice.Formats, limitBytes: notice.LimitBytes})
 		}
 	}
 	if task.UpstreamQueue != nil && task.State == generation.TaskRunning {

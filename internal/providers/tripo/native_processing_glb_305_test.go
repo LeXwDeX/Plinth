@@ -304,10 +304,10 @@ func TestMaterializationBindsTheOriginalSlotNotTheConvertedGLB(t *testing.T) {
 	r := shippedRigging(t, "tripo/processing/rigging-v3", nil)
 	original := generation.ArtifactClaim{ID: "attempt:model:model_url", Role: "original_model", Variant: "glb", MediaType: "model/gltf-binary", Locator: "https://assets.example/original.glb"}
 	converted := generation.ArtifactClaim{ID: "convert:GLTF", Role: "model", Variant: "glb", MediaType: "model/gltf-binary", Locator: "https://assets.example/converted.glb"}
-	if c, err := nativeSourceMaterializationOptions(r.Offering, original); err != nil || c == nil {
+	if c, _, err := nativeSourceMaterializationOptions(r.Offering, original); err != nil || c == nil {
 		t.Fatalf("the original is not bound: %v %v", c, err)
 	}
-	if c, err := nativeSourceMaterializationOptions(r.Offering, converted); err != nil || c != nil {
+	if c, _, err := nativeSourceMaterializationOptions(r.Offering, converted); err != nil || c != nil {
 		t.Fatalf("the converted GLB is bound as a source: %v %v", c, err)
 	}
 

@@ -10,15 +10,15 @@ import (
 )
 
 // oversized1395 is a finished Meshy task without its 3MF and USDZ: skipped for
-// their size when noticed, simply missing otherwise.
-func oversized1395(f *fixture, noticed bool) generation.Task {
+// their size when code names a notice, simply missing otherwise.
+func oversized1395(f *fixture, code string) generation.Task {
 	var specs []assetSpec
 	for _, variant := range []string{"glb", "obj", "fbx", "stl"} {
 		specs = append(specs, assetSpec{role: modelRole, variant: variant, mediaType: storedMediaType1395(variant)})
 	}
 	task := f.addTask("meshy-task", "owner", "meshy", generation.TextTo3D, specs...)
-	if noticed {
-		task.Notices = []generation.TaskNotice{{Code: "formats_oversize", Formats: []string{"3mf", "usdz"}}}
+	if code != "" {
+		task.Notices = []generation.TaskNotice{{Code: code, LimitBytes: 150000000, Formats: []string{"3mf", "usdz"}}}
 		f.tasks[task.ID] = task
 	}
 	return task
@@ -33,9 +33,10 @@ func storedMediaType1395(variant string) string {
 
 // #1395: the platform never pays to convert a format it skipped for its size.
 func TestAutoCompletionDoesNotConvertASkippedFormat1395(t *testing.T) {
-	for _, noticed := range []bool{false, true} {
+	for _, code := range []string{"", "formats_oversize", "formats_source_oversize"} {
+		noticed := code != ""
 		f := newAutoFixture(t)
-		task := oversized1395(f.fixture, noticed)
+		task := oversized1395(f.fixture, code)
 		f.candidate(task)
 		for range 4 {
 			f.reconcile(t)
@@ -56,8 +57,14 @@ func TestAutoCompletionDoesNotConvertASkippedFormat1395(t *testing.T) {
 }
 
 func TestCoverageShowsASkippedFormatAsTooLarge1395(t *testing.T) {
+	for _, code := range []string{"formats_oversize", "formats_source_oversize"} {
+		t.Run(code, func(t *testing.T) { coverageShowsASkippedFormat1395(t, code) })
+	}
+}
+
+func coverageShowsASkippedFormat1395(t *testing.T, code string) {
 	f := newFixture(t)
-	oversized1395(f, true)
+	oversized1395(f, code)
 	coverage, err := f.service.Coverage(context.Background(), generation.OwnTasks("owner"), "meshy-task")
 	if err != nil {
 		t.Fatal(err)

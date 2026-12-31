@@ -202,6 +202,30 @@ func fixedNativeString(offering generation.Offering, name string) (string, bool)
 	return "", false
 }
 
+// nativeUnexportedVariants are the export slots a delivered result left empty
+// because its saved file is larger than the exports accept (#1467). The file's
+// own size is the evidence: a smaller one must have every slot filled.
+func nativeUnexportedVariants(r generation.DependencyBindingRequest, options providerOptions) map[string]bool {
+	c := options.NativeConversion
+	if c == nil {
+		return nil
+	}
+	slots := map[string]bool{}
+	for _, alias := range options.ResponseAliases {
+		for _, asset := range r.Assets {
+			if alias.Key != c.SourceAlias || asset.TaskID != r.TaskID || asset.AttemptID != r.AttemptID || asset.Role != alias.Role || asset.Variant != alias.Variant || asset.Size <= c.MaxSourceBytes {
+				continue
+			}
+			for _, f := range c.Formats {
+				if f.MediaType != "model/gltf-binary" {
+					slots[f.Role+":"+f.Variant] = true
+				}
+			}
+		}
+	}
+	return slots
+}
+
 // nativeRigDependencyBinding projects a successful native Rig source. Only an
 // explicit model and a skeleton choice the frozen Offering declares are trusted:
 // the choice is read from the source Task's frozen input, or from the value the
@@ -217,7 +241,11 @@ func nativeRigDependencyBinding(r generation.DependencyBindingRequest) (json.Raw
 	if !okType || !okSpec {
 		return nil, nativeProcessingProtocolError()
 	}
+	unexported := nativeUnexportedVariants(r, options)
 	for _, output := range r.Offering.Outputs {
+		if unexported[output.Role+":"+output.Variant] {
+			continue
+		}
 		// Mirrors the kernel: background/on-demand slots never block success,
 		// and a missing minimum on a blocking slot means one asset.
 		if output.Delivery == generation.AssetDeliveryBackground || output.Delivery == generation.AssetDeliveryOnDemand || output.Minimum != nil && *output.Minimum <= 0 {

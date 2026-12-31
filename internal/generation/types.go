@@ -470,9 +470,11 @@ const NoticePartialInputs = "partial_inputs"
 type TaskNotice struct {
 	Code   string `json:"code"`
 	Inputs []int  `json:"inputs,omitempty"`
-	// Formats are the output variants a formats_oversize notice names (#1395).
-	// Only the kernel writes them; a Provider's notice never carries any.
-	Formats []string `json:"formats,omitempty"`
+	// Formats are the output variants a formats_oversize notice names (#1395),
+	// which only the kernel writes, or a Provider's formats_source_oversize
+	// notice (#1467); LimitBytes is the limit the latter exceeded.
+	Formats    []string `json:"formats,omitempty"`
+	LimitBytes int64    `json:"limit_bytes,omitempty"`
 }
 
 const (
@@ -496,6 +498,13 @@ func normalizeNotices(notices []TaskNotice) []TaskNotice {
 			break
 		}
 		if !validNoticeCode(notice.Code) || seen[notice.Code] {
+			continue
+		}
+		if notice.Code == schema.NoticeFormatsSourceOversize {
+			if notice, valid := normalizeSourceOversize(notice); valid {
+				seen[notice.Code] = true
+				kept = append(kept, notice)
+			}
 			continue
 		}
 		seen[notice.Code] = true

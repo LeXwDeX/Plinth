@@ -58,6 +58,13 @@ func (s processingStack) scenarioOn(endpoint, scenario string) {
 
 func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStack {
 	t.Helper()
+	return newProcessingStackOf(t, convertDelay, "")
+}
+
+// newProcessingStackOf runs the stack on a Catalog file, the shipped one when
+// catalogFile is empty.
+func newProcessingStackOf(t *testing.T, convertDelay time.Duration, catalogFile string) processingStack {
+	t.Helper()
 	fake, err := registry.New(fakeupstream.Config{QueuedPolls: 1, RunningPolls: 1, ArtifactOrigin: "https://" + fakeAssetHost, ConvertURLDelay: convertDelay})
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +115,7 @@ func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStac
 		"tripo_base_url": server.URL + "/tripo/v3",
 		"tripo_api_key":  fakeUpstreamKeyPrefix + "test-key",
 	}
-	taskCatalog, err := loadCatalogForShape("", upstreamShape{origin: fakeURL})
+	taskCatalog, err := loadCatalogForShape(catalogFile, upstreamShape{origin: fakeURL})
 	if err != nil {
 		t.Fatal(err)
 	}

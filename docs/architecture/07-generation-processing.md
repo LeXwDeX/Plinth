@@ -628,6 +628,7 @@ Provider 对创建请求明确返回限流（`Class == rate_limited`、可重试
 Matting 批次以 `PARTIAL_SUCCESS` 结束时 Task 仍是成功，只认领抠成的图；`Completed` 观察不能带 `failure`，所以“成功但有几张没抠成”的 Task 此前对用户和 Agent 都是沉默的（#291 只在私有检查点里写了每张图的 `input_ordinal` 与 `matted`）。#284 补了一条通用、由 Schema 本地化的只读通道，没有新增 Task 状态或第二套生命周期，经内核、持久化、公开任务响应、Agent 与前端带到用户面前：
 
 - **类型。** `generation.TaskNotice{Code, Inputs []int}`：`Code` 是稳定名（小写字母、数字、下划线，至多 48 个字符），文案归 Schema；`Inputs` 是它点名的图片在该 Task 提交列表里的 1 起位置（按提交顺序），Provider 说不出是哪几张时为空。目前唯一的 Code 是 `partial_inputs`（`generation.NoticePartialInputs`）。
+  此后增加 `formats_oversize`（#1395，内核写）与 `formats_source_oversize`（#1467，Provider 给出，另带 `limit_bytes`）；两者用 `formats` 列出缺失的格式，规则见 `12-three-party-3d.md`。
 - **Provider → 内核。** `generation.Observation` 新增 `Notices []TaskNotice`，是 Provider 唯一能说“完成了，但没交付全部”的通道。matting 适配器（`unmattedNotices`）在 `Completed` 且至少认领了一张图时，从自己的 provider records 里取 `!matted` 的记录：每条都有读回的位置时列出这些位置；只要有一条读不回位置，就发不点名的提示（漏掉一张失败图的清单是不真实的）；全部抠成不发，一张都没抠成本来就是失败（`no_artifacts`），也不发。
 - **内核是唯一写入者。** `applyObservation` 只在 `UpstreamCompleted` 相位读 `obs.Notices`，经 `normalizeNotices` 写入 `Attempt.Notices`：至多 4 条，Code 不合法或重复的丢弃，位置取正、去重、升序、每条至多 200 个。格式不对的提示被丢弃而不是拒绝观察：它只是说明，一个坏提示不能让已付费的结果交付不了。其他相位带的提示被忽略。提示不改变 Task 状态、资产、失败与事件；重试、取消、计费和物化都不读它。
 - **持久化。** 迁移 0092 新增 `generation_attempts.notices_json`（`NULL` 表示没有提示；upsert 用 `COALESCE`，写一次后不被其他提交覆盖）。没有新增任务列：仓储读取任务时，仅当任务为 `SUCCEEDED` 才从当前 Attempt 派生只读的 `Task.Notices`（完整读取 `taskSelect` 和任务摘要投影都派生），物化中或失败的 Task 读不到。资产恢复的来源摘要与 0069/0071/0078 的本地列一样排除该列。

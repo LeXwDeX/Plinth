@@ -98,7 +98,7 @@ func TestNativeBoundSourceStoreRejectsSameURLChangedValidGLB(t *testing.T) {
 				t.Fatal(err)
 			}
 			claim := nativeBoundClaim()
-			frozen, err := a.bindNativeConversionSource(context.Background(), r.Offering, claim, options.NativeConversion)
+			frozen, err := a.bindNativeConversionSource(context.Background(), r.Offering, claim, options.NativeConversion, options.NativeConversion.MaxSourceBytes)
 			if err != nil {
 				t.Fatal(err)
 			}
