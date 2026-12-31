@@ -2,20 +2,17 @@
 
 import { useEffect, useMemo } from 'react';
 import useSWR from 'swr';
-import { toast } from 'sonner';
 
 import { useProductSchema } from '@/components/product-schema-provider';
 import { TableSections, type TableCell, type TableSection } from '@/components/studio/table-popover';
+import { usePickGenerationModel } from '@/hooks/use-pick-generation-model';
 import { useWorkspaceOfferings } from '@/hooks/use-workspace-offerings';
 import { fetchCapabilityOfferings, type OfferingWire } from '@/lib/agent-offerings';
-import { createChatBrowserClient } from '@/lib/chat/browser-client';
-import { pickExplicitModel3D, pickExplicitModelImage } from '@/lib/chat/explicit-model';
 import { formatSchemaText, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { unavailableLabel } from '@/lib/unavailable';
 import { UnavailableNotice } from '@/components/ui/unavailable-notice';
 import { RETEXTURE, buildModelPickerTable, pickerTriggerNames, type PickerCellValue } from '@/lib/workspace/model-picker';
 import { retiredModelSwitch } from '@/lib/workspace/retired-models';
-import { useChatStore } from '@/store/chat-store';
 import { useWorkspaceStore, type WorkspaceDomain } from '@/store/workspace-store';
 
 const COLUMNS: Record<WorkspaceDomain, string> = {
@@ -55,9 +52,7 @@ export interface DomainPick {
 export function useDomainModelPick(domain: WorkspaceDomain): DomainPick {
   const { schema } = useProductSchema();
   const selectedModel = useWorkspaceStore((state) => state.modelByDomain[domain]);
-  const setModel = useWorkspaceStore((state) => state.setModel);
-  const activeSessionId = useChatStore((state) => state.activeSessionId);
-  const client = useMemo(() => createChatBrowserClient(schema), [schema]);
+  const pickModel = usePickGenerationModel();
   const { offeringsByCapability, isLoading, error } = useWorkspaceOfferings(schema, domain);
   const { data: retexture } = useSWR<OfferingWire[]>(
     domain === 'model-3d' ? ['workspace-offerings', schema.revision, RETEXTURE] : null,
@@ -112,34 +107,10 @@ export function useDomainModelPick(domain: WorkspaceDomain): DomainPick {
       fullWithProvider: schemaText(schema, 'ui.studio.picker.full_with_provider'),
     })
     : { short: schemaText(schema, 'ui.studio.picker.choose'), full: schemaText(schema, 'ui.studio.picker.choose') };
-  // #103/#239: a 2D or 3D pick is the person's explicit lock for this session; null clears it (#546). The restore and
-  // retired-successor paths above call setModel directly and do not mark it. A pick before the session exists waits
-  // for the first send; later picks are serialized per session and the newest wins.
-  const choose = (key: string | null) => {
-    setModel(domain, key);
-    const route = domain === 'image'
-      ? schema.runtime.http.routes.chat_session_model2d
-      : schema.runtime.http.routes.chat_session_model3d;
-    if (!route) return;
-    const write = domain === 'image'
-      ? (sessionId: string, model: string) => client.setExplicitModelImage(sessionId, model)
-      : (sessionId: string, model: string) => client.setExplicitModel3D(sessionId, model);
-    const pick = domain === 'image' ? pickExplicitModelImage : pickExplicitModel3D;
-    pick({
-      sessionId: activeSessionId,
-      model: key ?? '',
-      previous: selectedModel ?? null,
-      write,
-      onFailure: (previous) => {
-        setModel(domain, previous);
-        toast.error(schemaText(schema, 'ui.studio.picker.lock_failed'));
-      },
-    });
-  };
   return {
     short: names.short,
     full: names.full,
-    clear: () => choose(null),
+    clear: () => pickModel(domain, null),
     section: {
       testId: `workspace-model-picker-${scope}`,
       title: text(`${scope}.title`),
@@ -155,7 +126,7 @@ export function useDomainModelPick(domain: WorkspaceDomain): DomainPick {
       loadingText: schemaText(schema, 'ui.workspace.models.loading'),
       failedText: error ? schemaText(schema, 'ui.workspace.models.load_failed') : undefined,
       emptyText: schemaText(schema, 'ui.workspace.models.empty'),
-      onPick: (key) => choose(key),
+      onPick: (key) => pickModel(domain, key),
     },
   };
 }

@@ -82,7 +82,7 @@ describe('the explicit 3D model lock (#103)', () => {
     await expect(flushExplicitModel3D('s1', write)).rejects.toBeInstanceOf(ExplicitModelLockError);
     expect(write).toHaveBeenCalledWith('s1', 'new');
     expect(onFailure).toHaveBeenCalledTimes(1);
-    expect(onFailure).toHaveBeenCalledWith('old', 'new');
+    expect(onFailure).toHaveBeenCalledWith('old', 'new', 's1');
     expect(explicitModel3DPending('s1')).toBe(false);
   });
 
@@ -107,7 +107,7 @@ describe('the explicit 3D model lock (#103)', () => {
     write.mockRejectedValueOnce(failure);
     pickExplicitModel3D({ sessionId: 's1', model: 'rejected', previous: null, write, onFailure });
     await expect(flushExplicitModel3D('s1', write)).rejects.toBeInstanceOf(ExplicitModelLockError);
-    expect(onFailure).toHaveBeenCalledWith('accepted', 'rejected');
+    expect(onFailure).toHaveBeenCalledWith('accepted', 'rejected', 's1');
   });
 
   it('keeps a pick made before the session exists until the first send adopts it', async () => {
@@ -130,7 +130,7 @@ describe('the explicit 3D model lock (#103)', () => {
     expect(flushed).toBe(false);
     write.reject(new Error('offline'));
     await expect(flushing).rejects.toBeInstanceOf(ExplicitModelLockError);
-    expect(onFailure).toHaveBeenCalledWith('old', 'pending-model');
+    expect(onFailure).toHaveBeenCalledWith('old', 'pending-model', 'new-session');
   });
 
   it('writes the same model again after a new pick clears a failure', async () => {

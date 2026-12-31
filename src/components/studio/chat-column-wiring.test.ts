@@ -208,7 +208,7 @@ describe('plan reload and explicit 3D lock wiring (#103)', () => {
 
   it('waits for the explicit 3D lock before the turn starts and sends nothing when it fails', () => {
     const send = agentDialog.slice(agentDialog.indexOf('const send = useCallback('), agentDialog.indexOf('const sendRef = useRef(send);'));
-    const flush = send.indexOf('await flushExplicitModel3D(sessionId, (id, model) => chatClient.setExplicitModel3D(id, model));');
+    const flush = send.indexOf('await flushExplicitModel3D(sessionId, explicitModelWrite(chatClient, \'model-3d\'));');
     expect(flush).toBeGreaterThan(0);
     expect(flush).toBeLessThan(send.indexOf('initStreaming(sessionId, {'));
     expect(flush).toBeLessThan(send.indexOf('await sendUnderKey(uncertainSends, {'));
@@ -474,6 +474,18 @@ describe('#709: the board is fresh on the server when a turn goes out, and only 
     expect(block).toContain('choiceAnswer, canvasTurn: true, onSent: () => { accepted = true; },');
     expect(block).toMatch(/\}\);\s*return;/);
     expect(agentDialog).toContain('hasBoard: artboard !== null,');
+  });
+});
+
+describe('the models an edited message names (#1479)', () => {
+  it('are spent only when the message left the box, so a resend that fails twice still names them', () => {
+    const send = agentDialog.slice(agentDialog.indexOf('const send = useCallback('), agentDialog.indexOf('const sendRef = useRef(send);'));
+    // The only clearing in the send path is spendPicks: once queued, or once the server has the turn.
+    expect(send.match(/pickedMentionsRef\.current = \{ scope, picks: \[\] \}/g)).toHaveLength(1);
+    expect(send).toContain('const spendPicks = () => { if (fromBox && pickedMentionsRef.current === picksSent) pickedMentionsRef.current = { scope, picks: [] }; };');
+    expect(send.match(/spendPicks\(\);/g)).toHaveLength(2);
+    expect(send).toMatch(/if \(extra\?\.queued\) return;\s*useWorkspaceStore\.getState\(\)\.forgetAttachmentSources\(images\);\s*spendPicks\(\);/);
+    expect(send).toMatch(/sent = true;\s*extra\?\.onSent\?\.\(\);\s*spendPicks\(\);/);
   });
 });
 

@@ -89,7 +89,7 @@ export function ComposerSettings({ skill, params, locked }: ComposerSettingsProp
     .map((change) => (change.value ? formatSchemaText(text('ui.studio.composer.settings.item_value'), { name: tabLabel(change.tab), value: change.value }) : tabLabel(change.tab)))
     .join(separator);
   const changed = changes.length > 0;
-  // #546: the models tab says which pins hold and gives the choice back to the Agent (the pins outlive the session by design).
+  // #546: the models tab says which pins hold and gives the choice back to the Agent.
   const lockedDomains = lockedModelDomains(modelByDomain);
   const picks = { image, 'model-3d': model3d } as const;
   const lockedNames = lockedDomains.map((domain) => picks[domain].short).join(separator);

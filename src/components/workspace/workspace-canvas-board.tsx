@@ -14,6 +14,7 @@ import {
   InpaintDialog,
   type InpaintRequest,
 } from '@/components/workspace/canvas-image-actions';
+import { usePickGenerationModel } from '@/hooks/use-pick-generation-model';
 import { useWorkspaceOfferings } from '@/hooks/use-workspace-offerings';
 import { useCanvasArtboard } from '@/hooks/use-canvas-artboard';
 import { useSessionMessages } from '@/hooks/use-picture-handles';
@@ -143,7 +144,7 @@ export function WorkspaceCanvasBoard() {
   const [inpaintRequest, setInpaintRequest] = useState<InpaintRequest | null>(null);
   const [bgTarget, setBgTarget] = useState<string | null>(null);
   const modelByDomain = useWorkspaceStore((state) => state.modelByDomain);
-  const setModel = useWorkspaceStore((state) => state.setModel);
+  const pickModel = usePickGenerationModel();
   const { offeringsByCapability } = useWorkspaceOfferings(schema, 'image');
   // 虚线画板 = 画布（#246）：像素尺寸随画布项目保存，世界坐标 1 单位 = 1 像素；导出与发给模型的图片都是这个尺寸。
   const canvasDelivery = useCanvasArtboard(sessionID);
@@ -1312,7 +1313,7 @@ export function WorkspaceCanvasBoard() {
                   <Action size="sm"
                     type="button"
                     onClick={() => {
-                      setModel('image', maskSwitchTarget.model_id);
+                      pickModel('image', maskSwitchTarget.model_id);
                       setMaskSwitchOpen(false);
                       setActiveTool('mask');
                     }}
@@ -1334,7 +1335,7 @@ export function WorkspaceCanvasBoard() {
           modelId={modelByDomain.image ?? null}
           uploadBlob={uploadBlob}
           onClose={() => setInpaintRequest(null)}
-          onSwitchModel={(modelId) => setModel('image', modelId)}
+          onSwitchModel={(modelId) => pickModel('image', modelId)}
         />
       ) : null}
       {bgTarget ? (
