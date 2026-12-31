@@ -123,7 +123,7 @@ func noticeSentence(t *testing.T, task generation.Task, locale string) string {
 		t.Fatalf("notices = %+v, want one", task.Notices)
 	}
 	notice := task.Notices[0]
-	return defaultTexts(t).TaskNoticeText(locale, notice.Code, notice.Inputs, notice.Formats...)
+	return defaultTexts(t).TaskNoticeText(locale, notice.Code, notice.Inputs, notice.LimitBytes, notice.Formats...)
 }
 
 func TestOversizedFormatIsSkippedAndNamed1395(t *testing.T) {

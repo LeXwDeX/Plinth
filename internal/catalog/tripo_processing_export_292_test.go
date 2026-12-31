@@ -51,11 +51,11 @@ var h35SourceOfferings = map[string]bool{
 }
 
 func exportRevision(id string) string {
+	if strings.HasPrefix(id, "tripo/geometry/") {
+		return "2027-01-01.1467.1" // the GLB limit of 1 GiB
+	}
 	if h35SourceOfferings[id] {
 		return "2026-12-29.1459.2"
-	}
-	if strings.HasPrefix(id, "tripo/geometry/") && nativelyPricedExportOfferings[id] {
-		return "2026-12-02.626.1"
 	}
 	if nativelyPricedExportOfferings[id] {
 		return "2026-11-30.626.2"

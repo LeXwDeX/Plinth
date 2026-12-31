@@ -47,40 +47,50 @@ func decodeNativeSourceMaterializationBinding(raw json.RawMessage, maximum int64
 
 // A new native-conversion revision requires identity evidence for its original
 // GLB slot. Historical native and other claims retain the existing opener.
-func nativeSourceMaterializationOptions(o generation.Offering, claim generation.ArtifactClaim) (*nativeConversionOptions, error) {
+func nativeSourceMaterializationOptions(o generation.Offering, claim generation.ArtifactClaim) (*nativeConversionOptions, int64, error) {
 	var options providerOptions
 	if smartSegmentProtocol(o) {
 		var err error
 		if options, err = smartSegmentOptions(o); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if options.NativeConversion == nil {
-			return nil, nil
+			return nil, 0, nil
 		}
 	} else {
 		if !nativeProcessingCapability(o.Capability) {
-			return nil, nil
+			return nil, 0, nil
 		}
 		if strictUploadedJSON(o.ProviderOptions, &options) != nil {
-			return nil, nativeProcessingProtocolError()
+			return nil, 0, nativeProcessingProtocolError()
 		}
 		if options.NativeConversion == nil {
-			return nil, nil
+			return nil, 0, nil
 		}
 		if _, _, err := nativeProcessingDeclaration(o); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
+	limit := nativeSourceLimit(o, options.NativeConversion, options.ResponseAliases)
 	for _, alias := range options.ResponseAliases {
 		if alias.Key == options.NativeConversion.SourceAlias && claim.Role == alias.Role && claim.Variant == alias.Variant {
-			return options.NativeConversion, nil
+			return options.NativeConversion, limit, nil
 		}
 	}
-	return nil, nil
+	// The same file delivered in the slot of its GLB export (#1467) has the same
+	// identity to prove.
+	if claim.SameBytesAs != "" {
+		for _, format := range options.NativeConversion.Formats {
+			if claim.ID == nativeConversionClaimID(format) && claim.Role == format.Role && claim.Variant == format.Variant {
+				return options.NativeConversion, limit, nil
+			}
+		}
+	}
+	return nil, 0, nil
 }
 
-func (a *Adapter) openNativeMaterializationSource(ctx context.Context, o generation.Offering, claim generation.ArtifactClaim, c *nativeConversionOptions) (io.ReadCloser, generation.AssetMetadata, error) {
-	binding, err := decodeNativeSourceMaterializationBinding(claim.Metadata, c.MaxSourceBytes)
+func (a *Adapter) openNativeMaterializationSource(ctx context.Context, o generation.Offering, claim generation.ArtifactClaim, limit int64) (io.ReadCloser, generation.AssetMetadata, error) {
+	binding, err := decodeNativeSourceMaterializationBinding(claim.Metadata, limit)
 	if err != nil {
 		return nil, generation.AssetMetadata{}, err
 	}

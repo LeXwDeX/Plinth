@@ -177,10 +177,7 @@ func TestTripoGeometry626PricesEachExportNatively(t *testing.T) {
 			if o.EstimatedCredits != 0 || o.EstimatedCreditsUnitParameter != "" || o.Cost != nil || o.CostPolicy != nil || !o.CreditsMetered {
 				t.Fatalf("legacy price left: estimated=%d cost=%+v policy=%+v metered=%v", o.EstimatedCredits, o.Cost, o.CostPolicy, o.CreditsMetered)
 			}
-			revision := nativeBatch626Revision
-			if tc.id == "tripo/geometry/decimate-triangle" || tc.id == "tripo/geometry/segment" {
-				revision = "2026-12-29.1459.2" // H3.5 sources (#1459)
-			}
+			revision := "2027-01-01.1467.1" // the GLB limit of 1 GiB (#1467)
 			if o.Revision != revision {
 				t.Fatalf("revision = %s, want %s", o.Revision, revision)
 			}

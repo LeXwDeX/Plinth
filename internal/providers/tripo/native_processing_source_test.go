@@ -141,7 +141,7 @@ func TestNativeSourceByteBoundsAndGLBIdentity(t *testing.T) {
 			if kind == "credentials" {
 				locator = "https://user:pass@assets.example/model.glb"
 			}
-			bound, err := a.bindNativeConversionSource(context.Background(), generation.Offering{AssetHosts: []string{"assets.example"}}, generation.ArtifactClaim{Locator: locator, MediaType: "model/gltf-binary"}, &nativeConversionOptions{SourceAlias: "model", MaxSourceBytes: limit})
+			bound, err := a.bindNativeConversionSource(context.Background(), generation.Offering{AssetHosts: []string{"assets.example"}}, generation.ArtifactClaim{Locator: locator, MediaType: "model/gltf-binary"}, &nativeConversionOptions{SourceAlias: "model", MaxSourceBytes: limit}, limit)
 			valid := kind == "valid" || kind == "unknown-length"
 			if valid && (err != nil || bound.SHA256 != uploadedDigest(body) || bound.Size != int64(len(body))) {
 				t.Fatalf("wrong binding %+v %v", bound, err)

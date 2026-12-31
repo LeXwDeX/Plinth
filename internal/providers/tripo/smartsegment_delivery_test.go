@@ -359,7 +359,7 @@ func TestSmartSegmentMaterializationBindsExportedSourceBytes(t *testing.T) {
 			mask = claim
 		}
 	}
-	if c, err := nativeSourceMaterializationOptions(f.request.Offering, mask); err != nil || c != nil {
+	if c, _, err := nativeSourceMaterializationOptions(f.request.Offering, mask); err != nil || c != nil {
 		t.Fatalf("mask treated as export source: %v", err)
 	}
 	read := func() error {

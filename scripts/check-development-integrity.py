@@ -121,6 +121,18 @@ def skipped_for_size(attempt):
     return formats
 
 
+def unexported_formats(attempt, assets):
+    """Formats a notice says were not exported because the result exceeds the export limit (#1467).
+
+    As in the kernel, a stored file really larger than that limit has to prove it."""
+    formats = set()
+    for notice in json.loads((attempt or {}).get('notices_json') or '[]'):
+        if notice.get('code') == 'formats_source_oversize' and notice.get('limit_bytes', 0) > 0 and any(
+                a['required'] and a['size_bytes'] > notice['limit_bytes'] for a in assets):
+            formats.update(notice.get('formats') or [])
+    return formats
+
+
 def analyze(db, files, native):
     """Return only fixed labels, counts and hashed identities; never raw payloads."""
     issues = []
@@ -271,8 +283,9 @@ def analyze(db, files, native):
         # A slot that declares on_oversize "skip" may stay empty, but only for a
         # format the attempt's own notice names; any other gap is still an issue.
         oversize = skipped_for_size(attempts.get(task['current_attempt_id']))
+        unexported = unexported_formats(attempts.get(task['current_attempt_id']), available)
         def skipped(requirement):
-            return requirement.get('on_oversize') == 'skip' and requirement.get('variant') in oversize
+            return requirement.get('variant') in unexported or requirement.get('on_oversize') == 'skip' and requirement.get('variant') in oversize
         for index, requirement in enumerate(outputs):
             delivery = requirement.get('delivery', '')
             if delivery not in {'', 'required', 'background', 'on-demand'}:

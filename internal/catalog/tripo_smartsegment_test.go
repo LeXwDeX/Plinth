@@ -33,7 +33,7 @@ func TestTripoSmartSegmentOfferingsAreDistinctAndEnabled(t *testing.T) {
 			o, ok := c.Get(generation.OfferingID(test.id))
 			// 185.5 declared the exports; #292 binds their texture size to the purpose;
 			// #626 (2026-12-02 batch) prices them natively in Tripo credits.
-			if !ok || !o.Enabled || o.Default || string(o.Capability) != test.capability || o.EstimatedCredits != 0 || o.Revision != "2026-12-02.626.1" {
+			if !ok || !o.Enabled || o.Default || string(o.Capability) != test.capability || o.EstimatedCredits != 0 || o.Revision != "2027-01-01.1467.1" {
 				t.Fatalf("incorrect Smart Segmentation Offering %s: %+v", test.id, o)
 			}
 			var options struct {

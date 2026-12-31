@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-31.1475.1",
+    "revision": "2027-01-01.1467.1",
     "terminology": {
       "user_facing": [
         {
@@ -4261,7 +4261,7 @@
         "ui.workspace.processing.plan_step_paused": "已暂停",
         "ui.workspace.processing.plan_step_queued": "排队等待提交",
         "ui.workspace.processing.plan_auto_rigging": "动作需要先绑骨，已加入绑骨步骤。",
-        "ui.workspace.processing.format_oversize": "这个模型的 {formats} 文件过大，没有保存。直接转换很可能仍然过大而失败，但会照常扣费；可以先加上重拓扑减面。",
+        "ui.workspace.processing.format_oversize": "这个模型没有 {formats}：模型或格式文件过大。直接转换很可能仍然过大而失败，但会照常扣费；可以先减面。",
         "ui.workspace.processing.plan_incompatible": "所选步骤没有可用的输入路径，请调整步骤或模型。",
         "ui.workspace.processing.source_refused": "当前模型（{size}）不能直接做这一步：{reasons}。可以先勾选「重拓扑」，把模型减面、缩小后再接着做这一步（它的结果按任务 ID 交给下一步，不再上传文件）；或换一个符合这些条件的模型。",
         "ui.workspace.processing.source_refused_face_limit": "{service} 最多接受 {limit} 个三角面，当前模型约 {faces} 个",
@@ -4964,6 +4964,8 @@
         "task.notice.input_separator": "、",
         "task.notice.formats_oversize": "部分格式文件过大，没有保存；其余格式可正常下载。需要这些格式时，可先重拓扑减面（另计费）。",
         "task.notice.formats_oversize_named": "{formats} 文件过大，没有保存；其余格式可正常下载。需要这些格式时，可先重拓扑减面（另计费）。",
+        "task.notice.formats_source_oversize": "加工结果的 GLB 超过 {limit}，超出服务商格式转换接受的文件大小，因此没有导出附加格式，也没有产生导出费用（预计积分仍按包含导出计算）。GLB 已完整保存，是加工的原始结果。需要附加格式时，请先给来源模型减面，再重做这一步（另计费）。",
+        "task.notice.formats_source_oversize_named": "加工结果的 GLB 超过 {limit}，超出服务商格式转换接受的文件大小，因此没有导出 {formats}，也没有产生导出费用（预计积分仍按包含导出计算）。GLB 已完整保存，是加工的原始结果。需要这些格式时，请先给来源模型减面，再重做这一步（另计费）。",
         "failure.reason.import_unsupported_format": "无法导入：暂不支持这种格式的文件。目前可以导入 GLB、glTF（自包含）、OBJ、STL、PLY、FBX。本次没有生成模型，请换一个文件。",
         "failure.reason.import_truncated": "无法导入：文件太短，不是完整的 {detail} 文件。本次没有生成模型，请换一个文件。",
         "failure.reason.import_format_mismatch": "无法导入：文件内容不是 {detail}（文件头不符），请确认扩展名与实际格式一致。本次没有生成模型，请换一个文件。",
@@ -10653,7 +10655,7 @@
               "source_required": "请提供本会话已完成的模型任务 ID 或 @model 句柄，可先用 list_session_models 查看。",
               "source_not_found": "本会话没有该模型任务或模型文件，请用 list_session_models 选择来源。",
               "source_not_ready": "来源模型尚未完成或文件未就绪，请等待完成后再建立计划。",
-              "format_oversize": "The {format} file of this model was too large, so the platform did not save it. Nothing was submitted: converting again would be charged and give a file of the same size. Tell the person so; if they need {format}, offer to reduce the polygon count with a remesh first, which is charged separately.",
+              "format_oversize": "This model has no {format} file because the model or that file is too large; the notices of its task say which. Nothing was submitted: converting again would be charged and meet the same limit. Tell the person so; if they need {format}, offer to reduce the polygon count first, which is charged separately.",
               "source_incompatible": "没有可用的 {step} 供给项接受上一步的模型。请检查 list_offerings 的来源合同；动画须以绑骨结果为来源。",
               "source_expired": "{step} 只能引用服务商的原任务，而这个模型在服务商处的原任务已超过保留期，可用的服务又都不接受模型文件。尚未提交任何任务。请告诉用户原因：需要先重新生成来源模型（或对动画先重新绑骨）。",
               "step_unknown": "未知加工步骤 {step}，请使用声明的能力。",
@@ -10737,7 +10739,7 @@
               "invalid_input": "The request was rejected before submission: {detail}",
               "unavailable": "Model processing is not available in this deployment.",
               "format_converting": "The platform is already converting this model to {format} in the background; nothing was submitted. Do not run it again: the file arrives on its own when that conversion finishes, so tell the person it is on its way.",
-              "format_oversize": "The {format} file of this model was too large, so the platform did not save it. Nothing was submitted: converting again would be charged and give a file of the same size. Tell the person so; if they need {format}, offer to reduce the polygon count with a remesh first, which is charged separately.",
+              "format_oversize": "This model has no {format} file because the model or that file is too large; the notices of its task say which. Nothing was submitted: converting again would be charged and meet the same limit. Tell the person so; if they need {format}, offer to reduce the polygon count first, which is charged separately.",
               "format_unavailable": "Nothing was submitted. No available service can convert this model to {format} right now: the services that deliver {format} do not accept this model (for example it is over their size limit or they take only their own provider's results) or are not available, and the converters that do accept it deliver a fixed different format: {formats}. Tell the person this in one or two sentences, without saying the model itself is broken, and offer one of those formats, or another model that a service can convert to {format} (see list_offerings). Do not call again with the same format on this model.",
               "source_choice": "Nothing was submitted. No 3D model is selected and the person did not say which one to use, but {step} costs credits and this session has several models it can run on: {models}. This call named {source}. Do not choose for the person: ask in one sentence which model to use, offering these by handle and version, and call again with the one they choose.",
               "source_confirmation": "Nothing was submitted. The person has {selected} selected{reason}, but this call would run {step} on another model, {source}, which costs credits. Do not switch models on your own: in one or two sentences tell the person why the selected model cannot be used (when it cannot) and ask whether to use {source} instead{options}. Offer only these options; never offer a service on a model it cannot take. Call again with {source} only after the person agrees in their reply.",
@@ -18011,7 +18013,7 @@
       "conversion_canceled": "上次转换已取消；可在平台该模型的「格式」页重新获取。",
       "source_expired": "来源模型在服务商处的原任务已超过保留期，可用的转换服务又不接受本地模型文件，因此无法转换。",
       "source_too_large": "已保存的模型文件超过转换服务接受的上限（Meshy Convert 内联上限 70 MiB），因此无法转换。",
-      "format_oversize": "文件过大，没有保存；再次转换会得到同样大小的文件。需要该格式时，可先重拓扑减面（另计费）。"
+      "format_oversize": "模型或格式文件过大，没有该格式；再次转换仍会过大。需要该格式时，请先减面（另计费）。"
       },
       "archive": {
         "filename_template": "model-{task_id}.zip",
@@ -19828,7 +19830,7 @@
             "ui.workspace.processing.plan_step_paused": "Paused",
             "ui.workspace.processing.plan_step_queued": "Queued to submit",
             "ui.workspace.processing.plan_auto_rigging": "The animation requires rigging first; a rigging step has been added.",
-            "ui.workspace.processing.format_oversize": "The {formats} file of this model was too large to save. Converting it directly will most likely be too large again, and is still charged; you can add a remesh to fewer polygons first.",
+            "ui.workspace.processing.format_oversize": "This model has no {formats}: the model or the format file is too large. Converting it directly will most likely fail again for its size, and is still charged; you can reduce the polygons first.",
             "ui.workspace.processing.plan_incompatible": "The selected steps have no usable input path. Adjust the steps or the model.",
             "ui.workspace.processing.source_refused": "The current model ({size}) cannot go into this step directly: {reasons}. Tick Remesh first to reduce the model's faces and size, then do this step on its result (passed on by task ID, with no file upload); or pick a model that meets these conditions.",
             "ui.workspace.processing.source_refused_face_limit": "{service} accepts at most {limit} triangles, and the current model has about {faces}",
@@ -20535,6 +20537,8 @@
             "task.notice.input_separator": ", ",
             "task.notice.formats_oversize": "Some formats were too large and were not saved; the other formats can be downloaded. If you need them, remesh to fewer polygons first (charged separately).",
             "task.notice.formats_oversize_named": "Too large and not saved: {formats}. The other formats can be downloaded. If you need these, remesh to fewer polygons first (charged separately).",
+            "task.notice.formats_source_oversize": "The processed GLB is over {limit}, more than the provider's format conversion accepts, so the additional formats were not exported and no export was charged (the estimated credits still include the exports). The GLB is saved in full, as the processing step returned it. If you need the additional formats, reduce the source model's polygons first and run this step again (charged separately).",
+            "task.notice.formats_source_oversize_named": "The processed GLB is over {limit}, more than the provider's format conversion accepts, so {formats} were not exported and no export was charged (the estimated credits still include the exports). The GLB is saved in full, as the processing step returned it. If you need these formats, reduce the source model's polygons first and run this step again (charged separately).",
             "failure.reason.import_unsupported_format": "Cannot import: this file format is not supported. You can import GLB, glTF (self-contained), OBJ, STL, PLY and FBX. No model was created; please choose another file.",
             "failure.reason.import_truncated": "Cannot import: the file is too short to be a complete {detail} file. No model was created; please choose another file.",
             "failure.reason.import_format_mismatch": "Cannot import: the file content is not {detail} (the file header does not match). Check that the extension matches the real format. No model was created; please choose another file.",
@@ -23789,7 +23793,7 @@
             "model_delivery.reasons.conversion_canceled": "The last conversion was canceled; get it again from this model's Formats tab on the platform.",
             "model_delivery.reasons.source_expired": "The source model's original task at the provider has passed its retention period, and the available conversion services do not accept a local model file, so it cannot be converted.",
             "model_delivery.reasons.source_too_large": "The saved model file is larger than the conversion service accepts (Meshy Convert inlines at most 70 MiB), so it cannot be converted.",
-            "model_delivery.reasons.format_oversize": "The file is too large and was not saved; converting it again gives a file of the same size. If you need this format, remesh to fewer polygons first (charged separately).",
+            "model_delivery.reasons.format_oversize": "The model or the format file is too large, so there is no file of this format; converting it again meets the same limit. If you need this format, reduce the polygons first (charged separately).",
             "model_delivery.archive.readme.title": "3D model package",
             "model_delivery.archive.readme.task_line": "Task: {task_id}",
             "model_delivery.archive.readme.included_heading": "Included formats:",
@@ -23929,7 +23933,7 @@
             "Superlove 流行舞 (Superlove_Pop_Dance)": "Superlove pop dance",
             "Trimap 扩展像素": "Trimap expansion (px)",
             "Trimap 模糊半径": "Trimap blur radius",
-            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform. A model above 150 MB after retexturing, rigging or segmentation cannot be converted to other formats, so that step fails after it is submitted.",
+            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform. A model above 150 MB after retexturing, rigging or segmentation cannot be converted to other formats; that step then delivers only the GLB.",
             "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; turning it on automatically switches off textures and PBR; takes longer (progress may stay at 99% for a long time).",
             "精细 (detailed，最高几何质量，额外 +15 积分)": "Detailed (highest geometry quality, +15 credits)",
             "低清图放大": "Upscale low-resolution input",
@@ -37320,7 +37324,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -38248,7 +38252,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -39182,7 +39186,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步会在提交后失败。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -55310,7 +55314,7 @@
     },
     {
       "id": "tripo/geometry/decimate-triangle",
-      "revision": "2026-12-29.1459.2",
+      "revision": "2027-01-01.1467.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -55589,7 +55593,7 @@
           "media_types": [
             "model/gltf-binary"
           ],
-          "max_bytes": 150000000
+          "max_bytes": 1073741824
         },
         {
           "role": "thumbnail",
@@ -55698,7 +55702,7 @@
     },
     {
       "id": "tripo/geometry/decimate-quad",
-      "revision": "2026-12-29.1459.2",
+      "revision": "2027-01-01.1467.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -55894,7 +55898,7 @@
           "media_types": [
             "model/gltf-binary"
           ],
-          "max_bytes": 150000000
+          "max_bytes": 1073741824
         },
         {
           "role": "converted_model",
@@ -56059,7 +56063,7 @@
     },
     {
       "id": "tripo/geometry/segment",
-      "revision": "2026-12-29.1459.2",
+      "revision": "2027-01-01.1467.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -56240,7 +56244,7 @@
           "media_types": [
             "model/gltf-binary"
           ],
-          "max_bytes": 150000000
+          "max_bytes": 1073741824
         },
         {
           "role": "converted_model",
@@ -56391,7 +56395,7 @@
     },
     {
       "id": "tripo/geometry/complete",
-      "revision": "2026-12-02.626.1",
+      "revision": "2027-01-01.1467.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -56551,7 +56555,7 @@
           "media_types": [
             "model/gltf-binary"
           ],
-          "max_bytes": 150000000
+          "max_bytes": 1073741824
         },
         {
           "role": "converted_model",
@@ -56702,7 +56706,7 @@
     },
     {
       "id": "tripo/geometry/quick-cap",
-      "revision": "2026-12-02.626.1",
+      "revision": "2027-01-01.1467.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -56862,7 +56866,7 @@
           "media_types": [
             "model/gltf-binary"
           ],
-          "max_bytes": 150000000
+          "max_bytes": 1073741824
         },
         {
           "role": "converted_model",
@@ -57013,7 +57017,7 @@
     },
     {
       "id": "tripo/geometry/smartsegment-image",
-      "revision": "2026-12-02.626.1",
+      "revision": "2027-01-01.1467.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -57075,7 +57079,7 @@
         {"name": "authorize_extra_credits", "label": "同意附加格式费用", "type": "boolean", "presentation": {"surface": "hidden", "control": "boolean"}}
       ],
       "outputs": [
-        {"role": "model", "variant": "glb", "delivery": "required", "minimum": 1, "media_types": ["model/gltf-binary"], "max_bytes": 150000000},
+        {"role": "model", "variant": "glb", "delivery": "required", "minimum": 1, "media_types": ["model/gltf-binary"], "max_bytes": 1073741824},
         {"role": "converted_model", "variant": "fbx", "texture_size_parameter": "export_texture_size", "delivery": "required", "minimum": 1, "media_types": ["model/fbx"], "max_bytes": 1073741824, "delivery_profile": "binary-fbx-v1"},
         {"role": "converted_model", "variant": "obj", "texture_size_parameter": "export_texture_size", "delivery": "required", "minimum": 1, "media_types": ["application/zip"], "max_bytes": 1073741824},
         {"role": "converted_model", "variant": "stl", "delivery": "required", "minimum": 1, "media_types": ["model/stl"], "max_bytes": 1073741824},
@@ -57117,7 +57121,7 @@
     },
     {
       "id": "tripo/geometry/smartsegment-model",
-      "revision": "2026-12-02.626.1",
+      "revision": "2027-01-01.1467.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -57146,7 +57150,7 @@
         {"name": "authorize_extra_credits", "label": "同意附加格式费用", "type": "boolean", "presentation": {"surface": "hidden", "control": "boolean"}}
       ],
       "outputs": [
-        {"role": "model", "variant": "glb", "delivery": "required", "minimum": 1, "media_types": ["model/gltf-binary"], "max_bytes": 150000000},
+        {"role": "model", "variant": "glb", "delivery": "required", "minimum": 1, "media_types": ["model/gltf-binary"], "max_bytes": 1073741824},
         {"role": "converted_model", "variant": "fbx", "texture_size_parameter": "export_texture_size", "delivery": "required", "minimum": 1, "media_types": ["model/fbx"], "max_bytes": 1073741824, "delivery_profile": "binary-fbx-v1"},
         {"role": "converted_model", "variant": "obj", "texture_size_parameter": "export_texture_size", "delivery": "required", "minimum": 1, "media_types": ["application/zip"], "max_bytes": 1073741824},
         {"role": "converted_model", "variant": "stl", "delivery": "required", "minimum": 1, "media_types": ["model/stl"], "max_bytes": 1073741824},
