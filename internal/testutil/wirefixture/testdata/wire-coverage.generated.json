@@ -1,7 +1,7 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "110fcea50254ce8e5dc20d5bd59f8bd77768b9eb7cb265dfdcfce6eb52787bcf",
+  "catalog_sha256": "831a77f0f58991a89afd1d5033ec165fe8f3e683730f405ab5af136236196eec",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
@@ -100,29 +100,59 @@
       "derived": 1,
       "disabled": 29,
       "disabled-zero-egress": 29,
-      "enabled": 61,
+      "enabled": 63,
       "local-no-wire": 7,
-      "missing": 4,
+      "missing": 6,
       "partial": 17,
       "real": 32,
-      "total": 90
+      "total": 92
     },
     "units": {
       "derived": 39,
       "disabled-zero-egress": 11,
       "local-no-wire": 5,
-      "missing": 4,
+      "missing": 6,
       "real": 143,
-      "total": 202
+      "total": 204
     }
   },
   "incomplete": [
+    "bailian-images.v1|image-to-image|declared:images/generations",
+    "bailian-images.v1|text-to-image|declared:images/generations",
     "hyper3d.rodin.v1|rigging|declared:rigging",
     "jimeng-images.v1|image-to-image|declared:api/v3/images/generations",
     "meshy.v2|image-to-image|declared:image-to-image",
     "meshy.v2|text-to-image|declared:text-to-image"
   ],
   "units": [
+    {
+      "adapter_key": "bailian-images.v1",
+      "capability": "image-to-image",
+      "endpoint": "declared:images/generations",
+      "evidence": "missing",
+      "evidence_files": [],
+      "offerings": [
+        {
+          "id": "bailian/qwen-image-3.5/image-to-image",
+          "model_id": "qwen-image-3.5",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "adapter_key": "bailian-images.v1",
+      "capability": "text-to-image",
+      "endpoint": "declared:images/generations",
+      "evidence": "missing",
+      "evidence_files": [],
+      "offerings": [
+        {
+          "id": "bailian/qwen-image-3.5/text-to-image",
+          "model_id": "qwen-image-3.5",
+          "enabled": true
+        }
+      ]
+    },
     {
       "adapter_key": "connection:GPT",
       "capability": "(scenario)",
@@ -4443,6 +4473,26 @@
     }
   ],
   "offerings": [
+    {
+      "id": "bailian/qwen-image-3.5/image-to-image",
+      "model_id": "qwen-image-3.5",
+      "adapter_key": "bailian-images.v1",
+      "enabled": true,
+      "evidence": "missing",
+      "units": [
+        "bailian-images.v1|image-to-image|declared:images/generations"
+      ]
+    },
+    {
+      "id": "bailian/qwen-image-3.5/text-to-image",
+      "model_id": "qwen-image-3.5",
+      "adapter_key": "bailian-images.v1",
+      "enabled": true,
+      "evidence": "missing",
+      "units": [
+        "bailian-images.v1|text-to-image|declared:images/generations"
+      ]
+    },
     {
       "id": "gemini/gemini-nano-banana-3/image-to-image",
       "model_id": "gemini-nano-banana-3",

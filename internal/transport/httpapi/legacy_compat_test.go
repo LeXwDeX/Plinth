@@ -131,7 +131,7 @@ func TestLegacyProviderDiscoveryIsProjectedFromUnifiedSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	if discovered.DefaultModel != "nano-banana-3" ||
-		len(discovered.Providers) != 4 { // #819 adds Seedream 5.5 to the five image-to-image providers, #933 removes Seedream 4.5, #1119 adds Nano Banana 3, #1124 removes Gemini 3 Pro Image, #1471 leaves one Meshy model
+		len(discovered.Providers) != 5 { // #819 adds Seedream 5.5 to the five image-to-image providers, #933 removes Seedream 4.5, #1119 adds Nano Banana 3, #1124 removes Gemini 3 Pro Image, #1471 leaves one Meshy model, #1480 adds Qwen-Image 3.5
 		t.Fatalf("discovered = %#v", discovered)
 	}
 	first := discovered.Providers[0]
@@ -207,6 +207,7 @@ func TestLegacyProviderDiscoveryPreservesDefaultProjectionAndOptInExtensions(
 		{"gpt-image-2.6-sunburst", "openai"},
 		{"doubao-seedream-5-5-261028", "jimeng"},
 		{"gemini-nano-banana-3", "gemini"}, // #1119; #1124: the only Google image model, in the Pro entry's place
+		{"qwen-image-3.5", "bailian"},
 		{"meshy-7.5", "meshy-3d"},
 		{"meshy-t2.5", "meshy-3d"},
 		{"tripo-v3.1-full", "tripo-3d"},

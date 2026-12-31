@@ -20,6 +20,8 @@ func TestAlphaFlattenDeclaredOnlyWhereTransparencyIsUnverified(t *testing.T) {
 	white := schema.AlphaFlatten{BackgroundColor: "#ffffff", MaxPixels: 20000000}
 	keepTransparent := white
 	keepTransparent.KeepWhen = []schema.ParameterCondition{{Parameter: "background", Operator: "equals", Value: json.RawMessage(`"transparent"`)}}
+	keepUnlessConsistent := white
+	keepUnlessConsistent.KeepWhen = []schema.ParameterCondition{{Parameter: "consistent_edit", Operator: "not-equals", Value: json.RawMessage(`true`)}}
 	flattened := map[string]schema.AlphaFlatten{
 		"meshy/nano-banana-3/image-to-image": white,
 		// #1119: the native generateContent Offering flattens: the gateway's
@@ -27,6 +29,8 @@ func TestAlphaFlattenDeclaredOnlyWhereTransparencyIsUnverified(t *testing.T) {
 		"gemini/gemini-nano-banana-3/image-to-image": white,
 		"jimeng/seedream-5-5/image-to-image":         white,
 		"openai/gpt-image-2/image-to-image":          keepTransparent,
+		// #1480: only consistent editing asks for RGB reference pictures.
+		"bailian/qwen-image-3.5/image-to-image": keepUnlessConsistent,
 	}
 	for _, offering := range append(c.List(schema.ImageToImage), c.List(schema.ImageTo3D)...) {
 		for _, p := range offering.Parameters {

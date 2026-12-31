@@ -50,6 +50,8 @@
 
 Nano Banana 3 有两家：「Nano Banana 3 (最新)」由 Gemini 提供，「Nano Banana 3 (Meshy)」由 Meshy 提供，每张 4 Meshy credits。想指定哪一家，就在对话里写「Nano Banana 3 (Meshy)」或「Gemini 的 Nano Banana 3」。
 
+Qwen-Image 3.5（阿里云百炼）不会被自动推荐，要用就在「生成模型」里选：最高 2K，支持透明底，最多 10 张参考图。
+
 画风 Skill 不能配 Seedream 5.5 用。多角度图转 3D 能用哪些模型，见 [5.4](05-2d-to-3d.md#54-三视图转-3d)。
 
 ## 快捷键

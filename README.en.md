@@ -17,7 +17,7 @@ mid-sized teams for internal use; you bring your own Provider API keys.
   parameters and starts the tasks. Paid steps follow the session's approval mode (auto, approve
   or strict). The Agent works with any multimodal model behind an OpenAI chat completions
   compatible API.
-- **Built-in Providers**: Meshy, Tripo, Hyper3D, Jimeng, Gemini, plus OpenAI images and a
+- **Built-in Providers**: Meshy, Tripo, Hyper3D, Jimeng, Gemini, Alibaba Cloud Model Studio (Qwen-Image), plus OpenAI images and a
   self-hosted matting service. Providers become available when a valid key and any
   required base URL are configured; missing configuration is shown as unavailable,
   and Plinth never silently switches to another model.
@@ -232,7 +232,8 @@ check `docker compose logs art-ai`.
 
 Compose passes the variables in `.env` to the service. Each live Provider uses its own
 `<ID>_API_KEY` and, where required, its own `<ID>_BASE_URL`, for example `MESHY_API_KEY`,
-`TRIPO_API_KEY`, `HYPER3D_API_KEY`, `JIMENG_API_KEY` and `GEMINI_API_KEY`; a key or URL is never
+`TRIPO_API_KEY`, `HYPER3D_API_KEY`, `JIMENG_API_KEY`, `GEMINI_API_KEY` and
+`DASHSCOPE_API_KEY` (Model Studio; also needs `DASHSCOPE_BASE_URL`); a key or URL is never
 borrowed from another Provider or from the Agent. Configure the Providers you intend to use, then
 set `PROVIDER_MODE=live`. Real requests spend the corresponding Provider account's credits or
 money. A configured key must be valid at the upstream service.
@@ -279,7 +280,7 @@ art-ai (one Go process, one container)
    ├─ HTTP API: auth, sessions, tasks, assets, chat, admin console
    ├─ Agent: OpenAI-compatible chat completions + tool calls
    ├─ Generation kernel: Task / Attempt, lease scheduling, idempotency, events
-   ├─ Provider adapters: Meshy, Tripo, Hyper3D, Jimeng, Gemini, OpenAI, Matting, Mock
+   ├─ Provider adapters: Meshy, Tripo, Hyper3D, Jimeng, Gemini, Bailian, OpenAI, Matting, Mock
    └─ Storage: SQLite (WAL) + content-addressed asset files (Docker named volumes)
 ```
 

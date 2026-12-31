@@ -7900,6 +7900,7 @@ type InputAssetMessagesSchema struct {
 	TransparencyKeptTemplate           string `json:"transparency_kept_template"`
 	TotalTooLargeTemplate              string `json:"total_too_large_template"`
 	TooManyPixelsTemplate              string `json:"too_many_pixels_template"`
+	EdgeTooLongTemplate                string `json:"edge_too_long_template"`
 	TooSmallTemplate                   string `json:"too_small_template"`
 	AspectRatioTemplate                string `json:"aspect_ratio_template"`
 	UnreadableImageTemplate            string `json:"unreadable_image_template"`

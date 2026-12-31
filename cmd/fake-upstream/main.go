@@ -1,7 +1,7 @@
 // Command fake-upstream serves the fake upstream APIs of
 // internal/testutil/fakeupstream on loopback, so a Plinth stack in live mode
 // can run against Tripo, Meshy, Hyper3D, an OpenAI-compatible LLM gateway, the
-// image providers (OpenAI images, Gemini images, Jimeng) and the matting
+// image providers (OpenAI images, Gemini images, Jimeng, Bailian) and the matting
 // service at zero cost
 // (issue #96). Test tooling only: no shipping binary or runtime image contains it.
 //
@@ -14,7 +14,8 @@
 // (GEMINI_NATIVE_BASE_URL; the adapter appends v1beta/models/<model>:generateContent;
 // <origin>/gemini/images/v1, the chat/completions image format, is a contract
 // fixture no Catalog Offering uses since #1124), <origin>/jimeng (JIMENG_BASE_URL; the adapter appends
-// api/v3) and <origin>/matting (MATTING_BASE_URL; it appends api/v1). Any API key is accepted; a key or an X-Fake-Scenario header
+// api/v3), <origin>/bailian/compatible-mode/v1 (DASHSCOPE_BASE_URL) and
+// <origin>/matting (MATTING_BASE_URL; it appends api/v1). Any API key is accepted; a key or an X-Fake-Scenario header
 // selects a fault (see -help). A stack that cannot add a header or choose its
 // key (the dev-test fake shape, whose Adapters send neither) reaches the matting
 // service's per-file faults through the uploaded picture instead: a

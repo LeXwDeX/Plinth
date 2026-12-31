@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2026-12-30.1471.4",
+    "revision": "2026-12-31.1480.1",
     "terminology": {
       "user_facing": [
         {
@@ -423,6 +423,25 @@
             "environment": [
               {
                 "name": "JIMENG_API_KEY"
+              }
+            ],
+            "default": "",
+            "secret": true
+          },
+          "dashscope_base_url": {
+            "type": "string",
+            "environment": [
+              {
+                "name": "DASHSCOPE_BASE_URL"
+              }
+            ],
+            "default": ""
+          },
+          "dashscope_api_key": {
+            "type": "string",
+            "environment": [
+              {
+                "name": "DASHSCOPE_API_KEY"
               }
             ],
             "default": "",
@@ -1110,6 +1129,97 @@
           }
         },
         {
+          "id": "bailian-images",
+          "display_name": "阿里云百炼",
+          "protocol": "image-sync",
+          "adapter_key": "bailian-images.v1",
+          "base_url_setting": "dashscope_base_url",
+          "api_key_setting": "dashscope_api_key",
+          "request_timeout_seconds": 1800,
+          "capabilities": [
+            "text-to-image",
+            "image-to-image"
+          ],
+          "error_mapping": {
+            "http_status_ranges": [
+              {
+                "min": 401,
+                "max": 401,
+                "class": "authentication"
+              },
+              {
+                "min": 403,
+                "max": 404,
+                "class": "upstream_denied"
+              },
+              {
+                "min": 429,
+                "max": 429,
+                "class": "rate_limited",
+                "retryable": true
+              }
+            ],
+            "upstream_code_map": {
+              "Arrearage": {
+                "class": "insufficient_balance"
+              },
+              "PrepaidBillOverdue": {
+                "class": "insufficient_balance"
+              },
+              "PostpaidBillOverdue": {
+                "class": "insufficient_balance"
+              },
+              "AllocationQuota.FreeTierOnly": {
+                "class": "credential_quota"
+              },
+              "BudgetLimitExceeded": {
+                "class": "credential_quota"
+              },
+              "DataInspectionFailed": {
+                "class": "content_rejected"
+              },
+              "data_inspection_failed": {
+                "class": "content_rejected"
+              },
+              "IPInfringementSuspect": {
+                "class": "content_rejected"
+              },
+              "InvalidApiKey": {
+                "class": "authentication"
+              },
+              "invalid_api_key": {
+                "class": "authentication"
+              },
+              "ModelNotFound": {
+                "class": "upstream_denied"
+              },
+              "model_not_found": {
+                "class": "upstream_denied"
+              },
+              "CommodityNotPurchased": {
+                "class": "upstream_denied",
+                "before_status_ranges": true
+              }
+            },
+            "message_matchers": [
+              {
+                "contains_any": [
+                  "account is in good standing",
+                  "account in arrears",
+                  "account is in arrears"
+                ],
+                "class": "insufficient_balance"
+              },
+              {
+                "contains_any": [
+                  "free allocated quota exceeded"
+                ],
+                "class": "credential_quota"
+              }
+            ]
+          }
+        },
+        {
           "id": "meshy",
           "display_name": "MeshyAI",
           "protocol": "meshy",
@@ -1601,6 +1711,7 @@
           "transparency_kept_template": "「{label}」的图片为 {size}，带透明背景。这一步需要保留透明度，所以不能转成 JPEG；系统暂不支持保留透明度的有损压缩（WebP）。按无损方式压缩后仍为 {compressed}，超过当前模型的上限 {limit}，这一步没有提交。图片尺寸不会被自动缩小。这不是模型或服务异常。下一步任选其一：换一个单张上限更大的模型（建 3D 时，Tripo 和 Meshy 的上限比 Rodin 大）；把这张图改成 2K 再用；或先去掉透明背景。",
           "total_too_large_template": "「{label}」的 {count} 张图片编码后共 {size}，超过当前模型单次请求的上限 {limit}，这一步没有提交。这是图片本身的问题，不是模型或服务异常，换模型也不能解决；请减少图片或换更小的图片。",
           "too_many_pixels_template": "「{label}」的图片为 {width}×{height}，超过当前模型的上限 {max_pixels} 像素，这一步没有提交。图片尺寸不会被自动缩小。这是图片本身的问题，不是模型或服务异常，换模型也不能解决；请换一张像素更少的图片。",
+          "edge_too_long_template": "「{label}」的图片为 {width}×{height}，有一边超过当前模型的上限 {max_edge} 像素，这一步没有提交。图片尺寸不会被自动缩小。这是图片本身的问题，不是模型或服务异常；请换一张更小的图片，或换一个上限更大的模型。",
           "too_small_template": "「{label}」的图片为 {width}×{height}，小于当前模型要求的 {min_width}×{min_height}，这一步没有提交。这是图片本身的问题，不是模型或服务异常，换模型也不能解决；请换一张更大的图片。",
           "aspect_ratio_template": "「{label}」的图片为 {width}×{height}，长边超过短边的 {max_ratio} 倍，超出当前模型允许的宽高比，这一步没有提交。这是图片本身的问题，不是模型或服务异常，换模型也不能解决；请换一张宽高比更接近的图片。",
           "unreadable_image_template": "「{label}」的图片无法读取或格式不受支持，这一步没有提交。这是图片本身的问题，不是模型或服务异常，换模型也不能解决；请换一张 PNG 或 JPEG 图片。"
@@ -14705,6 +14816,11 @@
           "recommended": true
         },
         {
+          "model_id": "qwen-image-3.5",
+          "provider_key": "bailian",
+          "recommended": false
+        },
+        {
           "model_id": "meshy-7.5",
           "native_pricing": true,
           "provider_key": "meshy-3d",
@@ -21721,6 +21837,7 @@
             "project.messages.assets_empty": "None",
             "runtime.provider_connections[id=gemini-native].display_name": "Gemini",
             "runtime.provider_connections[id=jimeng-images].display_name": "Jimeng",
+            "runtime.provider_connections[id=bailian-images].display_name": "Alibaba Cloud Model Studio",
             "content.brand.metadata_title": "Plinth - Multi-model creation platform",
             "content.brand.metadata_description": "Plinth multi-model creation and asset platform",
             "content.home.title": "Plinth pure Go runtime",
@@ -23457,6 +23574,7 @@
             "runtime.input_assets.messages.transparency_kept_template": "The image for \"{label}\" is {size} and has a transparent background. This step needs to preserve transparency, so it cannot be converted to JPEG, and lossy compression that preserves transparency (WebP) is not supported yet. Even after lossless compression it is still {compressed}, which exceeds the current model's {limit} limit, so this step was not submitted. Image dimensions are not shrunk automatically. This is not a model or service failure. Choose one next step: switch to a model with a larger per-image limit (for 3D, Tripo and Meshy accept larger images than Rodin); use a 2K version of this image; or remove the transparent background first.",
             "runtime.input_assets.messages.total_too_large_template": "Encoded image data for \"{label}\" totals {size} (image count: {count}), which exceeds the current model's per-request limit of {limit}, so this step was not submitted. This is a problem with the input data, not the model or service, and switching models will not fix it; please use fewer or smaller images.",
             "runtime.input_assets.messages.too_many_pixels_template": "The image for \"{label}\" is {width}×{height}, which exceeds the current model's limit of {max_pixels} pixels, so this step was not submitted. Image dimensions are not shrunk automatically. This is a problem with the image itself, not the model or service, and switching models will not fix it; please use an image with fewer pixels.",
+            "runtime.input_assets.messages.edge_too_long_template": "The image for \"{label}\" is {width}×{height}; one side exceeds the current model's limit of {max_edge} pixels, so this step was not submitted. Image dimensions are not shrunk automatically. This is a problem with the image itself, not the model or service; please use a smaller image or a model with a larger limit.",
             "runtime.input_assets.messages.too_small_template": "The image for \"{label}\" is {width}×{height}, which is smaller than the {min_width}×{min_height} the current model requires, so this step was not submitted. This is a problem with the image itself, not the model or service, and switching models will not fix it; please use a larger image.",
             "runtime.input_assets.messages.aspect_ratio_template": "The image for \"{label}\" is {width}×{height}; its long side is more than {max_ratio} times its short side, exceeding the aspect ratio the current model allows, so this step was not submitted. This is a problem with the image itself, not the model or service, and switching models will not fix it; please use an image with a closer aspect ratio.",
             "runtime.input_assets.messages.unreadable_image_template": "The image for \"{label}\" cannot be read or its format is not supported, so this step was not submitted. This is a problem with the image itself, not the model or service, and switching models will not fix it; please use a PNG or JPEG image.",
@@ -25021,7 +25139,31 @@
             "一次最多带 5 张参考图，可分别约束身份、构图和风格。": "Takes up to 5 reference pictures at a time, which can set identity, composition and style separately.",
             "没有分辨率选项，Meshy 官方也没有给出像素尺寸；需要确定的高分辨率时改选能选 4K 的模型。": "It has no resolution option and Meshy does not state pixel sizes; when a certain high resolution is needed, pick a model that offers 4K.",
             "Meshy Text to Image（官方）": "Meshy Text to Image (official)",
-            "Meshy Image to Image（官方）": "Meshy Image to Image (official)"
+            "Meshy Image to Image（官方）": "Meshy Image to Image (official)",
+            "阿里云百炼": "Alibaba Cloud Model Studio",
+            "阿里云百炼 Qwen-Image 3.5 模型页": "Alibaba Cloud Model Studio Qwen-Image 3.5 model page",
+            "阿里云百炼 千问图像生成与编辑 API（参数契约）": "Alibaba Cloud Model Studio Qwen image generation and editing API (parameter contract)",
+            "阿里云百炼 错误码": "Alibaba Cloud Model Studio error codes",
+            "描述要生成或修改的画面，支持中英文，官方推荐不超过 4500 Token。需要透明背景时，还要在提示词里写明哪些区域透明。": "Describe the picture to make or the change to apply, in Chinese or English; the vendor recommends at most 4500 tokens. For a transparent background, also state in the prompt which areas are transparent.",
+            "1 至 10 张，每张不超过 10 MB，宽高不超过 8000 像素，长短边比不超过 10:1。提示词里的图片序号对应这里的顺序。官方对每张参考图另外计费。": "1 to 10 images, each up to 10 MB, no side over 8000 pixels, long side at most 10 times the short side. Image numbers in the prompt follow this order. The vendor charges for each reference image as well.",
+            "最高 2K：预设都是该比例接近上限（4194304 像素）的尺寸，也可以输入其他宽x高，总像素 262144 至 4194304，长短边比不超过 8:1。只发送明确的宽x高，画布按它的比例对齐，不使用由模型决定尺寸的 auto（#267）。": "Up to 2K: every preset is close to the ceiling (4194304 pixels) for its ratio. Another width x height also works, with 262144 to 4194304 total pixels and a long side at most 8 times the short side. Only an explicit width x height is sent and the canvas follows its ratio; auto, where the model picks the size, is not used (#267).",
+            "选透明时直接输出带透明通道的 PNG；提示词里还要写明哪些区域透明。": "Transparent outputs a PNG with a real alpha channel directly; the prompt must also state which areas are transparent.",
+            "持续编辑": "Consistent editing",
+            "提示词改写": "Prompt rewriting",
+            "开启后由模型先改写提示词再出图，对简短提示词效果更明显，但耗时更长，画面也可能偏离原文。默认关闭，按写好的提示词出图。": "When on, the model rewrites the prompt before drawing. It helps short prompts most, but takes longer and the picture may drift from the original wording. Off by default: the prompt is used as written.",
+            "背景选透明时能直接输出带透明通道的 PNG，不需要再去背景；提示词里也要写明哪些区域透明。": "With the background set to transparent it outputs a PNG with an alpha channel directly, no background removal needed; the prompt must also state which areas are transparent.",
+            "官方称支持超过 100 轮连续编辑，最多 10 张参考图；持续编辑会尽量保留没有要求修改的区域。": "The vendor says it supports more than 100 rounds of successive edits, with up to 10 reference images; consistent editing keeps the areas you did not ask to change as far as possible.",
+            "官方称能渲染数十种语言的文字，适合画面里带文字的图。": "The vendor says it renders text in dozens of languages, so it suits pictures that contain text.",
+            "最高 2K（约 419 万像素，2048x2048），没有 4K 档。": "Up to 2K (about 4.19 million pixels, 2048x2048); there is no 4K tier.",
+            "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元。": "The vendor charges CNY per picture (Beijing region, 2026-12-31): 0.08 for an output of up to 2.25 million pixels, 0.16 above that.",
+            "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元。": "The vendor charges CNY per picture (Beijing region, 2026-12-31): 0.08 for an output of up to 2.25 million pixels, 0.16 above that, plus 0.05 for each reference image.",
+            "不支持反向提示词参数。": "There is no negative prompt parameter.",
+            "不支持蒙版参数，局部修改要在提示词里写清位置。": "There is no mask parameter; for a local change, say where it is in the prompt.",
+            "透明背景与持续编辑互斥（官方规定），只能开启一个。": "Transparent background and consistent editing exclude each other (vendor rule); only one can be on.",
+            "每个任务 1 张。": "Each task makes one picture.",
+            "透明背景与持续编辑不能同时开启（官方规定），这一步没有提交。请把背景改回自动，或关闭持续编辑。": "A transparent background and consistent editing cannot both be on (vendor rule), so this step was not submitted. Set the background back to Auto, or turn consistent editing off.",
+            "选透明时直接输出带透明通道的 PNG；提示词里还要写明哪些区域透明。透明背景与持续编辑互斥（官方规定），只能开启一个。": "Transparent outputs a PNG with a real alpha channel directly; the prompt must also state which areas are transparent. Transparent background and consistent editing exclude each other (vendor rule); only one can be on.",
+            "多轮修改同一张图时开启，模型会尽量保留没有要求修改的区域；继续修改时用上一轮的输出作参考图，要指定底图就只传一张。开启后带透明的参考图会先铺白底再发送。透明背景与持续编辑互斥（官方规定），只能开启一个。": "Turn it on to revise one picture over several rounds: the model keeps the areas you did not ask to change as far as possible. To go on, use the last output as the reference image; to fix the base picture, pass just one. When it is on, reference images with transparency are put on a white background before sending. Transparent background and consistent editing exclude each other (vendor rule); only one can be on."
           }
         }
       }
@@ -28403,6 +28545,571 @@
       "default": false,
       "domain": "image",
       "display_order": 5,
+      "capability_order": 1
+    },
+    {
+      "id": "bailian/qwen-image-3.5/text-to-image",
+      "revision": "2026-12-31.1480.1",
+      "provider_id": "bailian",
+      "provider_name": "阿里云百炼",
+      "provider_short_label": "BAILIAN",
+      "provider_order": 9,
+      "model_id": "qwen-image-3.5",
+      "model_name": "Qwen-Image 3.5",
+      "knowledge": {
+        "strengths": [
+          "背景选透明时能直接输出带透明通道的 PNG，不需要再去背景；提示词里也要写明哪些区域透明。",
+          "官方称能渲染数十种语言的文字，适合画面里带文字的图。"
+        ],
+        "weaknesses": [
+          "最高 2K（约 419 万像素，2048x2048），没有 4K 档。",
+          "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元。"
+        ],
+        "limitations": [
+          "不支持反向提示词参数。",
+          "每个任务 1 张。"
+        ],
+        "prompt": {
+          "language": "zh",
+          "form": "descriptive",
+          "reads_text": true,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "none"
+        ],
+        "alpha_output": "native",
+        "sources": [
+          {
+            "title": "阿里云百炼 Qwen-Image 3.5 模型页",
+            "url": "https://help.aliyun.com/zh/model-studio/qwen-image-3-5",
+            "checked_at": "2026-12-31"
+          },
+          {
+            "title": "阿里云百炼 千问图像生成与编辑 API（参数契约）",
+            "url": "https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference",
+            "checked_at": "2026-12-31"
+          },
+          {
+            "title": "阿里云百炼 错误码",
+            "url": "https://help.aliyun.com/zh/model-studio/error-code",
+            "checked_at": "2026-12-31"
+          }
+        ]
+      },
+      "capability": "text-to-image",
+      "adapter_key": "bailian-images.v1",
+      "enabled": true,
+      "features": [
+        "skills"
+      ],
+      "recommended": false,
+      "estimated_credits": 6,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 1800,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 30,
+        "retryable": [
+          "rate_limited",
+          "transport"
+        ]
+      },
+      "materialize_attempts": 5,
+      "parameters": [
+        {
+          "name": "prompt",
+          "label": "提示词",
+          "type": "text",
+          "required": true,
+          "semantic": "prompt",
+          "description": "描述要生成或修改的画面，支持中英文，官方推荐不超过 4500 Token。需要透明背景时，还要在提示词里写明哪些区域透明。"
+        },
+        {
+          "name": "size",
+          "label": "输出尺寸",
+          "type": "text",
+          "options": [
+            {
+              "value": "2048x2048",
+              "label": "2048x2048"
+            },
+            {
+              "value": "2688x1512",
+              "label": "2688x1512"
+            },
+            {
+              "value": "1512x2688",
+              "label": "1512x2688"
+            },
+            {
+              "value": "2304x1728",
+              "label": "2304x1728"
+            },
+            {
+              "value": "1728x2304",
+              "label": "1728x2304"
+            },
+            {
+              "value": "2496x1664",
+              "label": "2496x1664"
+            },
+            {
+              "value": "1664x2496",
+              "label": "1664x2496"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "text"
+          },
+          "image_size": {
+            "min_pixels": 262144,
+            "max_pixels": 4194304,
+            "max_ratio": 8
+          },
+          "default": "2048x2048",
+          "semantic": "output-size",
+          "description": "最高 2K：预设都是该比例接近上限（4194304 像素）的尺寸，也可以输入其他宽x高，总像素 262144 至 4194304，长短边比不超过 8:1。只发送明确的宽x高，画布按它的比例对齐，不使用由模型决定尺寸的 auto（#267）。"
+        },
+        {
+          "name": "background",
+          "label": "背景",
+          "type": "select",
+          "options": [
+            {
+              "value": "auto",
+              "label": "自动"
+            },
+            {
+              "value": "transparent",
+              "label": "透明"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select"
+          },
+          "default": "auto",
+          "wire_name": "force_rgba",
+          "wire_values": {
+            "auto": false,
+            "transparent": true
+          },
+          "description": "选透明时直接输出带透明通道的 PNG；提示词里还要写明哪些区域透明。"
+        },
+        {
+          "name": "prompt_extend",
+          "label": "提示词改写",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean"
+          },
+          "description": "开启后由模型先改写提示词再出图，对简短提示词效果更明显，但耗时更长，画面也可能偏离原文。默认关闭，按写好的提示词出图。"
+        },
+        {
+          "name": "watermark",
+          "label": "添加AI生成水印",
+          "type": "boolean",
+          "default": false,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "watermark",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean"
+          }
+        },
+        {
+          "name": "response_format",
+          "label": "结果传输方式",
+          "type": "select",
+          "options": [
+            {
+              "value": "b64_json",
+              "label": "内嵌图片"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "default": "b64_json",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "response_format",
+                "operator": "not-equals",
+                "value": "b64_json"
+              },
+              "value": "b64_json"
+            }
+          ],
+          "fixed": true
+        }
+      ],
+      "outputs": [
+        {
+          "role": "image",
+          "minimum": 1,
+          "media_types": [
+            "image/*"
+          ],
+          "max_bytes": 52428800
+        }
+      ],
+      "asset_hosts": [],
+      "provider_options": {
+        "endpoint": "images/generations",
+        "request_template": {
+          "model": "$model",
+          "n": 1
+        },
+        "response": {
+          "images_path": "data.*",
+          "base64_field": "b64_json",
+          "role": "image",
+          "default_media_type": "image/png"
+        },
+        "max_response_bytes": 268435456
+      },
+      "default": false,
+      "domain": "image",
+      "display_order": 6,
+      "capability_order": 0
+    },
+    {
+      "id": "bailian/qwen-image-3.5/image-to-image",
+      "revision": "2026-12-31.1480.1",
+      "provider_id": "bailian",
+      "provider_name": "阿里云百炼",
+      "provider_short_label": "BAILIAN",
+      "model_id": "qwen-image-3.5",
+      "model_name": "Qwen-Image 3.5",
+      "knowledge": {
+        "strengths": [
+          "背景选透明时能直接输出带透明通道的 PNG，不需要再去背景；提示词里也要写明哪些区域透明。",
+          "官方称支持超过 100 轮连续编辑，最多 10 张参考图；持续编辑会尽量保留没有要求修改的区域。"
+        ],
+        "weaknesses": [
+          "最高 2K（约 419 万像素，2048x2048），没有 4K 档。",
+          "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元。"
+        ],
+        "limitations": [
+          "不支持反向提示词参数。",
+          "不支持蒙版参数，局部修改要在提示词里写清位置。",
+          "透明背景与持续编辑互斥（官方规定），只能开启一个。",
+          "每个任务 1 张。"
+        ],
+        "prompt": {
+          "language": "zh",
+          "form": "descriptive",
+          "reads_text": true,
+          "negative_prompt": false
+        },
+        "reference_use": [
+          "identity",
+          "style"
+        ],
+        "alpha_output": "native",
+        "sources": [
+          {
+            "title": "阿里云百炼 Qwen-Image 3.5 模型页",
+            "url": "https://help.aliyun.com/zh/model-studio/qwen-image-3-5",
+            "checked_at": "2026-12-31"
+          },
+          {
+            "title": "阿里云百炼 千问图像生成与编辑 API（参数契约）",
+            "url": "https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference",
+            "checked_at": "2026-12-31"
+          },
+          {
+            "title": "阿里云百炼 错误码",
+            "url": "https://help.aliyun.com/zh/model-studio/error-code",
+            "checked_at": "2026-12-31"
+          }
+        ]
+      },
+      "capability": "image-to-image",
+      "adapter_key": "bailian-images.v1",
+      "enabled": true,
+      "features": [
+        "skills"
+      ],
+      "recommended": false,
+      "estimated_credits": 6,
+      "cancellation_supported": false,
+      "idempotent_submission": false,
+      "timeout_seconds": 1800,
+      "poll_interval_seconds": 5,
+      "retry": {
+        "max_attempts": 2,
+        "initial_backoff_seconds": 1,
+        "max_backoff_seconds": 30,
+        "retryable": [
+          "rate_limited",
+          "transport"
+        ]
+      },
+      "materialize_attempts": 5,
+      "parameters": [
+        {
+          "name": "prompt",
+          "label": "提示词",
+          "type": "text",
+          "required": true,
+          "semantic": "prompt",
+          "description": "描述要生成或修改的画面，支持中英文，官方推荐不超过 4500 Token。需要透明背景时，还要在提示词里写明哪些区域透明。"
+        },
+        {
+          "name": "reference_assets",
+          "label": "参考图",
+          "type": "asset-array",
+          "required": true,
+          "min_items": 1,
+          "max_items": 10,
+          "media_types": [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/gif"
+          ],
+          "max_bytes": 10000000,
+          "image_input": {
+            "min_width": 1,
+            "min_height": 1,
+            "max_pixels": 64000000,
+            "max_edge": 8000,
+            "max_aspect_ratio": 10
+          },
+          "alpha_flatten": {
+            "background_color": "#ffffff",
+            "max_pixels": 20000000,
+            "keep_when": [
+              {
+                "parameter": "consistent_edit",
+                "operator": "not-equals",
+                "value": true
+              }
+            ]
+          },
+          "semantic": "reference-image",
+          "wire_name": "image",
+          "description": "1 至 10 张，每张不超过 10 MB，宽高不超过 8000 像素，长短边比不超过 10:1。提示词里的图片序号对应这里的顺序。官方对每张参考图另外计费。"
+        },
+        {
+          "name": "size",
+          "label": "输出尺寸",
+          "type": "text",
+          "options": [
+            {
+              "value": "2048x2048",
+              "label": "2048x2048"
+            },
+            {
+              "value": "2688x1512",
+              "label": "2688x1512"
+            },
+            {
+              "value": "1512x2688",
+              "label": "1512x2688"
+            },
+            {
+              "value": "2304x1728",
+              "label": "2304x1728"
+            },
+            {
+              "value": "1728x2304",
+              "label": "1728x2304"
+            },
+            {
+              "value": "2496x1664",
+              "label": "2496x1664"
+            },
+            {
+              "value": "1664x2496",
+              "label": "1664x2496"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "text"
+          },
+          "image_size": {
+            "min_pixels": 262144,
+            "max_pixels": 4194304,
+            "max_ratio": 8
+          },
+          "default": "2048x2048",
+          "semantic": "output-size",
+          "description": "最高 2K：预设都是该比例接近上限（4194304 像素）的尺寸，也可以输入其他宽x高，总像素 262144 至 4194304，长短边比不超过 8:1。只发送明确的宽x高，画布按它的比例对齐，不使用由模型决定尺寸的 auto（#267）。"
+        },
+        {
+          "name": "background",
+          "label": "背景",
+          "type": "select",
+          "options": [
+            {
+              "value": "auto",
+              "label": "自动"
+            },
+            {
+              "value": "transparent",
+              "label": "透明"
+            }
+          ],
+          "presentation": {
+            "surface": "provider",
+            "control": "select",
+            "disabled_when": [
+              {
+                "parameter": "consistent_edit",
+                "operator": "equals",
+                "value": true
+              }
+            ]
+          },
+          "default": "auto",
+          "wire_name": "force_rgba",
+          "wire_values": {
+            "auto": false,
+            "transparent": true
+          },
+          "description": "选透明时直接输出带透明通道的 PNG；提示词里还要写明哪些区域透明。透明背景与持续编辑互斥（官方规定），只能开启一个。"
+        },
+        {
+          "name": "consistent_edit",
+          "label": "持续编辑",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean",
+            "disabled_when": [
+              {
+                "parameter": "background",
+                "operator": "equals",
+                "value": "transparent"
+              }
+            ]
+          },
+          "description": "多轮修改同一张图时开启，模型会尽量保留没有要求修改的区域；继续修改时用上一轮的输出作参考图，要指定底图就只传一张。开启后带透明的参考图会先铺白底再发送。透明背景与持续编辑互斥（官方规定），只能开启一个。"
+        },
+        {
+          "name": "prompt_extend",
+          "label": "提示词改写",
+          "type": "boolean",
+          "default": false,
+          "presentation": {
+            "surface": "provider",
+            "control": "boolean"
+          },
+          "description": "开启后由模型先改写提示词再出图，对简短提示词效果更明显，但耗时更长，画面也可能偏离原文。默认关闭，按写好的提示词出图。"
+        },
+        {
+          "name": "watermark",
+          "label": "添加AI生成水印",
+          "type": "boolean",
+          "default": false,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "watermark",
+                "operator": "truthy"
+              },
+              "value": false
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "boolean"
+          }
+        },
+        {
+          "name": "response_format",
+          "label": "结果传输方式",
+          "type": "select",
+          "options": [
+            {
+              "value": "b64_json",
+              "label": "内嵌图片"
+            }
+          ],
+          "presentation": {
+            "surface": "hidden",
+            "control": "select"
+          },
+          "default": "b64_json",
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "response_format",
+                "operator": "not-equals",
+                "value": "b64_json"
+              },
+              "value": "b64_json"
+            }
+          ],
+          "fixed": true
+        }
+      ],
+      "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "background",
+              "operator": "equals",
+              "value": "transparent"
+            },
+            {
+              "parameter": "consistent_edit",
+              "operator": "equals",
+              "value": true
+            }
+          ],
+          "message": "透明背景与持续编辑不能同时开启（官方规定），这一步没有提交。请把背景改回自动，或关闭持续编辑。",
+          "parameters": []
+        }
+      ],
+      "outputs": [
+        {
+          "role": "image",
+          "minimum": 1,
+          "media_types": [
+            "image/*"
+          ],
+          "max_bytes": 52428800
+        }
+      ],
+      "asset_hosts": [],
+      "provider_options": {
+        "endpoint": "images/generations",
+        "request_template": {
+          "model": "$model",
+          "n": 1
+        },
+        "response": {
+          "images_path": "data.*",
+          "base64_field": "b64_json",
+          "role": "image",
+          "default_media_type": "image/png"
+        },
+        "max_response_bytes": 268435456
+      },
+      "default": false,
+      "domain": "image",
+      "display_order": 6,
       "capability_order": 1
     },
     {

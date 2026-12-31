@@ -106,7 +106,8 @@ func TestShippedTransparentDefaultsAre2K1315(t *testing.T) {
 		declared := tool.ArgumentDefaults[0].Parameters
 		for _, capability := range tool.Execution.Capabilities {
 			for _, offering := range loaded.List(capability) {
-				if offering.Knowledge == nil || offering.Knowledge.AlphaOutput != "native" {
+				if offering.Knowledge == nil || offering.Knowledge.AlphaOutput != "native" ||
+					offering.ModelID == "qwen-image-3.5" { // #1480: 2K is its largest and ordinary size
 					continue
 				}
 				for _, parameter := range offering.Parameters {
