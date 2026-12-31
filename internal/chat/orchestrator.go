@@ -3611,6 +3611,11 @@ func (orchestrator *Orchestrator) executeTools(
 			// submitted and nothing charged, and the Agent reports and asks.
 			if refusal := orchestrator.choiceStepRefusal(ctx, command, choiceScope, call, tool,
 				earlierCalls(storedCalls, call.ID), taskBindings); refusal != "" {
+				if batching {
+					// Completed is in call order: answered now, it would take the
+					// place of the call still in flight (#1453).
+					break
+				}
 				orchestrator.logger.Info("方向卡回合拒绝了未选择的付费步骤",
 					"session_id", command.SessionID, "assistant_message_id", command.AssistantMessageID,
 					"call_id", call.ID, "tool", call.Name, "choice_id", choiceScope.ChoiceID, "option_id", choiceScope.OptionID)

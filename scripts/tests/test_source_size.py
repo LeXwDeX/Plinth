@@ -64,7 +64,8 @@ OVERSIZE = {
     # +6: a correction that breaks off or says nothing ends the reply as it was before it (#1430).
     # +5: the calls that settle a turn's Skill, which are in skill_tool.go, and one field of an existing struct (#1447).
     # +1: one turn option carried over; its prompt text is built in another file (#1461).
-    "internal/chat/orchestrator.go": 4639,
+    # +5: a refused call waits behind the calls in flight, in the existing branch (#1453).
+    "internal/chat/orchestrator.go": 4644,
     # +3: the call of the check of a confirmed paid retry, which is in task_retry.go (#1356).
     # +2: the formats of a task notice, one field of an existing struct (#1395).
     # +1: the route of the processing quote, whose handler is in processing_plans.go (#1449).

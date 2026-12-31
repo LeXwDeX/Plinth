@@ -125,6 +125,17 @@ func (run Run) Waiting() bool { return run.Status == RunIdle }
 // Active reports that the run claims items and opens turns.
 func (run Run) Active() bool { return run.Status == RunRunning }
 
+// ApprovalRefusal is an approval card of an item's turn that ended without an
+// approval (#1422).
+type ApprovalRefusal struct {
+	// Expired tells a card nobody decided in time from one the person refused.
+	Expired bool
+	// Undecided marks a card that is still stored as pending; At is then when it
+	// began to wait, otherwise when it was refused or expired.
+	Undecided bool
+	At        time.Time
+}
+
 // EnsureRun stores the confirmed list's run exactly once (#328). Repeating the
 // call returns the stored run untouched, like CreateRun. The first run starts
 // running unless the owner already has another running list, in which case it

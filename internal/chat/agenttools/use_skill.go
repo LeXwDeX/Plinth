@@ -115,3 +115,24 @@ func (e *Executor) recordPickedSkill(command chat.ToolCommand, result *chat.Tool
 		ID: picked.ID, DisplayName: catalog.SkillDisplayName(picked), Source: "user", Applied: true,
 	})
 }
+
+// noteStyleSkillLeftOut ends the receipt of a started group with the fact that
+// the person's style Skill was not used for it (#1456), so the Agent tells them.
+// A call that waits or submitted nothing has no such receipt.
+func (e *Executor) noteStyleSkillLeftOut(command chat.ToolCommand, result *chat.ToolResult) {
+	template := e.skills.Directory.Messages.ThreeViewNotApplied
+	if template == "" || command.Options.SkillID == "" || result.AgentContent == "" || result.Error != "" ||
+		result.AwaitTask || result.Suspend || result.NoSubmission {
+		return
+	}
+	frozen := e.skills.SystemSkills
+	if command.Configuration != nil {
+		frozen = command.Configuration.Skills
+	}
+	for _, skill := range frozen {
+		if skill.ID == command.Options.SkillID && skill.Kind() == catalog.SkillKindStyle {
+			result.AgentContent += "\n" + strings.ReplaceAll(e.texts.Text(command.Options.Locale, template), "{name}", catalog.SkillDisplayName(skill))
+			return
+		}
+	}
+}

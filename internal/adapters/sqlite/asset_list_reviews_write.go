@@ -134,9 +134,10 @@ func (r *AssetListRepository) DecideItems(ctx context.Context, batch assetlist.D
 		if err := expectOneRow(update); err != nil {
 			return err
 		}
-		if reopened {
+		if reopened && current.Status == assetlist.StatusConfirmed {
 			// A returned item is work again: a completed run resumes so the
-			// runner claims it; stopped and paused runs keep their state.
+			// runner claims it; stopped and paused runs keep their state, and a
+			// replaced list makes nothing more (#1477).
 			if _, err := conn.ExecContext(ctx, `
 				UPDATE asset_list_runs SET status = ?, pause_reason = '', updated_at = ?
 				WHERE owner_id = ? AND list_id = ? AND status = ?`,

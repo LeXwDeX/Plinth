@@ -132,6 +132,12 @@ type StepCaps interface {
 // cards, and a turn that ended on one continues like any other.
 type Approvals interface {
 	PendingApproval(ctx context.Context, ownerID, sessionID string) (bool, error)
+	// ApprovedStepRunning reports whether a step the person approved on a card is
+	// not over: the item opens no turn beside it (#1422).
+	ApprovedStepRunning(ctx context.Context, ownerID, sessionID string) (bool, error)
+	// RefusedApproval returns the turn's newest card that was refused or expired
+	// (#1422). The runner asks only when no card waits any more.
+	RefusedApproval(ctx context.Context, ownerID, sessionID, assistantMessageID string) (assetlist.ApprovalRefusal, bool, error)
 }
 
 // Backfill stores an idle run for confirmed lists that have none (#508):
@@ -428,6 +434,24 @@ func (runner *Runner) resumeStepCapPauses(ctx context.Context, now time.Time) er
 }
 
 func (runner *Runner) advanceRun(ctx context.Context, run assetlist.Run, now time.Time) error {
+	list, err := runner.lists.Get(ctx, run.OwnerID, run.ProjectID, run.ListID)
+	if errors.Is(err, assetlist.ErrNotFound) {
+		// The list (and with it the run) is gone.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if list.Status == assetlist.StatusSuperseded {
+		// Replacing a list ends its run (#1477). One replaced by an earlier
+		// version is still running and would keep the new list from starting.
+		_, err := runner.runs.UpdateRunStatus(ctx, run.OwnerID, run.ListID,
+			assetlist.RunRunning, assetlist.RunStopped, "", now)
+		if errors.Is(err, assetlist.ErrConflict) || errors.Is(err, assetlist.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
 	present, err := runner.present(ctx, run, now)
 	if err != nil {
 		return err
@@ -447,14 +471,6 @@ func (runner *Runner) advanceRun(ctx context.Context, run assetlist.Run, now tim
 		}
 		runner.presenceMoves[run.ID] = presenceMove{since: runner.movedAt(run), at: now}
 		return nil
-	}
-	list, err := runner.lists.Get(ctx, run.OwnerID, run.ProjectID, run.ListID)
-	if errors.Is(err, assetlist.ErrNotFound) {
-		// The list (and with it the run) is gone.
-		return nil
-	}
-	if err != nil {
-		return err
 	}
 	runner.forgetStaleStreak(run.OwnerID, list.Items)
 	runner.forgetDeferredTurns(list.Items)
@@ -599,6 +615,15 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 		return false, runner.scheduleTurn(ctx, run, item, sessionID, turn, now)
 	}
 	if found {
+		// A step approved on a card may still run (#1422): another turn could
+		// submit the same paid step again beside it. An item that reported done
+		// only waits for its delivery.
+		if runner.approvals != nil && !item.DeliveryDeferred {
+			running, err := runner.approvals.ApprovedStepRunning(ctx, run.OwnerID, sessionID)
+			if err != nil || running {
+				return false, err
+			}
+		}
 		if deferred, ok := runner.deferred[item.ID]; ok &&
 			deferred.assistantMessageID == turn.AssistantMessageID {
 			// The enqueue failed and the orchestrator finalized the turn before
@@ -621,7 +646,8 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 		// stays in that turn's grant audit, so after the person granted more
 		// steps (or resumed) the runner continues from a fresh turn instead of
 		// re-judging the same capped turn. Evaluating it again would either
-		// re-block or misreport the refusal as a failure.
+		// re-block or misreport the refusal as a failure. A turn whose refused
+		// approval paused the list (#1422) carries the same mark.
 		if item.StepCapTurnMessageID != "" && item.StepCapTurnMessageID == turn.AssistantMessageID {
 			round, workRound := runner.nextRounds(item)
 			return false, runner.openTurn(ctx, run, item, sessionID, round, workRound, now)
@@ -647,6 +673,10 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 			}
 			if waiting {
 				return false, runner.blockAwaitingApproval(ctx, run, item, now)
+			}
+			refused, err := runner.pauseRefusedApproval(ctx, run, item, sessionID, turn, now)
+			if err != nil || refused {
+				return refused, err
 			}
 		}
 		report, failed, err := runner.failureReport(ctx, run.OwnerID, sessionID, turn, item.DeliveryDeferred)
@@ -1214,10 +1244,7 @@ func (runner *Runner) capItem(ctx context.Context, run assetlist.Run, item asset
 // else to do.
 func (runner *Runner) blockStepCap(ctx context.Context, run assetlist.Run, item assetlist.Item, assistantMessageID string, now time.Time) error {
 	if assistantMessageID != "" {
-		if _, err := runner.runs.SetItemStepCapTurn(ctx, run.OwnerID, run.ListID, item.ID,
-			assistantMessageID, assetlist.VersionUnchecked, now); err != nil &&
-			!errors.Is(err, assetlist.ErrConflict) && !errors.Is(err, assetlist.ErrItemState) &&
-			!errors.Is(err, assetlist.ErrNotFound) {
+		if err := runner.markTurnJudged(ctx, run, item, assistantMessageID, now); err != nil {
 			return err
 		}
 	}
@@ -1230,6 +1257,18 @@ func (runner *Runner) blockStepCap(ctx context.Context, run assetlist.Run, item 
 	runner.logger.Info("asset list item blocked at the step cap",
 		"run_id", run.ID, "item_id", item.ID)
 	return nil
+}
+
+// markTurnJudged records the turn as dealt with: the item's next advance opens a
+// fresh turn instead of judging this one again.
+func (runner *Runner) markTurnJudged(ctx context.Context, run assetlist.Run, item assetlist.Item, assistantMessageID string, now time.Time) error {
+	_, err := runner.runs.SetItemStepCapTurn(ctx, run.OwnerID, run.ListID, item.ID,
+		assistantMessageID, assetlist.VersionUnchecked, now)
+	if errors.Is(err, assetlist.ErrConflict) || errors.Is(err, assetlist.ErrItemState) ||
+		errors.Is(err, assetlist.ErrNotFound) {
+		return nil
+	}
+	return err
 }
 
 // approvalPending asks whether the sub-session still has an undecided approval
@@ -1253,6 +1292,38 @@ func (runner *Runner) blockAwaitingApproval(ctx context.Context, run assetlist.R
 	runner.logger.Info("asset list item waits for an approval card",
 		"run_id", run.ID, "item_id", item.ID)
 	return nil
+}
+
+// pauseRefusedApproval pauses the list as the person's when the card the turn
+// ended on was refused or expired (#1422): another turn would only ask for the
+// same step again. It reports whether it paused. A person who moved the list on
+// after the refusal has answered it. The message comes first and the mark last,
+// so an interrupted tick is judged again; the mark makes the resumed list go on
+// with a fresh turn.
+func (runner *Runner) pauseRefusedApproval(ctx context.Context, run assetlist.Run, item assetlist.Item,
+	sessionID string, turn chat.Turn, now time.Time,
+) (bool, error) {
+	if runner.approvals == nil {
+		return false, nil
+	}
+	refusal, found, err := runner.approvals.RefusedApproval(ctx, run.OwnerID, sessionID, turn.AssistantMessageID)
+	if err != nil || !found || refusal.At.Before(runner.movedAt(run)) {
+		return false, err
+	}
+	text := runner.schema.Messages.RunPausedApprovalDenied
+	if refusal.Expired {
+		text = runner.schema.Messages.RunPausedApprovalExpired
+	}
+	if err := runner.postListMessage(ctx, run, "asset_list_refused_"+turn.AssistantMessageID,
+		func(locale string, list assetlist.List) string {
+			return strings.NewReplacer("{name}", item.Name, "{title}", list.Title).Replace(runner.text(locale, text))
+		}); err != nil {
+		return false, err
+	}
+	if err := runner.pauseRun(ctx, run, assetlist.PauseUser, now); err != nil {
+		return false, err
+	}
+	return true, runner.markTurnJudged(ctx, run, item, turn.AssistantMessageID, now)
 }
 
 // runDrain is what a tick with no claim left can do for one list.
@@ -1353,6 +1424,18 @@ func runSummaryMessageID(runID string) string { return "asset_list_summary_" + r
 // call. A list without a session (or one whose session is gone) gets no
 // summary, which must not stop the run from completing.
 func (runner *Runner) postRunSummary(ctx context.Context, run assetlist.Run) error {
+	return runner.postListMessage(ctx, run, runSummaryMessageID(run.ID),
+		func(locale string, list assetlist.List) string {
+			return runner.runSummaryText(ctx, run.OwnerID, locale, list)
+		})
+}
+
+// postListMessage writes one platform message, once per id, into the session the
+// list was proposed in. An empty text, or a list without a session, posts
+// nothing.
+func (runner *Runner) postListMessage(ctx context.Context, run assetlist.Run, messageID string,
+	text func(locale string, list assetlist.List) string,
+) error {
 	list, err := runner.lists.Get(ctx, run.OwnerID, run.ProjectID, run.ListID)
 	if errors.Is(err, assetlist.ErrNotFound) {
 		return nil
@@ -1364,20 +1447,19 @@ func (runner *Runner) postRunSummary(ctx context.Context, run assetlist.Run) err
 	if sessionID == "" {
 		return nil
 	}
-	content := runner.runSummaryText(ctx, run.OwnerID,
-		runner.sessionLocale(ctx, run.OwnerID, sessionID), list)
+	content := text(runner.sessionLocale(ctx, run.OwnerID, sessionID), list)
 	if content == "" {
 		return nil
 	}
 	_, _, err = runner.chat.PostAssistantMessage(ctx, run.OwnerID, chat.Message{
-		ID:        runSummaryMessageID(run.ID),
+		ID:        messageID,
 		SessionID: sessionID,
 		Content:   content,
 	})
 	if errors.Is(err, chat.ErrSessionNotFound) {
-		// The session is gone; there is nobody to read the summary. Completing
-		// the run must not depend on it.
-		runner.logger.Info("asset list summary not posted: session is gone",
+		// The session is gone; there is nobody to read the message. The run's own
+		// state must not depend on it.
+		runner.logger.Info("asset list message not posted: session is gone",
 			"run_id", run.ID, "session_id", sessionID)
 		return nil
 	}

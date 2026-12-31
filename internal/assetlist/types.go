@@ -171,7 +171,8 @@ type Item struct {
 	// cap (#330 step 5C). That turn's refusal stays in the grant audit, so
 	// without the marker a grant of more steps would re-evaluate the same turn
 	// and block or fail it again. The runner consumes it once and continues
-	// from a fresh turn; the wire never carries it.
+	// from a fresh turn; the wire never carries it. A turn whose refused approval
+	// paused the list (#1422) is recorded the same way.
 	StepCapTurnMessageID string `json:"-"`
 	// DeliveryDeferred marks a working item whose done report is stored while
 	// its post-success delivery is still converting (#459). Such an item holds

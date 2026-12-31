@@ -89,7 +89,8 @@ GRANDFATHERED = {
     # +71 bytes: a yes to a part is no yes to the whole model (#1466), a product rule.
     # +81 bytes: a paid step works on one part at a time and asks which (#1466), a product rule.
     # +287 bytes: which picture models of Google are offered, and what moves to Nano Banana 3 (#1471), a product rule.
-    "docs/product.md": (364031, 3238, 74),
+    # +0.4 KB: list replacement and refused cards, the card's model, the style Skill of three views (#1477, #1422, #1445, #1456).
+    "docs/product.md": (364406, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -185,7 +186,8 @@ GRANDFATHERED = {
     # +176 bytes: a blocked item with a canceled Task starts no other item (#1444), an execution contract change;
     # +106 bytes: the Tripo steps take H3.5 sources (#1459).
     # +111 bytes: removed Offering ids a retirement entry lists (#1471), a data contract change.
-    "docs/architecture/03-backend-modules.md": (382122, 3488, 138),
+    # +1.4 KB: when the list scheduler holds, pauses and stops, and the two grants the sweep now closes (#1477, #1422, #1478).
+    "docs/architecture/03-backend-modules.md": (383562, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.

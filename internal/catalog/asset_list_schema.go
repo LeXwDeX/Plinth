@@ -248,6 +248,12 @@ type AssetListMessagesSchema struct {
 	RunSummaryReasonInternal         string `json:"run_summary_reason_internal"`
 	RunSummaryReasonRoundLimit       string `json:"run_summary_reason_round_limit"`
 	RunSummaryReasonCanceledByUser   string `json:"run_summary_reason_canceled_by_user,omitempty"` // #1444, optional
+	// RunPausedApprovalDenied and RunPausedApprovalExpired tell the person in the
+	// list's session why it paused: they refused the approval card of the item
+	// {name}, or it expired (#1422). {title} is the list. Optional; without them
+	// the list pauses without a message.
+	RunPausedApprovalDenied  string `json:"run_paused_approval_denied,omitempty"`
+	RunPausedApprovalExpired string `json:"run_paused_approval_expired,omitempty"`
 	// #328 完成工具 submit_asset_list_item 的结果与拒绝文案。
 	ItemReportedDone     string `json:"item_reported_done"`
 	ItemReportedFailed   string `json:"item_reported_failed"`
