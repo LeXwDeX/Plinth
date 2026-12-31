@@ -61,7 +61,8 @@ type Remembered = Pick<MaterialLike, 'map' | 'normalMap' | 'roughnessMap' | 'met
 /** What each material looked like before a mode changed it. */
 export type MaterialMemory = WeakMap<MaterialLike, Remembered>;
 
-const CLAY_COLOR = 0xcfcfcf;
+/** Dark enough that lit faces stay below white under the viewer's neutral light, so the relief shows (#1486). */
+const CLAY_COLOR = 0xb0b0b0;
 const WIRE_FILL_COLOR = 0x2a2d34;
 const WIRE_COLOR = 0xe6e6e6;
 const WIRE_OPACITY = 0.55;
