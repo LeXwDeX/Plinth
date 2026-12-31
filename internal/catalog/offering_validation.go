@@ -1446,6 +1446,7 @@ func validateValueDefinition(schema schemacontract.Parameter) (schemacontract.Pa
 			return schema, fmt.Errorf("参数 %q 是蒙版，不能声明 alpha_flatten", schema.Name)
 		}
 		if (schema.Type != "asset" && schema.Type != "asset-array") || schema.MaxBytes <= 0 || len(schema.MediaTypes) == 0 || c.MinWidth <= 0 || c.MinHeight <= 0 || c.MaxPixels <= 0 || c.MaxPixels/c.MinWidth < c.MinHeight ||
+			c.MaxEdge < 0 || (c.MaxEdge > 0 && c.MaxEdge < max(c.MinWidth, c.MinHeight)) ||
 			c.MaxAspectRatio < 0 || (c.MaxAspectRatio > 0 && c.MaxAspectRatio < 1) {
 			return schema, fmt.Errorf("参数 %q 来源图片尺寸约束无效", schema.Name)
 		}

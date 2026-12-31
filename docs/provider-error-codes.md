@@ -40,7 +40,7 @@
 
 | Adapter | `max_attempts` | `retry.retryable` | 依据 |
 |---|---|---|---|
-| OpenAI、Gemini、即梦（8 个） | 2 | `rate_limited`、`transport` | 明确拒绝，或没有取得连接 |
+| OpenAI、Gemini、即梦、百炼（8 个） | 2 | `rate_limited`、`transport` | 明确拒绝，或没有取得连接 |
 | Meshy（14 个） | 2 | `rate_limited`、`upstream_unavailable`、`timed_out`、`transport` | errors 页（v2，2026-12-23 读）：`FAILED` 任务退回积分，`timeout` 单独写明退款并要求重新创建（2026-12-24 复读）。自报已扣费的失败不重试（#1357）；`timeout` 只在任务自报 `consumed_credits` 为 0 时重试（#1360） |
 | Meshy（8 个：4 个 nano-banana 图像、remesh、retexture、rigging、animation） | 2 | `rate_limited`、`upstream_unavailable`、`transport` | 同上，但超时后的退款没有对过账，`timed_out` 不列入，由用户一步重试（#1357） |
 | Meshy（17 个 Creative Lab） | 1 | 无 | 不重试 |
@@ -266,6 +266,27 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 | `QuotaExceeded`、`SetLimitExceeded`、`AccountQuotaExceeded` | 额度用尽 | 429 | `credential_quota`（`AccountQuotaExceeded` 走兜底 `rate_limited`） | 否（兜底为是） | 否（兜底为是） | `constructed`；`AccountQuotaExceeded` 未映射，状态为 `gap` |
 | `AccountOverdueError`、`OperationDenied.ServiceOverdue` | 欠费 | 403 | `insufficient_balance` | 否 | 否 | `constructed` |
 
+## 阿里云百炼（Qwen-Image 3.5）
+
+官方页面（2026-12-31 读）：[错误码](https://help.aliyun.com/zh/model-studio/error-code)（页面 2026-12-29 更新）、[图像生成与编辑 API](https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference)。全部为 `constructed`，登记表 `bailian-compatible-mode-v1/*`。
+
+- 计费、幂等：超时、断连后是否计费，以及有没有幂等键，官方没写，状态为 `gap`。
+- 错误码有两种写法（如 `DataInspectionFailed` 与 `data_inspection_failed`），官方页列出的都映射。
+
+| 码 | 官方含义 | HTTP | 现归类 | retryable |
+|---|---|---|---|---|
+| `InvalidApiKey`、`invalid_api_key` | key 无效 | 401 | `authentication` | 否 |
+| `Arrearage`、`PrepaidBillOverdue`、`PostpaidBillOverdue` | 账户欠费或账单逾期 | 400 / 429 | `insufficient_balance` | 否 |
+| `DataInspectionFailed`、`data_inspection_failed`、`IPInfringementSuspect` | 内容安全、疑似侵权 | 400 | `content_rejected` | 否 |
+| `AllocationQuota.FreeTierOnly`、`BudgetLimitExceeded` | 免费额度用完且只用免费额度、达到预算上限 | 403 / 429 | `credential_quota` | 否 |
+| `ModelNotFound`、`model_not_found`、其他 403 与 404 | 模型不存在、未开通或无权访问 | 403 / 404 | `upstream_denied` | 否 |
+| `CommodityNotPurchased` | 未开通服务 | 429 | `upstream_denied`（先于 429 区间匹配） | 否 |
+| `Throttling.*`、`LimitRequests`、`limit_requests` 等限流码 | 请求或并发超限 | 429 | `rate_limited` | 是 |
+| `insufficient_quota`、`Throttling.AllocationQuota` | 含义混杂：多为每分钟 Token 限流，也可能是免费额度用尽 | 429 | 默认 `rate_limited`；消息写明免费额度用尽时为 `credential_quota`，写明账户欠费时为 `insufficient_balance` | 限流时是 |
+| `InternalError`、`ServiceUnavailable` 等 | 服务内部错误 | 5xx | `submission_unknown`（创建请求上的 5xx，不重发） | 否 |
+
+`insufficient_quota` 不像 OpenAI 连接那样归余额不足：官方把它列为限流码，按余额处理会误导用户去充值。
+
 ## 抠图服务与对话网关
 
 - **抠图服务**（自建，`matting.v1`）：
@@ -282,7 +303,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 ## 剩余缺口
 
 - Tripo 任务级 `error_code` 的取值表官方没有公开；R-704e 这一次是否扣费没有对账。按码的计费状态**没有证实**，#1215 的自动重提因此默认关闭；确认这类失败不扣费后才打开。
-- OpenAI Images、Gemini（`IMAGE_SAFETY`、`NO_IMAGE`）、Jimeng（超时、断连）的失败计费与幂等，官方没写。
+- OpenAI Images、Gemini（`IMAGE_SAFETY`、`NO_IMAGE`）、Jimeng 与百炼（超时、断连）的失败计费与幂等，官方没写。
 - Hyper3D 子作业 `Failed` 无法区分输入与供应商侧原因。
 - Meshy 400 中的审核拦截、`queue_timeout` 与 `moderation_unavailable` 没有单独映射。
 - Jimeng `AccountQuotaExceeded` 未映射。

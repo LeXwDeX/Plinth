@@ -98,7 +98,7 @@ func TestProviderStatusSumsEveryOwnersTasksAndNamesNobody(t *testing.T) {
 	if err := json.Unmarshal(first.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.WindowSeconds != 600 || len(body.Providers) != 8 {
+	if body.WindowSeconds != 600 || len(body.Providers) != 9 { // #1480 adds Alibaba Cloud Model Studio
 		t.Fatalf("window %d, %d providers: %s", body.WindowSeconds, len(body.Providers), first.Body)
 	}
 	for _, row := range body.Providers {

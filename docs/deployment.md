@@ -730,6 +730,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：Meshy Nano Banana 3 取代 Pro 与 2（#1471）。** 没有数据库迁移，Catalog revision `2026-12-30.1471.4`。`retired_generation_models` 新增可选字段 `offering_ids`，`chat.processing` 新增可选文案 `seller_correction`（不写就不检查用错哪一家）、`part_correction` 与 `split_source`（不写就不核对部件，付费加工整个拆分模型仍只做第 1 个部件，#1466）。自定义 `CATALOG_FILE` 不改照常启动，仍用旧模型；要换，照抄两个 `meshy/nano-banana-3/*` Offering 与译文、`retired_generation_models` 的两条登记、`provider_discovery` 与 `chat.image2d_usage` 里的对应声明，并删掉四个旧 Offering。升级前已提交的旧模型任务照常跑完，不重发；等待确认的旧步骤按下文「停服前核对」处理，不扣费。没开始的制作清单项按新模型重新报价，清单里保存的旧估价显示为未定价。回滚须连升级前的 Catalog 一起换回：旧镜像不认识这些字段，会拒绝启动。
 
+**升级说明：阿里云百炼 Qwen-Image 3.5（#1480）。** 没有数据库迁移，Catalog revision `2026-12-31.1480.1`。启用须同时设置 `DASHSCOPE_BASE_URL` 与 `DASHSCOPE_API_KEY`；不设照常启动，只是这个模型显示为不可用。自定义 `CATALOG_FILE` 不改照常启动，但没有它；要启用，照抄两项 `settings`、连接 `bailian-images`、两个 `bailian/qwen-image-3.5/*` Offering 与译文、`provider_discovery` 的登记，以及可选文案 `runtime.input_assets.messages.edge_too_long_template`（中英文）。旧镜像不认识 `image_input.max_edge`，回滚须一并换回升级前的自定义 Catalog。
+
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql

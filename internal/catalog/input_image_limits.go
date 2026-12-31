@@ -57,11 +57,17 @@ func validateInputImageLimits(schema InputAssetRuntimeSchema) error {
 		"transparency_kept_template":             {messages.TransparencyKeptTemplate, []string{"{label}", "{size}", "{compressed}", "{limit}"}},
 		"total_too_large_template":               {messages.TotalTooLargeTemplate, []string{"{label}", "{count}", "{size}", "{limit}"}},
 		"too_many_pixels_template":               {messages.TooManyPixelsTemplate, []string{"{label}", "{width}", "{height}", "{max_pixels}"}},
+		"edge_too_long_template":                 {messages.EdgeTooLongTemplate, []string{"{label}", "{width}", "{height}", "{max_edge}"}},
 		"too_small_template":                     {messages.TooSmallTemplate, []string{"{label}", "{width}", "{height}", "{min_width}", "{min_height}"}},
 		"aspect_ratio_template":                  {messages.AspectRatioTemplate, []string{"{label}", "{width}", "{height}", "{max_ratio}"}},
 		"unreadable_image_template":              {messages.UnreadableImageTemplate, []string{"{label}"}},
 	} {
 		if strings.TrimSpace(check.value) == "" {
+			// Newer than the others (#1480): a custom Catalog without it still
+			// loads and refuses with the built-in sentence.
+			if name == "edge_too_long_template" {
+				continue
+			}
 			return fmt.Errorf("input_assets.messages.%s 不能为空", name)
 		}
 		for _, placeholder := range check.placeholders {

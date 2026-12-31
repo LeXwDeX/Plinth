@@ -27,6 +27,8 @@ func TestReferenceImageLimitsFollowOfficialLimits(t *testing.T) {
 		{"openai/gpt-image-2/image-to-image", 52428800, 0, nil},
 		{"jimeng/seedream-5-5/image-to-image", 30_000_000, 0,
 			&schema.ImageInputConstraint{MinWidth: 15, MinHeight: 15, MaxPixels: 36_000_000, MaxAspectRatio: 16}},
+		{"bailian/qwen-image-3.5/image-to-image", 10_000_000, 0,
+			&schema.ImageInputConstraint{MinWidth: 1, MinHeight: 1, MaxPixels: 64_000_000, MaxEdge: 8000, MaxAspectRatio: 10}},
 		{"gemini/gemini-nano-banana-3/image-to-image", 14_625_000, 19_500_000, nil},
 		{"meshy/nano-banana-3/image-to-image", 20_000_000, 0, nil},
 		{"meshy/meshy-7/image-to-3d", 20_000_000, 0, nil},
@@ -157,6 +159,9 @@ func TestInputImageLimitsRejectInvalidDeclarations(t *testing.T) {
 		},
 		"aspect ratio below one": func(doc map[string]any) {
 			reference(doc, "jimeng/seedream-5-5/image-to-image")["image_input"].(map[string]any)["max_aspect_ratio"] = 0.5
+		},
+		"edge bound below the minimum side": func(doc map[string]any) {
+			reference(doc, "jimeng/seedream-5-5/image-to-image")["image_input"].(map[string]any)["max_edge"] = 14
 		},
 	} {
 		var doc map[string]any

@@ -147,14 +147,17 @@ GRANDFATHERED = {
     # +368 bytes: the upgrade and rollback note of #1470 (an optional route and its texts).
     # +921 bytes: the upgrade and rollback note of #1471 (what a custom Catalog copies, and a field older images refuse).
     # +131 bytes: the two part texts of #1466 a custom Catalog has to add; that note is now one line over 500 characters.
-    "docs/deployment.md": (197695, 1752, 40),
+    # +659 bytes: the upgrade and rollback note of #1480 (two new settings, what a custom Catalog copies, a field older images refuse).
+    "docs/deployment.md": (198354, 1752, 40),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
     # +1911 bytes: one pull request and one full CI per version, a delivery rule of its own (#1423).
-    "dev_test.md": (159910, 3534, 38),
+    # +110 bytes: the fake address of Alibaba Cloud Model Studio (#1480).
+    "dev_test.md": (160020, 3534, 38),
     "dev_ops.md": (40960, 2545, 5),
-    "docs/architecture/00-overview-notes.md": (130512, 3219, 49),
+    # +99 bytes: the Model Studio fake version and its prefix (#1480).
+    "docs/architecture/00-overview-notes.md": (130611, 3219, 49),
     "docs/architecture/01-global-structure.md": (40960, 4047, 9),
     # +490 bytes: the failure reason of a person's own cancellation (#1242), an execution contract change.
     # +908 bytes: the failure reason of an adapter found missing after the submission (#1196), same contract.
@@ -261,7 +264,8 @@ GRANDFATHERED = {
     # +42 bytes: a free plan revised to a paid step asks which part (#1466), an execution contract.
     # +39 bytes: unless the person writes the first part (#1466), an execution contract.
     # +210 bytes: a stop between a grant and its step (#1469), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1045349, 7256, 389),
+    # +82 bytes: the longest-edge limit of a reference picture (#1480), an execution contract.
+    "docs/architecture/07-generation-processing.md": (1045431, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

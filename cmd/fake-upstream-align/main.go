@@ -311,7 +311,7 @@ func (list *stringList) Set(value string) error {
 // dev-test 2D and chat exception of AGENTS.md "上游接口与 Fake". Every other Provider (meshy, tripo, hyper3d, the
 // THREE_D_PROVIDERS of live_guard.py, and any Provider a later Profile adds) is treated as 3D, so a new Profile fails
 // closed: a real call to it is only allowed on the Issue-declared path.
-var notThreeDProviders = map[string]bool{"openai": true, "gemini": true, "jimeng": true, "matting": true}
+var notThreeDProviders = map[string]bool{"openai": true, "gemini": true, "jimeng": true, "bailian": true, "matting": true}
 
 // stepBinding is one paid step an official run will send: its name, the Profile's API version and the "METHOD /path" it
 // uses. The guard checks that a declared register entry lists that endpoint for that API version.

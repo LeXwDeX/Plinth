@@ -29,7 +29,7 @@ same HTTP API the browser uses:
     twelve delivered files with their SHA-256 -> keyed and signed downloads ->
     inspect_model -> remesh, with the status block's step counts unchanged by
     reads and replays (the "mcp" group);
-  * Hyper3D texture (a local model + a reference picture), the OpenAI, Gemini and Jimeng
+  * Hyper3D texture (a local model + a reference picture), the OpenAI, Gemini, Jimeng and Bailian
     image Offerings (text-to-image and image-to-image) and the matting service run to
     SUCCEEDED with the same delivery checks;
   * the Tripo picture and model-upload endpoints (image-to-3D, splat, multiview and its
@@ -260,6 +260,7 @@ IMAGE_OFFERINGS = {
     # Google image model since gemini-3-pro-image was removed (#1124); the chat/completions Gemini connection is gone.
     "gemini-native": ("gemini/gemini-nano-banana-3/text-to-image", "gemini/gemini-nano-banana-3/image-to-image"),
     "jimeng": ("jimeng/seedream-5-5/text-to-image", "jimeng/seedream-5-5/image-to-image"),  # 4.5 was retired for 5.5 (#840)
+    "bailian": ("bailian/qwen-image-3.5/text-to-image", "bailian/qwen-image-3.5/image-to-image"),  # #1480
 }
 MATTING = "matting/default/background-removal"
 PROVIDER_HOSTS = ("tripo", "meshy", "hyper3d")
@@ -718,6 +719,7 @@ def stack_env(work, name, catalog, key):
         # Nano Banana 3 (native generateContent): the adapter appends v1beta/models/<model>:generateContent.
         "GEMINI_NATIVE_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/gemini/images",
         "JIMENG_API_KEY": key, "JIMENG_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/jimeng",
+        "DASHSCOPE_API_KEY": key, "DASHSCOPE_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/bailian/compatible-mode/v1",
         "MATTING_API_KEY": key, "MATTING_BASE_URL": f"http://127.0.0.1:{FAKE_PORT}/matting",
         "FAKE_UPSTREAM_STACK_URL": f"http://127.0.0.1:{FAKE_PORT}",
     }
@@ -1292,7 +1294,7 @@ def scenario_style_lock_direct(api, offerings):
 
 
 def scenario_images(api, offerings):
-    """The image Offerings (OpenAI, Gemini, Jimeng) and the matting service: each
+    """The image Offerings (OpenAI, Gemini, Jimeng, Bailian) and the matting service: each
     runs to SUCCEEDED with its required image delivered, intact and sandboxed."""
     session = new_session(api)
     picture = upload_asset(api, "reference.png", make_png(), "image/png")
@@ -3457,31 +3459,33 @@ FAULT_OFFERINGS = {
     "openai": (IMAGE_OFFERINGS["openai"][0], "text-to-image", {"prompt": "a plain red cube"}),
     "gemini-native": (IMAGE_OFFERINGS["gemini-native"][0], "text-to-image", {"prompt": "a plain red cube"}),
     "jimeng": (IMAGE_OFFERINGS["jimeng"][0], "text-to-image", {"prompt": "a plain red cube"}),
+    "bailian": (IMAGE_OFFERINGS["bailian"][0], "text-to-image", {"prompt": "a plain red cube"}),
     "matting": (MATTING, "background-removal", {"source_assets": ["$picture"]}),
 }
 THREE_D = ("tripo", "meshy", "hyper3d")
-IMAGES = ("openai", "gemini-native", "jimeng", "matting")
+IMAGES = ("openai", "gemini-native", "jimeng", "bailian", "matting")
 REFETCHABLE = THREE_D  # matting is refetchable too, but its downloads are not signed URLs
 FAULTS = {
     "insufficient-balance": {**{p: ("FAILED", "insufficient_balance") for p in THREE_D},
-                             **{p: ("FAILED", "insufficient_balance") for p in ("openai", "gemini-native", "jimeng")}},
+                             **{p: ("FAILED", "insufficient_balance") for p in ("openai", "gemini-native", "jimeng", "bailian")}},
     # A key credit limit is its own class for Meshy (credential_quota, #73); the OpenAI image gateway and the
     # Gemini connection (#139) answer it like an empty balance (insufficient_quota code); Ark documents it as a
     # 429 QuotaExceeded, which the Jimeng connection declares credential_quota (#139: it used to read as a
-    # retryable rate limit). None of the three image answers was observed on the real service.
+    # retryable rate limit); Model Studio documents AllocationQuota.FreeTierOnly (#1480). None of the four image answers was observed on the real service.
     "key-quota": {"tripo": ("FAILED", "insufficient_balance"), "meshy": ("FAILED", "credential_quota"),
                   "hyper3d": ("FAILED", "insufficient_balance"), "openai": ("FAILED", "insufficient_balance"),
-                  "gemini-native": ("FAILED", "insufficient_balance"), "jimeng": ("FAILED", "credential_quota")},
+                  "gemini-native": ("FAILED", "insufficient_balance"), "jimeng": ("FAILED", "credential_quota"),
+                  "bailian": ("FAILED", "credential_quota")},
     # The image fakes fail a task with their vendor's content-safety refusal, read as content_rejected (#35).
     # Tripo's injected failure carries task-level error_code 1001, which the official error table
     # calls transient: the task ends as upstream_unavailable (#487) after one upstream task, since the
     # Catalog's resend budget is zero (#1215). It used to read as rejected, when 1001 was not yet classified.
     "task-failed": {"tripo": ("FAILED", "upstream_unavailable"), "meshy": ("FAILED", "invalid_input"), "hyper3d": ("FAILED", "rejected"),
                     "openai": ("FAILED", "content_rejected"), "gemini-native": ("FAILED", "content_rejected"),
-                    "jimeng": ("FAILED", "content_rejected"), "matting": ("FAILED", "rejected")},
+                    "jimeng": ("FAILED", "content_rejected"), "bailian": ("FAILED", "content_rejected"), "matting": ("FAILED", "rejected")},
     # An inline picture that is not a picture is a protocol failure; a corrupt download fails the integrity check.
     "artifact-corrupt": {**{p: ("FAILED", "integrity_failure") for p in THREE_D}, "openai": ("FAILED", "protocol"),
-                         "gemini-native": ("FAILED", "protocol"), "jimeng": ("FAILED", "integrity_failure"),
+                         "gemini-native": ("FAILED", "protocol"), "bailian": ("FAILED", "protocol"), "jimeng": ("FAILED", "integrity_failure"),
                          "matting": ("FAILED", "integrity_failure")},
     # A download that fails after the upstream finished is the platform's own materialization failing: every
     # Provider ends integrity_failure, whatever the transport error was (#563).

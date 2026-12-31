@@ -13,7 +13,7 @@ import (
 
 // Every registered version builds together, has an alignment profile, and the
 // registered providers are Tripo, the OpenAI-compatible gateway, Meshy (one
-// version per route version), Hyper3D, the three image providers and the
+// version per route version), Hyper3D, the four image providers and the
 // matting service.
 func TestVersionsAreRegisteredExplicitlyWithProfiles(t *testing.T) {
 	server, err := New(fakeupstream.Config{})
@@ -46,6 +46,7 @@ func TestVersionsAreRegisteredExplicitlyWithProfiles(t *testing.T) {
 		"openai/images-v1": "/openai/images/v1", "gemini/images-v1": "/gemini/images/v1",
 		"gemini/generate-content-v1beta": "/gemini/images/v1beta",
 		"jimeng/api-v3":                  "/jimeng/api/v3", "matting/api-v1": "/matting/api/v1",
+		"bailian/compatible-mode-v1": "/bailian/compatible-mode/v1",
 	}
 	if len(got) != len(want) || len(profiles) != len(got) {
 		t.Fatalf("versions %v, profiles %d", got, len(profiles))
@@ -74,6 +75,7 @@ func TestEveryVersionIsServedUnderItsOwnPrefixOnly(t *testing.T) {
 		"/gemini/images/v1/chat/completions":                                http.StatusMethodNotAllowed,
 		"/gemini/images/v1beta/models/gemini-nano-banana-3:generateContent": http.StatusMethodNotAllowed,
 		"/jimeng/api/v3/images/generations":                                 http.StatusMethodNotAllowed,
+		"/bailian/compatible-mode/v1/images/generations":                    http.StatusMethodNotAllowed,
 		"/matting/api/v1/batches/batch_x":                                   http.StatusUnauthorized,
 		"/openai/images/v2/images/generations":                              http.StatusNotFound, // an image API version that is not registered
 		"/meshy/openapi/v3/balance":                                         http.StatusNotFound, // a Meshy route version that is not registered

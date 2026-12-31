@@ -128,7 +128,7 @@ go run ./cmd/art-ai
 
 至少配置一个已实现 Provider 的 key 才能使用对应远程功能；没有远程 key 时仍可启动 live 服务，本地 Offering 可继续使用，远程 Offering 应投影为不可用。外部 Catalog 可通过 `CATALOG_FILE` 覆盖，加载时会严格拒绝未知字段、重复身份和无效契约。
 
-已实现的凭据变量为 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`JIMENG_API_KEY`、`MESHY_API_KEY`、`TRIPO_API_KEY`、`HYPER3D_API_KEY` 和 `MATTING_API_KEY`；对应 Base URL 都可单独覆盖。完整清单（含别名）以 [docs/provider-configuration.md](docs/provider-configuration.md) 为准。
+已实现的凭据变量为 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`JIMENG_API_KEY`、`DASHSCOPE_API_KEY`、`MESHY_API_KEY`、`TRIPO_API_KEY`、`HYPER3D_API_KEY` 和 `MATTING_API_KEY`；对应 Base URL 都可单独覆盖。完整清单（含别名）以 [docs/provider-configuration.md](docs/provider-configuration.md) 为准。
 
 Meshy 后处理需要把本地/跨 Provider 模型交给上游。下游内网零互联网，模型输入一律以 data URI 内联提交：Offering 声明 `provider_options.inline_model_input`（上限由 `max_bytes` 声明，默认 60MB），声明后即使 `PUBLIC_BASE_URL`+`ASSET_SIGNING_KEY` 已配置也不发布签名 URL；`asset` 参数未声明内联的 Meshy Offering 在启动校验即被拒绝，因此 HMAC 签名 URL 回拉路径虽保留在 Adapter 中，但没有任何合法 Offering 会走到它。`asset-array` 参考图固定内联。能力不可用时显示 `available:false`，启动日志记录原因，页面呈现 Schema 文案而非破损表单。
 

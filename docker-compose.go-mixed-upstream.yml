@@ -64,6 +64,8 @@ services:
       GEMINI_API_KEY: fake-test-key
       JIMENG_BASE_URL: http://fake-upstream:19000/jimeng
       JIMENG_API_KEY: fake-test-key
+      DASHSCOPE_BASE_URL: http://fake-upstream:19000/bailian/compatible-mode/v1
+      DASHSCOPE_API_KEY: fake-test-key
       MATTING_BASE_URL: http://fake-upstream:19000/matting
       MATTING_API_KEY: fake-test-key
       MATTING_API_URL: ""

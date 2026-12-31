@@ -1987,7 +1987,8 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 	// #1459 adds the three Tripo H3.5 Offerings beside H3.1, so 63.
 	// #1471 puts the two Meshy Nano Banana 3 Offerings in place of the four of
 	// Nano Banana Pro and Nano Banana 2, so 61.
-	if len(offerings) != 61 {
+	// #1480 adds the two Qwen-Image 3.5 Offerings (Alibaba Cloud), so 63.
+	if len(offerings) != 63 {
 		t.Fatalf("offering count = %d", len(offerings))
 	}
 	for _, id := range []generation.OfferingID{
@@ -1998,6 +1999,8 @@ func TestDefaultCatalogCoversCurrentProviderInventory(t *testing.T) {
 		"gemini/gemini-nano-banana-3/image-to-image",
 		"jimeng/seedream-5-5/text-to-image",
 		"jimeng/seedream-5-5/image-to-image",
+		"bailian/qwen-image-3.5/text-to-image",
+		"bailian/qwen-image-3.5/image-to-image",
 		"meshy/meshy-7/text-to-3d",
 		"meshy/meshy-7/image-to-3d",
 		"tripo/tripo-v3.1-full/image-to-3d",
