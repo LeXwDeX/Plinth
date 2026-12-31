@@ -9,7 +9,7 @@
 - OpenAI：`gpt-image-2.6-sunburst`（2026-11-09 上游网关由 2.5 升级为 2.6，2.5 已不可用，#224；`gpt-image-2`、`gpt-image-2.5-sunburst` 仅保留在历史任务快照与展示映射中，会话中保存的 2.5 选择经 `retired_generation_models` 自动改用 2.6）。
 - Google：只有 `gemini-nano-banana-3`（Nano Banana 3，原生 `generateContent`，#1119，见下文「Nano Banana 3（原生 generateContent）」）。`gemini-3-pro-image`（Pro）上游网关已下线，自 #1124 起从 Catalog 删除（连同它的 OpenAI 兼容 chat/completions 连接 `gemini-images`），经 `retired_generation_models` 把会话里按模型名保存的选择迁到 Nano Banana 3；历史任务仍按冻结的 Offering 快照读取和下载。`gemini-3.1-flash-image` 不在目录中：内网 llms 网关对该模型名返回 `model not supported by any target`（2026-09-27 用 gemini 密钥逐名实测），不保留禁用占位。
 - 即梦：`doubao-seedream-5-5-261028`（#819）。Seedream 4.5（`doubao-seedream-4-5-251128`）2026-11-24 已由方舟下线，2026-11-29 的回归里全部返回 `InvalidEndpoint.ClosedEndpoint`，已停用并经 `retired_generation_models` 把旧选择迁到 5.5（#840）；两个 4.5 Offering 已从 Catalog 删除（#933，推翻“仍留在 Catalog”），历史任务靠任务冻结的 Offering 快照继续可读。
-- 阿里云百炼：`qwen-image-3.5`（#1480），只供手动选择，不进用途推荐，见下文「Qwen-Image 3.5（阿里云百炼）」。
+- 阿里云百炼：`qwen-image-3.5`（#1480），只供手动选择，不进用途推荐（例外：没有指定模型、要求透明背景，而可用的 2D 供应商只有 Meshy 与百炼时会自动选它），见下文「Qwen-Image 3.5（阿里云百炼）」。
 - Offering ID 保持不变（如 `openai/gpt-image-2/image-to-image`），是历史任务与既有客户端提交的稳定路由键；模型身份来自 `model_id`。
 
 ## 参数覆盖
