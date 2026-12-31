@@ -10,7 +10,8 @@ import (
 )
 
 // #1476: every part of a split result is a file of its own, so process_model
-// needs to know which; nothing runs on the first one by itself.
+// needs to know which; nothing is paid for on the first one by itself. The
+// free steps are in internal/app, where the platform's own converters run.
 func TestMCPProcessModelAsksWhichPartOfASplitModel_1476(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {

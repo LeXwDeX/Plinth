@@ -272,6 +272,9 @@ func chargesForModel(offering generation.Offering) bool {
 	return bills(offering) && !zero
 }
 
+// ChargesForModel is chargesForModel for the other entries that start a step.
+func ChargesForModel(offering generation.Offering) bool { return chargesForModel(offering) }
+
 // planMayCharge reports a plan with a step that a paid service would run, or
 // could run when the step names none.
 func (executor *Executor) planMayCharge(steps []proposedProcessingStep) bool {

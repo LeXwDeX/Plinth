@@ -1527,8 +1527,8 @@ func (executor *Executor) executeMultiSourceProcessing(
 	outside := func(count int) bool {
 		return count < minimum || sourceParameter.MaxItems > 0 && count > sourceParameter.MaxItems
 	}
-	// One handle of a split model may stand for enough files (#1473).
-	if outside(len(requestedAssets)) && !(len(requestedAssets) == 1 && strings.HasPrefix(strings.TrimSpace(requestedAssets[0]), "@")) {
+	// One handle or Task ID of a split model may stand for enough files (#1473).
+	if outside(len(requestedAssets)) && len(requestedAssets) != 1 {
 		return executor.reject(command, countText())
 	}
 	seen := make(map[string]bool, len(requestedAssets))

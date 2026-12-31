@@ -255,6 +255,9 @@ func validateMCPPublic(schema ApplicationSchema, capabilities map[schemacontract
 	if text := messages.SourcePartRequired; text != "" && !strings.Contains(text, "{parts}") {
 		return errors.New("mcp_public.messages.source_part_required 必须含 {parts}")
 	}
+	if text := messages.SourceFirstPartNote; text != "" && (!strings.Contains(text, "{part}") || !strings.Contains(text, "{parts}")) {
+		return errors.New("mcp_public.messages.source_first_part_note 必须含 {part} 与 {parts}")
+	}
 	for _, holder := range []string{"{mask_width}", "{mask_height}", "{image_width}", "{image_height}"} {
 		if !strings.Contains(messages.MaskSizeMismatch, holder) {
 			return fmt.Errorf("mcp_public.messages.mask_size_mismatch 必须含 %s", holder)

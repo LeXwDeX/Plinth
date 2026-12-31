@@ -3,6 +3,7 @@ package generationtool_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,7 +36,7 @@ func TestAnOrdinalPicksAPartOnlyWhenSeveralAreInQuestion_1475(t *testing.T) {
 	const ask = "要加工哪个部件：@model2#1 到 @model2#3？"
 	for _, options := range []chat.TurnOptions{{}, partOtherSelected} {
 		for answer, runs := range map[string]bool{"第 3 个": true, "第3个部件": true, "第三个吧": true, "三号": true, "3 号": true, "第 3 个，颜色深一点": true,
-			"第 3 个方案": false, "第 3 张图那种": false, "做 3 个": false} {
+			"第 3 个方案": false, "第三": true, "按第三版的颜色来": false, "第 3 款贴图": false, "第 3 张图那种": false, "做 3 个": false} {
 			if ran, result := answerRuns(t, partCall(partWhole), ask, answer, partN("3"), options); ran != runs {
 				t.Errorf("whole asked, %q: %s", answer, result.AgentContent)
 			}
@@ -67,7 +68,7 @@ func TestANumberOfAnOptionIsNoPart_1475(t *testing.T) {
 
 func TestADeclinedOrQueriedPartIsNotPaidFor_1475(t *testing.T) {
 	for _, options := range []chat.TurnOptions{{}, partOtherSelected, splitSelected} {
-		for answer, runs := range map[string]bool{"不要 3 号，其他随便": false, "3 号不要": false, "3 号，不要": false, "@model2#3 不要改": false,
+		for answer, runs := range map[string]bool{"不要 3 号，其他随便": false, "3 号不要": false, "3 号，不要": false, "@model2#3，不要": false, "@model2#3 不要改": false,
 			"不是 3 号": false, "别动 3 号": false, "除了 3 号都要": false, "3 号现在多少面？": false, "@model2#3 长什么样": false,
 			"3 号，不要超过 10000 面": true, "不要 1 号用 3 号": true, "不要 1 号，要 3 号": true, "3 号，1 号不要": true, "不要再弄错了，3 号": true, "3 号，不要金属感": true,
 			"第 3 个部件不要": false, "要 3 号不要 1 号": true,
@@ -78,7 +79,8 @@ func TestADeclinedOrQueriedPartIsNotPaidFor_1475(t *testing.T) {
 		}
 	}
 	// Written in the first message, too, and once they agree it runs.
-	for text, runs := range map[string]bool{"@model2#3 现在多少面？": false, "@model2#3 不要换贴图": false, "给 @model2#3 换贴图": true} {
+	for text, runs := range map[string]bool{"@model2#3 现在多少面？": false, "@model2#3 不要换贴图": false, "给 @model2#3 换贴图": true,
+		"retexture @model2#3 which is the tail": true, "which one is @model2#3": false} {
 		h := splitHarness(t)
 		h.runWith("owner-a", "session-a", "retexture_model", partN("3"), partHistory(text, "", ""), splitSelected)
 		if ran := len(h.gateway.frozen) == 1; ran != runs {
@@ -96,9 +98,86 @@ func TestADeclinedOrQueriedPartIsNotPaidFor_1475(t *testing.T) {
 	}
 }
 
+// More ways to say no to a part, to ask about it or to pick it: none of the first
+// list may be paid for, none of the second asked again.
+func TestMoreAnswersAboutAPart_1475(t *testing.T) {
+	no := []string{"不要 3 号要 2 号", "3 号就算了", "3 号先不做", "先别动 3 号", "3 号不行", "3 号我不想改", "3 号以外的都要", "除 3 号以外都要", "3 号除外", "3 号保留原样",
+		"3 号保持不变", "3 号留着", "不需要 3 号", "3 号不需要", "3 号没必要", "别是 3 号", "3 号和 1 号都不要动", "3 号、1 号不要", "3号跟1号先别改", "不要 1 号和 3 号",
+		"not part 3", "anything but 3", "all but 3", "no, not 3", "no 3", "never 3", "don't touch part 3", "leave 3 alone", "keep part 3 as is", "everything except 3",
+		"3 号？", "part 3?", "3 号是尾巴吗？", "3 号可以吗？", "3 号多大", "is part 3 the tail?", "2 号和 3 号哪个是头？", "第 3 个颜色", "换成第 3 个颜色",
+		"2 号", "只要 2 号，3 号保持不变", "一个都不要", "都不用", "所有的都不要动", "全部保持原样", "none", "none of them", "not all"}
+	yes := []string{"不错，就 3 号", "not bad, 3", "no problem, 3", "没问题，3 号", "3 号没问题", "2 号和 3 号", "2、3", "3 个都要", "两个都要", "除了 1 号都要", "除了 1 号，其他都要",
+		"3 号，不用问了", "no, part 3", "只要 3 号", "只换 3 号，1 号别动", "1 号不要，3 号要", "不是 1 号是 3 号", "part 3, not 1", "3 号，其他的别动", "3 号不要太亮", "能给 3 号换贴图吗？"}
+	for name, options := range map[string]chat.TurnOptions{"nothing": {}, "another": partOtherSelected, "the split model": splitSelected} {
+		for _, answer := range no {
+			if ran, _ := answerRuns(t, partCall(partWhole), "哪个部件？", answer, partN("3"), options); ran {
+				t.Errorf("%s selected, %q: paid", name, answer)
+			}
+		}
+		for _, answer := range yes {
+			if ran, result := answerRuns(t, partCall(partWhole), "哪个部件？", answer, partN("3"), options); !ran {
+				t.Errorf("%s selected, %q: asked again: %s", name, answer, result.AgentContent)
+			}
+		}
+	}
+}
+
+// Words about other parts or models only are no yes to the one the Agent calls.
+func TestDecliningOneIsNoYesToAnother_1475(t *testing.T) {
+	first := func(text, call string, options chat.TurnOptions, parts int) (bool, chat.ToolResult) {
+		h := splitHarness(t)
+		if parts == 2 {
+			task := splitTask("split-1", partsManifestJSON(t))
+			task.Assets = slices.DeleteFunc(task.Assets, func(asset generation.Asset) bool { return asset.ID == "split-1-model-3" })
+			h.gateway.tasks["split-1"] = task
+		}
+		result, _ := h.runWith("owner-a", "session-a", "retexture_model", call, partHistory(text, "", ""), options)
+		return len(h.gateway.frozen) == 1, result
+	}
+	model1 := partCall(`"source_task_id":"@model1"`)
+	for _, test := range []struct {
+		text, call string
+		options    chat.TurnOptions
+		parts      int
+		runs       bool
+	}{
+		{"换贴图，不要 1 号", partN("2"), splitSelected, 3, false},
+		{"换贴图，不要 @model2#1", partN("2"), chat.TurnOptions{}, 3, false},
+		{"换贴图，不要 1 号", partN("2"), splitSelected, 2, true},
+		{"换贴图，不要 1 号，其他都要", partN("2"), splitSelected, 3, true},
+		{"给 2 号换贴图", partN("3"), splitSelected, 3, false},
+		{"给尾巴换贴图", partN("3"), splitSelected, 3, true},
+		{"能给 @model2#3 换贴图吗？", partN("3"), splitSelected, 3, true},
+		{"给 @model2#3 换成 2 号配色", partN("3"), splitSelected, 3, true},
+		{"不要用 @model1，换贴图", model1, chat.TurnOptions{}, 3, false},
+		{"不要用 @model1，换贴图", model1, partOtherSelected, 3, false},
+		{"不要 @model1 的贴图，换成木纹", model1, partOtherSelected, 3, true},
+		{"不要 @model2，用 @model1 换贴图", model1, partOtherSelected, 3, true},
+		{"给 @model1 换贴图，不要太亮", model1, partOtherSelected, 3, true},
+	} {
+		if ran, result := first(test.text, test.call, test.options, test.parts); ran != test.runs {
+			t.Errorf("%q: ran %v %s", test.text, ran, result.AgentContent)
+		}
+	}
+	// One answer settles it, also when they say the same again.
+	for _, options := range []chat.TurnOptions{{}, partOtherSelected, splitSelected} {
+		for _, answer := range []string{"好的", "2 号", "不要 1 号，换个颜色"} {
+			h := splitHarness(t)
+			if result, _ := h.runWith("owner-a", "session-a", "retexture_model", partN("2"), partHistory("换贴图，不要 1 号", partN("2"), answer), options); len(h.gateway.frozen) != 1 {
+				t.Errorf("%q: asked again: %s", answer, result.AgentContent)
+			}
+		}
+		h := splitHarness(t)
+		if result, _ := h.runWith("owner-a", "session-a", "retexture_model", model1, partHistory("不要用 @model1，换贴图", model1, "好的"), options); len(h.gateway.frozen) != 1 {
+			t.Errorf("the declined model, agreed: %s", result.AgentContent)
+		}
+	}
+}
+
 func TestAllPartsAreOneAnswer_1475(t *testing.T) {
 	for _, options := range []chat.TurnOptions{{}, partOtherSelected} {
-		for answer, runs := range map[string]bool{"都要": true, "全部": true, "每个部件都换": true, "all of them": true, "不要全部": false, "蓝色": false} {
+		for answer, runs := range map[string]bool{"都要": true, "全部": true, "每个部件都换": true, "all of them": true, "全部换成木纹": true, "都要，不要太亮": true,
+			"不要全部": false, "蓝色": false, "全部都不要": false, "全部不要": false, "每个部件都不要动": false, "每个部件现在多少面？": false} {
 			for _, part := range []string{"1", "2"} {
 				if ran, result := answerRuns(t, partCall(partWhole), "哪个部件？", answer, partN(part), options); ran != runs {
 					t.Errorf("%q, part %s: %s", answer, part, result.AgentContent)
@@ -106,7 +185,7 @@ func TestAllPartsAreOneAnswer_1475(t *testing.T) {
 			}
 		}
 		// Asked about one part, "全部" is about the look; the whole model is not.
-		for answer, runs := range map[string]bool{"好的，全部换成木纹": false, "不，整个模型都换": true} {
+		for answer, runs := range map[string]bool{"好的，全部换成木纹": false, "不，整个模型都换": true, "整个模型多少面？": false, "整个模型都不要": false} {
 			if ran, result := answerRuns(t, partN("3"), "用 @model2#3 吗？", answer, partN("1"), options); ran != runs {
 				t.Errorf("one asked, %q: %s", answer, result.AgentContent)
 			}
@@ -147,6 +226,14 @@ func TestInsistingOnAnotherPartAsksThePerson_1475(t *testing.T) {
 			}
 		}
 	}
+	// The first try may be another tool's; their yes still runs it.
+	tried := chat.Message{Role: "assistant", Content: "确定改用第 1 个部件吗？", ToolCalls: []chat.ToolCall{
+		{ID: round0Of, Name: "process_model", Arguments: []byte(`{"step":"retexture","source_task_id":"@model2#1"}`)}, {ID: round1Of, Name: "retexture_model", Arguments: []byte(wrong)}}}
+	other := splitHarness(t)
+	if result, _ := other.runWith("owner-a", "session-a", "retexture_model", wrong,
+		append(partHistory("给 @model2#3 换贴图", "", ""), tried, chat.Message{Role: "user", Content: "可以"}), splitSelected); len(other.gateway.frozen) != 1 {
+		t.Errorf("tried with another tool: %s", result.Error)
+	}
 	// A plan is stopped the same way; a free step still runs when repeated.
 	plan := newAgentPlanHarness(t, "manual", true)
 	plan.nothingSelected = true
@@ -176,7 +263,7 @@ func TestANoDoesNotRunWhatWasAsked_1467(t *testing.T) {
 	}
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		for answer, runs := range map[string]bool{"不": false, "不用了": false, "不换，还是原来那个": false, "No": false, "别用它": false,
-			"好的": true, "不要红色，换成蓝色": true, "不错，就这个": true} {
+			"不用了，整体重新做一个": false, "好的": true, "不要红色，换成蓝色": true, "不错，就这个": true} {
 			if ran, result := model(answer, options, partWhole); ran != runs {
 				t.Errorf("%s, %q: %s", name, answer, result.AgentContent)
 			}
@@ -192,6 +279,15 @@ func TestANoDoesNotRunWhatWasAsked_1467(t *testing.T) {
 				t.Errorf("part %s ran after a no: %s", part, result.AgentContent)
 			}
 		}
+	}
+	for _, answer := range []string{"全部都不要", "都不要"} {
+		if ran, result := answerRuns(t, partCall(partWhole), "哪个部件？", answer, partN("1"), splitSelected); ran {
+			t.Errorf("%q: %s", answer, result.AgentContent)
+		}
+	}
+	// Leaving the service out is no other service.
+	if ran, result := answerRuns(t, partN("3"), "用 @model2#3 吗？", "不", `{"prompt":"mossy","source_task_id":"@model2#3"}`, splitSelected); ran {
+		t.Errorf("no service named: %s", result.AgentContent)
 	}
 	// A no to the service leaves the part agreed on.
 	other := strings.Replace(partN("3"), "meshy/processing/retexture", "hyper3d/other", 1)
@@ -231,11 +327,15 @@ func TestAYesAfterAFreeStepIsAskedOnce_1479(t *testing.T) {
 // #1475: "谷歌的 Nano Banana 3" is the Gemini connection, the Catalog's alias.
 func TestAnAliasNamesTheProvider_1475(t *testing.T) {
 	google, meshy := `,"model":"gemini-nano-banana-3"`, `,"model":"nano-banana-3"`
-	for _, text := range []string{"用谷歌的 Nano Banana 3 画一把木剑", "用 谷歌 Nano Banana 3 画一把木剑", "draw a wooden sword with Google's Nano Banana 3", "不要 Meshy 的，用谷歌的 Nano Banana 3"} {
+	for _, text := range []string{"用谷歌的 Nano Banana 3 画一把木剑", "用 谷歌 Nano Banana 3 画一把木剑", "draw a wooden sword with Google's Nano Banana 3", "不要 Meshy 的，用谷歌的 Nano Banana 3",
+		"用谷歌的 nano-banana-3 画一把木剑", "用谷歌家的 Nano Banana 3 画一把木剑", "用谷歌直连的 Nano  Banana 3 画一把木剑", "用 Nano Banana 3（谷歌）画一把木剑",
+		"用谷歌的 Nano Banana 3 画一把木剑再用 Meshy 做成 3D"} {
 		fixture1471(t, text, meshy).wantCorrected(text, "model=gemini-nano-banana-3)")
 		fixture1471(t, text, google).wantSubmitted(text)
 	}
-	for _, text := range []string{"用 Meshy 提供的谷歌 Nano Banana 3 画一把木剑", "不要谷歌的 Nano Banana 3，画一把木剑", "谷歌风格的木剑，用 Nano Banana 3"} {
+	for _, text := range []string{"用 Meshy 提供的谷歌 Nano Banana 3 画一把木剑", "不要谷歌的 Nano Banana 3，画一把木剑", "谷歌风格的木剑，用 Nano Banana 3",
+		"用 Meshy 的谷歌 Nano Banana 3 画一把木剑", "用 Meshy 的 Nano Banana 3（谷歌）画一把木剑", "用 Meshy 上的谷歌 Nano Banana 3 画一把木剑", "用 MeshyAI 的谷歌 Nano Banana 3 画一把木剑",
+		"通过 Meshy 用谷歌的 Nano Banana 3 画一把木剑", "用谷歌的 Nano Banana 3（Meshy）画一把木剑", "谷歌的 Nano Banana 3，走 Meshy", "a sword with Google Nano Banana 3 via Meshy"} {
 		fixture1471(t, text, meshy).wantSubmitted(text)
 	}
 	old := fixture1471(t, "用谷歌的 Nano Banana 3 画一把木剑", meshy)
@@ -268,6 +368,12 @@ func TestAFreeStepOnAWholeSplitModelSaysSo_1476(t *testing.T) {
 func panelHarness(t *testing.T, split generation.Task, preferred string) (*processingHarness, chat.ToolCommand) {
 	t.Helper()
 	h, command := activeHarness(t)
+	return h, bindPanel(t, h, command, split, preferred)
+}
+
+// bindPanel leaves the source of the panel's operation to the Agent, with a file of split selected.
+func bindPanel(t *testing.T, h *processingHarness, command chat.ToolCommand, split generation.Task, preferred string) chat.ToolCommand {
+	t.Helper()
 	for index := range split.Assets {
 		split.Assets[index].SHA256 = strings.Repeat("a", 64)
 	}
@@ -284,7 +390,19 @@ func panelHarness(t *testing.T, split generation.Task, preferred string) (*proce
 		t.Fatalf("snapshot %+v %v", snapshot, err)
 	}
 	command.Options.Harness = &snapshot
-	return h, command
+	return command
+}
+
+// The part is asked about before a missing picture: the answer about the
+// picture is none about the part.
+func TestAPanelOperationAsksForThePartBeforeThePicture_1476(t *testing.T) {
+	h, _, command := conversationHarness(t, "hyper3d/texture/local-model", "retexture", []string{"prompt"})
+	command = bindPanel(t, h, command, splitTask("split-1", partsManifestJSON(t)), "split-1-model-1")
+	command.Call.Arguments = []byte(`{"parameters":{"prompt":"wood"}}`)
+	result, err := h.executor.Execute(context.Background(), command, nil)
+	if err != nil || len(h.gateway.frozen) != 0 || !strings.Contains(result.Error, "#3 = split-1-model-3") {
+		t.Errorf("%+v %v", result, err)
+	}
 }
 
 // #1476: the 加工 panel with the source left to the Agent asks which part too.
@@ -311,6 +429,9 @@ func TestAPanelOperationOnASplitModelAsksForThePart_1476(t *testing.T) {
 		"the message names it":        {text: "给第 1 个部件换贴图", call: unnamed, runs: true},
 		"another part than named":     {text: "换贴图", answer: "3 号", call: source("2")},
 		"a declined part":             {text: "换贴图", answer: "不要 2 号", call: source("2")},
+		"another part declined":       {text: "换贴图，不要 1 号", call: source("2")},
+		"all but one":                 {text: "换贴图", answer: "不要 1 号，其他都要", call: source("2"), runs: true},
+		"none":                        {text: "换贴图", answer: "全部保持原样", call: source("2")},
 		"a later part":                {text: "给尾巴换贴图", call: source("3"), runs: true},
 		"a later part selected":       {text: "换贴图", call: unnamed, selected: "split-1-model-3", runs: true},
 		"one part is the whole model": {text: "换贴图", call: unnamed, task: &single, runs: true},
@@ -345,6 +466,7 @@ func TestAMergeTakesHandlesAndParts_1473(t *testing.T) {
 	for sources, want := range map[string]string{
 		`"@model1","@model2#3"`:                "model-1-glb,split-1-model-3",
 		`"@model2"`:                            "split-1-model-1,split-1-model-2,split-1-model-3",
+		`"split-1"`:                            "split-1-model-1,split-1-model-2,split-1-model-3",
 		`"@model1","@model2"`:                  "model-1-glb,split-1-model-1,split-1-model-2,split-1-model-3",
 		`"model-1","split-1#2"`:                "model-1-glb,split-1-model-2",
 		`"split-1-model-2","split-1-model-1"`:  "split-1-model-2,split-1-model-1",

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -140,38 +141,54 @@ func (executor *Executor) otherSeller(command chat.ToolCommand, latest int) stri
 	return ""
 }
 
+// sellerLink joins a model to the provider written after it.
+var sellerLink = regexp.MustCompile(`^[\s，,]*(?:via|on|from|through|走|经由|经过|经|通过)\s*`)
+
 // sellerNamed writes a provider's own brand where a lower-case text names one of
 // its models by an alias of the provider ("谷歌的 nano banana 3", #1475). One with
-// another provider right before it ("Meshy 提供的谷歌 Nano Banana 3") means that one.
+// another provider in the same clause ("Meshy 提供的谷歌 Nano Banana 3") means that one.
 func (executor *Executor) sellerNamed(text string, offerings []generation.Offering) string {
 	for _, offering := range offerings {
 		title, _, _ := strings.Cut(strings.ReplaceAll(strings.ToLower(offering.ModelName), "（", "("), "(")
-		title = strings.TrimSpace(title)
+		// People write the title with hyphens or more spaces too, as NamedTwin reads it.
+		words := strings.FieldsFunc(title, func(r rune) bool { return r == '-' || r == '_' || unicode.IsSpace(r) })
+		title = strings.Join(words, " ")
+		for index := range words {
+			words[index] = regexp.QuoteMeta(words[index])
+		}
+		written := strings.Join(words, `[-_\s]+`)
 		brands := chat.ServiceBrands(offering)
 		for _, alias := range executor.chat.Processing.SellerAliases[offering.ProviderID] {
 			if title == "" || len(brands) == 0 {
 				break
 			}
-			alias = strings.ToLower(alias)
-			pattern := regexp.MustCompile(regexp.QuoteMeta(alias) + `(\s*(?:的|家的|官方的|直连的|'s|’s)?\s*)` + regexp.QuoteMeta(title))
-			var written strings.Builder
+			alias = regexp.QuoteMeta(strings.ToLower(alias))
+			brand := strings.ToLower(brands[0])
+			// "Nano Banana 3（谷歌）" is written after the title.
+			text = regexp.MustCompile(written+`\s*[(（]\s*`+alias).ReplaceAllLiteralString(text, title+"("+brand)
+			pattern := regexp.MustCompile(alias + `\s*(?:的|家的|官方的|直连的|'s|’s)?\s*` + written)
+			var named strings.Builder
 			from := 0
 			for _, at := range pattern.FindAllStringSubmatchIndex(text, -1) {
 				if slices.ContainsFunc(offerings, func(other generation.Offering) bool {
 					return other.ProviderID != offering.ProviderID && slices.ContainsFunc(chat.ServiceBrands(other), func(brand string) bool {
-						before := strings.TrimRight(text[:at[0]], " ")
-						for _, link := range []string{"的", "'s", "’s", "提供", "家"} {
-							before = strings.TrimSuffix(before, link)
+						// "Meshy 上的谷歌 …", "Google … via Meshy": anywhere before it in
+						// the clause, or linked right after it; not "不要 Meshy 的谷歌 …".
+						brand = strings.ToLower(brand)
+						before := lastClause(text[:at[0]])
+						if at := strings.LastIndex(before, brand); at >= 0 && !executor.negatedAt(before, at) {
+							return true
 						}
-						return strings.HasSuffix(strings.TrimRight(before, " "), strings.ToLower(brand))
+						after := sellerLink.FindString(text[at[1]:])
+						return after != "" && strings.HasPrefix(text[at[1]+len(after):], brand)
 					})
 				}) {
 					continue
 				}
-				written.WriteString(text[from:at[0]] + strings.ToLower(brands[0]) + text[at[2]:at[1]])
+				named.WriteString(text[from:at[0]] + brand + "的" + title)
 				from = at[1]
 			}
-			text = written.String() + text[from:]
+			text = named.String() + text[from:]
 		}
 	}
 	return text

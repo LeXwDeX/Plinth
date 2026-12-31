@@ -43,6 +43,9 @@ var (
 	// namedTarget is a model, a part or a number, written before another one.
 	namedTarget = regexp.MustCompile(`@[a-z]+[0-9]*|[0-9]+`)
 	modelBefore = regexp.MustCompile(`(?:@[a-z]+[0-9]*)?\s*#?\s*$`)
+	// joinsNumbers is what may stand between two numbers of one list ("3 号和 1 号").
+	joinsNumbers = regexp.MustCompile(`^\s*号?\s*(?:和|跟|与|及|或|、|/|&|and|or)\s*第?\s*(?:part)?(?:@[a-z]+[0-9]*)?\s*#?\s*$`)
+	latinWord    = regexp.MustCompile(`[a-z']+`)
 )
 
 // answerText is a lower-case text with Chinese part numbers in digits ("第一个",
@@ -73,7 +76,7 @@ func answerText(text string) string {
 
 // numbersIn finds the numbers of an answerText that stand alone. One in a word or
 // in another number ("3D", "v3", "3.5", "3%"), or that counts something ("3 张",
-// "3 天"), is none; "part3" is one, and "第 3 个" when nothing else is counted.
+// "3 天"), is none; "part3" is one, and "第 3 个" or "第三" when nothing else is counted.
 func (executor *Executor) numbersIn(text string) []numberMention {
 	words := executor.chat.Processing.PartAnswer
 	word := func(char byte) bool { return char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || char == '_' }
@@ -96,8 +99,12 @@ func (executor *Executor) numbersIn(text string) []numberMention {
 			slices.ContainsFunc(words.PartWords, func(noun string) bool { return strings.HasSuffix(near, strings.ToLower(noun)) })
 		mention.numbered = strings.HasPrefix(next, "号")
 		counted, size := utf8.DecodeRuneInString(next)
-		if mention.ordinal && counted == '个' {
-			rest := strings.TrimLeft(next[size:], " ")
+		if mention.ordinal && !mention.numbered {
+			// "第 3 个方案" and "第一版" count something else.
+			rest := next
+			if counted == '个' {
+				rest = strings.TrimLeft(next[size:], " ")
+			}
 			if rest == "" || clauseEnd(rest, clauseEnds+listMark) == 0 || starts(rest, words.PartWords) || starts(rest, words.FollowWords) {
 				found = append(found, mention)
 			}
@@ -124,11 +131,18 @@ func (executor *Executor) readsPartIn(text string, part int, picks func(numberMe
 		if mention.number != part {
 			continue
 		}
-		next := len(text)
-		if index+1 < len(mentions) {
-			next = mentions[index+1].start
+		declined := false
+		for at := index; at < len(mentions); at++ {
+			next := len(text)
+			if at+1 < len(mentions) {
+				next = mentions[at+1].start
+			}
+			// "3 号和 1 号都不要" declines both.
+			if declined = executor.partDeclinedAt(text, mentions[at], next); declined || !joinsNumbers.MatchString(text[mentions[at].end:next]) {
+				break
+			}
 		}
-		if executor.partDeclinedAt(text, mention, next) {
+		if declined {
 			reading = partNotPicked
 		} else if picks(mention) {
 			return partPicked
@@ -137,20 +151,74 @@ func (executor *Executor) readsPartIn(text string, part int, picks func(numberMe
 	return reading
 }
 
+// declinedBefore reports a negation in the text of a clause before a name that
+// declines the name.
+func (executor *Executor) declinedBefore(before string) bool {
+	at := lastWordEnd(before, executor.partNegations())
+	if at < 0 {
+		return false
+	}
+	between := before[at:]
+	if target := namedTarget.FindStringIndex(between); target != nil {
+		// "不要 1 号用 3 号" turns to another one, "不要 1 号和 3 号" goes on.
+		return !slices.ContainsFunc(executor.chat.Processing.PartAnswer.TurnWords, func(word string) bool {
+			return containsWord(between[target[1]:], strings.ToLower(word))
+		})
+	}
+	// A Latin word is about as long as two characters: "don't touch part 3".
+	return utf8.RuneCountInString(strings.ReplaceAll(latinWord.ReplaceAllString(between, "xx"), " ", "")) <= negationWindow
+}
+
+func (executor *Executor) partNegations() []string {
+	if words := executor.chat.Processing.PartAnswer.NegationWords; len(words) > 0 {
+		return words
+	}
+	return executor.chat.Choice.MentionNegations
+}
+
+// lastClause is what a text says after its last clause end.
+func lastClause(text string) string {
+	for end := clauseEnd(text, clauseEnds); end >= 0; end = clauseEnd(text, clauseEnds) {
+		_, size := utf8.DecodeRuneInString(text[end:])
+		text = text[end+size:]
+	}
+	return text
+}
+
+// modelDeclined reports a text that writes a model only to decline it ("不要用
+// @model1"). "不要 @model1 的贴图" is about its texture, and "@model1#2" about a part.
+func (executor *Executor) modelDeclined(text, handle string) bool {
+	text, handle = answerText(text), strings.ToLower(handle)
+	declined := false
+	for offset := 0; handle != ""; {
+		at := strings.Index(text[offset:], handle)
+		if at < 0 {
+			break
+		}
+		start, end := offset+at, offset+at+len(handle)
+		offset = end
+		if end < len(text) && text[end] >= '0' && text[end] <= '9' {
+			continue // Another model: @model12 is not @model1.
+		}
+		after := strings.TrimLeft(text[end:], " \u00a0\u3000")
+		if strings.HasPrefix(after, "#") || strings.HasPrefix(after, "的") || strings.HasPrefix(after, "'s") || !executor.declinedBefore(lastClause(text[:start])) {
+			return false
+		}
+		declined = true
+	}
+	return declined
+}
+
 // partDeclinedAt reports a number the sentence declines or only asks about: a
 // negation before it ("不要 3 号") or right after it ("3 号不要", "3 号，不要"), or
 // a question in its clause. next is where the following number starts.
 func (executor *Executor) partDeclinedAt(text string, mention numberMention, next int) bool {
 	words := executor.chat.Processing.PartAnswer
-	start := 0
-	for end := clauseEnd(text[start:mention.start], clauseEnds); end >= 0; end = clauseEnd(text[start:mention.start], clauseEnds) {
-		_, size := utf8.DecodeRuneInString(text[start+end:])
-		start += end + size
-	}
-	before, rest := text[start:mention.start], text[mention.end:]
-	after, following := rest, ""
+	before, rest := lastClause(text[:mention.start]), text[mention.end:]
+	after, following, asks := rest, "", false
 	if end := clauseEnd(rest, clauseEnds); end >= 0 {
-		_, size := utf8.DecodeRuneInString(rest[end:])
+		mark, size := utf8.DecodeRuneInString(rest[end:])
+		asks = mark == '？' || mark == '?'
 		after, following = rest[:end], rest[end+size:]
 	}
 	has := func(text string, words []string) bool {
@@ -159,27 +227,23 @@ func (executor *Executor) partDeclinedAt(text string, mention numberMention, nex
 	if has(before+" "+after, words.QuestionWords) {
 		return true
 	}
-	negations := words.NegationWords
-	if len(negations) == 0 {
-		negations = executor.chat.Choice.MentionNegations
+	// "3 号？" and "3 号是尾巴吗" ask; "能给 3 号换贴图吗？" asks for the step.
+	if asks = asks || strings.HasSuffix(strings.TrimSpace(after), "吗"); asks && !has(before+" "+after, executor.chat.Processing.ModelStepWords) {
+		return true
 	}
-	if at := lastWordEnd(before, negations); at >= 0 {
-		between := before[at:]
-		if target := namedTarget.FindStringIndex(between); target != nil {
-			// "不要 1 号用 3 号" turns to another one, "不要 1 号和 3 号" goes on.
-			return !has(between[target[1]:], words.TurnWords)
-		}
-		if utf8.RuneCountInString(between) <= negationWindow {
-			return true
-		}
+	if executor.declinedBefore(before) {
+		return true
 	}
 	if end := next - mention.end; end < len(after) {
 		after = after[:max(end, 0)]
 	}
-	if at, negation := firstWord(after, negations); at >= 0 {
+	if at, negation := firstWord(after, executor.partNegations()); at >= 0 {
 		refused := strings.TrimSpace(after[at+len(negation):])
 		if next < len(text) && refused == "" && endsWith(before, words.TurnWords) {
 			return false // "要 3 号不要 1 号": the no is about the next one.
+		}
+		if slices.ContainsFunc([]string{"太", "超过", "那么", "这么", "too "}, func(degree string) bool { return strings.HasPrefix(refused, degree) }) {
+			return false // "3 号不要太亮" says how to do it.
 		}
 		between := strings.TrimPrefix(strings.TrimSpace(after[:at]), "号")
 		if utf8.RuneCountInString(between) > negationWindow/2 || has(between, words.TurnWords) {
@@ -195,7 +259,7 @@ func (executor *Executor) partDeclinedAt(text string, mention numberMention, nex
 	if end := clauseEnd(following, clauseEnds); end >= 0 {
 		following = following[:end]
 	}
-	return strings.TrimSpace(after) != "" && executor.isRefusal(following)
+	return executor.isRefusal(following)
 }
 
 func lastWordEnd(text string, words []string) int {
@@ -231,6 +295,19 @@ func firstWord(text string, words []string) (int, string) {
 	return first, found
 }
 
+// refusesAll reports a clause that only says no to every part ("全部都不要").
+func (executor *Executor) refusesAll(clause string) bool {
+	words := executor.chat.Processing.PartAnswer
+	clause = strings.TrimSpace(clause)
+	for _, word := range append(slices.Clone(words.WholeWords), words.AllWords...) {
+		if rest, found := strings.CutPrefix(clause, strings.ToLower(word)); found && executor.isRefusal(strings.TrimPrefix(strings.TrimSpace(rest), "都")) {
+			return true
+		}
+	}
+	rest, found := strings.CutPrefix(clause, "都")
+	return found && executor.isRefusal(rest)
+}
+
 // isRefusal reports a clause that only says no.
 func (executor *Executor) isRefusal(clause string) bool {
 	clause = strings.TrimRight(strings.TrimSpace(clause), "吧啊呀哦啦呢 ")
@@ -246,31 +323,52 @@ func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand,
 	if end := clauseEnd(text, clauseEnds); end >= 0 {
 		first = text[:end]
 	}
-	return (executor.isRefusal(first) || slices.ContainsFunc(executor.chat.Processing.PartAnswer.RefusalOpenings, func(opening string) bool {
+	return (executor.isRefusal(first) || executor.refusesAll(first) || slices.ContainsFunc(executor.chat.Processing.PartAnswer.RefusalOpenings, func(opening string) bool {
 		return strings.HasPrefix(text, strings.ToLower(opening))
 	})) && !executor.answersCard(ctx, command)
+}
+
+// readsAll is what a text says about every part, read from the words that mean
+// all of them: "全部都不要" and "每个部件多少面？" agree to none.
+func (executor *Executor) readsAll(text string, all []string) partReading {
+	text = answerText(text)
+	numbers := executor.numbersIn(text)
+	reading := partUnwritten
+	for _, word := range all {
+		word = strings.ToLower(word)
+		at := strings.Index(text, word)
+		if at < 0 || !containsWord(text, word) {
+			continue
+		}
+		start, end, next := 0, at+len(word), len(text)
+		for _, mention := range numbers {
+			if mention.end <= at {
+				start = mention.end // "除了 1 号都要" declines that one only.
+			} else if mention.start >= end {
+				next = min(next, mention.start)
+			}
+		}
+		if executor.negatedAt(text[start:], at-start) || executor.partDeclinedAt(text[start:], numberMention{start: at - start, end: end - start}, next-start) {
+			reading = partNotPicked
+			continue
+		}
+		return partPicked
+	}
+	return reading
 }
 
 // picksAll reports an answer that means every part of the model: "都要" after a
 // question about the whole, "整个模型都换" after one about a part as well.
 func (executor *Executor) picksAll(text string, asked []int) bool {
 	words := executor.chat.Processing.PartAnswer
-	text = answerText(text)
-	means := func(words []string) bool {
-		return slices.ContainsFunc(words, func(word string) bool {
-			word = strings.ToLower(word)
-			at := strings.Index(text, word)
-			return at >= 0 && containsWord(text, word) && !executor.negatedAt(text, at)
-		})
-	}
-	if means(words.WholeWords) {
+	if executor.readsAll(text, words.WholeWords) == partPicked {
 		return true
 	}
 	// A number says which ones; "除了 1 号都要" declines it and means the others.
-	numbers := executor.numbersIn(text)
-	return slices.Contains(asked, 0) && means(words.AllWords) && !slices.ContainsFunc(numbers, func(mention numberMention) bool {
-		return executor.readsPart(text, mention.number, true) == partPicked
-	})
+	return slices.Contains(asked, 0) && executor.readsAll(text, words.AllWords) == partPicked &&
+		!slices.ContainsFunc(executor.numbersIn(answerText(text)), func(mention numberMention) bool {
+			return executor.readsPart(text, mention.number, true) == partPicked
+		})
 }
 
 // choosesPart: the person was asked about a split model or parts of it, and
@@ -292,6 +390,9 @@ func (executor *Executor) choosesPart(ctx context.Context, command chat.ToolComm
 	})
 	if reading != partUnwritten {
 		return part > 0 && reading == partPicked
+	}
+	if part == 0 && whole {
+		return false // The whole was the question itself: a yes or a no settles it.
 	}
 	return !card && executor.picksAll(answer, asked)
 }
@@ -338,6 +439,9 @@ func (executor *Executor) partQuestion(ctx context.Context, command chat.ToolCom
 	}
 	texts := executor.chat.Processing
 	origin, part, _ := executor.replyOrigin(ctx, command, arguments, source)
+	if handle := handleOf(command, origin.ID); texts.PartDeclined != "" && executor.modelDeclined(command.History[latest].Content, handle) {
+		return executor.fillText(command, texts.PartDeclined, "{source}", handle)
+	}
 	if texts.PartDeclined != "" && part > 0 && hasParts(origin) {
 		text, asked := command.History[latest].Content, executor.refusedParts(ctx, command, latest, origin)
 		declined := executor.readsPart(text, part, true) == partNotPicked && slices.ContainsFunc(executor.numbersIn(answerText(text)), func(mention numberMention) bool {
@@ -349,11 +453,60 @@ func (executor *Executor) partQuestion(ctx context.Context, command chat.ToolCom
 			!(slices.Contains(asked, part) && executor.changesService(command, latest, arguments)) {
 			return executor.fillText(command, texts.PartDeclined, "{source}", partName(handleOf(command, origin.ID), part))
 		}
+		if !executor.answersCard(ctx, command) {
+			if question := executor.unpickedPart(ctx, command, text, asked, origin, part); question != "" {
+				return question
+			}
+		}
 	}
 	if texts.PartConfirmation == "" {
 		return ""
 	}
 	return executor.otherPart(ctx, command, latest, texts.PartConfirmation)
+}
+
+// unpickedPart asks when the person's words are about other parts than the called
+// one: they picked another ("2 号"), or only declined some or all of them
+// ("不要 1 号") and nobody asked them about this one yet. "" lets it go on.
+func (executor *Executor) unpickedPart(ctx context.Context, command chat.ToolCommand, text string, asked []int, source generation.Task, part int) string {
+	texts, parts := executor.chat.Processing, splitParts(source)
+	proposed, whole := slices.Contains(asked, part), slices.Contains(asked, 0)
+	read := func(part int) partReading {
+		return executor.readsPartIn(text, part, func(mention numberMention) bool {
+			// A bare number answers a question about the whole only.
+			return whole || mention.clear || mention.numbered && (len(asked) == 0 || !executor.listsOption(command, part))
+		})
+	}
+	if len(parts) == 0 || read(part) == partPicked || executor.choosesPart(ctx, command, text, asked, part) {
+		return ""
+	}
+	handle := handleOf(command, source.ID)
+	var picked []string
+	left, declined := 0, false
+	for _, other := range parts {
+		switch reading := read(other.Ordinal); {
+		case reading == partPicked:
+			picked = append(picked, partName(handle, other.Ordinal))
+		case reading == partNotPicked && slices.ContainsFunc(executor.numbersIn(answerText(text)), func(mention numberMention) bool {
+			return mention.number == other.Ordinal && (whole || mention.clear || mention.numbered || mention.ordinal)
+		}):
+			declined = true
+		default:
+			left++
+		}
+	}
+	if len(picked) > 0 && texts.PartConfirmation != "" {
+		return executor.fillText(command, texts.PartConfirmation, "{parts}", strings.Join(picked, ", "), "{source}", partName(handle, part))
+	}
+	words := texts.PartAnswer
+	all := executor.readsAll(text, append(slices.Clone(words.WholeWords), words.AllWords...))
+	// One part left is the one they mean; "第 3 个颜色" counts something else.
+	unclear := declined && left > 1 && all != partPicked || all == partNotPicked ||
+		len(asked) > 0 && executor.readsPart(text, part, true) == partUnwritten && strings.Contains(strings.ReplaceAll(answerText(text), " ", ""), "第"+strconv.Itoa(part)+"个")
+	if !proposed && unclear {
+		return executor.fillText(command, texts.PartDeclined, "{source}", partName(handle, part))
+	}
+	return ""
 }
 
 // changesService reports a call that names a service none of this tool's refused
@@ -364,6 +517,9 @@ func (executor *Executor) changesService(command chat.ToolCommand, latest int, a
 		return false
 	}
 	requested := rawString(arguments[choice.OfferingArgument])
+	if requested == "" {
+		return false // Leaving the service out names no other one.
+	}
 	for _, message := range command.History[executor.latestUserIndex(command.History, latest)+1 : latest] {
 		for _, call := range message.ToolCalls {
 			var earlier map[string]json.RawMessage

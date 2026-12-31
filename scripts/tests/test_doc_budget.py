@@ -149,8 +149,8 @@ GRANDFATHERED = {
     # +921 bytes: the upgrade and rollback note of #1471 (what a custom Catalog copies, and a field older images refuse).
     # +131 bytes: the two part texts of #1466 a custom Catalog has to add; that note is now one line over 500 characters.
     # +659 bytes: the upgrade and rollback note of #1480 (two new settings, what a custom Catalog copies, a field older images refuse).
-    # +686 bytes: the upgrade and rollback note of #1475 (optional texts, an empty word now refused, fields older images refuse).
-    "docs/deployment.md": (199040, 1752, 40),
+    # +713 bytes: the upgrade and rollback note of #1475 (optional texts, an empty word now refused, fields older images refuse).
+    "docs/deployment.md": (199067, 1752, 40),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -268,9 +268,9 @@ GRANDFATHERED = {
     # +210 bytes: a stop between a grant and its step (#1469), an execution contract.
     # +82 bytes: the longest-edge limit of a reference picture (#1480), an execution contract.
     # +112 bytes: transparent pixels are composited in the selection preview and the region crop (#1480), a data contract.
-    # +1869 bytes: how an answer picks a part, the other entries that ask, the unknown price of a plan (#1475, #1476, #1467, #1473,
+    # +2116 bytes: how an answer picks a part, the other entries that ask, the unknown price of a plan (#1475, #1476, #1467, #1473,
     # #1479, #1450), execution contracts.
-    "docs/architecture/07-generation-processing.md": (1047412, 7256, 390),
+    "docs/architecture/07-generation-processing.md": (1047659, 7256, 390),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).
