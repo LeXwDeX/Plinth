@@ -218,6 +218,10 @@ type ChatSkillDirectoryMessages struct {
 	// without the style Skill its turn carried from the one before it (#1447).
 	// Optional: without it the note is the built-in English one.
 	CarriedNotApplied string `json:"carried_not_applied,omitempty"`
+	// ThreeViewNotApplied, with {name}, follows the three-view receipt of a turn
+	// with the person's style Skill: the views are drawn without it (#1456).
+	// Optional: without it nothing is added.
+	ThreeViewNotApplied string `json:"three_view_not_applied,omitempty"`
 }
 
 // StyleModelsText is the line naming the models that can apply a style Skill

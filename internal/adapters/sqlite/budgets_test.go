@@ -340,7 +340,7 @@ func TestProductionBudgetDenialAndExpiryApproveNothing(t *testing.T) {
 	denied, err := r.CreateProductionBudget(ctx, budget.ProductionBudget{
 		ID: "pb-denied", OwnerID: "owner-a", SessionID: "session-a",
 		Plan:   budget.Plan{Title: "不需要", Steps: []budget.PlanStep{{Capability: "text-to-image"}}},
-		Limits: []budget.Amount{budget.Legacy(10)}, State: budget.StatePending, CreatedAt: now,
+		Limits: []budget.Amount{budget.Legacy(10)}, State: budget.StatePending, CreatedAt: now, MessageID: "turn-denied",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -357,7 +357,7 @@ func TestProductionBudgetDenialAndExpiryApproveNothing(t *testing.T) {
 	expiring, err := r.CreateProductionBudget(ctx, budget.ProductionBudget{
 		ID: "pb-expired", OwnerID: "owner-a", SessionID: "session-a",
 		Plan:   budget.Plan{Title: "过期", Steps: []budget.PlanStep{{Capability: "text-to-image"}}},
-		Limits: []budget.Amount{budget.Legacy(10)}, State: budget.StatePending, CreatedAt: created,
+		Limits: []budget.Amount{budget.Legacy(10)}, State: budget.StatePending, CreatedAt: created, MessageID: "turn-expired",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -372,6 +372,13 @@ func TestProductionBudgetDenialAndExpiryApproveNothing(t *testing.T) {
 	stored, err := r.GetProductionBudget(ctx, "owner-a", expiring.ID)
 	if err != nil || stored.State != budget.StateDenied {
 		t.Fatalf("expired plan = %+v err=%v", stored, err)
+	}
+	// #1422: the asset-list runner reads why the turn's plan was not approved.
+	for turn, byExpiry := range map[string]bool{"turn-denied": false, "turn-expired": true} {
+		if refusal, found, err := r.RefusedApproval(ctx, "owner-a", "session-a", turn); err != nil || !found ||
+			refusal.Expired != byExpiry || refusal.Undecided {
+			t.Fatalf("%s = %+v, %v, %v", turn, refusal, found, err)
+		}
 	}
 	var reservations int
 	if err := r.db.QueryRow(`SELECT COUNT(*) FROM budget_reservations`).Scan(&reservations); err != nil || reservations != 0 {

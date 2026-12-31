@@ -407,8 +407,9 @@ func (r *AssetListRunRepository) RunSummaries(
 }
 
 // ClaimItem moves the first todo item by position to working with round+1 and
-// version+1, but only while the run is running. It reports false when nothing
-// is claimable; an update that lost the todo CAS is ErrConflict.
+// version+1, but only while the run is running and its list is confirmed: a
+// replaced list makes nothing more (#1477). It reports false when nothing is
+// claimable; an update that lost the todo CAS is ErrConflict.
 func (r *AssetListRunRepository) ClaimItem(
 	ctx context.Context,
 	ownerID, listID string,
@@ -417,17 +418,19 @@ func (r *AssetListRunRepository) ClaimItem(
 	var claimed assetlist.Item
 	found := false
 	err := r.withWrite(ctx, func(conn *sql.Conn) error {
-		var status string
+		var status, listStatus string
 		err := conn.QueryRowContext(ctx, `
-			SELECT status FROM asset_list_runs WHERE owner_id = ? AND list_id = ?`,
-			ownerID, listID).Scan(&status)
+			SELECT r.status, l.status FROM asset_list_runs r
+			JOIN asset_lists l ON l.id = r.list_id
+			WHERE r.owner_id = ? AND r.list_id = ?`,
+			ownerID, listID).Scan(&status, &listStatus)
 		if errors.Is(err, sql.ErrNoRows) {
 			return assetlist.ErrNotFound
 		}
 		if err != nil {
 			return fmt.Errorf("read asset list run for claim: %w", err)
 		}
-		if status != assetlist.RunRunning {
+		if status != assetlist.RunRunning || listStatus != assetlist.StatusConfirmed {
 			return nil
 		}
 		// A returned item is work again (#329b): it is claimed before fresh todo

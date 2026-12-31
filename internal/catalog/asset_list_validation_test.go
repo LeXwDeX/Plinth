@@ -690,6 +690,7 @@ func TestAssetListExecutionCopyIsLocalized(t *testing.T) {
 		"step_cap_blocked", "needs_approval", "run_waiting",
 		"item_reported_done", "item_reported_failed", "item_not_in_session",
 		"item_not_working", "item_no_successful_task", "item_report_failed",
+		"run_paused_approval_denied", "run_paused_approval_expired",
 	} {
 		if strings.TrimSpace(messages[key]) == "" {
 			t.Errorf("asset_list.messages.%s missing from the default copy", key)

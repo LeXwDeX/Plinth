@@ -2424,6 +2424,7 @@ def scenario_three_view(work, api, offerings):
     _three_view_auto(work, api, offerings)
     _three_view_heavy_front(work, api, offerings)
     _three_view_front_redraw(api)
+    _three_view_stopped_start(work, api)
 
 
 def _restart_front(api, session, seconds=20):
@@ -2495,6 +2496,38 @@ def _three_view_front_redraw(api):
             record(f"{label}: the person can draw the front view again",
                    (status == 200 and after == before + 1) or (status is None and state == "succeeded" and tasks == 2),
                    f"status {status}, front {state}, tasks {before} -> {after}")
+
+
+def _three_view_stopped_start(work, api):
+    """#1478: a stop between the front view's approval and its submission left it "starting" for good. A trigger in the
+    private stack's database stores the stop's intent together with the approval, so it always lands there."""
+    import sqlite3
+    label = "three-view start, stopped after the approval"
+    picture = upload_asset(api, "stopped-start.png", make_picture(96, 192, (255, 255, 255), [((30, 20, 66, 180), (52, 58, 70))]),
+                           "image/png")
+    session = new_session(api)
+    api.json("PUT", f"/api/v1/chat/sessions/{session}/approval", {"approvalMode": "auto"})
+    db = sqlite3.connect(f"{work}/main/app.db", timeout=10, isolation_level=None)
+    db.execute("CREATE TRIGGER smoke_stop_1478 AFTER UPDATE OF status ON execution_grants "
+               f"WHEN NEW.status='approved' AND NEW.source='agent_human_decision' AND NEW.session_id='{session}' BEGIN "
+               "UPDATE go_chat_turns SET stop_requested=1 WHERE assistant_message_id=NEW.trigger_turn_id; END")
+    try:
+        _send_chat(api, session, {"content": "生成三视图 [[fake:tool:create_three_view " + json.dumps(
+            {"reference_image_indices": [1], "subject_type": "humanoid", "purpose": "design_sheet"}) + "]]",
+            "creative_domain": "image", "ai_model": THREE_VIEW_IMAGE, "image_urls": [f"/api/v1/assets/{picture}"]})
+        front, end = {}, time.time() + 30
+        while time.time() < end and front.get("status") != "denied":
+            time.sleep(0.2)
+            slots = (_three_view_group(api, session) or {}).get("slots") or []
+            front = next((slot for slot in slots if slot.get("key") == "front"), {})
+    finally:
+        db.execute("DROP TRIGGER smoke_stop_1478")
+        db.close()
+    record(f"{label}: the front view reads as retryable and nothing was submitted",
+           front.get("status") == "denied" and front.get("retryable") is True and not session_tasks(api, session),
+           f"front {front.get('status')}, retryable {front.get('retryable')}, tasks {len(session_tasks(api, session))}")
+    status, _, before, after = _restart_front(api, session)
+    record(f"{label}: one click draws it, once", (status, before, after) == (200, 0, 1), f"status {status}, tasks {before} -> {after}")
 
 
 def _three_view_auto_arm(work, api, picture_url, label, optional=()):

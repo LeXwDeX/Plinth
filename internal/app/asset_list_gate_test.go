@@ -20,6 +20,25 @@ func (noPendingOperations) ListPendingDetached(context.Context, string, string, 
 	return nil, nil
 }
 
+func (noPendingOperations) ApprovedStepRunning(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
+func (noPendingOperations) RefusedApproval(context.Context, string, string, string) (assetlist.ApprovalRefusal, bool, error) {
+	return assetlist.ApprovalRefusal{Expired: true, Undecided: true, At: time.Unix(0, 0)}, true, nil
+}
+
+// #1422: a card the sweep has not ended yet expired when its time ran out, not
+// when it began to wait.
+func TestAssetListRefusedApprovalDatesAnUnsweptExpiry1422(t *testing.T) {
+	t.Parallel()
+	approvals := assetListPendingApprovals{operations: noPendingOperations{}, grants: &executiongrant.Service{PendingTTL: time.Hour}}
+	refusal, found, err := approvals.RefusedApproval(context.Background(), "owner", "session", "turn")
+	if err != nil || !found || !refusal.At.Equal(time.Unix(3600, 0)) {
+		t.Fatalf("refusal = %+v, %v, %v; want the expiry time", refusal, found, err)
+	}
+}
+
 type pendingPlanStore struct {
 	executiongrant.ProductionBudgetStore
 	plans []budget.ProductionBudget

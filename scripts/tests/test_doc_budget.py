@@ -93,7 +93,8 @@ GRANDFATHERED = {
     # +340 bytes: a paused processing plan can be ended (#1432), a product rule.
     # +151 bytes: a model pick belongs to its session (#1452), and unsaved list changes are kept (#1442), product rules.
     # +333 bytes: the free refetch of an earlier attempt (#1435) and confirming a list at the total shown (#1442), product rules.
-    "docs/product.md": (364861, 3238, 74),
+    # +0.4 KB: list replacement and refused cards, the card's model, the style Skill of three views (#1477, #1422, #1445, #1456).
+    "docs/product.md": (365242, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -192,7 +193,8 @@ GRANDFATHERED = {
     # +111 bytes: removed Offering ids a retirement entry lists (#1471), a data contract change.
     # +392 bytes: where the unsaved changes of a list are kept and who restores them (#1442), a frontend data flow change.
     # +436 bytes: the conversion pool of a connection (#1439) and the price a list is confirmed at (#1442), interface contracts.
-    "docs/architecture/03-backend-modules.md": (382950, 3488, 138),
+    # +1.4 KB: when the list scheduler holds, pauses and stops, and the two grants the sweep now closes (#1477, #1422, #1478).
+    "docs/architecture/03-backend-modules.md": (384390, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.

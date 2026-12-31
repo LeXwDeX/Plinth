@@ -72,10 +72,11 @@ func auditCount(t *testing.T, r *Repository, requestID, event, actor string) int
 	return count
 }
 
-// Only a pending Agent card on a waiting step whose turn cannot answer it any
-// more is listed and cancelled: a stopped turn, an ended one (either way) or a
-// turn that no longer exists. A running turn's card, an approved or claimed
-// grant, a person's panel grant and a step that moved on are not.
+// Only a grant nothing can finish any more is listed and cancelled: a pending
+// card of a stopped turn, an ended one (either way) or a turn that no longer
+// exists, a stopped turn's approved and unclaimed grant, and a grant its step
+// never recorded. A running turn's card, a claimed or bound grant, a person's
+// panel grant and a step that moved on are not.
 func TestUnansweredSkillGrantsAreOnlyThoseNoTurnCanAnswer(t *testing.T) {
 	ctx := context.Background()
 	r := openGrantTestRepo(t)
@@ -122,18 +123,50 @@ func TestUnansweredSkillGrantsAreOnlyThoseNoTurnCanAnswer(t *testing.T) {
 		exec(`PRAGMA foreign_keys=OFF`)
 		exec(`DELETE FROM go_chat_turns WHERE assistant_message_id='turn-gone'`)
 	})
-	add("approved", false, executiongrant.Approved, "human-a", func(grant executiongrant.Grant) {
+	approve := func(grant executiongrant.Grant) {
+		t.Helper()
 		if _, err := r.DecideExecutionGrant(ctx, "owner-a", grant.RequestID, "human-a", executiongrant.Approve); err != nil {
 			t.Fatal(err)
 		}
-		exec(`UPDATE go_chat_turns SET state='DONE', stop_requested=1 WHERE assistant_message_id='turn-approved'`)
+	}
+	// #1478: a stopped turn's approved grant can no longer be claimed; one of a
+	// turn that ended without a stop can still be continued from the panel.
+	add("approved-stopped", true, executiongrant.Denied, executiongrant.StoppedActor, func(grant executiongrant.Grant) {
+		approve(grant)
+		exec(`UPDATE go_chat_turns SET state='DONE', stop_requested=1 WHERE assistant_message_id='turn-approved-stopped'`)
 	})
-	add("claimed", false, executiongrant.Claimed, "human-a", func(grant executiongrant.Grant) {
-		if _, err := r.DecideExecutionGrant(ctx, "owner-a", grant.RequestID, "human-a", executiongrant.Approve); err != nil {
-			t.Fatal(err)
-		}
+	add("approved-ended", false, executiongrant.Approved, "human-a", func(grant executiongrant.Grant) {
+		approve(grant)
+		exec(`UPDATE go_chat_turns SET state='DONE' WHERE assistant_message_id='turn-approved-ended'`)
+	})
+	add("approved-running", false, executiongrant.Approved, "human-a", approve)
+	for _, status := range []executiongrant.Status{executiongrant.Claimed, executiongrant.Bound} {
+		key := string(status)
+		add(key, false, status, "human-a", func(grant executiongrant.Grant) {
+			approve(grant)
+			exec(`UPDATE execution_grants SET status=?, task_id=CASE WHEN ?='bound' THEN 'task-a' END WHERE request_id=?`, status, status, grant.RequestID)
+			exec(`UPDATE go_chat_turns SET state='DONE', stop_requested=1 WHERE assistant_message_id=?`, "turn-"+key)
+		})
+	}
+	// #1478: a grant no step names is closed the same way once its turn is over.
+	unname := func(key string) {
+		exec(`UPDATE skill_run_steps SET phase='prepared', grant_request_id=NULL WHERE run_id=?`, "run-"+key)
+	}
+	add("unnamed-running", false, executiongrant.Pending, "", func(executiongrant.Grant) { unname("unnamed-running") })
+	add("unnamed-stopped", true, executiongrant.Denied, executiongrant.StoppedActor, func(grant executiongrant.Grant) {
+		approve(grant)
+		unname("unnamed-stopped")
+		stopTurn(t, r, "unnamed-stopped")
+	})
+	add("unnamed-ended", true, executiongrant.Denied, executiongrant.TurnEndedActor, func(executiongrant.Grant) {
+		unname("unnamed-ended")
+		exec(`UPDATE go_chat_turns SET state='ERROR' WHERE assistant_message_id='turn-unnamed-ended'`)
+	})
+	add("unnamed-claimed", false, executiongrant.Claimed, "human-a", func(grant executiongrant.Grant) {
+		approve(grant)
+		unname("unnamed-claimed")
 		exec(`UPDATE execution_grants SET status='claimed' WHERE request_id=?`, grant.RequestID)
-		exec(`UPDATE go_chat_turns SET state='DONE' WHERE assistant_message_id='turn-claimed'`)
+		stopTurn(t, r, "unnamed-claimed")
 	})
 	add("panel", false, executiongrant.Pending, "", func(grant executiongrant.Grant) {
 		// A person's own grant from the panel: no turn owns it.
@@ -141,7 +174,8 @@ func TestUnansweredSkillGrantsAreOnlyThoseNoTurnCanAnswer(t *testing.T) {
 	})
 	add("moved-on", false, executiongrant.Pending, "", func(grant executiongrant.Grant) {
 		exec(`UPDATE go_chat_turns SET state='DONE' WHERE assistant_message_id='turn-moved-on'`)
-		exec(`UPDATE skill_run_steps SET phase='prepared', grant_request_id=NULL WHERE run_id='run-moved-on'`)
+		exec(`UPDATE skill_run_steps SET phase='planned', grant_request_id=NULL,
+			prepared_input_id=NULL, prepared_input_hash=NULL, operation_id='next', idempotency_key='next', plan_step_id='next' WHERE run_id='run-moved-on'`)
 	})
 
 	listed := unanswered(t, r, time.Time{})
@@ -180,10 +214,12 @@ func TestUnansweredSkillGrantsAreOnlyThoseNoTurnCanAnswer(t *testing.T) {
 		t.Errorf("still listed after the cancel: %v", rest)
 	}
 	// The step stays on its denied grant, for the restart.
-	var phase, grantID string
-	if err := r.db.QueryRow(`SELECT phase, grant_request_id FROM skill_run_steps WHERE run_id='run-stopped'`).Scan(&phase, &grantID); err != nil ||
-		phase != string(skillrun.GrantPending) || grantID != cards["stopped"].grant.RequestID {
-		t.Fatalf("step = %s %s err=%v, want it kept on the denied grant", phase, grantID, err)
+	for _, key := range []string{"stopped", "approved-stopped", "unnamed-stopped", "unnamed-ended"} {
+		var phase, grantID string
+		if err := r.db.QueryRow(`SELECT phase, grant_request_id FROM skill_run_steps WHERE run_id=?`, "run-"+key).Scan(&phase, &grantID); err != nil ||
+			phase != string(skillrun.GrantPending) || grantID != cards[key].grant.RequestID {
+			t.Errorf("%s: step = %s %s err=%v, want it on the denied grant", key, phase, grantID, err)
+		}
 	}
 }
 
@@ -222,20 +258,15 @@ func TestCancelUnansweredSkillGrantLosesToAPolicyApprovalThatCommittedFirst(t *t
 	ctx := context.Background()
 	r := openGrantTestRepo(t)
 	grant := skillCard(t, r, "policy-race")
-	stopTurn(t, r, "policy-race")
-	if !unanswered(t, r, time.Time{})[grant.RequestID] {
-		t.Fatal("the card of a stopped turn was not listed")
-	}
-	// The policy approval itself is refused once the turn is stopped
-	// (turnOwnsStoppedGrantNot), so it commits while the turn still runs and
-	// the stop lands right after it.
-	if _, err := r.db.Exec(`UPDATE go_chat_turns SET stop_requested=0 WHERE assistant_message_id='turn-policy-race'`); err != nil {
+	if _, err := r.db.Exec(`UPDATE go_chat_turns SET state='DONE' WHERE assistant_message_id='turn-policy-race'`); err != nil {
 		t.Fatal(err)
+	}
+	if !unanswered(t, r, time.Time{})[grant.RequestID] {
+		t.Fatal("the card of an ended turn was not listed")
 	}
 	if _, err := r.ApproveExecutionGrantByPolicy(ctx, "owner-a", grant.RequestID, executiongrant.PolicyActorPrefix+"auto"); err != nil {
 		t.Fatal(err)
 	}
-	stopTurn(t, r, "policy-race")
 	if cancelled, err := r.CancelUnansweredSkillGrant(ctx, grant, endedTurnStatesForTest); err != nil || cancelled {
 		t.Fatalf("a committed policy approval was cancelled: %v %v", cancelled, err)
 	}
@@ -243,9 +274,53 @@ func TestCancelUnansweredSkillGrantLosesToAPolicyApprovalThatCommittedFirst(t *t
 	if err != nil || got.Status != executiongrant.Approved || !got.ApprovedByPolicy() {
 		t.Fatalf("grant = %+v err=%v, want the policy approval kept", got, err)
 	}
-	if n := auditCount(t, r, grant.RequestID, string(executiongrant.Denied), executiongrant.StoppedActor); n != 0 {
-		t.Fatalf("a refused cancel was audited: %d", n)
+}
+
+// #1478: a Stop, the sweep and the submission of an approved view race. Exactly
+// one of the claim and the cancel gets the grant, whichever commits first.
+func TestAnApprovedSkillGrantIsClaimedOrCancelledNeverBoth1478(t *testing.T) {
+	ctx := context.Background()
+	r := openGrantTestRepo(t)
+	outcomes := map[bool]int{}
+	for index := range 40 {
+		key := fmt.Sprintf("race-%d", index)
+		grant := skillCard(t, r, key)
+		if _, err := r.ApproveExecutionGrantByPolicy(ctx, "owner-a", grant.RequestID, executiongrant.PolicyActorPrefix+"auto"); err != nil {
+			t.Fatal(err)
+		}
+		claimed := make(chan error, 1)
+		go func() {
+			conn, err := r.grantWriteConn(ctx)
+			if err == nil {
+				defer conn.Close()
+				if _, err = r.ClaimExecutionGrantOnConn(ctx, conn, grant.RequestID, grant.Identity); err == nil {
+					err = commitGrantConn(ctx, conn)
+				} else {
+					_, _ = conn.ExecContext(ctx, "ROLLBACK")
+				}
+			}
+			claimed <- err
+		}()
+		if index%2 == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		stopTurn(t, r, key)
+		cancelled, err := r.CancelUnansweredSkillGrant(ctx, grant, endedTurnStatesForTest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		claimErr := <-claimed
+		got, err := r.GetExecutionGrant(ctx, "owner-a", grant.RequestID)
+		want := executiongrant.Claimed
+		if cancelled {
+			want = executiongrant.Denied
+		}
+		if err != nil || cancelled == (claimErr == nil) || got.Status != want {
+			t.Fatalf("cancelled=%v claim=%v grant=%s err=%v", cancelled, claimErr, got.Status, err)
+		}
+		outcomes[cancelled]++
 	}
+	t.Logf("cancelled %d, claimed %d", outcomes[true], outcomes[false])
 }
 
 // A card that waited past the expiry is listed for the expiry even while its

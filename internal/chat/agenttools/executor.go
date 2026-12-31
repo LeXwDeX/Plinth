@@ -644,6 +644,9 @@ func (e *Executor) execute(
 	case ToolCreateThreeView:
 		result, err := e.createThreeView(ctx, command, observe)
 		e.recordPickedSkill(command, &result)
+		if err == nil {
+			e.noteStyleSkillLeftOut(command, &result)
+		}
 		return result, err
 	case ToolUseSkill:
 		return e.useSkill(command), nil
