@@ -1160,6 +1160,12 @@ def is_instruction_file(path):
     return path.rsplit("/", 1)[-1] in INSTRUCTION_FILES
 
 
+def is_test_file(path):
+    """A Go or frontend test: it never enters the product. Fixtures and testdata do not count (some are embedded)."""
+    name = path.rsplit("/", 1)[-1]
+    return name.endswith("_test.go") or (path.startswith("src/") and re.search(r"\.test\.tsx?$", name) is not None)
+
+
 def runtime_files(files):
     """The runtime files among files: the rule of the exemption list and of row staleness (#718)."""
     return sorted(path for path in files
@@ -1282,9 +1288,13 @@ def stale(row, head, revisions):
         return f"{row['id']} 最后验证于 {revision}，无法核对与候选 {head8} 的差异：{info['error']}"
     if not info["ancestor"]:
         return f"{row['id']} 最后验证于 {revision}，不是候选 {head8} 的祖先"
-    if info["runtime"]:
+    runtime = info["runtime"]
+    if row["layer"] and UNIT_LAYER not in row["layer"]:
+        # The maintainer, 2027-01-01: a change to tests alone keeps an acceptance result. Unit rows and CI evidence do not.
+        runtime = [path for path in runtime if not is_test_file(path)]
+    if runtime:
         return (f"{row['id']} 最后验证于 {revision}，此后到候选 {head8} 改了运行产物："
-                + ", ".join(info["runtime"][:5]) + (" 等" if len(info["runtime"]) > 5 else ""))
+                + ", ".join(runtime[:5]) + (" 等" if len(runtime) > 5 else ""))
     return None
 
 

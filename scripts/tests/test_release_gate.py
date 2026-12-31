@@ -637,6 +637,23 @@ class RevisionValidityTests(unittest.TestCase):
         self.assertIn(f"R-003 最后验证于 {OLD8}，此后到候选 {HEAD8} 改了运行产物：src/components/studio/card.tsx",
                       "\n".join(result["reasons"]))
 
+    def test_a_change_to_tests_alone_keeps_an_acceptance_result_but_not_a_unit_or_ci_one(self):
+        tests = ["internal/app/a_test.go", "src/__tests__/b.test.ts", "src/components/c.test.tsx"]
+        not_tests = ["internal/app/testdata/a.json", "src/lib/test-utils.ts", "internal/app/latest.go"]
+
+        def reason(layer, evidence, runtime):
+            row = {"id": "R-1", "last": (OLD8, "2027-01-01"), "layer": layer, "evidence": evidence}
+            return gate.stale(row, HEAD, {OLD8: revision(runtime=runtime)})
+
+        for layer in ("dev-test-fake", "dev-test-live-chat", "prod-readonly", "fake-stack"):
+            self.assertIsNone(reason(layer, "E1", tests), layer)
+            for path in not_tests:
+                self.assertIn(path, reason(layer, "E1", tests + [path]))
+        for layer, evidence in (("unit", "CI"), ("unit", "E1"), ("unit、dev-test-fake", "CI、E1"), ("", "E1")):
+            self.assertIn(tests[0], reason(layer, evidence, tests))
+        # The CI result itself never carries over a change to tests.
+        self.assertIsNone(gate.ci_basis(OLD, HEAD, {OLD8: revision(runtime=tests)}))
+
     def test_a_revision_that_is_not_an_ancestor_or_does_not_resolve_is_stale(self):
         result = self.evaluate({OLD8: revision(ancestor=False)})
         self.assertIn(f"最后验证于 {OLD8}，不是候选 {HEAD8} 的祖先", "\n".join(result["reasons"]))
