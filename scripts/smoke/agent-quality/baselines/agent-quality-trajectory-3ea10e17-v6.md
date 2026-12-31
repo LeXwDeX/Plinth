@@ -208,4 +208,3 @@
 - 任务：[('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED'), ('text-to-image', 'SUCCEEDED')]
 - 最终回复：105 字符
 - 仅记录（不参与通过判定）：`budget:paid_calls` 8 task(s), 阈值 8；`budget:tool_calls` 8 call(s), 阈值 12；`budget:interruptions` 0 card(s), 阈值 2
-
