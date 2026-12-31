@@ -1356,6 +1356,7 @@
           "request_timeout_seconds": 1800,
           "result_refetch": {"mode": "observe", "retention_hours": 168},
           "concurrency": {
+            "conversion_pool": "model-processing",
             "pools": {
               "generation-h": {
                 "limit_env": "TRIPO_POOL_GENERATION_H_CONCURRENCY",

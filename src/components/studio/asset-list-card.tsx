@@ -717,8 +717,8 @@ export function AssetListCard({
     setPending(decision);
     setError(null);
     try {
-      // #1437: the version on screen, so the server never starts a list the person has not seen.
-      await client.decide(projectId, detail.id, decision, detail.version);
+      // #1437, #1442: the version and price on screen, so the server never starts a list the person has not seen.
+      await client.decide(projectId, detail.id, decision, detail.version, undefined, detail);
       setConflict(null);
       onDecided?.();
     } catch (failure) {

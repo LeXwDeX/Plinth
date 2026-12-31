@@ -28,6 +28,7 @@
 - **失败后的下一步按来源判断（#1348）。** 取回 Task 没有自己的授权，也不计费，它的「重试」其实是把来源那一步再做一次；其他失败的 Task 来源就是它自己。内核判断一次：`Module.withRetryOutlook`（`internal/generation/retry_outlook.go`）在读出四种失败的 Task 时填 `Task.RetryOutlook`：取回；结果正在免费取回的来源；用户可重试、但授权带 `plan_step_id` 的步骤；用户可重试、且有扣费证据的独立任务（上游已完成且按冻结报价不为零，或上游自报 `Failure.Charged`）。其余失败没有它，卡片与重试照旧。一页任务的来源事实由 `RetryFactsReader` 按 owner 一次批量读出，能否再取回与 `RefetchEligibility` 共用 `refetchView`。它只读、不落库，`internal/taskretry` 与公开投影 `failure.retry_outlook`（详情与列表）都读它。
   - 管理员读他人任务时，`retry_outlook` 与格式清单只给判断，不给已扣金额、计划与 Task ID（#1363）。
   - `retry: refetching`（#1356）：来源的某次免费取回还没有结束，`refetch_task_id` 指向它。这时来源和它的所有取回都不给付费重试：重试接口返回 409（`task_not_retryable`，原因是「正在重新取回」），已有的付费重试仍按原幂等键返回。取回开始前就在等确认的付费重试，任务提交接口在建任务前用同一判断（`taskretry.CheckSubmit`）拦下，取回已交付时也拦；取回失败或取消后原来的确认照常提交。
+  - 重试再次失败时也看更早的尝试（#1435）：`withRetryOutlook` 沿授权的 `retry_of` 逐次往前读。某次尝试的免费取回已交付就是 `delivered`、在进行就是 `refetching`，都不给付费重试，`result_task_id`、`refetch_task_id` 指向那次取回；还能取回时 `refetchable` 为真，`refetch_source_task_id` 是那次尝试，扣费金额也取它的，付费重试仍一次点击就执行。`taskretry.CheckSubmit` 对等确认的重试用同一判断；建任务的写事务按历次尝试再查一次（07 分册「与免费取回互斥」）。已删除的尝试只由事务里的检查约束。
     它只由取回 Task 的状态推出、不落库：取回失败、取消或被清除后，下一次读取就回到下面的判断；取回的重试次数有上限，用户也可以自己取消。前端的任务轮询在此期间继续读来源，卡片只显示进度与「查看取回任务」。
   - 处理计划的付费重做看同一判断（#1356）：`processing.Gateway.AttemptRefetch`，规则在 `internal/processing/retry_refetch.go`。失败步骤的取回在进行或已交付时，面板重试、Agent 的 `retry`、替代失败步骤的 `insert` 和对已受理重试的 `replace` 都拒绝（409 `processing_retry_refetching`、`processing_retry_delivered`），读出的计划同时标为不可重试并写原因；取回状态读不出也不付费；取回失败或取消后恢复。失败任务被删而取回还在时照样约束。
     步骤的 `retried_task_ids` 记下重试过的失败任务，`insert` 的步骤记下它替代的失败任务，`replace` 的步骤沿用原来的记录。重试已受理、取回后开始的，确认时同样拒绝；已确认未提交的排队等取回结束，取回失败才提交，已交付则退回原来的失败、不付费。已建任务的仍按幂等键找回。
@@ -145,7 +146,7 @@
 
 **混合路径：主模型就绪即成功（#462，Offering revision `2026-11-22.462.2`）。** 上面的口径把「六种格式都必需」写进了 Offering，于是最慢的一个格式决定任务何时可用。现在这三个 Offering 的新 revision 只把 `model` 与 `converted.gltf` 保持 `required`：GLTF 转换返回的自包含 GLB 就是主模型，它落地后任务即 `SUCCEEDED`，用户可以马上查看、下载、继续加工。其余五种（FBX、OBJ、STL、USDZ、3MF）改为**精确按需槽位**（`delivery: on-demand`，`minimum: 1`，各自带 `requested_when`），并声明 `post_success {observe: true, interval_seconds: 5, deadline_seconds: 7200}`。`requested_when` 是新的 Schema 原语：条件是「多选参数包含某个值」，命中的槽位在冻结时进入 Task 快照，未命中的**整个槽位消失**（`generation.resolveConditionalOutputs`），因此未选的格式既不在成功门槛里、也不在成功后观察的工作清单里，更不会产生资源槽位。选中格式的交付检查没有放松：变体精确、大小上限不变，媒体类型与字节检查仍是原有的那套。
 
-成功后的推进由 `observePostSuccessConversion` 承担：它按**冻结声明**解析工作清单（`resolveConversionPlan`：新形状逐个精确槽位、历史快照仍是「一个聚合/逐项声明 + 冻结选中集」），每轮至多一次动作——轮询在途子作业、派发下一个未开始的已授权格式、或重发未兑现的产物声明；重试与并发仍按 #460 的官方规则（失败的子作业不计费、按 1/2/4… 秒退避重提，429 的预算按格式独立，结果不明不重发）。成功后观察的调度、deadline 本地收尾与资源槽位投影都走既有的 §6 生命周期，没有为 Tripo 新增内核概念。
+成功后的推进由 `observePostSuccessConversion` 承担：它按**冻结声明**解析工作清单（`resolveConversionPlan`：新形状逐个精确槽位、历史快照仍是「一个聚合/逐项声明 + 冻结选中集」），每轮至多一次动作——轮询在途子作业、派发下一个未开始的已授权格式、或重发未兑现的产物声明；重试与并发仍按 #460 的官方规则（失败的子作业不计费、按 1/2/4… 秒退避重提，429 的预算按格式独立，结果不明不重发）。成功后观察的调度、deadline 本地收尾与资源槽位投影都走既有的 §6 生命周期，没有为 Tripo 新增内核概念。到 deadline 时先在拒绝一切付费派发的上下文里再观察一次（#1442）：最后一段等待里完成的格式照常交付，一次只交付一个；读失败或没有新结果就按原样收尾，不再重排。
 
 **重取（refetch）与旧任务。** 重新取回走同一条混合路径：成功前只处理阻断槽位，所以取回任务交付主模型与 GLTF，其余格式留在源 Attempt 的私有账本里，由 #461 的补齐接管。`refetchOffering` 去掉计费声明后，校验是「必需项 ⊆ 已选项 ⊆ 已声明项」。冻结于旧 revision 的任务（六个 required 槽位、无 `post_success`）走 `observePreCompletionFormats` 的原路径：六种格式全部转换完才允许成功，行为逐字节不变（`internal/providers/tripo/legacy_full_format_test.go` 用一份旧形状的声明锁住这一点）。
 

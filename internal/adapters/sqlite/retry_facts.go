@@ -140,16 +140,18 @@ func (r *Repository) RetryFacts(ctx context.Context, owner generation.OwnerID, i
 		}); err != nil {
 		return nil, err
 	}
-	if err := each(`SELECT task_id, plan_step_id, idempotency_key FROM execution_grants
-		WHERE owner_id = ? AND task_id`+in+` AND status = 'bound'`,
+	if err := each(`SELECT grants.task_id, grants.plan_step_id, grants.idempotency_key,
+			COALESCE(json_extract(prepared.payload_json, '$.retry_of'), '')
+		FROM execution_grants grants LEFT JOIN generation_prepared_inputs prepared ON prepared.id = grants.prepared_input_id
+		WHERE grants.owner_id = ? AND grants.task_id`+in+` AND grants.status = 'bound'`,
 		func(rows *sql.Rows) error {
-			var id generation.TaskID
+			var id, retryOf generation.TaskID
 			var step, key string
-			if err := rows.Scan(&id, &step, &key); err != nil {
+			if err := rows.Scan(&id, &step, &key, &retryOf); err != nil {
 				return err
 			}
 			fact := facts[id]
-			fact.PlanStepID, fact.IdempotencyKey = step, key
+			fact.PlanStepID, fact.IdempotencyKey, fact.RetryOf = step, key, retryOf
 			facts[id] = fact
 			return nil
 		}); err != nil {

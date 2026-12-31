@@ -81,6 +81,31 @@ func TestUpstreamPoolSettingsRejectInvalidValues(t *testing.T) {
 	}
 }
 
+// #1439: the conversion pool is optional, and a name that no pool has is refused
+// instead of silently never queueing.
+func TestConversionPoolIsOptionalAndDeclared1439(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		value any
+		want  string
+	}{"absent": {nil, ""}, "declared": {"mesh-operations", ""}, "unknown": {"meshing", "conversion_pool"}} {
+		t.Run(name, func(t *testing.T) {
+			document := defaultCatalogDocument(t)
+			concurrency := connectionMap(t, document, "tripo")["concurrency"].(map[string]any)
+			if concurrency["conversion_pool"] != "model-processing" {
+				t.Fatalf("shipped conversion pool = %v", concurrency["conversion_pool"])
+			}
+			delete(concurrency, "conversion_pool")
+			if test.value != nil {
+				concurrency["conversion_pool"] = test.value
+			}
+			if _, err := loadDocument(t, document); (err == nil) != (test.want == "") || err != nil && !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("err = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
 // A valid idle TTL that covers the poll interval loads, and the pool keeps the
 // declared values.
 func TestUpstreamPoolSettingsAcceptAValidIdleTTL(t *testing.T) {

@@ -85,11 +85,12 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
 
   const refetch = async () => {
     if (!task.sessionId) return;
+    const source = outlook.refetchSourceTaskId ?? outlook.sourceTaskId;
     setBusy(true);
     try {
-      const result = await startRefetch(schema, outlook.sourceTaskId);
+      const result = await startRefetch(schema, source);
       if (!result.taskId) { // the source's detail explains why
-        openTask(outlook.sourceTaskId, task.capability);
+        openTask(source, task.capability);
         return;
       }
       registerTask({

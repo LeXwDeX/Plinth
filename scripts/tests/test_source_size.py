@@ -54,7 +54,8 @@ OVERSIZE = {
     # +5: one optional field of an existing struct, with its comment (#1471).
     # +3: the text that hands back a model of the wrong provider (#1471).
     # +1: one optional message field of an existing struct (#1480).
-    "internal/catalog/schema_types.go": 8681,
+    # +4: one optional field of the concurrency declaration (#1439).
+    "internal/catalog/schema_types.go": 8685,
     # +5: the check that views outside the view order come after it, in the existing function (#1391).
     # +3: the call of the echo spellings' check, which has its own file (#1405).
     # +14: the placeholder checks of those texts, in the existing functions (#1461, #1462, #1463).

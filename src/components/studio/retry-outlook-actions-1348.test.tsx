@@ -93,6 +93,13 @@ describe('where a failed refetch, step or charged task goes on, in the chat and 
     for (const place of places) expect(screen.getByTestId(`${place}-retry`).textContent).toBe(text('ui.workspace.tasks.retry'));
   });
 
+  it('fetches the attempt that still has a result, not the one the card is about (#1435)', async () => {
+    show(outlook({ refetchable: true, refetch_source_task_id: 'first-1', charges_again: true, charged_amount: NATIVE }));
+    answers['/api/v1/tasks/first-1/refetch'] = () => json(202, { task_id: 'refetch-2', refetch: { source_task_id: 'first-1', eligible: true, refetch_task_id: 'refetch-2' } });
+    await act(async () => { fireEvent.click(screen.getByTestId('chat-task-refetch')); });
+    expect(posts()).toEqual(['/api/v1/tasks/first-1/refetch']);
+  });
+
   it('offers the free refetch first while it is still open, and hides the paid retry once it runs', async () => {
     show(outlook({ refetchable: true, charges_again: true, charged_amount: NATIVE }));
     for (const place of places) {

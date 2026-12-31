@@ -403,10 +403,12 @@ export interface AssetListClient {
   downloadArchive(projectID: string, listID: string, itemIDs?: readonly string[]): Promise<AssetListArchiveDownload>;
   /**
    * `expectedVersion` is the list version on screen (#1437): the server answers 409 `conflict` and decides nothing when
-   * the list changed since.
+   * the list changed since. `shown` is the estimate on screen (#1442): a list that now costs something else is refused
+   * the same way.
    */
   decide(
     projectID: string, listID: string, decision: AssetListDecision, expectedVersion: number, reason?: string,
+    shown?: Pick<AssetListDetail, 'price_totals' | 'unpriced_step_count'>,
   ): Promise<AssetListDetail>;
   listSessionLists(sessionID: string): Promise<AssetListSummary[]>;
   /**
@@ -603,10 +605,15 @@ export function createAssetListClient(
         filename: archiveFilename(response.headers.get('content-disposition')) || `asset-list-${listID}.zip`,
       };
     },
-    async decide(projectID, listID, decision, expectedVersion, reason) {
-      const body = reason
-        ? { decision, expected_version: expectedVersion, reason }
-        : { decision, expected_version: expectedVersion };
+    async decide(projectID, listID, decision, expectedVersion, reason, shown) {
+      const body = {
+        decision,
+        expected_version: expectedVersion,
+        ...(reason ? { reason } : {}),
+        ...(shown ? {
+          expected_price: { price_totals: shown.price_totals ?? [], unpriced_step_count: shown.unpriced_step_count ?? 0 },
+        } : {}),
+      };
       const response = await fetcher(decisionRoute(projectID, listID), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },

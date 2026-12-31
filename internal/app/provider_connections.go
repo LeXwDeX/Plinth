@@ -382,6 +382,10 @@ func buildProviderAdapterWithTransport(
 		if err := validateTripoPoolDeclarations(connection, offerings); err != nil {
 			return nil, err
 		}
+		conversionPool := ""
+		if connection.Concurrency != nil {
+			conversionPool = connection.Concurrency.ConversionPool
+		}
 		return tripo.New(tripo.Config{
 			BaseURL:                baseURL,
 			APIKey:                 apiKey,
@@ -398,6 +402,7 @@ func buildProviderAdapterWithTransport(
 			OfferingRoutes:         offerings,
 			Pool:                   pool,
 			PoolID:                 tripoPoolDefault(connection),
+			ConversionPoolID:       conversionPool,
 			RetrySubmitServerError: connection.RetrySubmitServerError,
 		})
 	case "hyper3d.rodin":
