@@ -42,7 +42,8 @@ GENERATED_HEAD_LINES = 10
 # an entry once its file is within LINE_LIMIT. A file that crosses the limit later does not belong here: split it.
 OVERSIZE = {
     # +4: the Bailian image Offerings in the existing tables (#1480).
-    "scripts/smoke/smoke-fake-stack.py": 11282,
+    # +33: the stop between the approval and the submission of a front view (#1478).
+    "scripts/smoke/smoke-fake-stack.py": 11315,
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
     # +2: the optional query of #1401 and its comment in the existing query type.

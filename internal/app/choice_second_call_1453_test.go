@@ -61,3 +61,16 @@ func TestTheModelPickedOnACardIsThePersonsChoice1445(t *testing.T) {
 		}
 	}
 }
+
+// #1445: the person picked another model on the card, so the Agent's own model
+// neither runs nor reads as the person's choice.
+func TestAnotherModelThanThePickedOneIsNotThePersonsChoice1445(t *testing.T) {
+	rig := newSkillRig(t)
+	choice, _ := rig.card("", "gemini-nano-banana-3")
+	rig.answer(choice, `draw [[fake:tool:refine_image {"prompt":"a red fox","model":"`+sunburst1447+`"}]]`, "")
+	body := rig.request(http.MethodGet, "/api/chat/sessions/"+rig.session+"/messages", "", http.StatusOK).Body.String()
+	basis := rig.app.schema.Chat.Presentation.Messages.ModelUsedBasisUser
+	if rig.tasks() != 0 || strings.Contains(body, "（"+basis+"）") {
+		t.Fatalf("tasks = %d, messages = %s; want none and no %q", rig.tasks(), body, basis)
+	}
+}

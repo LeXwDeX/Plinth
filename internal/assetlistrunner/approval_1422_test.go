@@ -1,6 +1,8 @@
 package assetlistrunner_test
 
 import (
+	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +10,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/assetlist"
 	"github.com/LeXwDeX/Plinth/internal/assetlistrunner"
 	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
 )
 
 // approvalFixture is a running two-item list whose first item waits on the
@@ -116,5 +119,44 @@ func TestResumingAfterARefusalNeedsOneStep1422(t *testing.T) {
 	fixture.advance(t)
 	if run := fixture.runs.runs[0]; run.Status != assetlist.RunRunning || len(fixture.chat.turns[item.SessionID]) != 2 {
 		t.Fatalf("run = %+v, turns = %d; want the item continued", run, len(fixture.chat.turns[item.SessionID]))
+	}
+}
+
+// approvedMeanwhile approves the card right before the runner asks for it.
+type approvedMeanwhile struct{ *fakeApprovals }
+
+func (approvals approvedMeanwhile) PendingApproval(_ context.Context, _, sessionID string) (bool, error) {
+	approvals.running[sessionID] = true
+	return false, nil
+}
+
+// #1422: a card approved while the runner judges its turn holds the item too.
+func TestAnApprovalDuringTheTickOpensNoTurn1422(t *testing.T) {
+	fixture, approvals, item := approvalFixture(t)
+	fixture.runs.items[0].Block = assetlist.BlockNone
+	fixture.config.Approvals = approvedMeanwhile{approvals}
+	fixture.runner = assetlistrunner.New(fixture.config)
+	fixture.advance(t)
+	if turns := len(fixture.chat.turns[item.SessionID]); turns != 1 {
+		t.Fatalf("turns beside the step just approved = %d; want 1", turns)
+	}
+}
+
+// #1422: an item that already reported done needs no other turn, so refusing a
+// card of its last turn neither pauses the list nor makes the item again.
+func TestARefusedCardOfAReportedItemPausesNothing1422(t *testing.T) {
+	fixture, approvals, item := approvalFixture(t)
+	fixture.chat.tasks[item.SessionID] = []generation.Task{{ID: "task_done", State: generation.TaskSucceeded}}
+	fixture.runs.items[0].Result = json.RawMessage(`{"task_id":"task_done"}`)
+	fixture.runs.items[0].DeliveryDeferred = true
+	approvals.pending[item.SessionID] = false
+	approvals.refused[item.LastTurnMessageID] = assetlist.ApprovalRefusal{At: fixture.now.Add(time.Second)}
+	fixture.now = fixture.now.Add(time.Minute)
+	fixture.advance(t)
+	if run := fixture.runs.runs[0]; run.Status == assetlist.RunPaused || len(fixture.chat.turns[item.SessionID]) != 1 {
+		t.Fatalf("run = %+v, turns = %d; want no pause and no turn", run, len(fixture.chat.turns[item.SessionID]))
+	}
+	if got := fixture.item(t, "aitem_1"); got.State != assetlist.StateReview {
+		t.Fatalf("item = %+v; want it in review", got)
 	}
 }

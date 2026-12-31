@@ -674,9 +674,17 @@ func (runner *Runner) advanceItem(ctx context.Context, run assetlist.Run, item a
 			if waiting {
 				return false, runner.blockAwaitingApproval(ctx, run, item, now)
 			}
-			refused, err := runner.pauseRefusedApproval(ctx, run, item, sessionID, turn, now)
-			if err != nil || refused {
-				return refused, err
+			if runner.approvals != nil && !item.DeliveryDeferred {
+				// The card may have been approved since the read above. An item that
+				// reported done needs no other turn, so a refused card ends nothing.
+				running, err := runner.approvals.ApprovedStepRunning(ctx, run.OwnerID, sessionID)
+				if err != nil || running {
+					return false, err
+				}
+				refused, err := runner.pauseRefusedApproval(ctx, run, item, sessionID, turn, now)
+				if err != nil || refused {
+					return refused, err
+				}
 			}
 		}
 		report, failed, err := runner.failureReport(ctx, run.OwnerID, sessionID, turn, item.DeliveryDeferred)
@@ -1303,9 +1311,6 @@ func (runner *Runner) blockAwaitingApproval(ctx context.Context, run assetlist.R
 func (runner *Runner) pauseRefusedApproval(ctx context.Context, run assetlist.Run, item assetlist.Item,
 	sessionID string, turn chat.Turn, now time.Time,
 ) (bool, error) {
-	if runner.approvals == nil {
-		return false, nil
-	}
 	refusal, found, err := runner.approvals.RefusedApproval(ctx, run.OwnerID, sessionID, turn.AssistantMessageID)
 	if err != nil || !found || refusal.At.Before(runner.movedAt(run)) {
 		return false, err
