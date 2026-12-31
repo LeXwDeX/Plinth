@@ -143,7 +143,7 @@ func writeMultipartForm(
 					if err != nil {
 						return err
 					}
-					data, flat, err := flattenAlpha(request.Offering, data, asset, index, p, input)
+					data, flat, err := flattenAlpha(request, data, asset, index, p, input)
 					if err != nil {
 						return err
 					}
@@ -435,7 +435,7 @@ func Build(ctx context.Context, request generation.StartRequest, resolver genera
 				if err != nil {
 					return nil, err
 				}
-				data, asset, err := flattenAlpha(request.Offering, data, asset, index, p, input)
+				data, asset, err := flattenAlpha(request, data, asset, index, p, input)
 				if err != nil {
 					return nil, err
 				}

@@ -31,8 +31,9 @@ var flattenedJPEGQualities = []int{95, 90, 85, 80, 75}
 // source without any non-opaque pixel (every JPEG, an opaque PNG) keeps its stored bytes unchanged,
 // and so does every source when the input matches one of the declaration's keep_when conditions.
 // A flattened PNG over max_bytes is sent as JPEG when the parameter takes JPEG (#1485); index is the
-// picture's place in the parameter, for the refusal when that does not fit either.
-func flattenAlpha(offering generation.Offering, data []byte, asset generation.InputAsset, index int, p generation.Parameter, input map[string]any) ([]byte, generation.InputAsset, error) {
+// picture's place in the parameter, for the refusal when that does not fit either. The first picture
+// beside a mask stays PNG: the image edit takes a mask only of the same format as the picture (#582).
+func flattenAlpha(request generation.StartRequest, data []byte, asset generation.InputAsset, index int, p generation.Parameter, input map[string]any) ([]byte, generation.InputAsset, error) {
 	policy := p.AlphaFlatten
 	if policy == nil {
 		return data, asset, nil
@@ -72,7 +73,8 @@ func flattenAlpha(offering generation.Offering, data []byte, asset generation.In
 		return nil, asset, err
 	}
 	mediaType, extension, smallest := "image/png", ".png", encoded.Len()
-	if imagefit.Accepts(p.MediaTypes, "image/jpeg") {
+	_, _, masked := sentPicture(request, input, schema.SemanticMask)
+	if imagefit.Accepts(p.MediaTypes, "image/jpeg") && !(masked && index == 0) {
 		for _, quality := range flattenedJPEGQualities {
 			if int64(encoded.Len()) <= p.MaxBytes {
 				break
@@ -87,7 +89,7 @@ func flattenAlpha(offering generation.Offering, data []byte, asset generation.In
 	if int64(encoded.Len()) > p.MaxBytes {
 		values := schema.InputRefusalValues{Label: strings.TrimSpace(p.Label), Index: int64(index + 1),
 			Size: schema.SizeText(int64(smallest), true), Limit: schema.SizeText(p.MaxBytes, false)}
-		return nil, asset, inputLimitRefusal(offering, schema.InputRefusalImageFlattenedTooLarge, values,
+		return nil, asset, inputLimitRefusal(request.Offering, schema.InputRefusalImageFlattenedTooLarge, values,
 			fmt.Sprintf("第 %d 张图片铺上底色后为 %s，超过 %s 上限", values.Index, values.Size, values.Limit))
 	}
 	// The wire carries a new picture: say what it is, and claim no digest of the stored one.
