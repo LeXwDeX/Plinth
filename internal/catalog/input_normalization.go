@@ -81,7 +81,7 @@ func normalizeInput(offering schemacontract.Offering, raw json.RawMessage) (json
 				}
 			}
 			if matched {
-				return nil, fmt.Errorf("%s", rule.Message)
+				return nil, inputRuleRefusal(rule.Message)
 			}
 			continue
 		}
@@ -104,7 +104,7 @@ func normalizeInput(offering schemacontract.Offering, raw json.RawMessage) (json
 				}
 			}
 			if total > rule.MaxTotalItems {
-				return nil, fmt.Errorf("%s", rule.Message)
+				return nil, inputRuleRefusal(rule.Message)
 			}
 			continue
 		}
@@ -221,6 +221,19 @@ func referenceLimitRefusal(offering schemacontract.Offering, err error) error {
 		DetailTemplate: offering.ExecutionMessages.ReferenceLimitExceeded,
 		DetailValues:   values,
 		Cause:          err,
+	}
+}
+
+// inputRuleRefusal carries a rule's Schema message to the person who sent the
+// request, in their language; as a plain error the answer only said that the
+// input is invalid (#1480).
+func inputRuleRefusal(message string) error {
+	return &schemacontract.Error{
+		Code:           schemacontract.ErrInvalidInput,
+		Operation:      "normalize_input",
+		Detail:         message,
+		UserFacing:     strings.TrimSpace(message) != "",
+		DetailTemplate: message,
 	}
 }
 

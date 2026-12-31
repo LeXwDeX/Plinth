@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -30,7 +32,7 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 		// A card's answer says nothing new about pictures or a new model, but it
 		// goes on with the part the card was opened for (#1466).
 		mismatch = func(ctx context.Context, command chat.ToolCommand, latest int) (correctionKind, string) {
-			return correctedPart, executor.otherPart(ctx, command, latest)
+			return correctedPart, executor.otherPart(ctx, command, latest, executor.chat.Processing.PartCorrection)
 		}
 	}
 	kind, text := mismatch(ctx, command, latest)
@@ -88,7 +90,7 @@ func (executor *Executor) objectMismatch(ctx context.Context, command chat.ToolC
 	if text := executor.rebuildInsteadOfStep(ctx, command, latest); text != "" {
 		return correctedRebuild, text
 	}
-	if text := executor.otherPart(ctx, command, latest); text != "" {
+	if text := executor.otherPart(ctx, command, latest, executor.chat.Processing.PartCorrection); text != "" {
 		return correctedPart, text
 	}
 	if text := executor.otherSeller(command, latest); text != "" {
@@ -130,13 +132,66 @@ func (executor *Executor) otherSeller(command chat.ToolCommand, latest int) stri
 				text = strings.ReplaceAll(text, shown, strings.ToLower(offering.ModelName))
 			}
 		}
-		if named, found := chat.NamedTwin(text, choice.Offering, available, executor.negatedAt); found {
+		if named, found := chat.NamedTwin(executor.sellerNamed(text, append(slices.Clone(available), choice.Offering)), choice.Offering, available, executor.negatedAt); found {
 			return executor.fillText(command, template,
 				"{named}", executor.localized(command, OfferingModelName(named))+" (model="+named.ModelID+")",
 				"{requested}", executor.localized(command, OfferingModelName(choice.Offering)))
 		}
 	}
 	return ""
+}
+
+// sellerLink joins a model to the provider written after it.
+var sellerLink = regexp.MustCompile(`^[\s，,]*(?:via|on|from|through|走|经由|经过|经|通过)\s*`)
+
+// sellerNamed writes a provider's own brand where a lower-case text names one of
+// its models by an alias of the provider ("谷歌的 nano banana 3", #1475). One with
+// another provider in the same clause ("Meshy 提供的谷歌 Nano Banana 3") means that one.
+func (executor *Executor) sellerNamed(text string, offerings []generation.Offering) string {
+	for _, offering := range offerings {
+		title, _, _ := strings.Cut(strings.ReplaceAll(strings.ToLower(offering.ModelName), "（", "("), "(")
+		// People write the title with hyphens or more spaces too, as NamedTwin reads it.
+		words := strings.FieldsFunc(title, func(r rune) bool { return r == '-' || r == '_' || unicode.IsSpace(r) })
+		title = strings.Join(words, " ")
+		for index := range words {
+			words[index] = regexp.QuoteMeta(words[index])
+		}
+		written := strings.Join(words, `[-_\s]+`)
+		brands := chat.ServiceBrands(offering)
+		for _, alias := range executor.chat.Processing.SellerAliases[offering.ProviderID] {
+			if title == "" || len(brands) == 0 {
+				break
+			}
+			alias = regexp.QuoteMeta(strings.ToLower(alias))
+			brand := strings.ToLower(brands[0])
+			// "Nano Banana 3（谷歌）" is written after the title.
+			text = regexp.MustCompile(written+`\s*[(（]\s*`+alias).ReplaceAllLiteralString(text, title+"("+brand)
+			pattern := regexp.MustCompile(alias + `\s*(?:的|家的|官方的|直连的|'s|’s)?\s*` + written)
+			var named strings.Builder
+			from := 0
+			for _, at := range pattern.FindAllStringSubmatchIndex(text, -1) {
+				if slices.ContainsFunc(offerings, func(other generation.Offering) bool {
+					return other.ProviderID != offering.ProviderID && slices.ContainsFunc(chat.ServiceBrands(other), func(brand string) bool {
+						// "Meshy 上的谷歌 …", "Google … via Meshy": anywhere before it in
+						// the clause, or linked right after it; not "不要 Meshy 的谷歌 …".
+						brand = strings.ToLower(brand)
+						before := lastClause(text[:at[0]])
+						if at := strings.LastIndex(before, brand); at >= 0 && !executor.negatedAt(before, at) {
+							return true
+						}
+						after := sellerLink.FindString(text[at[1]:])
+						return after != "" && strings.HasPrefix(text[at[1]+len(after):], brand)
+					})
+				}) {
+					continue
+				}
+				named.WriteString(text[from:at[0]] + brand + "的" + title)
+				from = at[1]
+			}
+			text = named.String() + text[from:]
+		}
+	}
+	return text
 }
 
 // rebuildInsteadOfStep: a selected or named model, words that ask for a step

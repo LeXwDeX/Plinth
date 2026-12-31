@@ -150,6 +150,8 @@ func assetListUnavailableCopy(application catalog.ApplicationSchema) string {
 type assetListPendingApprovals struct {
 	operations interface {
 		ListPendingDetached(ctx context.Context, owner, session string, limit int, pendingAfter time.Time) ([]generationtool.Operation, error)
+		ApprovedStepRunning(ctx context.Context, owner, session string) (bool, error)
+		RefusedApproval(ctx context.Context, owner, session, assistantMessageID string) (assetlist.ApprovalRefusal, bool, error)
 	}
 	grants *executiongrant.Service
 }
@@ -171,4 +173,21 @@ func (approvals assetListPendingApprovals) PendingApproval(ctx context.Context, 
 		return false, err
 	}
 	return len(plans) > 0, nil
+}
+
+// ApprovedStepRunning reports whether a step approved on a card of the item is
+// not over (#1422).
+func (approvals assetListPendingApprovals) ApprovedStepRunning(ctx context.Context, ownerID, sessionID string) (bool, error) {
+	return approvals.operations.ApprovedStepRunning(ctx, ownerID, sessionID)
+}
+
+// RefusedApproval returns the turn's card that the person refused or that
+// expired (#1422). The runner asks once PendingApproval says none waits, so a
+// card the sweep has not ended yet expired when its time ran out.
+func (approvals assetListPendingApprovals) RefusedApproval(ctx context.Context, ownerID, sessionID, assistantMessageID string) (assetlist.ApprovalRefusal, bool, error) {
+	refusal, found, err := approvals.operations.RefusedApproval(ctx, ownerID, sessionID, assistantMessageID)
+	if found && refusal.Undecided && approvals.grants != nil {
+		refusal.At = refusal.At.Add(approvals.grants.PendingTTL)
+	}
+	return refusal, found, err
 }

@@ -1,13 +1,15 @@
 {
   "version": 2,
   "catalog": "internal/catalog/default_catalog.json",
-  "catalog_sha256": "110fcea50254ce8e5dc20d5bd59f8bd77768b9eb7cb265dfdcfce6eb52787bcf",
+  "catalog_sha256": "23ce981a08e8665a4189e24b48dd29a2f560cc087ca1500d33a7918d348a138e",
   "samples": [
     "internal/app/testdata/agent-flow/agent-flow.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-image-to-3d.candidate.json",
     "internal/providers/hyper3d/testdata/rodin-text-to-3d.candidate.json",
     "internal/providers/meshy/testdata/meshy-text-to-3d-2026-11-22.candidate.json",
     "internal/providers/meshy/testdata/meshy-text-to-3d.candidate.json",
+    "internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-image-to-image-2026-12-31.candidate.json",
+    "internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-text-to-image-2026-12-31.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image-4k-1x1.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-2k-3x4.candidate.json",
@@ -97,23 +99,23 @@
   ],
   "counts": {
     "offerings": {
-      "derived": 1,
+      "derived": 3,
       "disabled": 29,
       "disabled-zero-egress": 29,
-      "enabled": 61,
+      "enabled": 63,
       "local-no-wire": 7,
       "missing": 4,
       "partial": 17,
       "real": 32,
-      "total": 90
+      "total": 92
     },
     "units": {
-      "derived": 39,
+      "derived": 41,
       "disabled-zero-egress": 11,
       "local-no-wire": 5,
       "missing": 4,
       "real": 143,
-      "total": 202
+      "total": 204
     }
   },
   "incomplete": [
@@ -123,6 +125,50 @@
     "meshy.v2|text-to-image|declared:text-to-image"
   ],
   "units": [
+    {
+      "adapter_key": "bailian-images.v1",
+      "capability": "image-to-image",
+      "endpoint": "POST /v1/images/generations",
+      "hosts": [
+        "example.test"
+      ],
+      "protocols": [
+        "json"
+      ],
+      "evidence": "derived",
+      "evidence_files": [
+        "internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-image-to-image-2026-12-31.candidate.json"
+      ],
+      "offerings": [
+        {
+          "id": "bailian/qwen-image-3.5/image-to-image",
+          "model_id": "qwen-image-3.5",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "adapter_key": "bailian-images.v1",
+      "capability": "text-to-image",
+      "endpoint": "POST /v1/images/generations",
+      "hosts": [
+        "example.test"
+      ],
+      "protocols": [
+        "json"
+      ],
+      "evidence": "derived",
+      "evidence_files": [
+        "internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-text-to-image-2026-12-31.candidate.json"
+      ],
+      "offerings": [
+        {
+          "id": "bailian/qwen-image-3.5/text-to-image",
+          "model_id": "qwen-image-3.5",
+          "enabled": true
+        }
+      ]
+    },
     {
       "adapter_key": "connection:GPT",
       "capability": "(scenario)",
@@ -4443,6 +4489,26 @@
     }
   ],
   "offerings": [
+    {
+      "id": "bailian/qwen-image-3.5/image-to-image",
+      "model_id": "qwen-image-3.5",
+      "adapter_key": "bailian-images.v1",
+      "enabled": true,
+      "evidence": "derived",
+      "units": [
+        "bailian-images.v1|image-to-image|POST /v1/images/generations"
+      ]
+    },
+    {
+      "id": "bailian/qwen-image-3.5/text-to-image",
+      "model_id": "qwen-image-3.5",
+      "adapter_key": "bailian-images.v1",
+      "enabled": true,
+      "evidence": "derived",
+      "units": [
+        "bailian-images.v1|text-to-image|POST /v1/images/generations"
+      ]
+    },
     {
       "id": "gemini/gemini-nano-banana-3/image-to-image",
       "model_id": "gemini-nano-banana-3",

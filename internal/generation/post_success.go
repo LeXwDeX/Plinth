@@ -15,19 +15,22 @@ import (
 // 可选资源幂等合并、deadline 本地 finalizer、Provider 状态断言的通用
 // 校验。父任务 SUCCEEDED 后绝不新建 Attempt、绝不 port.Start（§6.3）。
 
-// observePostSuccess 是成功后观察的独立入口（§6.2 触点 2）：deadline
-// 优先本地收尾（零上游调用，保证 finalizer 可达）；否则调用 Provider
-// Observe（PostSuccess 标记 + 冻结快照 + 冻结输入 + 检查点栅栏）。
+// observePostSuccess 是成功后观察的独立入口（§6.2 触点 2）：到 deadline
+// 只再读一次上游（拒绝一切付费派发）就收尾，读不到也照样收尾（#1442）；
+// 否则调用 Provider Observe（PostSuccess 标记 + 冻结快照 + 冻结输入 + 检查点栅栏）。
 func (m *Module) observePostSuccess(ctx context.Context, lease Lease) error {
 	task := lease.Task
 	now := m.clock.Now()
 	deadline := postSuccessDeadline(task)
-	// 本地 finalizer 先于任何上游调用：到期后零 Observe（§6.4）；
-	// 无 pending 的陈旧行也在此清调度（有界 sweeper，不留死行）。
-	if !now.Before(deadline) || !ResourcesPending(task.Resources) {
-		return m.finalizePostSuccess(ctx, lease, !now.Before(deadline))
+	expired := !now.Before(deadline)
+	// 无 pending 的陈旧行在此清调度（有界 sweeper，不留死行）。
+	if !ResourcesPending(task.Resources) {
+		return m.finalizePostSuccess(ctx, lease, expired)
 	}
 	attempt := lease.CurrentAttempt
+	if expired {
+		return m.finishExpiredPostSuccess(ctx, lease, attempt)
+	}
 	if attempt == nil || attempt.UpstreamJob == nil {
 		// 无可观察上游作业（内联/离线路径）：只能等 deadline 本地收尾。
 		// 必须推后 NextActionAt：只释放租约会让任务一直到期，协调器每拍
@@ -48,18 +51,7 @@ func (m *Module) observePostSuccess(ctx context.Context, lease Lease) error {
 	if checkpoints != nil {
 		callCtx = WithDispatchCheckpointer(callCtx, checkpoints)
 	}
-	obs, err := port.Observe(callCtx, ObserveRequest{
-		TaskID:      task.ID,
-		AttemptID:   attempt.ID,
-		Offering:    task.Offering,
-		Job:         *attempt.UpstreamJob,
-		Opaque:      attempt.Opaque,
-		Input:       schema.WireInput(task.Offering, task.Input),
-		PostSuccess: true,
-		// 只读槽位身份/状态（P1）：Provider 据此判断哪些期望项仍未兑现
-		// （例如上游已完成但本地下载失败），只对未决槽位继续私有工作。
-		ResourceSlots: resourceSlotStates(task.Resources, task.Offering.Outputs),
-	})
+	obs, err := port.Observe(callCtx, postSuccessObserveRequest(task, attempt))
 	if err != nil {
 		// 成功后观察失败绝不回退/失败任务：有界重排直到 deadline。
 		return m.reschedulePostSuccess(ctx, lease, providerFailure(err, false))
@@ -74,9 +66,55 @@ func (m *Module) observePostSuccess(ctx context.Context, lease Lease) error {
 	return m.applyPostSuccessObservation(ctx, lease, attempt, obs, checkpoints)
 }
 
+func postSuccessObserveRequest(task Task, attempt *Attempt) ObserveRequest {
+	return ObserveRequest{
+		TaskID:      task.ID,
+		AttemptID:   attempt.ID,
+		Offering:    task.Offering,
+		Job:         *attempt.UpstreamJob,
+		Opaque:      attempt.Opaque,
+		Input:       schema.WireInput(task.Offering, task.Input),
+		PostSuccess: true,
+		// 只读槽位身份/状态（P1）：Provider 据此判断哪些期望项仍未兑现
+		// （例如上游已完成但本地下载失败），只对未决槽位继续私有工作。
+		ResourceSlots: resourceSlotStates(task.Resources, task.Offering.Outputs),
+	}
+}
+
+// finishExpiredPostSuccess ends the post-success window (#1442): work that
+// finished during the last wait before the deadline is read once and merged.
+// Paid dispatch is refused, and whatever the read says, or if it fails, the
+// slots still pending close now: applyPostSuccessObservation finalizes past the
+// deadline.
+func (m *Module) finishExpiredPostSuccess(ctx context.Context, lease Lease, attempt *Attempt) error {
+	task := lease.Task
+	if attempt == nil || attempt.UpstreamJob == nil {
+		return m.finalizePostSuccess(ctx, lease, true)
+	}
+	port, ok := m.providers.Provider(task.Offering)
+	if !ok {
+		return m.finalizePostSuccess(ctx, lease, true)
+	}
+	callCtx, cancel := m.withOfferingTimeout(ctx, task.Offering.Timeout)
+	defer cancel()
+	obs, err := port.Observe(WithDeniedDispatchCheckpointer(callCtx), postSuccessObserveRequest(task, attempt))
+	if err == nil {
+		err = validateObservation(obs)
+	}
+	if err != nil || obs.Dispatch != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		m.logger.Info("generation post-success last read brought nothing",
+			"task_id", task.ID, "offering_id", string(task.Offering.ID), "error", err)
+		return m.finalizePostSuccess(ctx, lease, true)
+	}
+	return m.applyPostSuccessObservation(ctx, lease, attempt, obs, nil)
+}
+
 // finalizePostSuccess 是幂等 deadline finalizer（§6.4）：pending →
 // incomplete 只写一次（incomplete 为终态，结构性幂等），清 NextActionAt
-// 并写 post_success.incomplete 事件；纯本地事务，零上游调用。
+// 并写 post_success.incomplete 事件；纯本地事务。
 func (m *Module) finalizePostSuccess(
 	ctx context.Context,
 	lease Lease,

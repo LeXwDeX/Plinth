@@ -513,7 +513,7 @@ func TestOfficialOn2DAndChatProfilesIsNotAskedForADeclaration(t *testing.T) {
 	t.Setenv("ART_AI_LIVE_ISSUE", "")
 	t.Setenv("ART_AI_LIVE_REGISTER", "")
 	upstream, hits := countingUpstream(t)
-	for _, version := range []string{"openai/v1", "openai/images-v1", "gemini/images-v1", "jimeng/api-v3", "matting/api-v1"} {
+	for _, version := range []string{"openai/v1", "openai/images-v1", "gemini/images-v1", "jimeng/api-v3", "bailian/compatible-mode-v1", "matting/api-v1"} {
 		t.Run(version, func(t *testing.T) {
 			err := run(officialArgs(t, version, upstream.URL, "-confirm-paid"))
 			if err == nil || !strings.Contains(err.Error(), "-key-env must name a set environment variable") {
@@ -570,7 +570,7 @@ func TestOfficialPassesTheDeclarationToTheGuard(t *testing.T) {
 		t.Fatalf("a refusal must pass through unchanged, got %v", err)
 	}
 	calls = nil
-	for _, version := range []string{"openai/v1", "openai/images-v1", "gemini/images-v1", "jimeng/api-v3", "matting/api-v1"} {
+	for _, version := range []string{"openai/v1", "openai/images-v1", "gemini/images-v1", "jimeng/api-v3", "bailian/compatible-mode-v1", "matting/api-v1"} {
 		err := run(officialArgs(t, version, upstream.URL, "-confirm-paid", "-live-issue", "7"))
 		if err == nil || !strings.Contains(err.Error(), "-key-env must name a set environment variable") {
 			t.Fatalf("%s: got %v", version, err)

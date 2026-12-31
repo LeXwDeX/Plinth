@@ -60,7 +60,7 @@ func maskResolverWith(t *testing.T, pictures map[generation.AssetID][]byte,
 		ReferenceFilename:   "reference",
 		SelectionMaskLimits: limits,
 		VisionDerivative:    deriver,
-		SelectionPreview:    imaging.SelectionPreviewStyle{MaxPixels: 1 << 20, DimOpacity: 0.5, TintColor: "#ff8a00", TintOpacity: 0.5},
+		SelectionPreview:    imaging.SelectionPreviewStyle{MaxPixels: 1 << 20, DimOpacity: 0.5, TintColor: "#ff8a00", TintOpacity: 0.5, BackgroundColor: "#ffffff"},
 		LegacyGeneratedImage: catalog.LegacyGeneratedImageRuntimeSchema{
 			FilenameSeparator: "_", AssetRoles: []string{"image"},
 			ExtensionMediaTypes: map[string]string{"png": "image/png"}, DefaultMediaType: "image/png",

@@ -63,6 +63,18 @@ type MaskCompositor struct {
 	covering   image.Point // the legal output size asked for a base whose own size is not legal
 }
 
+// SendsMask reports whether the results of this request are composed: the
+// Offering declares mask_composite and the request sends a mask. It reads no
+// picture.
+func SendsMask(request generation.StartRequest, protocol Protocol) bool {
+	var input map[string]any
+	if protocol.MaskComposite == nil || json.Unmarshal(request.Input, &input) != nil {
+		return false
+	}
+	_, _, masked := sentPicture(request, input, schema.SemanticMask)
+	return masked
+}
+
 // NewMaskCompositor reads the reference and the mask of a masked edit. It
 // returns nil without an error when the Offering declares no mask_composite or
 // the request sends no mask: the results then stay as answered.

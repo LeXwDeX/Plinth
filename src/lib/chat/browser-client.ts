@@ -27,6 +27,7 @@ import { parsePreferences, type ChatPreference, type PreferenceSignal } from '@/
 import { parseSelfChecks, type SelfCheckRecord } from '@/lib/chat/self-check';
 import { parseSessionBudget } from '@/lib/chat/budget';
 import { parseNativeQuote, parsePriceTotals, type NativeQuote } from '@/lib/pricing';
+import { sessionPickField } from '@/lib/workspace/session-models';
 import { problemRequestId, responseRequestId, withRequestReference } from '@/lib/problem-reference';
 
 /**
@@ -848,6 +849,7 @@ function normalizeSession(
   const fields = schema.chat.api.response_fields;
   const generationModels = sessionModels(fields.generation_models ? source[fields.generation_models] : undefined);
   const generationModelsRetired = sessionModels(fields.generation_models_retired ? source[fields.generation_models_retired] : undefined);
+  const explicitModels = sessionPicks(schema, source);
   // #103: an answered brief is an object (possibly empty); responses without the member stay untouched.
   const briefField = fields.brief;
   const budgetField = fields.budget;
@@ -870,6 +872,7 @@ function normalizeSession(
       : {}),
     ...(generationModels ? { generationModels } : {}),
     ...(generationModels && generationModelsRetired ? { generationModelsRetired } : {}),
+    ...(explicitModels ? { explicitModels } : {}),
     ...(brief ? { brief } : {}),
     ...(budget ? { budget } : {}),
     ...(unreadTaskCount > 0 ? { unreadTaskCount } : {}),
@@ -879,6 +882,15 @@ function normalizeSession(
     updatedAt: String(source[fields.updated_at] ?? ''),
     ...normalizeApproval(schema, source),
   };
+}
+
+/** #1452: the session's own picks, null for a domain without one; undefined when the server keeps none per session. */
+function sessionPicks(schema: ProductSchema, source: Record<string, unknown>): ChatSession['explicitModels'] {
+  const picks = (['image', 'model-3d'] as const).flatMap((domain) => {
+    const field = sessionPickField(schema, domain);
+    return field ? [[domain, optionalString(source, field) || null] as const] : [];
+  });
+  return picks.length > 0 ? Object.fromEntries(picks) : undefined;
 }
 
 /** #318: only plain string entries of the per-domain model map are kept. */
@@ -1262,7 +1274,8 @@ export function createChatBrowserClient(
         const message = payload[responseFields.error];
         const error = new ChatBrowserError(
           typeof message === 'string' ? message : schema.chat.presentation.messages.internal_error,
-          response.status,
+          response.status, '',
+          response.status === 429 ? retryAfterSecondsOf(response) : undefined,
         );
         error.serverAnswered = apiErrorAnswer(response, payload, responseFields.error);
         throw error;

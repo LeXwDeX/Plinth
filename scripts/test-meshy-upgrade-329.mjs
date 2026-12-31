@@ -9,9 +9,9 @@
  * Per engine and viewport (a fresh person each time):
  *  A. the 3D table of the models tab of the settings dialog (the gear beside the send button, #405) lists Meshy 7.5
  *     and Meshy T2.5 Smart Topology, and no retired Meshy model;
- *  B. a local pick of the retired Meshy 7 opens on Meshy 7.5 with the Schema notice (the gear's accessible name says
- *     Meshy 7.5); picking another model clears the notice;
- *  C. a session whose turn used Meshy 7, opened with no local pick, restores Meshy 7.5 with the notice;
+ *  B. a pick of the retired Meshy 7 an older version left in this browser is not taken into a session without a pick
+ *     (#1452): it opens unpinned, with no notice; a model picked there is shown as the session's;
+ *  C. a session whose turn used Meshy 7 but holds no pick opens unpinned too (#1452);
  *  D. generating with Meshy 7.5 and Meshy T2.5 (public prepare → grant → submit) succeeds, and the chat with
  *     Meshy T2.5 picked runs a T2.5 task.
  * #329 follow-ups (same run):
@@ -32,8 +32,8 @@
  *  (dev-test note 99647) every check runs in Chinese and English (the UI locale cookie): the composer uses the Schema
  *     capacity text before sending; the task API, approval card, pending-approval read and finished ordinary-prefix
  *     result use reference_limit_one for the actual source, worded for one picture; the finished message names the model once;
- *  C. a turn sent with ai_model=meshy-7 is recorded as Meshy 7.5 on the server, the session read names the retired
- *     model, and the workspace still shows the notice.
+ *  C. a turn sent with ai_model=meshy-7 is recorded as Meshy 7.5 on the server and the session read names the retired
+ *     model.
  * Optional env: ENGINES (default "chromium,webkit"), VIEWPORTS (default "1366x768,1920x1080"), LOCALES (default "zh-CN,en"),
  * PLAYWRIGHT_MODULE_PATH. Every browser request outside BASE is refused and counted.
  */
@@ -98,7 +98,6 @@ const LATEST = offering('meshy/meshy-7.5/text-to-3d');
 const T25 = offering('meshy/meshy-t2.5/text-to-3d');
 /** An Offering text (a model name) as the locale shows it. */
 const nameIn = (name, locale) => bundle(locale)?.offering_texts?.[name] ?? name;
-const noticeIn = (locale) => fill(text('ui.studio.picker.model_retired', locale), { from: nameIn(RETIRED.model_name, locale), to: nameIn(LATEST.model_name, locale) });
 const PREFS_KEY = 'art-ai-workspace-prefs';
 // "Meshy 7" not followed by ".1" (or any other version suffix).
 const RETIRED_NAME = new RegExp(`${RETIRED.model_name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![.\\d])`);
@@ -310,11 +309,28 @@ async function closePicker(page) {
 const pickedLabel = async (page) => (await page.locator('[data-testid=composer-settings-open]').getAttribute('aria-label')) ?? '';
 const notice = (page) => page.locator('[data-testid=workspace-model-retired-notice]');
 
+/** #1452: a session without a pick of its own shows none: no 3D row is checked, the gear names no Meshy model, no notice. */
+async function assertUnpinned(page, latestName) {
+  await waitFor(() => page.evaluate((key) => {
+    const models = JSON.parse(localStorage.getItem(key) || '{}')?.state?.modelByDomain;
+    return !models?.['model-3d'];
+  }, PREFS_KEY), 'the page still holds a 3D pick the session does not have', 20000);
+  await openPicker(page);
+  // The rows are in, so a retired pick would have been switched, with its notice, by now.
+  await modelRows(page);
+  const checked = await page.locator('[data-testid=workspace-model-picker-model] button[role=menuitemradio][aria-checked=true]').count();
+  await closePicker(page);
+  assert.equal(checked, 0, 'a 3D model is checked in a session without a pick');
+  const shown = await pickedLabel(page);
+  assert(!shown.includes(latestName) && !RETIRED_NAME.test(shown), `gear "${shown}"`);
+  assert.equal(await notice(page).count(), 0, 'a retired-model notice is shown in a session without a pick');
+  return shown.replace(/\s+/g, ' ');
+}
+
 async function checks(engine, browser, [width, height], locale) {
   const viewport = `${width}x${height}`;
   const outside = [];
   const user = `meshy329-${engine}-${viewport}-${locale}-${Date.now()}`;
-  const NOTICE = noticeIn(locale);
   const LATEST_NAME = nameIn(LATEST.model_name, locale);
   const T25_NAME = nameIn(T25.model_name, locale);
   const PICTURE_NOTE = pictureNoteIn(locale);
@@ -324,7 +340,7 @@ async function checks(engine, browser, [width, height], locale) {
   const FINISHED_NOTE = finishedNoteIn(locale);
   const context = await guardedContext(browser, { width, height }, outside, locale);
   await login(context, user);
-  // B: the person had picked Meshy 7 on this device before it was retired.
+  // B: an older version left a pick of Meshy 7 in this browser.
   await context.addInitScript(([key, model]) => {
     try {
       if (!sessionStorage.getItem('meshy329-seeded')) {
@@ -340,17 +356,11 @@ async function checks(engine, browser, [width, height], locale) {
   const shot = (target, name) => target.screenshot({ path: path.join(OUT, `${engine}-${viewport}-${locale}-${name}.png`) });
   const session = await api(context, 'POST', legacy.chat_sessions, { title: `#329 ${engine} ${viewport} ${locale}` });
 
-  await step('B: a local pick of Meshy 7 opens on Meshy 7.5 with the Schema notice', async () => {
+  await step('B: a leftover local pick of Meshy 7 is not taken into a session without a pick (#1452)', async () => {
     await openStudio(page, session.id);
-    await notice(page).first().waitFor({ timeout: 20000 });
-    const said = (await notice(page).first().innerText()).trim();
-    assert(said.includes(NOTICE), `notice "${said}" lacks the Schema sentence "${NOTICE}"`);
-    const shown = await pickedLabel(page);
-    assert(shown.includes(LATEST_NAME) && !RETIRED_NAME.test(shown), `gear "${shown}"`);
-    const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) || '{}'), PREFS_KEY);
-    assert.equal(stored?.state?.modelByDomain?.['model-3d'], RETIRED.successor_model_id, `stored ${JSON.stringify(stored)}`);
-    await shot(page, 'B-notice');
-    return said;
+    const shown = await assertUnpinned(page, LATEST_NAME);
+    await shot(page, 'B-unpinned');
+    return shown;
   });
 
   await step('A: the 3D picker lists Meshy 7.5 and Meshy T2.5 and no retired Meshy model', async () => {
@@ -367,12 +377,11 @@ async function checks(engine, browser, [width, height], locale) {
     return names.join(' | ');
   });
 
-  await step('B: picking Meshy T2.5 clears the notice', async () => {
+  await step('B: Meshy T2.5 picked there is shown as the pick', async () => {
     await openPicker(page);
     const section = page.locator('[data-testid=workspace-model-picker-model]');
     await section.locator('button[role=menuitemradio]', { hasText: T25_NAME }).first().click();
     await closePicker(page);
-    await notice(page).first().waitFor({ state: 'detached', timeout: 10000 });
     const shown = await pickedLabel(page);
     assert(shown.includes(T25_NAME) || shown.includes('T2.5'), `gear "${shown}"`);
     return shown.replace(/\s+/g, ' ');
@@ -608,28 +617,15 @@ async function checks(engine, browser, [width, height], locale) {
   }, 'the session does not record its 3D model');
   const second = await fresh.newPage();
   second.on('pageerror', (error) => errors.push(error.message));
-  await step('C: a session that used Meshy 7 restores Meshy 7.5 with the notice', async () => {
+  await step('C: a session that used Meshy 7 names it in its record and opens without a pick (#1452)', async () => {
     // #329 follow-up C: the server moved the turn to the successor and the session read names the retired model.
     assert.equal(recorded, RETIRED.successor_model_id, `recorded ${recorded}`);
     const read = await api(fresh, 'GET', `${legacy.chat_sessions}/${encodeURIComponent(restored.id)}`);
     assert.equal(read.generationModelsRetired?.['model-3d'], RETIRED.model_id, `retired member ${JSON.stringify(read.generationModelsRetired)}`);
     await openStudio(second, restored.id);
-    await notice(second).first().waitFor({ timeout: 20000 }).catch(async (error) => {
-      await shot(second, 'C-failed');
-      const stored = await second.evaluate((key) => localStorage.getItem(key), PREFS_KEY);
-      throw new Error(`no notice; gear "${(await pickedLabel(second)).replace(/\s+/g, ' ')}", stored ${stored}: ${error.message}`);
-    });
-    assert((await notice(second).first().innerText()).includes(NOTICE), 'the retired-model notice lacks the Schema sentence');
-    const shown = await pickedLabel(second);
-    assert(shown.includes(LATEST_NAME) && !RETIRED_NAME.test(shown), `gear "${shown}"`);
-    await openPicker(second);
-    const names = await modelRows(second);
-    const checked = await second.locator('[data-testid=workspace-model-picker-model] button[role=menuitemradio][aria-checked=true]').innerText();
-    await closePicker(second);
-    assert(checked.includes(LATEST_NAME), `checked row "${checked}"`);
-    assert(!names.some((name) => RETIRED_NAME.test(name)), `rows ${names.join(' | ')}`);
-    await shot(second, 'C-restore');
-    return shown.replace(/\s+/g, ' ');
+    const shown = await assertUnpinned(second, LATEST_NAME);
+    await shot(second, 'C-unpinned');
+    return shown;
   });
   await fresh.close();
 

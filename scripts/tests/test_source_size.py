@@ -41,7 +41,9 @@ GENERATED_HEAD_LINES = 10
 # in the same PR and say why in the PR. Lowering a number after a file shrank is welcome but not required. Delete
 # an entry once its file is within LINE_LIMIT. A file that crosses the limit later does not belong here: split it.
 OVERSIZE = {
-    "scripts/smoke/smoke-fake-stack.py": 11278,
+    # +4: the Bailian image Offerings in the existing tables (#1480).
+    # +33: the stop between the approval and the submission of a front view (#1478).
+    "scripts/smoke/smoke-fake-stack.py": 11315,
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
     # +2: the optional query of #1401 and its comment in the existing query type.
@@ -52,17 +54,22 @@ OVERSIZE = {
     # +2: one optional route of an existing struct, with its comment (#1470).
     # +5: one optional field of an existing struct, with its comment (#1471).
     # +3: the text that hands back a model of the wrong provider (#1471).
-    "internal/catalog/schema_types.go": 8680,
+    # +1: one optional message field of an existing struct (#1480).
+    # +4: one optional field of the concurrency declaration (#1439).
+    # +39: optional part texts, answer words and seller aliases of existing structs (#1475, #1476).
+    "internal/catalog/schema_types.go": 8724,
     # +5: the check that views outside the view order come after it, in the existing function (#1391).
     # +3: the call of the echo spellings' check, which has its own file (#1405).
     # +14: the placeholder checks of those texts, in the existing functions (#1461, #1462, #1463).
     # +3: its placeholder check (#1471).
-    "internal/catalog/chat_validation.go": 4915,
+    # +33: their placeholder and empty-word checks, in the existing functions (#1475, #1476, #1479).
+    "internal/catalog/chat_validation.go": 4948,
     # +39: the one correction of a copied tool note inside the tool loop; the rest is in tool_note_echo.go (#1405).
     # +6: a correction that breaks off or says nothing ends the reply as it was before it (#1430).
     # +5: the calls that settle a turn's Skill, which are in skill_tool.go, and one field of an existing struct (#1447).
     # +1: one turn option carried over; its prompt text is built in another file (#1461).
-    "internal/chat/orchestrator.go": 4639,
+    # +5: a refused call waits behind the calls in flight, in the existing branch (#1453).
+    "internal/chat/orchestrator.go": 4644,
     # +3: the call of the check of a confirmed paid retry, which is in task_retry.go (#1356).
     # +2: the formats of a task notice, one field of an existing struct (#1395).
     # +1: the route of the processing quote, whose handler is in processing_plans.go (#1449).
@@ -75,7 +82,8 @@ OVERSIZE = {
     # +2: wiring the hold after a person's cancellation into the grants and the three-view tools (#1444).
     # +3: wiring the same fact into the item completion tool and the list runner (#1444).
     # +2: the version lookup is also handed to the pending approvals (#1462).
-    "internal/app/app.go": 3122,
+    # +1: the background colour of the selection preview, one field of an existing literal (#1480).
+    "internal/app/app.go": 3123,
     "src/components/studio/chat-column.tsx": 2924,
     # +1: the route of #1300 in the existing route type.
     # +2: the optional query of #1401 and its comment in the existing query type.

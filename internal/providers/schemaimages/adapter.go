@@ -147,12 +147,19 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 	return generation.Observation{Phase: generation.UpstreamCompleted, Progress: 100, Artifacts: claims, DedupeKey: string(request.AttemptID) + ":completed"}, nil
 }
 
+// composeSlots bounds the masked edits composed at the same time in this
+// process (#1443). A composition holds several uncompressed copies of the
+// picture: at GPT Image's largest size (8.3 megapixels) it peaked at 150 to
+// 330 MB, and eight at once, the coordinator's concurrency, at 2.6 GB.
+var composeSlots = make(chan struct{}, 2)
+
 // composeMasked replaces the pictures of a masked edit with their composition
 // onto the reference picture (#1107). It runs before the Observation is
 // recorded, on stored inputs only, so a recovered Task keeps the composed bytes
 // and never calls the upstream again for them. The answer is already paid for:
 // a picture that cannot be composed stays as the upstream made it, and the log
-// says why.
+// says why. A Task that is cancelled while it waits for its turn stops waiting
+// and keeps the upstream's pictures too.
 func (a *Adapter) composeMasked(ctx context.Context, request generation.StartRequest, protocol imagewire.Protocol, claims []generation.ArtifactClaim) {
 	keepAnswer := func(claimID string, err error) {
 		reason := "unknown"
@@ -162,7 +169,17 @@ func (a *Adapter) composeMasked(ctx context.Context, request generation.StartReq
 		}
 		slog.Warn("局部重绘结果未按蒙版合成，保留上游原图", "event", "image.mask_composite_skipped",
 			"task_id", string(request.TaskID), "attempt_id", string(request.AttemptID), "claim_id", claimID,
-			"offering_id", string(request.Offering.ID), "reason", reason, "error", err)
+			"offering_id", string(request.Offering.ID), "reason", reason)
+	}
+	if !imagewire.SendsMask(request, protocol) {
+		return
+	}
+	select {
+	case composeSlots <- struct{}{}:
+		defer func() { <-composeSlots }()
+	case <-ctx.Done():
+		keepAnswer("", &imagewire.MaskCompositeError{Reason: "canceled", Err: ctx.Err()})
+		return
 	}
 	compositor, err := imagewire.NewMaskCompositor(ctx, request, protocol, a.inputs)
 	if err != nil {

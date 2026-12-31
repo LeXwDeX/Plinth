@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/LeXwDeX/Plinth/internal/budget"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/harness/resolve"
 	"github.com/LeXwDeX/Plinth/internal/processing"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
@@ -192,19 +192,30 @@ func (executor *Executor) calledHandle(command chat.ToolCommand, source generati
 // call without a source is about what the message before that reply names. A
 // call on the whole model that a later round replaced with one on a part was
 // handed back to the Agent: nobody asked the person about it. Nor about one
-// outside the only parts that message writes: the parts it writes stay meant.
+// outside the only parts that message writes: the parts it writes stay meant,
+// unless the Agent insisted on the other one, which asks the person (#1475).
 func (executor *Executor) refusedParts(ctx context.Context, command chat.ToolCommand, latest int, source generation.Task) []int {
 	var parts []int
 	user := executor.latestUserIndex(command.History, latest)
 	var written []int
 	whole := false
 	if user >= 0 {
-		written, whole = executor.partsWritten(ctx, command, source, command.History[user].Content)
+		written, whole = executor.partsMeant(ctx, command, source, command.History[user].Content)
 	}
+	insists := executor.chat.Processing.PartConfirmation != ""
 	for _, message := range command.History[user+1 : latest] {
 		wholeRound, partRound := -1, -1
+		tried := map[int]int{}
 		for at, call := range message.ToolCalls {
 			var arguments map[string]json.RawMessage
+			if call.TaskID == "" && call.Name != command.Tool.Name {
+				// Another tool's try on a part, handed back, is the first one too.
+				if part := executor.otherToolPart(command, call, source); part > 0 {
+					if _, before := tried[part]; !before {
+						tried[part] = chat.ToolCallRound(call.ID)
+					}
+				}
+			}
 			if call.TaskID != "" || call.Name != command.Tool.Name || executor.ranLater(command, message.ToolCalls, at, source) ||
 				json.Unmarshal(call.Arguments, &arguments) != nil {
 				continue
@@ -213,11 +224,21 @@ func (executor *Executor) refusedParts(ctx context.Context, command chat.ToolCom
 				part := executor.callPart(command, arguments, source)
 				if len(written) > 0 && !whole && !slices.Contains(written, part) {
 					parts = append(parts, written...)
+					round, before := tried[part]
+					if now := chat.ToolCallRound(call.ID); !before {
+						tried[part] = now
+					} else if insists && part > 0 && now > round {
+						parts = append(parts, part)
+					}
 				} else if part > 0 {
 					parts, partRound = append(parts, part), max(partRound, chat.ToolCallRound(call.ID))
 				} else {
 					wholeRound = max(wholeRound, chat.ToolCallRound(call.ID))
 				}
+				continue
+			}
+			if part, ok := executor.refusedOrigin(ctx, command, message, arguments, source); ok {
+				parts = append(parts, part)
 				continue
 			}
 			processing := command.Tool.Processing
@@ -237,6 +258,42 @@ func (executor *Executor) refusedParts(ctx context.Context, command chat.ToolCom
 		}
 	}
 	return parts
+}
+
+// otherToolPart is the part of source that a call of another processing tool
+// names; 0 for the whole model, another one or a tool that processes none.
+func (executor *Executor) otherToolPart(command chat.ToolCommand, call chat.ToolCall, source generation.Task) int {
+	for _, tool := range executor.chat.Tools {
+		var arguments map[string]json.RawMessage
+		if tool.Name != call.Name || tool.Processing == nil || json.Unmarshal(call.Arguments, &arguments) != nil {
+			continue
+		}
+		command.Tool = tool
+		if executor.callNames(command, arguments, source) {
+			return executor.callPart(command, arguments, source)
+		}
+	}
+	return 0
+}
+
+// refusedOrigin is the part of source (0 the whole) a refused call was about when
+// it names what its own reply made of that model: the question named the model,
+// not the step's result (#1479).
+func (executor *Executor) refusedOrigin(ctx context.Context, command chat.ToolCommand, message chat.Message,
+	arguments map[string]json.RawMessage, source generation.Task) (int, bool) {
+	command.Turn = message
+	for _, call := range message.ToolCalls {
+		if call.TaskID == "" {
+			continue
+		}
+		made, err := executor.gateway.Get(ctx, generation.OwnerID(command.OwnerID), generation.TaskID(call.TaskID))
+		if err != nil || !executor.callNames(command, arguments, made) {
+			continue
+		}
+		origin, part, _ := executor.replyOrigin(ctx, command, arguments, made)
+		return part, origin.ID == source.ID && made.ID != source.ID
+	}
+	return 0, false
 }
 
 // offeredParts are the parts of the model (0 the whole) that the reply before
@@ -366,8 +423,8 @@ func writtenParts(text, handle string) (parts []int, whole bool) {
 
 // otherPart: the person named parts of a model, or answered a question about
 // one, and the call runs on the whole model or on another part of it.
-func (executor *Executor) otherPart(ctx context.Context, command chat.ToolCommand, latest int) string {
-	template := executor.chat.Processing.PartCorrection
+// template is what it says of them.
+func (executor *Executor) otherPart(ctx context.Context, command chat.ToolCommand, latest int, template string) string {
 	if template == "" || command.Tool.Processing == nil {
 		return ""
 	}
@@ -382,7 +439,7 @@ func (executor *Executor) otherPart(ctx context.Context, command chat.ToolComman
 		return "" // The ordinary path refuses a source that does not resolve.
 	}
 	text := command.History[latest].Content
-	meant, whole := executor.partsWritten(ctx, command, source, text)
+	meant, whole := executor.partsMeant(ctx, command, source, text)
 	if len(meant) == 0 && !whole && len(modelsNamedIn(command, text)) == 0 && len(command.Options.UnavailableModels) == 0 {
 		labels := executor.versionLabels(ctx, command.OwnerID, command.SessionID)
 		if namesVersion(text, labels[source.ID]) || namesAnotherVersion(text, source.ID, labels) ||
@@ -391,10 +448,12 @@ func (executor *Executor) otherPart(ctx context.Context, command chat.ToolComman
 		}
 		// The option they picked may write the part in its description only.
 		if meant, _ = executor.partsWritten(ctx, command, source, executor.pickedOptionText(ctx, command)); len(meant) == 0 {
-			meant = executor.refusedParts(ctx, command, latest, source)
+			if meant = executor.refusedParts(ctx, command, latest, source); len(meant) > 0 && executor.refuses(ctx, command, text) {
+				return "" // They meant none of those: partQuestion asks.
+			}
 		}
 		if earlier := executor.latestUserIndex(command.History, latest); len(meant) == 0 && earlier >= 0 && executor.answersCard(ctx, command) {
-			meant, whole = executor.partsWritten(ctx, command, source, command.History[earlier].Content)
+			meant, whole = executor.partsMeant(ctx, command, source, command.History[earlier].Content)
 		}
 		if len(meant) == 0 && !whole {
 			meant = executor.offeredParts(ctx, command, latest, source)
@@ -403,14 +462,14 @@ func (executor *Executor) otherPart(ctx context.Context, command chat.ToolComman
 			return "" // Asked about some parts, they answered with the number of this one.
 		}
 	}
-	return executor.partCorrection(command, arguments, source, meant, whole)
+	return executor.partCorrection(command, arguments, source, template, meant, whole)
 }
 
 // partCorrection is the text that hands a call back when it works on none of
 // the parts the person meant; "" when it does, or when they meant the whole.
 func (executor *Executor) partCorrection(command chat.ToolCommand, arguments map[string]json.RawMessage, source generation.Task,
-	meant []int, whole bool) string {
-	template, handle := executor.chat.Processing.PartCorrection, handleOf(command, source.ID)
+	template string, meant []int, whole bool) string {
+	handle := handleOf(command, source.ID)
 	if whole || len(meant) == 0 || slices.Contains(meant, 0) || slices.Contains(meant, executor.callPart(command, arguments, source)) {
 		return ""
 	}
@@ -448,19 +507,106 @@ func (executor *Executor) splitSourceQuestion(ctx context.Context, command chat.
 	if part > 0 || !split() {
 		return ""
 	}
-	var parts []int
-	for _, asset := range source.Assets {
-		if asset.Role == modelRole && asset.StorageKey != "" {
-			parts = append(parts, asset.Ordinal)
-		}
-	}
-	slices.Sort(parts)
-	if parts = slices.Compact(parts); len(parts) < 2 {
-		return "" // One part is the whole model.
+	parts := splitParts(source)
+	if len(parts) == 0 {
+		return ""
 	}
 	handle := handleOf(command, source.ID)
-	names := partName(handle, parts[0]) + " … " + partName(handle, parts[len(parts)-1])
+	names := partName(handle, parts[0].Ordinal) + " … " + partName(handle, parts[len(parts)-1].Ordinal)
 	return executor.fillText(command, template, "{source}", handle, "{parts}", names)
+}
+
+// splitParts are the saved files of a split model by their number, none for any
+// other model or a split into one part, which is the whole model.
+func splitParts(source generation.Task) []generation.Asset {
+	if !slices.ContainsFunc(source.Assets, func(asset generation.Asset) bool { return asset.Role == "parts_manifest" }) {
+		return nil
+	}
+	parts := slices.DeleteFunc(slices.Clone(source.Assets), func(asset generation.Asset) bool { return asset.Role != modelRole || asset.StorageKey == "" })
+	slices.SortStableFunc(parts, func(left, right generation.Asset) int { return left.Ordinal - right.Ordinal })
+	parts = slices.CompactFunc(parts, func(left, right generation.Asset) bool { return left.Ordinal == right.Ordinal })
+	if len(parts) < 2 {
+		return nil
+	}
+	return parts
+}
+
+// firstPartNote says that a step whose call names a whole split model took one
+// part's file only, the first one the service takes (#1476). A paid step asks instead; a free one runs.
+func (executor *Executor) firstPartNote(command chat.ToolCommand, source generation.Task, used int) string {
+	template := executor.chat.Processing.FirstPartOnly
+	parts := splitParts(source)
+	var arguments map[string]json.RawMessage
+	if template == "" || len(parts) == 0 || used == 0 || json.Unmarshal(command.Call.Arguments, &arguments) != nil ||
+		executor.callPart(command, arguments, source) != 0 {
+		return ""
+	}
+	handle := handleOf(command, source.ID)
+	return executor.fillText(command, template, "{source}", handle, "{part}", partName(handle, used))
+}
+
+// panelPartQuestion asks which part of a split model a paid operation picked in
+// the 加工 panel works on, when its source was left to the Agent (#1476). The
+// panel binds the first file for the whole model, and its call names files, not
+// handles, so the text lists the file of each part. "" lets it go on.
+func (executor *Executor) panelPartQuestion(ctx context.Context, command chat.ToolCommand, offering generation.Offering, named bool) (string, error) {
+	template, snapshot := executor.chat.Processing.SplitSourcePanel, command.Options.Harness
+	bound := snapshot.BoundSources()
+	if template == "" || !resolve.AgentSource(snapshot.Selection) || len(bound) != 1 || !chargesForModel(offering) || command.Options.PlanContinuation != "" {
+		return "", nil
+	}
+	source, err := executor.gateway.Get(ctx, generation.OwnerID(command.OwnerID), generation.TaskID(bound[0].TaskID))
+	if err != nil {
+		return "", err
+	}
+	parts, part := splitParts(source), assetPart(source, bound[0].AssetID)
+	if len(parts) == 0 {
+		return "", nil
+	}
+	latest, asked, proposed, text := executor.latestUserIndex(command.History, len(command.History)), false, false, ""
+	if latest >= 0 && !command.History[latest].ServerGenerated {
+		text = command.History[latest].Content
+		for _, message := range command.History[executor.latestUserIndex(command.History, latest)+1 : latest] {
+			asked = asked || slices.ContainsFunc(message.ToolCalls, func(call chat.ToolCall) bool {
+				return call.TaskID == "" && call.Name == command.Call.Name
+			})
+			proposed = proposed || slices.ContainsFunc(message.ToolCalls, func(call chat.ToolCall) bool {
+				return call.TaskID == "" && call.Name == command.Call.Name && strings.Contains(string(call.Arguments), `"`+bound[0].AssetID+`"`)
+			})
+		}
+	}
+	reads := func(part int) partReading {
+		return executor.readsPartIn(text, part, func(mention numberMention) bool {
+			return asked || mention.clear || mention.numbered || mention.ordinal
+		})
+	}
+	var questioned []int
+	if asked {
+		questioned = []int{0}
+	}
+	// Every part takes a call that names its file.
+	picked := reads(part) == partPicked || named && executor.picksAll(text, questioned)
+	other := slices.ContainsFunc(parts, func(asset generation.Asset) bool { return asset.Ordinal != part && reads(asset.Ordinal) == partPicked })
+	left := 0
+	for _, asset := range parts {
+		if reads(asset.Ordinal) != partNotPicked {
+			left++
+		}
+	}
+	words := executor.chat.Processing.PartAnswer
+	all := executor.readsAll(text, append(slices.Clone(words.WholeWords), words.AllWords...))
+	// "不要 1 号" does not say which of the others, "都不要" picks none.
+	unclear := left > 1 && left < len(parts) && all != partPicked && !(proposed && part != parts[0].Ordinal) || asked && all == partNotPicked
+	// A file the Agent names after it asked, or one past the first, was chosen.
+	chosen := part != parts[0].Ordinal || named && asked
+	if picked || chosen && !other && !unclear && reads(part) != partNotPicked && !(asked && executor.refuses(ctx, command, text)) {
+		return "", nil
+	}
+	files := make([]string, 0, len(parts))
+	for _, asset := range parts {
+		files = append(files, "#"+strconv.Itoa(asset.Ordinal)+" = "+string(asset.ID))
+	}
+	return executor.fillText(command, template, "{source}", string(source.ID), "{parts}", strings.Join(files, ", ")), nil
 }
 
 // splitPlanText refuses a paid step after a split in one plan: a step takes one
@@ -531,7 +677,8 @@ func (executor *Executor) splitRevisionQuestion(ctx context.Context, command cha
 // meansFirstPart tells a plan on the first part of a split model from one on the
 // whole, which stores the same file: the person's latest message writes that
 // part and no other, or answers with its number after a paid revision of this
-// free plan was refused. A part they declined ("不要 1 号") is not meant.
+// free plan was refused. A part they declined ("不要 1 号", "1 号不要") or only
+// asked about is not meant.
 func (executor *Executor) meansFirstPart(ctx context.Context, command chat.ToolCommand, source generation.Task, planID string,
 	pays func(reviseProcessingArguments) bool) bool {
 	latest := executor.latestUserIndex(command.History, len(command.History))
@@ -539,15 +686,15 @@ func (executor *Executor) meansFirstPart(ctx context.Context, command chat.ToolC
 		return false
 	}
 	text := command.History[latest].Content
-	if executor.declines(text, handleOf(command, source.ID)) || executor.declines(text, "1") {
+	if executor.declines(text, handleOf(command, source.ID)) {
 		return false
 	}
 	other := func(part int) bool { return part != 1 }
-	if written, whole := executor.partsWritten(ctx, command, source, text); len(written) > 0 || whole {
+	if written, whole := executor.partsMeant(ctx, command, source, text); len(written) > 0 || whole {
 		return !whole && !slices.ContainsFunc(written, other)
 	}
-	if !writesNumber(text, 1) || slices.ContainsFunc(source.Assets, func(asset generation.Asset) bool {
-		return asset.Role == modelRole && asset.Ordinal > 1 && writesNumber(text, asset.Ordinal)
+	if executor.readsPart(text, 1, true) != partPicked || slices.ContainsFunc(source.Assets, func(asset generation.Asset) bool {
+		return asset.Role == modelRole && asset.Ordinal > 1 && executor.readsPart(text, asset.Ordinal, true) == partPicked
 	}) {
 		return false
 	}
@@ -586,34 +733,4 @@ func splits(offering generation.Offering) bool {
 // allCharge reports that whichever of the services runs, it is paid.
 func allCharge(candidates []selectedOffering) bool {
 	return len(candidates) > 0 && !slices.ContainsFunc(candidates, func(candidate selectedOffering) bool { return !chargesForModel(candidate.offering) })
-}
-
-// choosesPart: the person was asked about a split model or parts of it, and
-// their answer has the number of the part ("3 号"). The label of a card's option
-// ("方案 3") is one only when the whole was asked about.
-func (executor *Executor) choosesPart(ctx context.Context, command chat.ToolCommand, answer string, asked []int, part int) bool {
-	return part > 0 && len(asked) > 0 && writesNumber(answer, part) && (slices.Contains(asked, 0) || !executor.answersCard(ctx, command))
-}
-
-// writesNumber finds a number that stands alone in a text. One in a word or in
-// another number ("3D", "v3", "3.5", "3%"), or that counts something ("3 个", "3 天"), is
-// none; "part3" is one.
-func writesNumber(text string, number int) bool {
-	text, digits := strings.ToLower(text), strconv.Itoa(number)
-	word := func(char byte) bool { return char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || char == '_' }
-	for offset := 0; ; {
-		at := strings.Index(text[offset:], digits)
-		if at < 0 {
-			return false
-		}
-		before, after := strings.TrimSuffix(text[:offset+at], "part"), text[offset+at+len(digits):]
-		offset += at + len(digits)
-		if before != "" && (word(before[len(before)-1]) || before[len(before)-1] == '.') ||
-			after != "" && (word(after[0]) || after[0] == '%') || len(after) > 1 && after[0] == '.' && word(after[1]) {
-			continue
-		}
-		if counted, _ := utf8.DecodeRuneInString(strings.TrimLeft(after, " ")); !strings.ContainsRune("个张种次遍套份倍步天秒分小周月年万千百元积米厘毫", counted) {
-			return true
-		}
-	}
 }

@@ -99,6 +99,12 @@ const (
 	// ReasonRevisionOutsidePlan refuses a revision that is not covered by the
 	// approved steps, contingencies or budget (#251).
 	ReasonRevisionOutsidePlan = "plan_revision_outside_plan"
+	// ReasonEnded: the person ended a paused plan whose step's present attempt
+	// was never submitted (#1432); an earlier attempt of it may have run and
+	// failed or been canceled. ReasonEndedUnverified: its earlier Task was canceled or
+	// its record is gone, so that run may have been charged. Neither goes on.
+	ReasonEnded           = "plan_ended"
+	ReasonEndedUnverified = "plan_ended_unverified"
 )
 
 var (
@@ -124,9 +130,13 @@ type Step struct {
 	// new keys a reconcile after a cancel takes; only this one is capped by
 	// MaxAgentStepRetries. It is always written, so a step stored before it
 	// existed is told apart on load (see UnmarshalJSON).
-	AgentRetries int    `json:"agent_retries"`
-	Failure      string `json:"failure,omitempty"`
-	Retryable    bool   `json:"retryable,omitempty"`
+	AgentRetries int `json:"agent_retries"`
+	// Refreezes counts how often in a row the worker prepared this step again by
+	// itself because its frozen input was stale when submitted (#1443); see
+	// maxRefreezes. A stop or an accepted submission starts it over.
+	Refreezes int    `json:"refreezes,omitempty"`
+	Failure   string `json:"failure,omitempty"`
+	Retryable bool   `json:"retryable,omitempty"`
 	// Resumable marks a PAUSED step that Resume may continue after the user
 	// confirms the current cost; unreconciled submissions are never resumable.
 	Resumable bool `json:"resumable,omitempty"`
@@ -214,9 +224,10 @@ type Plan struct {
 	RequestHash   string             `json:"-"`
 	CreatedAt     time.Time          `json:"created_at"`
 	UpdatedAt     time.Time          `json:"updated_at"`
-	// Origin is agent or browser. It is internal: the public projection does
-	// not need to tell a client which one started the plan.
-	Origin string `json:"-"`
+	// Origin is agent, browser or delivery. The 加工 panel reads it, so a format
+	// conversion of the platform does not hide a plan that waits for the person
+	// (#1455). The store keeps it in its own column.
+	Origin string `json:"origin,omitempty"`
 }
 
 type StepRequest struct {
@@ -287,6 +298,8 @@ type ResumeCommand struct {
 	// shows at today's price without storing it. Without it the stored price
 	// stands for what they saw (#1358).
 	ExpectedPrice *Price `json:"expected_price,omitempty"`
+	// EndPlan ends the plan instead of continuing it (#1432); see end.
+	EndPlan bool `json:"end_plan,omitempty"`
 }
 
 type Gateway interface {
@@ -935,6 +948,9 @@ func (s *Service) Resume(ctx context.Context, command ResumeCommand) (Plan, erro
 	if plan.Version != command.ExpectedPlanVersion || plan.State != Paused {
 		return Plan{}, ErrConflict
 	}
+	if command.EndPlan {
+		return s.end(ctx, plan)
+	}
 	// A checkpoint failure pauses the plan with no paused step. The person may
 	// continue past it: the check is waived (recorded with a resolution), and
 	// the next step starts under the approved plan. This is the panel's escape
@@ -1288,7 +1304,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 				return s.stop(ctx, plan, step, Paused, ReasonSubmitUnreconciled)
 			}
 			step.TaskID, step.State, plan.State = recovered.ID, Running, Running
-			step.Failure, step.SubmissionUncertain, step.QueuedUntil = "", false, nil
+			step.Failure, step.SubmissionUncertain, step.QueuedUntil, step.Refreezes = "", false, nil, 0
 			plan.Failure, plan.UpdatedAt = "", time.Now().UTC()
 			return s.savePlan(ctx, plan)
 		case generation.IsCode(lookupErr, generation.ErrNotFound):
@@ -1423,7 +1439,7 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 			return s.stop(ctx, plan, step, Paused, ReasonSubmitUnknown)
 		}
 		step.TaskID, step.State, plan.State = accepted.TaskID, Running, Running
-		step.Failure, step.SubmissionUncertain, step.QueuedUntil = "", false, nil
+		step.Failure, step.SubmissionUncertain, step.QueuedUntil, step.Refreezes = "", false, nil, 0
 		plan.UpdatedAt = time.Now().UTC()
 		return s.savePlan(ctx, plan)
 	}
@@ -1473,6 +1489,7 @@ func replayRejected(err error) bool {
 
 func (s *Service) stop(ctx context.Context, plan *Plan, step *Step, state, reason string) error {
 	step.State, step.Failure, plan.State, plan.Failure = state, reason, state, reason
+	step.Refreezes = 0
 	if reason == ReasonSubmitUnknown {
 		step.SubmissionUncertain = true
 	}

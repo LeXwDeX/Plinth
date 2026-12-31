@@ -69,13 +69,11 @@ describe('the model picker without an Agent scope picker (#103)', () => {
     }
   });
 
-  it('writes a 2D or 3D pick through the serial lock writer and rolls back with a toast on failure', () => {
+  it('picks and clears through the shared, serialized lock write (#1440)', () => {
     const source = readFileSync(new URL('./model-picker.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('pickExplicitModel3D');
-    expect(source).toContain('pickExplicitModelImage');
-    expect(source).toContain('setModel(domain, previous)');
-    expect(source).toContain("toast.error(schemaText(schema, 'ui.studio.picker.lock_failed'))");
-    // The old fire-and-forget call swallowed every failure.
-    expect(source).not.toContain('.catch(() => undefined)');
+    expect(source).toContain('const pickModel = usePickGenerationModel();');
+    expect(source).toContain('onPick: (key) => pickModel(domain, key)');
+    expect(source).toContain('clear: () => pickModel(domain, null)');
+    expect(source).not.toContain('setModel');
   });
 });

@@ -737,6 +737,12 @@ func (executor *Executor) modelChoiceOf(command chat.ToolCommand, offering gener
 func (executor *Executor) modelChoiceFor(ctx context.Context, command chat.ToolCommand, offering generation.Offering,
 	input json.RawMessage) *modelChoice {
 	choice := executor.stepModelChoice(ctx, command, offering, input)
+	// The Agent often writes the card's model in its call as well: the person
+	// still picked it (#1445).
+	if picked := command.ChoiceScope.ModelFor(command.Tool.Name, offering.Capability); choice != nil &&
+		choice.Source == "agent" && picked != "" && modelMatches(offering, picked) {
+		return &modelChoice{Source: "user", Planned: true}
+	}
 	if choice == nil || choice.Source == "user" || choice.Source == "agent" {
 		return choice
 	}

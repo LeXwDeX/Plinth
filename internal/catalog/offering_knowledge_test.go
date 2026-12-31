@@ -61,8 +61,9 @@ func TestDefaultCatalogGivesEveryEnabledGenerationOfferingKnowledge(t *testing.T
 	// #1119 adds the two Nano Banana 3 Offerings: 26; #1124 removes the two Gemini 3 Pro
 	// Image Offerings: 24. #1459 adds the three Tripo H3.5 Offerings: 27.
 	// #1471 puts the two Meshy Nano Banana 3 Offerings in place of four: 25.
-	if count != 25 {
-		t.Fatalf("enabled generation offerings = %d, want 25", count)
+	// #1480 adds the two Qwen-Image 3.5 Offerings: 27.
+	if count != 27 {
+		t.Fatalf("enabled generation offerings = %d, want 27", count)
 	}
 }
 

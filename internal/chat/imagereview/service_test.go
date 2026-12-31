@@ -178,6 +178,7 @@ func cropService(t *testing.T, inputs InputAssetReader, crop catalog.ChatVisionC
 		UnknownHandleTemplate: "unknown {handle}", WrongHandleKindTemplate: "kind {handle}",
 		VisionInlineMaxBytes: 1 << 20,
 		Vision:               &catalog.ChatVisionSchema{Crop: crop},
+		VisionDerivative:     catalog.ChatVisionDerivativeSchema{FlattenColor: "#ffffff"},
 	}
 	review := catalog.ChatImageReviewSchema{
 		Limits:                  catalog.ImageInspectLimitsSchema{MaxBytes: 1 << 20, MaxPixels: 1 << 20},
@@ -269,6 +270,36 @@ func TestInspectImageCropKeepsOriginalPixelsAndOwnership(t *testing.T) {
 	}
 	if decoded.Bounds().Dx() != 40 || decoded.Bounds().Dy() != 40 {
 		t.Fatalf("crop pixels = %v", decoded.Bounds())
+	}
+}
+
+// #1480: a crop is sent as JPEG, so a transparent picture is composited over
+// the Schema colour first. Neither the colour kept under its clear pixels
+// (Qwen-Image 3.5: purple at alpha 0 and 1) nor black shows through.
+func TestCropOfATransparentPictureShowsTheSchemaBackground(t *testing.T) {
+	cutOut := image.NewNRGBA(image.Rect(0, 0, 64, 64))
+	for index := 0; index < len(cutOut.Pix); index += 4 {
+		copy(cutOut.Pix[index:], []byte{165, 57, 209, byte(index / 4 % 2)})
+	}
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, cutOut); err != nil {
+		t.Fatal(err)
+	}
+	svc := cropService(t, fakeInputs{data: encoded.Bytes()}, catalog.ChatVisionCropSchema{
+		Enabled: true, Detail: "high", TokenCost: 1105, RegionArgument: "region", ShowPictureArgument: "show_picture",
+		MinimumSidePixels: 8, MaximumPixels: 1 << 20, PictureLabelTemplate: "[crop {handle}]",
+	})
+	result, err := svc.Inspect(context.Background(), cropCommand(
+		`{"image":"@img1","region":{"x":0,"y":0,"width":0.5,"height":0.5},"show_picture":true}`))
+	if err != nil || result.Error != "" || len(result.Pictures) != 2 {
+		t.Fatalf("result = %+v, %v", result, err)
+	}
+	decoded, err := visionview.DecodeDataURI(result.Pictures[1].URL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := color.NRGBAModel.Convert(decoded.At(16, 16)).(color.NRGBA); min(got.R, got.G, got.B) < 250 {
+		t.Fatalf("a clear pixel of the crop shows as %v, want white", got)
 	}
 }
 

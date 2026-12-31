@@ -62,7 +62,7 @@ func TestRenderSelectionPreviewDimsKeptAndTintsSelected(t *testing.T) {
 		}
 	}
 	encoded, err := imaging.RenderSelectionPreview(pngBytes(t, picture), pngBytes(t, mask), imageinspect.Limits{}, imaging.SelectionPreviewStyle{
-		MaxPixels: 1000, DimOpacity: 0.5, TintColor: "#0000ff", TintOpacity: 0.5,
+		MaxPixels: 1000, DimOpacity: 0.5, TintColor: "#0000ff", TintOpacity: 0.5, BackgroundColor: "#ffffff",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func TestRenderSelectionPreviewRespectsThePixelBound(t *testing.T) {
 		}
 	}
 	encoded, err := imaging.RenderSelectionPreview(pngBytes(t, picture), pngBytes(t, mask), imageinspect.Limits{}, imaging.SelectionPreviewStyle{
-		MaxPixels: 2500, DimOpacity: 0.5, TintColor: "#ff8a00", TintOpacity: 0.5,
+		MaxPixels: 2500, DimOpacity: 0.5, TintColor: "#ff8a00", TintOpacity: 0.5, BackgroundColor: "#ffffff",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +124,7 @@ func headerOnlyPNG(width, height uint32) []byte {
 // bound (style.MaxPixels) is not an input bound.
 func TestRenderSelectionPreviewRefusesOversizedInputsBeforeDecoding(t *testing.T) {
 	limits := imageinspect.Limits{MaxBytes: 1 << 20, MaxPixels: 40_000_000}
-	style := imaging.SelectionPreviewStyle{MaxPixels: 2500, TintColor: "#ff8a00"}
+	style := imaging.SelectionPreviewStyle{MaxPixels: 2500, TintColor: "#ff8a00", BackgroundColor: "#ffffff"}
 	small := pngBytes(t, solid(100, 100, color.NRGBA{R: 200, A: 255}))
 	huge := headerOnlyPNG(50_000, 50_000)
 	if _, err := imaging.RenderSelectionPreview(huge, small, limits, style); !errors.Is(err, imageinspect.ErrTooLarge) {
@@ -139,5 +139,31 @@ func TestRenderSelectionPreviewRefusesOversizedInputsBeforeDecoding(t *testing.T
 	// A 4K picture stays within the shipped limit.
 	if _, err := imageinspect.Config(headerOnlyPNG(3840, 2160), limits); err != nil {
 		t.Fatalf("4K header: %v", err)
+	}
+}
+
+// #1480: a real transparent picture keeps a colour under its clear pixels
+// (Qwen-Image 3.5: purple at alpha 0 and 1). The opaque preview shows the
+// declared background there, at the picture's own size and scaled down.
+func TestRenderSelectionPreviewCompositesClearPixels(t *testing.T) {
+	picture := solid(40, 40, color.NRGBA{R: 165, G: 57, B: 209, A: 1})
+	for y := range 40 {
+		for x := range 20 {
+			picture.SetNRGBA(x, y, color.NRGBA{R: 165, G: 57, B: 209})
+		}
+	}
+	mask := solid(40, 40, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+	for _, pixels := range []int64{1600, 100} {
+		encoded, err := imaging.RenderSelectionPreview(pngBytes(t, picture), pngBytes(t, mask), imageinspect.Limits{},
+			imaging.SelectionPreviewStyle{MaxPixels: pixels, TintColor: "#0000ff", BackgroundColor: "#ffffff"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		preview := decodeNRGBA(t, encoded)
+		for index := 0; index < len(preview.Pix); index += 4 {
+			if got := preview.Pix[index : index+4]; min(got[0], got[1], got[2]) < 253 || got[3] != 255 {
+				t.Fatalf("%d pixels: a clear pixel shows as %v, want white", pixels, got)
+			}
+		}
 	}
 }

@@ -37,6 +37,13 @@ func seedRunList(t *testing.T, lists *AssetListRepository, listID string, count 
 			"owner-a", fmt.Sprintf("aitem_%s_%d", listID, index), fmt.Sprintf("Item %d", index)))
 	}
 	proposeAssetList(t, lists, newAssetList(listID, "owner-a", "prj_1", "ses_1", "req_"+listID), items...)
+	// Only a confirmed list has items to make (#1477); a project has one, the
+	// first seeded here.
+	if _, err := lists.db.Exec(`UPDATE asset_lists SET status = ? WHERE id = ? AND NOT EXISTS (
+		SELECT 1 FROM asset_lists c WHERE c.project_id = asset_lists.project_id AND c.status = ?)`,
+		assetlist.StatusConfirmed, listID, assetlist.StatusConfirmed); err != nil {
+		t.Fatalf("confirm %s: %v", listID, err)
+	}
 	return items
 }
 
@@ -999,5 +1006,30 @@ func TestAssetListRunRepositoryConfirmedListsWithoutRun508(t *testing.T) {
 	}
 	if none, err := runs.ConfirmedListsWithoutRun(ctx, 0); err != nil || len(none) != 0 {
 		t.Fatalf("zero limit = %+v, %v", none, err)
+	}
+}
+
+// #1477: a run left running for a list that was already replaced claims nothing.
+func TestAssetListRunRepositoryClaimItemSkipsAReplacedList1477(t *testing.T) {
+	for _, state := range []string{assetlist.StateTodo, assetlist.StateReturned} {
+		t.Run(state, func(t *testing.T) {
+			repository, lists, runs, _ := newAssetListRunRepositories(t)
+			ctx := context.Background()
+			seedRunList(t, lists, "alist_1", 1)
+			if _, err := runs.CreateRun(ctx, newAssetListRun("run_1", "owner-a", "prj_1", "alist_1", assetlist.RunRunning)); err != nil {
+				t.Fatal(err)
+			}
+			for _, statement := range []string{
+				`UPDATE asset_lists SET status = 'superseded'`,
+				`UPDATE asset_list_items SET state = '` + state + `'`,
+			} {
+				if _, err := repository.db.Exec(statement); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if item, found, err := runs.ClaimItem(ctx, "owner-a", "alist_1", assetListTestNow); err != nil || found {
+				t.Fatalf("claim on a replaced list = %+v, %v, %v; want nothing", item, found, err)
+			}
+		})
 	}
 }

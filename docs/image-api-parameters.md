@@ -2,13 +2,14 @@
 
 核对日期：2026-09-27。范围为 catalog 已登记的图片模型：2026-09-27 核对时是五个模型共十个 Offering；2026-12-10 起 Nano Banana 3（#1119，见「Nano Banana 3（原生 generateContent）」一节）取代已下线的 Gemini 3 Pro Image（#1124），2026-12-30 起 Meshy 的 Nano Banana 3 取代 Meshy Nano Banana Pro 与 2（#1471），现为 Meshy Nano Banana 3、GPT Image 2.6 Sunburst、Nano Banana 3、Seedream 5.5，Offering 以 Catalog 为准。新增模型仍需配置模型身份、接线及可用性，不能由通用协议执行器推断。
 
-质量参数（产品设计宗旨「最新 API、最高质量」，见 `provider-schema-architecture.md`）由后端固定（`fixed`），用户与 Agent 不能选择（即梦 `size` 除外，见本段后文）。GPT 固定 `quality=max`、`output_format=png`；Nano Banana 3 的 `image_size` 默认 4K；Seedream 5.5 `size` 只列每个比例的最高档（默认 2880x2880）；已删除的 4.5 曾用 `forced_when` 把低档升到同比例最高档（#840、#933）；Meshy `nano-banana-3` 没有质量或分辨率参数，官方也没有给出像素尺寸。下文 2026-09-27 及更早的探针记录是历史证据，其中的默认值（如 Gemini 1K、GPT WebP、Seedream 2K）不是现行配置。
+质量参数（产品设计宗旨「最新 API、最高质量」，见 `provider-schema-architecture.md`）由后端固定（`fixed`），用户与 Agent 不能选择（即梦与百炼的 `size` 除外，见本段后文）。GPT 固定 `quality=max`、`output_format=png`；Nano Banana 3 的 `image_size` 默认 4K；Seedream 5.5 `size` 只列每个比例的最高档（默认 2880x2880）；已删除的 4.5 曾用 `forced_when` 把低档升到同比例最高档（#840、#933）；Meshy `nano-banana-3` 没有质量或分辨率参数，官方也没有给出像素尺寸。下文 2026-09-27 及更早的探针记录是历史证据，其中的默认值（如 Gemini 1K、GPT WebP、Seedream 2K）不是现行配置。
 
 当前启用身份（OpenAI 与 Google 在两类能力上各只有一个活跃模型；Meshy 两类能力仍各有两个活跃身份）：
 
 - OpenAI：`gpt-image-2.6-sunburst`（2026-11-09 上游网关由 2.5 升级为 2.6，2.5 已不可用，#224；`gpt-image-2`、`gpt-image-2.5-sunburst` 仅保留在历史任务快照与展示映射中，会话中保存的 2.5 选择经 `retired_generation_models` 自动改用 2.6）。
 - Google：只有 `gemini-nano-banana-3`（Nano Banana 3，原生 `generateContent`，#1119，见下文「Nano Banana 3（原生 generateContent）」）。`gemini-3-pro-image`（Pro）上游网关已下线，自 #1124 起从 Catalog 删除（连同它的 OpenAI 兼容 chat/completions 连接 `gemini-images`），经 `retired_generation_models` 把会话里按模型名保存的选择迁到 Nano Banana 3；历史任务仍按冻结的 Offering 快照读取和下载。`gemini-3.1-flash-image` 不在目录中：内网 llms 网关对该模型名返回 `model not supported by any target`（2026-09-27 用 gemini 密钥逐名实测），不保留禁用占位。
 - 即梦：`doubao-seedream-5-5-261028`（#819）。Seedream 4.5（`doubao-seedream-4-5-251128`）2026-11-24 已由方舟下线，2026-11-29 的回归里全部返回 `InvalidEndpoint.ClosedEndpoint`，已停用并经 `retired_generation_models` 把旧选择迁到 5.5（#840）；两个 4.5 Offering 已从 Catalog 删除（#933，推翻“仍留在 Catalog”），历史任务靠任务冻结的 Offering 快照继续可读。
+- 阿里云百炼：`qwen-image-3.5`（#1480），只供手动选择，不进用途推荐（例外：没有指定模型、要求透明背景，而可用的 2D 供应商只有 Meshy 与百炼时会自动选它），见下文「Qwen-Image 3.5（阿里云百炼）」。
 - Offering ID 保持不变（如 `openai/gpt-image-2/image-to-image`），是历史任务与既有客户端提交的稳定路由键；模型身份来自 `model_id`。
 
 ## 参数覆盖
@@ -19,6 +20,7 @@
 | GPT Image 2.6 Sunburst | 文生图 JSON `images/generations`；图生图 multipart `images/edits` | auto、预设与自定义 WxH；边长为 16 倍数、最长 3840、比例至 3:1、总像素 655360–8294400 | quality（含 xhigh / max）、n、PNG/JPEG/WebP、压缩、背景、moderation、16 张参考图、PNG 蒙版 |
 | Nano Banana 3 | Google 原生 `generateContent`（`v1beta/models/gemini-nano-banana-3:generateContent`，`x-goog-api-key`） | 10 种比例（1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9）；1K / 2K / 4K（官方表另有 1:4、4:1、1:8、8:1 与 8K，平台不开放） | `contents[0].parts` 放提示词与参考图 `inlineData`；`generationConfig.imageConfig` 放 `aspectRatio` 与 `imageSize`；最多 14 张参考图；真实探测覆盖 1K 文生图与图生图、2K 3:4 文生图，以及 4K 的 1:1、16:9、3:4 文生图与 1:1 图生图（#1119、#1124） |
 | Seedream 5.5 | Ark v3 images/generations | 只发明确 WxH，默认 2880x2880；总像素 921600–8294400，没有 4K 档 | 固定 PNG 与无水印、`background` 可选透明、无组图、最多 10 张参考图（#819；按官方文档构造，未做真实调用） |
+| Qwen-Image 3.5 | 百炼 OpenAI 兼容 `images/generations`（JSON，文生图与图生图同一端点） | 只发明确 WxH，默认 2048x2048；总像素 262144–4194304，比例至 8:1，最高 2K | 固定 1 张、PNG、无水印；`background`（透明时发 `force_rgba: true`）、`prompt_extend`（默认显式发 `false`）、图生图 `consistent_edit`；最多 10 张参考图（#1480；透明底文生图与持续编辑各有一次经模型网关的真实样本，其余按官方文档构造） |
 | Seedream 4.5（已停服并从 Catalog 删除，#840、#933） | Ark v3 images/generations | 2K / 4K 与自定义 WxH；总像素 3686400–16777216 | 连续组图、max_images、水印、URL/base64 响应、standard 提示优化、14 张参考图；参考图与输出图合计不超过 15。仅作历史记录，fake 与 Catalog 都不再提供 |
 
 尺寸范围与选项以 `internal/catalog/default_catalog.json` 为执行真源。GPT Image 2.5 超过 2560×1440 的输出属于实验尺寸（catalog `max_pixels` 仍按官方上限 8294400 声明，超过 3686400 视为实验）。PNG 下省略压缩参数；JPEG 与透明背景的组合在服务端拒绝。Meshy 不发送文档未声明的 negative_prompt。Seedream 不声明旧模型 seed 或新版其他模型才有的格式选项。
@@ -101,6 +103,19 @@ GPT Image 2 文生图和图生图、Seedream 4.5、Meshy Nano Banana Pro/2（已
   上游没给透明图时任务照常成功，由 `inspect_image` 的 `alpha` 检查指出，再走去背景。
   依据是 2026-12-11 的两次真实调用（1:1、1K，文生图与带参考图的图生图各一次，记录在 #1150，样本未入库）；2K、4K（PNG 粗估约 30 MB，`max_bytes` 为 50 MB）与发丝、玻璃等复杂部件没有验证。
 
+## Qwen-Image 3.5（阿里云百炼）
+
+依据：[API 参考](https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference)、[模型页](https://help.aliyun.com/zh/model-studio/qwen-image-3-5)、[错误码](https://help.aliyun.com/zh/model-studio/error-code)，均 2026-12-31 读取。fake 为 `bailian/compatible-mode-v1`。真实证据只有 2026-12-31 经模型网关（提供同一 OpenAI 兼容图片接口，上游为百炼）的几次调用，没有直连百炼官方地址；已入库的样本是透明底文生图、持续编辑图生图与两者同开的拒绝，哪些行为仍按文档构造见 [登记表](fake-register.md) `bailian-compatible-mode-v1/*`。
+
+- **连接**：`bailian-images`，地址与 key 是 `DASHSCOPE_BASE_URL`、`DASHSCOPE_API_KEY`，缺任一项两个 Offering 不可用（见 [Provider 配置](provider-configuration.md)）。
+- **尺寸**：平台只发明确宽x高，不用 `auto`（#267）。预设是各比例接近上限的尺寸：`2048x2048`、`2688x1512`、`1512x2688`、`2304x1728`、`1728x2304`、`2496x1664`、`1664x2496`。
+- **透明背景**：`background=transparent` 发 `force_rgba: true`，自动发 `false`。官方要求提示词里同时写明哪些区域透明。真实的透明图（2048x2048，一张）背景 alpha 是 0 到 2 而不是严格 0，透明像素里还留着紫色 RGB，所以转 JPEG、铺底或做预览时必须按 alpha 合成，不能直接丢掉 alpha。
+- **提示词改写**：官方 `prompt_extend` 默认 `true`，会再改写一次 Agent 写好的提示词，所以平台默认显式发 `false`，用户可以打开。改写方式与思考沿用官方默认，不给控件。
+- **持续编辑**：图生图的 `consistent_edit` 默认 `false`。它与透明背景互斥（官方规定）：界面上开了一个就锁住另一个，服务端按 `input_rules` 在建 Task 前拒绝，不静默改值。真实服务对两者同开答 400 `InvalidParameter`，`param` 为 null。
+- **参考图**：1–10 张，每张不超过 10 MB，宽高 1–8000，长短边比不超过 10:1；JPEG、PNG、WebP、GIF（官方另收 BMP、TIFF，平台不接收这两种上传）。以 data URI 数组发送。官方要求持续编辑用 RGB 参考图，所以只在开启时把透明处铺成白底，其他时候原样发送。
+- **固定与不支持**：`n=1`、`response_format=b64_json`、`watermark=false`；没有反向提示词与蒙版参数（经模型网关多带 `mask` 的一次真实图生图答 200，但没有按蒙版改，不排除网关先去掉了该字段，所以平台不提供圈选重绘）；`seed` 不开放。提示词官方只建议不超过 4500 Token，平台不设硬上限。
+- **计价缺口**：官方按张收人民币（北京）：输出面积不超过 2,250,000 像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元。`native_pricing` 不能按参考图数组的张数计数，也不能按输出面积分档，所以没有声明，提交前不显示人民币报价；`estimated_credits` 沿用同类 2D 的固定估值 6，官方标价写在模型说明里。
+
 ## 旧模型名兼容
 
 `gpt-image-2` → `gpt-image-2.5-sunburst` **不做别名映射，以新模型名为准**：
@@ -118,4 +133,5 @@ GPT Image 2 文生图和图生图、Seedream 4.5、Meshy Nano Banana Pro/2（已
 - [OpenAI 图片生成指南](https://platform.openai.com/docs/guides/image-generation)、[Images 创建](https://developers.openai.com/api/reference/resources/images/methods/generate)、[编辑](https://developers.openai.com/api/reference/resources/images/methods/edit)
 - [Gemini 3 Pro Image（企业代理平台）](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-pro-image)、[Gemini 3.1 Flash Image](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-1-flash-image)
 - [Gemini 图片生成](https://ai.google.dev/gemini-api/docs/image-generation)、[Interactions API](https://ai.google.dev/api/interactions-api-v1)
+- [千问图像生成与编辑 API](https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference)、[Qwen-Image 3.5 模型页](https://help.aliyun.com/zh/model-studio/qwen-image-3-5)
 - [Seedream 图片生成 API](https://docs.byteplus.com/api/docs/ModelArk/1824121)

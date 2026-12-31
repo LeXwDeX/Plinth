@@ -97,6 +97,8 @@ type ImageInputConstraint struct {
 	MinWidth  int64 `json:"min_width"`
 	MinHeight int64 `json:"min_height"`
 	MaxPixels int64 `json:"max_pixels"`
+	// MaxEdge bounds each side in pixels; 0 declares no bound (#1480).
+	MaxEdge int64 `json:"max_edge,omitempty"`
 	// MaxAspectRatio bounds the longer side over the shorter side (16 means
 	// [1/16, 16]); 0 declares no bound. Images are never resized to fit (#276).
 	MaxAspectRatio float64 `json:"max_aspect_ratio,omitempty"`

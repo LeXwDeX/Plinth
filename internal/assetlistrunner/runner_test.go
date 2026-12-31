@@ -235,6 +235,8 @@ type fakeLists struct {
 	// sourceSessionID is the session the list was proposed in (#329f), where
 	// the list-end summary is posted. Empty leaves the summary nowhere to go.
 	sourceSessionID string
+	// status is the stored list status; empty reads as a list still in effect.
+	status string
 }
 
 func (lists *fakeLists) Get(_ context.Context, ownerID, projectID, listID string) (assetlist.List, error) {
@@ -244,7 +246,7 @@ func (lists *fakeLists) Get(_ context.Context, ownerID, projectID, listID string
 	}
 	list := assetlist.List{
 		ID: listID, OwnerID: ownerID, ProjectID: projectID, Title: "List",
-		SourceSessionID: lists.sourceSessionID,
+		SourceSessionID: lists.sourceSessionID, Status: lists.status,
 	}
 	for _, item := range lists.runs.items {
 		if item.ListID == listID {
@@ -1716,7 +1718,24 @@ func (chatService *fakeChat) TurnEndedAwaitingApproval(turn chat.Turn) bool {
 
 // fakeApprovals answers whether a sub-session still has an undecided
 // approval card (#508).
-type fakeApprovals struct{ pending map[string]bool }
+type fakeApprovals struct {
+	pending map[string]bool
+	// running and refused are the session's approved step that is not over and
+	// the turn's refused card (#1422).
+	running map[string]bool
+	refused map[string]assetlist.ApprovalRefusal
+}
+
+func (approvals *fakeApprovals) ApprovedStepRunning(_ context.Context, _, sessionID string) (bool, error) {
+	return approvals.running[sessionID], nil
+}
+
+func (approvals *fakeApprovals) RefusedApproval(
+	_ context.Context, _, _, assistantMessageID string,
+) (assetlist.ApprovalRefusal, bool, error) {
+	refusal, found := approvals.refused[assistantMessageID]
+	return refusal, found, nil
+}
 
 func (approvals *fakeApprovals) PendingApproval(_ context.Context, _, sessionID string) (bool, error) {
 	return approvals.pending[sessionID], nil

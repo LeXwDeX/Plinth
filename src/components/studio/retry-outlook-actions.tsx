@@ -34,14 +34,16 @@ function showThreeViewCard(runId: string) {
 /**
  * Whether a newer refetch still stands for the failure, so the earlier cards stay put away: while it runs, once it
  * delivered, and after a failure its own card goes on from. One that was canceled, cleared, deleted or failed for good
- * (expired) leaves nothing to go on with, and the earlier cards are the way again.
+ * (expired) leaves nothing to go on with, and the earlier cards are the way again. So does a failed one of an earlier
+ * attempt (#1435): its retry is that attempt's, which this failure already was.
  */
-function takesOver(schema: ProductSchema, task: TrackedTask | undefined): boolean {
+function takesOver(schema: ProductSchema, task: TrackedTask | undefined, sourceTaskId: string): boolean {
   if (!task || task.notFound) return false;
   if (!task.terminal) return true;
   // A live event may end the task before its detail names the failure: only a canceled one has none to wait for.
   if (!task.failure) return findTaskState(schema.task_states, task.state)?.outcome !== 'canceled';
   const outlook = task.failure.retryOutlook;
+  if (outlook && outlook.sourceTaskId !== sourceTaskId) return false;
   return canRetryTask(task) || outlook?.refetchable === true || outlook?.retry === 'plan_step' || outlook?.retry === 'delivered';
 }
 
@@ -70,7 +72,7 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
   }, [answered, task.taskId]);
 
   if (!outlook || retried[task.taskId]) return null;
-  if (newer && newer !== task.taskId && takesOver(schema, newerTask)) return null;
+  if (newer && newer !== task.taskId && takesOver(schema, newerTask, outlook.sourceTaskId)) return null;
   const refetching = outlook.retry === 'refetching';
   const refetchable = outlook.refetchable && !refetching;
   const retryable = canRetryTask(task);
@@ -85,11 +87,12 @@ export function RetryOutlookActions({ task, testId, className }: { task: Tracked
 
   const refetch = async () => {
     if (!task.sessionId) return;
+    const source = outlook.refetchSourceTaskId ?? outlook.sourceTaskId;
     setBusy(true);
     try {
-      const result = await startRefetch(schema, outlook.sourceTaskId);
+      const result = await startRefetch(schema, source);
       if (!result.taskId) { // the source's detail explains why
-        openTask(outlook.sourceTaskId, task.capability);
+        openTask(source, task.capability);
         return;
       }
       registerTask({

@@ -359,6 +359,15 @@ func (r *AssetListRepository) Decide(ctx context.Context, decision assetlist.Dec
 				confirmed.ID, decision.OwnerID, decision.ProjectID, assetlist.StatusConfirmed); err != nil {
 				return fmt.Errorf("supersede confirmed asset list: %w", err)
 			}
+			// The replaced list makes nothing more (#1477): its run ends with it,
+			// so no todo or returned item is paid for and the new list can start.
+			if _, err := conn.ExecContext(ctx, `
+				UPDATE asset_list_runs SET status = ?, pause_reason = '', updated_at = ?
+				WHERE owner_id = ? AND list_id = ? AND status IN (?, ?, ?)`,
+				assetlist.RunStopped, now, decision.OwnerID, confirmed.ID,
+				assetlist.RunIdle, assetlist.RunRunning, assetlist.RunPaused); err != nil {
+				return fmt.Errorf("stop superseded asset list run: %w", err)
+			}
 		}
 		if _, err := conn.ExecContext(ctx, `
 			UPDATE asset_lists SET status = ?, decided_at = ?, decided_by = ?,

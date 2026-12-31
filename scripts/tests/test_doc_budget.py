@@ -58,7 +58,8 @@ GRANDFATHERED = {
     # +486 bytes: the single slot of large USDC checks and the 2 GiB work budget (#1395), pointers to 12.
     # +301 bytes: the unfinished-only query of the public Task list and its fallback (#1401), an interface contract.
     # +259 bytes: when an outdated frozen input is prepared again, a pointer to 07 (#1358), an execution contract.
-    "docs/architecture.md": (162384, 1518, 27),
+    # +83 bytes: the last read-only observation at the post-success deadline (#1442), an execution contract.
+    "docs/architecture.md": (162467, 1518, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -89,7 +90,12 @@ GRANDFATHERED = {
     # +71 bytes: a yes to a part is no yes to the whole model (#1466), a product rule.
     # +81 bytes: a paid step works on one part at a time and asks which (#1466), a product rule.
     # +287 bytes: which picture models of Google are offered, and what moves to Nano Banana 3 (#1471), a product rule.
-    "docs/product.md": (364031, 3238, 74),
+    # +340 bytes: a paused processing plan can be ended (#1432), a product rule.
+    # +151 bytes: a model pick belongs to its session (#1452), and unsaved list changes are kept (#1442), product rules.
+    # +333 bytes: the free refetch of an earlier attempt (#1435) and confirming a list at the total shown (#1442), product rules.
+    # +0.4 KB: list replacement and refused cards, the card's model, the style Skill of three views (#1477, #1422, #1445, #1456).
+    # +352 bytes: which answers pick a part and which refuse it (#1475, #1467, #1476, #1473), a product rule.
+    "docs/product.md": (365600, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -147,14 +153,20 @@ GRANDFATHERED = {
     # +368 bytes: the upgrade and rollback note of #1470 (an optional route and its texts).
     # +921 bytes: the upgrade and rollback note of #1471 (what a custom Catalog copies, and a field older images refuse).
     # +131 bytes: the two part texts of #1466 a custom Catalog has to add; that note is now one line over 500 characters.
-    "docs/deployment.md": (197695, 1752, 40),
+    # +659 bytes: the upgrade and rollback note of #1480 (two new settings, what a custom Catalog copies, a field older images refuse).
+    # +644 bytes: the upgrade and rollback note of #1442 and #1439 (two optional fields older images refuse, one optional text).
+    # +713 bytes: the upgrade and rollback note of #1475 (optional texts, an empty word now refused, fields older images refuse).
+    # +316 bytes: the v1.10.4 rollback note about ended format conversions (#1455).
+    "docs/deployment.md": (200027, 1752, 40),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
     # +1911 bytes: one pull request and one full CI per version, a delivery rule of its own (#1423).
-    "dev_test.md": (159910, 3534, 38),
+    # +110 bytes: the fake address of Alibaba Cloud Model Studio (#1480).
+    "dev_test.md": (160020, 3534, 38),
     "dev_ops.md": (40960, 2545, 5),
-    "docs/architecture/00-overview-notes.md": (130512, 3219, 49),
+    # +99 bytes: the Model Studio fake version and its prefix (#1480).
+    "docs/architecture/00-overview-notes.md": (130611, 3219, 49),
     "docs/architecture/01-global-structure.md": (40960, 4047, 9),
     # +490 bytes: the failure reason of a person's own cancellation (#1242), an execution contract change.
     # +908 bytes: the failure reason of an adapter found missing after the submission (#1196), same contract.
@@ -182,7 +194,10 @@ GRANDFATHERED = {
     # +176 bytes: a blocked item with a canceled Task starts no other item (#1444), an execution contract change;
     # +106 bytes: the Tripo steps take H3.5 sources (#1459).
     # +111 bytes: removed Offering ids a retirement entry lists (#1471), a data contract change.
-    "docs/architecture/03-backend-modules.md": (382122, 3488, 138),
+    # +392 bytes: where the unsaved changes of a list are kept and who restores them (#1442), a frontend data flow change.
+    # +436 bytes: the conversion pool of a connection (#1439) and the price a list is confirmed at (#1442), interface contracts.
+    # +1.4 KB: when the list scheduler holds, pauses and stops, and the two grants the sweep now closes (#1477, #1422, #1478).
+    "docs/architecture/03-backend-modules.md": (384390, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.
@@ -194,7 +209,8 @@ GRANDFATHERED = {
     # +541 bytes: the pause of a button that became a confirmation, and where an unsent message is kept (#1441), a frontend data flow change.
     # +683 bytes: where the processing panel gets its price and shows a refusal (#1449), a frontend data flow change.
     # +511 bytes: how the user guide reaches the page (#1470), a frontend data flow.
-    "docs/architecture/04-frontend.md": (212349, 9008, 56),
+    # +537 bytes: which plan the processing panel shows, an undeclared price and when a request gets a new key (#1455, #1450, #1442), a frontend data flow change.
+    "docs/architecture/04-frontend.md": (212886, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -261,7 +277,15 @@ GRANDFATHERED = {
     # +42 bytes: a free plan revised to a paid step asks which part (#1466), an execution contract.
     # +39 bytes: unless the person writes the first part (#1466), an execution contract.
     # +210 bytes: a stop between a grant and its step (#1469), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1045349, 7256, 389),
+    # +82 bytes: the longest-edge limit of a reference picture (#1480), an execution contract.
+    # +112 bytes: transparent pixels are composited in the selection preview and the region crop (#1480), a data contract.
+    # +766 bytes: ending a paused plan and the limit on preparing a step again (#1432, #1443), an execution contract.
+    # +184 bytes: the shown model follows the session's lock (#1452) and one write path (#1440), a frontend data flow change.
+    # +729 bytes: a flattened picture over the limit is sent as JPEG (#1485); the bound on masked compositions (#1443).
+    # +413 bytes: earlier attempts in the refetch check (#1435) and the bounded retry of a cancellation (#1448), execution contracts.
+    # +2116 bytes: how an answer picks a part, the other entries that ask, the unknown price of a plan (#1475, #1476, #1467, #1473,
+    # #1479, #1450), execution contracts.
+    "docs/architecture/07-generation-processing.md": (1049751, 7256, 390),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).
@@ -285,7 +309,8 @@ GRANDFATHERED = {
     # +1693 bytes: which oversized formats a succeeded Task may lack, and why (#1395), a data contract change.
     # +284 bytes: the time each file of a Task was settled (#1358), a data contract change.
     # +107 bytes: the export options the purposes give the H3.5 multiview model (#1459), a data contract change.
-    "docs/architecture/12-three-party-3d.md": (155609, 3323, 58),
+    # +867 bytes: which earlier attempt can still be fetched (#1435) and the last read at the deadline (#1442), execution contracts.
+    "docs/architecture/12-three-party-3d.md": (156476, 3323, 58),
     # +255 bytes: where the marks of a multiview step come from (#1392), the same contract.
     # +600 bytes: a retired model's panel values apply to its successor on read (#1430), a data contract change.
     # +219 bytes: Tripo H3.5 runs beside H3.1 on the same task flow (#1459), a pointer to provider-schema-architecture.

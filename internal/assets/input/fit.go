@@ -33,6 +33,7 @@ type Messages struct {
 	TotalTooLarge    string
 	TooManyPixels    string
 	TooSmall         string
+	EdgeTooLong      string
 	AspectRatio      string
 	UnreadableImage  string
 }
@@ -106,6 +107,10 @@ func (s *Service) checkImageInput(ctx context.Context, parameter generation.Para
 	if width*height > constraint.MaxPixels {
 		return s.refusal(s.messages.TooManyPixels, fmt.Sprintf("输入资产参数 %q 的图片像素过多", parameter.Name),
 			append(dimensions, "{max_pixels}", strconv.FormatInt(constraint.MaxPixels, 10))...)
+	}
+	if edge := constraint.MaxEdge; edge > 0 && max(width, height) > edge {
+		return s.refusal(s.messages.EdgeTooLong, fmt.Sprintf("输入资产参数 %q 的图片单边过长", parameter.Name),
+			append(dimensions, "{max_edge}", strconv.FormatInt(edge, 10))...)
 	}
 	if ratio := constraint.MaxAspectRatio; ratio > 0 &&
 		float64(max(width, height)) > ratio*float64(min(width, height)) {

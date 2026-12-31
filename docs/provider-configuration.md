@@ -8,14 +8,14 @@ This page is the public contract for configuring Provider connections (内部存
 
 - 每个 Provider 连接只读两个规范变量：`<ID>_BASE_URL` 与 `<ID>_API_KEY`，`<ID>` 是 Schema 中设置名去掉 `_base_url` / `_api_key` 后的大写形式（`meshy_api_key` → `MESHY_API_KEY`）。Catalog 校验强制这一规则。
 - **有 key 才启用**：设置了 `<ID>_API_KEY` 的 Provider 在启动时注册，删除 key 并重启后不再注册；其 Offering 在界面上显示为不可用，不会改用其他模型。API key 不会从其他 Provider 或 Agent 的 key 回退取值。
-- `<ID>_BASE_URL` 留空时先读该行列出的已弃用别名，别名也为空才用下表默认地址；没有默认地址的（`GEMINI_NATIVE_BASE_URL`）留空即该连接未配置：有 key 也不注册，启动日志记一条 WARN（`Provider 连接缺少地址，未启用`，`missing_settings` 写缺少的变量名）。
+- `<ID>_BASE_URL` 留空时先读该行列出的已弃用别名，别名也为空才用下表默认地址；没有默认地址的（`GEMINI_NATIVE_BASE_URL`、`DASHSCOPE_BASE_URL`）留空即该连接未配置：有 key 也不注册，启动日志记一条 WARN（`Provider 连接缺少地址，未启用`，`missing_settings` 写缺少的变量名）。
 - 每个连接只读自己的地址变量。地址别名不得是其他连接或 Agent 的规范变量（否则本连接的 API key 会发往对方地址），Catalog 校验强制这一点，没有例外。各地址变量的含义见下方“地址变量”。
 - 历史别名仍可用但已弃用：用到时启动日志会记一条 WARN（`环境变量使用了已弃用的别名`），写明应改用的规范名。别名将在 1.x 移除。
 - 1.x 支持自行添加 Provider 时沿用同一规则。
 
 - Each Provider connection reads two canonical variables, `<ID>_BASE_URL` and `<ID>_API_KEY`, where `<ID>` is the Schema setting name without `_base_url` / `_api_key`, in upper case (`meshy_api_key` → `MESHY_API_KEY`). The Catalog enforces this.
 - **Enabled by its key**: a Provider whose `<ID>_API_KEY` is set is registered at startup; remove the key and restart and it is not. Its offerings then show as unavailable in the UI and are never silently replaced by another model. An API key never falls back to another Provider's or the Agent's key.
-- An empty `<ID>_BASE_URL` first reads the deprecated alias listed in its row and uses the default below only when that is empty too. A variable with no default (`GEMINI_NATIVE_BASE_URL`) left empty means the connection is not configured: it is not registered even with a key, and startup logs one WARN (`Provider 连接缺少地址，未启用`; `missing_settings` names the missing variable).
+- An empty `<ID>_BASE_URL` first reads the deprecated alias listed in its row and uses the default below only when that is empty too. A variable with no default (`GEMINI_NATIVE_BASE_URL`, `DASHSCOPE_BASE_URL`) left empty means the connection is not configured: it is not registered even with a key, and startup logs one WARN (`Provider 连接缺少地址，未启用`; `missing_settings` names the missing variable).
 - Each connection reads only its own address variable. A base URL alias may not be another connection's or the Agent's canonical variable (this connection's API key would be sent to that address); the Catalog enforces this with no exception. See "Address variables" below for what each one means.
 - Historical aliases still work but are deprecated: using one logs a startup WARN naming the canonical variable. Aliases will be removed in 1.x.
 - Custom Providers in 1.x will follow the same rule.
@@ -30,6 +30,8 @@ This page is the public contract for configuring Provider connections (内部存
 | Gemini（Nano Banana 3）/ Gemini (Nano Banana 3) | `GEMINI_API_KEY` | 启用并鉴权，**按次计费** / enables and authenticates, **billed per request** | — | — |
 | Jimeng（火山方舟 Seedream）/ Jimeng (Volcengine Ark Seedream) | `JIMENG_BASE_URL` | API 地址 / API base URL | `https://ark.cn-beijing.volces.com` | — |
 | Jimeng（火山方舟 Seedream）/ Jimeng (Volcengine Ark Seedream) | `JIMENG_API_KEY` | 启用并鉴权，**按次计费** / enables and authenticates, **billed per request** | — | — |
+| 阿里云百炼（Qwen-Image 3.5）/ Alibaba Cloud Model Studio (Qwen-Image 3.5) | `DASHSCOPE_BASE_URL` | 业务空间的 OpenAI 兼容地址（北京地域），形如 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`；**启用时必填** / the workspace's OpenAI-compatible URL (Beijing region), shaped like `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`; **required to enable it** | — | — |
+| 阿里云百炼（Qwen-Image 3.5）/ Alibaba Cloud Model Studio (Qwen-Image 3.5) | `DASHSCOPE_API_KEY` | 启用并鉴权，**按张计费** / enables and authenticates, **billed per picture** | — | — |
 | Meshy | `MESHY_BASE_URL` | API 地址 / API base URL | `https://api.meshy.ai` | `MESHY_API_BASE_URL` |
 | Meshy | `MESHY_API_KEY` | 启用并鉴权，**消耗 Meshy 积分** / enables and authenticates, **spends Meshy credits** | — | — |
 | Tripo | `TRIPO_BASE_URL` | API 地址 / API base URL | `https://openapi.tripo3d.ai/v3` | `TRIPO_API_BASE_URL` |
@@ -48,6 +50,7 @@ This page is the public contract for configuring Provider connections (内部存
 - `LLM_BASE_URL`：**只**是 Agent 对话模型的 OpenAI 兼容 chat completions 地址，与 `LLM_API_KEY`、`LLM_MODEL` 一起使用。任何图像或 3D Provider 都不读它。
 - `OPENAI_BASE_URL`：OpenAI 图像连接的地址，与 `OPENAI_API_KEY` 一起使用；留空用 OpenAI 官方地址。
 - `GEMINI_NATIVE_BASE_URL`：Gemini 原生 `generateContent` 连接（Nano Banana 3）的地址，与 `GEMINI_API_KEY` 共用同一个 key。网关把原生接口放在与 `/v1` 并列的 `/v1beta`，所以这里填网关根地址（不带 `/v1`、不带 `/v1beta`），Plinth 自己追加 `v1beta/models/<模型>:generateContent`，key 放在 `x-goog-api-key` 头。没有默认地址：留空时该连接未配置、不注册，Nano Banana 3 显示为不可用，`GEMINI_API_KEY` 不会发往任何地址。它是 Gemini 唯一的地址变量（#1124 起，旧的 OpenAI 兼容 `chat/completions` 连接与 `GEMINI_BASE_URL` 已随 Gemini 3 Pro Image 一起移除）：运行环境里残留的 `GEMINI_BASE_URL` 不再被读取，也不会报错。
+- `DASHSCOPE_BASE_URL`：阿里云百炼的地址，与同一业务空间的 `DASHSCOPE_API_KEY` 一起使用，Plinth 追加 `images/generations`。地址里含业务空间 ID，所以没有默认值：留空时不注册，Qwen-Image 3.5 显示为不可用，key 不会发往任何地址，其他 Provider 不受影响。文档与计价按北京地域核对。它也可以指向提供同一 OpenAI 兼容图片接口（`images/generations`，模型名 `qwen-image-3.5`）的网关地址，此时 `DASHSCOPE_API_KEY` 填网关的 key，计费以网关为准。
 - `JIMENG_BASE_URL`、`MESHY_BASE_URL`、`TRIPO_BASE_URL`、`HYPER3D_BASE_URL`、`MATTING_BASE_URL`：各自 Provider 的地址，留空用上表默认地址。
 
 因此只为 Agent 设置 `LLM_BASE_URL`（例如指向 DeepSeek）不会改变任何图像连接的去向。
@@ -57,6 +60,7 @@ Each address variable belongs to exactly one connection, and none falls back to 
 - `LLM_BASE_URL` is **only** the Agent chat model's OpenAI-compatible chat completions URL, used with `LLM_API_KEY` and `LLM_MODEL`. No image or 3D Provider reads it.
 - `OPENAI_BASE_URL` is the OpenAI images connection's URL, used with `OPENAI_API_KEY`; empty means the official OpenAI URL.
 - `GEMINI_NATIVE_BASE_URL` is the Gemini native `generateContent` connection's URL (Nano Banana 3); it shares `GEMINI_API_KEY`. The gateway serves the native API at `/v1beta`, next to `/v1`, so set the gateway root here (no `/v1`, no `/v1beta`); Plinth appends `v1beta/models/<model>:generateContent` and sends the key in the `x-goog-api-key` header. There is no default: empty leaves the connection unconfigured and unregistered, Nano Banana 3 shows as unavailable, and `GEMINI_API_KEY` is sent nowhere. It is the only Gemini address variable (since #1124: the OpenAI-compatible `chat/completions` connection and `GEMINI_BASE_URL` were removed together with Gemini 3 Pro Image); a leftover `GEMINI_BASE_URL` in the runtime environment is no longer read and causes no error.
+- `DASHSCOPE_BASE_URL` is Alibaba Cloud Model Studio's URL, used with the `DASHSCOPE_API_KEY` of the same workspace; Plinth appends `images/generations`. It holds the workspace ID, so there is no default: empty leaves it unregistered, Qwen-Image 3.5 shows as unavailable, the key is sent nowhere and the other Providers are unaffected. The documentation and prices were checked for the Beijing region. It may also be the URL of a gateway that offers the same OpenAI-compatible image route (`images/generations`, model `qwen-image-3.5`); `DASHSCOPE_API_KEY` is then the gateway's key and the gateway sets the price.
 - `JIMENG_BASE_URL`, `MESHY_BASE_URL`, `TRIPO_BASE_URL`, `HYPER3D_BASE_URL` and `MATTING_BASE_URL` are each Provider's own URL; empty uses the default in the table above.
 
 Setting `LLM_BASE_URL` for the Agent alone (for example to DeepSeek) therefore never changes where an image connection sends its requests.

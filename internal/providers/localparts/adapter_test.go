@@ -601,6 +601,10 @@ func TestAdapterRejectsInvalidSourcesAndBounds(t *testing.T) {
 			if !generation.IsCode(err, tc.code) {
 				t.Fatalf("ValidateInput error = %v, want code %q", err, tc.code)
 			}
+			// #1473: the reader is told what is wrong with the model.
+			if reason := generation.UserFacingError(err); tc.name == "skinned source" && (reason == nil || reason.DetailKey != "error.model_parts_rigged") {
+				t.Fatalf("no reason for the reader: %+v", reason)
+			}
 			if len(store.writes) != 0 {
 				t.Fatalf("a rejected validation wrote %d assets", len(store.writes))
 			}

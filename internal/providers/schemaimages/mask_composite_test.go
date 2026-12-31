@@ -219,6 +219,9 @@ func TestMaskedAnswerThatCannotBeComposedIsDeliveredAsItCame(t *testing.T) {
 					t.Errorf("log %q misses %s", logged, fact)
 				}
 			}
+			if strings.Contains(logged.String(), "error=") { // #1443: the fixed reason only
+				t.Errorf("the log carries the error's own words: %s", logged)
+			}
 			if strings.Contains(logged.String(), "make it blue") {
 				t.Errorf("the log carries the prompt: %s", logged)
 			}

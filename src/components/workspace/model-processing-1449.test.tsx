@@ -142,6 +142,7 @@ describe('a refused plan (#1449)', () => {
     await within(footer()).findByTestId('processing-consent-retexture');
     await act(async () => { resolution('2k'); });
     await waitFor(() => expect(within(footer()).queryByTestId('processing-consent-retexture')).toBeNull());
+    expect(within(footer()).queryByRole('alert')).toBeNull(); // #1454
     await act(async () => { resolution('8k'); });
     await within(footer()).findByTestId('processing-consent-retexture');
     const service = screen.getByLabelText(messages['ui.workspace.processing.offering']);
@@ -157,6 +158,58 @@ describe('a refused plan (#1449)', () => {
     await act(async () => { fireEvent.click(confirm()); });
     await within(footer()).findByRole('alert');
     expect(within(footer()).queryByRole('checkbox')).toBeNull();
+  });
+});
+
+describe('the same request again (#1442)', () => {
+  const keys = () => vi.mocked(fetch).mock.calls.map(([, init]) => (init?.headers as Record<string, string> | undefined)?.['Idempotency-Key']).filter(Boolean);
+  const submit = async () => {
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    await act(async () => { fireEvent.click(confirm()); });
+  };
+  const again = async () => {
+    await act(async () => { fireEvent.click(screen.getByLabelText(label('remesh'))); });
+    await submit();
+  };
+  const made = (state: string): ProcessingPlan => ({ id: 'made', source_task_id: 'source', source_asset_id: 'asset', state, version: 1,
+    steps: [{ capability: 'remesh', offering_id: 'meshy/processing/remesh', revision: 'v1', state }] });
+
+  it('makes another plan once the one it made is over, and only then', async () => {
+    created = { status: 201, body: made('PENDING') };
+    await choose('remesh');
+    await submit();
+    expect(keys()).toHaveLength(1);
+    await again(); // the plan is not listed yet: the same key, so the server makes no second one
+    expect(keys()).toHaveLength(2);
+    expect(keys()[1]).toBe(keys()[0]);
+    plan = made('SUCCEEDED');
+    await again(); // the list this reads is still the old one, and brings the finished plan
+    await screen.findByTestId('processing-plan-step-0');
+    await again();
+    expect(keys()[2]).toBe(keys()[0]);
+    expect(keys()[3]).not.toBe(keys()[0]);
+  });
+
+  it('keeps the key while the plan it made waits for the person', async () => {
+    created = { status: 201, body: made('PENDING') };
+    await choose('remesh');
+    await submit();
+    plan = { ...made('PAUSED'), failure: 'plan_consent_required' };
+    plan.steps[0] = { ...plan.steps[0], failure: 'plan_consent_required', resumable: true };
+    await again();
+    await screen.findByTestId('processing-plan-step-0');
+    await again();
+    expect(new Set(keys()).size).toBe(1);
+  });
+
+  it('keeps the key while the answer was lost', async () => {
+    created = { status: 502, body: {} };
+    await choose('remesh');
+    await submit();
+    await within(footer()).findByRole('alert');
+    await submit();
+    expect(keys()).toHaveLength(2);
+    expect(keys()[1]).toBe(keys()[0]);
   });
 });
 

@@ -16,6 +16,7 @@ func inputImageMessages(schema catalog.InputAssetRuntimeSchema) inputassets.Mess
 		TransparencyKept:        messages.TransparencyKeptTemplate,
 		TotalTooLarge:           messages.TotalTooLargeTemplate,
 		TooManyPixels:           messages.TooManyPixelsTemplate,
+		EdgeTooLong:             messages.EdgeTooLongTemplate,
 		TooSmall:                messages.TooSmallTemplate,
 		AspectRatio:             messages.AspectRatioTemplate,
 		UnreadableImage:         messages.UnreadableImageTemplate,

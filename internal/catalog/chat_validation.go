@@ -1065,6 +1065,39 @@ func validateChatProcessing(processing ChatProcessingSchema) error {
 	if text := processing.PictureCorrection; text != "" && !strings.Contains(text, "{pictures}") {
 		return errors.New("chat.processing.picture_correction 须包含 {pictures}")
 	}
+	for _, check := range []struct {
+		name, text string
+		holders    []string
+	}{
+		{"part_confirmation", processing.PartConfirmation, []string{"{parts}", "{source}"}},
+		{"part_declined", processing.PartDeclined, []string{"{source}"}},
+		{"split_source_panel", processing.SplitSourcePanel, []string{"{source}", "{parts}"}},
+		{"first_part_only", processing.FirstPartOnly, []string{"{source}", "{part}"}},
+	} {
+		for _, holder := range check.holders {
+			if check.text != "" && !strings.Contains(check.text, holder) {
+				return fmt.Errorf("chat.processing.%s 须包含 %s", check.name, holder)
+			}
+		}
+	}
+	words := processing.PartAnswer
+	lists := map[string][]string{
+		"model_step_words": processing.ModelStepWords, "part_answer.part_words": words.PartWords,
+		"part_answer.follow_words": words.FollowWords, "part_answer.negation_words": words.NegationWords,
+		"part_answer.turn_words": words.TurnWords, "part_answer.question_words": words.QuestionWords,
+		"part_answer.all_words": words.AllWords, "part_answer.whole_words": words.WholeWords,
+		"part_answer.refusal_words": words.RefusalWords, "part_answer.refusal_openings": words.RefusalOpenings,
+	}
+	for provider, aliases := range processing.SellerAliases {
+		lists["seller_aliases."+provider] = aliases
+	}
+	for name, list := range lists {
+		// Every text contains an empty word: it would match everything, and a
+		// search for it never ends (#1479).
+		if slices.ContainsFunc(list, func(word string) bool { return strings.TrimSpace(word) == "" }) {
+			return fmt.Errorf("chat.processing.%s 不能含空字符串：空词会匹配任何一句话，请删掉它", name)
+		}
+	}
 	failures := processing.Failures
 	// A historical Catalog declares no processing block; it stays readable.
 	if len(failures.Categories) == 0 && len(failures.Actions) == 0 && len(failures.Advice) == 0 &&

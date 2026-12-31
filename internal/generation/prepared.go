@@ -415,7 +415,11 @@ func (m *Module) SubmitPrepared(ctx context.Context, cmd SubmitPreparedCommand) 
 	}
 	retryOf := slices.Clone(cmd.RetryOf)
 	if prepared.RetryOf != "" {
-		retryOf = append(retryOf, prepared.RetryOf)
+		attempts, err := m.attemptsBefore(ctx, prepared.OwnerID, prepared.RetryOf)
+		if err != nil {
+			return Accepted{}, err
+		}
+		retryOf = append(retryOf, attempts...)
 	}
 	// Create atomically checks the separate human decision against this exact
 	// frozen input and binds its single-use grant to the accepted Task.

@@ -28,7 +28,7 @@ func TestInputImageFittingMapsSchemaPolicy(t *testing.T) {
 	for name, text := range map[string]string{
 		"parameter_too_large": messages.ParameterTooLarge, "compression_insufficient": messages.CompressionInsufficient, "transparency_kept": messages.TransparencyKept,
 		"total_too_large": messages.TotalTooLarge, "too_many_pixels": messages.TooManyPixels,
-		"too_small": messages.TooSmall, "aspect_ratio": messages.AspectRatio, "unreadable": messages.UnreadableImage,
+		"edge_too_long": messages.EdgeTooLong, "too_small": messages.TooSmall, "aspect_ratio": messages.AspectRatio, "unreadable": messages.UnreadableImage,
 	} {
 		if text == "" {
 			t.Fatalf("%s text not wired", name)

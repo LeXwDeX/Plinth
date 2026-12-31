@@ -1,7 +1,18 @@
+import type { ProductSchema } from '@/lib/product-schema';
+import type { WorkspaceModelChoice } from '@/lib/workspace/model-choices';
 import type { RetiredGenerationModel } from '@/lib/workspace/retired-models';
 import type { WorkspaceDomain } from '@/store/workspace-store';
 
 const DOMAINS: WorkspaceDomain[] = ['image', 'model-3d'];
+
+/** #1452: the session member with the person's pick for a domain, or undefined when the server keeps none per session. */
+export function sessionPickField(schema: ProductSchema, domain: WorkspaceDomain): string | undefined {
+  const { routes } = schema.runtime.http;
+  const fields = schema.chat.api.response_fields;
+  return domain === 'image'
+    ? (routes.chat_session_model2d && fields.explicit_model_2d) || undefined
+    : (routes.chat_session_model3d && fields.explicit_model_3d) || undefined;
+}
 
 /**
  * #318: the models to restore when a session is opened. The session read
@@ -30,4 +41,14 @@ export function restorableSessionModels(
     restored[domain] = model;
   }
   return restored;
+}
+
+/**
+ * #1452: the session API also takes a pick as an Offering ID or as provider/model, while the page compares model IDs.
+ * Returns the model ID such a pick names, or undefined when the pick already is one or names nothing on offer.
+ */
+export function pickedModelID(picked: string | null, choices: readonly WorkspaceModelChoice[]): string | undefined {
+  if (!picked || choices.some((choice) => choice.model_id === picked)) return undefined;
+  return choices.find((choice) => `${choice.provider_id}/${choice.model_id}` === picked
+    || choice.offerings.some((offering) => offering.id === picked))?.model_id;
 }

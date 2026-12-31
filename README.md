@@ -11,7 +11,7 @@ Plinth 是一个自部署的 AI 美术资产工作台：在一个对话 + 画布
   （GLB、glTF、OBJ、STL、FBX、USDZ 等，以各 Provider 实际支持为准）。
 - **Agent**：用自然语言描述需求，Agent 选择模型和参数并发起任务；付费步骤按会话的
   批准方式（自动 / 审批 / 严格）执行。Agent 使用任意 OpenAI chat completions 兼容的多模态模型。
-- **内置 Provider**：Meshy、Tripo、Hyper3D、即梦（Jimeng）、Gemini，以及 OpenAI 图像与
+- **内置 Provider**：Meshy、Tripo、Hyper3D、即梦（Jimeng）、Gemini、阿里云百炼（Qwen-Image），以及 OpenAI 图像与
   自部署抠图服务。配置有效的 key 和所需地址后才可用；配置缺失时明确显示不可用，不会切换模型。
 - **Provider 默认 Mock**：`PROVIDER_MODE` 默认 `mock`，返回内置示例结果，不调用任何付费上游；Agent 默认 `live`，需要配置 `LLM_*`。
 - **用户**：管理员 + 普通用户，账号密码登录。
@@ -198,7 +198,8 @@ docker compose up -d --wait
 
 - 每个 Provider 读两个变量：`<ID>_BASE_URL`（有默认地址时可留空）与 `<ID>_API_KEY`
   （设置了才启用）。例如 `MESHY_API_KEY`、`TRIPO_API_KEY`、`HYPER3D_API_KEY`、
-  `JIMENG_API_KEY`、`GEMINI_API_KEY`（启用 Gemini 时同时设置 `GEMINI_NATIVE_BASE_URL`）。
+  `JIMENG_API_KEY`、`GEMINI_API_KEY`（启用 Gemini 时同时设置 `GEMINI_NATIVE_BASE_URL`）、
+  `DASHSCOPE_API_KEY`（阿里云百炼，须同时设置含业务空间 ID 的 `DASHSCOPE_BASE_URL`）。
 - 把 `PROVIDER_MODE` 改为 `live` 才会调用真实上游；只填要用的 key。真实生成会消耗对应
   账户的积分或费用。
 - `AGENT_MODE` 默认 `live`，与 `PROVIDER_MODE` 各自独立，需要配置下面的 Agent 对话模型。
@@ -234,7 +235,7 @@ art-ai（单个 Go 进程，单容器）
    ├─ HTTP API：鉴权、会话、任务、资产、对话、管理后台
    ├─ Agent：OpenAI 兼容 chat completions + 工具调用
    ├─ Generation 内核：Task / Attempt、租约调度、幂等、事件
-   ├─ Provider Adapter：Meshy、Tripo、Hyper3D、Jimeng、Gemini、OpenAI、Matting、Mock
+   ├─ Provider Adapter：Meshy、Tripo、Hyper3D、Jimeng、Gemini、Bailian、OpenAI、Matting、Mock
    └─ 存储：SQLite（WAL）+ 内容寻址的资产文件（Docker 命名卷）
 ```
 

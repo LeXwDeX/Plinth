@@ -71,11 +71,13 @@ export function applyTaskRead(taskId: string, read: TaskRead, activeSessionId: s
 
 /**
  * #1356: reads the failed task and its failed refetches in the page again, after a refetch of it started or its retry was
- * refused: their cards still show the actions of before. A read without a detail changes nothing.
+ * refused: their cards still show the actions of before. So does the card of a later attempt that offered this result
+ * (#1435). A read without a detail changes nothing.
  */
 export async function refreshFailedTasks(schema: ProductSchema, sourceTaskId: string): Promise<void> {
   const failed = useWorkspaceStore.getState().trackedTasks.filter((task) => task.failure !== null && !task.notFound
-    && (task.taskId === sourceTaskId || task.failure.retryOutlook?.sourceTaskId === sourceTaskId));
+    && (task.taskId === sourceTaskId || task.failure.retryOutlook?.sourceTaskId === sourceTaskId
+      || task.failure.retryOutlook?.refetchSourceTaskId === sourceTaskId));
   await Promise.all(failed.map(async (task) => {
     const read = await readTask(task.taskId, {
       route: schema.runtime.http.routes.task_item, taskStates: schema.task_states,

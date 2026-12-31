@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
+	bailiancompatv1 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/bailian/compatible-mode-v1"
 	geminigeneratecontentv1beta "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/gemini/generate-content-v1beta"
 	geminiimagesv1 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/gemini/images-v1"
 	hyper3dapiv2 "github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream/hyper3d/api-v2"
@@ -31,6 +32,7 @@ func Versions() []fakeupstream.Version {
 		geminigeneratecontentv1beta.Version(),
 		jimengapiv3.Version(),
 		mattingapiv1.Version(),
+		bailiancompatv1.Version(),
 	}
 }
 

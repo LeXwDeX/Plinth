@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { useWorkspaceStore } from '@/store/workspace-store';
 import { mergeNewestPage, prependOlderPage } from '@/lib/chat/message-pages';
+import { openedExplicitModel, type ExplicitModelDomain } from '@/lib/chat/explicit-model';
 import { latestToolCallCount } from '@/lib/chat/tool-call-count';
 import { clearDraft, clearHeldMessages } from '@/lib/chat/composer-draft';
 import { forgetLastObject } from '@/lib/workspace/last-object';
@@ -106,6 +107,11 @@ export interface ChatSession {
   generationModels?: Record<string, string>;
   /** 会话读取时返回：上一项里哪些域原本用的是已停用的模型（#329 后续），值是那个已停用模型。 */
   generationModelsRetired?: Record<string, string>;
+  /**
+   * #1452: the 2D and 3D model the person picked in this session; null when none. Absent when the server keeps no picks
+   * per session.
+   */
+  explicitModels?: Partial<Record<ExplicitModelDomain, string | null>>;
   /** #103: the session's production brief; absent when the server never stored one. */
   brief?: ProductionBrief;
   /** #103: the session's current production plan budget; absent when no plan exists. */
@@ -219,6 +225,8 @@ interface ChatStore {
   updateSessionProject: (id: string, project: { projectId?: string; styleLockSource?: 'project' | 'session' | 'off' }) => void;
   /** 只更新批准方式与累计积分，不改动其它会话字段。 */
   updateSessionApproval: (id: string, approval: { approvalMode?: ApprovalMode; estimatedCredits?: number; priceTotals?: PriceTotal[] }) => void;
+  /** #1452: the server stored a model pick of the session, or cleared it (null). */
+  updateSessionModel: (id: string, domain: ExplicitModelDomain, model: string | null) => void;
   /** #103: replace the session's production brief without touching other session fields. */
   updateSessionBrief: (id: string, brief: ProductionBrief) => void;
   /** #103: replace (or clear) the session's production plan budget. */
@@ -267,6 +275,15 @@ function countsAfterRead(state: ChatStore, sessionId: string, messages: readonly
   return { ...state.toolCallCounts, [sessionId]: count };
 }
 
+/** #1452: the picked models shown belong to the open session: opening another one shows its own, a new one none. */
+function showSessionModels(session: ChatSession | undefined): void {
+  if (!session?.explicitModels) return;
+  for (const [domain, stored] of Object.entries(session.explicitModels) as [ExplicitModelDomain, string | null][]) {
+    const model = openedExplicitModel(domain, session.id, stored);
+    if (model !== undefined) useWorkspaceStore.getState().setModel(domain, model);
+  }
+}
+
 export const useChatStore = create<ChatStore>((set, get) => ({
   sessions: [],
   activeSessionId: null,
@@ -283,6 +300,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   setActiveSession: (id) => set((state) => {
     if (state.activeSessionId === id) return state;
     useWorkspaceStore.getState().clearSessionContext();
+    showSessionModels(state.sessions.find((item) => item.id === id));
     if (id) {
       visitedSessions.delete(id);
       visitedSessions.add(id);
@@ -291,7 +309,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
   }),
   addSession: (session) =>
     set((s) => {
-      if (s.activeSessionId !== session.id) useWorkspaceStore.getState().clearSessionContext();
+      if (s.activeSessionId !== session.id) {
+        useWorkspaceStore.getState().clearSessionContext();
+        showSessionModels(session);
+      }
       return {
         sessions: [session, ...s.sessions], activeSessionId: session.id,
         activeSessionRevision: s.activeSessionRevision + (s.activeSessionId === session.id ? 0 : 1),
@@ -350,6 +371,14 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         ...(approval.estimatedCredits !== undefined ? { estimatedCredits: approval.estimatedCredits } : {}),
         ...(approval.priceTotals !== undefined ? { priceTotals: approval.priceTotals, estimatedCredits: undefined } : {}),
       } : ss)),
+    })),
+  updateSessionModel: (id, domain, model) =>
+    set((s) => ({
+      sessions: s.sessions.map((ss) => (ss.id === id && ss.explicitModels
+        ? { ...ss, explicitModels: { ...ss.explicitModels, [domain]: model } }
+        : ss)),
+      // An open session list read before this has the previous pick: it is read again.
+      sessionListRevision: s.sessionListRevision + 1,
     })),
   updateSessionBrief: (id, brief) =>
     set((s) => ({

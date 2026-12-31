@@ -100,6 +100,60 @@ describe('the 加工 panel opened from a step of an earlier plan (#1355)', () =>
     expect(await read()).toEqual(['new']);
   });
 
+  it('keeps an opened plan that leaves the list while reading it alone fails (#1458)', async () => {
+    mock.plans = [plan('new', 'SUCCEEDED', false), plan('old', 'FAILED', true)];
+    open('old');
+    render(<ModelProcessingPanel selection={selection} />);
+    fetched.mockImplementation(async (url: string) => (url.endsWith('/old') ? { ok: false, status: 503 } : { ok: true, status: 200, json: async () => ({ plans: mock.plans }) }));
+    const read = async () => (await mock.fetchPlans!('/api/v1/processing-plans?session_id=session') as ProcessingPlan[]).map((item) => item.id);
+    expect(await read()).toEqual(['new', 'old']);
+    mock.plans = [plan('new', 'SUCCEEDED', false)];
+    expect(await read()).toEqual(['new', 'old']);
+  });
+
+  it('shows the plan that waits, not a later conversion of the platform (#1455)', () => {
+    const waiting: ProcessingPlan = { ...plan('own', 'PAUSED', false), failure: 'plan_consent_required', origin: 'browser', steps: [{
+      ...plan('own', 'PAUSED', false).steps[0], failure: 'plan_consent_required', resumable: true, prepared_input_id: 'input', plan_step_id: '0:0' }] };
+    mock.plans = [{ ...plan('auto', 'SUCCEEDED', false), origin: 'delivery' }, waiting];
+    render(<ModelProcessingPanel selection={selection} />);
+    expect(screen.getByTestId('processing-plan-step-0').dataset.state).toBe('PAUSED');
+    expect(screen.getByText(new RegExp(messages['ui.workspace.processing.plan_prepare_step']))).toBeTruthy();
+    expect(screen.queryByText(messages['ui.workspace.processing.plan_show_latest'])).toBeNull();
+  });
+
+  it('ends a plan whose service is off and frees the model (#1432)', async () => {
+    const off: ProcessingPlan = { ...plan('own', 'PAUSED', false), failure: 'plan_offering_unavailable', steps: [{
+      capability: 'gone', offering_id: 'gone', revision: 'v2', state: 'PAUSED', resumable: true, failure: 'plan_offering_unavailable' }] };
+    const ended = { ...off, state: 'FAILED', version: 4, failure: 'plan_ended', steps: [{ ...off.steps[0], state: 'FAILED', resumable: false, failure: 'plan_ended' }] };
+    mock.plans = [off];
+    fetched.mockResolvedValue({ ok: true, json: async () => ended });
+    const { rerender } = render(<ModelProcessingPanel selection={selection} />);
+    await act(async () => { fireEvent.click(screen.getByText(messages['ui.workspace.processing.plan_end'])); });
+    expect(fetched).toHaveBeenCalledExactlyOnceWith('/api/v1/processing-plans/own/resume', expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse(fetched.mock.calls[0][1].body).end_plan).toBe(true);
+    mock.plans = [ended];
+    rerender(<ModelProcessingPanel selection={{ ...selection }} />);
+    expect(screen.getByTestId('processing-plan-failure').textContent).toContain(messages['ui.unavailable.reason.processing.plan_ended']);
+    expect(screen.queryByText(messages['ui.workspace.processing.plan_end'])).toBeNull();
+  });
+
+  it('keeps showing the plan it ended, not a later conversion, and drops an earlier refusal to continue (#1432)', async () => {
+    const paused: ProcessingPlan = { ...plan('own', 'PAUSED', false), failure: 'plan_submit_unknown', origin: 'browser', steps: [{
+      ...plan('own', 'PAUSED', false).steps[0], task_id: undefined, failure: 'plan_submit_unknown', resumable: true }] };
+    const ended: ProcessingPlan = { ...paused, state: 'FAILED', version: 4, failure: 'plan_ended_unverified', steps: [{ ...paused.steps[0], state: 'FAILED', resumable: false, failure: 'plan_ended_unverified' }] };
+    mock.plans = [{ ...plan('auto', 'SUCCEEDED', false), origin: 'delivery' }, paused];
+    mock.reload.mockImplementation(async (update?: (plans: unknown[]) => unknown[]) => { if (update) mock.plans = update(mock.plans); });
+    render(<ModelProcessingPanel selection={selection} />);
+    fetched.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ detail: 'cannot continue' }) });
+    await act(async () => { fireEvent.click(screen.getByText(messages['ui.workspace.processing.plan_reconcile'])); });
+    expect(screen.getByRole('alert').textContent).toContain('cannot continue');
+    fetched.mockResolvedValue({ ok: true, json: async () => ended });
+    await act(async () => { fireEvent.click(screen.getByText(messages['ui.workspace.processing.plan_end'])); });
+    expect(screen.getByTestId('processing-plan-step-0').dataset.state).toBe('FAILED');
+    expect(screen.getByTestId('processing-plan-failure').textContent).toContain(messages['ui.unavailable.reason.processing.plan_ended_unverified']);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('asks once for a plan that is gone, not with every poll, and again when a card asks for it again (#1441)', async () => {
     mock.plans = [plan('new', 'SUCCEEDED', false)];
     open('old');

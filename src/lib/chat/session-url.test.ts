@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { ChatBrowserError } from '@/lib/chat/browser-client';
 import { resolveInitialSession, sessionFromAddress, writeSessionToAddress } from '@/lib/chat/session-url';
 import type { ChatSession } from '@/store/chat-store';
 
@@ -43,10 +44,12 @@ describe('session in the page address', () => {
   });
 });
 
+const refused = (status: number, serverAnswered = true) => Object.assign(new ChatBrowserError('', status), { serverAnswered });
+
 describe('resolveInitialSession', () => {
   const client = (found: Record<string, ChatSession>, latest: ChatSession[]) => ({
     getSession: vi.fn(async (id: string) => {
-      if (!found[id]) throw new Error('not found');
+      if (!found[id]) throw refused(404);
       return found[id];
     }),
     listSessionPage: vi.fn(async () => ({ sessions: latest, nextCursor: '', total: latest.length })),
@@ -61,6 +64,20 @@ describe('resolveInitialSession', () => {
   it('falls back to the latest when the named session is gone', async () => {
     const c = client({}, [session('latest')]);
     await expect(resolveInitialSession(c, 'gone')).resolves.toEqual({ session: session('latest'), sessions: [session('latest')] });
+  });
+
+  it.each([
+    ['a rate limit', refused(429)], ['a server error', refused(503)], ['no network', new TypeError('Failed to fetch')],
+    ['a 404 page of a gateway', refused(404, false)],
+  ])('opens no other session on %s (#1446)', async (_name, error) => {
+    const c = { ...client({}, [session('latest')]), getSession: vi.fn(async () => { throw error; }) };
+    await expect(resolveInitialSession(c, 'old')).rejects.toBe(error);
+    expect(c.listSessionPage).not.toHaveBeenCalled();
+  });
+
+  it('falls back when the server refuses the named session to this user', async () => {
+    const c = { ...client({}, [session('latest')]), getSession: vi.fn(async () => { throw refused(403); }) };
+    await expect(resolveInitialSession(c, 'old')).resolves.toMatchObject({ session: session('latest') });
   });
 
   it('opens the latest when the address names none, and nothing when none exists', async () => {

@@ -3,6 +3,7 @@ package processing
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/approvalpolicy"
@@ -107,5 +108,13 @@ func TestCountActiveByOriginCountsOnlyThatOrigin(t *testing.T) {
 	browserCount, err := service.CountActiveByOrigin(ctx, OriginBrowser)
 	if err != nil || browserCount != 1 {
 		t.Fatalf("browser plans = %d err=%v, want the one browser plan", browserCount, err)
+	}
+}
+
+// #1455: the panel tells a conversion the platform started from the person's plan.
+func TestAPlanSaysWhoStartedIt1455(t *testing.T) {
+	body, err := json.Marshal(Plan{ID: "plan", Origin: OriginDelivery})
+	if err != nil || !strings.Contains(string(body), `"origin":"delivery"`) {
+		t.Fatalf("plan = %s, %v", body, err)
 	}
 }

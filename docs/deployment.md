@@ -713,6 +713,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：取消后先等用户决定（#1444）。** 没有数据库迁移，Catalog revision `2026-12-25.1444.1`。新增可选 `application.chat.agent.user_canceled`（`uncharged`、`may_charge`、`charged`、`hold`）与 `asset_list.messages.run_summary_reason_canceled_by_user`（中英文）；自定义 `CATALOG_FILE` 不补照常启动，拦截照样生效，前者用内建中文文案；开了外部 MCP 的，`mcp_public.status_block.schema` 里 `failure.category` 的枚举要补 `canceled_by_user`，否则校验结果的客户端会报错。升级前取消的付费任务对 Agent 说「可能已扣费」。旧镜像不认识这些键，回滚时换回升级前的 Catalog。
 
+**升级说明：清单按看到的费用确认、Tripo 转换并发（#1442、#1439）。** 没有数据库迁移。清单决定接口新增可选的 `expected_price`，不带的旧页面与脚本照旧。可选文案 `ui.asset_list.decide_price_changed`（中英文）缺了就用 `ui.asset_list.decide_stale`。Tripo 连接新增可选的 `concurrency.conversion_pool`，自定义 `CATALOG_FILE` 不写时转换照旧排 Offering 自己的池；写了以后转换并发只由 `TRIPO_CONVERSION_CONCURRENCY` 调整。旧镜像不认识这两个字段：回滚时换回旧 Catalog，没刷新的页面点确认会得到 400，刷新即可。
+
 **升级说明：制作清单按看到的版本确认（#1437）。** 没有数据库迁移。清单决定接口新增可选的 `expected_version`，不带的旧页面与脚本照旧。可选文案 `ui.asset_list.decide_stale`（中英文）缺了就用 `ui.asset_list.edit_stale`。回滚到旧镜像后，没刷新的页面点确认会得到 400，刷新即可。
 
 **升级说明：「再来一个」没收到答复（#1434）。** 没有数据库迁移，Catalog revision `2026-12-25.1434.1`。新增可选文案（中英文）`ui.workspace.tasks.reroll_found`：自定义 `CATALOG_FILE` 不补照常启动，找回上次已提交的任务时显示原来的「已提交」文案。
@@ -729,6 +731,10 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 **升级说明：站内使用教程（#1470）。** 没有数据库迁移。自定义 `CATALOG_FILE` 不改照常启动，只是顶栏没有教程入口、`/help` 打不开；要启用，照抄 `runtime.frontend.client_routes.help` 与中英文的 `ui.help.*` 文案。回到 v1.10.2 时，旧镜像不认识 `help` 字段，须换回升级前的自定义 Catalog。
 
 **升级说明：Meshy Nano Banana 3 取代 Pro 与 2（#1471）。** 没有数据库迁移，Catalog revision `2026-12-30.1471.4`。`retired_generation_models` 新增可选字段 `offering_ids`，`chat.processing` 新增可选文案 `seller_correction`（不写就不检查用错哪一家）、`part_correction` 与 `split_source`（不写就不核对部件，付费加工整个拆分模型仍只做第 1 个部件，#1466）。自定义 `CATALOG_FILE` 不改照常启动，仍用旧模型；要换，照抄两个 `meshy/nano-banana-3/*` Offering 与译文、`retired_generation_models` 的两条登记、`provider_discovery` 与 `chat.image2d_usage` 里的对应声明，并删掉四个旧 Offering。升级前已提交的旧模型任务照常跑完，不重发；等待确认的旧步骤按下文「停服前核对」处理，不扣费。没开始的制作清单项按新模型重新报价，清单里保存的旧估价显示为未定价。回滚须连升级前的 Catalog 一起换回：旧镜像不认识这些字段，会拒绝启动。
+
+**升级说明：阿里云百炼 Qwen-Image 3.5（#1480）。** 没有数据库迁移，Catalog revision `2026-12-31.1475.1`。启用须同时设置 `DASHSCOPE_BASE_URL` 与 `DASHSCOPE_API_KEY`；不设照常启动，只是这个模型显示为不可用。自定义 `CATALOG_FILE` 不改照常启动，但没有它；要启用，照抄两项 `settings`、连接 `bailian-images`、两个 `bailian/qwen-image-3.5/*` Offering 与译文、`provider_discovery` 的登记，以及可选文案 `runtime.input_assets.messages.edge_too_long_template`（中英文）。旧镜像不认识 `image_input.max_edge`，回滚须一并换回升级前的自定义 Catalog。
+
+**升级说明：拆分部件的核对（#1475、#1476、#1467、#1473、#1479）。** 没有数据库迁移。`chat.processing` 新增可选的 `part_confirmation`、`part_declined`、`split_source_panel`、`first_part_only`、`part_answer`、`seller_aliases`，`mcp_public.messages` 新增可选的 `source_part_required`、`source_first_part_note`，`content.messages` 新增 `error.model_parts_*`；自定义 `CATALOG_FILE` 不改照常启动，对应的核对不生效，要启用就连同译文照抄。例外：`chat.processing.model_step_words` 含空字符串的会拒绝启动（原来会让对话卡死），删掉空词即可。旧镜像不认识这些字段，回滚须换回升级前的 Catalog。
 
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
@@ -937,3 +943,5 @@ RECOVERY
 4. 在快照目录里按 README 构建（`go build ./...`、`pnpm install --frozen-lockfile` 与 `pnpm build`）并复查 `python3 scripts/make-public-snapshot.py check --tree <快照目录>`，再进入人工确认的发布步骤。
 
 `dev_ops.md`、内部 Compose 文件和发布/冒烟脚本都在仓库里，因此它们必须保持干净：环境细节只在本地环境文件；构建与 CI 都只用公共 npm `registry.npmjs.org`（#257，不再有内网镜像覆盖）。仓库里的守门测试与扫描器本身用拼接或字符类书写被拒绝的标识，不含明文，因此扫描不设白名单。截图等二进制文件也按字节扫描。
+
+**回滚说明：结束过的格式转换（v1.10.4）。** 无新增迁移，可直接回滚到 v1.10.3。手动结束过的单步转换，该格式在旧版不能再转，升级后恢复；多步计划若以 `plan_ended_unverified` 结束在转换步骤，旧版可能自动重复付费，有则勿回滚。

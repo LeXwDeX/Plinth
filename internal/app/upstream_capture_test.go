@@ -327,6 +327,7 @@ func newCaptureStack(t *testing.T) *captureStack {
 		"gemini_api_key":         key,
 		"gemini_native_base_url": server.URL + "/gemini/images",
 		"jimeng_base_url":        server.URL + "/jimeng", "jimeng_api_key": key,
+		"dashscope_base_url": server.URL + "/bailian/compatible-mode/v1", "dashscope_api_key": key,
 		"matting_base_url": server.URL + "/matting", "matting_api_key": key,
 		"llm_base_url": server.URL + "/openai/v1", "llm_api_key": key, "llm_model": "gpt-astra",
 	}}
@@ -395,6 +396,7 @@ func TestUpstreamCaptureRecordsEveryProviderConnectionAgainstTheFakeStack(t *tes
 		{generation.TextToImage, "openai/gpt-image-2/text-to-image", `{"prompt":"a fox"}`},
 		{generation.TextToImage, "gemini/gemini-nano-banana-3/text-to-image", `{"prompt":"a fox"}`},
 		{generation.TextToImage, "jimeng/seedream-5-5/text-to-image", `{"prompt":"a fox"}`},
+		{generation.TextToImage, "bailian/qwen-image-3.5/text-to-image", `{"prompt":"a fox"}`},
 	} {
 		accepted := harness.submitApproved(t, run.capability, run.offering, json.RawMessage(run.input), "capture-"+string(rune('a'+i)))
 		if task := harness.runUntilTerminal(t, "owner-acme", accepted.TaskID); task.State != generation.TaskSucceeded {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -198,11 +199,24 @@ type assetListEditBody struct {
 
 // assetListDecisionBody is the decision body. expected_version is the list
 // version the browser showed (#1437); a caller that leaves it out decides
-// whatever is stored.
+// whatever is stored. expected_price is the estimate shown beside it (#1442),
+// as the detail answered it; left out, the price is not compared.
 type assetListDecisionBody struct {
 	Decision        string `json:"decision"`
 	Reason          string `json:"reason"`
 	ExpectedVersion *int64 `json:"expected_version"`
+	ExpectedPrice   *struct {
+		PriceTotals       []budget.Amount `json:"price_totals"`
+		UnpricedStepCount int             `json:"unpriced_step_count"`
+	} `json:"expected_price"`
+}
+
+// sawPrice says whether the person decided at the price the list has now.
+func (body assetListDecisionBody) sawPrice(now budget.StepsEstimate) bool {
+	return body.ExpectedPrice == nil || body.ExpectedPrice.UnpricedStepCount == now.Unpriced &&
+		slices.EqualFunc(body.ExpectedPrice.PriceTotals, now.Totals, func(x, y budget.Amount) bool {
+			return x.Unit == y.Unit && x.Micros == y.Micros
+		})
 }
 
 // assetListRunControlBody mirrors the run route's body. expected_version is
@@ -569,15 +583,7 @@ func (s *Server) assetListResultWire(ctx context.Context, owner string, value as
 	if len(brief) == 0 {
 		brief = json.RawMessage("{}")
 	}
-	estimate := budget.EstimateSteps(value.OfferingIDs(), func(id string) (generation.Offering, bool) {
-		if s.generation == nil {
-			return generation.Offering{}, false
-		}
-		// A service disabled since the proposal cannot run the step, so it has
-		// no usable quote: the same answer the Agent gets from the enabled list.
-		offering, found := s.generation.Offering(generation.OfferingID(id))
-		return offering, found && offering.Enabled
-	})
+	estimate := s.assetListEstimate(value)
 	return assetListWire{
 		assetListSummaryWire: assetListSummaryFields(value),
 		Version:              value.Version,
@@ -587,6 +593,19 @@ func (s *Server) assetListResultWire(ctx context.Context, owner string, value as
 		PriceTotals:          estimate.Totals,
 		UnpricedStepCount:    estimate.Unpriced,
 	}
+}
+
+// assetListEstimate is what the list's planned steps cost now.
+func (s *Server) assetListEstimate(value assetlist.List) budget.StepsEstimate {
+	return budget.EstimateSteps(value.OfferingIDs(), func(id string) (generation.Offering, bool) {
+		if s.generation == nil {
+			return generation.Offering{}, false
+		}
+		// A service disabled since the proposal cannot run the step, so it has
+		// no usable quote: the same answer the Agent gets from the enabled list.
+		offering, found := s.generation.Offering(generation.OfferingID(id))
+		return offering, found && offering.Enabled
+	})
 }
 
 // assetListCropProvenance loads the owner-scoped crop provenance of every
@@ -1104,6 +1123,21 @@ func (s *Server) decideProjectAssetList(writer http.ResponseWriter, request *htt
 	}
 	var body assetListDecisionBody
 	if err := s.decodeJSON(writer, request, &body); err != nil {
+		return
+	}
+	// The steps of a confirmed list run without asking for each price, so a list
+	// is not started at a total the person has not seen (#1442). A repeat of a
+	// decision already made is not asked again.
+	// Another version is refused below as such.
+	if body.Decision != assetlist.DecisionReject && existing.Status == assetlist.StatusDraft &&
+		(body.ExpectedVersion == nil || *body.ExpectedVersion == existing.Version) &&
+		!body.sawPrice(s.assetListEstimate(existing)) {
+		detail := s.message("ui.asset_list.decide_price_changed")
+		if detail == "" {
+			detail = s.message("error.conflict")
+		}
+		writeProblem(writer, http.StatusConflict, "asset_list_price_changed", detail,
+			fmt.Errorf("%w: the price changed", assetlist.ErrConflict))
 		return
 	}
 	value, err := s.assetLists.Decide(request.Context(), assetlist.DecideInput{

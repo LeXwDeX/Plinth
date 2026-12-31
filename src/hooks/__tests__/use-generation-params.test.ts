@@ -51,6 +51,25 @@ describe('inspected capability versus actual next-turn parameters', () => {
     expect(reference.offering?.id).toBe(image.id); expect(reference.nextTurn.offering?.id).toBe(image.id);
     expect(reference.values).not.toHaveProperty('text_only');
   });
+  it('a condition-locked parameter takes no new value but can go back to its default (#1480)', () => {
+    const locks = (parameter: string) => ({ disabled_when: [{ parameter, operator: 'truthy' as const }] });
+    const parameters = text.parameters;
+    text.parameters = [
+      { name: 'first', label: 'First', type: 'boolean', default: false, presentation: locks('second') },
+      { name: 'second', label: 'Second', type: 'boolean', default: false, presentation: locks('first') },
+    ];
+    try {
+      runtime.sessionValues[text.id] = { first: true };
+      useGenerationParams('image', 's', false).setValue('second', true);
+      expect(runtime.edits).not.toHaveBeenCalled();
+      // The person set one and the Agent the other: both are locked, and either can still be given up.
+      runtime.sessionValues[text.id] = { first: true, second: true };
+      useGenerationParams('image', 's', false).setValue('second', null);
+      expect(runtime.edits).toHaveBeenCalledWith('s', text.id, 'second', null);
+    } finally {
+      text.parameters = parameters;
+    }
+  });
   it('refuses submission before authoritative values have loaded', async () => {
     runtime.loading = true; const params = useGenerationParams('image', 's', false);
     await expect(params.nextTurn.flush()).rejects.toThrow('not ready'); expect(runtime.writes).not.toHaveBeenCalled();

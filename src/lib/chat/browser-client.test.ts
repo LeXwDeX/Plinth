@@ -786,6 +786,7 @@ describe('ChatBrowserClient', () => {
       // A payload without approval fields is a manual session with no credits yet.
       approvalMode: 'manual',
       estimatedCredits: 0,
+      explicitModels: { image: null, 'model-3d': null },
     });
   });
 
@@ -841,6 +842,7 @@ describe('ChatBrowserClient', () => {
         updatedAt: 'configured-updated-value',
         approvalMode: 'manual',
         estimatedCredits: 0,
+        explicitModels: { image: null, 'model-3d': null },
       },
     ]);
   });

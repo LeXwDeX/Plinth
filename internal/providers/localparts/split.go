@@ -92,7 +92,7 @@ func buildPieces(m *sourceModel, budget *workBudget, mode string) ([]*piece, err
 		mesh := m.doc.Meshes[*node.Mesh]
 		for primitiveIndex, primitive := range mesh.Primitives {
 			if primitive.Mode != nil && *primitive.Mode != 4 {
-				return nil, unsupportedModel("模型包含非三角形图元，暂不支持拆分或合并")
+				return nil, unsupportedModel(reasonNotTriangles, "模型包含非三角形图元，暂不支持拆分或合并")
 			}
 			positionIndex, ok := primitive.Attributes["POSITION"]
 			if !ok || positionIndex < 0 || positionIndex >= len(m.doc.Accessors) {
@@ -482,7 +482,7 @@ func splitModel(m *sourceModel, mode string, minRatio float64, maxParts int) ([]
 		return nil, err
 	}
 	if len(pieces) == 0 {
-		return nil, unsupportedModel("模型不包含可拆分的三角形几何")
+		return nil, unsupportedModel(reasonNoGeometry, "模型不包含可拆分的三角形几何")
 	}
 	total := 0
 	for _, piece := range pieces {

@@ -450,6 +450,7 @@ type processingPriceStepView struct {
 	Parameters       json.RawMessage         `json:"parameters"`
 	EstimatedCredits int                     `json:"estimated_credits"`
 	NativeQuote      *generation.NativeQuote `json:"native_quote,omitempty"`
+	PriceUnknown     bool                    `json:"price_unknown,omitempty"`
 	State            string                  `json:"state"`
 	TaskID           generation.TaskID       `json:"task_id,omitempty"`
 	Failure          string                  `json:"failure,omitempty"`
@@ -466,13 +467,14 @@ type processingPriceStepView struct {
 
 func (v processingPriceStepView) MarshalJSON() ([]byte, error) {
 	type plain processingPriceStepView
-	return schema.MarshalPriceProjection(plain(v), v.NativeQuote != nil, "estimated_credits")
+	return schema.MarshalPriceProjection(plain(v), v.NativeQuote != nil || v.PriceUnknown, "estimated_credits")
 }
 
 func (executor *Executor) processingPlanResult(ctx context.Context, command chat.ToolCommand, config *catalog.ChatToolProcessingSchema, plan processing.Plan) (chat.ToolResult, error) {
 	steps := make([]processingPriceStepView, 0, len(plan.Steps))
 	var prices schema.PriceAccumulator
 	var overBudget []string
+	priceUnknown := false
 	for _, step := range plan.Steps {
 		view := processingPriceStepView{Capability: step.Capability, OfferingID: step.OfferingID, Revision: step.Revision,
 			Parameters: step.Input, EstimatedCredits: step.EstimatedCredits, NativeQuote: step.NativeQuote,
@@ -483,6 +485,13 @@ func (executor *Executor) processingPlanResult(ctx context.Context, command chat
 			view.FailureCategory, view.NextAction = string(report.Category), string(report.Action)
 			view.FailureAdvice = executor.processingFailureAdvice(command, report)
 		}
+		// A step billed in credits whose Catalog declares no price is stored as 0:
+		// that is no free step, and the Agent must not call it one (#1450).
+		view.PriceUnknown = step.EstimatedCredits == 0 && step.NativeQuote == nil &&
+			slices.ContainsFunc(executor.gateway.Offerings(step.Capability), func(offering generation.Offering) bool {
+				return offering.ID == step.OfferingID && offering.CreditsMetered
+			})
+		priceUnknown = priceUnknown || view.PriceUnknown
 		steps = append(steps, view)
 		if e := prices.Add(step.EstimatedCredits, step.NativeQuote); e != nil {
 			return chat.ToolResult{NoSubmission: true}, e
@@ -520,6 +529,11 @@ func (executor *Executor) processingPlanResult(ctx context.Context, command chat
 	if len(totals) > 0 {
 		delete(payload, "estimated_credits")
 		payload["price_totals"] = totals
+	}
+	if priceUnknown { // A sum would leave that step out.
+		delete(payload, "estimated_credits")
+		delete(payload, "price_totals")
+		payload["price_unknown"] = true
 	}
 	// #129: the plan says which planned values are over the session purpose's
 	// budget, as a single step's result does.

@@ -23,6 +23,9 @@ import {
 } from '@/lib/asset-lists/client';
 import { priceTotalsAmountsText } from '@/lib/chat/approval-modes';
 import { parsePriceTotals } from '@/lib/pricing';
+import {
+  dropListDraft, holdListDraft, releaseListDraft, storeListDraft, storedListDraft, type DraftItem, type EditBaseline,
+} from '@/lib/asset-lists/edit-draft';
 import { runIsTerminal, runProgressText, runStatusText } from '@/lib/asset-lists/run';
 import { briefFieldText, productionBriefFields } from '@/lib/chat/production-brief';
 import {
@@ -61,23 +64,6 @@ type Conflict = { id: string; title: string };
  */
 export const MIN_CROP_SHORT_EDGE = 64;
 
-/** #331: one item while the card is editing. */
-interface DraftItem {
-  /** React key and the identity merge keeps: a merged item keeps the first one. */
-  key: string;
-  kind: string;
-  name: string;
-  description: string;
-  /** Empty on an item drawn by this editor: the server then picks the route. */
-  routeID: string;
-  references: AssetListReference[];
-  state: string;
-  /** The region the item's crop was cut from, when the browser resolved it. */
-  origin?: AssetListCrop;
-  /** An unsaved re-crop instruction to send with the edit. */
-  crop?: CropInstruction;
-}
-
 /** #331: one pointer drag over the source picture, in normalized display space. */
 interface CropDrag {
   startX: number;
@@ -93,19 +79,6 @@ interface CropDrag {
 interface PendingCrop {
   sourceID: string;
   region: CropRegion;
-}
-
-/**
- * #331: the list as editing began. A save carries this snapshot's version,
- * title and brief, never the live detail's: a list that advanced under the
- * draft must not be overwritten with a version the person never edited.
- */
-interface EditBaseline {
-  id: string;
-  version: number;
-  title: string;
-  brief: Record<string, unknown>;
-  status: string;
 }
 
 function clamp01(value: number): number {
@@ -203,6 +176,8 @@ export function AssetListCard({
   // This card's own save is not a change to the person.
   const decisionPause = usePressPause(detail.version);
   const newItemKey = useRef(0);
+  // #1442: this card's identity as the holder of the list's stored draft.
+  const draftHolder = useRef({}).current;
   const run = detail.run ?? null;
   const text = (key: string) => schemaText(schema, key);
   const busy = pending !== null;
@@ -379,10 +354,33 @@ export function AssetListCard({
     setCropError('');
   };
 
+  const listItems = () => items.map((item): DraftItem => ({
+    key: item.id,
+    kind: item.kind,
+    name: item.name,
+    description: item.description ?? '',
+    routeID: item.route_id,
+    references: Array.isArray(item.references) ? item.references : [],
+    state: item.state,
+    origin: originOf(item),
+  }));
+
+  /** #1442: opens the changes this tab kept for the list; false when there are none, or another card has them open. */
+  const restoreDraft = (): boolean => {
+    const stored = storedListDraft(detail.id);
+    if (!stored || !holdListDraft(detail.id, draftHolder)) return false;
+    // A box drawn from now on must not take the key of a stored one.
+    newItemKey.current = Math.max(newItemKey.current, ...stored.items.map((entry) => Number(/^new-(\d+)$/.exec(entry.key)?.[1] ?? 0)));
+    setBaseline(stored.baseline);
+    setDraft(stored.items);
+    return true;
+  };
+
   const startEditing = () => {
     setError(null);
     setMergeSelection([]);
     cancelCropGesture();
+    if (restoreDraft()) return;
     setBaseline({
       id: detail.id,
       version: detail.version,
@@ -390,19 +388,11 @@ export function AssetListCard({
       brief: detail.brief,
       status: detail.status,
     });
-    setDraft(items.map((item): DraftItem => ({
-      key: item.id,
-      kind: item.kind,
-      name: item.name,
-      description: item.description ?? '',
-      routeID: item.route_id,
-      references: Array.isArray(item.references) ? item.references : [],
-      state: item.state,
-      origin: originOf(item),
-    })));
+    setDraft(listItems());
   };
 
   const cancelEditing = () => {
+    dropListDraft(detail.id, draftHolder);
     setDraft(null);
     setBaseline(null);
     setMergeSelection([]);
@@ -413,6 +403,7 @@ export function AssetListCard({
   /** #331: the explicit reload a locked editor asks for: discard the draft and
    * rebuild it from the latest detail, then let the parent re-read the list. */
   const reloadLatest = () => {
+    dropListDraft(detail.id, draftHolder);
     startEditing();
     onStale?.();
   };
@@ -630,6 +621,7 @@ export function AssetListCard({
       && detail.effective_status === 'draft'
       && !detail.superseded_by;
     if (editable && detail.id === baseline?.id) return;
+    if (detail.id === baseline?.id) dropListDraft(detail.id, draftHolder);
     setDraft(null);
     setBaseline(null);
     setMergeSelection([]);
@@ -642,7 +634,23 @@ export function AssetListCard({
     if (detail.id !== baseline?.id) setError(null);
     else setError(schemaText(schema, detail.effective_status === 'expired' ? 'ui.asset_list.expired' : 'ui.asset_list.edit_stale'));
     onStale?.();
-  }, [draft, baseline, detail.id, detail.status, detail.effective_status, detail.superseded_by, onStale, schema]);
+  }, [draft, baseline, detail.id, detail.status, detail.effective_status, detail.superseded_by, draftHolder, onStale, schema]);
+
+  // #1442: the unsaved changes outlive the card (a session switch, a refresh): they are opened again when the list is
+  // shown again. A list that can no longer be edited drops them. Runs once per list shown, after the effect above.
+  useEffect(() => {
+    if (canEdit) restoreDraft();
+    else dropListDraft(detail.id, draftHolder);
+    return () => releaseListDraft(detail.id, draftHolder);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per list
+  }, [detail.id, draftHolder]);
+  // Only real changes are kept, and not those a newer version already locked: they can be reloaded, not saved.
+  const changed = draft !== null && JSON.stringify(draft) !== JSON.stringify(listItems());
+  useEffect(() => {
+    if (!draft || !baseline || editOutdated || baseline.id !== detail.id || !holdListDraft(detail.id, draftHolder)) return;
+    if (changed) storeListDraft({ baseline, items: draft });
+    else dropListDraft(detail.id, draftHolder);
+  }, [baseline, changed, detail.id, draft, draftHolder, editOutdated]);
 
   const save = async () => {
     // The baseline is the edited list: a cache that advanced under the draft,
@@ -671,6 +679,7 @@ export function AssetListCard({
       };
       const updated = await client.edit(projectId, baseline.id, payload);
       decisionPause.seen(updated.version);
+      dropListDraft(baseline.id, draftHolder);
       setDraft(null);
       setBaseline(null);
       setMergeSelection([]);
@@ -688,6 +697,7 @@ export function AssetListCard({
         // The server names the expiry; show its copy and leave the editor, the
         // draft can no longer be stored.
         setError(editFailureMessage(failure));
+        dropListDraft(baseline.id, draftHolder);
         setDraft(null);
         setBaseline(null);
         setMergeSelection([]);
@@ -717,8 +727,8 @@ export function AssetListCard({
     setPending(decision);
     setError(null);
     try {
-      // #1437: the version on screen, so the server never starts a list the person has not seen.
-      await client.decide(projectId, detail.id, decision, detail.version);
+      // #1437, #1442: the version and price on screen, so the server never starts a list the person has not seen.
+      await client.decide(projectId, detail.id, decision, detail.version, undefined, detail);
       setConflict(null);
       onDecided?.();
     } catch (failure) {
@@ -727,10 +737,11 @@ export function AssetListCard({
         return;
       }
       const code = failure instanceof AssetListError && failure.status === 409 ? failure.code : '';
-      if (code === 'conflict' || code === 'asset_list_expired') {
-        // #1437: nothing was decided. The parent re-reads the list, and the next click is about what it then shows.
+      if (code === 'conflict' || code === 'asset_list_price_changed' || code === 'asset_list_expired') {
+        // #1437, #1442: nothing was decided. The parent re-reads the list, and the next click is about what it then shows.
         decisionPause.changed();
-        setError(code === 'conflict' ? decideStaleText() : editFailureMessage(failure));
+        setError(code === 'asset_list_expired' ? editFailureMessage(failure)
+          : (code === 'asset_list_price_changed' && text('ui.asset_list.decide_price_changed')) || decideStaleText());
         onStale?.();
         return;
       }

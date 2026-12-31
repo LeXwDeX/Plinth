@@ -56,5 +56,8 @@ export function useProcessingPlanResume(plan: ProcessingPlan | null | undefined,
     }
   }, [available, busy, offering, onFailed, onResumed, pendingGrant, plan, refresh, schema, step]);
 
-  return { step, offering, submissionUnknown, available, label, busy, error, confirming: pendingGrant !== null, resume };
+  /** Drops the reason a continue was refused, once the person settled the plan another way. */
+  const clearError = useCallback(() => setFailed(null), []);
+
+  return { step, offering, submissionUnknown, available, label, busy, error, confirming: pendingGrant !== null, resume, clearError };
 }

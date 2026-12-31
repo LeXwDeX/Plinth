@@ -264,7 +264,7 @@ CHAT_PROBE_BASE_URL=<网关>/v1 CHAT_PROBE_API_KEY=<密钥> ART_AI_LIVE_ACK=1 \
 
 ## Agent 产出质量评测（#238）
 
-固定请求集在 `scripts/smoke/agent-quality/requests.json`（版本 5：9 个 3D 用例：人形角色、硬表面道具、场景件、生物、打印手办、AR 商品、参考图生 3D、多步检查点加工、开放候选；7 个 2D 用例：角色立绘、图标/道具图、系列一致性、项目系列复用、3D 输入图、开放概念方向、多轮偏好），视觉量表与评分提示词在 `scripts/smoke/agent-quality/rubric.json`，两者都带版本号。共用逻辑在 `agent_quality.py`，离线单测：`python3 -m unittest scripts.tests.test_agent_quality`。
+固定请求集在 `scripts/smoke/agent-quality/requests.json`（版本 6：9 个 3D 用例：人形角色、硬表面道具、场景件、生物、打印手办、AR 商品、参考图生 3D、多步检查点加工、开放候选；7 个 2D 用例：角色立绘、图标/道具图、系列一致性、项目系列复用、3D 输入图、开放概念方向、多轮偏好），视觉量表与评分提示词在 `scripts/smoke/agent-quality/rubric.json`，两者都带版本号。版本 6 去掉了 5 个 2D 用例出图前先问用途的要求（#964 起开放 2D 请求直接出 1 张，#1433），与版本 5 的结果不能直接对比。版本 6 的 fake 轨迹基线是 `baselines/agent-quality-trajectory-3ea10e17-v6.json`。共用逻辑在 `agent_quality.py`，离线单测：`python3 -m unittest scripts.tests.test_agent_quality`。
 
 ### 轨迹评测（fake，免费，可重复）
 

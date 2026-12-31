@@ -99,3 +99,51 @@ func TestThePickedSkillsToolCallRecordsThePick(t *testing.T) {
 		t.Errorf("a failed call recorded %s", failed.Summary)
 	}
 }
+
+// #1456: only the receipt of a started group says the person's style Skill was
+// left out, in the turn's language; a Catalog without the text adds nothing.
+func TestOnlyAStartedGroupReportsTheStyleSkillLeftOut1456(t *testing.T) {
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := product.Application()
+	texts, err := catalog.NewTextLocalizer(application)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executor := &Executor{skills: application.Chat.Skills, texts: texts}
+	style := catalog.SkillSchema{ID: "ink", Name: "Ink", NameZH: "水墨", Prompt: "ink wash"}
+	command := chat.ToolCommand{Configuration: &chat.AgentConfigurationSnapshot{Skills: []catalog.SkillSchema{style}},
+		Options: chat.TurnOptions{SkillID: "ink"}}
+	receipt := func(executor *Executor, command chat.ToolCommand, result chat.ToolResult) string {
+		executor.noteStyleSkillLeftOut(command, &result)
+		return result.AgentContent
+	}
+	started := chat.ToolResult{TaskID: "task-1", AgentContent: "started"}
+	if got := receipt(executor, command, started); !strings.Contains(got, "没有用在这组三视图上") || strings.Contains(got, "{name}") {
+		t.Errorf("receipt = %q", got)
+	}
+	english := command
+	english.Options.Locale = "en"
+	if got := receipt(executor, english, started); !strings.Contains(got, "was not used for these views") {
+		t.Errorf("English receipt = %q", got)
+	}
+	for name, result := range map[string]chat.ToolResult{
+		"refused": {AgentContent: "started", NoSubmission: true}, "waiting": {AgentContent: "started", AwaitTask: true},
+		"failed": {AgentContent: "started", Error: "x"},
+	} {
+		if got := receipt(executor, command, result); got != "started" {
+			t.Errorf("%s = %q", name, got)
+		}
+	}
+	noPick := command
+	noPick.Options.SkillID = ""
+	if got := receipt(executor, noPick, started); got != "started" {
+		t.Errorf("no pick = %q", got)
+	}
+	old := &Executor{texts: executor.texts}
+	if got := receipt(old, command, started); got != "started" {
+		t.Errorf("an old Catalog = %q", got)
+	}
+}

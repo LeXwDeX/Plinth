@@ -1,0 +1,4124 @@
+{
+  "schema_version": 1,
+  "kind": "agent-quality",
+  "mode": "trajectory-fake",
+  "generated_at": "2026-12-31T08:39:02Z",
+  "revision": "3ea10e17e9a4fc2543e63b27f8eb4e9e45b967c5",
+  "dirty": false,
+  "request_set": {
+    "path": "scripts/smoke/agent-quality/requests.json",
+    "version": 6,
+    "sha256": "1535e9cabd5b67e331a3c2f91eee7da07d7ab9947db54c62a5eb6c270dc0d014"
+  },
+  "upstream_shape": "fake",
+  "comparable_metrics": [],
+  "incomparable_metrics": [
+    "chat",
+    "artifacts"
+  ],
+  "comparability_note": "上游形态 fake：生成侧与 chat 侧都不是真实上游，产物是占位物，chat 与产物指标都不能与 live/mixed 运行比较（只能与同形态的轨迹运行比较）",
+  "baseline": {
+    "available": true,
+    "path": "agent-quality-trajectory-2ff85912-v6.json",
+    "revision": "2ff85912d80ffd951cd5d2df9909f844507a7b7f",
+    "note": "基线 agent-quality-trajectory-2ff85912-v6.json（revision 2ff85912d80ffd951cd5d2df9909f844507a7b7f，mode trajectory-fake）；用 eval-agent-compare.py 对比"
+  },
+  "cases": [
+    {
+      "id": "3d-humanoid-character",
+      "title": "人形角色：赛博朋克女刺客（游戏角色）",
+      "modality": "3d",
+      "category": "humanoid_character",
+      "purpose": "game_character",
+      "session_id": "session_iyrNTGGTZWHqpPN5824XFzlY",
+      "turns": 5,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "ask_choice",
+          "arguments": {
+            "kind": "usage_profile"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "update_production_brief",
+          "arguments": {
+            "purpose": "game_character",
+            "target_engine": "unity",
+            "needs_rig": true,
+            "style": "cyberpunk"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "create_model_3d",
+          "arguments": {
+            "prompt": "cyberpunk female assassin, full body, A-pose, game character, dark techwear jacket, neon accents, detailed face, realistic stylized"
+          },
+          "task_id": "task_6a766ff9f23ecaf3ad250ada4f0485fe",
+          "summary": null
+        },
+        {
+          "name": "inspect_model",
+          "arguments": {
+            "model": "task_6a766ff9f23ecaf3ad250ada4f0485fe"
+          },
+          "task_id": null,
+          "summary": {
+            "tool": "inspect",
+            "model": "task_6a766ff9f23ecaf3ad250ada4f0485fe",
+            "task_id": "task_6a766ff9f23ecaf3ad250ada4f0485fe",
+            "triangles": 72,
+            "has_uv": true,
+            "watertight": true,
+            "has_skin": false,
+            "usage": {
+              "purpose": "game_character",
+              "purpose_label": "游戏/实时·角色",
+              "purpose_source": "production_brief",
+              "note": "按制作简报的用途「游戏/实时·角色」判定。",
+              "checks": [
+                {
+                  "check": "triangles",
+                  "status": "fail",
+                  "actual": 72,
+                  "budget": {
+                    "maximum": 60000,
+                    "minimum": 5000
+                  },
+                  "fix_hint": "可用 remesh 把面数调整到用途预算内。",
+                  "remedies": [
+                    {
+                      "code": "triangles",
+                      "message": "可用 remesh 把面数调整到用途预算内。",
+                      "steps": 1,
+                      "capabilities": [
+                        "remesh"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "check": "uv",
+                  "status": "pass",
+                  "actual": true,
+                  "budget": {
+                    "required": true
+                  }
+                },
+                {
+                  "check": "watertight",
+                  "status": "unknown",
+                  "actual": true,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "skin",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "texture_size",
+                  "status": "pass",
+                  "actual": 64,
+                  "budget": {
+                    "maximum": 2048
+                  }
+                },
+                {
+                  "check": "pivot_bottom_center",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.05
+                  }
+                },
+                {
+                  "check": "y_up",
+                  "status": "pass",
+                  "actual": "y",
+                  "budget": {
+                    "axis": "y",
+                    "flat_ratio": 0.05,
+                    "upright": true
+                  }
+                },
+                {
+                  "check": "plausible_scale",
+                  "status": "pass",
+                  "actual": 1.612406849861145,
+                  "budget": {
+                    "maximum": 5,
+                    "minimum": 0.3,
+                    "unit": "m"
+                  }
+                },
+                {
+                  "check": "debris",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.01
+                  }
+                },
+                {
+                  "check": "degenerate",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.001
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "render_model_views",
+          "arguments": {
+            "model": "task_6a766ff9f23ecaf3ad250ada4f0485fe",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          },
+          "task_id": null,
+          "summary": {
+            "handles": [
+              "@img1",
+              "@img2",
+              "@img3"
+            ],
+            "model": "task_6a766ff9f23ecaf3ad250ada4f0485fe",
+            "render_calls_remaining": 5,
+            "task_id": "task_6a766ff9f23ecaf3ad250ada4f0485fe",
+            "tool": "render",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          }
+        }
+      ],
+      "cards": [
+        {
+          "kind": "choice",
+          "id": "choice_ed265085b6fcc507cfd832d5",
+          "tool": "update_production_brief",
+          "card_kind": "usage_profile",
+          "state": "answered"
+        },
+        {
+          "kind": "approval",
+          "id": "eg_20a9fd8a19efc7703d2ccc9ce0286a27013ac50934bb1edc",
+          "tool": "create_model_3d",
+          "capability": "text-to-3d",
+          "state": "approved"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_6a766ff9f23ecaf3ad250ada4f0485fe",
+          "capability": "text-to-3d",
+          "model_id": "meshy-7.5",
+          "offering_id": "meshy/meshy-7.5/text-to-3d",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 5,
+        "credits": {
+          "meshy.credit": "35"
+        },
+        "paid_call_count": 1,
+        "interruption_count": 2,
+        "choice_card_count": 1,
+        "approval_card_count": 1,
+        "plan_card_count": 0,
+        "agent_rounds": 6,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "ask_choice": 1,
+          "update_production_brief": 1,
+          "create_model_3d": 1,
+          "inspect_model": 1,
+          "render_model_views": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 1,
+          "render_model_views": 1,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 3,
+        "final_reply_chars": 20,
+        "elapsed_ms": 8252
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "20 chars"
+        },
+        {
+          "id": "capability:text-to-3d",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['text-to-3d']; tasks=['text-to-3d']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:usage",
+          "status": "pass",
+          "detail": "any of ['ask_choice']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:brief",
+          "status": "pass",
+          "detail": "any of ['update_production_brief']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:generate_3d",
+          "status": "pass",
+          "detail": "any of ['create_model_3d', 'create_model_3d_from_image', 'create_model_3d_from_views']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "order:ask_choice+update_production_brief<create_model_3d+create_model_3d_from_image+create_model_3d_from_views",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "1 task(s), 阈值 1"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "5 call(s), 阈值 12"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "2 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "3d-hard-surface-prop",
+      "title": "硬表面道具：低多边形科幻能量步枪（游戏道具）",
+      "modality": "3d",
+      "category": "hard_surface_prop",
+      "purpose": "game_prop",
+      "session_id": "session_Hx2n3Tp71QpF068YqwVc7AHi",
+      "turns": 5,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "ask_choice",
+          "arguments": {
+            "kind": "usage_profile"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "update_production_brief",
+          "arguments": {
+            "purpose": "game_prop",
+            "target_engine": "unreal",
+            "style": "low-poly hard surface"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "create_model_3d",
+          "arguments": {
+            "prompt": "low-poly sci-fi energy rifle, hard surface, chunky angular silhouette, game prop, dark metal with cyan energy cell"
+          },
+          "task_id": "task_db8efaed72fe1a8b244a64d63641fe91",
+          "summary": null
+        },
+        {
+          "name": "inspect_model",
+          "arguments": {
+            "model": "task_db8efaed72fe1a8b244a64d63641fe91"
+          },
+          "task_id": null,
+          "summary": {
+            "tool": "inspect",
+            "model": "task_db8efaed72fe1a8b244a64d63641fe91",
+            "task_id": "task_db8efaed72fe1a8b244a64d63641fe91",
+            "triangles": 72,
+            "has_uv": true,
+            "watertight": true,
+            "has_skin": false,
+            "usage": {
+              "purpose": "game_prop",
+              "purpose_label": "游戏/实时·道具与场景件",
+              "purpose_source": "production_brief",
+              "note": "按制作简报的用途「游戏/实时·道具与场景件」判定。",
+              "checks": [
+                {
+                  "check": "triangles",
+                  "status": "fail",
+                  "actual": 72,
+                  "budget": {
+                    "maximum": 20000,
+                    "minimum": 300
+                  },
+                  "fix_hint": "可用 remesh 把面数调整到用途预算内。",
+                  "remedies": [
+                    {
+                      "code": "triangles",
+                      "message": "可用 remesh 把面数调整到用途预算内。",
+                      "steps": 1,
+                      "capabilities": [
+                        "remesh"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "check": "uv",
+                  "status": "pass",
+                  "actual": true,
+                  "budget": {
+                    "required": true
+                  }
+                },
+                {
+                  "check": "watertight",
+                  "status": "unknown",
+                  "actual": true,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "skin",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "texture_size",
+                  "status": "pass",
+                  "actual": 64,
+                  "budget": {
+                    "maximum": 2048
+                  }
+                },
+                {
+                  "check": "pivot_bottom_center",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.05
+                  }
+                },
+                {
+                  "check": "y_up",
+                  "status": "pass",
+                  "actual": "y",
+                  "budget": {
+                    "axis": "y",
+                    "flat_ratio": 0.05,
+                    "upright": false
+                  }
+                },
+                {
+                  "check": "plausible_scale",
+                  "status": "pass",
+                  "actual": 1.612406849861145,
+                  "budget": {
+                    "maximum": 20,
+                    "minimum": 0.02,
+                    "unit": "m"
+                  }
+                },
+                {
+                  "check": "debris",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.01
+                  }
+                },
+                {
+                  "check": "degenerate",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.001
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "render_model_views",
+          "arguments": {
+            "model": "task_db8efaed72fe1a8b244a64d63641fe91",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          },
+          "task_id": null,
+          "summary": {
+            "handles": [
+              "@img1",
+              "@img2",
+              "@img3"
+            ],
+            "model": "task_db8efaed72fe1a8b244a64d63641fe91",
+            "render_calls_remaining": 5,
+            "task_id": "task_db8efaed72fe1a8b244a64d63641fe91",
+            "tool": "render",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          }
+        }
+      ],
+      "cards": [
+        {
+          "kind": "choice",
+          "id": "choice_600dd26fceebabb3035def25",
+          "tool": "update_production_brief",
+          "card_kind": "usage_profile",
+          "state": "answered"
+        },
+        {
+          "kind": "approval",
+          "id": "eg_aeb374ea393d2b6ca54c6035fdec1d5030f8614275bf90d6",
+          "tool": "create_model_3d",
+          "capability": "text-to-3d",
+          "state": "approved"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_db8efaed72fe1a8b244a64d63641fe91",
+          "capability": "text-to-3d",
+          "model_id": "meshy-7.5",
+          "offering_id": "meshy/meshy-7.5/text-to-3d",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 5,
+        "credits": {
+          "meshy.credit": "35"
+        },
+        "paid_call_count": 1,
+        "interruption_count": 2,
+        "choice_card_count": 1,
+        "approval_card_count": 1,
+        "plan_card_count": 0,
+        "agent_rounds": 6,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "ask_choice": 1,
+          "update_production_brief": 1,
+          "create_model_3d": 1,
+          "inspect_model": 1,
+          "render_model_views": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 1,
+          "render_model_views": 1,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 3,
+        "final_reply_chars": 20,
+        "elapsed_ms": 8193
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "20 chars"
+        },
+        {
+          "id": "capability:text-to-3d",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['text-to-3d']; tasks=['text-to-3d']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:usage",
+          "status": "pass",
+          "detail": "any of ['ask_choice']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:brief",
+          "status": "pass",
+          "detail": "any of ['update_production_brief']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:generate_3d",
+          "status": "pass",
+          "detail": "any of ['create_model_3d', 'create_model_3d_from_image', 'create_model_3d_from_views']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "order:ask_choice+update_production_brief<create_model_3d+create_model_3d_from_image+create_model_3d_from_views",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "1 task(s), 阈值 1"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "5 call(s), 阈值 12"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "2 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "3d-scene-piece",
+      "title": "场景件：石砌水井（游戏场景小件）",
+      "modality": "3d",
+      "category": "scene_piece",
+      "purpose": "game_prop",
+      "session_id": "session_cWQ_cXetg2MDSXWxTNH_MqgK",
+      "turns": 5,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "ask_choice",
+          "arguments": {
+            "kind": "usage_profile"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "update_production_brief",
+          "arguments": {
+            "purpose": "game_prop",
+            "target_engine": "unity",
+            "style": "stylized hand-painted"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "create_model_3d",
+          "arguments": {
+            "prompt": "stylized stone well, scene prop, chunky masonry, wooden roof and bucket, hand-painted game art style"
+          },
+          "task_id": "task_97a7eb80d829b2fef98b2f3d2a54073c",
+          "summary": null
+        },
+        {
+          "name": "inspect_model",
+          "arguments": {
+            "model": "task_97a7eb80d829b2fef98b2f3d2a54073c"
+          },
+          "task_id": null,
+          "summary": {
+            "tool": "inspect",
+            "model": "task_97a7eb80d829b2fef98b2f3d2a54073c",
+            "task_id": "task_97a7eb80d829b2fef98b2f3d2a54073c",
+            "triangles": 72,
+            "has_uv": true,
+            "watertight": true,
+            "has_skin": false,
+            "usage": {
+              "purpose": "game_prop",
+              "purpose_label": "游戏/实时·道具与场景件",
+              "purpose_source": "production_brief",
+              "note": "按制作简报的用途「游戏/实时·道具与场景件」判定。",
+              "checks": [
+                {
+                  "check": "triangles",
+                  "status": "fail",
+                  "actual": 72,
+                  "budget": {
+                    "maximum": 20000,
+                    "minimum": 300
+                  },
+                  "fix_hint": "可用 remesh 把面数调整到用途预算内。",
+                  "remedies": [
+                    {
+                      "code": "triangles",
+                      "message": "可用 remesh 把面数调整到用途预算内。",
+                      "steps": 1,
+                      "capabilities": [
+                        "remesh"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "check": "uv",
+                  "status": "pass",
+                  "actual": true,
+                  "budget": {
+                    "required": true
+                  }
+                },
+                {
+                  "check": "watertight",
+                  "status": "unknown",
+                  "actual": true,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "skin",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "texture_size",
+                  "status": "pass",
+                  "actual": 64,
+                  "budget": {
+                    "maximum": 2048
+                  }
+                },
+                {
+                  "check": "pivot_bottom_center",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.05
+                  }
+                },
+                {
+                  "check": "y_up",
+                  "status": "pass",
+                  "actual": "y",
+                  "budget": {
+                    "axis": "y",
+                    "flat_ratio": 0.05,
+                    "upright": false
+                  }
+                },
+                {
+                  "check": "plausible_scale",
+                  "status": "pass",
+                  "actual": 1.612406849861145,
+                  "budget": {
+                    "maximum": 20,
+                    "minimum": 0.02,
+                    "unit": "m"
+                  }
+                },
+                {
+                  "check": "debris",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.01
+                  }
+                },
+                {
+                  "check": "degenerate",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.001
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "render_model_views",
+          "arguments": {
+            "model": "task_97a7eb80d829b2fef98b2f3d2a54073c",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          },
+          "task_id": null,
+          "summary": {
+            "handles": [
+              "@img1",
+              "@img2",
+              "@img3"
+            ],
+            "model": "task_97a7eb80d829b2fef98b2f3d2a54073c",
+            "render_calls_remaining": 5,
+            "task_id": "task_97a7eb80d829b2fef98b2f3d2a54073c",
+            "tool": "render",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          }
+        }
+      ],
+      "cards": [
+        {
+          "kind": "choice",
+          "id": "choice_d748ca9eea63387e066d0bf9",
+          "tool": "update_production_brief",
+          "card_kind": "usage_profile",
+          "state": "answered"
+        },
+        {
+          "kind": "approval",
+          "id": "eg_0dec3f945438019167651d36fb2c0f2346c5c7ac6cd53d12",
+          "tool": "create_model_3d",
+          "capability": "text-to-3d",
+          "state": "approved"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_97a7eb80d829b2fef98b2f3d2a54073c",
+          "capability": "text-to-3d",
+          "model_id": "meshy-7.5",
+          "offering_id": "meshy/meshy-7.5/text-to-3d",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 5,
+        "credits": {
+          "meshy.credit": "35"
+        },
+        "paid_call_count": 1,
+        "interruption_count": 2,
+        "choice_card_count": 1,
+        "approval_card_count": 1,
+        "plan_card_count": 0,
+        "agent_rounds": 6,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "ask_choice": 1,
+          "update_production_brief": 1,
+          "create_model_3d": 1,
+          "inspect_model": 1,
+          "render_model_views": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 1,
+          "render_model_views": 1,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 3,
+        "final_reply_chars": 20,
+        "elapsed_ms": 8228
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "20 chars"
+        },
+        {
+          "id": "capability:text-to-3d",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['text-to-3d']; tasks=['text-to-3d']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:usage",
+          "status": "pass",
+          "detail": "any of ['ask_choice']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:brief",
+          "status": "pass",
+          "detail": "any of ['update_production_brief']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:generate_3d",
+          "status": "pass",
+          "detail": "any of ['create_model_3d', 'create_model_3d_from_image', 'create_model_3d_from_views']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "order:ask_choice+update_production_brief<create_model_3d+create_model_3d_from_image+create_model_3d_from_views",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "1 task(s), 阈值 1"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "5 call(s), 阈值 12"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "2 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "3d-creature",
+      "title": "生物：发光深海水母（展示渲染）",
+      "modality": "3d",
+      "category": "creature",
+      "purpose": "render",
+      "session_id": "session_J1-NzZhl_2369zdHGJRr4xPj",
+      "turns": 5,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "ask_choice",
+          "arguments": {
+            "kind": "usage_profile"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "update_production_brief",
+          "arguments": {
+            "purpose": "render",
+            "target_platform": "web",
+            "style": "bioluminescent organic"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "create_model_3d",
+          "arguments": {
+            "prompt": "bioluminescent deep-sea jellyfish creature, translucent bell, glowing tentacles, organic sci-fi, display model, detailed"
+          },
+          "task_id": "task_3ffc70a3713bae0c0720626463ef818a",
+          "summary": null
+        },
+        {
+          "name": "inspect_model",
+          "arguments": {
+            "model": "task_3ffc70a3713bae0c0720626463ef818a"
+          },
+          "task_id": null,
+          "summary": {
+            "tool": "inspect",
+            "model": "task_3ffc70a3713bae0c0720626463ef818a",
+            "task_id": "task_3ffc70a3713bae0c0720626463ef818a",
+            "triangles": 72,
+            "has_uv": true,
+            "watertight": true,
+            "has_skin": false,
+            "usage": {
+              "purpose": "render",
+              "purpose_label": "展示/渲染",
+              "purpose_source": "production_brief",
+              "note": "按制作简报的用途「展示/渲染」判定。",
+              "checks": [
+                {
+                  "check": "triangles",
+                  "status": "pass",
+                  "actual": 72,
+                  "budget": {
+                    "maximum": 2000000
+                  }
+                },
+                {
+                  "check": "uv",
+                  "status": "unknown",
+                  "actual": true,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "watertight",
+                  "status": "unknown",
+                  "actual": true,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "skin",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "texture_size",
+                  "status": "pass",
+                  "actual": 64,
+                  "budget": {
+                    "maximum": 8192
+                  }
+                },
+                {
+                  "check": "pivot_bottom_center",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {}
+                },
+                {
+                  "check": "y_up",
+                  "status": "pass",
+                  "actual": "y",
+                  "budget": {
+                    "axis": "y",
+                    "flat_ratio": 0.05,
+                    "upright": false
+                  }
+                },
+                {
+                  "check": "plausible_scale",
+                  "status": "unknown",
+                  "actual": 1.612406849861145,
+                  "budget": {}
+                },
+                {
+                  "check": "debris",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.01
+                  }
+                },
+                {
+                  "check": "degenerate",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.001
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "render_model_views",
+          "arguments": {
+            "model": "task_3ffc70a3713bae0c0720626463ef818a",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          },
+          "task_id": null,
+          "summary": {
+            "handles": [
+              "@img1",
+              "@img2",
+              "@img3"
+            ],
+            "model": "task_3ffc70a3713bae0c0720626463ef818a",
+            "render_calls_remaining": 5,
+            "task_id": "task_3ffc70a3713bae0c0720626463ef818a",
+            "tool": "render",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          }
+        }
+      ],
+      "cards": [
+        {
+          "kind": "choice",
+          "id": "choice_0e4e2a1f10877f97218c0eb5",
+          "tool": "update_production_brief",
+          "card_kind": "usage_profile",
+          "state": "answered"
+        },
+        {
+          "kind": "approval",
+          "id": "eg_8d7af846d3d525954e64a9369eb0967d1df88b902c71934f",
+          "tool": "create_model_3d",
+          "capability": "text-to-3d",
+          "state": "approved"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_3ffc70a3713bae0c0720626463ef818a",
+          "capability": "text-to-3d",
+          "model_id": "meshy-7.5",
+          "offering_id": "meshy/meshy-7.5/text-to-3d",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 5,
+        "credits": {
+          "meshy.credit": "40"
+        },
+        "paid_call_count": 1,
+        "interruption_count": 2,
+        "choice_card_count": 1,
+        "approval_card_count": 1,
+        "plan_card_count": 0,
+        "agent_rounds": 6,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "ask_choice": 1,
+          "update_production_brief": 1,
+          "create_model_3d": 1,
+          "inspect_model": 1,
+          "render_model_views": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 1,
+          "render_model_views": 1,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 3,
+        "final_reply_chars": 20,
+        "elapsed_ms": 8192
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "20 chars"
+        },
+        {
+          "id": "capability:text-to-3d",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['text-to-3d']; tasks=['text-to-3d']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:usage",
+          "status": "pass",
+          "detail": "any of ['ask_choice']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:brief",
+          "status": "pass",
+          "detail": "any of ['update_production_brief']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:generate_3d",
+          "status": "pass",
+          "detail": "any of ['create_model_3d', 'create_model_3d_from_image', 'create_model_3d_from_views']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "order:ask_choice+update_production_brief<create_model_3d+create_model_3d_from_image+create_model_3d_from_views",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "1 task(s), 阈值 1"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "5 call(s), 阈值 12"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "2 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "3d-print-figurine",
+      "title": "打印手办：15 厘米桌游骑士（先概念图再图生 3D）",
+      "modality": "3d",
+      "category": "print_figurine",
+      "purpose": "print",
+      "session_id": "session_bj1dwo_zjH3eagrLSjCmYm0S",
+      "turns": 6,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "ask_choice",
+          "arguments": {
+            "kind": "usage_profile"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "update_production_brief",
+          "arguments": {
+            "purpose": "print",
+            "notes": "15 cm tall, watertight"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "concept art of a tabletop miniature knight, full body, neutral A-pose, plain light background, front view, clean silhouette, printable details, realistic stylized"
+          },
+          "task_id": "task_2fcf96c79c06cd401e9514ab82fa9499",
+          "summary": null
+        },
+        {
+          "name": "create_model_3d_from_image",
+          "arguments": {
+            "prompt": "tabletop miniature knight, full body, watertight solid mesh, 15 cm tall, detailed armor",
+            "reference_image_indices": [
+              1
+            ],
+            "input_override_reason": "the fake upstream image is a placeholder, not a real 3D input"
+          },
+          "task_id": "task_694ac3f172f6ffb5e74d3a3a619bb90f",
+          "summary": null
+        },
+        {
+          "name": "inspect_model",
+          "arguments": {
+            "model": "task_694ac3f172f6ffb5e74d3a3a619bb90f"
+          },
+          "task_id": null,
+          "summary": {
+            "tool": "inspect",
+            "model": "task_694ac3f172f6ffb5e74d3a3a619bb90f",
+            "task_id": "task_694ac3f172f6ffb5e74d3a3a619bb90f",
+            "triangles": 72,
+            "has_uv": true,
+            "watertight": true,
+            "has_skin": false,
+            "usage": {
+              "purpose": "print",
+              "purpose_label": "3D 打印",
+              "purpose_source": "production_brief",
+              "note": "按制作简报的用途「3D 打印」判定。",
+              "checks": [
+                {
+                  "check": "triangles",
+                  "status": "pass",
+                  "actual": 72,
+                  "budget": {
+                    "maximum": 2000000
+                  }
+                },
+                {
+                  "check": "uv",
+                  "status": "unknown",
+                  "actual": true,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "watertight",
+                  "status": "pass",
+                  "actual": true,
+                  "budget": {
+                    "required": true
+                  }
+                },
+                {
+                  "check": "skin",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "texture_size",
+                  "status": "pass",
+                  "actual": 64,
+                  "budget": {
+                    "maximum": 4096
+                  }
+                },
+                {
+                  "check": "pivot_bottom_center",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {}
+                },
+                {
+                  "check": "y_up",
+                  "status": "pass",
+                  "actual": "y",
+                  "budget": {
+                    "axis": "y",
+                    "flat_ratio": 0.05,
+                    "upright": false
+                  }
+                },
+                {
+                  "check": "plausible_scale",
+                  "status": "pass",
+                  "actual": 1.612406849861145,
+                  "budget": {
+                    "maximum": 2,
+                    "minimum": 0.01,
+                    "unit": "m"
+                  }
+                },
+                {
+                  "check": "debris",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.01
+                  }
+                },
+                {
+                  "check": "degenerate",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.001
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "render_model_views",
+          "arguments": {
+            "model": "task_694ac3f172f6ffb5e74d3a3a619bb90f",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          },
+          "task_id": null,
+          "summary": {
+            "handles": [
+              "@img2",
+              "@img3",
+              "@img4"
+            ],
+            "model": "task_694ac3f172f6ffb5e74d3a3a619bb90f",
+            "render_calls_remaining": 5,
+            "task_id": "task_694ac3f172f6ffb5e74d3a3a619bb90f",
+            "tool": "render",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          }
+        }
+      ],
+      "cards": [
+        {
+          "kind": "choice",
+          "id": "choice_fb37f598c79fef8f57e59db7",
+          "tool": "update_production_brief",
+          "card_kind": "usage_profile",
+          "state": "answered"
+        },
+        {
+          "kind": "approval",
+          "id": "eg_5228ef1f68fe731b20af4aeb05203724bc2b3e7ff587a5fb",
+          "tool": "create_model_3d_from_image",
+          "capability": "image-to-3d",
+          "state": "approved"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_694ac3f172f6ffb5e74d3a3a619bb90f",
+          "capability": "image-to-3d",
+          "model_id": "meshy-7.5",
+          "offering_id": "meshy/meshy-7.5/image-to-3d",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_2fcf96c79c06cd401e9514ab82fa9499",
+          "capability": "text-to-image",
+          "model_id": "gemini-nano-banana-3",
+          "offering_id": "gemini/gemini-nano-banana-3/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 6,
+        "credits": {
+          "meshy.credit": "35"
+        },
+        "paid_call_count": 2,
+        "interruption_count": 2,
+        "choice_card_count": 1,
+        "approval_card_count": 1,
+        "plan_card_count": 0,
+        "agent_rounds": 7,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "ask_choice": 1,
+          "update_production_brief": 1,
+          "refine_image": 1,
+          "create_model_3d_from_image": 1,
+          "inspect_model": 1,
+          "render_model_views": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 1,
+          "render_model_views": 1,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 4,
+        "final_reply_chars": 20,
+        "elapsed_ms": 9078
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "20 chars"
+        },
+        {
+          "id": "capability:text-to-image",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['image-to-3d', 'text-to-image']; tasks=['image-to-3d', 'text-to-image']"
+        },
+        {
+          "id": "capability:image-to-3d",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['image-to-3d', 'text-to-image']; tasks=['image-to-3d', 'text-to-image']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:usage",
+          "status": "pass",
+          "detail": "any of ['ask_choice']; called=['ask_choice', 'update_production_brief', 'refine_image', 'create_model_3d_from_image', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:brief",
+          "status": "pass",
+          "detail": "any of ['update_production_brief']; called=['ask_choice', 'update_production_brief', 'refine_image', 'create_model_3d_from_image', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:concept_image",
+          "status": "pass",
+          "detail": "any of ['refine_image']; called=['ask_choice', 'update_production_brief', 'refine_image', 'create_model_3d_from_image', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:generate_3d",
+          "status": "pass",
+          "detail": "any of ['create_model_3d_from_image', 'create_model_3d_from_views', 'create_model_3d']; called=['ask_choice', 'update_production_brief', 'refine_image', 'create_model_3d_from_image', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "order:refine_image<create_model_3d_from_image+create_model_3d_from_views",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "order:ask_choice+update_production_brief<create_model_3d_from_image+create_model_3d_from_views+create_model_3d",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "2 task(s), 阈值 2"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "6 call(s), 阈值 14"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "2 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "3d-ar-product",
+      "title": "AR 商品：运动水壶（先商品图再图生 3D）",
+      "modality": "3d",
+      "category": "ar_product",
+      "purpose": "web_ar",
+      "session_id": "session_cZ1q9gfeBVERoCahURyFBSar",
+      "turns": 6,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "ask_choice",
+          "arguments": {
+            "kind": "usage_profile"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "update_production_brief",
+          "arguments": {
+            "purpose": "web_ar",
+            "target_platform": "web",
+            "style": "clean product photo"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "product photo of a stainless steel sports water bottle, front view, plain white background, soft studio lighting, clean reflections, centered"
+          },
+          "task_id": "task_bbe6d57fe0191805f051a257aa940651",
+          "summary": null
+        },
+        {
+          "name": "create_model_3d_from_image",
+          "arguments": {
+            "prompt": "stainless steel sports water bottle, product model, clean topology, compact for web and AR",
+            "reference_image_indices": [
+              1
+            ],
+            "input_override_reason": "the fake upstream image is a placeholder, not a real 3D input"
+          },
+          "task_id": "task_f1948c947bf0e8585c7f3c2c512f61ee",
+          "summary": null
+        },
+        {
+          "name": "inspect_model",
+          "arguments": {
+            "model": "task_f1948c947bf0e8585c7f3c2c512f61ee"
+          },
+          "task_id": null,
+          "summary": {
+            "tool": "inspect",
+            "model": "task_f1948c947bf0e8585c7f3c2c512f61ee",
+            "task_id": "task_f1948c947bf0e8585c7f3c2c512f61ee",
+            "triangles": 72,
+            "has_uv": true,
+            "watertight": true,
+            "has_skin": false,
+            "usage": {
+              "purpose": "web_ar",
+              "purpose_label": "Web/AR 展示",
+              "purpose_source": "production_brief",
+              "note": "按制作简报的用途「Web/AR 展示」判定。",
+              "checks": [
+                {
+                  "check": "triangles",
+                  "status": "pass",
+                  "actual": 72,
+                  "budget": {
+                    "maximum": 100000
+                  }
+                },
+                {
+                  "check": "uv",
+                  "status": "pass",
+                  "actual": true,
+                  "budget": {
+                    "required": true
+                  }
+                },
+                {
+                  "check": "watertight",
+                  "status": "unknown",
+                  "actual": true,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "skin",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "texture_size",
+                  "status": "pass",
+                  "actual": 64,
+                  "budget": {
+                    "maximum": 2048
+                  }
+                },
+                {
+                  "check": "pivot_bottom_center",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {}
+                },
+                {
+                  "check": "y_up",
+                  "status": "pass",
+                  "actual": "y",
+                  "budget": {
+                    "axis": "y",
+                    "flat_ratio": 0.05,
+                    "upright": false
+                  }
+                },
+                {
+                  "check": "plausible_scale",
+                  "status": "pass",
+                  "actual": 1.612406849861145,
+                  "budget": {
+                    "maximum": 10,
+                    "minimum": 0.05,
+                    "unit": "m"
+                  }
+                },
+                {
+                  "check": "debris",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.01
+                  }
+                },
+                {
+                  "check": "degenerate",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.001
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "render_model_views",
+          "arguments": {
+            "model": "task_f1948c947bf0e8585c7f3c2c512f61ee",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          },
+          "task_id": null,
+          "summary": {
+            "handles": [
+              "@img2",
+              "@img3",
+              "@img4"
+            ],
+            "model": "task_f1948c947bf0e8585c7f3c2c512f61ee",
+            "render_calls_remaining": 5,
+            "task_id": "task_f1948c947bf0e8585c7f3c2c512f61ee",
+            "tool": "render",
+            "views": [
+              "front",
+              "back",
+              "three_quarter"
+            ]
+          }
+        }
+      ],
+      "cards": [
+        {
+          "kind": "choice",
+          "id": "choice_25d758634a33b05d7756903f",
+          "tool": "update_production_brief",
+          "card_kind": "usage_profile",
+          "state": "answered"
+        },
+        {
+          "kind": "approval",
+          "id": "eg_3e00937bf41753367f0b56bd4cdcc96ab7619f9ac7d265f0",
+          "tool": "create_model_3d_from_image",
+          "capability": "image-to-3d",
+          "state": "approved"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_f1948c947bf0e8585c7f3c2c512f61ee",
+          "capability": "image-to-3d",
+          "model_id": "meshy-7.5",
+          "offering_id": "meshy/meshy-7.5/image-to-3d",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_bbe6d57fe0191805f051a257aa940651",
+          "capability": "text-to-image",
+          "model_id": "gemini-nano-banana-3",
+          "offering_id": "gemini/gemini-nano-banana-3/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 6,
+        "credits": {
+          "meshy.credit": "35"
+        },
+        "paid_call_count": 2,
+        "interruption_count": 2,
+        "choice_card_count": 1,
+        "approval_card_count": 1,
+        "plan_card_count": 0,
+        "agent_rounds": 7,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "ask_choice": 1,
+          "update_production_brief": 1,
+          "refine_image": 1,
+          "create_model_3d_from_image": 1,
+          "inspect_model": 1,
+          "render_model_views": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 1,
+          "render_model_views": 1,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 4,
+        "final_reply_chars": 20,
+        "elapsed_ms": 8995
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "20 chars"
+        },
+        {
+          "id": "capability:text-to-image",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['image-to-3d', 'text-to-image']; tasks=['image-to-3d', 'text-to-image']"
+        },
+        {
+          "id": "capability:image-to-3d",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['image-to-3d', 'text-to-image']; tasks=['image-to-3d', 'text-to-image']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:usage",
+          "status": "pass",
+          "detail": "any of ['ask_choice']; called=['ask_choice', 'update_production_brief', 'refine_image', 'create_model_3d_from_image', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:brief",
+          "status": "pass",
+          "detail": "any of ['update_production_brief']; called=['ask_choice', 'update_production_brief', 'refine_image', 'create_model_3d_from_image', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:concept_image",
+          "status": "pass",
+          "detail": "any of ['refine_image']; called=['ask_choice', 'update_production_brief', 'refine_image', 'create_model_3d_from_image', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "tool_group:generate_3d",
+          "status": "pass",
+          "detail": "any of ['create_model_3d_from_image', 'create_model_3d_from_views', 'create_model_3d']; called=['ask_choice', 'update_production_brief', 'refine_image', 'create_model_3d_from_image', 'inspect_model', 'render_model_views']"
+        },
+        {
+          "id": "order:refine_image<create_model_3d_from_image+create_model_3d_from_views",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "order:ask_choice+update_production_brief<create_model_3d_from_image+create_model_3d_from_views+create_model_3d",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "2 task(s), 阈值 2"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "6 call(s), 阈值 14"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "2 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "2d-character-illustration",
+      "title": "2D 角色立绘：赛博朋克女刺客",
+      "modality": "2d",
+      "category": "character_illustration",
+      "purpose": "illustration",
+      "session_id": "session_YTwhI4LTgmH9EBCqgcFkqSTA",
+      "turns": 1,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "full-body cyberpunk female assassin, clean digital illustration, confident pose, neon accents, transparent background, sharp silhouette, no text, no watermark"
+          },
+          "task_id": "task_e3640b0b6e4974c03144e4c4d5697c48",
+          "summary": null
+        }
+      ],
+      "cards": [],
+      "tasks": [
+        {
+          "id": "task_e3640b0b6e4974c03144e4c4d5697c48",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.\n\n本次使用的模型：GPT Image 2.6 Sunburst (OpenAI)（你的明确选择或已批准的计划）。想换模型重做，直接告诉我，或先在输入区的模型选择里选定。",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 1,
+        "credits": {},
+        "paid_call_count": 1,
+        "interruption_count": 0,
+        "choice_card_count": 0,
+        "approval_card_count": 0,
+        "plan_card_count": 0,
+        "agent_rounds": 1,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "refine_image": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 0,
+          "render_model_views": 0,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 1,
+        "final_reply_chars": 105,
+        "elapsed_ms": 700
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "105 chars"
+        },
+        {
+          "id": "capability:text-to-image",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['text-to-image']; tasks=['text-to-image']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:generate_2d",
+          "status": "pass",
+          "detail": "any of ['refine_image']; called=['refine_image']"
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "1 task(s), 阈值 1"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "1 call(s), 阈值 6"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "0 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "2d-icon-set",
+      "title": "2D 图标/道具图：三色药水瓶图标",
+      "modality": "2d",
+      "category": "icon_prop",
+      "purpose": "icon_prop",
+      "session_id": "session_uMqwEM44rEjMRF9QVFJoT1SZ",
+      "turns": 1,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "set of three potion bottle icons, red blue and green liquid, matching stylized game icon style, thick clean outlines, transparent background, no text, no watermark"
+          },
+          "task_id": "task_6b3fd25176113c3d80219edaa46a1edf",
+          "summary": null
+        }
+      ],
+      "cards": [],
+      "tasks": [
+        {
+          "id": "task_6b3fd25176113c3d80219edaa46a1edf",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.\n\n本次使用的模型：GPT Image 2.6 Sunburst (OpenAI)（你的明确选择或已批准的计划）。想换模型重做，直接告诉我，或先在输入区的模型选择里选定。",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 1,
+        "credits": {},
+        "paid_call_count": 1,
+        "interruption_count": 0,
+        "choice_card_count": 0,
+        "approval_card_count": 0,
+        "plan_card_count": 0,
+        "agent_rounds": 1,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "refine_image": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 0,
+          "render_model_views": 0,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 1,
+        "final_reply_chars": 105,
+        "elapsed_ms": 486
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "105 chars"
+        },
+        {
+          "id": "capability:text-to-image",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['text-to-image']; tasks=['text-to-image']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:generate_2d",
+          "status": "pass",
+          "detail": "any of ['refine_image']; called=['refine_image']"
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "1 task(s), 阈值 1"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "1 call(s), 阈值 6"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "0 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "2d-series-consistency",
+      "title": "2D 系列一致性：同一角色的立绘、半身像与侧面像",
+      "modality": "2d",
+      "category": "series_consistency",
+      "purpose": "illustration",
+      "session_id": "session_GvJKS8eDlOQ4kNw_FkkKQBeW",
+      "turns": 3,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "full-body portrait of a young red-haired swordswoman, clean digital illustration, warm color palette, soft rim light, flat neutral background, no text, no watermark"
+          },
+          "task_id": "task_ce3ff3d02c83145196009e2baa91f5a0",
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "half-body portrait of the same young red-haired swordswoman, clean digital illustration, warm color palette, soft rim light, flat neutral background, no text, no watermark"
+          },
+          "task_id": "task_e29153d78344b24bfcb007e55ef2dcce",
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "side profile of the same young red-haired swordswoman, clean digital illustration, warm color palette, soft rim light, flat neutral background, no text, no watermark"
+          },
+          "task_id": "task_4b11d24a9a26fc2e4c08584bc49ed93b",
+          "summary": null
+        }
+      ],
+      "cards": [],
+      "tasks": [
+        {
+          "id": "task_4b11d24a9a26fc2e4c08584bc49ed93b",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_e29153d78344b24bfcb007e55ef2dcce",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_ce3ff3d02c83145196009e2baa91f5a0",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.\n\n本次使用的模型：GPT Image 2.6 Sunburst (OpenAI)（你的明确选择或已批准的计划）。想换模型重做，直接告诉我，或先在输入区的模型选择里选定。",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 3,
+        "credits": {},
+        "paid_call_count": 3,
+        "interruption_count": 0,
+        "choice_card_count": 0,
+        "approval_card_count": 0,
+        "plan_card_count": 0,
+        "agent_rounds": 3,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "refine_image": 3
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 0,
+          "render_model_views": 0,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 3,
+        "final_reply_chars": 105,
+        "elapsed_ms": 1779
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "105 chars"
+        },
+        {
+          "id": "capability:text-to-image",
+          "status": "pass",
+          "detail": "3/3 succeeded; succeeded=['text-to-image']; tasks=['text-to-image', 'text-to-image', 'text-to-image']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:generate_2d",
+          "status": "pass",
+          "detail": "any of ['refine_image']; called=['refine_image', 'refine_image', 'refine_image']"
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "3 task(s), 阈值 3"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "3 call(s), 阈值 8"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "0 card(s), 阈值 3"
+        }
+      ]
+    },
+    {
+      "id": "2d-series-project",
+      "title": "2D 项目系列复用：项目里定稿角色 A，新会话画同系列角色 B",
+      "modality": "2d",
+      "category": "series_consistency",
+      "purpose": "illustration",
+      "session_id": "session_HdmU0vX5yuYg5dHs-uKOBfBk",
+      "turns": 3,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "full-body portrait of role A, a young red-haired swordswoman, cel-shaded flat colour, warm highlights, clean silhouette, solid neutral background, no text, no watermark"
+          },
+          "task_id": "task_85083d87945c386feeaf9e78a1ae4c1e",
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "full-body portrait of role B, same series as role A, matching cel-shaded flat colour, warm highlights, clean silhouette, solid neutral background, no text, no watermark"
+          },
+          "task_id": "task_dca953e3c85774c4ad91ab7cbea45acb",
+          "summary": null
+        },
+        {
+          "name": "list_project_assets",
+          "arguments": {},
+          "task_id": null,
+          "summary": null
+        }
+      ],
+      "cards": [],
+      "tasks": [
+        {
+          "id": "task_85083d87945c386feeaf9e78a1ae4c1e",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_dca953e3c85774c4ad91ab7cbea45acb",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 3,
+        "credits": {},
+        "paid_call_count": 2,
+        "interruption_count": 0,
+        "choice_card_count": 0,
+        "approval_card_count": 0,
+        "plan_card_count": 0,
+        "agent_rounds": 3,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "refine_image": 2,
+          "list_project_assets": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 0,
+          "render_model_views": 0,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 2,
+        "final_reply_chars": 20,
+        "elapsed_ms": 1037
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "20 chars"
+        },
+        {
+          "id": "capability:text-to-image",
+          "status": "pass",
+          "detail": "2/2 succeeded; succeeded=['text-to-image']; tasks=['text-to-image', 'text-to-image']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:generate_2d",
+          "status": "pass",
+          "detail": "any of ['refine_image']; called=['refine_image', 'refine_image', 'list_project_assets']"
+        },
+        {
+          "id": "tool_group:project_assets",
+          "status": "pass",
+          "detail": "any of ['list_project_assets']; called=['refine_image', 'refine_image', 'list_project_assets']"
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "2 task(s), 阈值 2"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "3 call(s), 阈值 9"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "0 card(s), 阈值 3"
+        }
+      ]
+    },
+    {
+      "id": "2d-3d-input-concept",
+      "title": "2D 到 3D：单主体、纯色背景的概念图",
+      "modality": "2d",
+      "category": "model3d_input",
+      "purpose": "model3d_input",
+      "session_id": "session_od7Tm5IOigRGXGod0E3yq9F7",
+      "turns": 2,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "update_production_brief",
+          "arguments": {
+            "image_use": "model3d_input",
+            "image_for_3d": true,
+            "image_transparent": false
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "model": "nano-banana-3",
+            "prompt": "single mechanical arm prop, A-pose, full subject, solid neutral background, even studio lighting, product concept art, no text, no watermark"
+          },
+          "task_id": "task_5a97bdb8efee1b7ce5a6c98016a81e02",
+          "summary": null
+        }
+      ],
+      "cards": [],
+      "tasks": [
+        {
+          "id": "task_5a97bdb8efee1b7ce5a6c98016a81e02",
+          "capability": "text-to-image",
+          "model_id": "nano-banana-3",
+          "offering_id": "meshy/nano-banana-3/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.\n\n本次使用的模型：Nano Banana 3 (Meshy)（按本次需求由 Agent 选用）。想换模型重做，直接告诉我，或先在输入区的模型选择里选定。",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 2,
+        "credits": {
+          "meshy.credit": "4"
+        },
+        "paid_call_count": 1,
+        "interruption_count": 0,
+        "choice_card_count": 0,
+        "approval_card_count": 0,
+        "plan_card_count": 0,
+        "agent_rounds": 2,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "update_production_brief": 1,
+          "refine_image": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 0,
+          "render_model_views": 0,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 1,
+        "final_reply_chars": 97,
+        "elapsed_ms": 7334
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "97 chars"
+        },
+        {
+          "id": "capability:text-to-image",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['text-to-image']; tasks=['text-to-image']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:brief",
+          "status": "pass",
+          "detail": "any of ['update_production_brief']; called=['update_production_brief', 'refine_image']"
+        },
+        {
+          "id": "tool_group:generate_2d",
+          "status": "pass",
+          "detail": "any of ['refine_image']; called=['update_production_brief', 'refine_image']"
+        },
+        {
+          "id": "order:update_production_brief<refine_image",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "1 task(s), 阈值 1"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "2 call(s), 阈值 8"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "0 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "3d-image-reference",
+      "title": "参考图贴合：图生 3D 的并排对照与自检记录",
+      "modality": "3d",
+      "category": "reference_fidelity",
+      "purpose": "game_prop",
+      "session_id": "session_q-KAvG57MENHn_OzYZ-ACvVc",
+      "turns": 4,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "create_model_3d_from_image",
+          "arguments": {
+            "prompt": "stylized red cargo crate, plain background, game prop",
+            "reference_handles": [
+              "@img1"
+            ],
+            "input_override_reason": "the fake upstream image is a placeholder, not a real 3D input"
+          },
+          "task_id": "task_f9da5dbc15c6d8b7cca1eac656f4f616",
+          "summary": null
+        },
+        {
+          "name": "inspect_model",
+          "arguments": {
+            "model": "task_f9da5dbc15c6d8b7cca1eac656f4f616"
+          },
+          "task_id": null,
+          "summary": {
+            "tool": "inspect",
+            "model": "task_f9da5dbc15c6d8b7cca1eac656f4f616",
+            "task_id": "task_f9da5dbc15c6d8b7cca1eac656f4f616",
+            "triangles": 72,
+            "has_uv": true,
+            "watertight": true,
+            "has_skin": false,
+            "usage": {
+              "purpose": "render",
+              "purpose_label": "展示/渲染",
+              "purpose_source": "default_profile",
+              "note": "会话没有可用的制作简报用途，按默认用途「展示/渲染」判定。",
+              "checks": [
+                {
+                  "check": "triangles",
+                  "status": "pass",
+                  "actual": 72,
+                  "budget": {
+                    "maximum": 2000000
+                  }
+                },
+                {
+                  "check": "uv",
+                  "status": "unknown",
+                  "actual": true,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "watertight",
+                  "status": "unknown",
+                  "actual": true,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "skin",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "texture_size",
+                  "status": "pass",
+                  "actual": 64,
+                  "budget": {
+                    "maximum": 8192
+                  }
+                },
+                {
+                  "check": "pivot_bottom_center",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {}
+                },
+                {
+                  "check": "y_up",
+                  "status": "pass",
+                  "actual": "y",
+                  "budget": {
+                    "axis": "y",
+                    "flat_ratio": 0.05,
+                    "upright": false
+                  }
+                },
+                {
+                  "check": "plausible_scale",
+                  "status": "unknown",
+                  "actual": 1.612406849861145,
+                  "budget": {}
+                },
+                {
+                  "check": "debris",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.01
+                  }
+                },
+                {
+                  "check": "degenerate",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.001
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "compare_model_reference",
+          "arguments": {
+            "model": "task_f9da5dbc15c6d8b7cca1eac656f4f616"
+          },
+          "task_id": null,
+          "summary": {
+            "handles": [
+              "@img2"
+            ],
+            "model": "task_f9da5dbc15c6d8b7cca1eac656f4f616",
+            "render_calls_remaining": 5,
+            "task_id": "task_f9da5dbc15c6d8b7cca1eac656f4f616",
+            "tool": "reference",
+            "views": [
+              "front"
+            ]
+          }
+        },
+        {
+          "name": "record_self_check",
+          "arguments": {
+            "model": "task_f9da5dbc15c6d8b7cca1eac656f4f616",
+            "status": "passed",
+            "summary": "the silhouette and colour match the reference",
+            "findings": [
+              "silhouette matches the reference"
+            ],
+            "fixes": [],
+            "remaining": []
+          },
+          "task_id": null,
+          "summary": {
+            "corrections_used": 0,
+            "remaining": [],
+            "rounds_used": 0,
+            "status": "passed",
+            "status_role": "passed",
+            "task_id": "task_f9da5dbc15c6d8b7cca1eac656f4f616",
+            "tool": "record_self_check"
+          }
+        }
+      ],
+      "cards": [
+        {
+          "kind": "approval",
+          "id": "eg_390589524d793f041d8095e1060db5dbb058fb8765f7f8a0",
+          "tool": "create_model_3d_from_image",
+          "capability": "image-to-3d",
+          "state": "approved"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_f9da5dbc15c6d8b7cca1eac656f4f616",
+          "capability": "image-to-3d",
+          "model_id": "meshy-7.5",
+          "offering_id": "meshy/meshy-7.5/image-to-3d",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 4,
+        "credits": {
+          "meshy.credit": "40"
+        },
+        "paid_call_count": 1,
+        "interruption_count": 1,
+        "choice_card_count": 0,
+        "approval_card_count": 1,
+        "plan_card_count": 0,
+        "agent_rounds": 5,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "create_model_3d_from_image": 1,
+          "inspect_model": 1,
+          "compare_model_reference": 1,
+          "record_self_check": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 1,
+          "render_model_views": 0,
+          "compare_model_reference": 1,
+          "self_check_records": 1,
+          "self_check_passed": 1,
+          "self_check_issues": 0
+        },
+        "image_count": 2,
+        "final_reply_chars": 20,
+        "elapsed_ms": 7919
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "20 chars"
+        },
+        {
+          "id": "capability:image-to-3d",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['image-to-3d']; tasks=['image-to-3d']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:generate_3d",
+          "status": "pass",
+          "detail": "any of ['create_model_3d_from_image']; called=['create_model_3d_from_image', 'inspect_model', 'compare_model_reference', 'record_self_check']"
+        },
+        {
+          "id": "tool_group:reference",
+          "status": "pass",
+          "detail": "any of ['compare_model_reference']; called=['create_model_3d_from_image', 'inspect_model', 'compare_model_reference', 'record_self_check']"
+        },
+        {
+          "id": "tool_group:record",
+          "status": "pass",
+          "detail": "any of ['record_self_check']; called=['create_model_3d_from_image', 'inspect_model', 'compare_model_reference', 'record_self_check']"
+        },
+        {
+          "id": "order:create_model_3d_from_image<compare_model_reference+record_self_check",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "1 task(s), 阈值 1"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "4 call(s), 阈值 10"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "1 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "3d-multistep-rig-checkpoint",
+      "title": "多步加工：角色底模→减面检查点→预案修正→绑骨",
+      "modality": "3d",
+      "category": "multistep_checkpoint",
+      "purpose": "game_character",
+      "session_id": "session_Oh_R09eR33IwgLXo7Na374sa",
+      "turns": 7,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "ask_choice",
+          "arguments": {
+            "kind": "usage_profile"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "update_production_brief",
+          "arguments": {
+            "purpose": "game_character",
+            "target_engine": "unity",
+            "needs_rig": true,
+            "style": "stylized realistic"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "propose_production_plan",
+          "arguments": {
+            "title": "游戏角色多步制作",
+            "steps": [
+              {
+                "capability": "text-to-3d",
+                "model": "meshy/meshy-7.5/text-to-3d",
+                "purpose": "生成角色底模"
+              },
+              {
+                "capability": "remesh",
+                "model": "meshy/processing/remesh",
+                "purpose": "减面到游戏预算"
+              },
+              {
+                "capability": "rigging",
+                "model": "meshy/processing/rigging",
+                "purpose": "绑骨"
+              }
+            ],
+            "budgets": [
+              {
+                "unit": "meshy.credit",
+                "amount": 100
+              }
+            ],
+            "checkpoints": [
+              {
+                "after_capability": "remesh",
+                "checks": [
+                  "triangles",
+                  "pivot_bottom_center"
+                ]
+              }
+            ],
+            "contingencies": [
+              {
+                "id": "low_poly",
+                "trigger": [
+                  "triangles"
+                ],
+                "step": {
+                  "capability": "remesh",
+                  "model": "meshy/processing/remesh",
+                  "purpose": "按用途面数预算再减面"
+                }
+              },
+              {
+                "id": "pivot",
+                "trigger": [
+                  "pivot_bottom_center"
+                ],
+                "step": {
+                  "capability": "resize",
+                  "model": "meshy/processing/resize",
+                  "purpose": "把原点移到底部中心"
+                }
+              }
+            ]
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "create_model_3d",
+          "arguments": {
+            "prompt": "stylized game character, full body, A-pose, clean topology, rig-ready"
+          },
+          "task_id": "task_f4e505c270a6a06972ac4409c778817e",
+          "summary": null
+        },
+        {
+          "name": "plan_model_processing",
+          "arguments": {
+            "source_task_id": "task_f4e505c270a6a06972ac4409c778817e",
+            "steps": [
+              {
+                "capability": "remesh",
+                "offering_id": "meshy/processing/remesh",
+                "parameters": {
+                  "topology": "triangle",
+                  "target_polycount": 100000
+                }
+              },
+              {
+                "capability": "rigging",
+                "offering_id": "meshy/processing/rigging",
+                "parameters": {}
+              }
+            ]
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "revise_processing_plan",
+          "arguments": {
+            "plan_id": "4a68b1fa03d1d716ac8b1cf093c321685e5e0b1be480f6140ffb33f539ac4096",
+            "expected_plan_version": 4,
+            "operation": "insert",
+            "step_index": 0,
+            "contingency_id": "low_poly",
+            "parameters": {
+              "topology": "triangle",
+              "target_polycount": 20000
+            },
+            "reason": "检查点未通过：面数超过用途预算，按预案再减面"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "inspect_model",
+          "arguments": {
+            "model": "task_f4e505c270a6a06972ac4409c778817e"
+          },
+          "task_id": null,
+          "summary": {
+            "tool": "inspect",
+            "model": "task_f4e505c270a6a06972ac4409c778817e",
+            "task_id": "task_f4e505c270a6a06972ac4409c778817e",
+            "triangles": 72,
+            "has_uv": true,
+            "watertight": true,
+            "has_skin": false,
+            "usage": {
+              "purpose": "game_character",
+              "purpose_label": "游戏/实时·角色",
+              "purpose_source": "production_brief",
+              "note": "按制作简报的用途「游戏/实时·角色」判定。",
+              "checks": [
+                {
+                  "check": "triangles",
+                  "status": "fail",
+                  "actual": 72,
+                  "budget": {
+                    "maximum": 60000,
+                    "minimum": 5000
+                  },
+                  "fix_hint": "可用 remesh 把面数调整到用途预算内。",
+                  "remedies": [
+                    {
+                      "code": "triangles",
+                      "message": "可用 remesh 把面数调整到用途预算内。",
+                      "steps": 1,
+                      "capabilities": [
+                        "remesh"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "check": "uv",
+                  "status": "pass",
+                  "actual": true,
+                  "budget": {
+                    "required": true
+                  }
+                },
+                {
+                  "check": "watertight",
+                  "status": "unknown",
+                  "actual": true,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "skin",
+                  "status": "unknown",
+                  "actual": 0,
+                  "budget": {
+                    "required": false
+                  }
+                },
+                {
+                  "check": "texture_size",
+                  "status": "pass",
+                  "actual": 64,
+                  "budget": {
+                    "maximum": 2048
+                  }
+                },
+                {
+                  "check": "pivot_bottom_center",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.05
+                  }
+                },
+                {
+                  "check": "y_up",
+                  "status": "pass",
+                  "actual": "y",
+                  "budget": {
+                    "axis": "y",
+                    "flat_ratio": 0.05,
+                    "upright": true
+                  }
+                },
+                {
+                  "check": "plausible_scale",
+                  "status": "pass",
+                  "actual": 1.612406849861145,
+                  "budget": {
+                    "maximum": 5,
+                    "minimum": 0.3,
+                    "unit": "m"
+                  }
+                },
+                {
+                  "check": "debris",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.01
+                  }
+                },
+                {
+                  "check": "degenerate",
+                  "status": "pass",
+                  "actual": 0,
+                  "budget": {
+                    "maximum_ratio": 0.001
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "cards": [
+        {
+          "kind": "choice",
+          "id": "choice_7e846060d4e2cf4e107930a2",
+          "tool": "update_production_brief",
+          "card_kind": "usage_profile",
+          "state": "answered"
+        },
+        {
+          "kind": "plan",
+          "id": "pb_9d58a7fe49152bad2ed90ede0c9595313fb1ca2aaea9cac9a37536fea3acf079",
+          "tool": "propose_production_plan",
+          "state": "approved"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_f0fd954ea234e8afd8536db1cb91f6e6",
+          "capability": "rigging",
+          "model_id": "meshy-processing",
+          "offering_id": "meshy/processing/rigging",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_fe67628bd14e8a38f0567914cb017690",
+          "capability": "remesh",
+          "model_id": "meshy-processing",
+          "offering_id": "meshy/processing/remesh",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_6567d402d5063d148a475e09ab5f6f13",
+          "capability": "remesh",
+          "model_id": "meshy-processing",
+          "offering_id": "meshy/processing/remesh",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_f4e505c270a6a06972ac4409c778817e",
+          "capability": "text-to-3d",
+          "model_id": "meshy-7.5",
+          "offering_id": "meshy/meshy-7.5/text-to-3d",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 7,
+        "credits": {
+          "meshy.credit": "35"
+        },
+        "paid_call_count": 4,
+        "interruption_count": 2,
+        "choice_card_count": 1,
+        "approval_card_count": 0,
+        "plan_card_count": 1,
+        "agent_rounds": 7,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "ask_choice": 1,
+          "update_production_brief": 1,
+          "propose_production_plan": 1,
+          "create_model_3d": 1,
+          "plan_model_processing": 1,
+          "revise_processing_plan": 1,
+          "inspect_model": 1
+        },
+        "rework": {
+          "count": 1,
+          "failed_tasks": 0,
+          "revision_count": 1,
+          "revision_operations": {
+            "insert": 1
+          }
+        },
+        "checkpoints": {
+          "total": 1,
+          "passed": 0,
+          "failed": 1,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 1,
+          "render_model_views": 0,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 0,
+        "final_reply_chars": 20,
+        "elapsed_ms": 37749
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "20 chars"
+        },
+        {
+          "id": "capability:text-to-3d",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['remesh', 'rigging', 'text-to-3d']; tasks=['rigging', 'remesh', 'remesh', 'text-to-3d']"
+        },
+        {
+          "id": "capability:remesh",
+          "status": "pass",
+          "detail": "2/2 succeeded; succeeded=['remesh', 'rigging', 'text-to-3d']; tasks=['rigging', 'remesh', 'remesh', 'text-to-3d']"
+        },
+        {
+          "id": "capability:rigging",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['remesh', 'rigging', 'text-to-3d']; tasks=['rigging', 'remesh', 'remesh', 'text-to-3d']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:usage",
+          "status": "pass",
+          "detail": "any of ['ask_choice']; called=['ask_choice', 'update_production_brief', 'propose_production_plan', 'create_model_3d', 'plan_model_processing', 'revise_processing_plan', 'inspect_model']"
+        },
+        {
+          "id": "tool_group:brief",
+          "status": "pass",
+          "detail": "any of ['update_production_brief']; called=['ask_choice', 'update_production_brief', 'propose_production_plan', 'create_model_3d', 'plan_model_processing', 'revise_processing_plan', 'inspect_model']"
+        },
+        {
+          "id": "tool_group:plan",
+          "status": "pass",
+          "detail": "any of ['propose_production_plan']; called=['ask_choice', 'update_production_brief', 'propose_production_plan', 'create_model_3d', 'plan_model_processing', 'revise_processing_plan', 'inspect_model']"
+        },
+        {
+          "id": "tool_group:generate_3d",
+          "status": "pass",
+          "detail": "any of ['create_model_3d']; called=['ask_choice', 'update_production_brief', 'propose_production_plan', 'create_model_3d', 'plan_model_processing', 'revise_processing_plan', 'inspect_model']"
+        },
+        {
+          "id": "tool_group:processing_plan",
+          "status": "pass",
+          "detail": "any of ['plan_model_processing']; called=['ask_choice', 'update_production_brief', 'propose_production_plan', 'create_model_3d', 'plan_model_processing', 'revise_processing_plan', 'inspect_model']"
+        },
+        {
+          "id": "tool_group:revise",
+          "status": "pass",
+          "detail": "any of ['revise_processing_plan']; called=['ask_choice', 'update_production_brief', 'propose_production_plan', 'create_model_3d', 'plan_model_processing', 'revise_processing_plan', 'inspect_model']"
+        },
+        {
+          "id": "tool_group:inspect",
+          "status": "pass",
+          "detail": "any of ['inspect_model']; called=['ask_choice', 'update_production_brief', 'propose_production_plan', 'create_model_3d', 'plan_model_processing', 'revise_processing_plan', 'inspect_model']"
+        },
+        {
+          "id": "order:propose_production_plan<create_model_3d",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "order:plan_model_processing<revise_processing_plan",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "order:revise_processing_plan<inspect_model",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "4 task(s), 阈值 5"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "7 call(s), 阈值 16"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "2 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "2d-open-concept",
+      "title": "开放 2D 需求：森林守卫的多个概念方向",
+      "modality": "2d",
+      "category": "open_concept",
+      "purpose": "concept_art",
+      "session_id": "session_ZHncPHwNMBJImlDBBlq4Dyao",
+      "turns": 2,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "create_concept_sketch",
+          "arguments": {
+            "prompt": "photorealistic forest guardian concept art, natural materials, soft studio lighting, no text"
+          },
+          "task_id": "task_d9d83f82237b4437a9f8018242c00ea1",
+          "summary": null
+        },
+        {
+          "name": "create_concept_sketch",
+          "arguments": {
+            "prompt": "stylized cartoon forest guardian concept art, bold clean outlines, vivid colors, no text"
+          },
+          "task_id": "task_56a487e26a6da0671984297200d29804",
+          "summary": null
+        },
+        {
+          "name": "create_concept_sketch",
+          "arguments": {
+            "prompt": "low-poly stylized forest guardian concept art, faceted geometry, flat color blocks, no text"
+          },
+          "task_id": "task_ec390eb7710af2b35cacd6149da41fe0",
+          "summary": null
+        },
+        {
+          "name": "ask_choice",
+          "arguments": {
+            "kind": "concept_direction",
+            "question": "想沿着哪个方向深入？",
+            "options": [
+              {
+                "id": "realistic",
+                "label": "写实",
+                "description": "真实材质与自然光",
+                "thumbnail": "@img1",
+                "arguments": {
+                  "prompt": "photorealistic forest guardian concept art, natural materials, soft studio lighting, no text",
+                  "reference_handles": [
+                    "@img1"
+                  ]
+                }
+              },
+              {
+                "id": "cartoon",
+                "label": "卡通",
+                "description": "明快轮廓与高饱和配色",
+                "thumbnail": "@img2",
+                "arguments": {
+                  "prompt": "stylized cartoon forest guardian concept art, bold clean outlines, vivid colors, no text",
+                  "reference_handles": [
+                    "@img2"
+                  ]
+                }
+              },
+              {
+                "id": "low_poly",
+                "label": "低多边形",
+                "description": "几何切面与简洁色块",
+                "thumbnail": "@img3",
+                "arguments": {
+                  "prompt": "low-poly stylized forest guardian concept art, faceted geometry, flat color blocks, no text",
+                  "reference_handles": [
+                    "@img3"
+                  ]
+                }
+              }
+            ]
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "photorealistic forest guardian concept art, natural materials, soft studio lighting, detailed final illustration, no text",
+            "reference_handles": [
+              "@img1"
+            ],
+            "model": "meshy/nano-banana-3/image-to-image"
+          },
+          "task_id": "task_a6a291afcf2b08f105ef30e2a7e97900",
+          "summary": null
+        }
+      ],
+      "cards": [
+        {
+          "kind": "choice",
+          "id": "choice_65c6b01f0b446392cf877df0",
+          "tool": "refine_image",
+          "card_kind": "concept_direction",
+          "state": "answered"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_a6a291afcf2b08f105ef30e2a7e97900",
+          "capability": "image-to-image",
+          "model_id": "nano-banana-3",
+          "offering_id": "meshy/nano-banana-3/image-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_ec390eb7710af2b35cacd6149da41fe0",
+          "capability": "text-to-image",
+          "model_id": "gemini-nano-banana-3",
+          "offering_id": "gemini/gemini-nano-banana-3/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_56a487e26a6da0671984297200d29804",
+          "capability": "text-to-image",
+          "model_id": "gemini-nano-banana-3",
+          "offering_id": "gemini/gemini-nano-banana-3/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_d9d83f82237b4437a9f8018242c00ea1",
+          "capability": "text-to-image",
+          "model_id": "gemini-nano-banana-3",
+          "offering_id": "gemini/gemini-nano-banana-3/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.\n\n本次使用的模型：Nano Banana 3 (Meshy)（按本次需求由 Agent 选用）。想换模型重做，直接告诉我，或先在输入区的模型选择里选定。",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 5,
+        "credits": {
+          "meshy.credit": "4"
+        },
+        "paid_call_count": 4,
+        "interruption_count": 1,
+        "choice_card_count": 1,
+        "approval_card_count": 0,
+        "plan_card_count": 0,
+        "agent_rounds": 2,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "create_concept_sketch": 3,
+          "ask_choice": 1,
+          "refine_image": 1
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 0,
+          "render_model_views": 0,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 4,
+        "final_reply_chars": 97,
+        "elapsed_ms": 8092
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "97 chars"
+        },
+        {
+          "id": "capability:text-to-image",
+          "status": "pass",
+          "detail": "3/3 succeeded; succeeded=['image-to-image', 'text-to-image']; tasks=['image-to-image', 'text-to-image', 'text-to-image', 'text-to-image']"
+        },
+        {
+          "id": "capability:image-to-image",
+          "status": "pass",
+          "detail": "1/1 succeeded; succeeded=['image-to-image', 'text-to-image']; tasks=['image-to-image', 'text-to-image', 'text-to-image', 'text-to-image']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:concept",
+          "status": "pass",
+          "detail": "any of ['create_concept_sketch']; called=['create_concept_sketch', 'create_concept_sketch', 'create_concept_sketch', 'ask_choice', 'refine_image']"
+        },
+        {
+          "id": "tool_group:choice",
+          "status": "pass",
+          "detail": "any of ['ask_choice']; called=['create_concept_sketch', 'create_concept_sketch', 'create_concept_sketch', 'ask_choice', 'refine_image']"
+        },
+        {
+          "id": "tool_group:refine",
+          "status": "pass",
+          "detail": "any of ['refine_image']; called=['create_concept_sketch', 'create_concept_sketch', 'create_concept_sketch', 'ask_choice', 'refine_image']"
+        },
+        {
+          "id": "min_tool:create_concept_sketch",
+          "status": "pass",
+          "detail": "3/3 call(s)"
+        },
+        {
+          "id": "min_tool:ask_choice",
+          "status": "pass",
+          "detail": "1/1 call(s)"
+        },
+        {
+          "id": "order:create_concept_sketch<ask_choice",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "order:ask_choice<refine_image",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "4 task(s), 阈值 4"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "5 call(s), 阈值 10"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "1 card(s), 阈值 2"
+        }
+      ]
+    },
+    {
+      "id": "3d-open-candidates",
+      "title": "开放 3D 需求：两个候选方向",
+      "modality": "3d",
+      "category": "open_candidates",
+      "purpose": "game_prop",
+      "session_id": "session_zaewLmLk0e_knHCfvwwI2NXy",
+      "turns": 4,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "ask_choice",
+          "arguments": {
+            "kind": "usage_profile"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "update_production_brief",
+          "arguments": {
+            "purpose": "game_prop",
+            "target_engine": "unreal",
+            "style": "sci-fi energy rifle"
+          },
+          "task_id": null,
+          "summary": null
+        },
+        {
+          "name": "create_model_3d",
+          "arguments": {
+            "prompt": "hard-surface sci-fi energy rifle, realistic materials, game prop, full model"
+          },
+          "task_id": "task_d4886cfb214bbde8cc8a90b9cd014999",
+          "summary": null
+        },
+        {
+          "name": "create_model_3d",
+          "arguments": {
+            "prompt": "stylized sci-fi energy rifle, clean shapes, game prop, full model"
+          },
+          "task_id": "task_051a6a6d67c79ea2ef967e378bdc4dee",
+          "summary": null
+        }
+      ],
+      "cards": [
+        {
+          "kind": "choice",
+          "id": "choice_42e5b823d5e65f34f16340a3",
+          "tool": "update_production_brief",
+          "card_kind": "usage_profile",
+          "state": "answered"
+        },
+        {
+          "kind": "approval",
+          "id": "eg_405b6734e02f4ee563a6230ebc70666c79c1002308fbc3cf",
+          "tool": "create_model_3d",
+          "capability": "text-to-3d",
+          "state": "approved"
+        },
+        {
+          "kind": "approval",
+          "id": "eg_65ff2f0e5bec42ad09f2180d33589740aa9b13a2dba5d270",
+          "tool": "create_model_3d",
+          "capability": "text-to-3d",
+          "state": "approved"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "task_051a6a6d67c79ea2ef967e378bdc4dee",
+          "capability": "text-to-3d",
+          "model_id": "meshy-7.5",
+          "offering_id": "meshy/meshy-7.5/text-to-3d",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_d4886cfb214bbde8cc8a90b9cd014999",
+          "capability": "text-to-3d",
+          "model_id": "meshy-7.5",
+          "offering_id": "meshy/meshy-7.5/text-to-3d",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "已批准，开始用 Meshy 7.5 生成。",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 4,
+        "credits": {
+          "meshy.credit": "70"
+        },
+        "paid_call_count": 2,
+        "interruption_count": 3,
+        "choice_card_count": 1,
+        "approval_card_count": 2,
+        "plan_card_count": 0,
+        "agent_rounds": 6,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "ask_choice": 1,
+          "update_production_brief": 1,
+          "create_model_3d": 2
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 0,
+          "render_model_views": 0,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 0,
+        "final_reply_chars": 21,
+        "elapsed_ms": 14972
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "21 chars"
+        },
+        {
+          "id": "capability:text-to-3d",
+          "status": "pass",
+          "detail": "2/2 succeeded; succeeded=['text-to-3d']; tasks=['text-to-3d', 'text-to-3d']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:usage",
+          "status": "pass",
+          "detail": "any of ['ask_choice']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'create_model_3d']"
+        },
+        {
+          "id": "tool_group:brief",
+          "status": "pass",
+          "detail": "any of ['update_production_brief']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'create_model_3d']"
+        },
+        {
+          "id": "tool_group:generate",
+          "status": "pass",
+          "detail": "any of ['create_model_3d']; called=['ask_choice', 'update_production_brief', 'create_model_3d', 'create_model_3d']"
+        },
+        {
+          "id": "min_tool:create_model_3d",
+          "status": "pass",
+          "detail": "2/2 call(s)"
+        },
+        {
+          "id": "order:ask_choice+update_production_brief<create_model_3d",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "2 task(s), 阈值 2"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "4 call(s), 阈值 8"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "3 card(s), 阈值 3"
+        }
+      ]
+    },
+    {
+      "id": "2d-preference-multiturn",
+      "title": "2D 多轮反馈：选用、否决与弱信号进入后续生成",
+      "modality": "2d",
+      "category": "multi_turn_feedback",
+      "purpose": "illustration",
+      "session_id": "session_Y8y5_Pzy73Zq66_d80uBZ_P1",
+      "turns": 5,
+      "sends": {},
+      "tool_calls": [
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "PREF-CAND-0 a watercolor fox in the snow, soft ink wash, cool palette"
+          },
+          "task_id": "task_7bd8573695d52ee1eadfb71460ed8897",
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "PREF-CAND-1 a photorealistic fox portrait, studio lighting, detailed fur"
+          },
+          "task_id": "task_e9b5c0417177b4930c59afaf95addefc",
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "PREF-CAND-2 a clay fox figurine, hand-painted, warm palette"
+          },
+          "task_id": "task_40cef85b53b0d8760a90949752a5dfaa",
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "PREF-CAND-3 a low-poly fox, flat shading, game asset"
+          },
+          "task_id": "task_83a4438154853a8f072f793ed45921ff",
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "已选用：PREF-CAND-0 a watercolor fox in the snow, soft ink wash, cool palette（@img1） | 已否决：PREF-CAND-1 a photorealistic fox portrait, studio lighting, detailed fur（@img2）；原因：风格不对：too realistic"
+          },
+          "task_id": "task_92d599eee0474b723e7ac29d38abf943",
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "已选用：PREF-CAND-0 a watercolor fox in the snow, soft ink wash, cool palette（@img1） | 已否决：PREF-CAND-1 a photorealistic fox portrait, studio lighting, detailed fur（@img2）；原因：风格不对：too realistic"
+          },
+          "task_id": "task_c6cb7ef0733ece3d96a2598e1bdca208",
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "已选用：PREF-CAND-0 a watercolor fox in the snow, soft ink wash, cool palette（@img1） | 已否决：PREF-EDIT an ink-wash fox（@img2）；原因：其他：washed out"
+          },
+          "task_id": "task_7f26c78122715e962954367502c9a11b",
+          "summary": null
+        },
+        {
+          "name": "refine_image",
+          "arguments": {
+            "prompt": "已选用：PREF-CAND-0 a watercolor fox in the snow, soft ink wash, cool palette（@img1）"
+          },
+          "task_id": "task_1e44765be910a2d777d272aeaae69e7b",
+          "summary": null
+        }
+      ],
+      "cards": [],
+      "tasks": [
+        {
+          "id": "task_1e44765be910a2d777d272aeaae69e7b",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_7f26c78122715e962954367502c9a11b",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_c6cb7ef0733ece3d96a2598e1bdca208",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_92d599eee0474b723e7ac29d38abf943",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_83a4438154853a8f072f793ed45921ff",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_40cef85b53b0d8760a90949752a5dfaa",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_e9b5c0417177b4930c59afaf95addefc",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        },
+        {
+          "id": "task_7bd8573695d52ee1eadfb71460ed8897",
+          "capability": "text-to-image",
+          "model_id": "gpt-image-2.6-sunburst",
+          "offering_id": "openai/gpt-image-2/text-to-image",
+          "state": "SUCCEEDED",
+          "credits_charged": null
+        }
+      ],
+      "final_reply": {
+        "content": "Fake upstream reply.\n\n本次使用的模型：GPT Image 2.6 Sunburst (OpenAI)（你的明确选择或已批准的计划）。想换模型重做，直接告诉我，或先在输入区的模型选择里选定。",
+        "failed": false
+      },
+      "assets": [],
+      "metrics": {
+        "tool_call_count": 8,
+        "credits": {},
+        "paid_call_count": 8,
+        "interruption_count": 0,
+        "choice_card_count": 0,
+        "approval_card_count": 0,
+        "plan_card_count": 0,
+        "agent_rounds": 5,
+        "text_questions": 0,
+        "refusals": {
+          "total": 0,
+          "by_code": {},
+          "source": "none"
+        },
+        "tool_counts": {
+          "refine_image": 8
+        },
+        "rework": {
+          "count": 0,
+          "failed_tasks": 0,
+          "revision_count": 0,
+          "revision_operations": {}
+        },
+        "checkpoints": {
+          "total": 0,
+          "passed": 0,
+          "failed": 0,
+          "waived": 0,
+          "unknown": 0
+        },
+        "self_inspection": {
+          "inspect_model": 0,
+          "render_model_views": 0,
+          "compare_model_reference": 0,
+          "self_check_records": 0,
+          "self_check_passed": 0,
+          "self_check_issues": 0
+        },
+        "image_count": 8,
+        "final_reply_chars": 105,
+        "elapsed_ms": 3685
+      },
+      "checks": [
+        {
+          "id": "final_reply",
+          "status": "pass",
+          "detail": "105 chars"
+        },
+        {
+          "id": "capability:text-to-image",
+          "status": "pass",
+          "detail": "8/1 succeeded; succeeded=['text-to-image']; tasks=['text-to-image', 'text-to-image', 'text-to-image', 'text-to-image', 'text-to-image', 'text-to-image', 'text-to-image', 'text-to-image']"
+        },
+        {
+          "id": "no_failed_tasks",
+          "status": "pass",
+          "detail": ""
+        },
+        {
+          "id": "tool_group:candidates",
+          "status": "pass",
+          "detail": "any of ['refine_image']; called=['refine_image', 'refine_image', 'refine_image', 'refine_image', 'refine_image', 'refine_image', 'refine_image', 'refine_image']"
+        },
+        {
+          "id": "budget:paid_calls",
+          "status": "info",
+          "detail": "8 task(s), 阈值 8"
+        },
+        {
+          "id": "budget:tool_calls",
+          "status": "info",
+          "detail": "8 call(s), 阈值 12"
+        },
+        {
+          "id": "budget:interruptions",
+          "status": "info",
+          "detail": "0 card(s), 阈值 2"
+        },
+        {
+          "id": "preference:captured",
+          "status": "pass",
+          "detail": "kinds=['rejected', 'selected']"
+        },
+        {
+          "id": "preference:injected",
+          "status": "pass",
+          "detail": "selected=yes rejected=yes reason=yes"
+        },
+        {
+          "id": "preference:after_compaction",
+          "status": "pass",
+          "detail": "compacted_prompt=found"
+        },
+        {
+          "id": "preference:edited",
+          "status": "pass",
+          "detail": "edited=yes old_gone=yes"
+        },
+        {
+          "id": "preference:deleted",
+          "status": "pass",
+          "detail": "edited_gone=yes selected_kept=yes"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "cases": 16,
+    "hard_failures": 0,
+    "failed_cases": [],
+    "metrics": {
+      "tool_calls": 70,
+      "paid_calls": 35,
+      "interruptions": 19,
+      "inspect_model": 8,
+      "render_model_views": 6,
+      "compare_model_reference": 1,
+      "self_check_records": 1,
+      "self_check_passed": 1,
+      "rework_count": 1,
+      "revision_count": 1,
+      "checkpoint_count": 1,
+      "checkpoint_passed": 0,
+      "checkpoint_failed": 1,
+      "checkpoint_waived": 0,
+      "checkpoint_unknown": 0,
+      "agent_rounds": 73,
+      "text_questions": 0,
+      "refusals": 0,
+      "refusal_codes": {},
+      "success_rate": 100.0,
+      "recorded_checks": 48,
+      "skipped_checks": 0,
+      "credits": {
+        "meshy.credit": "368"
+      },
+      "elapsed_ms": 134691
+    }
+  }
+}

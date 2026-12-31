@@ -238,10 +238,12 @@ func (rig *skillRig) send(model, skill, content string) []upstreamBody {
 	return slices.Clone(rig.bodies)
 }
 
+// tasks counts the steps the turn submitted. A finished 3D model also starts a
+// free local conversion (#1398), whose timing depends on the machine.
 func (rig *skillRig) tasks() int {
 	rig.t.Helper()
 	var count int
-	if err := openRawAppDatabase(rig.t, rig.app.config.DatabasePath).QueryRow(`SELECT COUNT(*) FROM generation_tasks WHERE session_id=?`, rig.session).Scan(&count); err != nil {
+	if err := openRawAppDatabase(rig.t, rig.app.config.DatabasePath).QueryRow(`SELECT COUNT(*) FROM generation_tasks WHERE session_id=? AND capability<>'format-conversion'`, rig.session).Scan(&count); err != nil {
 		rig.t.Fatal(err)
 	}
 	return count

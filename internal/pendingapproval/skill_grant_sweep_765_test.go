@@ -346,25 +346,34 @@ func (k *threeViewKit) rawCard(key, turnID string, budgetEligible bool) (skillru
 	return run, grant
 }
 
-// The sweep ends only what nobody can answer: an approved grant is not its to
-// touch (the person can continue it from the panel), and neither is a person's
-// own panel grant.
+// The sweep ends only what nobody can finish: the approved grant of a turn that
+// ended by itself is not its to touch (the person can continue it from the
+// panel), and neither is a person's own panel grant. A stopped turn's approved
+// grant can never be submitted, so the sweep closes it (#1478).
 func TestSweepLeavesWhatCanStillBeContinued(t *testing.T) {
 	ctx := context.Background()
-	t.Run("approved before the stop", func(t *testing.T) {
-		w := openWorld(t, filepath.Join(t.TempDir(), "a.db"), time.Hour)
-		kit := newThreeViewKit(t, w)
-		turnID, _, grant := kit.ask("call-decided")
-		if _, err := w.repo.DecideExecutionGrant(ctx, "owner-a", grant.RequestID, "owner-a", executiongrant.Approve); err != nil {
-			t.Fatal(err)
-		}
-		kit.stop(turnID)
-		w.grants.Clock = func() time.Time { return time.Now().Add(2 * time.Hour) }
-		sweepTwice(t, w)
-		if got := kit.grantOf("call-decided"); got.Status != executiongrant.Approved || got.DecidedBy != "owner-a" {
-			t.Fatalf("grant = %+v, want it untouched as approved", got)
-		}
-	})
+	for name, stopped := range map[string]bool{"approved before the stop": true, "approved before the turn ended": false} {
+		t.Run(name, func(t *testing.T) {
+			w := openWorld(t, filepath.Join(t.TempDir(), "a.db"), time.Hour)
+			kit := newThreeViewKit(t, w)
+			turnID, _, grant := kit.ask("call-decided")
+			if _, err := w.repo.DecideExecutionGrant(ctx, "owner-a", grant.RequestID, "owner-a", executiongrant.Approve); err != nil {
+				t.Fatal(err)
+			}
+			status, by := executiongrant.Approved, "owner-a"
+			if stopped {
+				kit.stop(turnID)
+				status, by = executiongrant.Denied, executiongrant.StoppedActor
+			} else {
+				kit.endTurn(turnID, "done")
+			}
+			w.grants.Clock = func() time.Time { return time.Now().Add(2 * time.Hour) }
+			sweepTwice(t, w)
+			if got := kit.grantOf("call-decided"); got.Status != status || got.DecidedBy != by {
+				t.Fatalf("grant = %+v, want %s by %s", got, status, by)
+			}
+		})
+	}
 
 	t.Run("a person's own panel grant", func(t *testing.T) {
 		w := openWorld(t, filepath.Join(t.TempDir(), "a.db"), time.Hour)

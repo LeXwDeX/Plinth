@@ -61,6 +61,10 @@ type Config struct {
 	// PoolID names the pool an Offering queues through when its own
 	// declaration names none (#487); empty disables queueing for those.
 	PoolID string
+	// ConversionPoolID names the pool of the private format conversions, which
+	// the upstream counts as model processing whatever job they convert (#1439);
+	// empty queues them through the Offering's own pool.
+	ConversionPoolID string
 }
 
 type Adapter struct {
@@ -75,6 +79,7 @@ type Adapter struct {
 	clock              func() time.Time
 	pool               *upstreampool.Manager
 	poolID             string
+	conversionPoolID   string
 	// poolIDs is the upstream pool each routed Offering declared (#487),
 	// resolved once at build time so the dispatch paths never parse provider
 	// options to find their queue.
@@ -163,6 +168,7 @@ func New(config Config) (*Adapter, error) {
 		clock:              config.Clock,
 		pool:               config.Pool,
 		poolID:             strings.TrimSpace(config.PoolID),
+		conversionPoolID:   strings.TrimSpace(config.ConversionPoolID),
 		poolIDs:            map[generation.OfferingID]string{},
 	}
 	// Each Offering's own declaration names its upstream pool (#487). An

@@ -63,6 +63,8 @@ import { useObjectActions } from '@/hooks/use-object-actions';
 import { objectOfTile } from '@/lib/workspace/version-object';
 import { compareFromGroup } from '@/lib/workspace/compare';
 import { candidateSlots, candidateTile } from '@/lib/workspace/candidate-selection';
+import { useInitialSession } from '@/hooks/use-initial-session';
+import { explicitModelWrite, usePickGenerationModel } from '@/hooks/use-pick-generation-model';
 import { useRestoreSessionModels } from '@/hooks/use-restore-session-models';
 import { useWorkspaceOfferings } from '@/hooks/use-workspace-offerings';
 import { sessionSkillId } from '@/lib/agent-configuration-resource';
@@ -118,7 +120,7 @@ import { registerChatDropTarget } from '@/lib/workspace/window-drop';
 import { releaseAllHolds, useSendQueueStore } from '@/store/send-queue-store';
 import { ChatHistorySkeleton } from '@/components/chat/chat-history-skeleton';
 import { lastReadStarted, recoverChatSession } from '@/lib/chat/session-recovery';
-import { resolveInitialSession, sessionFromAddress, writeSessionToAddress } from '@/lib/chat/session-url';
+import { writeSessionToAddress } from '@/lib/chat/session-url';
 import { editAttachments, editTarget, modelPicks, regenerateTarget, replacedModelMentions, restoreAttachments, turnPayload } from '@/lib/chat/turn-actions';
 import { followTurnStream, type TurnFollowEnd } from '@/lib/chat/turn-follow';
 import { messagesBesideStream, readUntilSettled, refreshTasksAfterDone } from '@/lib/chat/turn-settle';
@@ -159,7 +161,6 @@ import { panelWidth } from '@/lib/workspace/panel-tabs';
 import { useWorkspaceStore } from '@/store/workspace-store';
 import { isRunning, statusBubbleShown } from '@/lib/workspace/task-progress';
 import { useSessionContextStore } from '@/store/session-context-store';
-import { useProjectStore } from '@/store/project-store';
 import { branchConversation, branchCopiedCurrentState, branchUnavailableReason } from '@/lib/chat/session-branch';
 import { MultiviewUploadPanel } from '@/components/studio/multiview-upload-panel';
 import { useMultiviewUpload } from '@/hooks/use-multiview-upload';
@@ -357,6 +358,7 @@ export function ChatColumn() {
   const { offeringsByCapability: model3dOfferings } = useWorkspaceOfferings(schema, 'model-3d');
   const picked3dModel = useWorkspaceStore((state) => state.modelByDomain['model-3d']);
   useRestoreSessionModels();
+  const pickModel = usePickGenerationModel();
   const registerTask = useWorkspaceStore((state) => state.registerTask);
   const applyTaskLive = useWorkspaceStore((state) => state.applyTaskLive);
   const forgetEndedTasks = useWorkspaceStore((state) => state.forgetEndedTasks);
@@ -697,7 +699,6 @@ export function ChatColumn() {
 
   const ui = useMemo(
     () => ({
-      sessionFailed: schemaText(schema, 'ui.workspace.agent.session_failed'),
       sendFailed: schemaText(schema, 'ui.workspace.agent.send_failed'),
       loadFailed: schemaText(schema, 'ui.workspace.agent.load_failed'),
       consentFailed: schemaText(schema, 'ui.workspace.agent.consent_failed'),
@@ -720,32 +721,7 @@ export function ChatColumn() {
     setAttachedImages(next.slice(0, maximumImages));
   }, [pendingChatAttachments, attachedImages, consumeChatAttachments, maximumImages, schema, setAttachedImages]);
 
-  // A named session is the task. After a refresh, reopen the one the address names; else the latest.
-  useEffect(() => {
-    if (activeSessionId || sessionsLoaded) return;
-    let cancelled = false;
-    const controller = new AbortController();
-    resolveInitialSession(chatClient, sessionFromAddress(), controller.signal)
-      .then(async ({ session: initial, sessions: saved }) => {
-        if (cancelled) return;
-        if (initial) {
-          setSessions(saved);
-          setActiveSession(initial.id);
-          return;
-        }
-        const session = await chatClient.createSession('', useProjectStore.getState().activeProjectId ?? '');
-        if (cancelled) return;
-        setSessions([]);
-        addSession(session);
-      })
-      .catch(() => {
-        if (!cancelled) toast.error(ui.sessionFailed);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [activeSessionId, sessionsLoaded, chatClient, addSession, setSessions, setActiveSession, ui.sessionFailed]);
+  useInitialSession(chatClient, schema);
 
   // Keep the address on the open session so a refresh returns to it. Before the first
   // session is chosen the address is left alone: it may name the session to reopen.
@@ -1130,7 +1106,8 @@ export function ChatColumn() {
           return;
         }
         if (!modelChoices.some((choice) => choice.model_id === selectedModel)) {
-          workspace.setModel(domain, null);
+          // The session's lock goes too, or the server would refuse every step while the page shows no pick (#1452).
+          pickModel(domain, null);
           toast.error(schemaText(schema, 'ui.workspace.harness.choose_model'));
           return;
         }
@@ -1284,8 +1261,10 @@ export function ChatColumn() {
           return;
         }
       }
-      // The draft's picks are spent with the draft (a queued turn carries its claims already).
-      if (queuedMentions === undefined && reuseImages === undefined) pickedMentionsRef.current = { scope, picks: [] };
+      // The box's picks are spent once its message left it (queued, or taken by the server): however often a send fails,
+      // the text still in the box keeps the models it names (#1479).
+      const picksSent = pickedMentionsRef.current;
+      const spendPicks = () => { if (fromBox && pickedMentionsRef.current === picksSent) pickedMentionsRef.current = { scope, picks: [] }; };
       if (turnRunning) {
         setQueue((current) => enqueueTurn(current, sessionId, {
           id: `queued-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -1301,6 +1280,7 @@ export function ChatColumn() {
         // A queued turn that waits again never was in the box: the box, its draft and its exemption stay (#1441).
         if (extra?.queued) return;
         useWorkspaceStore.getState().forgetAttachmentSources(images);
+        spendPicks();
         // #1447: the queued message holds its one-shot Skill; the next message starts without it.
         if (skillCatalog.catalog?.skills.find((item) => item.id === turnSkillId)?.oneShot) selectSkill(sessionId, null);
         // #244: the queued turn froze the uploaded mask; the stage draft is spent with it.
@@ -1386,7 +1366,7 @@ export function ChatColumn() {
           // lock the server lacks.
           if (schema.runtime.http.routes.chat_session_model3d) {
             try {
-              await flushExplicitModel3D(sessionId, (id, model) => chatClient.setExplicitModel3D(id, model));
+              await flushExplicitModel3D(sessionId, explicitModelWrite(chatClient, 'model-3d'));
             } catch {
               if (isCurrentSessionScope(scope)) toast.error(schemaText(schema, 'ui.studio.picker.lock_failed'));
               return;
@@ -1396,7 +1376,7 @@ export function ChatColumn() {
           }
           if (schema.runtime.http.routes.chat_session_model2d) {
             try {
-              await flushExplicitModelImage(sessionId, (id, model) => chatClient.setExplicitModelImage(id, model));
+              await flushExplicitModelImage(sessionId, explicitModelWrite(chatClient, 'image'));
             } catch {
               if (isCurrentSessionScope(scope)) toast.error(schemaText(schema, 'ui.studio.picker.lock_failed'));
               return;
@@ -1475,12 +1455,13 @@ export function ChatColumn() {
             }, (key) => chatClient.startTurn(sessionId, text, { ...turnOptions, idempotencyKey: key }, controller.signal), idempotencyRefused);
             sent = true;
             extra?.onSent?.();
+            spendPicks();
             // A one-shot Skill (declared in the Schema) is spent once the server has the turn; a failed send keeps it.
             if (selectedSkill?.oneShot && !queuedSkill && sessionSkillId(skillBySessionRef.current, sessionId) === selectedSkill.id) {
               selectSkill(sessionId, null);
             }
-            // The exemption belongs to the turn that just went out.
-            if (extra?.styleLockSkipped) setStyleLockSkipped(false);
+            // The exemption belongs to the turn that just went out; a queued turn has its own, not the box's (#1442).
+            if (extra?.styleLockSkipped && !queued) setStyleLockSkipped(false);
             if (startingRef.current.get(sessionId) === starting) startingRef.current.delete(sessionId);
             // The draft is spent with the turn, even when the person has moved to another session meanwhile
             // (the scoped setters below are then no-ops and could not empty the stored draft). Only a send

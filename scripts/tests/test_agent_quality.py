@@ -67,7 +67,7 @@ def base_request(**overrides):
 class RequestSetTest(unittest.TestCase):
     def test_the_shipped_request_set_is_valid(self):
         data, path, digest = quality.load_requests()
-        self.assertEqual(data["version"], 5)
+        self.assertEqual(data["version"], 6)
         self.assertEqual(len(data["requests"]), 16)
         self.assertTrue(path.endswith("requests.json"))
         self.assertEqual(len(digest), 64)
@@ -80,6 +80,17 @@ class RequestSetTest(unittest.TestCase):
         concept = next(request for request in data["requests"] if request["id"] == "2d-3d-input-concept")
         self.assertEqual(concept["modality"], "2d")
         self.assertEqual(concept["expected"]["capabilities"], ["text-to-image"])
+        # #1433: an open 2D request is drawn right away (#964); a case that wants the use asked first would
+        # fail the right answer. A card between directions already drawn (2d-open-concept) is another matter.
+        for request in data["requests"]:
+            if request["modality"] != "2d" or request["id"] == "2d-open-concept":
+                continue
+            tools = [tool["name"] for step in request["steps"]
+                     for tool in step.get("tools") or ([step["tool"]] if step.get("tool") else [])]
+            expected = request["expected"]
+            wanted = [name for group in expected["required_tool_groups"] for name in group["any"]]
+            wanted += [name for rule in expected.get("order") or [] for name in rule["before"]]
+            self.assertNotIn("ask_choice", tools + wanted, request["id"])
         multistep = next(request for request in data["requests"] if request["id"] == "3d-multistep-rig-checkpoint")
         self.assertEqual(multistep["modality"], "3d")
         self.assertEqual(multistep["expected"]["min_tasks"], {"text-to-3d": 1, "remesh": 2, "rigging": 1})

@@ -80,7 +80,10 @@ async function login(context, user) {
   assert.equal(response.status(), 200, 'mock login');
 }
 
-async function submit(context, sessionID, capability, offeringID, input) {
+/** Agrees to the Offering's extra credits when it has any: without the consent the defaults are refused (#1025). */
+async function submit(context, sessionID, capability, offeringID, values) {
+  const consent = catalogOfferings.find((offering) => offering.id === offeringID).parameters.some((parameter) => parameter.name === 'authorize_extra_credits');
+  const input = { ...values, ...(consent ? { authorize_extra_credits: true } : {}) };
   const prepared = await api(context, 'POST', routes.task_prepare, { session_id: sessionID, capability, offering_id: offeringID, input });
   const key = `display324-${prepared.prepared_input_id}`;
   const grant = await api(context, 'POST', routes.task_grants, { prepared_input_id: prepared.prepared_input_id }, { 'Idempotency-Key': key });
@@ -100,11 +103,15 @@ async function waitTask(context, taskID, done = ['SUCCEEDED'], timeout = 120000)
   }
 }
 
-/** A finished 3D source in a fresh session, through the public prepare → grant → submit path. */
+/**
+ * A finished 3D source in a fresh session, through the public prepare → grant → submit path. The session approves by
+ * hand: the default mode approves by itself, and the approval card and both consent clicks would never show.
+ */
 async function source(context, title, offeringID, prompt) {
   const session = await api(context, 'POST', legacy.chat_sessions, { title });
-  const consent = catalogOfferings.find((offering) => offering.id === offeringID).parameters.some((parameter) => parameter.name === 'authorize_extra_credits');
-  const taskID = await submit(context, session.id, 'text-to-3d', offeringID, { prompt, ...(consent ? { authorize_extra_credits: true } : {}) });
+  await api(context, 'PUT', routes.chat_session_approval.replace('{sessionID}', encodeURIComponent(session.id)),
+    { [application.chat.api.fields.approval_mode]: 'manual' });
+  const taskID = await submit(context, session.id, 'text-to-3d', offeringID, { prompt });
   const task = await waitTask(context, taskID);
   return { sessionID: session.id, taskID, task };
 }
@@ -225,11 +232,17 @@ async function checks(engine, browser, [width, height]) {
     await panelTab(page, 'operations');
     const harness = page.locator('[data-testid=harness-panel]');
     await harness.getByRole('radio', { name: new RegExp(application.chat.harness.operations.find((item) => item.id === 'mesh-segmentation').label) }).check({ timeout: 20000 });
-    const service = harness.getByRole('combobox').first();
-    await waitFor(async () => (await service.innerText()).includes(offeringName(TRIPO_SEGMENT)) || null, 'default harness service', 10000).catch(async () => {
-      await service.click();
-      await page.getByRole('option', { name: new RegExp(offeringName(TRIPO_SEGMENT)) }).click();
-    });
+    // The service and the source are groups of their own, closed until they are opened.
+    const openGroup = async (group) => {
+      const row = harness.locator(`[data-testid=harness-section-${group}] > button`);
+      await row.waitFor({ timeout: 10000 });
+      if (await row.getAttribute('aria-expanded') !== 'true') await row.click();
+    };
+    // Several services can segment, so none is chosen by itself, and the source group only comes with a chosen service.
+    await openGroup('offering');
+    await harness.locator('[data-testid=harness-section-offering]').getByRole('combobox').click();
+    await page.getByRole('option', { name: new RegExp(offeringName(TRIPO_SEGMENT)) }).click();
+    await openGroup('source');
     const stageSource = harness.getByRole('button', { name: text('ui.harness.use_current') });
     if (await stageSource.count()) await stageSource.click();
     await harness.getByRole('button', { name: text('ui.harness.save') }).click();
@@ -374,13 +387,19 @@ async function checks(engine, browser, [width, height]) {
     await panel.locator('[data-testid=processing-refused-retexture]').waitFor({ timeout: 10000 });
     const none = panel.locator('[data-testid=processing-cost]');
     assert.equal(await none.getAttribute('data-kind'), 'none');
-    assert.equal((await none.innerText()).trim(), text('ui.studio.processing.cost_none'));
+    // The notice names the reason before the detail (#94).
+    const unrunnable = fill(text('ui.unavailable.label'), { reason: text('ui.unavailable.reason.processing.step_unrunnable') });
+    assert.equal((await none.innerText()).replace(/\s+/g, ' ').trim(), `${unrunnable} ${text('ui.studio.processing.cost_none')}`);
     // Retexture after segmentation works on the segmented result, so it is priced again then; alone it is not.
     await panel.getByRole('checkbox', { name: label('retexture') }).uncheck();
     await panel.getByRole('checkbox', { name: label('mesh-segmentation') }).check();
+    // Tripo Segment takes only Tripo's own tasks, so on this Rodin model the check names Smart Segmentation and its price.
+    const service = panel.locator('[data-testid=processing-offering-mesh-segmentation], [data-testid=processing-provider-mesh-segmentation]').first();
+    await service.getByRole('combobox').click();
+    await page.getByRole('option', { name: new RegExp(offeringName(TRIPO_SMART)) }).click();
     // Segmentation is priced natively (#626): it is listed with its price and no legacy total remains.
     const native = panel.locator('[data-testid=processing-cost-native]');
-    await waitFor(async () => (await native.count()) > 0 && (await native.innerText()).includes(nativeLine('mesh-segmentation', segmentAmount)) || null,
+    await waitFor(async () => (await native.count()) > 0 && (await native.innerText()).includes(nativeLine('mesh-segmentation', smartAmount)) || null,
       'segmentation not priced', 10000);
     const total = (await native.innerText()).replace(/\s+/g, ' ').trim();
     assert.equal(await none.count(), 0, `a legacy credit line beside the native price: ${total}`);
@@ -428,7 +447,8 @@ async function checks(engine, browser, [width, height]) {
     await confirm.click();
     const plans = await waitFor(async () => {
       const listed = await api(context, 'GET', `${routes.processing_plans}?session_id=${encodeURIComponent(meshy.sessionID)}`);
-      return (listed.plans ?? []).flatMap((plan) => plan.steps).find((item) => item.task_id)?.task_id;
+      // The platform's own format conversions of this model are plans too (#1455).
+      return (listed.plans ?? []).flatMap((plan) => plan.steps).find((item) => item.capability === 'retexture' && item.task_id)?.task_id;
     }, 'the step did not run', 30000);
     retextureTask = plans;
     return `${first} | ${second}`;

@@ -27,6 +27,7 @@ var fitMessages = inputassets.Messages{
 	TransparencyKept:        "{label} alpha {size} -> {compressed} > {limit}",
 	TotalTooLarge:           "{label} {count} {size} > {limit}",
 	TooManyPixels:           "{label} {width}x{height} > {max_pixels}",
+	EdgeTooLong:             "{label} {width}x{height} edge > {max_edge}",
 	TooSmall:                "{label} {width}x{height} < {min_width}x{min_height}",
 	AspectRatio:             "{label} {width}x{height} ratio > {max_ratio}",
 	UnreadableImage:         "{label} unreadable",
@@ -415,6 +416,7 @@ func TestImageInputLimitsRefuseWithoutResizing(t *testing.T) {
 	}{
 		{"pixels", 300, 200, schema.ImageInputConstraint{MinWidth: 15, MinHeight: 15, MaxPixels: 50_000}, "参考图 300x200 > 50000"},
 		{"too small", 14, 40, schema.ImageInputConstraint{MinWidth: 15, MinHeight: 15, MaxPixels: 36_000_000}, "参考图 14x40 < 15x15"},
+		{"edge", 340, 200, schema.ImageInputConstraint{MinWidth: 1, MinHeight: 1, MaxPixels: 64_000_000, MaxEdge: 339}, "参考图 340x200 edge > 339"},
 		{"aspect ratio", 340, 20, schema.ImageInputConstraint{MinWidth: 15, MinHeight: 15, MaxPixels: 36_000_000, MaxAspectRatio: 16}, "参考图 340x20 ratio > 16"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -433,7 +435,7 @@ func TestImageInputLimitsRefuseWithoutResizing(t *testing.T) {
 			// #329 note 99647: the refusal keeps its Schema template and values,
 			// so HTTP writes it in the requester's language.
 			english := map[string]string{"参考图": "Reference picture"}
-			for _, template := range []string{fitMessages.TooManyPixels, fitMessages.TooSmall, fitMessages.AspectRatio} {
+			for _, template := range []string{fitMessages.TooManyPixels, fitMessages.TooSmall, fitMessages.EdgeTooLong, fitMessages.AspectRatio} {
 				english[template] = "EN " + template
 			}
 			localized := generation.UserFacingError(err).LocalizedDetail(func(text string) string {
@@ -448,7 +450,7 @@ func TestImageInputLimitsRefuseWithoutResizing(t *testing.T) {
 		})
 	}
 	ok := h.upload(picture(t, 320, 20, 255, png.BestCompression))
-	constraint := schema.ImageInputConstraint{MinWidth: 15, MinHeight: 15, MaxPixels: 36_000_000, MaxAspectRatio: 16}
+	constraint := schema.ImageInputConstraint{MinWidth: 15, MinHeight: 15, MaxPixels: 36_000_000, MaxEdge: 320, MaxAspectRatio: 16}
 	if _, err := h.fitAndResolve(referenceOffering(generation.Parameter{MaxBytes: 1 << 20, ImageInput: &constraint}), referenceInput(ok.ID)); err != nil {
 		t.Fatalf("16:1 image refused: %v", err)
 	}

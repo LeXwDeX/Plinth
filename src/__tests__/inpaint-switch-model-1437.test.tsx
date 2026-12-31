@@ -77,7 +77,10 @@ it('only explains when no available model can inpaint', () => {
   expect(screen.queryByTestId('inpaint-switch-model')).toBeNull();
 });
 
-it('is wired to the workspace model selection', () => {
+it('switches through the same pick as the model picker, here and in the board mask tool (#1440)', () => {
   const board = readFileSync('src/components/workspace/workspace-canvas-board.tsx', 'utf8');
-  expect(board).toContain("onSwitchModel={(modelId) => setModel('image', modelId)}");
+  expect(board).toContain("onSwitchModel={(modelId) => pickModel('image', modelId)}");
+  expect(board).toContain("pickModel('image', maskSwitchTarget.model_id);");
+  expect(board).toContain('const pickModel = usePickGenerationModel();');
+  expect(board).not.toContain("setModel('image'");
 });

@@ -51,7 +51,10 @@ function useOfferingParams(sessionId: string | null, offering: OfferingWire | un
     values,
     setValue: (name: string, value: unknown) => {
       const parameter = model.paramSchemas.find((param) => param.name === name);
-      if (offering?.available && parameter && parameterVisible(parameter, values) && !parameterDisabled(parameter, values)) {
+      if (offering?.available && parameter && parameterVisible(parameter, values)
+        // Returning a condition-locked parameter to its default stays possible: two parameters that lock each other
+        // (#1480: transparent background and consistent editing) could otherwise never be told apart again.
+        && (value === null || !parameterDisabled(parameter, values))) {
         params.setValue(name, value);
       }
     },

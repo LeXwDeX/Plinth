@@ -54,6 +54,10 @@ type PictureSpec struct {
 	// instead of exactly clear, as real Gemini answers are (nearclear.go): a few
 	// pixels have alpha 1 to 5 and the corners 0 to NearClear. 0 keeps it clear.
 	NearClear uint8
+	// HiddenColour gives the background of a Transparent picture a colour under
+	// alpha 0 and 1, as a real Qwen-Image 3.5 answer has (nearclear.go), so a
+	// reader that drops the alpha channel shows purple instead of nothing.
+	HiddenColour bool
 	// Variant changes the tone of the subject (not its silhouette) so n>1
 	// candidates differ byte for byte.
 	Variant int
@@ -148,6 +152,9 @@ func drawPicture(key drawnKey, reference string) (File, error) {
 		rows := rowsOf(spec, key.scene, reference)
 		if spec.Transparent && spec.NearClear > 0 {
 			rows = nearClearRows{rowSource: rows, width: spec.Width, height: spec.Height, corner: spec.NearClear}
+		}
+		if spec.Transparent && spec.HiddenColour {
+			rows = hiddenColourRows{rowSource: rows, width: spec.Width, height: spec.Height}
 		}
 		data, err := encodePNGRows(rows, spec.Width, spec.Height)
 		return File{MediaType: "image/png", Data: data}, err

@@ -105,13 +105,14 @@ type SkillGrants interface {
 	// ListUnansweredSkillGrants returns, in request ID order after the cursor,
 	// the pending cards whose trigger turn was stopped, has ended (one of the
 	// given states) or is gone, and, when expiredBefore is not zero, those that
-	// started waiting at or before it.
+	// started waiting at or before it. The grants nothing can submit any more are
+	// in it too: approved ones of a stopped turn, and ones no step names (#1478).
 	ListUnansweredSkillGrants(ctx context.Context, afterRequestID string, limit int,
 		endedTurnStates []string, expiredBefore time.Time) ([]executiongrant.Grant, error)
 	// CancelUnansweredSkillGrant denies such a card as the system, audited:
 	// executiongrant.StoppedActor for a stopped turn, TurnEndedActor for an
 	// ended or missing one. False, changing nothing, when it
-	// no longer applies (a decision committed first, or the turn is live).
+	// no longer applies (a decision or a claim committed first, or the turn is live).
 	CancelUnansweredSkillGrant(ctx context.Context, grant executiongrant.Grant, endedTurnStates []string) (bool, error)
 }
 

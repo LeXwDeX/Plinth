@@ -24,10 +24,16 @@ const TripoPoolName = "model-processing"
 // timeout, measures this wait (N1).
 const defaultPoolQueuePoll = 2 * time.Second
 
-// poolIDFor is the upstream pool an Offering's dispatches draw slots from: the
-// pool that Offering declared, else the Adapter's default one (#487). Empty
-// means no queueing, which is also what an unregistered pool resolves to.
+// poolIDFor is the upstream pool an Offering's gated work draws slots from: the
+// connection's conversion pool, since only the private format conversions are
+// gated (#1439); for a public job that is itself counted, and shares its slot
+// with its children, the pool that Offering declared, else the Adapter's default
+// one (#487). Empty means no queueing, which is also what an unregistered pool
+// resolves to.
 func (a *Adapter) poolIDFor(offering generation.Offering) string {
+	if a.conversionPoolID != "" && !poolCountsPublicJob(offering) {
+		return a.conversionPoolID
+	}
 	if pool, ok := a.poolIDs[offering.ID]; ok {
 		return pool
 	}

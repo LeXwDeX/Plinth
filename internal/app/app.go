@@ -788,10 +788,11 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 			MaxPixels: applicationSchema.Chat.ImageMask.Limits.MaxPixels,
 		},
 		SelectionPreview: imaging.SelectionPreviewStyle{
-			MaxPixels:   applicationSchema.Chat.Context.SelectionMaskPreview.MaxPixels,
-			DimOpacity:  applicationSchema.Chat.Context.SelectionMaskPreview.DimOpacity,
-			TintColor:   applicationSchema.Chat.Context.SelectionMaskPreview.TintColor,
-			TintOpacity: applicationSchema.Chat.Context.SelectionMaskPreview.TintOpacity,
+			MaxPixels:       applicationSchema.Chat.Context.SelectionMaskPreview.MaxPixels,
+			DimOpacity:      applicationSchema.Chat.Context.SelectionMaskPreview.DimOpacity,
+			TintColor:       applicationSchema.Chat.Context.SelectionMaskPreview.TintColor,
+			TintOpacity:     applicationSchema.Chat.Context.SelectionMaskPreview.TintOpacity,
+			BackgroundColor: applicationSchema.Chat.Context.VisionDerivative.FlattenColor,
 		},
 	})
 	if err != nil {

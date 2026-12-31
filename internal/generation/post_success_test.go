@@ -795,7 +795,7 @@ func TestPostSuccessDeadlineFinalizesOnceAndStopsObserving(t *testing.T) {
 	h.reconcile(t)
 	_, _, _, postCalls := adapter.snapshot()
 	h.clock.Advance(24 * time.Hour)
-	// 真实重启：同一数据库上重建模块；调度器领取后本地收尾，零上游。
+	// 真实重启：同一数据库上重建模块；调度器领取后只读一次上游就收尾。
 	restarted := h.restart(t, adapter)
 	drivePostSuccess(t, restarted, task.ID, 4)
 	finalTask, err := restarted.module.Get(context.Background(), "owner-dispatch", task.ID)
@@ -811,7 +811,7 @@ func TestPostSuccessDeadlineFinalizesOnceAndStopsObserving(t *testing.T) {
 	if !finalTask.NextActionAt.IsZero() {
 		t.Fatalf("next_action_at = %v; want cleared", finalTask.NextActionAt)
 	}
-	// incomplete 只写一次 + 到期后零新观察。
+	// incomplete 只写一次 + 到期后只有一次新观察（#1442）。
 	events := loadPostSuccessEvents(t, restarted, task.ID)
 	incompleteCount := 0
 	for _, event := range events {
@@ -823,9 +823,9 @@ func TestPostSuccessDeadlineFinalizesOnceAndStopsObserving(t *testing.T) {
 		t.Fatalf("incomplete events = %d; want 1", incompleteCount)
 	}
 	_, _, _, postCallsAfter := adapter.snapshot()
-	if postCallsAfter != postCalls {
-		// 重启后恰好一次领取即本地收尾：deadline 已过 → 零 port.Observe。
-		t.Fatalf("post-success observes after deadline = %d → %d; want +0", postCalls, postCallsAfter)
+	if postCallsAfter != postCalls+1 {
+		// 重启后恰好一次领取即收尾：deadline 已过 → 一次只读 port.Observe。
+		t.Fatalf("post-success observes after deadline = %d → %d; want +1", postCalls, postCallsAfter)
 	}
 	// 继续调度多轮：无变化。
 	for range 3 {

@@ -137,17 +137,36 @@ func (m *Module) mayHaveCharged(ctx context.Context, aggregate Aggregate) bool {
 	return m.stoppedCharge(ctx, aggregate) != CanceledUncharged
 }
 
+// cancelCommitAttempts bounds how often one cancellation reads the Task again
+// after a background write won the race for its version (#1448).
+const cancelCommitAttempts = 8
+
+// Cancel stops a Task. A background write of the same Task between the read and
+// the commit is no reason to ask the person again: the Task is read and judged
+// anew. Nothing was written or sent upstream before the commit that wins.
 func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, error) {
+	for attempt := 1; ; attempt++ {
+		task, conflict, err := m.cancelOnce(ctx, owner, id)
+		if !conflict || attempt == cancelCommitAttempts || ctx.Err() != nil {
+			return task, err
+		}
+	}
+}
+
+// cancelOnce cancels the Task as it is stored now; conflict says that another
+// write changed it first, so nothing was done.
+func (m *Module) cancelOnce(ctx context.Context, owner OwnerID, id TaskID) (_ Task, conflict bool, _ error) {
 	aggregate, err := m.repository.Load(ctx, id)
 	if err != nil {
-		return Task{}, mapRepositoryError("cancel", err)
+		return Task{}, false, mapRepositoryError("cancel", err)
 	}
 	if aggregate.Task.OwnerID != owner {
-		return Task{}, &Error{Code: ErrNotFound, Operation: "cancel"}
+		return Task{}, false, &Error{Code: ErrNotFound, Operation: "cancel"}
 	}
 	task := aggregate.Task
 	if task.State.Terminal() {
-		return m.Get(ctx, owner, id)
+		canceled, err := m.Get(ctx, owner, id)
+		return canceled, false, err
 	}
 	policy := task.Offering.Cancellation
 	if policy.Unknown == "" {
@@ -192,16 +211,11 @@ func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, er
 	// external effect. Repeated requests (including after restart) never repeat it.
 	err = m.repository.Commit(ctx, Commit{ExpectedVersion: aggregate.Task.Version, Task: task, Attempt: aggregate.CurrentAttempt, ClearLease: true, Events: []Event{{TaskID: id, Type: "task.canceled", Data: eventData(map[string]string{"reason": "user_requested", "upstream": detail}), CreatedAt: now}}})
 	if err != nil {
-		if errors.Is(err, RepositoryConflict) {
-			current, getErr := m.Get(ctx, owner, id)
-			if getErr == nil && current.State.Terminal() {
-				return current, nil
-			}
-		}
-		return Task{}, mapRepositoryError("cancel", err)
+		return Task{}, errors.Is(err, RepositoryConflict), mapRepositoryError("cancel", err)
 	}
 	if request == nil {
-		return m.Get(ctx, owner, id)
+		canceled, err := m.Get(ctx, owner, id)
+		return canceled, false, err
 	}
 	detail = policy.Failed
 	if provider, ok := m.providers.Provider(task.Offering); ok {
@@ -225,7 +239,8 @@ func (m *Module) Cancel(ctx context.Context, owner OwnerID, id TaskID) (Task, er
 	defer cancel()
 	err = m.repository.Commit(resultCtx, Commit{ExpectedVersion: task.Version - 1, Task: task, Events: []Event{{TaskID: id, Type: "task.upstream_cancel_result", Data: eventData(map[string]string{"detail": detail}), CreatedAt: task.UpdatedAt}}})
 	if err != nil {
-		return Task{}, mapRepositoryError("record_cancel_result", err)
+		return Task{}, false, mapRepositoryError("record_cancel_result", err)
 	}
-	return m.Get(resultCtx, owner, id)
+	canceled, err := m.Get(resultCtx, owner, id)
+	return canceled, false, err
 }

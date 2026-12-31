@@ -180,19 +180,18 @@ func settleConvertTasks(t *testing.T, harness *acmeHarness, ids []generation.Tas
 
 // Twelve full-format tasks run at the same time against the official pool of
 // five model-processing jobs (#1436). Their conversions queue locally through the
-// generation-h pool the Offering declares (ten by default), so the upstream
-// refuses some with 429 code 2000. A refusal is not a submission: every task
-// waits and succeeds, and no conversion is accepted twice. With the local limit
-// at five the upstream never refuses one, because a slot stays held while its
-// conversion still runs.
+// same pool with the same default (#1439), so the upstream never refuses one: a
+// slot stays held while its conversion still runs. A deployment that allows more
+// than the upstream takes sees 429 code 2000. A refusal is not a submission:
+// every task waits and succeeds, and no conversion is accepted twice.
 func TestTripoConcurrentTasksSurviveAFullConversionPool1436(t *testing.T) {
 	const tasks = 12
 	for _, tc := range []struct {
 		limit   string
 		refused bool
-	}{{limit: "10", refused: true}, {limit: "5", refused: false}} {
+	}{{limit: "10", refused: true}, {limit: "", refused: false}} {
 		t.Run("local limit "+tc.limit, func(t *testing.T) {
-			t.Setenv("TRIPO_POOL_GENERATION_H_CONCURRENCY", tc.limit)
+			t.Setenv("TRIPO_CONVERSION_CONCURRENCY", tc.limit)
 			harness, log := newConvertHarness(t, nil)
 			ids := make([]generation.TaskID, 0, tasks)
 			for index := range tasks {

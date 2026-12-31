@@ -54,6 +54,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   useStudioStore.setState({ assetBoard: null });
 });
 
@@ -268,7 +269,7 @@ describe('AssetListCard (#327)', () => {
 
     fireEvent.click(screen.getByTestId('asset-list-confirm'));
 
-    await waitFor(() => expect(decide).toHaveBeenCalledWith('proj', 'listid', 'confirm', 1));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith('proj', 'listid', 'confirm', 1, undefined, expect.objectContaining({ id: 'listid' })));
     await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
   });
 
@@ -294,7 +295,7 @@ describe('AssetListCard (#327)', () => {
 
     fireEvent.click(screen.getByTestId('asset-list-replace'));
 
-    await waitFor(() => expect(decide).toHaveBeenLastCalledWith('proj', 'listid', 'replace', 1));
+    await waitFor(() => expect(decide).toHaveBeenLastCalledWith('proj', 'listid', 'replace', 1, undefined, expect.objectContaining({ id: 'listid' })));
     await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByTestId('asset-list-conflict')).toBeNull());
   });
@@ -313,7 +314,7 @@ describe('AssetListCard (#327)', () => {
     const button = () => screen.getByTestId(`asset-list-${decision}`);
     fireEvent.click(button());
     await waitFor(() => expect(screen.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.decide_stale']));
-    expect(decide).toHaveBeenLastCalledWith('proj', 'listid', decision, 0);
+    expect(decide).toHaveBeenLastCalledWith('proj', 'listid', decision, 0, undefined, expect.objectContaining({ id: 'listid' }));
     expect(onStale).toHaveBeenCalledTimes(1);
     expect(onDecided).not.toHaveBeenCalled();
 
@@ -338,8 +339,26 @@ describe('AssetListCard (#327)', () => {
     }
     await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
     expect(decide).toHaveBeenCalledTimes(sent + 1);
-    expect(decide).toHaveBeenLastCalledWith('proj', 'listid', decision, 2);
+    expect(decide).toHaveBeenLastCalledWith('proj', 'listid', decision, 2, undefined, expect.objectContaining({ id: 'listid' }));
     expect(screen.queryByTestId('asset-list-error')).toBeNull();
+  });
+
+  it('says that the price changed, and decides at the one read again (#1442)', async () => {
+    const decide = vi.fn()
+      .mockRejectedValueOnce(new AssetListError('price', 409, { code: 'asset_list_price_changed', detail: 'price' }))
+      .mockResolvedValue(detail({ status: 'confirmed', effective_status: 'confirmed' }));
+    const total = (amount: string) => ({ price_totals: [{ unit: 'vendor.credit', unit_label: 'Vendor credits', amount }] });
+    const { onDecided, onStale, rerender } = renderCard({ decide, detail: detail(total('55')) });
+    fireEvent.click(screen.getByTestId('asset-list-confirm'));
+    await waitFor(() => expect(screen.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.decide_price_changed']));
+    expect(onStale).toHaveBeenCalledTimes(1);
+
+    rerender(detail(total('60')));
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
+    fireEvent.click(screen.getByTestId('asset-list-confirm'), { detail: 1 });
+    now.mockRestore();
+    await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
+    expect(decide).toHaveBeenLastCalledWith('proj', 'listid', 'confirm', 1, undefined, expect.objectContaining(total('60')));
   });
 
   it('does not decide on content that a re-read replaced just before the click (#1437)', async () => {
@@ -357,7 +376,7 @@ describe('AssetListCard (#327)', () => {
     fireEvent.click(screen.getByTestId('asset-list-confirm'), { detail: 1 });
     now.mockRestore();
     await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
-    expect(decide.mock.calls).toEqual([['proj', 'listid', 'confirm', 1]]);
+    expect(decide.mock.calls).toEqual([['proj', 'listid', 'confirm', 1, undefined, expect.objectContaining({ version: 1 })]]);
   });
 
   it('confirms with one click right after its own save (#1437)', async () => {
@@ -369,7 +388,7 @@ describe('AssetListCard (#327)', () => {
     await waitFor(() => expect(onEdited).toHaveBeenCalledTimes(1));
     rerender(saved);
     fireEvent.click(screen.getByTestId('asset-list-confirm'), { detail: 1 });
-    await waitFor(() => expect(decide).toHaveBeenCalledWith('proj', 'listid', 'confirm', 2));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith('proj', 'listid', 'confirm', 2, undefined, expect.objectContaining({ id: 'listid' })));
   });
 
   it('withdraws the replace offer once the list was decided elsewhere (#1437)', async () => {
@@ -624,6 +643,61 @@ describe('AssetListCard draft editing (#331)', () => {
     // The editor closes on the stored list.
     await waitFor(() => expect(screen.queryByTestId('asset-list-save')).toBeNull());
     expect(screen.getByTestId('asset-list-edit')).toBeTruthy();
+  });
+
+  it('opens unsaved changes again after the card was gone, and saves them on the version they were made on (#1442)', async () => {
+    const edit = vi.fn(async () => editable({ version: 2 }));
+    const first = renderCard({ detail: editable() });
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.change(screen.getByTestId('asset-list-item-name-0'), { target: { value: '新主角' } });
+    first.view.unmount();
+
+    const second = renderCard({ detail: editable(), edit });
+    expect((screen.getByTestId('asset-list-item-name-0') as HTMLInputElement).value).toBe('新主角');
+    fireEvent.click(screen.getByTestId('asset-list-save'));
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(1));
+    expect(lastEditPayload(edit)).toMatchObject({ expected_version: 1, items: [{ name: '新主角' }, { name: '长剑' }] });
+    await waitFor(() => expect(screen.queryByTestId('asset-list-save')).toBeNull());
+    second.view.unmount();
+    renderCard({ detail: editable({ version: 2 }) });
+    expect(screen.queryByTestId('asset-list-save')).toBeNull();
+  });
+
+  it('opens nothing again after a cancel, without a change, or once the list was decided (#1442)', () => {
+    const again = (next: AssetListDetail) => { cleanup(); renderCard({ detail: next }); return screen.queryByTestId('asset-list-save') !== null; };
+    renderCard({ detail: editable() });
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    expect(again(editable())).toBe(false);
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.change(screen.getByTestId('asset-list-item-name-0'), { target: { value: '新主角' } });
+    fireEvent.click(screen.getByTestId('asset-list-cancel'));
+    expect(again(editable())).toBe(false);
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.change(screen.getByTestId('asset-list-item-name-0'), { target: { value: '新主角' } });
+    expect(again(editable({ status: 'confirmed', effective_status: 'confirmed' }))).toBe(false);
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it('locks changes opened again on a list that moved on, and reloads it on demand (#1442)', () => {
+    const first = renderCard({ detail: editable() });
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.change(screen.getByTestId('asset-list-item-name-0'), { target: { value: '新主角' } });
+    first.view.unmount();
+    renderCard({ detail: editable({ version: 2 }) });
+    expect((screen.getByTestId('asset-list-save') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('asset-list-edit-reload'));
+    expect((screen.getByTestId('asset-list-item-name-0') as HTMLInputElement).value).toBe('主角');
+  });
+
+  it('opens the changes in one of two cards of the same list, in strict mode too (#1442)', () => {
+    const first = renderCard({ detail: editable() });
+    fireEvent.click(screen.getByTestId('asset-list-edit'));
+    fireEvent.change(screen.getByTestId('asset-list-item-name-0'), { target: { value: '新主角' } });
+    first.view.unmount();
+    const card = <AssetListCard detail={editable()} schema={schema} projectId="proj" client={clientWith(vi.fn())} />;
+    render(<React.StrictMode>{card}{card}</React.StrictMode>);
+    expect(screen.getAllByTestId('asset-list-save')).toHaveLength(1);
+    expect(screen.getAllByTestId('asset-list-edit')).toHaveLength(1);
   });
 
   it('deletes an item before saving, keeping at least one', async () => {

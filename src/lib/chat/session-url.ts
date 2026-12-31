@@ -1,5 +1,5 @@
 import type { ChatSession } from '@/store/chat-store';
-import type { ChatBrowserClient } from './browser-client';
+import { ChatBrowserError, type ChatBrowserClient } from './browser-client';
 
 /**
  * The open conversation lives in the page address (`?session=<id>`), so a refresh
@@ -33,6 +33,9 @@ export function writeSessionToAddress(
 /**
  * The conversation to open on page load: the one the address names when the
  * server still returns it for this user, otherwise the most recent one.
+ * #1446: only the server saying it is gone or not this user's (404, 403) falls back.
+ * Any other failure (a rate limit, a server error, no network) is thrown, so the
+ * caller reads the named one again instead of opening another in its place.
  * `sessions` is the list to seed the store with; null `session` means none exists yet.
  */
 export async function resolveInitialSession(
@@ -46,7 +49,7 @@ export async function resolveInitialSession(
       return { session, sessions: [session] };
     } catch (error) {
       if (signal?.aborted) throw error;
-      // Deleted, foreign or unreachable: fall back to the latest conversation.
+      if (!(error instanceof ChatBrowserError && error.serverAnswered && (error.status === 404 || error.status === 403))) throw error;
     }
   }
   const { sessions } = await client.listSessionPage({ search: '', limit: 1 }, signal);

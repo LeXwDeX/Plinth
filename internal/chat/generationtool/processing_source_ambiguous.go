@@ -324,8 +324,9 @@ func (executor *Executor) ambiguousSource(ctx context.Context, command chat.Tool
 		refused = executor.offeredParts(ctx, command, latest, origin)
 	}
 	answer := command.History[latest].Content
-	settled := len(refused) == 0 || slices.Contains(refused, part) || executor.choosesPart(ctx, command, answer, refused, part) || namesVersion(answer, labels[origin.ID]) ||
-		mentions(strings.ToLower(answer), strings.ToLower(handleOf(command, origin.ID)))
+	settled := executor.choosesPart(ctx, command, answer, refused, part) || namesVersion(answer, labels[origin.ID]) ||
+		mentions(strings.ToLower(answer), strings.ToLower(handleOf(command, origin.ID))) ||
+		(len(refused) == 0 || slices.Contains(refused, part)) && !executor.refuses(ctx, command, answer)
 	listed, others := []string{name(origin, part)}, 0
 	for _, task := range tasks {
 		if task.ID == origin.ID || madeInReply(command, task.ID) || len(executor.compatibleOfferings(capability, task, "", processing)) == 0 {
@@ -380,6 +381,10 @@ func (executor *Executor) modelNamedOrAnswered(ctx context.Context, command chat
 				// The refused call named the model, or a choice card offered it.
 				refused = refused || call.Name == command.Tool.Name
 				offered = offered || offers(string(call.Arguments))
+				var arguments map[string]json.RawMessage
+				if !offered && call.Name == command.Tool.Name && json.Unmarshal(call.Arguments, &arguments) == nil {
+					_, offered = executor.refusedOrigin(ctx, command, message, arguments, model)
+				}
 			}
 		}
 		if refused && offered {
@@ -531,6 +536,9 @@ func (executor *Executor) attachSourceModel(ctx context.Context, command chat.To
 		return
 	}
 	payload["source_model"] = encoded
+	if note := executor.firstPartNote(command, source, part); note != "" {
+		payload["source_note"], _ = json.Marshal(note)
+	}
 	if content, err := json.Marshal(payload); err == nil {
 		result.AgentContent = string(content)
 	}

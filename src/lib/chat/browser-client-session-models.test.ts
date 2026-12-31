@@ -92,4 +92,14 @@ describe('ChatBrowserClient session not found (#665)', () => {
     const prefix = await failure(Response.json({ [errorField()]: 'Not Found', request_id: id }, { status: 404, headers: joined([`${id}x`]) }));
     expect(prefix?.serverAnswered).toBe(false);
   });
+
+  it('reads the picks of the session itself, and none for a Schema that keeps none (#1452)', async () => {
+    const schema = schemaFixture();
+    const fields = schema.chat.api.response_fields;
+    const fetcher = async () => Response.json({ [fields.id]: 's1', [fields.title]: 'S', [fields.explicit_model_2d!]: 'img-a' });
+    expect((await createChatBrowserClient(schema, { fetcher }).getSession('s1')).explicitModels).toEqual({ image: 'img-a', 'model-3d': null });
+    delete schema.runtime.http.routes.chat_session_model2d;
+    delete schema.chat.api.response_fields.explicit_model_3d;
+    expect((await createChatBrowserClient(schema, { fetcher }).getSession('s1')).explicitModels).toBeUndefined();
+  });
 });
