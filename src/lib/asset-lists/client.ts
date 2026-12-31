@@ -403,8 +403,8 @@ export interface AssetListClient {
   downloadArchive(projectID: string, listID: string, itemIDs?: readonly string[]): Promise<AssetListArchiveDownload>;
   /**
    * `expectedVersion` is the list version on screen (#1437): the server answers 409 `conflict` and decides nothing when
-   * the list changed since. `shown` is the estimate on screen (#1442): a list that now costs something else is refused
-   * the same way.
+   * the list changed since. `shown` is the estimate on screen (#1442): a list that now costs something else is
+   * refused with 409 `asset_list_price_changed`.
    */
   decide(
     projectID: string, listID: string, decision: AssetListDecision, expectedVersion: number, reason?: string,

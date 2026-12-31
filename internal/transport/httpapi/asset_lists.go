@@ -1128,9 +1128,16 @@ func (s *Server) decideProjectAssetList(writer http.ResponseWriter, request *htt
 	// The steps of a confirmed list run without asking for each price, so a list
 	// is not started at a total the person has not seen (#1442). A repeat of a
 	// decision already made is not asked again.
+	// Another version is refused below as such.
 	if body.Decision != assetlist.DecisionReject && existing.Status == assetlist.StatusDraft &&
+		(body.ExpectedVersion == nil || *body.ExpectedVersion == existing.Version) &&
 		!body.sawPrice(s.assetListEstimate(existing)) {
-		s.writeAssetListError(writer, fmt.Errorf("%w: the price changed", assetlist.ErrConflict), existing.Title)
+		detail := s.message("ui.asset_list.decide_price_changed")
+		if detail == "" {
+			detail = s.message("error.conflict")
+		}
+		writeProblem(writer, http.StatusConflict, "asset_list_price_changed", detail,
+			fmt.Errorf("%w: the price changed", assetlist.ErrConflict))
 		return
 	}
 	value, err := s.assetLists.Decide(request.Context(), assetlist.DecideInput{

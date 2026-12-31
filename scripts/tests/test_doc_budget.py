@@ -150,7 +150,8 @@ GRANDFATHERED = {
     # +921 bytes: the upgrade and rollback note of #1471 (what a custom Catalog copies, and a field older images refuse).
     # +131 bytes: the two part texts of #1466 a custom Catalog has to add; that note is now one line over 500 characters.
     # +659 bytes: the upgrade and rollback note of #1480 (two new settings, what a custom Catalog copies, a field older images refuse).
-    "docs/deployment.md": (198354, 1752, 40),
+    # +644 bytes: the upgrade and rollback note of #1442 and #1439 (two optional fields older images refuse, one optional text).
+    "docs/deployment.md": (198998, 1752, 40),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -187,8 +188,8 @@ GRANDFATHERED = {
     # +176 bytes: a blocked item with a canceled Task starts no other item (#1444), an execution contract change;
     # +106 bytes: the Tripo steps take H3.5 sources (#1459).
     # +111 bytes: removed Offering ids a retirement entry lists (#1471), a data contract change.
-    # +391 bytes: the conversion pool of a connection (#1439) and the price a list is confirmed at (#1442), interface contracts.
-    "docs/architecture/03-backend-modules.md": (382513, 3488, 138),
+    # +436 bytes: the conversion pool of a connection (#1439) and the price a list is confirmed at (#1442), interface contracts.
+    "docs/architecture/03-backend-modules.md": (382558, 3488, 138),
     # +610 bytes: the reads, retries and rebuild per project of the project panel (#1385), a frontend data flow change.
     # +637 bytes: the mark of a result that joined the board by itself (#1427), a data contract change.
     # +513 bytes: the plan a failure card opens in the processing panel (#1355), a frontend data flow change.

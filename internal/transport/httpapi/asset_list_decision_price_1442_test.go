@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,15 +44,21 @@ func TestAssetListDecisionRefusesAPriceNotSeen1442(t *testing.T) {
 		} {
 			response := harness.decide(t, list.ID, stale)
 			var problem struct {
-				Code string `json:"code"`
+				Code   string `json:"code"`
+				Detail string `json:"detail"`
 			}
-			if response.Code != http.StatusConflict || json.Unmarshal(response.Body.Bytes(), &problem) != nil || problem.Code != "conflict" {
+			if response.Code != http.StatusConflict || json.Unmarshal(response.Body.Bytes(), &problem) != nil || problem.Code != "asset_list_price_changed" || problem.Detail != "清单的预估费用变了，这次操作没有执行；请看过最新费用后再点一次。" {
 				t.Fatalf("%s with %s = %d %s", decision, name, response.Code, response.Body.String())
 			}
 			if harness.hasRun(t, list.ID) {
 				t.Fatalf("%s with %s started the list", decision, name)
 			}
 		}
+	}
+	// A list that changed as well is refused as changed, not for its price.
+	changed := strings.Replace(body("confirm", older, 1), `"expected_version":0`, `"expected_version":7`, 1)
+	if response := harness.decide(t, list.ID, changed); response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), `"conflict"`) {
+		t.Fatalf("confirm of another version = %d %s", response.Code, response.Body.String())
 	}
 	if response := harness.decide(t, list.ID, body("confirm", shown, 1)); response.Code != http.StatusOK || !harness.hasRun(t, list.ID) {
 		t.Fatalf("confirm at the shown price = %d %s", response.Code, response.Body.String())

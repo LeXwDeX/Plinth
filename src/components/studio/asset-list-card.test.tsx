@@ -342,6 +342,24 @@ describe('AssetListCard (#327)', () => {
     expect(screen.queryByTestId('asset-list-error')).toBeNull();
   });
 
+  it('says that the price changed, and decides at the one read again (#1442)', async () => {
+    const decide = vi.fn()
+      .mockRejectedValueOnce(new AssetListError('price', 409, { code: 'asset_list_price_changed', detail: 'price' }))
+      .mockResolvedValue(detail({ status: 'confirmed', effective_status: 'confirmed' }));
+    const total = (amount: string) => ({ price_totals: [{ unit: 'vendor.credit', unit_label: 'Vendor credits', amount }] });
+    const { onDecided, onStale, rerender } = renderCard({ decide, detail: detail(total('55')) });
+    fireEvent.click(screen.getByTestId('asset-list-confirm'));
+    await waitFor(() => expect(screen.getByTestId('asset-list-error').textContent).toBe(messages['ui.asset_list.decide_price_changed']));
+    expect(onStale).toHaveBeenCalledTimes(1);
+
+    rerender(detail(total('60')));
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
+    fireEvent.click(screen.getByTestId('asset-list-confirm'), { detail: 1 });
+    now.mockRestore();
+    await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
+    expect(decide).toHaveBeenLastCalledWith('proj', 'listid', 'confirm', 1, undefined, expect.objectContaining(total('60')));
+  });
+
   it('does not decide on content that a re-read replaced just before the click (#1437)', async () => {
     const decide = vi.fn().mockResolvedValue(detail({ status: 'confirmed', effective_status: 'confirmed' }));
     const { onDecided, rerender } = renderCard({ decide, detail: detail({ version: 0 }) });

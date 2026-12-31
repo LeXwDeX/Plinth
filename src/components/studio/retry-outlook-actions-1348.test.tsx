@@ -98,6 +98,18 @@ describe('where a failed refetch, step or charged task goes on, in the chat and 
     answers['/api/v1/tasks/first-1/refetch'] = () => json(202, { task_id: 'refetch-2', refetch: { source_task_id: 'first-1', eligible: true, refetch_task_id: 'refetch-2' } });
     await act(async () => { fireEvent.click(screen.getByTestId('chat-task-refetch')); });
     expect(posts()).toEqual(['/api/v1/tasks/first-1/refetch']);
+    // The card is read again, or it would keep offering the paid retry of before.
+    expect(requests).toContainEqual({ method: 'GET', url: '/api/v1/tasks/refetch-1' });
+    for (const place of places) expect(screen.queryByTestId(`${place}-retry-actions`)).toBeNull();
+    // It fails as well. Its own retry is the first attempt's, which this card already was: the way on stays here.
+    const again = projectNativeTaskDetail({
+      id: 'refetch-2', capability: 'model-format-conversion', session_id: 's1', progress: 0, assets: [], resources: [], state: 'FAILED',
+      failure: { class: 'integrity_failure', detail: 'x', retryable: true, user_retryable: true, ambiguous: false, retry_outlook: outlook({ source_task_id: 'first-1', refetchable: true, charges_again: true }) },
+    }, schema.task_states, 100);
+    if (!again) throw new Error('projection');
+    act(() => useWorkspaceStore.getState().applyTaskDetail('refetch-2', again, 's1'));
+    const offering = screen.getAllByTestId('chat-task-retry').map((button) => button.closest('[data-task-id]')?.getAttribute('data-task-id'));
+    expect(offering).toContain('refetch-1');
   });
 
   it('offers the free refetch first while it is still open, and hides the paid retry once it runs', async () => {

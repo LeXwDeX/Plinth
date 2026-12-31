@@ -727,10 +727,11 @@ export function AssetListCard({
         return;
       }
       const code = failure instanceof AssetListError && failure.status === 409 ? failure.code : '';
-      if (code === 'conflict' || code === 'asset_list_expired') {
-        // #1437: nothing was decided. The parent re-reads the list, and the next click is about what it then shows.
+      if (code === 'conflict' || code === 'asset_list_price_changed' || code === 'asset_list_expired') {
+        // #1437, #1442: nothing was decided. The parent re-reads the list, and the next click is about what it then shows.
         decisionPause.changed();
-        setError(code === 'conflict' ? decideStaleText() : editFailureMessage(failure));
+        setError(code === 'asset_list_expired' ? editFailureMessage(failure)
+          : (code === 'asset_list_price_changed' && text('ui.asset_list.decide_price_changed')) || decideStaleText());
         onStale?.();
         return;
       }
