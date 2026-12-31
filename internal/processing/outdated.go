@@ -166,10 +166,16 @@ func (s *Service) continueOutdated(ctx context.Context, plan Plan, index int, ex
 	return s.freezeAgain(ctx, plan, index, expectedRevision, shown)
 }
 
+// maxRefreezes is how often in a row the worker prepares one step again by
+// itself. An input that is stale each time it is submitted would otherwise go
+// round for good, uncharged (#1443); after that the step waits for the person.
+const maxRefreezes = 3
+
 // submissionRefused handles the kernel's refusal of a submission before it
 // wrote anything (generation.ErrNotSubmitted). advance has just compared the
 // revision and the price with today's, so an input that is only stale is
-// prepared again at the price it had; any other refusal waits for the person.
+// prepared again at the price it had, maxRefreezes times in a row; any other
+// refusal waits for the person.
 func (s *Service) submissionRefused(ctx context.Context, plan *Plan, index int) error {
 	step := &plan.Steps[index]
 	proved, err := s.neverSubmitted(ctx, *plan, index)
@@ -185,9 +191,10 @@ func (s *Service) submissionRefused(ctx context.Context, plan *Plan, index int) 
 		return s.stop(ctx, plan, step, Failed, ReasonDeliverySkipped)
 	}
 	unfreeze(step)
-	if readErr != nil || !s.staleInput(prepared) {
+	if readErr != nil || !s.staleInput(prepared) || step.Refreezes >= maxRefreezes {
 		return s.stop(ctx, plan, step, Paused, ReasonPrepareUnavailable)
 	}
+	step.Refreezes++
 	plan.UpdatedAt = time.Now().UTC()
 	return s.savePlan(ctx, plan)
 }

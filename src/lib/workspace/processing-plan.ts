@@ -74,6 +74,8 @@ export interface ProcessingPlan {
   version: number;
   steps: ProcessingPlanStep[];
   failure?: string;
+  /** Who started it: `browser`, `agent`, or `delivery` for a format conversion the platform started by itself. */
+  origin?: string;
 }
 
 /** The paused step a person may continue; none while the plan is not paused or its pause cannot be continued. */
@@ -128,6 +130,25 @@ export function planCanGoOn(plan: ProcessingPlan | null | undefined): boolean {
     || plan?.failure === 'plan_retry_refetching';
 }
 
+/**
+ * The plan a model shows by itself: its newest one, but a format conversion the platform started does not take the
+ * place of a plan of the person that still runs or waits (#1455). One that is paused with paid work possibly
+ * outstanding needs the person and holds the model, so it does, unless their own plan holds the model too.
+ * `plans` are the model's own, newest first.
+ */
+export function leadingPlan(plans: readonly ProcessingPlan[] | undefined): ProcessingPlan | undefined {
+  const own = plans?.find((plan) => plan.origin !== 'delivery');
+  if (planHoldsModel(own)) return own;
+  const newest = plans?.[0];
+  const needsPerson = newest?.state === 'PAUSED' && planHoldsModel(newest);
+  return planCanGoOn(own) && !needsPerson ? own : newest;
+}
+
+/** The person may end a paused plan instead of continuing it, also while its service is off (#1432). */
+export function planCanEnd(plan: ProcessingPlan | null | undefined): boolean {
+  return pausedResumableStep(plan) !== undefined && planHoldsModel(plan);
+}
+
 /** A locked submission can only be resolved through the read-only reconcile endpoint. */
 export function unreconciledStep(plan: ProcessingPlan | null | undefined): ProcessingPlanStep | undefined {
   return plan?.state === 'PAUSED' ? plan.steps.find((step) => step.state === 'PAUSED' && step.failure === 'plan_submit_unreconciled') : undefined;
@@ -164,25 +185,40 @@ export async function reconcileProcessingPlan(schema: ProductSchema, plan: Proce
 export async function continuePastCheckpoint(
   schema: ProductSchema, plan: ProcessingPlan, fetcher: typeof fetch = (input, init) => fetch(input, init),
 ): Promise<ProcessingPlan> {
+  return settlePausedPlan(schema, plan, failedCheckpointStep(plan), 'ui.workspace.processing.plan_continue_checkpoint_failed', {}, fetcher);
+}
+
+/**
+ * Ends a paused plan (#1432). It never submits: the server refuses, with its reason, when the step may still have a
+ * running paid Task. The returned plan is the persisted result.
+ */
+export async function endProcessingPlan(
+  schema: ProductSchema, plan: ProcessingPlan, fetcher: typeof fetch = (input, init) => fetch(input, init),
+): Promise<ProcessingPlan> {
+  return settlePausedPlan(schema, plan, pausedResumableStep(plan), 'ui.workspace.processing.submit_failed', { end_plan: true }, fetcher);
+}
+
+async function settlePausedPlan(
+  schema: ProductSchema, plan: ProcessingPlan, step: ProcessingPlanStep | undefined, failed: string, extra: object, fetcher: typeof fetch,
+): Promise<ProcessingPlan> {
   const route = schema.runtime.http.routes.processing_plan_resume;
-  const step = failedCheckpointStep(plan);
-  if (!route || !step) throw new Error(schemaText(schema, 'ui.workspace.processing.plan_continue_checkpoint_failed'));
+  if (!route || !step) throw new Error(schemaText(schema, failed));
   let response: Response;
   try {
     response = await fetcher(route.replace('{planID}', encodeURIComponent(plan.id)), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ expected_plan_version: plan.version, expected_offering_revision: step.revision }),
+      body: JSON.stringify({ expected_plan_version: plan.version, expected_offering_revision: step.revision, ...extra }),
     });
-  } catch { throw new Error(schemaText(schema, 'ui.workspace.processing.plan_continue_checkpoint_failed')); }
+  } catch { throw new Error(schemaText(schema, failed)); }
   if (!response.ok) {
     const body: { detail?: string } = await response.json().catch(() => ({}));
     throw new Error(body?.detail ? withRequestReference(body.detail, body)
-      : schemaText(schema, 'ui.workspace.processing.plan_continue_checkpoint_failed'));
+      : schemaText(schema, failed));
   }
   const updated: unknown = await response.json().catch(() => undefined);
   if (!updated || typeof updated !== 'object' || (updated as ProcessingPlan).id !== plan.id
     || typeof (updated as ProcessingPlan).version !== 'number' || !Array.isArray((updated as ProcessingPlan).steps)) {
-    throw new Error(schemaText(schema, 'ui.workspace.processing.plan_continue_checkpoint_failed'));
+    throw new Error(schemaText(schema, failed));
   }
   return updated as ProcessingPlan;
 }
@@ -226,6 +262,14 @@ export function stepPrice(step: ProcessingPlanStep): StepPrice | undefined {
 }
 
 /**
+ * An Offering that bills in credits and costs zero declares no price, it is not free (#1450); the quote before the plan
+ * says the same (`Service.Quote`).
+ */
+function undeclaredPrice(offering: OfferingWire | undefined, step: ProcessingPlanStep): boolean {
+  return offering !== undefined && offeringShowsCredits(offering) && step.estimated_credits === 0;
+}
+
+/**
  * What a retry, resume or confirm button names for the step: its own price, never the Offering's default estimate,
  * which leaves the step's extras out (#1434). Nothing for a provider that does not bill in credits.
  */
@@ -237,6 +281,7 @@ export function stepPriceSuffix(schema: ProductSchema, offering: OfferingWire | 
     return ` · ${needsStepConsent(step) ? schemaText(schema, 'ui.pricing.frozen_estimate').replace('{amount}', amount) : amount}`;
   }
   if (offering && !offeringShowsCredits(offering)) return '';
+  if (undeclaredPrice(offering, step)) return ` · ${schemaText(schema, 'ui.pricing.unknown')}`;
   return ` · ${(offering ? step.estimated_credits : undefined) ?? schemaText(schema, 'ui.workspace.processing.plan_credits_unknown')}`;
 }
 
@@ -254,7 +299,7 @@ export function shownStepPrice(offering: OfferingWire | undefined, step: Process
     return quote ? `${quote.total_amount} ${quote.unit}` : 'unknown';
   }
   if (offering && !offeringShowsCredits(offering)) return 'unmetered';
-  return offering && step.estimated_credits !== undefined ? `${step.estimated_credits}` : 'unknown';
+  return offering && step.estimated_credits !== undefined && !undeclaredPrice(offering, step) ? `${step.estimated_credits}` : 'unknown';
 }
 
 /** The words on the resume button for a paused step; `confirming` is true once its consent grant exists. */

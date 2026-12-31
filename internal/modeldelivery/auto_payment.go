@@ -19,7 +19,8 @@ type DeletedChargeReader interface {
 // holdAutoPayments adds what the platform must not pay for by itself though the
 // format list still offers it (#1345): the formats an unfinished plan of several
 // steps converts read as in flight until that plan ends, and those a conversion
-// the person deleted was, or may have been, charged for read as charged. Only
+// the person deleted, or ended without its record (#1432), was, or may have been,
+// charged for read as charged. Only
 // the automatic completion reads it; what a person sees and starts does not
 // change.
 func (s *Service) holdAutoPayments(ctx context.Context, v *view) error {
@@ -31,6 +32,14 @@ func (s *Service) holdAutoPayments(ctx context.Context, v *view) error {
 		return fmt.Errorf("列出多步处理计划: %w", err)
 	}
 	for _, plan := range plans {
+		// A step the person ended without its Task's record may have been charged,
+		// and no Task is left to say so (#1432). A one-step plan says it itself.
+		if len(plan.Steps) > 1 && plan.State == processing.Failed && plan.Failure == processing.ReasonEndedUnverified {
+			if step, converts := sourceStep(plan); converts && step.TaskID == "" {
+				v.markCharged(s.requestedConversion(step.OfferingID, step.Input))
+			}
+			continue
+		}
 		// A one-step plan holds its formats itself. One whose step the person
 		// canceled is given up; its canceled Task says what it may have cost.
 		if len(plan.Steps) < 2 || !activePlan(plan) || plan.Failure == processing.ReasonTaskCanceled {
