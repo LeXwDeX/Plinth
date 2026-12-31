@@ -227,9 +227,11 @@ func TestMockChatAgentRunsHTTPTaskAndSSEToCompletion(t *testing.T) {
 // takes about 4.5 s under -race on an idle 14-core machine and a whole turn
 // (Agent, Task, Agent) about 11 s. The hosted CI runner has far fewer cores
 // and shares them with the race tests of other packages, and the fixed 20 s
-// windows these tests used before ran out there.
+// windows these tests used before ran out there. Three minutes ran out as well
+// once more tests ran in parallel (#1490): a turn that takes 45 s under -race on
+// that idle machine was still running on the saturated runner.
 const (
-	chatWaitBudget = 3 * time.Minute
+	chatWaitBudget = 8 * time.Minute
 	// chatWaitPoll is kept coarse on purpose: a poll is a database read made
 	// while the CPU is the scarce resource, so a fast poll only slows the stack
 	// it is waiting for.
