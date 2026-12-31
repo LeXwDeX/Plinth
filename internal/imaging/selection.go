@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LeXwDeX/Plinth/internal/assets/imagefit"
 	"github.com/LeXwDeX/Plinth/internal/imageinspect"
 )
 
@@ -21,6 +22,9 @@ type SelectionPreviewStyle struct {
 	DimOpacity  float64
 	TintColor   string
 	TintOpacity float64
+	// BackgroundColor shows through the picture's transparent pixels. Their own
+	// colour never does: a generated cut-out can keep any colour there (#1480).
+	BackgroundColor string
 }
 
 // RenderSelectionPreview composes the picture the Agent reads beside a frozen
@@ -28,7 +32,8 @@ type SelectionPreviewStyle struct {
 // pixels inside it are tinted, so the selected area stands out. The mask is
 // scaled to the picture if the two sizes differ (the turn's own check already
 // requires equality; scaling keeps a preview harmless). The picture is
-// downscaled to stay within MaxPixels. The result is an opaque PNG.
+// composited over BackgroundColor and downscaled to stay within MaxPixels. The
+// result is an opaque PNG.
 //
 // limits bound each input: a picture or mask over them is refused from its
 // header, before its pixels are decoded (#1317). style.MaxPixels bounds only
@@ -42,6 +47,13 @@ func RenderSelectionPreview(picture, mask []byte, limits imageinspect.Limits, st
 	if err != nil {
 		return nil, fmt.Errorf("selection preview: decode mask: %w", err)
 	}
+	background, err := imagefit.ParseHexColor(style.BackgroundColor)
+	if err != nil {
+		return nil, fmt.Errorf("selection preview: background: %w", err)
+	}
+	// Opaque from here on, so premultiplied and straight pixels are the same.
+	flat := imagefit.Flatten(decodedPicture, background)
+	decodedPicture = &image.NRGBA{Pix: flat.Pix, Stride: flat.Stride, Rect: flat.Rect}
 	width, height := decodedPicture.Bounds().Dx(), decodedPicture.Bounds().Dy()
 	if width <= 0 || height <= 0 {
 		return nil, errors.New("selection preview: picture has no pixels")

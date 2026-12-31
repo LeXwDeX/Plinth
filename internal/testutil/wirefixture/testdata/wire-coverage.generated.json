@@ -8,6 +8,8 @@
     "internal/providers/hyper3d/testdata/rodin-text-to-3d.candidate.json",
     "internal/providers/meshy/testdata/meshy-text-to-3d-2026-11-22.candidate.json",
     "internal/providers/meshy/testdata/meshy-text-to-3d.candidate.json",
+    "internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-image-to-image-2026-12-31.candidate.json",
+    "internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-text-to-image-2026-12-31.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image-4k-1x1.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-image-to-image.candidate.json",
     "internal/testutil/fakeupstream/gemini/generate-content-v1beta/testdata/gemini-generate-content-v1beta-text-to-image-2k-3x4.candidate.json",
@@ -97,28 +99,26 @@
   ],
   "counts": {
     "offerings": {
-      "derived": 1,
+      "derived": 3,
       "disabled": 29,
       "disabled-zero-egress": 29,
       "enabled": 63,
       "local-no-wire": 7,
-      "missing": 6,
+      "missing": 4,
       "partial": 17,
       "real": 32,
       "total": 92
     },
     "units": {
-      "derived": 39,
+      "derived": 41,
       "disabled-zero-egress": 11,
       "local-no-wire": 5,
-      "missing": 6,
+      "missing": 4,
       "real": 143,
       "total": 204
     }
   },
   "incomplete": [
-    "bailian-images.v1|image-to-image|declared:images/generations",
-    "bailian-images.v1|text-to-image|declared:images/generations",
     "hyper3d.rodin.v1|rigging|declared:rigging",
     "jimeng-images.v1|image-to-image|declared:api/v3/images/generations",
     "meshy.v2|image-to-image|declared:image-to-image",
@@ -128,9 +128,17 @@
     {
       "adapter_key": "bailian-images.v1",
       "capability": "image-to-image",
-      "endpoint": "declared:images/generations",
-      "evidence": "missing",
-      "evidence_files": [],
+      "endpoint": "POST /v1/images/generations",
+      "hosts": [
+        "example.test"
+      ],
+      "protocols": [
+        "json"
+      ],
+      "evidence": "derived",
+      "evidence_files": [
+        "internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-image-to-image-2026-12-31.candidate.json"
+      ],
       "offerings": [
         {
           "id": "bailian/qwen-image-3.5/image-to-image",
@@ -142,9 +150,17 @@
     {
       "adapter_key": "bailian-images.v1",
       "capability": "text-to-image",
-      "endpoint": "declared:images/generations",
-      "evidence": "missing",
-      "evidence_files": [],
+      "endpoint": "POST /v1/images/generations",
+      "hosts": [
+        "example.test"
+      ],
+      "protocols": [
+        "json"
+      ],
+      "evidence": "derived",
+      "evidence_files": [
+        "internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-text-to-image-2026-12-31.candidate.json"
+      ],
       "offerings": [
         {
           "id": "bailian/qwen-image-3.5/text-to-image",
@@ -4478,9 +4494,9 @@
       "model_id": "qwen-image-3.5",
       "adapter_key": "bailian-images.v1",
       "enabled": true,
-      "evidence": "missing",
+      "evidence": "derived",
       "units": [
-        "bailian-images.v1|image-to-image|declared:images/generations"
+        "bailian-images.v1|image-to-image|POST /v1/images/generations"
       ]
     },
     {
@@ -4488,9 +4504,9 @@
       "model_id": "qwen-image-3.5",
       "adapter_key": "bailian-images.v1",
       "enabled": true,
-      "evidence": "missing",
+      "evidence": "derived",
       "units": [
-        "bailian-images.v1|text-to-image|declared:images/generations"
+        "bailian-images.v1|text-to-image|POST /v1/images/generations"
       ]
     },
     {

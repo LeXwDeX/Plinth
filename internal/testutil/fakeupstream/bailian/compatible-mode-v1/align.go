@@ -22,8 +22,10 @@ func body(prompt, format string, extra map[string]any) map[string]any {
 	return request
 }
 
-// Profile is the alignment script of the Bailian fake (#1480). No official run
-// has been made: every paid step needs its own declaration and consent first.
+// Profile is the alignment script of the Bailian fake (#1480). It has not been
+// run against the official address. The API has real answers already (testdata,
+// taken through a model gateway), so every paid step is OptIn: one real call per
+// API, and another parameter form needs its own declaration and consent first.
 func Profile() align.Profile {
 	const prompt = "a plain red cube on a white background"
 	reference := align.DataURI(align.ReferencePNG(64))
@@ -33,8 +35,8 @@ func Profile() align.Profile {
 		Steps: []align.Step{
 			{Name: "generations-no-auth", Method: "POST", Path: path, NoAuth: true, Body: body(prompt, "b64_json", nil)},
 			{Name: "generations-invalid", Method: "POST", Path: path, Body: map[string]any{"model": Model}},
-			{Name: "generations-b64", Method: "POST", Path: path, Paid: true, Body: body(prompt, "b64_json", nil)},
-			{Name: "edits-b64", Method: "POST", Path: path, Paid: true,
+			{Name: "generations-b64", Method: "POST", Path: path, Paid: true, OptIn: true, Body: body(prompt, "b64_json", nil)},
+			{Name: "edits-b64", Method: "POST", Path: path, Paid: true, OptIn: true,
 				Body: body("make the sphere blue", "b64_json", map[string]any{"image": []string{reference}, "consistent_edit": false})},
 			{Name: "generations-url-transparent", Method: "POST", Path: path, Paid: true, OptIn: true,
 				Body:  body("a plain red cube, the area around the cube is transparent", "url", map[string]any{"force_rgba": true}),
@@ -49,7 +51,8 @@ func Profile() align.Profile {
 			},
 		},
 		RequestNotes: []string{
-			"还没有向官方发过任何请求（#1480 只用 fake），所以没有真实样本与对齐报告。官方地址含客户自己的业务空间 ID，运行时须另行给出。",
+			"本脚本没有在官方地址上跑过，所以没有对齐报告。已有的真实样本是 2026-12-31 经模型网关（OpenAI 兼容、上游为百炼）一次性探测的三个应答（testdata/bailian-compatible-mode-v1-*-2026-12-31，provenance 为 derived）：2048x2048 透明底文生图、2688x1512 持续编辑图生图、force_rgba 与 consistent_edit 同开的 400。官方地址含客户自己的业务空间 ID，运行时须另行给出。",
+			"付费步骤都标 OptIn：同一 API 已有真实样本，默认的官方运行不发，只有 -steps 点名才发。它们与样本的参数形态不同（1K 计价档、consistent_edit=false、url 结果），要发须先在 Issue 声明并取得当次同意。",
 			"每个付费步骤只发一次，尺寸 1024x1024（1K 计价档）；请求体按平台 Adapter 对 Qwen-Image 3.5 Offering 实际发送的字段。",
 		},
 		Notes: align.Notes{},

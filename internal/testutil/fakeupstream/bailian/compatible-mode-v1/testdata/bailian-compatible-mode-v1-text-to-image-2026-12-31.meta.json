@@ -1,0 +1,11 @@
+{
+  "api_version": "v1",
+  "candidate_sha256": "5e867e2f4e978e003573458da70efb72a7f78ba86f7f63feee3b3ff4f55e814c",
+  "captured_at_utc": "2026-12-31",
+  "exchanges": 1,
+  "offering": "bailian/qwen-image-3.5/text-to-image",
+  "provenance": "derived",
+  "scenario": "bailian-compatible-mode-v1-qwen-image-3-5",
+  "source_revision": "f8683df489084f6d59727421e10440784499c0b5",
+  "transformation": "Transcribed from a one-off probe on 2026-12-31 through a model gateway that offers the same OpenAI-compatible route and whose upstream is Alibaba Cloud Model Studio. It called neither the official address nor the platform task chain, and the raw wire capture was not kept. The host is an alias; the path is the gateway's. Request bodies are the ones sent, with the reference picture replaced by the placeholder ok. Response statuses and bodies are the observed ones, with created (epoch seconds) replaced by a placeholder and the picture by the placeholder ok; no media bytes are stored. The time of day is a placeholder. The response header x-request-id held 32 hex digits without dashes, which the gateway may have rewritten. Exchange 1 is a paid 2048x2048 text-to-image with force_rgba true (12.1 s). Its picture, read before it was dropped, was an 8-bit RGBA non-interlaced PNG of 3145405 bytes: 28 percent of all pixels have alpha 0 and 44 percent alpha 1, the corners have alpha 1, 0, 0 and 2, and the pixels of the clear background keep a purple colour, mostly RGB 165,57,209. It carried one iTXt chunk with an XMP AIGC label. Not covered: the official address itself, response_format url, n above 1, the 1K tier and its boundary, size auto, prompt_extend true, several references, a reference with transparency, and every other error."
+}

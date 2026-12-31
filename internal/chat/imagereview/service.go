@@ -16,6 +16,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/LeXwDeX/Plinth/internal/assets/imagefit"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -517,7 +518,13 @@ func (service *Service) cropSource(
 	if err != nil {
 		return nil, source, rect, "invalid region"
 	}
-	return cropped, source, rect, ""
+	// The crop is sent as JPEG, which has no alpha: like the model's copy of the
+	// whole picture, transparent pixels show the Schema's colour (#1480).
+	background, err := imagefit.ParseHexColor(service.context.VisionDerivative.FlattenColor)
+	if err != nil {
+		return nil, source, rect, service.unreadable(picture, err)
+	}
+	return imagefit.Flatten(cropped, background), source, rect, ""
 }
 
 // pictureTooLarge is the Schema refusal of a picture with too many pixels for a

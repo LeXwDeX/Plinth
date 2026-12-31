@@ -77,6 +77,40 @@ func TestPreviewStoreShrinksStoresAndReusesPreview(t *testing.T) {
 	}
 }
 
+// #1480: the preview of a cut-out keeps the alpha of its clear background, so
+// the colour kept under it (Qwen-Image 3.5: purple at alpha 0 and 1) does not show.
+func TestPreviewKeepsAClearBackgroundClear(t *testing.T) {
+	store, err := NewPreviewStore(t.TempDir(), previewSchema())
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture := image.NewNRGBA(image.Rect(0, 0, 1024, 1024))
+	for index := 0; index < len(picture.Pix); index += 4 {
+		copy(picture.Pix[index:], []byte{165, 57, 209, byte(index / 64 % 2)})
+	}
+	var original bytes.Buffer
+	if err := png.Encode(&original, picture); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(original.Bytes())
+	preview, _, err := store.Preview(context.Background(), hex.EncodeToString(sum[:]), "image/png", &original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := png.Decode(bytes.NewReader(preview))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bounds := decoded.Bounds()
+	for y := range bounds.Dy() {
+		for x := range bounds.Dx() {
+			if _, _, _, alpha := decoded.At(x, y).RGBA(); alpha > 2*0x101 {
+				t.Fatalf("pixel %d,%d has alpha %#x", x, y, alpha)
+			}
+		}
+	}
+}
+
 func TestPreviewStoreDeclinesWhatItShouldNotShrink(t *testing.T) {
 	store, err := NewPreviewStore(t.TempDir(), previewSchema())
 	if err != nil {

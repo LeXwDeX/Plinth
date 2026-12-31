@@ -2,6 +2,7 @@ package bailiancompatv1
 
 import (
 	"bytes"
+	"embed"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"io/fs"
 	"net/http"
 	"slices"
 	"strings"
@@ -23,6 +25,21 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/testutil/fakeupstream"
 )
+
+//go:embed testdata/bailian-compatible-mode-v1-*.candidate.json
+var sampleFS embed.FS
+
+var sampleFiles = func() []string {
+	names, err := fs.Glob(sampleFS, "testdata/bailian-compatible-mode-v1-*.candidate.json")
+	if err != nil || len(names) == 0 {
+		panic("bailian/compatible-mode-v1: no committed samples")
+	}
+	return names
+}()
+
+// samplePrefix is the path prefix the samples record: the model gateway they
+// were taken through, not the official /compatible-mode/v1.
+const samplePrefix = "/v1"
 
 // Prefix is where this version is mounted: the stack's DASHSCOPE_BASE_URL is
 // <fake>/bailian/compatible-mode/v1 (Plinth appends images/generations).
@@ -61,8 +78,10 @@ const (
 const UpstreamCodeHeader = "X-Fake-Upstream-Code"
 
 var endpoints = []fakeupstream.Endpoint{
-	{Method: "POST", Path: "/images/generations", Evidence: fakeupstream.EvidenceConstructed, DocURL: docsAPI, CheckedAt: docsChecked,
-		Note: "Constructed as a whole; no real sample exists. The request fields, their bounds, the answer (created in epoch seconds, data[].url or data[].b64_json, usage with output_width, output_height, input_image_count, input_image_type, output_image_count, output_image_type) and the request ID in the x-request-id response header follow the page. The page documents a 400 for image null or an empty array, a string n, and a side over 8000 pixels; the other bounds are documented as limits only, so that they answer 400, and all wording, is constructed on the documented envelope {error:{message,type,param,code}}. A picture is drawn at the requested size (1024x1024 when size is omitted or auto, constructed: the real model picks one), as an RGBA PNG for force_rgba=true and an opaque PNG otherwise. negative_prompt, mask and stream are refused (the page gives negative_prompt to the 3.0 series only and documents no mask or stream); prompt rewriting has no visible effect. Error codes, their status and message follow " + docsErrors + " (page updated 2026-12-29); where that page gives no status or no error.type, it is constructed. Retry-After on a 429 is constructed. " + fakeupstream.RequestMarkNote},
+	{Method: "POST", Path: "/images/generations", Evidence: fakeupstream.EvidenceReal, Sample: "POST " + samplePrefix + "/images/generations",
+		DocURL: docsAPI, CheckedAt: docsChecked,
+		Note: "Three real answers of 2026-12-31 back this route, taken through a model gateway with the same OpenAI-compatible route (its upstream is Model Studio), not from the official address: a 2048x2048 force_rgba=true text-to-image, a 2688x1512 consistent_edit=true edit of one opaque reference, both b64_json, and the 400 for force_rgba with consistent_edit. They give the answer's keys, the 2K usage (input_image_type follows the output area, not the reference's size, and is present without a reference), that 400 word for word (its param is null), the RGBA PNG whose clear background keeps a purple colour at alpha 0 to 2, and the opaque RGB PNG. The gateway may have rewritten the 32 hex digits of x-request-id. " +
+			"Everything else is constructed: the request fields and their bounds, response_format=url, n above 1 and the 2250000-pixel boundary of the usage tiers follow the page (a real 1024x1536 edit was metered as 1k on both sides, not committed). The page documents a 400 for image null or an empty array, a string n, and a side over 8000 pixels; the other bounds are documented as limits only, so that they answer 400, and their wording and param, is constructed. A picture is drawn at the requested size (1024x1024 when size is omitted or auto, constructed: the real model picks one). A mask is taken and ignored, as in one real edit through the gateway (not committed; the gateway may have dropped the field). negative_prompt and stream are refused (the page gives negative_prompt to the 3.0 series only and documents no stream); prompt rewriting has no visible effect. Error codes, their status and message follow " + docsErrors + " (page updated 2026-12-29); where that page gives no status or no error.type, it is constructed. Retry-After on a 429 is constructed. Real pictures also carry an XMP chunk with the AIGC label, which the fake does not write. " + fakeupstream.RequestMarkNote},
 	{Method: "GET", Path: "/files/{name}", Evidence: fakeupstream.EvidenceConstructed, DocURL: docsAPI, CheckedAt: docsChecked,
 		Note: "Stands in for the signed result host, which is not part of the API. The page says a URL works for 24 hours and shows an Expires query; the 403 XML body of an expired URL is constructed in the shape of Alibaba Cloud OSS errors."},
 }
@@ -181,7 +200,12 @@ func (h *handler) writeDocumented(w http.ResponseWriter, key string) {
 	writeError(w, entry.status, entry.code, entry.kind, entry.message, "")
 }
 
-// refusal is a 400 InvalidParameter for one field.
+// consistentEditMessage is the real 400 for force_rgba with consistent_edit
+// (sampled 2026-12-31). Its first half names the type check too, so a
+// consistent_edit that is no boolean gets the same answer (constructed).
+const consistentEditMessage = "consistent_edit must be boolean and is incompatible with RGBA editing."
+
+// refusal is a 400 InvalidParameter for one field; an empty param is null.
 type refusal struct{ param, detail string }
 
 type generationRequest struct {
@@ -216,7 +240,10 @@ func (request *generationRequest) validate() *refusal {
 	if strings.TrimSpace(request.prompt) == "" {
 		return &refusal{"prompt", "Field 'prompt' is required"}
 	}
-	for _, name := range []string{"negative_prompt", "mask", "stream"} {
+	// mask is not checked: one real edit with it (2026-12-31, through the model
+	// gateway, no sample kept) answered 200 and ignored the area. The gateway may
+	// have dropped the field first.
+	for _, name := range []string{"negative_prompt", "stream"} {
 		if _, given := request.fields[name]; given {
 			return &refusal{name, name + " is not supported by " + Model}
 		}
@@ -224,6 +251,9 @@ func (request *generationRequest) validate() *refusal {
 	format, size, mode := "url", "", "agent"
 	seed, extend, thinking, watermark := 0, true, true, false
 	request.count = 1
+	if request.decode("consistent_edit", "a boolean", &request.consistentEdit) != nil {
+		return &refusal{"", consistentEditMessage}
+	}
 	for _, bad := range []*refusal{
 		request.decode("response_format", "a string", &format),
 		request.decode("size", "a string", &size),
@@ -234,7 +264,6 @@ func (request *generationRequest) validate() *refusal {
 		request.decode("enable_thinking", "a boolean", &thinking),
 		request.decode("watermark", "a boolean", &watermark),
 		request.decode("force_rgba", "a boolean", &request.transparent),
-		request.decode("consistent_edit", "a boolean", &request.consistentEdit),
 	} {
 		if bad != nil {
 			return bad
@@ -252,7 +281,7 @@ func (request *generationRequest) validate() *refusal {
 	case mode != "direct" && mode != "agent":
 		return &refusal{"prompt_extend_mode", "prompt_extend_mode must be direct or agent"}
 	case request.transparent && request.consistentEdit:
-		return &refusal{"force_rgba", "force_rgba and consistent_edit are mutually exclusive"}
+		return &refusal{"", consistentEditMessage}
 	}
 	request.urlAnswer = format == "url"
 	if bad := request.resolveSize(size); bad != nil {
@@ -357,11 +386,13 @@ func hasAlpha(data []byte) bool {
 	return false
 }
 
+// nextRequestID has the 32 hex digits of the sampled answers. The gateway in
+// between may have written them, so the official format stays unverified.
 func (h *handler) nextRequestID() string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.requests++
-	return fmt.Sprintf("fa4e0000-0000-4000-8000-%012d", h.requests)
+	return fmt.Sprintf("fa4e%028d", h.requests)
 }
 
 func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
@@ -423,7 +454,7 @@ func (h *handler) answer(w http.ResponseWriter, r *http.Request, scenario fakeup
 	reference := fakeupstream.FirstReference(request.fields["image"])
 	references, _ := json.Marshal(request.fields["image"])
 	spec := fakeupstream.PictureSpec{
-		Format: "png", Width: request.width, Height: request.height, Transparent: request.transparent,
+		Format: "png", Width: request.width, Height: request.height, Transparent: request.transparent, HiddenColour: request.transparent,
 		Prompt: request.prompt, Reference: reference,
 		Mark: fakeupstream.RequestMark([]byte(Model), []byte(request.prompt), references),
 	}
@@ -448,6 +479,9 @@ func (h *handler) answer(w http.ResponseWriter, r *http.Request, scenario fakeup
 		}
 		data = append(data, map[string]any{"b64_json": base64.StdEncoding.EncodeToString(file.Data)})
 	}
+	// Both types follow the output area: a 1024x1024 reference of a 2688x1512
+	// edit was metered as qima_input_2k (sampled 2026-12-31), the 1024x1536
+	// references of a 1024x1536 edit as qima_input_1k (seen, not committed).
 	tier := "1k"
 	if request.width*request.height > meteredAs2KAbove {
 		tier = "2k"

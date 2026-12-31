@@ -63,11 +63,14 @@ func newBailianStack(t *testing.T) (fakeStack, func() []map[string]any) {
 	}
 }
 
+// halfClearPNG keeps a purple colour under its clear right half, at alpha 0 and
+// 1, as a real Qwen-Image 3.5 cut-out does.
 func halfClearPNG() []byte {
 	picture := image.NewNRGBA(image.Rect(0, 0, 64, 64))
 	for y := range 64 {
 		for x := range 32 {
 			picture.SetNRGBA(x, y, color.NRGBA{R: 200, A: 255})
+			picture.SetNRGBA(32+x, y, color.NRGBA{R: 165, G: 57, B: 209, A: uint8(y % 2)})
 		}
 	}
 	var encoded bytes.Buffer
@@ -96,7 +99,7 @@ func TestQwenImage35TextToImage(t *testing.T) {
 		if format != "png" || config.Width != test.width || config.Height != test.height {
 			t.Fatalf("%s: %s %dx%d", test.input, format, config.Width, config.Height)
 		}
-		if _, _, _, alpha := decoded.At(0, 0).RGBA(); (alpha == 0) != (test.want["force_rgba"] == true) {
+		if _, _, _, alpha := decoded.At(0, 0).RGBA(); (alpha < 0xffff) != (test.want["force_rgba"] == true) {
 			t.Fatalf("%s: corner alpha %d", test.input, alpha)
 		}
 		// Exactly these fields: prompt_extend=false is stated (the vendor's
@@ -137,8 +140,10 @@ func TestQwenImage35ImageToImage(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := color.NRGBAModel.Convert(flat.At(60, 10)); got != (color.NRGBA{255, 255, 255, 255}) {
-				t.Fatalf("clear area became %v, want white", got)
+			for _, y := range []int{10, 11} { // alpha 0 and 1
+				if got := color.NRGBAModel.Convert(flat.At(60, y)).(color.NRGBA); min(got.R, got.G, got.B) < 254 || got.A != 255 {
+					t.Fatalf("clear area became %v, want white", got)
+				}
 			}
 		}
 	}

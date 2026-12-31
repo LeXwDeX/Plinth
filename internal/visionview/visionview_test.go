@@ -102,6 +102,28 @@ func TestComposeSheetDrawsAGrid(t *testing.T) {
 	}
 }
 
+// #1480: a cut-out on the sheet shows the sheet's white, not the colour kept
+// under its clear pixels, also after ShrinkToTile.
+func TestComposeSheetShowsWhiteUnderClearPixels(t *testing.T) {
+	cutOut := image.NewNRGBA(image.Rect(0, 0, 256, 256))
+	for index := 0; index < len(cutOut.Pix); index += 4 {
+		copy(cutOut.Pix[index:], []byte{165, 57, 209, byte(index / 4 % 2)})
+	}
+	data, err := ComposeSheet([]Tile{{Picture: ShrinkToTile(cutOut, 64)}}, SheetOptions{
+		Columns: 1, TilePixels: 64, MaximumBytes: 1 << 20, JPEGQualities: []int{90},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sheet, err := Decode(data, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if red, green, blue, _ := sheet.At(36, 36).RGBA(); min(red, green, blue) < 0xf800 {
+		t.Fatalf("a clear pixel shows as %x %x %x, want white", red, green, blue)
+	}
+}
+
 func TestComposeSheetRefusesOverTheDeclaredBounds(t *testing.T) {
 	tiles := []Tile{{Picture: testPicture(), Label: "a"}, {Picture: testPicture(), Label: "b"}}
 	if _, err := ComposeSheet(tiles, SheetOptions{Columns: 2, TilePixels: 64, LabelHeight: 12, MaximumTiles: 1}); err == nil {

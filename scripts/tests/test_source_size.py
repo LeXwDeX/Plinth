@@ -77,7 +77,8 @@ OVERSIZE = {
     # +2: wiring the hold after a person's cancellation into the grants and the three-view tools (#1444).
     # +3: wiring the same fact into the item completion tool and the list runner (#1444).
     # +2: the version lookup is also handed to the pending approvals (#1462).
-    "internal/app/app.go": 3122,
+    # +1: the background colour of the selection preview, one field of an existing literal (#1480).
+    "internal/app/app.go": 3123,
     "src/components/studio/chat-column.tsx": 2924,
     # +1: the route of #1300 in the existing route type.
     # +2: the optional query of #1401 and its comment in the existing query type.
