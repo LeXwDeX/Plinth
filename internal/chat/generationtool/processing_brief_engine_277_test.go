@@ -30,6 +30,7 @@ func tripoNativeTasks(h *processingHarness) []generation.Task {
 }
 
 func TestBriefTargetEnginePicksTheMeshySkeletonTemplate(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		engine, arguments, want string
 	}{
@@ -73,6 +74,7 @@ func TestBriefTargetEnginePicksTheMeshySkeletonTemplate(t *testing.T) {
 }
 
 func TestBriefTargetEnginePicksTheTripoSkeletonNaming(t *testing.T) {
+	t.Parallel()
 	const v3 = "tripo/processing/rigging-v3"
 	for name, tc := range map[string]struct {
 		engine, arguments, wantNaming, wantType string
@@ -107,6 +109,7 @@ func TestBriefTargetEnginePicksTheTripoSkeletonNaming(t *testing.T) {
 // the naming the same way, and a skeleton type given in the step still decides
 // whether the naming applies.
 func TestBriefTargetEngineFillsPlanSteps(t *testing.T) {
+	t.Parallel()
 	step := func(parameters string) string {
 		return `{"source_task_id":"tripo-model","steps":[{"capability":"rigging","offering_id":"tripo/processing/rigging-v3","parameters":` + parameters + `}]}`
 	}
@@ -146,6 +149,7 @@ func TestBriefTargetEngineFillsPlanSteps(t *testing.T) {
 // The Agent chooses a Tripo animation preset through the tool's own argument
 // (Meshy actions stay on action_id), and the choice reaches the frozen step.
 func TestProcessModelPassesATripoAnimationPreset(t *testing.T) {
+	t.Parallel()
 	seed := func(h *processingHarness) []generation.Task {
 		rigging, _ := h.gateway.product.Get("tripo/processing/rigging-v3")
 		rig := modelTask("tripo-rig", "owner-a", "session-a", h.tripo, "rigging", "glb", "fbx")

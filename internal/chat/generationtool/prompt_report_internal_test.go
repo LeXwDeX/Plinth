@@ -67,6 +67,7 @@ func promptReplayCommand() chat.ToolCommand {
 // input still carries the exact prompt that was approved. The rebuilt report
 // must name that prompt and every layer the first submission applied.
 func TestPromptTraceFromPreparedRebuildsTheAppliedLayers(t *testing.T) {
+	t.Parallel()
 	executor := promptReplayExecutor()
 	offering := promptReplayOffering(0)
 	command := promptReplayCommand()
@@ -106,6 +107,7 @@ func TestPromptTraceFromPreparedRebuildsTheAppliedLayers(t *testing.T) {
 // of inventing layers: the frozen prompt is still named, under prepared_input,
 // and the deterministic default negative prompt stays reported.
 func TestPromptTraceFromPreparedFallsBackWhenReferencesChanged(t *testing.T) {
+	t.Parallel()
 	executor := promptReplayExecutor()
 	offering := promptReplayOffering(0)
 	command := promptReplayCommand()
@@ -126,6 +128,7 @@ func TestPromptTraceFromPreparedFallsBackWhenReferencesChanged(t *testing.T) {
 // #249: a prompt the server cut is reported with the truncation copy, which
 // says the step was submitted, never with the too_long refusal copy.
 func TestPromptTraceFromPreparedReportsTruncationWithItsOwnCopy(t *testing.T) {
+	t.Parallel()
 	executor := promptReplayExecutor()
 	offering := promptReplayOffering(20)
 	command := promptReplayCommand()
@@ -154,6 +157,7 @@ func TestPromptTraceFromPreparedReportsTruncationWithItsOwnCopy(t *testing.T) {
 // A Catalog without truncation_template gets a neutral truncation statement,
 // again never the refusal statement.
 func TestPromptReportTruncationFallsBackToNeutralCopy(t *testing.T) {
+	t.Parallel()
 	executor := promptReplayExecutor()
 	executor.chat.Agent.PromptReport.TruncationTemplate = ""
 	offering := promptReplayOffering(10)
@@ -173,6 +177,7 @@ func TestPromptReportTruncationFallsBackToNeutralCopy(t *testing.T) {
 // The unchanged and changed-without-original templates are rendered, not just
 // declared: the Agent learns why a prompt note has no layer list.
 func TestPromptReportUsesTheUnchangedAndChangedWithoutPromptTemplates(t *testing.T) {
+	t.Parallel()
 	executor := promptReplayExecutor()
 	offering := promptReplayOffering(0)
 	command := promptReplayCommand()
@@ -195,6 +200,7 @@ func TestPromptReportUsesTheUnchangedAndChangedWithoutPromptTemplates(t *testing
 // replay must therefore not invent those layers; with a style reference in
 // the frozen input and one in the history, only the length cut is reported.
 func TestPromptTraceFromPreparedProcessingReplaysOnlyTheCut(t *testing.T) {
+	t.Parallel()
 	executor := promptReplayExecutor()
 	offering := promptReplayProcessingOffering()
 	command := promptReplayProcessingCommand()
@@ -226,6 +232,7 @@ func TestPromptTraceFromPreparedProcessingReplaysOnlyTheCut(t *testing.T) {
 // a frozen prompt that is exactly the original cut at the Offering limit,
 // instead of calling it an opaque prepared input.
 func TestPromptTraceFromPreparedFallbackStillReportsTheCut(t *testing.T) {
+	t.Parallel()
 	executor := promptReplayExecutor()
 	offering := promptReplayOffering(6)
 	command := promptReplayCommand()
@@ -280,6 +287,7 @@ func promptReplayProcessingCommand() chat.ToolCommand {
 // An unchanged prompt still reports nothing when the Catalog has no unchanged
 // template (historical Catalogs).
 func TestPromptReportWithoutTemplatesKeepsTheHistoricalResult(t *testing.T) {
+	t.Parallel()
 	executor := promptReplayExecutor()
 	executor.chat.Agent.PromptReport.UnchangedTemplate = ""
 	offering := promptReplayOffering(0)

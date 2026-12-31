@@ -13,6 +13,7 @@ import (
 // #1196: a local conversion declares a cost of zero, so its adapter missing at
 // the download never reads as a possible charge.
 func TestAdapterMissingInAFreeLocalStepNamesNoCharge1196(t *testing.T) {
+	t.Parallel()
 	h, registry := adapterMissingHarness(t, mock.New(), func(deps *generation.Dependencies) {
 		adapter, err := localmodel.New(localmodel.Config{Inputs: deps.Inputs, Assets: deps.Assets})
 		if err != nil {

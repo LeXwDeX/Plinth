@@ -20,6 +20,7 @@ import (
 // texture caps reach the parser and renderer; leaving them unmapped would keep
 // the per-image cache unbounded in production (#103 review P2).
 func TestModelReviewLimitsCarryTextureBudgets(t *testing.T) {
+	t.Parallel()
 	limits := modelReviewLimits(catalog.ChatModelReviewSchema{
 		Inspect: catalog.ChatModelInspectSchema{Limits: catalog.ChatModelReviewLimits{
 			MaxTexturePixels: 100, MaxTotalTexturePixels: 200, MaxTextureBytes: 300,
@@ -43,6 +44,7 @@ func TestModelReviewLimitsCarryTextureBudgets(t *testing.T) {
 // with no views is not a rendered call, while a summary-less record keeps the
 // old counting (it may predate summaries) (#103 review C7).
 func TestModelReviewRenderCallsCountOnlySuccessfulCalls(t *testing.T) {
+	t.Parallel()
 	executor := &Executor{chat: catalog.ChatSchema{AgentTools: []catalog.ChatAgentToolSchema{
 		{Name: "render_model_views", Execution: catalog.ChatToolExecutionSchema{ImplementationKey: "model.render"}},
 		{Name: "compare_models", Execution: catalog.ChatToolExecutionSchema{ImplementationKey: "model.compare"}},
@@ -63,6 +65,7 @@ func TestModelReviewRenderCallsCountOnlySuccessfulCalls(t *testing.T) {
 }
 
 func TestModelReviewStateBoundsConcurrentRenders(t *testing.T) {
+	t.Parallel()
 	state := newModelReviewState(catalog.ChatModelReviewSchema{
 		Render: catalog.ChatModelRenderSchema{MaxConcurrentRenders: 2},
 	})
@@ -87,6 +90,7 @@ func TestModelReviewStateBoundsConcurrentRenders(t *testing.T) {
 }
 
 func TestModelReviewCacheEvictsByModelCountAndBytes(t *testing.T) {
+	t.Parallel()
 	cache := &modelReviewCache{maxModels: 2, maxBytes: 100, entries: map[string]*modelReviewEntry{}}
 	cache.put("a", &modelReviewEntry{fileBytes: 10})
 	cache.put("b", &modelReviewEntry{fileBytes: 20})
@@ -126,6 +130,7 @@ func TestModelReviewCacheEvictsByModelCountAndBytes(t *testing.T) {
 // grow it: growth evicts the least recently used entry, and an entry that
 // alone outgrows the budget leaves the cache (#120 item 2).
 func TestModelReviewCacheRechargesGrownEntries(t *testing.T) {
+	t.Parallel()
 	cache := &modelReviewCache{maxModels: 2, maxBytes: 100, entries: map[string]*modelReviewEntry{}}
 	a := newModelReviewEntry("a", nil, 10)
 	b := newModelReviewEntry("b", nil, 20)
@@ -161,6 +166,7 @@ func TestModelReviewCacheRechargesGrownEntries(t *testing.T) {
 // gets the running load and, once it ends, its entry or parse error. A load
 // that ended with neither lets the next caller start a new one.
 func TestModelReviewCacheSharesConcurrentFirstLoads(t *testing.T) {
+	t.Parallel()
 	cache := &modelReviewCache{maxModels: 2, maxBytes: 100, entries: map[string]*modelReviewEntry{}}
 	entry, running, started := cache.begin("k")
 	if entry != nil || running != nil || started == nil {
@@ -200,6 +206,7 @@ func TestModelReviewCacheSharesConcurrentFirstLoads(t *testing.T) {
 // gives up with its context; a cancelled inspection stores no report, and
 // the next call computes it (#120 item 2).
 func TestModelReviewInspectWaitsForASlotAndHonoursItsContext(t *testing.T) {
+	t.Parallel()
 	state := newModelReviewState(catalog.ChatModelReviewSchema{
 		Render: catalog.ChatModelRenderSchema{MaxConcurrentRenders: 1},
 		Cache:  catalog.ChatModelReviewCacheSchema{MaxModels: 1, MaxBytes: 1 << 20},
@@ -239,6 +246,7 @@ func TestModelReviewInspectWaitsForASlotAndHonoursItsContext(t *testing.T) {
 }
 
 func TestModelReviewDownsampleAveragesEachBlock(t *testing.T) {
+	t.Parallel()
 	source := image.NewNRGBA(image.Rect(0, 0, 4, 4))
 	// Each 2x2 block averages to one of the four expected colours below.
 	rows := [4][4]color.NRGBA{
@@ -272,6 +280,7 @@ func TestModelReviewDownsampleAveragesEachBlock(t *testing.T) {
 }
 
 func TestModelReviewSideBySideKeepsBothPicturesAndTheGap(t *testing.T) {
+	t.Parallel()
 	left := image.NewNRGBA(image.Rect(0, 0, 4, 4))
 	right := image.NewNRGBA(image.Rect(0, 0, 4, 4))
 	for y := 0; y < 4; y++ {

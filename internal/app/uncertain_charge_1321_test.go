@@ -15,6 +15,7 @@ import (
 // so the guard of the Agent and MCP entries sees it; a creation the fake refused
 // for the account's balance charged nothing and is not seen.
 func TestLostSubmissionAnswerIsARepeatRisk(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		scenario fakeupstream.Scenario
 		class    generation.FailureClass

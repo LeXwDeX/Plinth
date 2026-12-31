@@ -12,6 +12,7 @@ import (
 // #266: on a turn whose source is the artboard snapshot, a generation tool that
 // reads images uses the snapshot first whatever the Agent named or left out.
 func TestCanvasTurnBindsTheSnapshotAheadOfAgentReferences(t *testing.T) {
+	t.Parallel()
 	executor, schema := handleExecutor(t)
 	var refine, background = schema.Tools[0], schema.Tools[1]
 	if refine.Name != "refine_image" || refine.CanvasSource != canvasSourceBind || background.CanvasSource != canvasSourceBind {
@@ -70,6 +71,7 @@ func TestCanvasTurnBindsTheSnapshotAheadOfAgentReferences(t *testing.T) {
 // source), the Agent's reference_handles are the whole input: the picture it
 // named, alone, as image 1.
 func TestAgentHandlesAreTheWholeInputOfATurnThatIsNotACanvasTurn(t *testing.T) {
+	t.Parallel()
 	executor, schema := handleExecutor(t)
 	refine := schema.Tools[0]
 	history := historyWithHandles(schema)
@@ -91,6 +93,7 @@ func TestAgentHandlesAreTheWholeInputOfATurnThatIsNotACanvasTurn(t *testing.T) {
 }
 
 func TestCanvasRefusalNamesTheToolsThatBindTheSnapshot(t *testing.T) {
+	t.Parallel()
 	executor, schema := handleExecutor(t)
 	message := executor.canvasRefusal(chat.ToolCommand{})
 	var bind []string

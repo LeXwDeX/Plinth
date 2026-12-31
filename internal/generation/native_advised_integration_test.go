@@ -16,6 +16,7 @@ import (
 
 // Freeze advised changes and a synthetic native price in the same real SQLite admission.
 func TestNativeAdvisedFrozenIntersection(t *testing.T) {
+	t.Parallel()
 	var raw map[string]any
 	if err := json.Unmarshal(catalogtest.DefaultCatalogBytes(t), &raw); err != nil {
 		t.Fatal(err)

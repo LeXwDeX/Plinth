@@ -70,6 +70,7 @@ func slugOf(t *testing.T, configuration *chat.AgentConfigurationSnapshot, id str
 // #548: the Agent applies a personal style Skill to one call by its standard
 // name; the resolved Skill ID joins the call's fingerprint.
 func TestAgentStyleSkillResolvesToItsIDForThisCallOnly(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	command, skill := executor.resolveCallSkill(skillCommand(refine, configuration, "",
 		map[string]any{"prompt": "a cat", "skill": slugOf(t, configuration, watercolorID)}))
@@ -97,6 +98,7 @@ func TestAgentStyleSkillResolvesToItsIDForThisCallOnly(t *testing.T) {
 // approvals, and the command a resume rebuilds from the frozen turn
 // fingerprints exactly like the first preparation.
 func TestSkillArgumentChangesTheFingerprintAndResumeRecomputesTheSame(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	with := skillCommand(refine, configuration, "", map[string]any{"prompt": "a cat", "skill": slugOf(t, configuration, watercolorID)})
 	without := skillCommand(refine, configuration, "", map[string]any{"prompt": "a cat"})
@@ -137,6 +139,7 @@ func TestSkillArgumentChangesTheFingerprintAndResumeRecomputesTheSame(t *testing
 // #548: the person's own style Skill always wins. A different Skill the Agent
 // named is ignored and the result says so; the same one is no conflict.
 func TestPersonPickedStyleSkillWinsOverTheAgents(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	inkSlug := slugOf(t, configuration, inkID)
 	command, skill := executor.resolveCallSkill(skillCommand(refine, configuration, watercolorID,
@@ -177,6 +180,7 @@ func TestPersonPickedStyleSkillWinsOverTheAgents(t *testing.T) {
 // style a prompt, is refused with readable Schema text before anything is
 // prepared; an instruction Skill is never applied as a style.
 func TestSkillArgumentRefusesUnknownAndNonStyleSkills(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	for slug, want := range map[string]string{
 		"no-such-skill": executor.chat.Skills.Directory.Messages.Unknown,

@@ -60,6 +60,7 @@ func (f *multiviewHTTP) storedMessages() int {
 // of that turn: the step is prepared on it, the Agent is not refused, and the
 // session's lock is left as it was.
 func TestMultiviewRequestRunsOnTheModelOfThePanelWhateverTheSessionLocked(t *testing.T) {
+	t.Parallel()
 	f := newMultiviewHTTP(t)
 	f.lockModel3D("rodin-gen-2.5")
 	frontID, frontURL := f.upload("front.png", 20)
@@ -87,6 +88,7 @@ func TestMultiviewRequestRunsOnTheModelOfThePanelWhateverTheSessionLocked(t *tes
 // refused when the turn starts: a 4xx with the Schema's text and nothing stored,
 // not a whole Agent turn that can only end in a refusal.
 func TestMultiviewRequestForAModelThatTakesNoViewsIsRefusedAtOnce(t *testing.T) {
+	t.Parallel()
 	f := newMultiviewHTTP(t)
 	f.lockModel3D("rodin-gen-2.5")
 	frontID, frontURL := f.upload("front.png", 20)

@@ -22,6 +22,7 @@ import (
 // silently. Other callers (retries of a frozen snapshot, plans, the Agent's own
 // preparation) keep the strict refusal.
 func TestDirectPreparationKeepsTheFirstPicturesAndSaysSo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	base, err := catalog.LoadDefault()

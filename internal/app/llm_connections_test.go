@@ -19,6 +19,7 @@ func llmConnectionSchema(t *testing.T) catalog.ApplicationSchema {
 // #322 Scope 2: LLM_CONNECTIONS lists extra chat connections; each reads
 // only its own <ID>_* variables, never LLM_* or another connection's.
 func TestExtraChatConnectionsReadOnlyTheirOwnVariables(t *testing.T) {
+	t.Parallel()
 	schema := llmConnectionSchema(t)
 	environment := map[string]string{
 		"LLM_BASE_URL":              "https://gateway.test/v1",
@@ -62,6 +63,7 @@ func TestExtraChatConnectionsReadOnlyTheirOwnVariables(t *testing.T) {
 }
 
 func TestExtraChatConnectionsRejectInvalidDeclarationsWithoutValues(t *testing.T) {
+	t.Parallel()
 	schema := llmConnectionSchema(t)
 	for name, environment := range map[string]map[string]string{
 		"lower-case id":      {"LLM_CONNECTIONS": "qwen"},

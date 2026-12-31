@@ -46,6 +46,7 @@ var bangSelected = chat.TurnOptions{Selection: []chat.Attachment{
 	{Handle: "@model2", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "bang-1"}}}
 
 func TestAgentAsksBeforePayingForAnotherModelThanTheSelectedOne(t *testing.T) {
+	t.Parallel()
 	h := againHarness(t)
 	result, _ := h.runWith("owner-a", "session-a", "process_model", againArguments, againHistory("再把这个模型分割成部件一次"), bangSelected)
 	if !result.NoSubmission || len(h.gateway.frozen) != 0 || h.gateway.submitCount != 0 {
@@ -67,6 +68,7 @@ func TestAgentAsksBeforePayingForAnotherModelThanTheSelectedOne(t *testing.T) {
 }
 
 func TestAgentRunsTheOtherModelAfterThePersonAnswered(t *testing.T) {
+	t.Parallel()
 	h := againHarness(t)
 	history := againHistory("再把这个模型分割成部件一次")
 	history = append(history,
@@ -81,6 +83,7 @@ func TestAgentRunsTheOtherModelAfterThePersonAnswered(t *testing.T) {
 }
 
 func TestAModelThePersonNamedNeedsNoQuestion(t *testing.T) {
+	t.Parallel()
 	h := againHarness(t)
 	result, _ := h.runWith("owner-a", "session-a", "process_model", againArguments, againHistory("把 @model1 再分割一次"), bangSelected)
 	if result.NoSubmission || len(h.gateway.frozen) != 1 {
@@ -105,6 +108,7 @@ func TestAModelThePersonNamedNeedsNoQuestion(t *testing.T) {
 // The plan tool follows the same rule: a plan on another model than the
 // selected one waits for the person.
 func TestPlanOnAnotherModelThanTheSelectedOneAsksFirst(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "auto", false)
 	h.gateway.tasks["rodin-1"] = rodinTask(h.processingHarness)
 	h.gateway.tasks["bang-1"] = bangResult(h.processingHarness)
@@ -123,6 +127,7 @@ func TestPlanOnAnotherModelThanTheSelectedOneAsksFirst(t *testing.T) {
 // and goes on with it. The model it just made is no switch away from the
 // selection, so no question is asked, and its handle resolves.
 func TestAModelThisReplyMadeNeedsNoQuestion(t *testing.T) {
+	t.Parallel()
 	h := againHarness(t)
 	history := []chat.Message{
 		{Role: "assistant", Attachments: []chat.Attachment{

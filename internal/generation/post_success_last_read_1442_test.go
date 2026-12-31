@@ -11,6 +11,7 @@ import (
 // A format that its provider finished during the last wait before the deadline
 // is read once and delivered instead of closing as incomplete (#1442).
 func TestPostSuccessWorkFinishedInTheLastWaitIsDelivered1442(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	adapter.childRunningRounds = 1 << 20
 	adapter.pollAfter = 5 * time.Minute
@@ -36,6 +37,7 @@ func TestPostSuccessWorkFinishedInTheLastWaitIsDelivered1442(t *testing.T) {
 
 // The last read pays for nothing: a format that was never started stays so.
 func TestPostSuccessLastReadStartsNoConversion1442(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	h := newHistoricalPostSuccessHarness(t, adapter, filepath.Join(t.TempDir(), "ps-last-read-paid.db"))
 	task := submitPostSuccess(t, h, `{"prompt":"a lantern","output_formats":["GLTF"],"authorize_extra_credits":true}`)

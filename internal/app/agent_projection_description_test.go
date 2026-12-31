@@ -13,6 +13,7 @@ import (
 // Agent learns that Meshy Remesh keeps neither textures nor size and that the
 // Tripo decimation bakes textures. Offerings without one omit the field.
 func TestAgentOfferingProjectionCarriesTheSchemaDescription(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -79,6 +80,7 @@ func TestAgentOfferingProjectionCarriesTheSchemaDescription(t *testing.T) {
 // or one model narrows the detail to it: the detail of every Offering is what
 // made this call cost 45-98 KB per round.
 func TestAgentOfferingProjectionIsIdsOnlyByNameAndNarrowsToCapabilityOrModel(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

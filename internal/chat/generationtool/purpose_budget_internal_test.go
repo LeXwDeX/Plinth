@@ -14,6 +14,7 @@ import (
 // purpose budget keeps it that way, even with a brief triangle budget below
 // the parameter's range; a parameter with a default over the budget is bounded.
 func TestBudgetLeavesParametersWithoutADefaultAdaptive(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +54,7 @@ func TestBudgetLeavesParametersWithoutADefaultAdaptive(t *testing.T) {
 // purpose's layer, so it follows the same provenance rules as an override: it
 // is credited to the purpose only when the purpose supplied the final value.
 func TestBudgetValuesKeepThePurposeProvenanceOnlyWhenTheySuppliedTheValue(t *testing.T) {
+	t.Parallel()
 	maximum := 2000000.0
 	faceLimit := generation.Parameter{Name: "face_limit", Type: "number", Integer: true, AdjustmentPolicy: "advised",
 		Semantic: generation.SemanticPolycount, Default: json.RawMessage(`2000000`), Maximum: &maximum}
@@ -103,6 +105,7 @@ func TestBudgetValuesKeepThePurposeProvenanceOnlyWhenTheySuppliedTheValue(t *tes
 
 // The note names only the values over the budget, in the Schema's words.
 func TestPurposeBudgetNoteNamesOnlyTheValuesOverTheBudget(t *testing.T) {
+	t.Parallel()
 	maximum := 2000000.0
 	faceLimit := generation.Parameter{Name: "face_limit", Label: "面数上限", Type: "number", Semantic: generation.SemanticPolycount,
 		Default: json.RawMessage(`2000000`), Maximum: &maximum}

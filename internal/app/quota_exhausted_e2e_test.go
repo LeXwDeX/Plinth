@@ -21,6 +21,7 @@ import (
 // must end the Task on the first refusal, with the Schema's copy for its
 // class, while a plain 429 keeps queueing.
 func TestExhaustedQuotaOn429FailsTheTaskAtOnce(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		body  string
@@ -87,6 +88,7 @@ func TestExhaustedQuotaOn429FailsTheTaskAtOnce(t *testing.T) {
 // A plain 429 in the same gateway envelope is still a rate limit: the Task
 // queues without spending max_attempts.
 func TestPlainRateLimitOn429StillQueues(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

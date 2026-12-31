@@ -80,6 +80,7 @@ func (a fidelityPayloadAdapter) OpenAsset(ctx context.Context, r generation.Open
 }
 
 func TestMaterializationEnforcesDeclaredFidelityWithoutRetry(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, requirement, payload, reason string }{
 		{"undeclared static", "", "", ""},
 		{"declared static", "skeleton", "", "fidelity_skeleton_missing"},
@@ -118,6 +119,7 @@ func TestMaterializationEnforcesDeclaredFidelityWithoutRetry(t *testing.T) {
 }
 
 func TestMockRiggingAndAnimationPassDeclaredFidelity(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, mock.New(), nil)
 	rigged := h.runUntilTerminal(t, "owner-a", submitRigging(t, h))
 	if rigged.State != generation.TaskSucceeded {
@@ -137,6 +139,7 @@ func TestMockRiggingAndAnimationPassDeclaredFidelity(t *testing.T) {
 // binary FBX of Tripo rigging. The mock must pass the same materialization
 // check, or every dev-stack Tripo rigging fails with fidelity_skeleton_missing.
 func TestMockTripoRiggingPassesDeclaredFidelity(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, mock.New(), nil)
 	model, err := h.submitApproved(t, context.Background(), generation.SubmitCommand{OwnerID: "owner-a", Capability: generation.TextTo3D, OfferingID: "tripo/tripo-v3.1-full/text-to-3d", Input: []byte(`{"prompt":"a knight","authorize_extra_credits":true}`)})
 	if err != nil {
@@ -194,6 +197,7 @@ func (a storedFidelityAdapter) Start(ctx context.Context, r generation.StartRequ
 type uncheckedFidelityStore struct{ generation.AssetStore }
 
 func TestStoredAssetCannotBypassFidelityAndCheckerMustExist(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, payload, reason string
 		hideChecker           bool
@@ -248,6 +252,7 @@ func (s flakyFidelityStore) CheckFidelity(ctx context.Context, asset generation.
 // evidence against the paid upstream result. It must keep the retryable
 // materialization path instead of failing the Task permanently.
 func TestFidelityInspectionUnavailableRetriesMaterialization(t *testing.T) {
+	t.Parallel()
 	store, err := local.New(filepath.Join(t.TempDir(), "assets"))
 	if err != nil {
 		t.Fatal(err)

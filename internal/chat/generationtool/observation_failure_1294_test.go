@@ -17,6 +17,7 @@ var identifier1294 = regexp.MustCompile(`[A-Za-z0-9]+_[A-Za-z0-9_]+`)
 // #1294: the observation of a Task that failed during the turn is shown on the
 // task card, so it carries the public text; the Agent's result keeps its own.
 func TestAFailedTasksObservationCarriesThePublicText_1294(t *testing.T) {
+	t.Parallel()
 	application, texts := localeFixture(t)
 	tool := application.Chat.Tools[0]
 	charged := application.Chat.PendingApprovals.Messages.FailedMayHaveCharged
@@ -100,6 +101,7 @@ func TestAFailedTasksObservationCarriesThePublicText_1294(t *testing.T) {
 // #1294: a Catalog without the public text of a failure class still tells the
 // person that the provider may already have charged.
 func TestAFailureWithoutAPublicTextKeepsTheChargeNotice_1294(t *testing.T) {
+	t.Parallel()
 	application, _ := localeFixture(t)
 	messages := application.Chat.Presentation.Messages
 	noText := func(string) string { return "" }

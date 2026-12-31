@@ -10,6 +10,7 @@ import (
 // #256: trusted proxies and the admin reset switch come from Product Schema
 // settings; nothing is trusted and nothing is reset by default.
 func TestTrustedProxiesAndAdminResetComeFromProductSchema(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

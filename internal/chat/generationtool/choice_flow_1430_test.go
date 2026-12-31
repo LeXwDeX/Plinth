@@ -33,6 +33,7 @@ func (flow *cardFlow1376) wantReturned(result chat.ToolResult, names ...string) 
 // pick runs: the Agent writes the model, or repeats the card unchanged to say
 // that the brand is only mentioned.
 func TestAMentionedBrandAsksForTheModelOnce_1430(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, tool, capability, arguments, label, model, unit, total string }{
 		{"a new model", "create_model_3d", "text-to-3d", `{"prompt":"a chair","model":"meshy-7.5"}`,
 			"重新生成，风格接近 Tripo 那张", meshy75x1367, "meshy.credit", "40"},
@@ -66,6 +67,7 @@ func TestAMentionedBrandAsksForTheModelOnce_1430(t *testing.T) {
 // another and the text mentions the third. The correction lists the held one
 // too, not only the mentioned one, and one only the description names.
 func TestTheHeldServiceIsListedBesideAMentionedThird_1430(t *testing.T) {
+	t.Parallel()
 	const hyper3DTexture = "hyper3d/texture/local-model"
 	for _, tc := range []struct{ held, brand, description, mentioned string }{
 		{hyper3DTexture, "Tripo", "", tripoTexture1376},
@@ -87,6 +89,7 @@ func TestTheHeldServiceIsListedBesideAMentionedThird_1430(t *testing.T) {
 // Agent is told before the person sees it, and the option without the action
 // shows the held price.
 func TestAHeldCallCannotReopenTheSameSwitch_1430(t *testing.T) {
+	t.Parallel()
 	flow := newCardFlow1378(t, purpose1378("game_prop"))
 	flow.options.Harness = &resolve.Snapshot{Selection: harness.Selection{OperationID: "retexture", OfferingID: meshyTexture1376,
 		EnabledOperations: []string{"retexture", "remesh"}}, Input: map[string]json.RawMessage{"texture_resolution": json.RawMessage(`"2k"`)}}

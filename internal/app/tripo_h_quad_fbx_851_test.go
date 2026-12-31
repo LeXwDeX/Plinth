@@ -28,6 +28,7 @@ func hQuadModel(t *testing.T, task generation.Task) generation.Asset {
 }
 
 func TestTripoV31QuadOutputIsDeliveredFromSubmissionToDelivery(t *testing.T) {
+	t.Parallel()
 	harness, _, _, _ := fakeStackHarnessWithInputs(t, func(origin string) map[string]string {
 		return map[string]string{
 			"tripo_base_url": origin + "/tripo/v3",
@@ -61,6 +62,7 @@ func TestTripoV31QuadOutputIsDeliveredFromSubmissionToDelivery(t *testing.T) {
 }
 
 func TestTripoV31QuadParameterNamesTheFBXOnlyConsequence(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

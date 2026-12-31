@@ -108,6 +108,7 @@ func (h *harness) eventsOf(t *testing.T, id generation.TaskID) []generation.Even
 }
 
 func TestRateLimitedStartQueuesWithoutSpendingMaxAttempts(t *testing.T) {
+	t.Parallel()
 	h, id := newQueueHarness(t, newScripted(false, limited(0), limited(0), limited(0), limited(0), limited(0)))
 	task := h.runQueue(t, id)
 	events := h.eventsOf(t, id)
@@ -121,6 +122,7 @@ func TestRateLimitedStartQueuesWithoutSpendingMaxAttempts(t *testing.T) {
 }
 
 func TestRateLimitQueueKeepsTaskQueuedWithPublicReasonAndBackoff(t *testing.T) {
+	t.Parallel()
 	h, id := newQueueHarness(t, newScripted(false, limited(0), limited(0)))
 	start := h.clock.Now()
 	h.reconcile(t) // 注意 reconcile 之后时钟前进 31 秒
@@ -148,6 +150,7 @@ func TestRateLimitQueueKeepsTaskQueuedWithPublicReasonAndBackoff(t *testing.T) {
 }
 
 func TestRateLimitQueueHonoursRetryAfterAndMaxBackoff(t *testing.T) {
+	t.Parallel()
 	h, id := newQueueHarness(t, newScripted(false, limited(100*time.Second), limited(time.Hour)))
 	start := h.clock.Now()
 	h.reconcile(t)
@@ -165,6 +168,7 @@ func TestRateLimitQueueHonoursRetryAfterAndMaxBackoff(t *testing.T) {
 }
 
 func TestRateLimitQueueStopsAtOfferingTimeoutAndFallsBackToMaxAttempts(t *testing.T) {
+	t.Parallel()
 	h, id := newQueueHarness(t, newScripted(false, limited(0), limited(0), limited(0)))
 	h.clock.Advance(3590 * time.Second) // 距 Offering.Timeout(3600s) 只剩 10 秒，30 秒退避放不下
 	task := h.runQueue(t, id)
@@ -179,6 +183,7 @@ func TestRateLimitQueueStopsAtOfferingTimeoutAndFallsBackToMaxAttempts(t *testin
 }
 
 func TestRateLimitQueueDoesNotExtendOtherFailureAttempts(t *testing.T) {
+	t.Parallel()
 	h, id := newQueueHarness(t, newScripted(false, limited(0), limited(0), unavailable(), unavailable(), unavailable()))
 	task := h.runQueue(t, id)
 	events := h.eventsOf(t, id)
@@ -193,6 +198,7 @@ func TestRateLimitQueueDoesNotExtendOtherFailureAttempts(t *testing.T) {
 }
 
 func TestAmbiguousRateLimitNeverQueues(t *testing.T) {
+	t.Parallel()
 	for name, failure := range map[string]*generation.Failure{
 		"ambiguous":          {Class: generation.FailureRateLimited, Retryable: true, Ambiguous: true},
 		"submission_unknown": {Class: generation.FailureSubmissionUnknown, Retryable: true},
@@ -212,6 +218,7 @@ func TestAmbiguousRateLimitNeverQueues(t *testing.T) {
 }
 
 func TestRateLimitedStartSettlesPermitAsNotDispatched(t *testing.T) {
+	t.Parallel()
 	h, id := newQueueHarness(t, newScripted(true, limited(0)))
 	h.reconcile(t)
 	db, err := sql.Open("sqlite", "file:"+h.dbPath)

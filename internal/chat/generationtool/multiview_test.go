@@ -218,6 +218,7 @@ func groupOfFour() *fakeThreeViews {
 }
 
 func TestMultiviewFromANamedGroupBindsTheGroupsViews(t *testing.T) {
+	t.Parallel()
 	run := runMultiview(t, groupOfFour(), `{"model":"tripo-v3.1-multiview","three_view_group":"run-1",
 		"reference_handles":["@img9","@img10"],"reference_views":["back","front"]}`, nil)
 	if run.err != nil || run.result.NoSubmission || run.gateway.submitted.OfferingID != multiviewOffering {
@@ -237,6 +238,7 @@ func TestMultiviewFromANamedGroupBindsTheGroupsViews(t *testing.T) {
 }
 
 func TestMultiviewFromTheButtonMustMatchTheGroup(t *testing.T) {
+	t.Parallel()
 	request := chat.MultiviewRequest{Group: "run-1", Model: "tripo-v3.1-multiview", Views: []chat.MultiviewView{
 		{View: "front", TaskID: "task-front", AssetID: "asset-front"},
 		{View: "back", AssetID: "upload-back"},
@@ -267,6 +269,7 @@ func TestMultiviewFromTheButtonMustMatchTheGroup(t *testing.T) {
 }
 
 func TestMultiviewRefusesAGroupThatIsNotReadyOrNotTheOwners(t *testing.T) {
+	t.Parallel()
 	onlyFront := &fakeThreeViews{groups: map[string][]generationtool.GroupView{
 		"owner-a/session-a/run-1": {{View: "front", TaskID: "task-front", AssetID: "asset-front"}, {View: "side", TaskID: "task-side", AssetID: "asset-side"}},
 	}}
@@ -305,6 +308,7 @@ func TestMultiviewRefusesAGroupThatIsNotReadyOrNotTheOwners(t *testing.T) {
 }
 
 func TestMultiviewFromLabelledUploads(t *testing.T) {
+	t.Parallel()
 	request := chat.MultiviewRequest{Model: "tripo-v3.1-multiview", Views: []chat.MultiviewView{
 		{View: "front", AssetID: "upload-1"}, {View: "right", AssetID: "upload-2"}, {View: "back", AssetID: "upload-3"}}}
 	run := runMultiview(t, nil, `{"model":"tripo-v3.1-multiview","reference_handles":["@img1","@img2"]}`, &request)
@@ -331,6 +335,7 @@ func TestMultiviewFromLabelledUploads(t *testing.T) {
 }
 
 func TestMultiviewWithoutAGroupKeepsTheHandlePath(t *testing.T) {
+	t.Parallel()
 	run := runMultiview(t, groupOfFour(), `{"model":"tripo-v3.1-multiview","reference_handles":["@img1","@img2"]}`, nil)
 	// The handles name no picture of this chat: the ordinary handle refusal, not a group one.
 	if !run.result.NoSubmission || strings.Contains(run.result.AgentContent, run.chat.ThreeView.Messages.GroupNotFound) {
@@ -339,6 +344,7 @@ func TestMultiviewWithoutAGroupKeepsTheHandlePath(t *testing.T) {
 }
 
 func TestMultiviewRequestAcceptsTheOfferingID(t *testing.T) {
+	t.Parallel()
 	request := chat.MultiviewRequest{Group: "run-1", Model: multiviewOffering, Views: []chat.MultiviewView{
 		{View: "front", TaskID: "task-front", AssetID: "asset-front"},
 		{View: "back", AssetID: "upload-back"},
@@ -354,6 +360,7 @@ func TestMultiviewRequestAcceptsTheOfferingID(t *testing.T) {
 // multiview model neither refuses the step nor replaces the model: the Task is
 // frozen on the requested Offering, and the result says the person chose it.
 func TestMultiviewRequestRunsItsModelWhateverTheSessionLocked(t *testing.T) {
+	t.Parallel()
 	request := chat.MultiviewRequest{Model: "tripo-v3.1-multiview", Views: []chat.MultiviewView{
 		{View: "front", AssetID: "upload-1"}, {View: "left", AssetID: "upload-2"}, {View: "back", AssetID: "upload-3"}}}
 	for _, test := range []struct{ name, locked string }{
@@ -384,6 +391,7 @@ func TestMultiviewRequestRunsItsModelWhateverTheSessionLocked(t *testing.T) {
 // model: a call that names a group and another model is refused with the
 // confirmation text and submits nothing (#103).
 func TestMultiviewWithoutARequestStillFollowsTheLock(t *testing.T) {
+	t.Parallel()
 	scenario := multiviewScenario{locked: "rodin-gen-2.5", also: []string{rodinImageTo3D}}
 	run := runMultiviewIn(t, scenario, groupOfFour(), `{"model":"tripo-v3.1-multiview","three_view_group":"run-1"}`, nil)
 	if run.err != nil || !run.result.NoSubmission || run.gateway.submitted.OfferingID != "" ||
@@ -396,6 +404,7 @@ func TestMultiviewWithoutARequestStillFollowsTheLock(t *testing.T) {
 // stand in for it: running Rodin on pictures the person labelled for a
 // multiview model would spend credits on a step they did not choose.
 func TestMultiviewRequestForAnUnavailableModelIsRefusedNotReplacedByTheLock(t *testing.T) {
+	t.Parallel()
 	request := chat.MultiviewRequest{Model: "tripo-p2-multiview", Views: []chat.MultiviewView{
 		{View: "front", AssetID: "upload-1"}, {View: "left", AssetID: "upload-2"}}}
 	scenario := multiviewScenario{locked: "rodin-gen-2.5", also: []string{rodinImageTo3D, p2Multiview}, unavailable: []string{p2Multiview}}

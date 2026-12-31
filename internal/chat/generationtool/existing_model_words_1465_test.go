@@ -6,6 +6,7 @@ import "testing"
 // on another model asks; a new model, and a thing whose name has a step's word
 // in it, does not.
 func TestSomethingMadeForAnExistingModelIsNoNewModel(t *testing.T) {
+	t.Parallel()
 	for asks, texts := range map[bool][]string{
 		true: {
 			"给它做一个 LOD 再绑骨", "给它做一个尾巴再绑骨", "给它做一条尾巴再绑骨", "给它再做一个尾巴并绑骨",

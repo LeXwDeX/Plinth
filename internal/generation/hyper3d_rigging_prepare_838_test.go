@@ -19,6 +19,7 @@ import (
 // and session. A Texture, Bang or Rigging result is refused in Prepare, before a
 // grant, a Task or an upstream request exists, with the Schema's own text.
 func TestHyper3DRiggingPrepareAcceptsOnlyRodinGenerationSources(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../catalog/default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

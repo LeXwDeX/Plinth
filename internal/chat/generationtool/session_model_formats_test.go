@@ -13,6 +13,7 @@ import (
 // model listing now carries that coverage, so the Agent reads which formats
 // are there, which can be converted and which cannot.
 func TestSessionModelsCarryTheFormatCoverage(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 		return []generation.Task{rodinTask(h)}
 	})

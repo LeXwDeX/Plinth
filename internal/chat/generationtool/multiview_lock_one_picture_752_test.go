@@ -11,6 +11,7 @@ import (
 // now takes one front picture on it (its min_items is 1). Either way the
 // person is not stuck: the step runs on the locked model with the one picture.
 func TestOnePictureUnderAMeshyMultiviewLockRuns(t *testing.T) {
+	t.Parallel()
 	for _, tool := range []string{"create_model_3d_from_image", "create_model_3d_from_views"} {
 		t.Run(tool, func(t *testing.T) {
 			run := runMultiviewIn(t, multiviewScenario{

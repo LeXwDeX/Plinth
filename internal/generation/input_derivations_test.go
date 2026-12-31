@@ -39,6 +39,7 @@ func encodedImage(t *testing.T, mediaType string, width, height int) []byte {
 // #276: a Task's derived input images are listed with their source, method,
 // sizes and dimensions, only within the Task owner's assets.
 func TestTaskInputDerivationsAreOwnerScoped(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	upload := func(owner generation.OwnerID, mediaType string) generation.InputAsset {
@@ -115,6 +116,7 @@ func TestTaskInputDerivationsAreOwnerScoped(t *testing.T) {
 // the Agent's frozen-source check is owner-scoped and never follows a source
 // that is not that owner's readable input asset.
 func TestInputAssetDerivationSourceIsOwnerScoped(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	upload := func(owner generation.OwnerID) generation.InputAsset {

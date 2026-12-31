@@ -35,6 +35,7 @@ import (
 // refused; it now asserts the turn is served on /responses, and keeps the
 // refusal as what a profile that stayed on Chat Completions would get.
 func TestShippedAstraProfileServesEveryRequestOnTheResponsesWire(t *testing.T) {
+	t.Parallel()
 	gateway, log := loggedFake(t)
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
@@ -213,6 +214,7 @@ func appCall(t *testing.T, application *Application, method, target, body string
 // Catalog does not have: gpt-astra itself now runs its tools on the Responses
 // wire (the next test).
 func TestAgentIncapableConnectionIsNotOfferedToSessions(t *testing.T) {
+	t.Parallel()
 	cannot := false
 	catalogFile := writeCatalogWithProfile(t, t.TempDir(), map[string]any{
 		"model_prefixes": []any{"no-tools-model"}, "effort_field": "reasoning_effort", "effort_levels": []any{"low", "high"},
@@ -252,6 +254,7 @@ func TestAgentIncapableConnectionIsNotOfferedToSessions(t *testing.T) {
 // thinking level, the second the function_call with its function_call_output
 // on the same call_id.
 func TestSessionOnTheAstraConnectionRunsAnAgentTurnOnTheResponsesWire(t *testing.T) {
+	t.Parallel()
 	gateway, log := loggedFake(t)
 	key := fakeUpstreamKeyPrefix + "test-key"
 	application := newAdminApplication(t, func(config *Config) {

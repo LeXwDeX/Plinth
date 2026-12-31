@@ -49,6 +49,7 @@ func (a *refusedDispatchAdapter) Observe(ctx context.Context, request generation
 // observation must not leave that intent behind, or the next round reads a
 // refused dispatch as one without an answer (#1436).
 func TestRefusedDispatchInADroppedObservationRestoresPrivateState1436(t *testing.T) {
+	t.Parallel()
 	for name, stale := range map[string]bool{"duplicate": false, "stale": true} {
 		t.Run(name, func(t *testing.T) {
 			adapter := &refusedDispatchAdapter{stale: stale}

@@ -17,6 +17,7 @@ import (
 // the same and applies the same style text. Only a new turn, which freezes a
 // configuration without the Skill, no longer finds it.
 func TestDeletedSkillLeavesAnApprovalInFlightUnchanged(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	arguments := map[string]any{"prompt": "a cat", "skill": slugOf(t, configuration, watercolorID)}
 	offering := generation.Offering{Features: []string{executor.chat.Skills.Feature}}

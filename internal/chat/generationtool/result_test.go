@@ -11,6 +11,7 @@ import (
 )
 
 func TestFailureMessageMeteredNoAutoRetryText(t *testing.T) {
+	t.Parallel()
 	var chat catalog.ChatSchema
 	chat.Presentation.Messages.GenerationFailed = "generic"
 	chat.Presentation.Messages.GenerationFailedByClass = map[string]string{string(generation.FailureIntegrity): "by class"}
@@ -32,6 +33,7 @@ func TestFailureMessageMeteredNoAutoRetryText(t *testing.T) {
 // already have been charged, send the caller to the person and never offer a
 // retry; any other failure keeps the platform's classification.
 func TestTaskFailureReportAsksThePersonForAMeteredOrAmbiguousFailure(t *testing.T) {
+	t.Parallel()
 	var chat catalog.ChatSchema
 	chat.Presentation.Messages.GenerationFailedMeteredByClass = map[string]string{string(generation.FailureIntegrity): "metered"}
 	chat.Presentation.Messages.GenerationFailedAmbiguous = "maybe charged"
@@ -67,6 +69,7 @@ func TestTaskFailureReportAsksThePersonForAMeteredOrAmbiguousFailure(t *testing.
 }
 
 func TestDefaultCatalogDeclaresMeteredIntegrityFailureText(t *testing.T) {
+	t.Parallel()
 	cat, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +81,7 @@ func TestDefaultCatalogDeclaresMeteredIntegrityFailureText(t *testing.T) {
 }
 
 func TestResultAssetURLsOfAModelToolIsOnlyTheFirstPicture(t *testing.T) {
+	t.Parallel()
 	var schema catalog.ChatSchema
 	schema.Context.AssetURLTemplate = "/api/v1/tasks/{task_id}/assets/{asset_id}"
 	// A text-to-3D result: the model, the render of it, and the 2D picture the
@@ -116,6 +120,7 @@ func TestResultAssetURLsOfAModelToolIsOnlyTheFirstPicture(t *testing.T) {
 // #326 N2: a step whose source's original task the provider no longer keeps
 // says so in the chat, with what works, instead of a bare 生成失败.
 func TestDefaultCatalogNamesAnExpiredSourceInTheChat(t *testing.T) {
+	t.Parallel()
 	cat, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -132,6 +137,7 @@ func TestDefaultCatalogNamesAnExpiredSourceInTheChat(t *testing.T) {
 // #35: a content-safety failure carries the review's reasons in the Schema
 // template, each Schema text localized on its own.
 func TestFailureMessageNamesContentRejectedReasons(t *testing.T) {
+	t.Parallel()
 	var chat catalog.ChatSchema
 	chat.Presentation.Messages.GenerationFailed = "generic"
 	chat.Presentation.Messages.GenerationFailedByClass = map[string]string{string(generation.FailureContentRejected): "blocked"}

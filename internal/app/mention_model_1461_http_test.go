@@ -11,6 +11,7 @@ import (
 // 3D model with `@`, and the tool call, the prepared input and the Task all
 // use exactly that model, not the newest or the selected one.
 func TestMentionedModelIsTheOneTheAgentToolWorksOn(t *testing.T) {
+	t.Parallel()
 	f := newMultiviewHTTP(t)
 	turns := map[string]int{}
 	send := func(body map[string]any) {

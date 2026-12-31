@@ -13,6 +13,7 @@ import (
 // view, the front still goes first, and four pictures stay the most.
 
 func TestMultiviewTopAndBottomRunFrontFirst1391(t *testing.T) {
+	t.Parallel()
 	scenario := multiviewScenario{also: []string{meshyMultiviewImageTo3D},
 		pictures: []string{"top-url", "front-url", "bottom-url", "left-url", "back-url"}}
 	for name, arguments := range map[string]string{
@@ -47,6 +48,7 @@ func TestMultiviewTopAndBottomRunFrontFirst1391(t *testing.T) {
 // The person's labelled uploads take the same views (the panel sends them as a
 // structured request).
 func TestMultiviewLabelledUploadsMayBeATopView1391(t *testing.T) {
+	t.Parallel()
 	request := chat.MultiviewRequest{Model: "meshy-7.5-multiview", Views: []chat.MultiviewView{
 		{View: "top", AssetID: "upload-1"}, {View: "front", AssetID: "upload-2"}}}
 	run := runMultiviewIn(t, meshyScenario(nil), nil, `{"model":"meshy-7.5-multiview"}`, &request)

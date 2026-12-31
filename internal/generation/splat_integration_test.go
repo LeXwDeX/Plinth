@@ -70,6 +70,7 @@ func enabledSplatCatalog(t *testing.T) *catalog.Catalog {
 	return c
 }
 func TestSplatRequiredDeliveryRestartOwnershipAndMeshRejection(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"valid", "missing", "invalid-bytes", "store-omits-profile", "store-changes-role"} {
 		t.Run(mode, func(t *testing.T) {
 			c := enabledSplatCatalog(t)

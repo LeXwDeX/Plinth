@@ -39,6 +39,7 @@ func (adapter *probeAdapter) Complete(_ context.Context, request agents.Request)
 // request follow, so a single click also tells whether the model reads
 // images. Outcomes are classified, never the upstream body.
 func TestConnectionProbeClassifiesReachabilityAndImageInput(t *testing.T) {
+	t.Parallel()
 	schema := llmConnectionSchema(t)
 	glm := llmsettings.Connection{ID: "GLM", Model: "glm-5.3"}
 	upstreamBody := "upstream body with secret-ish detail"

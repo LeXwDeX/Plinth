@@ -141,6 +141,7 @@ func (a *conversionFlowAdapter) snapshot() (starts, sends, checkpoints int) {
 // ── 历史任务永不追溯转换 ──
 
 func TestHistoricalTasksNeverConvertRetroactively(t *testing.T) {
+	t.Parallel()
 	adapter := &conversionFlowAdapter{}
 	h := newConversionCheckpointHarness(
 		t,
@@ -205,6 +206,7 @@ func TestHistoricalTasksNeverConvertRetroactively(t *testing.T) {
 // ── 转换任务：授权提交 → 恰好一次发送并成功落地 converted 资产 ──
 
 func TestConversionTaskAuthorizedFlow(t *testing.T) {
+	t.Parallel()
 	adapter := &conversionFlowAdapter{}
 	h := newConversionCheckpointHarness(
 		t,
@@ -242,6 +244,7 @@ func TestConversionTaskAuthorizedFlow(t *testing.T) {
 // ── 提交期同意裁决作用于模块入口 ──
 
 func TestConversionSubmitEnforcesConsent(t *testing.T) {
+	t.Parallel()
 	adapter := &conversionFlowAdapter{}
 	h := newConversionCheckpointHarness(
 		t,
@@ -269,6 +272,7 @@ func TestConversionSubmitEnforcesConsent(t *testing.T) {
 // ── 恢复/歧义：发送后崩溃 → 歧义终态；重启后 pending 栅栏 0 次重放 ──
 
 func TestConversionAmbiguousCrashNeverReplays(t *testing.T) {
+	t.Parallel()
 	adapter := &conversionFlowAdapter{crashAfterSend: true}
 	dbPath := filepath.Join(t.TempDir(), "cost-ambiguous.db")
 	h := newConversionCheckpointHarness(t, adapter, dbPath)

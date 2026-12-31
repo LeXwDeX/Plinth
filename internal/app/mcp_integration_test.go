@@ -21,6 +21,7 @@ import (
 )
 
 func TestWorkspaceMCPUsesRealProtocolOwnerSessionAndConfigurationAllowlist(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	database := filepath.Join(root, "art-ai.db")
 	application, err := New(Config{Environment: "development", Address: "127.0.0.1:0", DatabasePath: database, StorageRoot: filepath.Join(root, "storage"), LegacyGeneratedImagesRoot: filepath.Join(root, "generated"), ProviderMode: "mock", AgentMode: "mock", AuthMode: "development", DevelopmentUser: "owner-a"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -133,6 +134,7 @@ func TestWorkspaceMCPUsesRealProtocolOwnerSessionAndConfigurationAllowlist(t *te
 }
 
 func TestExternalMCPPresetIsUnavailableAndNeverDialed(t *testing.T) {
+	t.Parallel()
 	var dialed atomic.Int32
 	trap := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		dialed.Add(1)

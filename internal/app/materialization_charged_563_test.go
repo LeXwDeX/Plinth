@@ -16,6 +16,7 @@ import (
 // Schema's generation_failed_metered_by_class declares, so the #294 guard
 // counts it and no Agent or MCP step repeats the charge without a person.
 func TestDownloadFailureAfterUpstreamCompletionIsAChargedFailure(t *testing.T) {
+	t.Parallel()
 	harness, product, _ := fakeStackHarness(t, func(origin string) map[string]string {
 		return map[string]string{
 			"hyper3d_base_url": origin + "/hyper3d/api/v2",

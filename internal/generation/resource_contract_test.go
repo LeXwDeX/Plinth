@@ -160,6 +160,7 @@ func submitRigging(
 // 前缀命中 required，集合项命中 background；成功后 required 标记只落在
 // 主产物上，一对一分配不允许集合项顶替主产物槽位。
 func TestRequiredPrefixAndBackgroundCollectionMaterialize(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, &variantClaimsAdapter{}, nil)
 	task := harness.runUntilTerminal(t, "owner-a", submitRigging(t, harness))
 	if task.State != generation.TaskSucceeded {
@@ -187,6 +188,7 @@ func TestRequiredPrefixAndBackgroundCollectionMaterialize(t *testing.T) {
 // basic_animations.* 的响应不得被误判成功，required 计数不足必须进入
 // FAILED（integrity）路径且不落任何资产。
 func TestCollectionOnlyResponseFailsRequiredPrefix(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, &variantClaimsAdapter{collectionOnly: true}, nil)
 	task := harness.runUntilTerminal(t, "owner-a", submitRigging(t, harness))
 	if task.State != generation.TaskFailed ||
@@ -205,6 +207,7 @@ func TestCollectionOnlyResponseFailsRequiredPrefix(t *testing.T) {
 // A missing optional animation may complete, but a claimed animation must be
 // cached successfully under the required/minimum=0 contract.
 func TestClaimedAnimationFailureBlocksSuccess(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(
 		t,
 		&variantClaimsAdapter{breakBackgroundDL: true},
@@ -217,6 +220,7 @@ func TestClaimedAnimationFailureBlocksSuccess(t *testing.T) {
 }
 
 func TestMissingOptionalAnimationAllowsSuccess(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, &variantClaimsAdapter{omitBackground: true}, nil)
 	task := harness.runUntilTerminal(t, "owner-a", submitRigging(t, harness))
 	if task.State != generation.TaskSucceeded {
@@ -232,6 +236,7 @@ func TestMissingOptionalAnimationAllowsSuccess(t *testing.T) {
 // 同 role 不同变体各自命中自己的槽位；且 source_task 依赖链在带变体的
 // rigging 产物上仍可解析。
 func TestAnimationPrimaryPrefixUsesSameRoleDistinctVariants(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, &variantClaimsAdapter{}, nil)
 	riggingTask := harness.runUntilTerminal(t, "owner-a", submitRigging(t, harness))
 	if riggingTask.State != generation.TaskSucceeded {
@@ -263,6 +268,7 @@ func TestAnimationPrimaryPrefixUsesSameRoleDistinctVariants(t *testing.T) {
 
 // 已停用的 Meshy 7 仍可留在 Catalog 中供历史记录解释，但不能创建新任务。
 func TestDisabledMeshy7OfferingCannotAcceptNewTasks(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, &legacyRoleOnlyAdapter{}, nil)
 	_, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",

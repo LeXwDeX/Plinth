@@ -11,6 +11,7 @@ import (
 )
 
 func TestHarnessForcedValueCannotOverrideHumanFixedParameter(t *testing.T) {
+	t.Parallel()
 	selection := harness.DefaultSelection("owner", "session")
 	selection.FixedParameters = map[string]json.RawMessage{"quality": json.RawMessage(`"high"`)}
 	command := chat.ToolCommand{OwnerID: "owner", SessionID: "session", Options: chat.TurnOptions{Harness: &resolve.Snapshot{Selection: selection}}}

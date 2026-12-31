@@ -18,6 +18,7 @@ import (
 // chat waits for the Task as long as the kernel may keep it: the request
 // timeout plus the Offering's queue wait limit.
 func TestTaskWaitDeadlineCoversTheUpstreamQueueLimit(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +49,7 @@ func TestTaskWaitDeadlineCoversTheUpstreamQueueLimit(t *testing.T) {
 // not one: max_attempts runs of the job timeout, each with its backoff, plus
 // the upstream queue wait.
 func TestTaskWaitDeadlineCoversRetriesAndBackoff(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

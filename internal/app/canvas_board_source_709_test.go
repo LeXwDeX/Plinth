@@ -226,6 +226,7 @@ func (fixture *boardFixture709) turn(t *testing.T, owner, sessionID, content str
 // reads the snapshot, and its @canvasN handle resolves to the verified
 // platform picture; a later layer is the only one added after the last turn.
 func TestBoardSnapshotFreezesVerifiesAndResolvesThroughSQLite709(t *testing.T) {
+	t.Parallel()
 	fixture := newBoardFixture709(t)
 	ctx := context.Background()
 	board := fixture.application.Chat.CanvasLayers
@@ -314,6 +315,7 @@ func TestBoardSnapshotFreezesVerifiesAndResolvesThroughSQLite709(t *testing.T) {
 // view_canvas; the same layer without the mark, or with anything but a true,
 // still counts.
 func TestAutoJoinedLayerIsNotAddedByThePerson1427(t *testing.T) {
+	t.Parallel()
 	fixture := newBoardFixture709(t)
 	ctx := context.Background()
 	session, err := fixture.chat.CreateSession(ctx, "owner-a", "Owner A", "board")

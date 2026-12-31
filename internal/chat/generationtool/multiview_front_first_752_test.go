@@ -34,6 +34,7 @@ func wantMeshyRun(t *testing.T, run multiviewRun) {
 }
 
 func TestOrderedMultiviewHandlesTakeOneToFourPicturesFrontFirst(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name      string
 		pictures  []string
@@ -63,6 +64,7 @@ func TestOrderedMultiviewHandlesTakeOneToFourPicturesFrontFirst(t *testing.T) {
 // call's pictures in another order: a multiview step never lets a selected
 // picture move ahead (#752 P2).
 func TestOrderedMultiviewKeepsTheFrontFirstOnACanvasTurn(t *testing.T) {
+	t.Parallel()
 	scenario := meshyScenario([]string{"back-url", "front-url"})
 	scenario.selection = []string{"back-url", "front-url"}
 	scenario.canvas = true
@@ -73,6 +75,7 @@ func TestOrderedMultiviewKeepsTheFrontFirstOnACanvasTurn(t *testing.T) {
 }
 
 func TestOrderedMultiviewFromLabelledUploadsPutsTheFrontFirst(t *testing.T) {
+	t.Parallel()
 	request := chat.MultiviewRequest{Model: "meshy-7.5-multiview", Views: []chat.MultiviewView{
 		{View: "back", AssetID: "upload-1"}, {View: "front", AssetID: "upload-2"}, {View: "right", AssetID: "upload-3"}}}
 	run := runMultiviewIn(t, meshyScenario(nil), nil, `{"model":"meshy-7.5-multiview"}`, &request)
@@ -104,6 +107,7 @@ func TestOrderedMultiviewFromLabelledUploadsPutsTheFrontFirst(t *testing.T) {
 }
 
 func TestOrderedMultiviewFromAGroupPutsTheFrontFirst(t *testing.T) {
+	t.Parallel()
 	views := &fakeThreeViews{groups: map[string][]generationtool.GroupView{
 		"owner-a/session-a/run-1": {
 			{View: "left", TaskID: "task-left", AssetID: "asset-left"},
@@ -139,6 +143,7 @@ func TestOrderedMultiviewFromAGroupPutsTheFrontFirst(t *testing.T) {
 // picture passes the request shape check but the tool refuses it with
 // views_invalid and submits nothing.
 func TestLabelledMultiviewStillNeedsTheMinimumViews(t *testing.T) {
+	t.Parallel()
 	request := chat.MultiviewRequest{Model: "tripo-v3.1-multiview", Views: []chat.MultiviewView{{View: "front", AssetID: "upload-1"}}}
 	if !request.Valid() {
 		t.Fatal("a one-view request must be a valid shape")

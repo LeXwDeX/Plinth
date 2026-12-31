@@ -8,6 +8,7 @@ import "testing"
 // parameters, the account or the platform is not, and an ambiguous failure
 // (the upstream may still run the job) is neither.
 func TestUserRetryableSeparatesThePersonsRetryFromTheSystemsResend(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		failure *Failure

@@ -12,6 +12,7 @@ import (
 )
 
 func TestNewTaskRequiresExactHumanExecutionGrant(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	_, err := h.module.Submit(ctx, generation.SubmitCommand{

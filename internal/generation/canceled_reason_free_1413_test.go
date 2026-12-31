@@ -9,6 +9,7 @@ import (
 
 // #1413: a started local step names no provider charge.
 func TestFreeCanceledTaskNamesNoCharge1413(t *testing.T) {
+	t.Parallel()
 	stopped := Aggregate{Task: Task{Offering: Offering{Cost: &schema.CostDeclaration{}}}, CurrentAttempt: &Attempt{State: AttemptRunning, Ordinal: 1}}
 	if got := (&Module{}).canceledReason(context.Background(), stopped); got != FailureReasonCanceledByUser {
 		t.Fatalf("free: %q", got)

@@ -45,6 +45,7 @@ func captureConfigFor(t *testing.T, values map[string]string) (Config, error) {
 }
 
 func TestUpstreamCaptureIsOffByDefaultAndWrapsNothing(t *testing.T) {
+	t.Parallel()
 	config, err := captureConfigFor(t, nil)
 	if err != nil || config.UpstreamCapture.Enabled() {
 		t.Fatalf("default config: enabled=%v err=%v", config.UpstreamCapture.Enabled(), err)
@@ -72,6 +73,7 @@ func TestUpstreamCaptureIsOffByDefaultAndWrapsNothing(t *testing.T) {
 }
 
 func TestUpstreamCaptureSettingsAreReadFromTheEnvironment(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "capture")
 	config, err := captureConfigFor(t, map[string]string{"UPSTREAM_CAPTURE_DIR": dir})
 	if err != nil || !config.UpstreamCapture.Enabled() {
@@ -105,6 +107,7 @@ func TestUpstreamCaptureSettingsAreReadFromTheEnvironment(t *testing.T) {
 // asset maintenance: the directory may not be, hold or sit inside an
 // application tree.
 func TestUpstreamCaptureRefusesDirectoriesThatOverlapApplicationTrees(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	config := Config{
 		Environment: "production", StorageRoot: filepath.Join(root, "storage"), WebAssetsRoot: filepath.Join(root, "web"),
@@ -142,6 +145,7 @@ func TestUpstreamCaptureRefusesDirectoriesThatOverlapApplicationTrees(t *testing
 // An external Catalog may call its revision anything: the record label is made
 // an identifier instead of stopping the start-up.
 func TestUpstreamCaptureLabelsTheCatalogRevision(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"2026-11-13.299.2":       "2026-11-13.299.2",
 		"  spring release 4  ":   "spring-release-4",
@@ -165,6 +169,7 @@ func TestUpstreamCaptureLabelsTheCatalogRevision(t *testing.T) {
 }
 
 func TestUpstreamCaptureStateReachesTheStartupLog(t *testing.T) {
+	t.Parallel()
 	var off strings.Builder
 	logUpstreamCapture(testLogger(&off), nil)
 	if strings.Contains(off.String(), "level=INFO") {
@@ -187,6 +192,7 @@ func TestUpstreamCaptureStateReachesTheStartupLog(t *testing.T) {
 
 // New refuses an unusable capture directory before it opens anything else.
 func TestApplicationRefusesToStartWithAnUnusableCaptureDirectory(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	blocker := filepath.Join(root, "blocker")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
@@ -209,6 +215,7 @@ func TestApplicationRefusesToStartWithAnUnusableCaptureDirectory(t *testing.T) {
 // Through the assembled application: the start-up log says whether the capture
 // is on, and the administrator (only) sees its state on the diagnostics route.
 func TestApplicationReportsUpstreamCaptureToAdministrators(t *testing.T) {
+	t.Parallel()
 	assemble := func(t *testing.T, capture UpstreamCaptureConfig) (http.Handler, *strings.Builder) {
 		t.Helper()
 		root := t.TempDir()
@@ -383,6 +390,7 @@ func (s *captureStack) skipMarkers(t *testing.T) []string {
 // against the fake stack with capture on, each leaves a sanitized record, and
 // the independent privacy scan finds nothing in any of them.
 func TestUpstreamCaptureRecordsEveryProviderConnectionAgainstTheFakeStack(t *testing.T) {
+	t.Parallel()
 	stack := newCaptureStack(t)
 	harness := newAcmeHarnessWithTransport(t, stack.product, stack.settings, stack.transport())
 	for i, run := range []struct {
@@ -597,6 +605,7 @@ func runChatAgainstTheFakeStack(t *testing.T, stack *captureStack) {
 // Secrets in the request, in the headers and in the upstream's own error text
 // never reach a file, whichever connection carries them.
 func TestUpstreamCaptureNeverPersistsSecretsFromAdapterTraffic(t *testing.T) {
+	t.Parallel()
 	const secretKey = "sk-live-0123456789abcdefABCDEF"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)

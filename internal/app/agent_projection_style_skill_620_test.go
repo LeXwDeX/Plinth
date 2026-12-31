@@ -12,6 +12,7 @@ import (
 // declare the Schema's Skill feature), in the ids-only view the Agent reads
 // first and in the detail view, so it does not learn it by trying models.
 func TestAgentOfferingsProjectionMarksStyleSkillOfferings(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

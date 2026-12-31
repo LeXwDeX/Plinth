@@ -164,6 +164,7 @@ func pictureNode1283(id, taskID string, z int) node709 {
 // #1283: a picture another session made reaches the Agent both as the current
 // object and as a board layer when the session's project registers it.
 func TestProjectPictureOnTheBoardReachesTheAgent1283(t *testing.T) {
+	t.Parallel()
 	for _, taskID := range []string{"asset-task", "style-task"} {
 		t.Run(taskID, func(t *testing.T) {
 			fixture := newProjectPictureFixture1283(t)
@@ -192,6 +193,7 @@ func TestProjectPictureOnTheBoardReachesTheAgent1283(t *testing.T) {
 // Putting the picture on the board again and sending it again, with the board
 // read back from storage each time, keeps the one handle and copies no asset.
 func TestProjectPicturePlacedTwiceKeepsOneHandle1283(t *testing.T) {
+	t.Parallel()
 	fixture := newProjectPictureFixture1283(t)
 	fixture.save(t, "owner-a", fixture.boardID, fixture.frame(),
 		pictureNode1283("first", "asset-task", 1), pictureNode1283("second", "asset-task", 2))
@@ -218,6 +220,7 @@ func TestProjectPicturePlacedTwiceKeepsOneHandle1283(t *testing.T) {
 // A picture the project does not register, another owner's picture, a deleted
 // picture and a session outside the project get nothing.
 func TestPictureOutsideTheProjectStaysUnreadable1283(t *testing.T) {
+	t.Parallel()
 	refused := func(t *testing.T, fixture *projectPictureFixture1283, sessionID, boardID, taskID string) {
 		t.Helper()
 		fixture.save(t, "owner-a", boardID, fixture.frame(), pictureNode1283("layer", taskID, 1))

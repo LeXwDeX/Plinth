@@ -22,6 +22,7 @@ import (
 )
 
 func TestTripoPrivateConversionsSurviveSourceRegression(t *testing.T) {
+	t.Parallel()
 	// The blocking GLTF conversion carries the primary model and is the only
 	// private child before success (#462); the five requested formats are
 	// converted after the task is already SUCCEEDED.

@@ -14,6 +14,7 @@ import (
 // only: it changes neither the frozen input nor its hash, so a grant for the
 // same input stays valid with or without it.
 func TestPreparedInputKeepsBoardAssetsOutsideItsHash1214(t *testing.T) {
+	t.Parallel()
 	h := newConfiguredHarness(t, mock.New(), nil, nil)
 	ctx := context.Background()
 	h.submitFixtureState.ensureSession(t, ctx, h.repository, h.clock, "owner", "session")

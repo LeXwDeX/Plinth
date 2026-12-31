@@ -59,6 +59,7 @@ func assertBuiltFromFigure(t *testing.T, c creativeLabCase, result chat.ToolResu
 }
 
 func TestCreativeLabBuildOnACanvasTurnTakesThePreviewHandleOrTask(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"@img2", "task-figure"} {
 		t.Run(source, func(t *testing.T) {
 			c := canvasBuildCase(t, source)
@@ -70,6 +71,7 @@ func TestCreativeLabBuildOnACanvasTurnTakesThePreviewHandleOrTask(t *testing.T) 
 // The snapshot (by its handle or @selected) resolves to the preview it shows:
 // the server verified the Tasks of the picture layers it flattens.
 func TestCreativeLabBuildResolvesTheCanvasSnapshotToItsPreviewLayer(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"@selected", "@img3"} {
 		t.Run(source, func(t *testing.T) {
 			c := canvasBuildCase(t, source, "task-figure")
@@ -84,6 +86,7 @@ func TestCreativeLabBuildResolvesTheCanvasSnapshotToItsPreviewLayer(t *testing.T
 }
 
 func TestCreativeLabBuildRefusesACanvasSnapshotWithoutOneOwnPreview(t *testing.T) {
+	t.Parallel()
 	for name, sources := range map[string][]string{
 		"no preview layer":       nil,
 		"two previews":           {"task-figure", "task-figure-2"},
@@ -112,6 +115,7 @@ func TestCreativeLabBuildRefusesACanvasSnapshotWithoutOneOwnPreview(t *testing.T
 
 // A real mismatch outside the canvas still names the previews to use.
 func TestCreativeLabBuildRefusalNamesTheSessionPreviews(t *testing.T) {
+	t.Parallel()
 	c := canvasBuildCase(t, "task-figure-other-session")
 	c.command.Options.InputSource, c.command.Options.Selection = "", nil
 	result := c.run(t)

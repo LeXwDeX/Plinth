@@ -64,6 +64,7 @@ func platformInspect(t *testing.T, brief chat.ProductionBrief, triangles int64, 
 func allFixCapabilities(catalog.ChatModelInspectFixCapabilitySchema) bool { return true }
 
 func TestUsageCheckJudgesByThePlatformBudgetAndSaysWhich(t *testing.T) {
+	t.Parallel()
 	const character = "game_character"
 	tests := []struct {
 		name         string
@@ -132,6 +133,7 @@ func TestUsageCheckJudgesByThePlatformBudgetAndSaysWhich(t *testing.T) {
 // The same model passes on one platform and fails on another: the verdict
 // follows the platform budget, not a single number.
 func TestUsageCheckVerdictFollowsThePlatform(t *testing.T) {
+	t.Parallel()
 	status := func(platform any, triangles int64, texture int) (string, string) {
 		values := map[string]any{"purpose": "game_character"}
 		if platform != nil {
@@ -174,6 +176,7 @@ func TestUsageCheckVerdictFollowsThePlatform(t *testing.T) {
 // platform's bound once an Offering that can resize textures is available, and
 // falls back to regenerating while none is.
 func TestTextureFixHintDownsamplesToThePlatformBound(t *testing.T) {
+	t.Parallel()
 	brief := func(platform string) chat.ProductionBrief {
 		return platformBrief(t, map[string]any{"purpose": "game_character", "target_platform": platform})
 	}
@@ -258,6 +261,7 @@ func TestTextureFixHintDownsamplesToThePlatformBound(t *testing.T) {
 // conversion's parameter accepts, or the capability would be offered for a
 // request the service refuses.
 func TestModelReviewOfferingSupportsFixChecksTheComputedBound(t *testing.T) {
+	t.Parallel()
 	minimum, maximum := 128.0, 4096.0
 	offering := generation.Offering{Parameters: []generation.Parameter{{
 		Name: "texture_size", Type: "number", Integer: true, Minimum: &minimum, Maximum: &maximum,
@@ -281,6 +285,7 @@ func TestModelReviewOfferingSupportsFixChecksTheComputedBound(t *testing.T) {
 // What the brief's platform changes in the generation layer: the purpose's
 // parameter overrides and the budget that bounds the parameters nobody chose.
 func TestPurposeParameterValuesFollowThePlatform(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

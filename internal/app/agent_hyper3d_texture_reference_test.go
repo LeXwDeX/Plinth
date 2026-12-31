@@ -25,6 +25,7 @@ import (
 // is prepared (nothing executed, nothing paid) with the picture as the
 // required reference image and the model file as the source.
 func TestAgentToolSubmitsHyper3DTextureWithTheChatImageAndModel(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	application, err := New(Config{
 		Environment:               "development",

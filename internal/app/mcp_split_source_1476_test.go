@@ -13,6 +13,7 @@ import (
 // says which part it took, also to a retry. A named part and a model that was
 // never split get no note.
 func TestMCPFreeStepOnASplitModelSaysWhichPart1476(t *testing.T) {
+	t.Parallel()
 	application, owner, client := mcpFakeUpstreamClient(t)
 	finish := func(started map[string]any) generation.Task {
 		t.Helper()

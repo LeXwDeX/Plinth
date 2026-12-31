@@ -48,6 +48,7 @@ func referenceIDs(t *testing.T, input json.RawMessage) []generation.AssetID {
 // the same step (module.go) but needs an admission these fixtures do not
 // grant.
 func TestKernelFreezesFittedInput(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	if _, err := h.repository.CreateSession(ctx, chat.Session{ID: "session-a", OwnerID: "owner-a",

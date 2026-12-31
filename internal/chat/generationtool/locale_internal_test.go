@@ -48,6 +48,7 @@ var cjk = regexp.MustCompile(`[\p{Han}]`)
 // #358: a UserFacing refusal never appends a Provider SafeDetail, and an
 // internal detail is not translated. Only the turn's Schema copy changes.
 func TestInputRefusalKeepsSafeDetailOut(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +84,7 @@ func TestInputRefusalKeepsSafeDetailOut(t *testing.T) {
 // too large) is explained in the turn's locale before the step/limit values
 // are interpolated.
 func TestSourceRefusalReasonsFollowTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -122,6 +124,7 @@ func TestSourceRefusalReasonsFollowTheTurnLocale(t *testing.T) {
 // #358: the metered no-auto-retry check and the failure-class lookup stay
 // canonical. Only the text written to the turn changes with its locale.
 func TestMeteredFailureTextStaysCanonical(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -154,6 +157,7 @@ func TestMeteredFailureTextStaysCanonical(t *testing.T) {
 // message, reference note and every Schema component of the quote. Numbers,
 // task IDs and offering IDs stay unchanged.
 func TestAwaitingApprovalResultFollowsTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -232,6 +236,7 @@ func TestAwaitingApprovalResultFollowsTheTurnLocale(t *testing.T) {
 // each chosen option label). Each component is translated before the join;
 // the whole sentence is not looked up as one string.
 func TestExtraQuoteForTranslatesComponentsBeforeJoin(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -277,6 +282,7 @@ func TestExtraQuoteForTranslatesComponentsBeforeJoin(t *testing.T) {
 // replaced by the service's name. Both halves are Schema values; the ID
 // itself is an identifier and disappears from the Agent-facing text.
 func TestRefusalTranslatesBeforeReplacingOfferingIDs(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -319,6 +325,7 @@ func TestRefusalTranslatesBeforeReplacingOfferingIDs(t *testing.T) {
 // provider, model and the quote's extra components are translated one by one
 // while the offering ID stays an identifier.
 func TestServiceViewTranslatesComponents(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -388,6 +395,7 @@ func (*capturingChoiceStore) SupersedeChoicesBefore(context.Context, string, str
 // locale. The stored card keeps the raw Schema names; IDs, prices and the
 // user's arguments are unchanged.
 func TestAskChoiceFollowsTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -459,6 +467,7 @@ func TestAskChoiceFollowsTheTurnLocale(t *testing.T) {
 // the Schema provider/model in the turn locale. User history and the source
 // identity are unchanged; no arbitrary string in the view is translated.
 func TestSourceViewTranslatesOnlySchemaNames(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -490,6 +499,7 @@ func TestSourceViewTranslatesOnlySchemaNames(t *testing.T) {
 // text and the structured requested_services view. A CJK provider with an
 // explicit Schema translation becomes English; IDs stay unchanged.
 func TestSourceRefusalProviderFollowsTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -526,6 +536,7 @@ func TestSourceRefusalProviderFollowsTheTurnLocale(t *testing.T) {
 // happens to equal a Schema text that has a translation, it stays as
 // returned; only Schema unit labels with a proven mapping may change.
 func TestNativeUnitLabelStaysRaw(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -556,6 +567,7 @@ func TestNativeUnitLabelStaysRaw(t *testing.T) {
 // #358: the fixed-format refusal names the service in the turn locale. The
 // target format itself is an identifier and stays as requested.
 func TestFormatRefusalLocalizesServiceName(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -582,6 +594,7 @@ func TestFormatRefusalLocalizesServiceName(t *testing.T) {
 // A parameter name is an identifier, not Schema copy: an empty label keeps it
 // as is in every locale, and a nil localizer keeps the default separator.
 func TestHarnessParameterLabelKeepsTheIdentifierFallback(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -613,6 +626,7 @@ func TestHarnessParameterLabelKeepsTheIdentifierFallback(t *testing.T) {
 // #1321: a Catalog without the unconfirmed text says the plain waiting text for
 // an attempt that only may have been charged, never that it was charged.
 func TestUnconfirmedRechargeWithoutItsTextSaysOnlyThatItWaits(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

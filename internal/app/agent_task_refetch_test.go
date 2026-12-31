@@ -33,6 +33,7 @@ func (f *fakeRefetcher) RefetchUpstreamResult(_ context.Context, _ generation.Ow
 }
 
 func TestAgentTaskToolsOfferAndStartTheNoChargeRefetch(t *testing.T) {
+	t.Parallel()
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -118,6 +119,7 @@ func TestAgentTaskToolsOfferAndStartTheNoChargeRefetch(t *testing.T) {
 // not available and names the recovered Task; recover_task_result reports the
 // recovered Task instead of "started".
 func TestAgentSeesADeliveredRefetchAsDone330(t *testing.T) {
+	t.Parallel()
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

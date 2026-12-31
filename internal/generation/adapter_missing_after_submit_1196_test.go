@@ -45,6 +45,7 @@ func adapterMissingExit(t *testing.T, h *harness, id generation.TaskID) string {
 // leave a charge behind, and the reason says so. Only the reason differs: both
 // failures stay internal, not retryable and not ambiguous.
 func TestAdapterMissingReasonFollowsTheSubmission1196(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	for steps := 0; steps <= 6; steps++ {
 		h, registry := adapterMissingHarness(t, mock.New(), nil)
@@ -109,6 +110,7 @@ func (p *vanishingAdapterPort) Observe(ctx context.Context, request generation.O
 // #1196: a refetch submits nothing and costs nothing, so its missing adapter
 // never reads as a possible charge, not even in the download stage.
 func TestAdapterMissingInARefetchDownloadNamesNoCharge1196(t *testing.T) {
+	t.Parallel()
 	port := &vanishingAdapterPort{ProviderPort: mock.New()}
 	var store *switchableStore
 	h, registry := adapterMissingHarness(t, port, func(dependencies *generation.Dependencies) {

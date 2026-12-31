@@ -151,6 +151,7 @@ func (r *terminalCommitProbeRepo) Commit(ctx context.Context, commit generation.
 // 修复前：终态提交被 context canceled（M2）或 repository: conflict（M3）
 // 丢弃，任务停留 State:QUEUED Failure:nil Version:2（非收敛重驱）。
 func TestSubmissionUnknownTerminalCommitSurvivesRenewalCancelAndStaleLease(t *testing.T) {
+	t.Parallel()
 	adapter := &coordinatorAdapter{slow: make(chan struct{}), release: make(chan struct{})}
 	// 非零纳秒起点：formatTime(RFC3339Nano) 去掉尾零，0 纳秒与小数秒混比时
 	// 字典序 != 时间序（"…00.1Z" < "…00Z"）；固定 9 位小数保证 CAS 字符串

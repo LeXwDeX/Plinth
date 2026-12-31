@@ -32,6 +32,7 @@ import (
 // #299 (a picture the GPU cannot hold) then follow from the pictures alone, with
 // no branch in the production code for it.
 func TestUploadedFaultMarkersReachTheFakeThroughTheRegisteredAdapter(t *testing.T) {
+	t.Parallel()
 	fake, err := registry.New(fakeupstream.Config{})
 	if err != nil {
 		t.Fatal(err)

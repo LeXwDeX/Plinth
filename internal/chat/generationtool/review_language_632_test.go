@@ -104,6 +104,7 @@ type reviewLanguageCall struct {
 // English sentence it could copy into its reply, refusals included. The same
 // calls in an English turn still read English, from the Schema's en bundle.
 func TestReviewToolResultsCarryNoEnglishSentenceInAChineseSession(t *testing.T) {
+	t.Parallel()
 	calls := []reviewLanguageCall{
 		{"inspect", "inspect_model", `{"model":"task-a"}`},
 		{"render", "render_model_views", `{"model":"task-a"}`},

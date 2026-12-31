@@ -27,6 +27,7 @@ func (c *republishedCatalog) Get(id generation.OfferingID) (generation.Offering,
 // #1337: the free refetch reads the failed Task's own frozen Offering and job,
 // so an upgrade in between neither closes it nor makes it submit again.
 func TestUpstreamRefetchSurvivesAnOfferingRevisionChange1337(t *testing.T) {
+	t.Parallel()
 	port := &countingPort{ProviderPort: mock.New()}
 	var store *switchableStore
 	var published *republishedCatalog

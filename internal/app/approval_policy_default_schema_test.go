@@ -16,6 +16,7 @@ import (
 // Rigging and Animation are approved by policy, so the Agent must never tell
 // a person to switch a mode to "get a confirmation" for them.
 func TestDefaultSchemaApprovalPolicyAutoApprovesRemeshRiggingAnimation(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +50,7 @@ func TestDefaultSchemaApprovalPolicyAutoApprovesRemeshRiggingAnimation(t *testin
 // extra credits included; only strict asks for the extra part (and strict asks
 // for every step anyway, #702).
 func TestDefaultSchemaTripoRiggingExtraCreditsNeedAPersonInStrictModeOnly(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +90,7 @@ func TestDefaultSchemaTripoRiggingExtraCreditsNeedAPersonInStrictModeOnly(t *tes
 // except strict for an Agent-started step, and strict spares the person's own
 // click.
 func TestDefaultSchemaModelImportIsKnownAndNeverCarded(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

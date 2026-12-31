@@ -20,6 +20,7 @@ import (
 // Task due, so the coordinator claimed and rewrote it on every poll until the
 // deadline (#510).
 func TestPostSuccessWithoutAdapterDefersNextAction(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	dbPath := filepath.Join(t.TempDir(), "ps-unregistered.db")
 	h := newHistoricalPostSuccessHarness(t, adapter, dbPath)

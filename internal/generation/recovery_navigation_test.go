@@ -112,6 +112,7 @@ func damageNavigationBytes(t *testing.T, h *recoveryHarness, damage string) {
 	}
 }
 func TestAssetRecoveryExistingNavigationSkipsByteValidation(t *testing.T) {
+	t.Parallel()
 	for _, damage := range []string{"valid", "missing", "corrupt"} {
 		t.Run(damage, func(t *testing.T) {
 			h := newRecoveryHarness(t)
@@ -160,6 +161,7 @@ func TestAssetRecoveryExistingNavigationSkipsByteValidation(t *testing.T) {
 	}
 }
 func TestAssetRecoveryExistingNavigationRejectsIdentityChanges(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		change func(*navigationRepository, *recoveryHarness)
@@ -198,6 +200,7 @@ func TestAssetRecoveryExistingNavigationRejectsIdentityChanges(t *testing.T) {
 	}
 }
 func TestAssetRecoveryExistingNavigationKeepsAvailabilityAndOwnership(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"owner", "source-state", "source-session", "disabled", "adapter"} {
 		t.Run(kind, func(t *testing.T) {
 			h := newRecoveryHarness(t)
@@ -233,6 +236,7 @@ func TestAssetRecoveryExistingNavigationKeepsAvailabilityAndOwnership(t *testing
 	}
 }
 func TestAssetRecoveryNavigationPropagatesLookupFailureBeforeBytes(t *testing.T) {
+	t.Parallel()
 	h := newRecoveryHarness(t)
 	damageNavigationBytes(t, h, "missing")
 	repo, port, assets := navigationModule(t, h, true)
@@ -246,6 +250,7 @@ func TestAssetRecoveryNavigationPropagatesLookupFailureBeforeBytes(t *testing.T)
 	}
 }
 func TestAssetRecoveryNewNavigationStillValidatesBytes(t *testing.T) {
+	t.Parallel()
 	for _, damage := range []string{"valid", "missing", "corrupt"} {
 		t.Run(damage, func(t *testing.T) {
 			h := newRecoveryHarness(t)
@@ -267,6 +272,7 @@ func TestAssetRecoveryNewNavigationStillValidatesBytes(t *testing.T) {
 }
 
 func TestAssetRecoverySubmitRevalidatesBytesAfterGrant(t *testing.T) {
+	t.Parallel()
 	for _, damage := range []string{"missing", "corrupt"} {
 		t.Run(damage, func(t *testing.T) {
 			h := newRecoveryHarness(t)

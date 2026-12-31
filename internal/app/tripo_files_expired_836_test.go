@@ -14,6 +14,7 @@ import (
 // must end with the Schema's expired text at the first claim refresh, spend no
 // further materialization passes, and not offer a free refetch that cannot work.
 func TestTripoFilesExpiredEndsTheTaskWithTheSchemaReason(t *testing.T) {
+	t.Parallel()
 	harness, _, _, _ := fakeStackHarnessWithInputs(t, func(origin string) map[string]string {
 		return map[string]string{
 			"tripo_base_url": origin + "/tripo/v3",

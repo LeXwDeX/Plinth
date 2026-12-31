@@ -77,6 +77,7 @@ func waitingAdapterGone(t *testing.T, adapter generation.ProviderPort, attempts 
 // failed and the adapter is gone before the next one. The reason says so, even
 // if a later Attempt was refused; nothing else about the failure changes.
 func TestAdapterMissingBetweenAttemptsNamesAnEarlierSubmission1289(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		adapter  generation.ProviderPort

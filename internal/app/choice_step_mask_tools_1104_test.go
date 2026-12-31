@@ -10,6 +10,7 @@ import (
 // tools' selection_mask declarations, so a tool the quote treats as not binding
 // the mask declares "ignore" in the shipped Catalog, and only refine_image binds.
 func TestChoiceStepMaskToolsFollowTheShippedSelectionMaskDeclarations1104(t *testing.T) {
+	t.Parallel()
 	defaults, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

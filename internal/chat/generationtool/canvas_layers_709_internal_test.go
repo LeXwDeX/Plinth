@@ -13,6 +13,7 @@ import (
 // A board handle is an ordinary reference resolved from the frozen board
 // snapshot, and the server names it on the step's reference note (#709).
 func TestBoardHandleIsAnOrdinaryReferenceNamedOnTheNote709(t *testing.T) {
+	t.Parallel()
 	loaded, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

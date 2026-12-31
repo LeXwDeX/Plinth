@@ -20,6 +20,7 @@ func privateCheckpointFixture() (Lease, *Attempt, Observation) {
 	return lease, attempt, obs
 }
 func TestPrivateCheckpointUpdateHasClosedAdmission(t *testing.T) {
+	t.Parallel()
 	lease, attempt, obs := privateCheckpointFixture()
 	if !staleObservation(lease.Task, attempt, obs) || !validPrivateCheckpointUpdate(lease, attempt, obs, "provider.observe") {
 		t.Fatal("private evidence must remain stale for public state but eligible for the bounded update")
@@ -98,6 +99,7 @@ type privateCheckpointClock struct{ now time.Time }
 
 func (c privateCheckpointClock) Now() time.Time { return c.now }
 func TestPrivateCheckpointCommitOnlyChangesPrivateEvidenceAndScheduling(t *testing.T) {
+	t.Parallel()
 	for _, conflict := range []bool{false, true} {
 		t.Run(map[bool]string{false: "current-lease", true: "old-lease"}[conflict], func(t *testing.T) {
 			lease, attempt, obs := privateCheckpointFixture()
@@ -140,6 +142,7 @@ func TestPrivateCheckpointCommitOnlyChangesPrivateEvidenceAndScheduling(t *testi
 	}
 }
 func TestPrivateCheckpointBaseNeverUsesPublicJSON(t *testing.T) {
+	t.Parallel()
 	_, _, obs := privateCheckpointFixture()
 	raw, err := json.Marshal(obs)
 	if err != nil {

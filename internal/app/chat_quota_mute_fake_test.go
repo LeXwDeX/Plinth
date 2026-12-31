@@ -19,6 +19,7 @@ import (
 // each and not retried. The fake and the Catalog's chat.agent.quota_mute
 // markers check each other: a fake answer the markers miss fails here.
 func TestChatGatewayMuteOfTheFakeIsTheQuota(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

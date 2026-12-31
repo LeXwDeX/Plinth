@@ -3,6 +3,7 @@ package generation
 import "testing"
 
 func TestAssetMatchesOutputUsesFrozenDeclarationSpecificityAndMedia(t *testing.T) {
+	t.Parallel()
 	outputs := []AssetRequirement{
 		{Role: "arbitrary-model-role", MediaTypes: []string{"application/octet-stream"}},
 		{Role: "arbitrary-model-role", VariantPrefix: "export.", MediaTypes: []string{"model/*"}},

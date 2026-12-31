@@ -28,6 +28,7 @@ func assetTaskSource() Task {
 }
 
 func TestTaskSourceCannotBindToNativeOnlyUploadParameter(t *testing.T) {
+	t.Parallel()
 	var p Parameter
 	if err := json.Unmarshal([]byte(`{"name":"source_asset","type":"asset","semantic":"source-asset","uploaded_model":{"profile_id":"static-glb-v1","native_only":true}}`), &p); err != nil {
 		t.Fatal(err)
@@ -38,6 +39,7 @@ func TestTaskSourceCannotBindToNativeOnlyUploadParameter(t *testing.T) {
 }
 
 func TestAssetsTaskBindingRejectsAmbiguousOrIncompatibleSources(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"valid cross provider", "valid unrelated asset", "wrong offering", "wrong capability", "not succeeded", "wrong task asset", "missing key", "missing hash", "bad hash", "zero bytes", "too large", "wrong media", "wrong extension", "ambiguous", "chosen wrong", "chosen ambiguous", "same provider required"} {
 		t.Run(name, func(t *testing.T) {
 			p, source, chosen := assetTaskParameter(t), assetTaskSource(), AssetID("")
@@ -115,6 +117,7 @@ func (s *taskAssetReadStore) Open(_ context.Context, a Asset) (io.ReadCloser, er
 }
 
 func TestAssetsTaskDependenciesVerifyOwnedBytesWithoutAnUpstreamJob(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"valid", "other owner", "missing source", "no attempt", "failed attempt", "legacy empty attempt", "wrong offering", "ambiguous", "nil store", "open failure", "close failure", "changed bytes", "long bytes"} {
 		t.Run(name, func(t *testing.T) {
 			repo := dependencySourceRepository{source: Aggregate{Task: assetTaskSource(), CurrentAttempt: &Attempt{State: AttemptUpstreamSucceeded}}}

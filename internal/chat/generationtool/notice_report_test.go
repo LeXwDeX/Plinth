@@ -78,6 +78,7 @@ func noticeResult(t *testing.T, toolName, locale string, notices []generation.Ta
 }
 
 func TestToolResultReportsTheNoticesOfASucceededTask(t *testing.T) {
+	t.Parallel()
 	partial := []generation.TaskNotice{{Code: generation.NoticePartialInputs, Inputs: []int{2, 4}}}
 	for _, test := range []struct {
 		locale, message string
@@ -95,6 +96,7 @@ func TestToolResultReportsTheNoticesOfASucceededTask(t *testing.T) {
 
 // Without a localizer the Agent still gets the code and the positions.
 func TestToolResultReportsNoticeCodesWithoutALocalizer(t *testing.T) {
+	t.Parallel()
 	content := noticeResult(t, "remove_background", "", []generation.TaskNotice{{Code: generation.NoticePartialInputs, Inputs: []int{3}}}, false)
 	want := []any{map[string]any{"code": "partial_inputs", "inputs": []any{float64(3)}}}
 	if !reflect.DeepEqual(content["notices"], want) {
@@ -105,6 +107,7 @@ func TestToolResultReportsNoticeCodesWithoutALocalizer(t *testing.T) {
 // A Task that delivered everything leaves the key out, and a tool that
 // declares no notices key does not report them.
 func TestToolResultLeavesTheNoticesKeyOutWhenThereAreNone(t *testing.T) {
+	t.Parallel()
 	if content := noticeResult(t, "remove_background", "", nil, true); content["notices"] != nil {
 		t.Fatalf("a Task without notices reported %#v", content["notices"])
 	}

@@ -10,6 +10,7 @@ import (
 // The item context frozen with a server-started turn reaches the reference
 // resolver through the scope; no tool argument can set it (#328).
 func TestCommandReferenceScopeCarriesTheFrozenItemContext(t *testing.T) {
+	t.Parallel()
 	references := []project.Reference{{TaskID: "task-1", AssetID: "asset-1"}}
 	scope := commandReferenceScope(chat.ToolCommand{
 		OwnerID:   "owner-a",

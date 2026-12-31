@@ -16,6 +16,7 @@ import (
 const unifiedGatewayHeading = "## 统一网关 / Unified gateway"
 
 func TestProviderConfigurationDocMatchesSchema(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

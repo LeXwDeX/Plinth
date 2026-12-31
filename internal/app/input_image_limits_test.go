@@ -11,6 +11,7 @@ import (
 // The Schema's image_fitting step names are the ones the encoder runs, and the
 // default policy never resizes (#276).
 func TestInputImageFittingMapsSchemaPolicy(t *testing.T) {
+	t.Parallel()
 	if catalog.ImageFittingLosslessPNG != imagefit.StepLosslessPNG || catalog.ImageFittingLossy != imagefit.StepLossy {
 		t.Fatal("Schema step names differ from the encoder's")
 	}

@@ -17,6 +17,7 @@ import (
 // capabilities are the ones the Schema declares for the chosen option, and its
 // steps count only the capabilities the step policy counts.
 func TestModelReviewUsageFailCarriesAStructuredRemedy(t *testing.T) {
+	t.Parallel()
 	production := usageProduction(t)
 	report := usageBaseReport()
 	report.Triangles = 99
@@ -45,6 +46,7 @@ func TestModelReviewUsageFailCarriesAStructuredRemedy(t *testing.T) {
 // #332: a fix the caller cannot run yields no remedy, because the sentence then
 // names something the caller has no tool for.
 func TestModelReviewUsageWithoutAnExecutableFixHasNoRemedy(t *testing.T) {
+	t.Parallel()
 	production := usageProduction(t)
 	report := usageBaseReport()
 	report.Triangles = 99
@@ -59,6 +61,7 @@ func TestModelReviewUsageWithoutAnExecutableFixHasNoRemedy(t *testing.T) {
 
 // #332: a report that fails nothing carries no remedy anywhere.
 func TestModelReviewUsagePassingReportCarriesNoRemedy(t *testing.T) {
+	t.Parallel()
 	production := usageProduction(t)
 	check := newModelReviewUsageCheckFor(usageBaseReport(), nil, usageBaseUsage(), production, chat.ProductionBrief{}, "",
 		usageIdentityText, func(catalog.ChatModelInspectFixCapabilitySchema) bool { return true }, nil,
@@ -73,6 +76,7 @@ func TestModelReviewUsagePassingReportCarriesNoRemedy(t *testing.T) {
 // #332: the message is the hint, including the one a sized deliverable's
 // export bound replaces the general fix with.
 func TestModelReviewUsageRemedyMessageFollowsTheSizedExportHint(t *testing.T) {
+	t.Parallel()
 	production := usageProduction(t)
 	report := usageBaseReport()
 	report.Materials = []modelinspect.MaterialReport{{Slots: []modelinspect.MaterialSlotReport{

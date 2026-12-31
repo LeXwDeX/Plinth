@@ -147,6 +147,7 @@ func (fixture *board753) wantSubmitted(name string) {
 }
 
 func TestOldPictureWithANewBoardPictureIsHandedBack_753(t *testing.T) {
+	t.Parallel()
 	fixture := newBoard753(t)
 	fixture.wantHandedBack("single picture")
 	// A replay of the same call after a restart decides the same.
@@ -182,6 +183,7 @@ func TestOldPictureWithANewBoardPictureIsHandedBack_753(t *testing.T) {
 // Only the pictures a call sends count: a board handle written in the prompt, or
 // beside a group that replaces the handles, sends no board picture.
 func TestBoardHandleOutsideTheReferencesIsHandedBack_753(t *testing.T) {
+	t.Parallel()
 	const single, views = "create_model_3d_from_image", "create_model_3d_from_views"
 	for name, call := range map[string][2]string{
 		"single picture":                {single, `{"prompt":"model @canvas1","reference_handles":["@img1"]}`},
@@ -204,6 +206,7 @@ func TestBoardHandleOutsideTheReferencesIsHandedBack_753(t *testing.T) {
 // The first turn of a production-list item the person returned carries the
 // person's own note (#962), so it is checked like a message they sent.
 func TestReturnedItemsFirstTurnIsHandedBack_753(t *testing.T) {
+	t.Parallel()
 	fixture := newBoard753(t)
 	fixture.command.Options.AssetListItemID = "item-1"
 	fixture.command.History[2].Content = "清单项被打回。说明：用画板上新放的这张重做"
@@ -221,6 +224,7 @@ func TestReturnedItemsFirstTurnIsHandedBack_753(t *testing.T) {
 }
 
 func TestEachConditionOfTheBoardCheckLetsTheCallRun_753(t *testing.T) {
+	t.Parallel()
 	last := func(fixture *board753) *chat.Message { return &fixture.command.History[2] }
 	layer := func(fixture *board753) *chat.CanvasLayerContext {
 		return &fixture.command.Options.CanvasContext.Layers[0]
@@ -289,6 +293,7 @@ func TestEachConditionOfTheBoardCheckLetsTheCallRun_753(t *testing.T) {
 
 // The canvas turn binds its own snapshot, so it is refused or run by its own rules.
 func TestCanvasTurnIsNotHandedBack_753(t *testing.T) {
+	t.Parallel()
 	fixture := newBoard753(t)
 	fixture.command.Options.InputSource = fixture.schema.Context.CanvasInputSource
 	if result := fixture.run(); strings.Contains(result.Error+result.AgentContent, "view_canvas") {
@@ -298,6 +303,7 @@ func TestCanvasTurnIsNotHandedBack_753(t *testing.T) {
 
 // Other paid tools that read a picture are not checked.
 func TestOnlyImageTo3DToolsAreHandedBack_753(t *testing.T) {
+	t.Parallel()
 	fixture := newBoard753(t)
 	fixture.call(round0Of, "refine_image", `{"prompt":"redraw","reference_handles":["@img1"]}`)
 	result := fixture.run()
@@ -309,6 +315,7 @@ func TestOnlyImageTo3DToolsAreHandedBack_753(t *testing.T) {
 // Once per reply goes by the round, not by the number of calls: calls made side
 // by side are all handed back, and the next round runs.
 func TestBoardCheckCountsRoundsNotCalls_753(t *testing.T) {
+	t.Parallel()
 	old := `{"prompt":"model","reference_handles":["@img1"]}`
 	const single = "create_model_3d_from_image"
 	fixture := newBoard753(t)
@@ -354,6 +361,7 @@ func TestBoardCheckCountsRoundsNotCalls_753(t *testing.T) {
 // Under a round bound, a call is handed back only while the reply still has a
 // round to look at the board and one to call again.
 func TestBoardCheckLeavesRoomUnderTheRoundBound_753(t *testing.T) {
+	t.Parallel()
 	fixture := newBoard753(t)
 	fixture.schema.Agent.MaxToolRoundsPerTurn = 4
 	fixture.command.Call.ID = round1Of
@@ -366,6 +374,7 @@ func TestBoardCheckLeavesRoomUnderTheRoundBound_753(t *testing.T) {
 
 // A call that already has its Task is only observed.
 func TestBoundCallIsNotHandedBack_753(t *testing.T) {
+	t.Parallel()
 	fixture := newBoard753(t)
 	fixture.command.BoundTaskID = "configured-task"
 	fixture.gateway.tasks = []generation.Task{{ID: "configured-task", OwnerID: "owner-a", SessionID: "session-a", State: generation.TaskSucceeded, Offering: fixture.gateway.offerings[0],
@@ -378,6 +387,7 @@ func TestBoundCallIsNotHandedBack_753(t *testing.T) {
 
 // A step already frozen for approval resumes as it is, whatever the board holds.
 func TestPreparedStepIsNotHandedBack_753(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo, err := sqlitetest.Open(filepath.Join(t.TempDir(), "board.db"))
 	if err != nil {

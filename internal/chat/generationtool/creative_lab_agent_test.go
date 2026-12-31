@@ -160,6 +160,7 @@ func (c creativeLabCase) run(t *testing.T) chat.ToolResult {
 }
 
 func TestCreativeLabDesignToolPreparesTheNamedTemplate(t *testing.T) {
+	t.Parallel()
 	c := newCreativeLabCase(t, "budget", "create_creative_lab_design",
 		`{"template":"creative-lab-vinyl-figure-prototype"}`)
 	result := c.run(t)
@@ -177,6 +178,7 @@ func TestCreativeLabDesignToolPreparesTheNamedTemplate(t *testing.T) {
 }
 
 func TestCreativeLabDesignToolRefusesAnUnavailableTemplateWithoutSubmitting(t *testing.T) {
+	t.Parallel()
 	c := newCreativeLabCase(t, "auto", "create_creative_lab_design",
 		`{"template":"creative-lab-figure-prototype"}`, "meshy/creative-lab/figure/prototype")
 	result := c.run(t)
@@ -193,6 +195,7 @@ func TestCreativeLabDesignToolRefusesAnUnavailableTemplateWithoutSubmitting(t *t
 }
 
 func TestCreativeLabBuildToolPairsTheOwnPrototype(t *testing.T) {
+	t.Parallel()
 	c := newCreativeLabCase(t, "manual", "build_creative_lab_item", `{"source_task":"task-figure"}`)
 	c.run(t)
 	if len(c.gateway.prepared) != 1 {
@@ -211,6 +214,7 @@ func TestCreativeLabBuildToolPairsTheOwnPrototype(t *testing.T) {
 // The build follows the session approval mode through the Schema policy: it
 // waits for a human exactly when the policy lists its capability for the mode.
 func TestCreativeLabBuildToolFollowsTheSessionApprovalPolicy(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -229,6 +233,7 @@ func TestCreativeLabBuildToolFollowsTheSessionApprovalPolicy(t *testing.T) {
 }
 
 func TestCreativeLabBuildToolRefusesSourcesItCannotPair(t *testing.T) {
+	t.Parallel()
 	for name, source := range map[string]string{
 		"running prototype":       "task-figure-running",
 		"another session":         "task-figure-other-session",
@@ -257,6 +262,7 @@ func TestCreativeLabBuildToolRefusesSourcesItCannotPair(t *testing.T) {
 // A build stage shares the design tool's capabilities but is not a template:
 // naming its model_id must not run a build without its paired preview.
 func TestCreativeLabDesignToolRefusesABuildStageAsTemplate(t *testing.T) {
+	t.Parallel()
 	c := newCreativeLabCase(t, "auto", "create_creative_lab_design", `{"template":"creative-lab-figure-build"}`)
 	result := c.run(t)
 	if !result.NoSubmission || len(c.gateway.prepared) != 0 || c.gateway.submitCount != 0 {

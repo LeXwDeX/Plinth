@@ -169,6 +169,7 @@ func (session *call1315Session) set(user bool, id, name, value string) {
 }
 
 func TestTransparentBackgroundLastsOneCall1315(t *testing.T) {
+	t.Parallel()
 	for _, id := range []string{call1315Gemini, call1315GPT, call1315Seedream} {
 		session := newCall1315Session(t)
 		before := session.input(session.command("", ""), id, "wide")
@@ -195,6 +196,7 @@ func TestTransparentBackgroundLastsOneCall1315(t *testing.T) {
 }
 
 func TestThePersonsBackgroundWinsOverTheCall1315(t *testing.T) {
+	t.Parallel()
 	session := newCall1315Session(t)
 	session.set(true, call1315GPT, "background", `"opaque"`)
 	got := session.input(session.command("", "transparent"), call1315GPT, "large")
@@ -226,6 +228,7 @@ func TestThePersonsBackgroundWinsOverTheCall1315(t *testing.T) {
 }
 
 func TestAModelWithoutTheSettingIgnoresTheBackground1315(t *testing.T) {
+	t.Parallel()
 	session := newCall1315Session(t)
 	if got := session.input(session.command("", "transparent"), call1315Meshy); got["background"] != nil {
 		t.Errorf("background = %v on a model that does not declare it", got["background"])
@@ -237,6 +240,7 @@ func TestAModelWithoutTheSettingIgnoresTheBackground1315(t *testing.T) {
 }
 
 func TestTransparentPicturesDefaultTo2K1315(t *testing.T) {
+	t.Parallel()
 	type set struct {
 		user     bool
 		id, name string
@@ -284,6 +288,7 @@ func TestTransparentPicturesDefaultTo2K1315(t *testing.T) {
 // GPT Image forces an opaque background under a mask, so a masked edit is no
 // transparent picture and keeps the size it has without the argument.
 func TestAMaskedEditGetsNoTransparentDefault1315(t *testing.T) {
+	t.Parallel()
 	session := newCall1315Session(t)
 	masked := session.command("", "transparent")
 	masked.Call.Arguments = json.RawMessage(`{"prompt":"the helmet","background":"transparent","mask":"mask"}`)
@@ -300,6 +305,7 @@ func TestAMaskedEditGetsNoTransparentDefault1315(t *testing.T) {
 // The 2K value is an advised change on Gemini, so the freeze needs a reason;
 // the report credits the values to the call that asked for them.
 func TestTheTransparentDefaultIsExplained1315(t *testing.T) {
+	t.Parallel()
 	session := newCall1315Session(t)
 	command := session.command("concept_art", "transparent")
 	input, _ := json.Marshal(session.input(command, call1315Gemini))
@@ -338,6 +344,7 @@ func TestTheTransparentDefaultIsExplained1315(t *testing.T) {
 // A transparent picture runs on a model the Schema declares can draw one,
 // unless the person's lock or a named model says otherwise.
 func TestTransparentCallsPickAnAlphaModel1315(t *testing.T) {
+	t.Parallel()
 	session := newCall1315Session(t)
 	all := session.product.List(generation.ImageToImage)
 	alpha := func(offering generation.Offering) bool {

@@ -72,6 +72,7 @@ func newAssetListRunnerTestApplication(t *testing.T, catalogFile string) *Applic
 // #328 PR5d: the runner is assembled only for a declared execution section
 // with enabled=true; the shipped Catalog keeps it off.
 func TestAssetListRunnerIsAssembledOnlyWhenExecutionIsEnabled(t *testing.T) {
+	t.Parallel()
 	disabled := newAssetListRunnerTestApplication(t, "")
 	if disabled.assetListRunner != nil {
 		t.Fatal("the runner was assembled for the shipped disabled execution section")
@@ -87,6 +88,7 @@ func TestAssetListRunnerIsAssembledOnlyWhenExecutionIsEnabled(t *testing.T) {
 // Run counts the runner among its background components and still shuts down
 // promptly: the loop stops with runCtx instead of holding the shutdown open.
 func TestApplicationRunStopsAnEnabledAssetListRunner(t *testing.T) {
+	t.Parallel()
 	application := newAssetListRunnerTestApplication(t,
 		catalogFileWithAssetListExecution(t, true))
 	if application.assetListRunner == nil {

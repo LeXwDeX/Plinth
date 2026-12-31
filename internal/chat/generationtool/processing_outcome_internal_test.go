@@ -14,6 +14,7 @@ import (
 // #358: an unavailable failure without UserFacing copy or a Provider SafeDetail
 // stays a tool execution error. Its internal Detail must not become public.
 func TestProcessingOutcomeDoesNotExposeRawUnavailableDetail(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -44,6 +45,7 @@ func TestProcessingOutcomeDoesNotExposeRawUnavailableDetail(t *testing.T) {
 // #358: a processing step that fails on a model-input limit keeps its original
 // code and the existing error.* Schema message in the turn's language.
 func TestProcessingOutcomeUsesModelInputMessage(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -74,6 +76,7 @@ func TestProcessingOutcomeUsesModelInputMessage(t *testing.T) {
 // #358: without a localizer the model-input refusal still uses the public chat
 // fallback, never the internal detail.
 func TestModelInputDetailWithoutTextsUsesChatFallback(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +95,7 @@ func TestModelInputDetailWithoutTextsUsesChatFallback(t *testing.T) {
 
 // #358: processingResult never exposes a kernel dependency diagnostic either.
 func TestProcessingOutcomeDoesNotExposeKernelDiagnostic(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

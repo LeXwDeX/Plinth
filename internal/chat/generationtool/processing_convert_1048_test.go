@@ -16,6 +16,7 @@ import (
 // the Schema's own sentence naming the formats the services that did take the
 // model deliver, so the person can continue with one of them.
 func TestConvertModelFormatWithoutARouteDoesNotFallBackToAnotherFixedFormat(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	// A saved GLB over Meshy Convert's inline limit: only the local glTF
 	// converters still take it, and they cannot deliver FBX.
@@ -37,6 +38,7 @@ func TestConvertModelFormatWithoutARouteDoesNotFallBackToAnotherFixedFormat(t *t
 
 // The same source still converts to the format the fixed converters deliver.
 func TestConvertModelFormatKeepsTheFixedConverterForItsOwnFormat(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	large := modelTask("large-1", "owner-a", "session-a", h.meshy, "animation", "glb")
 	large.Assets[0].Size = 71 << 20
@@ -50,6 +52,7 @@ func TestConvertModelFormatKeepsTheFixedConverterForItsOwnFormat(t *testing.T) {
 // A model no converter accepts at all is still refused as an incompatible
 // source, not as a missing format route: there is no format to offer instead.
 func TestConvertModelFormatOfAModelNoConverterTakesIsStillSourceIncompatible(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	// An FBX over Meshy Convert's inline limit: the local converters take only
 	// GLB or glTF, so no Offering binds it.
@@ -69,6 +72,7 @@ func TestConvertModelFormatOfAModelNoConverterTakesIsStillSourceIncompatible(t *
 // unsupported argument, possibly after a paid-service question. The refusal
 // names the formats the converters taking the model deliver.
 func TestConvertModelFormatToAFormatNoConverterDeliversNamesTheDeliveredFormats(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.parameterFixture = func(offering generation.Offering) generation.Offering {
 		offering.Enabled = offering.Enabled && offering.ID != "tripo/tripo-v3.1/format-conversion"
@@ -91,6 +95,7 @@ func TestConvertModelFormatToAFormatNoConverterDeliversNamesTheDeliveredFormats(
 // source ("no service accepts this model"); it is still refused for the
 // unsupported argument.
 func TestConvertModelFormatKeepsAConverterWithoutFormatsToName(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.parameterFixture = func(offering generation.Offering) generation.Offering {
 		offering.Enabled = offering.Enabled && offering.ID == "meshy/processing/convert"
@@ -119,6 +124,7 @@ func TestConvertModelFormatKeepsAConverterWithoutFormatsToName(t *testing.T) {
 // not a conflict, on the ordinary Offering order too, and the declared value
 // is what is frozen.
 func TestConvertModelFormatMatchesAFixedFormatWithoutCase(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.parameterFixture = func(offering generation.Offering) generation.Offering {
 		offering.Enabled = offering.Enabled && strings.HasPrefix(string(offering.ID), "local/")

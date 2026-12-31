@@ -108,6 +108,7 @@ func mcpFakeUpstreamClient(t *testing.T) (*Application, generation.OwnerID, *mcp
 // names is carried out, and a picture no legal size covers keeps the service's
 // default.
 func TestMCPMaskedEditFollowsTheFirstPicture1328(t *testing.T) {
+	t.Parallel()
 	application, owner, client := mcpFakeUpstreamClient(t)
 	upload := func(picture image.Image, name string) string {
 		t.Helper()

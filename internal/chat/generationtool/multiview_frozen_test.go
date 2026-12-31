@@ -40,6 +40,7 @@ func qualifiedMultiviewCatalog(t *testing.T) *catalog.Catalog {
 }
 
 func TestMultiviewRealPreparedInputFreezesOrderBytesAndGrantAcrossRestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	root := t.TempDir()
 	dbpath := filepath.Join(root, "state.sqlite")
@@ -225,6 +226,7 @@ func (ids multiviewReferenceFixture) Resolve(context.Context, references.Referen
 }
 
 func TestMultiviewAgentDefaultQuoteUsesManualOrAutomaticGrant(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"manual", "auto"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()

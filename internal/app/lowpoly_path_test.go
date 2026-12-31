@@ -148,6 +148,7 @@ func gamePurposeBudget(t *testing.T, product *catalog.Catalog, purpose, platform
 }
 
 func TestGameCharacterBriefDecimatesAHighDetailModelIntoTheBudget(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, purpose, platform string
 		// faceLimit is the target the Agent gives the decimation: the purpose's upper
@@ -342,6 +343,7 @@ func itoaInt(value int) string {
 // instead: here a Tripo P2 result (the official page names no P-series task as a
 // source), in both languages.
 func TestDecimationRefusesATripoP2SourceBeforePaymentAndNamesTheAlternative(t *testing.T) {
+	t.Parallel()
 	harness, product, log := lowPolyHarness(t)
 	source := submitStep(t, harness, generation.TextTo3D, "tripo/tripo-p2/text-to-3d",
 		`{"prompt":"a game character in an A pose","authorize_extra_credits":true}`, "lowpoly-p2-source", nil)

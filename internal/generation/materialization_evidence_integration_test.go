@@ -23,6 +23,7 @@ import (
 const privateMaterializationSentinel = "https://upstream.invalid/private?signature=materialization-test"
 
 func TestMaterializationFailureEvidenceIncludesTerminalPass(t *testing.T) {
+	t.Parallel()
 	for _, budget := range []int{1, 3} {
 		t.Run("budget_"+strconv.Itoa(budget), func(t *testing.T) {
 			store := newRejectingMaterializationStore(t, -1)
@@ -62,6 +63,7 @@ func TestMaterializationFailureEvidenceIncludesTerminalPass(t *testing.T) {
 }
 
 func TestMaterializationRetrySuccessRetainsSafeFailureEvidence(t *testing.T) {
+	t.Parallel()
 	store := newRejectingMaterializationStore(t, 1)
 	h := newConfiguredHarness(t, completeWithBrokenOptional{}, store, materializationBudget(3))
 	accepted := submitMaterializationEvidenceTask(t, h)
@@ -88,6 +90,7 @@ func TestMaterializationRetrySuccessRetainsSafeFailureEvidence(t *testing.T) {
 }
 
 func TestMaterializationNonRetryableFailureCountsOnePass(t *testing.T) {
+	t.Parallel()
 	h := newConfiguredHarness(t, unexpectedMaterializationMediaAdapter{ProviderPort: completeWithBrokenOptional{}}, nil, func(deps *generation.Dependencies) {
 		// Meshy's default model slots permit any declared media type. Tighten
 		// this fixture's GLB slot to exercise the generic nonretryable branch.
@@ -118,6 +121,7 @@ func TestMaterializationNonRetryableFailureCountsOnePass(t *testing.T) {
 }
 
 func TestMaterializationEvidenceCommitConflictIsAtomic(t *testing.T) {
+	t.Parallel()
 	for _, budget := range []int{1, 3} {
 		for _, conflict := range []string{"version", "lease"} {
 			t.Run("budget_"+strconv.Itoa(budget)+"_"+conflict, func(t *testing.T) {
@@ -420,6 +424,7 @@ func (a countingOpenAdapter) OpenAsset(ctx context.Context, request generation.O
 }
 
 func TestInspectRefusalIsTerminalAndStopsFurtherDownloads(t *testing.T) {
+	t.Parallel()
 	base := newRejectingMaterializationStore(t, 0)
 	store := diagnosedRejectingStore{AssetStore: base, err: diagnosedMaterializationError{stage: "inspect", reason: "xml_size_limit"}}
 	adapter := countingOpenAdapter{ProviderPort: completeWithBrokenOptional{}, mu: &sync.Mutex{}, opens: map[string]int{}}
@@ -445,6 +450,7 @@ func TestInspectRefusalIsTerminalAndStopsFurtherDownloads(t *testing.T) {
 }
 
 func TestWriteStageRefusalStaysRetryable(t *testing.T) {
+	t.Parallel()
 	store := diagnosedRejectingStore{AssetStore: newRejectingMaterializationStore(t, 0), err: diagnosedMaterializationError{stage: "write", reason: "io_failure"}}
 	h := newConfiguredHarness(t, completeWithBrokenOptional{}, store, materializationBudget(3))
 	accepted := submitMaterializationEvidenceTask(t, h)

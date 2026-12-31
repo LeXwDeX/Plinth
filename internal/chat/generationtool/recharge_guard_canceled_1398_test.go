@@ -15,6 +15,7 @@ import (
 // for a person like a failed one, whatever the approval mode; one that proves
 // it was not charged, and a canceled generation, are not.
 func TestCanceledConversionThatMayBeChargedWaitsForAPerson1398(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +59,7 @@ func TestCanceledConversionThatMayBeChargedWaitsForAPerson1398(t *testing.T) {
 // A paid conversion that succeeded without saving a file it was asked for was
 // charged: the Agent does not pay for the format again without a person.
 func TestFinishedConversionWithoutItsFileWaitsForAPerson1398(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

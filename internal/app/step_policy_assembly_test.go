@@ -19,6 +19,7 @@ import (
 // offered, so no session can be put into it by a person and the three Schema
 // modes behave exactly as before.
 func TestDefaultSchemaEnablesTheInternalStepsModeWithoutOfferingIt(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +93,7 @@ func (m *memoryAccountStore) PutAccountSettings(_ context.Context, owner string,
 }
 
 func TestAccountSettingsServiceFollowsTheDeclaredModesAndCapRange(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -123,6 +125,7 @@ func TestAccountSettingsServiceFollowsTheDeclaredModesAndCapRange(t *testing.T) 
 // block's balance accounts when that service is declared, with the top bar's
 // labels.
 func TestStepBalanceAccountsFollowTheMCPStatusBlock(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -165,6 +168,7 @@ func (nativeBalanceSource) Balance(context.Context, string) (float64, error) {
 // #330: the platform Agent's balances come from the shared cache, in the
 // Schema's account order; a failed read is unknown, never zero.
 func TestStepBalancesFromSchemaReadsTheSharedCache(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

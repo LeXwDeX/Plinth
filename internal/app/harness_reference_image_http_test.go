@@ -24,6 +24,7 @@ import (
 // settings, a picture attached to the message reaches retexture_model as its
 // required reference image, through the usual PrepareInput, Grant and Task.
 func TestHarnessReferenceImageFromTheChatReachesTheSelectedOperation(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	application, err := New(Config{
 		Environment:               "development",

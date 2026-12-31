@@ -25,6 +25,7 @@ func (a *bangPreparationAdapter) Start(ctx context.Context, req generation.Start
 }
 
 func TestHyper3DBangPrepareRequiresSameSessionRodinSource(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../catalog/default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

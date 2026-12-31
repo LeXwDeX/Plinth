@@ -34,6 +34,7 @@ func (r *switchableRegistry) Provider(offering generation.Offering) (generation.
 // Schema reason (the wording is the Catalog's, per language); the adapter key
 // goes to the log only. The class stays internal and is not retried.
 func TestUnregisteredAdapterFailsWithTheSchemaReasonAndNoAdapterKey1169(t *testing.T) {
+	t.Parallel()
 	logs := &lockedBuffer{}
 	registry := &switchableRegistry{}
 	h := newConfiguredHarness(t, mock.New(), nil, func(dependencies *generation.Dependencies) {
@@ -106,6 +107,7 @@ func TestUnregisteredAdapterFailsWithTheSchemaReasonAndNoAdapterKey1169(t *testi
 // same way: a Schema reason (the one that warns of a possible charge, #1196),
 // no adapter key in the failure or its events.
 func TestUnregisteredAdapterAfterStartFailsWithTheSchemaReason1169(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	for steps := 1; steps <= 6; steps++ {
 		logs := &lockedBuffer{}
@@ -172,6 +174,7 @@ func TestUnregisteredAdapterAfterStartFailsWithTheSchemaReason1169(t *testing.T)
 // gone by the time the refetch Task starts, the refetch fails with the Schema
 // reason, and the log names the refetch Task that failed, not its source.
 func TestUnregisteredAdapterFailsARefetchWithTheSchemaReason1169(t *testing.T) {
+	t.Parallel()
 	logs := &lockedBuffer{}
 	registry := &switchableRegistry{}
 	var store *switchableStore

@@ -41,6 +41,7 @@ func enabledImageGroupCatalog(t *testing.T) *catalog.Catalog {
 }
 
 func TestImageGroupAgentUsesSchemaGrantAndFrozenGroupSource(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"create_multiview_images", "edit_multiview_images"} {
 		modes := []string{"auto"}
 		if name == "create_multiview_images" {

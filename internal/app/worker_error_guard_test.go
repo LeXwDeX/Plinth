@@ -26,6 +26,7 @@ import (
 // process exited. Now the second Task fails (submission_unknown), HTTP keeps
 // answering, readiness stays green and a concurrent Task completes.
 func TestWorkerErrorDoesNotStopHTTPServer(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	probe, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

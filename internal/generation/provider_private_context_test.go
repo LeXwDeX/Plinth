@@ -29,6 +29,7 @@ var (
 // 在同一个公开 Task/Attempt 内往返。内核不解析其内容、不为子任务创建新的
 // Task/Attempt，子任务记录中的失败也不会改变已满足必需产物的父任务结果。
 func TestProviderPrivateChildRecordsStayOpaqueInOnePublicTask(t *testing.T) {
+	t.Parallel()
 	adapter := &childContextAdapter{}
 	harness := newHarness(t, adapter, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{

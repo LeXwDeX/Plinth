@@ -34,6 +34,7 @@ func standaloneScenario(t *testing.T, prepared generation.PreparedInput, key str
 }
 
 func TestAcceptanceStandaloneRequiresExactFrozenScope(t *testing.T) {
+	t.Parallel()
 	m := acceptanceManifest{OwnerID: "owner", SourceSHA: strings.Repeat("a", 40), Address: "127.0.0.1:24567", CatalogFile: "catalog", WebAssetsRoot: "web"}
 	s := standaloneScenario(t, generation.PreparedInput{ID: "prepared", OwnerID: "owner", SessionID: "session", OfferingID: "tripo/geometry/smartsegment-model", OfferingRevision: "revision", Capability: "mesh-segmentation", InputHash: strings.Repeat("b", 64)}, "standalone-intent-1")
 	m.Scenarios = []acceptanceScenario{s}
@@ -62,6 +63,7 @@ func TestAcceptanceStandaloneRequiresExactFrozenScope(t *testing.T) {
 }
 
 func TestAcceptanceStandaloneBindsInputAndKeepsOneStartAcrossRestart(t *testing.T) {
+	t.Parallel()
 	for _, entry := range []struct {
 		capability generation.Capability
 		offering   generation.OfferingID
@@ -224,6 +226,7 @@ func TestAcceptanceStandaloneBindsInputAndKeepsOneStartAcrossRestart(t *testing.
 }
 
 func TestAcceptanceTripoRetainsPreAdmissionAndPreparationPorts(t *testing.T) {
+	t.Parallel()
 	adapter, err := tripo.New(tripo.Config{BaseURL: "https://example.invalid", APIKey: "test"})
 	if err != nil {
 		t.Fatal(err)
@@ -249,6 +252,7 @@ func TestAcceptanceTripoRetainsPreAdmissionAndPreparationPorts(t *testing.T) {
 // candidate through the Meshy dependency binding, and every prototype checks
 // the owned source image bytes before admission; the wrapper must keep both.
 func TestAcceptanceMeshyRetainsCreativeLabAdmissionPorts(t *testing.T) {
+	t.Parallel()
 	adapter, err := meshy.New(meshy.Config{BaseURL: "https://example.invalid", APIKey: "test"})
 	if err != nil {
 		t.Fatal(err)

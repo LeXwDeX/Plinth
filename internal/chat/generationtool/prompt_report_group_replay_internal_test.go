@@ -33,6 +33,7 @@ func (f groupReplayThreeViews) Groups(context.Context, string, string) ([]chat.T
 // prompt-report replay must rebuild that same filtered list, or the counts
 // differ and the report is lost on resume.
 func TestPromptReplayOfAGroupKeepsOnlyTheViewsTheOfferingTook(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

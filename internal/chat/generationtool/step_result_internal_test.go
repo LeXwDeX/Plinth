@@ -67,6 +67,7 @@ func agentStanding() executiongrant.StepSummary {
 // orchestrator hands the model its Error text, so the failure receipt is built
 // with the steps object inside instead of leaving the model without it.
 func TestAttachStepStandingWritesIntoAPureErrorResult(t *testing.T) {
+	t.Parallel()
 	executor, command, store := standingExecutor(t, agentStanding(), nil)
 	result := chat.ToolResult{Error: "the model report is not readable", NoSubmission: true}
 	executor.attachStepStanding(context.Background(), command, &result, nil)
@@ -90,6 +91,7 @@ func TestAttachStepStandingWritesIntoAPureErrorResult(t *testing.T) {
 // A wait has no receipt for the model yet, and a result with no text at all
 // has nothing to attach to.
 func TestAttachStepStandingLeavesWaitResultsAlone(t *testing.T) {
+	t.Parallel()
 	for name, result := range map[string]chat.ToolResult{
 		"suspend":    {AgentContent: `{"success":true,"error":"waiting"}`, Suspend: true},
 		"await-task": {AgentContent: `{"success":true,"error":"waiting"}`, AwaitTask: true},
@@ -109,6 +111,7 @@ func TestAttachStepStandingLeavesWaitResultsAlone(t *testing.T) {
 // A result that already owns the key keeps its value, and one whose content is
 // not a JSON object is left as it is; neither needs a read of the standing.
 func TestAttachStepStandingLeavesContentItCannotExtend(t *testing.T) {
+	t.Parallel()
 	for name, content := range map[string]string{
 		"existing key":  `{"success":true,"steps":{"mode":"cap","used":9}}`,
 		"not an object": "not json",
@@ -127,6 +130,7 @@ func TestAttachStepStandingLeavesContentItCannotExtend(t *testing.T) {
 // An unreadable standing never guesses a number: a session outside the steps
 // mode answers ErrInvalid and any other failure leaves the result unchanged.
 func TestAttachStepStandingLeavesTheResultWhenTheStandingIsUnreadable(t *testing.T) {
+	t.Parallel()
 	for name, readErr := range map[string]error{
 		"outside the steps mode": executiongrant.ErrInvalid,
 		"read failure":           errors.New("step store unavailable"),

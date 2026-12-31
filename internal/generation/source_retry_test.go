@@ -12,6 +12,7 @@ import (
 // continue, a failed chat step's regenerate) is judged by one rule: bind the
 // source as today's rules do and compare with what the earlier attempt froze.
 func TestJudgeSourceRetry(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
 	withFile := modelSourceOffering(expiringTaskParameter(),
 		Parameter{Name: "source_asset", Type: "asset", Semantic: schema.SemanticSourceAsset})

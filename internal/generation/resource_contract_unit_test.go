@@ -11,6 +11,7 @@ import (
 func minimum(value int) *int { return &value }
 
 func TestConditionalRequiredOutputUsesFrozenInput(t *testing.T) {
+	t.Parallel()
 	offering := Offering{Outputs: []AssetRequirement{
 		{Role: "image", Variant: "front", Delivery: AssetDeliveryRequired, Minimum: minimum(1), RequiredWhen: &schema.ParameterCondition{Parameter: "front_prompt", Operator: "present"}},
 		{Role: "image", Variant: "left", Delivery: AssetDeliveryRequired, Minimum: minimum(1), RequiredWhen: &schema.ParameterCondition{Parameter: "left_prompt", Operator: "present"}},
@@ -37,6 +38,7 @@ func TestConditionalRequiredOutputUsesFrozenInput(t *testing.T) {
 // A select-driven format freezes exactly the slot of the chosen value; the
 // other format's slot can neither block success nor stand in for it.
 func TestConditionalRequiredOutputFollowsFrozenSelectValue(t *testing.T) {
+	t.Parallel()
 	offering := Offering{Outputs: []AssetRequirement{
 		{Role: "model", Variant: "glb", Delivery: AssetDeliveryRequired, Minimum: minimum(1), RequiredWhen: &schema.ParameterCondition{Parameter: "output_format", Operator: "equals", Value: json.RawMessage(`"glb"`)}},
 		{Role: "bundle", Variant: "zip", Delivery: AssetDeliveryRequired, Minimum: minimum(1), RequiredWhen: &schema.ParameterCondition{Parameter: "output_format", Operator: "equals", Value: json.RawMessage(`"zip"`)}},
@@ -66,6 +68,7 @@ func TestConditionalRequiredOutputFollowsFrozenSelectValue(t *testing.T) {
 }
 
 func TestRequirementForClaimPrefersMostSpecificMatch(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{
 		{Role: "model", VariantPrefix: "basic_animations.", Delivery: AssetDeliveryBackground, Minimum: minimum(0)},
 		{Role: "model", VariantPrefix: "rigged_character", Delivery: AssetDeliveryRequired, Minimum: minimum(1)},
@@ -92,6 +95,7 @@ func TestRequirementForClaimPrefersMostSpecificMatch(t *testing.T) {
 }
 
 func TestRequirementForClaimLegacyMatchesAnyVariant(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{{Role: "model", Minimum: minimum(1)}}
 	claim, ok := requirementForClaim(requirements, "model", "glb")
 	if !ok || claim.Role != "model" {
@@ -100,6 +104,7 @@ func TestRequirementForClaimLegacyMatchesAnyVariant(t *testing.T) {
 }
 
 func TestRequirementForClaimLongerPrefixWins(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{
 		{Role: "model", VariantPrefix: "animation_", Minimum: minimum(1)},
 		{Role: "model", VariantPrefix: "animation_extra_", Minimum: minimum(1)},
@@ -111,6 +116,7 @@ func TestRequirementForClaimLongerPrefixWins(t *testing.T) {
 }
 
 func TestRequirementEffectiveMinimumPreservesLegacyCoercion(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		requirement AssetRequirement
 		expected    int
@@ -132,6 +138,7 @@ func TestRequirementEffectiveMinimumPreservesLegacyCoercion(t *testing.T) {
 }
 
 func TestConditionalRequiredClaimAllowsAbsenceButChecksReturnedArtifact(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{
 		{Role: "model", Variant: "glb", Delivery: AssetDeliveryRequired, Minimum: minimum(1)},
 		{Role: "texture", VariantPrefix: "material.", Delivery: AssetDeliveryRequired, Minimum: minimum(0)},
@@ -154,6 +161,7 @@ func TestConditionalRequiredClaimAllowsAbsenceButChecksReturnedArtifact(t *testi
 }
 
 func TestRequirementBlocksSuccess(t *testing.T) {
+	t.Parallel()
 	if !requirementBlocksSuccess(AssetRequirement{Role: "model"}) {
 		t.Fatal("legacy must block")
 	}
@@ -171,6 +179,7 @@ func TestRequirementBlocksSuccess(t *testing.T) {
 // TestValidateClaimsKeepsLegacyMessageByteForByte 覆盖 §3.4：旧语义
 // （delivery 为空）下的成功门槛错误信息与现状逐字节等价。
 func TestValidateClaimsKeepsLegacyMessageByteForByte(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{{Role: "model", Minimum: minimum(2)}}
 	claims := []ArtifactClaim{
 		{ID: "a", Role: "model", Locator: "https://assets.test/a.glb"},
@@ -183,6 +192,7 @@ func TestValidateClaimsKeepsLegacyMessageByteForByte(t *testing.T) {
 }
 
 func TestValidateClaimsCountsPerVariantOneToOne(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{
 		{Role: "model", Variant: "hero", Delivery: AssetDeliveryRequired, Minimum: minimum(1)},
 		{Role: "model", Variant: "side", Delivery: AssetDeliveryRequired, Minimum: minimum(1)},
@@ -204,6 +214,7 @@ func TestValidateClaimsCountsPerVariantOneToOne(t *testing.T) {
 }
 
 func TestValidateClaimsIgnoresMissingOptionalDeliveries(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{
 		{Role: "model", VariantPrefix: "hero_", Delivery: AssetDeliveryRequired, Minimum: minimum(1)},
 		{Role: "model", VariantPrefix: "extras.", Delivery: AssetDeliveryBackground, Minimum: minimum(0)},
@@ -218,6 +229,7 @@ func TestValidateClaimsIgnoresMissingOptionalDeliveries(t *testing.T) {
 }
 
 func TestValidateClaimsReportsGroupAtomically(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{
 		{Role: "model", Variant: "hero_a", Delivery: AssetDeliveryRequired, Minimum: minimum(1), Group: "pair"},
 		{Role: "model", Variant: "hero_b", Delivery: AssetDeliveryRequired, Minimum: minimum(1), Group: "pair"},
@@ -236,6 +248,7 @@ func TestValidateClaimsReportsGroupAtomically(t *testing.T) {
 // TestAssignRequiredOutputsKeepsLegacyMessageByteForByte 覆盖 §3.4：
 // 旧语义下持久资产分配错误信息与现状逐字节等价。
 func TestAssignRequiredOutputsKeepsLegacyMessageByteForByte(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{{Role: "model", Minimum: minimum(1)}}
 	err := assignRequiredOutputs(requirements, nil)
 	if err == nil || err.Error() !=
@@ -245,6 +258,7 @@ func TestAssignRequiredOutputsKeepsLegacyMessageByteForByte(t *testing.T) {
 }
 
 func TestAssignRequiredOutputsMarksFirstByOrdinalThenID(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{
 		{Role: "model", VariantPrefix: "hero_", Delivery: AssetDeliveryRequired, Minimum: minimum(2)},
 		{Role: "model", VariantPrefix: "extras.", Delivery: AssetDeliveryBackground, Minimum: minimum(0)},
@@ -271,6 +285,7 @@ func TestAssignRequiredOutputsMarksFirstByOrdinalThenID(t *testing.T) {
 }
 
 func TestAssignRequiredOutputsDoesNotShareAssetsAcrossSlots(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{
 		{Role: "model", Variant: "hero", Delivery: AssetDeliveryRequired, Minimum: minimum(1)},
 		{Role: "model", Variant: "side", Delivery: AssetDeliveryRequired, Minimum: minimum(1)},
@@ -286,6 +301,7 @@ func TestAssignRequiredOutputsDoesNotShareAssetsAcrossSlots(t *testing.T) {
 }
 
 func TestAssignRequiredOutputsFailsShortRequiredPrefix(t *testing.T) {
+	t.Parallel()
 	requirements := []AssetRequirement{
 		{Role: "model", VariantPrefix: "rigged_character", Delivery: AssetDeliveryRequired, Minimum: minimum(1)},
 	}
@@ -303,6 +319,7 @@ func TestAssignRequiredOutputsFailsShortRequiredPrefix(t *testing.T) {
 }
 
 func TestAssetDeliveryDerivesFromDeclarations(t *testing.T) {
+	t.Parallel()
 	outputs := []AssetRequirement{
 		{Role: "model", VariantPrefix: "rigged_character", Delivery: AssetDeliveryRequired, Minimum: minimum(1)},
 		{Role: "model", VariantPrefix: "basic_animations.", Delivery: AssetDeliveryBackground, Minimum: minimum(0)},

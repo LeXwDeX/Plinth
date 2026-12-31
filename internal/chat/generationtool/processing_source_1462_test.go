@@ -32,6 +32,7 @@ func firstRodinHistory(text string) []chat.Message {
 }
 
 func TestAPictureHandleKeepsTheSelectedModelChecked(t *testing.T) {
+	t.Parallel()
 	h := twoRodins(t)
 	result, _ := h.runWith("owner-a", "session-a", "process_model", secondArguments, twoRodinHistory("参考 @img1 分割这个模型"), firstSelected)
 	if !result.NoSubmission || len(h.gateway.frozen) != 0 || h.content(result)["source_confirmation_required"] != true {
@@ -40,6 +41,7 @@ func TestAPictureHandleKeepsTheSelectedModelChecked(t *testing.T) {
 }
 
 func TestAModelMadeInThisReplyAsksUnlessThePersonWantedOne(t *testing.T) {
+	t.Parallel()
 	for text, asks := range map[string]bool{
 		"用 @img1 给这个模型分割成部件":                          true,
 		"给它生成一个新贴图再分割":                                true,
@@ -84,6 +86,7 @@ func TestAModelMadeInThisReplyAsksUnlessThePersonWantedOne(t *testing.T) {
 }
 
 func TestSeveralModelsAndNoneSelectedAsksOnce(t *testing.T) {
+	t.Parallel()
 	h := twoRodins(t)
 	result, _ := h.runWith("owner-a", "session-a", "process_model", secondArguments, twoRodinHistory("分割成部件"), chat.TurnOptions{})
 	content := h.content(result)
@@ -107,6 +110,7 @@ func TestSeveralModelsAndNoneSelectedAsksOnce(t *testing.T) {
 
 // A plan of free local steps has no cost to protect: only a paid one asks.
 func TestAPlanOfFreeStepsDoesNotAskForItsModel(t *testing.T) {
+	t.Parallel()
 	for steps, asks := range map[string]bool{
 		`[{"capability":"model-split","parameters":{"mode":"primitive"}}]`:        false,
 		`[{"capability":"remesh","parameters":{"target_polycount":20000}}]`:       true,
@@ -132,6 +136,7 @@ func TestAPlanOfFreeStepsDoesNotAskForItsModel(t *testing.T) {
 }
 
 func TestOneModelNeedsNoQuestion(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task { return []generation.Task{rodinTask(h)} })
 	h.nothingSelected = true
 	arguments := strings.Replace(unnamedArguments, "{", `{"source_task_id":"@model1",`, 1)
@@ -141,6 +146,7 @@ func TestOneModelNeedsNoQuestion(t *testing.T) {
 }
 
 func TestTheResultNamesTheModelItUsed(t *testing.T) {
+	t.Parallel()
 	h := twoRodins(t)
 	result, _ := h.runWith("owner-a", "session-a", "process_model", secondArguments, twoRodinHistory("把 @model2 分割成部件"), firstSelected)
 	source, _ := h.content(result)["source_model"].(map[string]any)
@@ -152,6 +158,7 @@ func TestTheResultNamesTheModelItUsed(t *testing.T) {
 // The person's request is the message before the Agent's own question, and an
 // approved plan's or a list item's text is the service's: neither asks again.
 func TestAModelMadeForAnEarlierRequestIsNotAskedAbout(t *testing.T) {
+	t.Parallel()
 	asked := append(firstRodinHistory("做一个新模型然后分割成部件"),
 		chat.Message{Role: "assistant", Content: "要什么风格？"}, chat.Message{Role: "user", Content: "卡通"})
 	done := append(firstRodinHistory("做一个新模型"), madeSecond(), chat.Message{Role: "user", Content: "分割这个模型"})
@@ -179,6 +186,7 @@ func TestAModelMadeForAnEarlierRequestIsNotAskedAbout(t *testing.T) {
 // A paid step of this reply ran on @model2 after the person agreed to it, asked
 // by another tool; the next step on its result does not ask again.
 func TestAChainIsAskedAboutOnce(t *testing.T) {
+	t.Parallel()
 	for _, options := range []chat.TurnOptions{{}, firstSelected} {
 		h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 			second, third := rodinTask(h), rodinTask(h)
@@ -203,6 +211,7 @@ func TestAChainIsAskedAboutOnce(t *testing.T) {
 // An answer that names another model is no yes to the one the Agent repeats,
 // and a model named by its version is named.
 func TestAnAnswerForAnotherModelIsNotAYes(t *testing.T) {
+	t.Parallel()
 	for _, options := range []chat.TurnOptions{{}, firstSelected} {
 		for answer, asks := range map[string]bool{"@model1": true, "3D v1": true, "用3Dv1": true, "3D v2": false, "用3Dv2": false, "可以": false} {
 			h := twoRodins(t)
@@ -231,6 +240,7 @@ func TestAnAnswerForAnotherModelIsNotAYes(t *testing.T) {
 // A direction card's option may name its model in the description only; the
 // answer carries the label, and the person is not asked again.
 func TestAPickedOptionThatNamesItsModelIsNotAskedAgain(t *testing.T) {
+	t.Parallel()
 	for _, options := range []chat.TurnOptions{{}, {Selection: []chat.Attachment{
 		{Handle: "@model2", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "rodin-2"}}}} {
 		for description, asks := range map[string]bool{"用 @model1 做": false, "用 @model2 做": true, "": true} {
@@ -267,6 +277,7 @@ func TestAPickedOptionThatNamesItsModelIsNotAskedAgain(t *testing.T) {
 // A call handed back to the Agent and made again in the same reply (#1463) put
 // no question to the person: their next message is no yes to its model.
 func TestACorrectedCallIsNoAnsweredQuestion(t *testing.T) {
+	t.Parallel()
 	for _, options := range []chat.TurnOptions{{}, firstSelected} {
 		for _, corrected := range []bool{true, false} {
 			h := twoRodins(t)

@@ -65,19 +65,23 @@ func (s *reportFailOnceStore) Put(ctx context.Context, w generation.AssetWrite) 
 }
 
 func TestPrintReportRealSQLiteRestartCASAndOwnedDelivery(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"analysis-error", "analysis-unknown", "repair-not-reported", "repair-reported"} {
 		t.Run(kind, func(t *testing.T) { runPrintReport(t, kind, false) })
 	}
 }
 func TestPrintReportMissingRequiredReportNeverClaimsSuccess(t *testing.T) {
+	t.Parallel()
 	runPrintReport(t, "analysis-missing-report", false)
 }
 
 func TestPrintReportMissingRequiredModelNeverClaimsSuccess(t *testing.T) {
+	t.Parallel()
 	runPrintReport(t, "repair-missing-model", false)
 }
 
 func TestPrintReportCASFailureNeverRepeatsPaidSubmission(t *testing.T) {
+	t.Parallel()
 	runPrintReport(t, "repair-reported", true)
 }
 

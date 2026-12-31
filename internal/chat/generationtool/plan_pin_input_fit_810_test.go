@@ -22,6 +22,7 @@ import (
 // the purpose's recommendation): resolution goes on to the layers below and the
 // step runs on an Offering that takes the mask. A pin that takes the mask stays.
 func TestAPlanPinThatCannotBindTheMaskDoesNotRefuseTheContinuation810(t *testing.T) {
+	t.Parallel()
 	const (
 		plainID  = "vendor/plain/image-to-image"
 		maskedID = "vendor/masked/image-to-image"

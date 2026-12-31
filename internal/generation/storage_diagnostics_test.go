@@ -15,6 +15,7 @@ func (hostileStorageDiagnostic) StorageDiagnostic() AssetStorageDiagnostic {
 }
 
 func TestInlineDiagnosticNeverFormatsRawErrorAndAllowlistsAdapterFields(t *testing.T) {
+	t.Parallel()
 	var output bytes.Buffer
 	module := &Module{logger: slog.New(slog.NewJSONHandler(&output, nil))}
 	module.logInlineStorageFailure(Task{ID: "public-task"}, &Attempt{ID: "attempt"}, "store", "store_failed", 32, 64, "image/png", hostileStorageDiagnostic{})
@@ -31,6 +32,7 @@ func TestInlineDiagnosticNeverFormatsRawErrorAndAllowlistsAdapterFields(t *testi
 
 // The typed inspection limits reach the log by name (#72, #81).
 func TestInspectionLimitReasonsAreAllowlisted(t *testing.T) {
+	t.Parallel()
 	for _, reason := range []string{"xml_size_limit", "xml_token_limit", "xml_depth_limit", "usdc_size_limit", "inspection_work_limit", "non_finite_float"} {
 		if got := safeStorageDiagnostic(AssetStorageDiagnostic{Stage: "inspect", Reason: reason, Errno: "other"}).Reason; got != reason {
 			t.Errorf("reason %q logged as %q", reason, got)
@@ -40,6 +42,7 @@ func TestInspectionLimitReasonsAreAllowlisted(t *testing.T) {
 
 // #386: every archive rule names itself in the log instead of archive_rejected.
 func TestArchiveRuleReasonsAreAllowlisted(t *testing.T) {
+	t.Parallel()
 	for _, reason := range []string{
 		"zip_footer_invalid", "zip_directory_invalid", "zip_layout_invalid", "zip_local_header_invalid",
 		"zip_descriptor_invalid", "zip64_invalid", "zip_extra_invalid", "zip_unsupported_structure", "zip_truncated",

@@ -80,6 +80,7 @@ func hyper3dRetryTask(t *testing.T, h *harness, id generation.TaskID) generation
 // on the upstream's explicit "not now", a 503 with Retry-After. The first
 // create is refused, the second is accepted, and the task never fails.
 func TestHyper3DSubmit503WithRetryAfterIsRetriedWhenDeclared(t *testing.T) {
+	t.Parallel()
 	h, id, creates := hyper3dRetryHarness(t, "fake-service-unavailable", 1)
 	h.reconcile(t)
 	if task := hyper3dRetryTask(t, h, id); task.State != generation.TaskQueued {
@@ -98,6 +99,7 @@ func TestHyper3DSubmit503WithRetryAfterIsRetriedWhenDeclared(t *testing.T) {
 // is ended as an ambiguous submission: counted as possibly charged, offered
 // no retry.
 func TestHyper3DSubmit503RetriesExhaustedEndAmbiguous(t *testing.T) {
+	t.Parallel()
 	h, id, creates := hyper3dRetryHarness(t, "fake-service-unavailable", 0)
 	h.reconcile(t)
 	h.reconcile(t)
@@ -120,6 +122,7 @@ func TestHyper3DSubmit503RetriesExhaustedEndAmbiguous(t *testing.T) {
 // A 5xx is not a refusal: the task ends at once as an ambiguous submission and
 // the create is never sent again.
 func TestHyper3DSubmitAcceptedThen502IsNeverResent(t *testing.T) {
+	t.Parallel()
 	h, id, creates := hyper3dRetryHarness(t, "fake-accepted-502", 0)
 	h.reconcile(t)
 	h.reconcile(t)

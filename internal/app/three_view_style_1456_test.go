@@ -10,6 +10,7 @@ import (
 // style Skill was not used for it, in the turn's language; an instruction Skill,
 // which the turn does follow, is not reported.
 func TestAThreeViewReceiptSaysTheStyleSkillWasNotUsed1456(t *testing.T) {
+	t.Parallel()
 	rig := newSkillRig(t)
 	messages := rig.app.schema.Chat.Skills.Directory.Messages
 	note, _, _ := strings.Cut(strings.ReplaceAll(messages.ThreeViewNotApplied, "{name}", "修图"), "：")

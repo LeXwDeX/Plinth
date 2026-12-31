@@ -30,6 +30,7 @@ const (
 // carries ErrQuotaExhausted with the class of the 429. Another connection that
 // saw no used-up quota keeps reading the same 503 as transient.
 func TestChatGatewayMuteAfterUsedUpQuotaIsTheQuota(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +107,7 @@ func TestChatGatewayMuteAfterUsedUpQuotaIsTheQuota(t *testing.T) {
 // The memory holds for the declared window only, and a 503 that names no
 // declared marker or another status is never the quota.
 func TestChatQuotaMemoryWindowAndMarkers(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	read := func(status int, body []byte) (string, bool) {
 		if status == http.StatusTooManyRequests && strings.Contains(string(body), "quota_exceeded") {

@@ -17,6 +17,7 @@ import (
 // the same authorization, the Agent is told to prepare it again, and the
 // budget reservation goes back to the plan.
 func TestStalePreparedInputIsAReadableResult516(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, repo := budgetHarness(t, "refine_image", "text-to-image")
 	createActiveBudgetPlan(t, repo, "pb-stale", 15, "text-to-image")
 	gateway.submitErr = &generation.Error{Code: generation.ErrConflict, Operation: "submit_prepared",
@@ -43,6 +44,7 @@ func TestStalePreparedInputIsAReadableResult516(t *testing.T) {
 // A submission whose outcome is unknown keeps the old answer: an error without
 // NoSubmission, so the turn keeps the call for a replay that finds the Task.
 func TestUnknownPreparedSubmissionStaysUnknown516(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, repo := budgetHarness(t, "refine_image", "text-to-image")
 	createActiveBudgetPlan(t, repo, "pb-unknown", 15, "text-to-image")
 	gateway.submitErr = &generation.Error{Code: generation.ErrConflict, Operation: "submit_prepared",

@@ -33,6 +33,7 @@ func heldRepeat(t *testing.T, h *failedJobHarness, task generation.Task) bool {
 // restart, while the person can still retry it in one step. With the system's
 // own resend (#1215) no upstream task is made after the one that charged.
 func TestChargedTripoFailureHoldsTheRepeatAcrossARestart(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		scenario func(int32) string
 		creates  int32
@@ -66,6 +67,7 @@ func TestChargedTripoFailureHoldsTheRepeatAcrossARestart(t *testing.T) {
 // failed: the Task has no result, so the repeat waits for a person too. One
 // charged conversion is sent again once, and the generation never is.
 func TestFailedConversionOfAPaidModelHoldsTheRepeat(t *testing.T) {
+	t.Parallel()
 	for scenario, wantConverts := range map[string]int32{"convert-task-failed-charged": 2, "convert-task-failed": 6} {
 		t.Run(scenario, func(t *testing.T) {
 			h, upstream, id := failedJobTask(t, always(""), nil)

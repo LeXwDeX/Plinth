@@ -128,6 +128,7 @@ func carrying1447(rounds []upstreamBody, text string) (count int) {
 // instruction Skill of the turn that asked, in every round, whatever the page
 // has picked by then; the picture prompt never carries it.
 func TestContinuedTurnKeepsTheInstructionSkill1447(t *testing.T) {
+	t.Parallel()
 	rig := newSkillRig(t)
 	for name, run := range map[string]func() []upstreamBody{
 		"card answer": func() []upstreamBody {
@@ -155,6 +156,7 @@ func TestContinuedTurnKeepsTheInstructionSkill1447(t *testing.T) {
 
 // #1447, #321: the system Skill that binds a tool is one request; the turn after its card does not ask for it again.
 func TestContinuedTurnDoesNotRepeatAToolSkill1447(t *testing.T) {
+	t.Parallel()
 	rig := newSkillRig(t)
 	const directive = "【所选技能】"
 	choice, opening := rig.card("system-three-view", sunburst1447)
@@ -171,6 +173,7 @@ func TestContinuedTurnDoesNotRepeatAToolSkill1447(t *testing.T) {
 // not, the step runs on that model without the style and the Agent is told;
 // nothing is refused and no other model runs.
 func TestContinuedTurnAppliesTheStyleSkillOnlyWhereTheDecidedModelTakesIt1447(t *testing.T) {
+	t.Parallel()
 	rig := newSkillRig(t)
 	card := func(model string) func() []upstreamBody {
 		return func() []upstreamBody {
@@ -211,6 +214,7 @@ func TestContinuedTurnAppliesTheStyleSkillOnlyWhereTheDecidedModelTakesIt1447(t 
 
 // #1447: a Skill deleted while the card or the plan waited leaves the turn as without one.
 func TestContinuedTurnGoesOnWithoutADeletedSkill1447(t *testing.T) {
+	t.Parallel()
 	for name, pick := range map[string]func(*skillRig) string{
 		"instruction": func(rig *skillRig) string { return rig.howto },
 		"style":       func(rig *skillRig) string { return rig.style },

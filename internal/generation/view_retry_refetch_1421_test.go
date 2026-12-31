@@ -135,6 +135,7 @@ func (w *viewWorld1421) replace(t *testing.T) {
 // A failed view is not paid for again while its picture is fetched for free, nor
 // once that delivered; any other end gives the retry back.
 func TestViewRetryWaitsForTheRefetch1421(t *testing.T) {
+	t.Parallel()
 	for _, end := range []string{"failed", "canceled", "deleted", "delivered"} {
 		t.Run(end, func(t *testing.T) {
 			w := newViewWorld1421(t)
@@ -180,6 +181,7 @@ func TestViewRetryWaitsForTheRefetch1421(t *testing.T) {
 
 // A retry accepted before the refetch started is stopped before it is submitted.
 func TestApprovedViewRetryWaitsForTheRefetch1421(t *testing.T) {
+	t.Parallel()
 	for _, end := range []string{"failed", "deleted", "delivered"} {
 		t.Run(end, func(t *testing.T) {
 			w := newViewWorld1421(t)
@@ -226,6 +228,7 @@ func TestApprovedViewRetryWaitsForTheRefetch1421(t *testing.T) {
 // A retry whose approval was not used when the picture came for free leaves the
 // view replaceable in one step, and is never submitted.
 func TestUnusedViewApprovalIsGivenBackAfterTheDelivery1421(t *testing.T) {
+	t.Parallel()
 	for _, approved := range []bool{false, true} {
 		w := newViewWorld1421(t)
 		paid := meteredTasks(t, w.harness)
@@ -261,6 +264,7 @@ func (failedRefetchRead1421) AttemptRefetch(context.Context, generation.OwnerID,
 }
 
 func TestNothingIsPaidWhenTheRefetchCannotBeRead1421(t *testing.T) {
+	t.Parallel()
 	w := newViewWorld1421(t)
 	paid := meteredTasks(t, w.harness)
 	w.runtime.Generation = failedRefetchRead1421{w.module}
@@ -284,6 +288,7 @@ func TestNothingIsPaidWhenTheRefetchCannotBeRead1421(t *testing.T) {
 // A later attempt is held by the refetch of an earlier one, also when that
 // failed Task was deleted, and a retry left before its approval asks for none.
 func TestEarlierAttemptsRefetchHoldsTheView1421(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newViewWorld1421(t)
 	if _, err := w.runtime.RestartStep(ctx, "owner-a", w.run.ID, "front", 0); err != nil {

@@ -51,6 +51,7 @@ func (h *processingHarness) cards(repo *sqlite.Repository) []chat.Choice {
 }
 
 func TestTwoCompatibleServicesOpenAChoiceCardInsteadOfChoosing(t *testing.T) {
+	t.Parallel()
 	h, repo := choiceHarness(t, "auto")
 	result, _ := h.run("process_model", `{"step":"mesh-segmentation","source_task_id":"rodin-1"}`)
 	if !result.NoSubmission || result.Suspend || len(h.gateway.frozen) != 0 || h.gateway.submitCount != 0 {
@@ -111,6 +112,7 @@ func TestTwoCompatibleServicesOpenAChoiceCardInsteadOfChoosing(t *testing.T) {
 }
 
 func TestDefaultAndUnknownServiceAndSingleCompatibleService(t *testing.T) {
+	t.Parallel()
 	h, repo := choiceHarness(t, "auto")
 	// "Any is fine": the first compatible Offering in Schema order runs.
 	result, _ := h.run("process_model", `{"step":"mesh-segmentation","source_task_id":"rodin-1","use_default_offering":true}`)
@@ -139,6 +141,7 @@ func TestDefaultAndUnknownServiceAndSingleCompatibleService(t *testing.T) {
 }
 
 func TestManualModeAsksForTheServiceFirstAndTheApprovalAfterwards(t *testing.T) {
+	t.Parallel()
 	h, repo := choiceHarness(t, "manual")
 	result, _ := h.run("retexture_model", `{"source_task_id":"rodin-1","prompt":"mossy stone"}`)
 	if !result.NoSubmission || result.Suspend || len(h.gateway.frozen) != 0 || h.content(result)["choice_required"] != true {
@@ -160,6 +163,7 @@ func TestManualModeAsksForTheServiceFirstAndTheApprovalAfterwards(t *testing.T) 
 }
 
 func TestPlanToolAsksForTheAmbiguousStep(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "auto", false)
 	h.gateway.tasks["rodin-1"] = rodinTask(h.processingHarness)
 	repo, err := sqlitetest.Open(h.databasePath)
@@ -201,6 +205,7 @@ func TestPlanToolAsksForTheAmbiguousStep(t *testing.T) {
 // bound without the call naming it; none or several are refused before
 // anything is frozen, with the Schema text that tells the Agent to ask (#92).
 func TestRequiredReferenceImageComesFromTheTurnOrIsAskedFor(t *testing.T) {
+	t.Parallel()
 	const call = `{"source_task_id":"rodin-1","offering_id":"hyper3d/texture/local-model"}`
 	image := func(names ...string) []chat.Message {
 		return []chat.Message{{Role: "user", ImageURLs: names}}
@@ -230,6 +235,7 @@ func TestRequiredReferenceImageComesFromTheTurnOrIsAskedFor(t *testing.T) {
 // how this tool takes it and the allowed values, never with a bare "invalid
 // parameters" (#92). Sent fields are described by name and type only.
 func TestMissingRequiredInputIsReportedWithFieldAndHowToSupplyIt(t *testing.T) {
+	t.Parallel()
 	h, _ := choiceHarness(t, "auto")
 	offering, ok := h.gateway.product.Get("hyper3d/texture/local-model")
 	if !ok {

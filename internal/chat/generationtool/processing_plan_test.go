@@ -220,6 +220,7 @@ func (h *agentPlanHarness) get(id string) processing.Plan {
 }
 
 func TestAgentPlanCreationReplayAndPanelList(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "manual", true)
 	result, plan := h.propose(agentPlanArguments)
 	if plan.State != processing.Pending || len(plan.Steps) != 3 || plan.SourceAssetID != "model-1-glb" || len(h.gateway.commands) != 0 || h.gateway.preparedCount != 0 {
@@ -268,6 +269,7 @@ func TestAgentPlanCreationReplayAndPanelList(t *testing.T) {
 }
 
 func TestAgentPlanValidatesEntireProposalBeforeCreatingIt(t *testing.T) {
+	t.Parallel()
 	cases := []string{
 		`[]`, `null`, `{"source_task_id":7,"steps":[]}`,
 		`{"source_task_id":"model-1","steps":null}`,
@@ -301,6 +303,7 @@ func TestAgentPlanValidatesEntireProposalBeforeCreatingIt(t *testing.T) {
 }
 
 func TestAgentPlanSourceHandleKeepsTheSelectedAsset(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "manual", true)
 	command := h.command(strings.Replace(agentPlanArguments, "model-1", "@model3", 1))
 	command.History = modelHistory()
@@ -317,6 +320,7 @@ func TestAgentPlanSourceHandleKeepsTheSelectedAsset(t *testing.T) {
 }
 
 func TestAgentPlanPreservesShippedBudgetApprovalPolicy(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "budget", false)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
@@ -327,6 +331,7 @@ func TestAgentPlanPreservesShippedBudgetApprovalPolicy(t *testing.T) {
 }
 
 func TestAgentPlanHumanConsentGatesEveryStepAndUsesPlanIdentity(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "manual", true)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
@@ -378,6 +383,7 @@ func TestAgentPlanHumanConsentGatesEveryStepAndUsesPlanIdentity(t *testing.T) {
 }
 
 func TestAgentPlanAutoPolicyAndMiddleFailureKeepUpstreamTasks(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "auto", true)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
@@ -421,6 +427,7 @@ func TestAgentPlanAutoPolicyAndMiddleFailureKeepUpstreamTasks(t *testing.T) {
 }
 
 func TestAgentPlanObservationIsReadOnlyOwnerAndSessionScoped(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "manual", true)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
@@ -467,6 +474,7 @@ func TestAgentPlanObservationIsReadOnlyOwnerAndSessionScoped(t *testing.T) {
 // refused before anything is created or paid, and the Agent is told the
 // limit and the compatible parameters in the turn's language.
 func TestAgentPlanRefusesRemeshDefaultsOverTheRiggingLimit(t *testing.T) {
+	t.Parallel()
 	const defaults = `{"source_task_id":"model-1","steps":[{"capability":"remesh","parameters":{}},{"capability":"rigging","parameters":{}}]}`
 	for locale, want := range map[string][]string{
 		"zh": {"600000", "380000", "quad ≤ 190000 / triangle ≤ 380000", "整个计划没有创建"},
@@ -509,6 +517,7 @@ func TestAgentPlanRefusesRemeshDefaultsOverTheRiggingLimit(t *testing.T) {
 // #251: retexture and format-conversion are plan capabilities; a retexture
 // that needs a reference picture stays with retexture_model.
 func TestPlanToolCoversRetextureAndFormatConversion(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "auto", false)
 	arguments := `{"source_task_id":"model-1","steps":[` +
 		`{"capability":"retexture","offering_id":"meshy/processing/retexture","parameters":{"prompt":"mossy stone"}},` +

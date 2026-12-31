@@ -17,6 +17,7 @@ import (
 // (tripo_upstream_a_834_test.go in the catalog package), which is the one
 // step the person or the Agent has to take.
 func TestSessionReadsAStoredRetiredTextureVersion_834(t *testing.T) {
+	t.Parallel()
 	loaded, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

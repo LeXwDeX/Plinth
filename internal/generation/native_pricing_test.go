@@ -6,6 +6,7 @@ import (
 )
 
 func TestNativeQuoteHashKeepsHistoricalNilBytes(t *testing.T) {
+	t.Parallel()
 	p := PreparedInput{OwnerID: "owner", SessionID: "s", Capability: TextToImage, OfferingID: "old", OfferingRevision: "r", SchemaVersion: "1", NormalizedInput: json.RawMessage(`{}`)}
 	old, err := hashPreparedInput(p)
 	if err != nil || old != "e38c5dbf86a8172ec2bab50af2056827a1355435b490d869e01fdcb7941aa19e" {

@@ -67,6 +67,7 @@ func promptReportFixture(t *testing.T, maximumLength int, skills catalog.SkillCa
 }
 
 func TestPromptOverLimitRefusesBeforeSubmission(t *testing.T) {
+	t.Parallel()
 	command, executor, gateway := promptReportFixture(t, 10, catalog.SkillCatalogSchema{}, func(app *catalog.ChatSchema, _ *catalog.ChatToolSchema, _ *generation.Offering) {
 		app.Agent.PromptReport.OverLimit = "refuse"
 	})
@@ -84,6 +85,7 @@ func TestPromptOverLimitRefusesBeforeSubmission(t *testing.T) {
 }
 
 func TestPromptOverLimitTruncatesForHistoricalCatalog(t *testing.T) {
+	t.Parallel()
 	command, executor, gateway := promptReportFixture(t, 10, catalog.SkillCatalogSchema{}, func(app *catalog.ChatSchema, _ *catalog.ChatToolSchema, _ *generation.Offering) {
 		app.Agent.PromptReport.OverLimit = "truncate"
 	})
@@ -101,6 +103,7 @@ func TestPromptOverLimitTruncatesForHistoricalCatalog(t *testing.T) {
 }
 
 func TestPromptReportCarriesActualPromptAndAppliedLayers(t *testing.T) {
+	t.Parallel()
 	skills := catalog.SkillCatalogSchema{
 		Revision: "configured",
 		Skills: []catalog.SkillSchema{{
@@ -150,6 +153,7 @@ func TestPromptReportCarriesActualPromptAndAppliedLayers(t *testing.T) {
 }
 
 func TestPromptReportOmitsAnOverlongFinalPrompt(t *testing.T) {
+	t.Parallel()
 	skills := catalog.SkillCatalogSchema{Revision: "configured", Skills: []catalog.SkillSchema{{
 		ID: "configured-skill", Prompt: "a long skill prompt",
 	}}}
@@ -182,6 +186,7 @@ func TestPromptReportOmitsAnOverlongFinalPrompt(t *testing.T) {
 // its in-memory trace; the resume rebuilds the same layers from the frozen
 // PreparedInput, the call's arguments and the frozen Offering.
 func TestResumedAgentOperationReportsTheSamePromptAsTheFirstSubmission(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, _ := policyHarness(t, sessionMode{mode: "auto"}, "refine_image", "text-to-image")
 	offering := gateway.offerings[0]
 	offering.Capability = generation.ImageToImage

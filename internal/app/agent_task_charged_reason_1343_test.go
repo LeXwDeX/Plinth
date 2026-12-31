@@ -13,6 +13,7 @@ import (
 // #1343: get_task gives the Agent the cause of a charged failure too, in the
 // turn's locale, so a later turn does not fall back to the bare charge notice.
 func TestAgentTaskViewNamesTheCauseOfAChargedFailure(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

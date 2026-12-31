@@ -34,6 +34,7 @@ func (f *multiviewHTTP) sendViews(model, group string, views ...string) (*httpte
 // each view once, and for any three-view group; Rodin takes it, with five
 // pictures and no front of its own to insist on, and freezes the marks.
 func TestMultiviewRequestMayRepeatAViewOnlyForAMarkedModel(t *testing.T) {
+	t.Parallel()
 	f := newMultiviewHTTP(t)
 	for name, refused := range map[string]struct {
 		model, group string
@@ -84,6 +85,7 @@ func TestMultiviewRequestMayRepeatAViewOnlyForAMarkedModel(t *testing.T) {
 // Regenerating a reply sends the stored request again (#65). The four views of
 // before #1392 pass the checks a request now meets, for both older models.
 func TestMultiviewFourViewRequestIsAcceptedWhenSentAgain(t *testing.T) {
+	t.Parallel()
 	f := newMultiviewHTTP(t)
 	for index, model := range []string{"tripo-v3.1-multiview", "meshy-7.5-multiview"} {
 		if response, _ := f.sendViews(model, "", "front", "left", "back", "right"); response.Code != http.StatusAccepted {

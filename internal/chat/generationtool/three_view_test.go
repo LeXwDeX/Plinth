@@ -130,6 +130,7 @@ func runModelFromImagesWith(t *testing.T, views generationtool.ThreeViews, urls 
 }
 
 func TestModelFromAThreeViewGroupUsesTheFrontViewOnly(t *testing.T) {
+	t.Parallel()
 	product, _ := catalog.LoadDefault()
 	chatSchema := product.Application().Chat
 	front := generationtool.ModelSource{Available: true, TaskID: "task-front", AssetID: "asset-front"}
@@ -164,6 +165,7 @@ func TestModelFromAThreeViewGroupUsesTheFrontViewOnly(t *testing.T) {
 }
 
 func TestModelReferenceNoteMatchesSelectedImageAtSingleImageLimit(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -210,6 +212,7 @@ func TestModelReferenceNoteMatchesSelectedImageAtSingleImageLimit(t *testing.T) 
 }
 
 func TestModelFromAThreeViewGroupWaitsForTheFrontView(t *testing.T) {
+	t.Parallel()
 	product, _ := catalog.LoadDefault()
 	chatSchema := product.Application().Chat
 	views := &fakeThreeViews{source: generationtool.ModelSource{}, members: map[string]bool{"task-side": true}}
@@ -223,6 +226,7 @@ func TestModelFromAThreeViewGroupWaitsForTheFrontView(t *testing.T) {
 }
 
 func TestModelFromAnotherUsersViewIsNotTreatedAsAGroup(t *testing.T) {
+	t.Parallel()
 	views := &fakeThreeViews{
 		source:  generationtool.ModelSource{Available: true, TaskID: "task-front", AssetID: "asset-front"},
 		members: map[string]bool{"task-side": true},
@@ -238,6 +242,7 @@ func TestModelFromAnotherUsersViewIsNotTreatedAsAGroup(t *testing.T) {
 }
 
 func TestMultiviewPreservesSelectedThreeViewIdentityOrderAndDuplicates(t *testing.T) {
+	t.Parallel()
 	views := &fakeThreeViews{source: generationtool.ModelSource{Available: false}, members: map[string]bool{"task-side": true, "task-back": true}}
 	urls := []string{"/api/v1/tasks/task-side/assets/asset-side", "/api/v1/tasks/task-back/assets/asset-back", "/api/v1/tasks/task-side/assets/asset-side"}
 	run := runModelFromImages(t, views, urls, true)
@@ -252,6 +257,7 @@ func TestMultiviewPreservesSelectedThreeViewIdentityOrderAndDuplicates(t *testin
 	}
 }
 func TestMultiviewOverLimitDoesNotResolveOrSubmit(t *testing.T) {
+	t.Parallel()
 	run := runModelFromImages(t, nil, []string{"a", "b", "c", "d", "e"}, true)
 	// Preserving the selected views means refusing the step, never cutting it
 	// to four; the reason is Schema copy with the public label and both counts,
@@ -274,6 +280,7 @@ func TestMultiviewOverLimitDoesNotResolveOrSubmit(t *testing.T) {
 // turn. The result must use the neutral count, not the front-only sentence and
 // not the "only the first N" sentence.
 func TestModelReferenceNoteUsesANeutralCountWhenASourceWasReplaced(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -309,6 +316,7 @@ func TestModelReferenceNoteUsesANeutralCountWhenASourceWasReplaced(t *testing.T)
 // #80: two groups each bring their own front; the one-picture model keeps the
 // first retained front and says so. The other group is not renamed or merged.
 func TestTwoThreeViewGroupsKeepTheFirstFrontAndItsSource(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -339,6 +347,7 @@ func TestTwoThreeViewGroupsKeepTheFirstFrontAndItsSource(t *testing.T) {
 // #80: the same view repeated is one front picture; the fact may name the
 // front but must not count the duplicate as a second source.
 func TestRepeatedThreeViewViewUsesOneFront(t *testing.T) {
+	t.Parallel()
 	side := "/api/v1/tasks/task-side/assets/asset-side"
 	views := &fakeThreeViews{
 		source:  generationtool.ModelSource{Available: true, TaskID: "task-front", AssetID: "asset-front"},
@@ -358,6 +367,7 @@ func TestRepeatedThreeViewViewUsesOneFront(t *testing.T) {
 // #80: a repeated ordinary picture is one picture, not the first of two. The
 // neutral text says how many are used without claiming the original order.
 func TestRepeatedOrdinaryPictureUsesTheNeutralCount(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

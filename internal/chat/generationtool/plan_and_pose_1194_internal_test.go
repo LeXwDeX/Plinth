@@ -13,6 +13,7 @@ import (
 // #1194: neither the Agent's result nor the public detail of a plan refusal may
 // read as an empty account, although its HTTP status is the same 402.
 func TestPlanRefusalNeverReadsAsAnEmptyAccount1194(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -42,6 +43,7 @@ func TestPlanRefusalNeverReadsAsAnEmptyAccount1194(t *testing.T) {
 // #1194: a frozen value the Offering leaves out of the request is reported as
 // not sent, so the Agent does not claim a frame the model never received.
 func TestParameterReportMarksAValueThatWasNotSent1194(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

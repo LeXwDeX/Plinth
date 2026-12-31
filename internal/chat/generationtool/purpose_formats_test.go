@@ -27,6 +27,7 @@ func frozenStrings(t *testing.T, value any) []string {
 // longer narrows the format set, so the frozen input is the Offering default
 // six and nothing about it is attributed to the purpose.
 func TestPrintPurposeFreezesAllSixFormatsOnTheBasicExport(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.normalize = true // the real Catalog normalization injects the defaults
 	result := h.runLocked3D("call-print-formats", purposeBrief(t, map[string]any{"purpose": "print"}), nil)
@@ -59,6 +60,7 @@ func TestPrintPurposeFreezesAllSixFormatsOnTheBasicExport(t *testing.T) {
 // locked Tripo v3.1 under a game purpose keeps the display set and the plain
 // export.
 func TestLockedModelUnderAGamePurposeKeepsItsFormatsAndExport(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.normalize = true
 	h.runLocked3D("call-game-formats", purposeBrief(t, map[string]any{"purpose": "game_prop"}), nil)
@@ -81,6 +83,7 @@ func TestLockedModelUnderAGamePurposeKeepsItsFormatsAndExport(t *testing.T) {
 
 // With no purpose nothing moves: the display set on the upstream defaults.
 func TestWithoutAPurposeTheExportsKeepTheUpstreamDefaults(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.normalize = true
 	h.runLocked3D("call-no-purpose", nil, nil)

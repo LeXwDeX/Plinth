@@ -69,6 +69,7 @@ func taskOnlyKernel(t *testing.T) (*uploadedHarness, catalog.ChatToolSchema, *ta
 	return h, tool, refs
 }
 func TestTaskOnlyMotionFreezesRealPreparedDurationWithoutReferenceSelection(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, duration, reference string }{
 		{"plain nondefault", "4", ""},
 		{"latest picture", "4.5", "latest"},
@@ -162,6 +163,7 @@ func TestTaskOnlyMotionFreezesRealPreparedDurationWithoutReferenceSelection(t *t
 	}
 }
 func TestTaskOnlyClipResultReturnsTaskHandleWithoutImages(t *testing.T) {
+	t.Parallel()
 	h, tool, refs := taskOnlyKernel(t)
 	task := generation.Task{ID: "finished-motion", OwnerID: "owner-a", SessionID: "session-a", State: generation.TaskSucceeded, Assets: []generation.Asset{{ID: "clip", Role: "clip", Variant: "fbx", MediaType: "model/fbx"}, {ID: "unexpected-cover", Role: "thumbnail", MediaType: "image/png"}}}
 	gateway := &fakeGateway{tasks: []generation.Task{task, task, task}}

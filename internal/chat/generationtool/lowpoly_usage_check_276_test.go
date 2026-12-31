@@ -20,6 +20,7 @@ import (
 // produces this very file through Generation and the asset store is
 // TestGameCharacterBriefDecimatesAHighDetailModelIntoTheBudget in internal/app.
 func TestInspectModelPassesTheGameBudgetsForTheFakesBakedDecimation(t *testing.T) {
+	t.Parallel()
 	// The check is live: the plain 72-triangle fixture is far under a character's
 	// minimum, and a decimation that stayed at that size would fail it.
 	plain, err := fakeupstream.LowPolyModelFile(72)

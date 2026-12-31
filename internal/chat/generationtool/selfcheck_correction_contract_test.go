@@ -61,6 +61,7 @@ func (store *missFirstOperationRead) LoadAgentOperation(ctx context.Context, own
 // the bound Task. The observation shows the counters but must not increment
 // corrections_used a second time.
 func TestBoundProcessingObservationDoesNotCountTheCorrectionAgain(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	store := newReviewSelfCheckStore()
 	selfChecks := chat.NewSelfCheckService(store, h.app.Chat.SelfCheck)
@@ -153,6 +154,7 @@ func TestBoundProcessingObservationDoesNotCountTheCorrectionAgain(t *testing.T) 
 // results already filled the limit. The limit applies after the unchecked-first
 // ordering, not to the raw Task list.
 func TestSelfCheckTaskCandidatesAreOrderedBeforeTruncation(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	store := newReviewSelfCheckStore()
 	selfChecks := chat.NewSelfCheckService(store, h.app.Chat.SelfCheck)

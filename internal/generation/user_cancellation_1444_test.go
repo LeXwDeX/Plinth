@@ -10,6 +10,7 @@ import (
 // #1444: only a Task the person stopped is one, and a Task canceled before the
 // judgment was stored never claims that nothing was charged.
 func TestUserCanceledReadsOnlyThePersonsStop1444(t *testing.T) {
+	t.Parallel()
 	stopped := func(reason string, offering generation.Offering) generation.Task {
 		return generation.Task{State: generation.TaskCanceled, Offering: offering,
 			Failure: &generation.Failure{Class: generation.FailureRejected, Reason: reason}}

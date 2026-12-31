@@ -16,6 +16,7 @@ import (
 // missing the connection is not registered; the start and the other Providers
 // go on.
 func TestBailianImagesNeedTheirKeyAndAddress(t *testing.T) {
+	t.Parallel()
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

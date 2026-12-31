@@ -12,6 +12,7 @@ import (
 // metered input with no declared price stays zero and is left to a person by
 // the execution policy (#103 review B1).
 func TestMeteredPreparedEstimateFallsBackToTheOfferingQuote(t *testing.T) {
+	t.Parallel()
 	offering := Offering{CreditsMetered: true, NativePricing: &schema.NativePricing{
 		Version: 1, Unit: "meshy.credit", UnitLabel: "Meshy credits", BaseAmount: "2",
 	}}

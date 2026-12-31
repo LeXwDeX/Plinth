@@ -13,6 +13,7 @@ import (
 // tool result nor the chat observation (the result card's 本步消耗) states it
 // as credits; a credits-metered Offering keeps both.
 func TestAgentToolStatesCreditsOnlyForCreditsMeteredOfferings(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		metered bool

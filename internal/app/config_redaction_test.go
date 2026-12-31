@@ -11,6 +11,7 @@ import (
 )
 
 func TestBearerConfigurationErrorDoesNotExposeCredentials(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +40,7 @@ func TestBearerConfigurationErrorDoesNotExposeCredentials(t *testing.T) {
 }
 
 func TestSecretRuntimeSettingErrorDoesNotExposeValue(t *testing.T) {
+	t.Parallel()
 	const credential = "audit-only-secret-value-never-log"
 	setting := catalog.RuntimeSettingSchema{Secret: true, AllowedValues: []string{"accepted"}}
 	_, err := validateRuntimeSettingValue("secret_setting", setting, credential)

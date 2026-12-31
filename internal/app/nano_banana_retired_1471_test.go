@@ -76,6 +76,7 @@ func catalogBefore1471(t *testing.T) *catalog.Catalog {
 // is sent once; a step that waited for the person, approved or not, is refused
 // before anything is written or sent; making it again says which model to use.
 func TestStepsOfARemovedModelAcrossAnUpgrade1471(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newUpgradeStack(t)
 	shipped := s.product
@@ -159,6 +160,7 @@ func TestStepsOfARemovedModelAcrossAnUpgrade1471(t *testing.T) {
 // #1471: an approved plan and the panel values saved under a removed Offering
 // id stand for its successor.
 func TestSavedRecordsOfARemovedModelReachItsSuccessor1471(t *testing.T) {
+	t.Parallel()
 	store, _, product := parameterStore1430(t)
 	save1430(t, store, nanoPro1471, params1430{"aspect_ratio": raw1430(`"16:9"`)})
 	if state := store.OfferingStates(parameterScope1430, nano31471)["aspect_ratio"]; string(state.Value) != `"16:9"` || state.Source != "user" {
@@ -191,6 +193,7 @@ func TestSavedRecordsOfARemovedModelReachItsSuccessor1471(t *testing.T) {
 // upgrade the group still opens with its finished view, a step that was not sent
 // is refused naming the model to use and is not charged, and a new group runs.
 func TestAThreeViewGroupOfARemovedModelAcrossAnUpgrade1471(t *testing.T) {
+	t.Parallel()
 	const oldID, newID = "meshy/nano-banana-pro/image-to-image", "meshy/nano-banana-3/image-to-image"
 	ctx := context.Background()
 	s := newUpgradeStack(t)

@@ -13,6 +13,7 @@ func projectedSourcePair() (Offering, Offering) {
 }
 
 func TestProjectedModelSourceAssetsContractRejectsUnprovedOutputs(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"valid cross provider", "valid same provider", "valid default minimum", "wrong offering", "wrong capability", "same provider required", "missing source id", "missing output", "multiple models", "optional output", "multiple minimum", "on demand", "dynamic variant", "missing variant", "wrong extension", "wrong MIME", "mixed MIME", "missing MIME", "unbounded output", "unbounded input", "oversize output", "missing extension"} {
 		t.Run(name, func(t *testing.T) {
 			target, source := projectedSourcePair()
@@ -81,6 +82,7 @@ func TestProjectedModelSourceAssetsContractRejectsUnprovedOutputs(t *testing.T) 
 }
 
 func TestProjectedModelSourceKeepsLegacyAndNativeOnlyBoundaries(t *testing.T) {
+	t.Parallel()
 	target, source := projectedSourcePair()
 	target.Parameters[0].TaskSourceKind = ""
 	target.ProviderID = source.ProviderID
@@ -109,6 +111,7 @@ func TestProjectedModelSourceKeepsLegacyAndNativeOnlyBoundaries(t *testing.T) {
 }
 
 func TestProjectedSourceAssetRetainsSelectableLegacyOutputs(t *testing.T) {
+	t.Parallel()
 	target := Offering{ProviderID: "target", Parameters: []Parameter{{Name: "input_model", Type: "asset", Semantic: schema.SemanticSourceAsset, MediaTypes: []string{"model/gltf-binary"}, Extensions: []string{"glb"}, MaxBytes: 1}}}
 	// Legacy asset-bearing routes choose a real output later. Their prediction
 	// must not require a unique variant or invent an output-size guarantee.

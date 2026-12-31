@@ -10,6 +10,7 @@ import (
 // #626 declares the free checks (Meshy printability analysis, Tripo rig check) as a native price of 0. They
 // bill nothing, so the "which model do you want" confirmation that guards a paid step must not stop them (#700).
 func TestAFreeNativePriceIsNotABillingStep(t *testing.T) {
+	t.Parallel()
 	native := func(base string, components ...schema.NativePriceComponent) generation.Offering {
 		return generation.Offering{NativePricing: &schema.NativePricing{
 			Version: 1, Unit: "tripo.credit", UnitLabel: "Tripo credits", BaseAmount: base, Components: components}}

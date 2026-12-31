@@ -57,6 +57,7 @@ func submitMeshyPrompt(t *testing.T, h *harness, prompt string) generation.TaskI
 }
 
 func TestDuplicateUpstreamJobEndsOnlyThatTaskAndCoordinatorKeepsRunning(t *testing.T) {
+	t.Parallel()
 	logs := &lockedBuffer{}
 	adapter := mock.New()
 	h := newConfiguredHarness(t, adapter, nil, func(dependencies *generation.Dependencies) {
@@ -170,6 +171,7 @@ func (c coded) Code() int     { return int(c) }
 // Guard: a step error of one Task never stops the coordinator; only a
 // database that is unusable as a whole does.
 func TestCoordinatorSurvivesPerTaskStepErrors(t *testing.T) {
+	t.Parallel()
 	for name, failure := range map[string]error{
 		"unique constraint": coded(2067),
 		"unclassified":      errors.New("row cannot be written"),

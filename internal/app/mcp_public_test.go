@@ -174,6 +174,7 @@ func TestMCPListenAddressComesFromTheRuntimeSetting(t *testing.T) {
 // second listener and on nothing else, the listener serves no page and no web
 // API, and shutting the process down closes both.
 func TestMCPListenerRunsBesideTheMainServer(t *testing.T) {
+	t.Parallel()
 	application, _ := mcpTestApplication(t, "127.0.0.1:0", nil)
 	main := application.server.Handler
 
@@ -346,6 +347,7 @@ func (c *mcpTestClient) call(tool string, arguments map[string]any) map[string]a
 // model of it, polls the task to the end, lists its files and downloads their
 // bytes. No browser, no cookie, no web API route after the key was made.
 func TestMCPGenerationEndToEndWithOnlyAnAccessKey(t *testing.T) {
+	t.Parallel()
 	application, _ := mcpTestApplication(t, "127.0.0.1:0", nil)
 	main := application.server.Handler
 	login := httptest.NewRecorder()

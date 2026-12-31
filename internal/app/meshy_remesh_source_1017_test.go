@@ -16,6 +16,7 @@ import (
 // or an upstream request exists; the combinations the page allows go through to
 // the fake, which judges them by the same text.
 func TestMeshyRemeshRefusesARetextureThatKeptItsQuadsBeforePayment(t *testing.T) {
+	t.Parallel()
 	harness, product, log := fakeStackHarness(t, func(origin string) map[string]string {
 		return map[string]string{"meshy_base_url": origin + "/meshy", "meshy_api_key": fakeUpstreamKeyPrefix + "test-key"}
 	}, "/remesh", "/retexture")

@@ -14,6 +14,7 @@ import (
 // GLB can carry application/x-tgif or application/octet-stream. The read-only
 // inspection judges the saved bytes, not that label.
 func TestModelReviewInspectsAGLBWithAnUninformativeStoredMediaType(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 3)
 	for _, media := range []string{"application/x-tgif", "application/octet-stream", ""} {
 		t.Run("media="+media, func(t *testing.T) {
@@ -51,6 +52,7 @@ func TestModelReviewInspectsAGLBWithAnUninformativeStoredMediaType(t *testing.T)
 // when the label claims model/gltf-binary (#424), and the outward kind stays
 // model_not_glb.
 func TestModelReviewRefusesNonModelBytesWithAnUninformativeStoredMediaType(t *testing.T) {
+	t.Parallel()
 	notModel := []byte("v 0 0 0\nf 1 1 1\n")
 	for _, media := range []string{"application/x-tgif", "application/octet-stream", "model/gltf-binary"} {
 		t.Run("media="+media, func(t *testing.T) {

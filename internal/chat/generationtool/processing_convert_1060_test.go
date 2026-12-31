@@ -91,6 +91,7 @@ func convertHistory(userText string) []chat.Message {
 // source-confirmation card, no submission, and the refusal carries the model
 // input copy instead of a question about which model to pay for.
 func TestConvertModelFormatDoesNotAskBeforeAPaidServiceTheKernelRefuses1060(t *testing.T) {
+	t.Parallel()
 	for _, withSelection := range []bool{false, true} {
 		name := "no selection"
 		options := chat.TurnOptions{}
@@ -118,6 +119,7 @@ func TestConvertModelFormatDoesNotAskBeforeAPaidServiceTheKernelRefuses1060(t *t
 // A refusal that is not about the model (here an unavailable check) is no
 // reason to skip the Offering: the ordinary order stays as it was.
 func TestConvertModelFormatKeepsAServiceWhoseCheckFailsForAnotherReason1060(t *testing.T) {
+	t.Parallel()
 	h, _ := refusingHarness(t, generation.ErrInvalidInput, meshyConvertOffering)
 	result, _ := h.run("convert_model_format", `{"source_task_id":"tripo-1","format":"fbx"}`)
 	if result.NoSubmission || len(h.gateway.frozen) != 1 || h.gateway.frozen[0].OfferingID != meshyConvertOffering {
@@ -129,6 +131,7 @@ func TestConvertModelFormatKeepsAServiceWhoseCheckFailsForAnotherReason1060(t *t
 // to another format that the check refuses for this model is not offered, and
 // when none is accepted the refusal is the ordinary no-service one.
 func TestFormatUnavailableListsOnlyFormatsTheKernelAccepts1060(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		refuse []generation.OfferingID
@@ -167,6 +170,7 @@ func TestFormatUnavailableListsOnlyFormatsTheKernelAccepts1060(t *testing.T) {
 // converter fixed to another format was refused for: the person is told what
 // to change to get the format they asked for.
 func TestEveryCandidateRefusedTellsTheRequestedFormatsRefusal1060(t *testing.T) {
+	t.Parallel()
 	converters := []generation.OfferingID{"local/generated-glb/to-gltf", "local/static-glb/to-gltf"}
 	h, gateway := refusingHarness(t, generation.ErrUnsupportedModelInput, append([]generation.OfferingID{meshyConvertOffering}, converters...)...)
 	gateway.codes = map[generation.OfferingID]generation.ErrorCode{meshyConvertOffering: generation.ErrModelInputLimit}

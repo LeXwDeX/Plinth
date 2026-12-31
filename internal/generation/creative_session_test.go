@@ -14,6 +14,7 @@ func (r *reviewSessionRepository) OwnsSession(_ context.Context, owner, session 
 	return owner == "owner" && session == "destination", nil
 }
 func TestReviewCreativeTaskSourceSameSessionMustReject(t *testing.T) {
+	t.Parallel()
 	job := UpstreamJob{ProviderID: "meshy", RemoteID: "prototype-remote"}
 	repo := &reviewSessionRepository{assetDependencyPreparedRepository: assetDependencyPreparedRepository{dependencySourceRepository: dependencySourceRepository{source: Aggregate{Task: Task{ID: "source", OwnerID: "owner", SessionID: "other-session", State: TaskSucceeded, Capability: "creative-lab-prototype", Offering: Offering{ID: "prototype", ProviderID: "meshy"}}, CurrentAttempt: &Attempt{State: AttemptUpstreamSucceeded, UpstreamJob: &job}}}}}
 	var p Parameter

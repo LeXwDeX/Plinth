@@ -8,6 +8,7 @@ import (
 )
 
 func TestUpstreamExcerptStripsEverythingUpstreamControlled(t *testing.T) {
+	t.Parallel()
 	prompt := "a velvet castle on a cliff at sunrise with banners"
 	text := "rejected " + prompt + " via https://assets.example.test/dir/id-1234.glb?X-Amz-Signature=beef Authorization: Bearer abcdefghijklmnop " +
 		"and key msy-abcdefgh1234 for person@example.com token=zzz999"
@@ -28,6 +29,7 @@ func TestUpstreamExcerptStripsEverythingUpstreamControlled(t *testing.T) {
 }
 
 func TestUpstreamExcerptStripsATruncatedPromptEcho(t *testing.T) {
+	t.Parallel()
 	prompt := "a velvet castle on a cliff at sunrise with banners and a long winding road"
 	got := UpstreamExcerpt("invalid prompt: a velvet castle on a cliff at sunrise with ban...", 0, prompt)
 	if strings.Contains(got, "velvet") || !strings.Contains(got, "[input]") {
@@ -40,6 +42,7 @@ func TestUpstreamExcerptStripsATruncatedPromptEcho(t *testing.T) {
 }
 
 func TestUpstreamExcerptBoundsByRunesAndDropsUnprintable(t *testing.T) {
+	t.Parallel()
 	got := UpstreamExcerpt("bad\x00 model "+strings.Repeat("长", 1000), 0)
 	if !utf8.ValidString(got) || len([]rune(got)) != UpstreamExcerptRunes || strings.ContainsRune(got, 0) {
 		t.Fatalf("excerpt shape: %d runes valid=%v", len([]rune(got)), utf8.ValidString(got))
@@ -51,6 +54,7 @@ func TestUpstreamExcerptBoundsByRunesAndDropsUnprintable(t *testing.T) {
 }
 
 func TestInputEchoesComeFromTheOfferingsTextParameters(t *testing.T) {
+	t.Parallel()
 	offering := Offering{Parameters: []Parameter{
 		{Name: "prompt", Type: "text", Semantic: SemanticPrompt},
 		{Name: "note", Type: "text"},
@@ -70,6 +74,7 @@ func TestInputEchoesComeFromTheOfferingsTextParameters(t *testing.T) {
 // #35: the reasons a content-safety refusal gives are read from the stored
 // evidence, so the Agent can rewrite the prompt by them.
 func TestContentRejectedReasons(t *testing.T) {
+	t.Parallel()
 	azure := &Failure{Class: FailureContentRejected, UpstreamCode: "moderation_blocked",
 		UpstreamExcerpt: `{"error":{"message":"[BadRequestError] Your request was rejected by the safety system. If you believe this is an error, contact us and include the request ID cee1bfa6. safety_violations=[sexual, violence]. (request_id: chatimageedit-7c07)","type":"invalid_request_error"`}
 	if got := ContentRejectedReasons(azure); strings.Join(got, ",") != "sexual,violence" {

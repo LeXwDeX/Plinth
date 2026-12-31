@@ -92,6 +92,7 @@ func (flow *cardFlow1376) saveFour() {
 // another one, changes the purpose, or the service goes away. A dearer price,
 // or one in another unit, is shown first; the same or a lower one is not.
 func TestTheDefaultModelChangesAfterTheCard_1367(t *testing.T) {
+	t.Parallel()
 	lock := func(model string) func(*cardFlow1376) {
 		return func(flow *cardFlow1376) {
 			flow.options.ExplicitModel3D, flow.picked.ExplicitModel3D = model, model
@@ -135,6 +136,7 @@ func TestTheDefaultModelChangesAfterTheCard_1367(t *testing.T) {
 // A service that shows no cost is not held for the number of pictures: the new
 // card would show the same. The Agent may repeat the model the option names.
 func TestAServiceWithoutAShownCostIsNotHeld_1381(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ model, called string }{{"", ""}, {drawGPT1367, ""}, {drawGPT1367, gptModel1367}} {
 		flow := newCardFlow1378(t, imagePurpose1378("icon_prop"))
 		options := twoOptions1378("画图标", tc.model)
@@ -175,6 +177,7 @@ func TestAServiceWithoutAShownCostIsNotHeld_1381(t *testing.T) {
 // lower number is shown first, whoever changed the model, and one more pick
 // runs it.
 func TestAPlatformCreditCostIsShownBeforeItRuns_1367(t *testing.T) {
+	t.Parallel()
 	const metered, metered2 = "meshy/nano-banana-3/text-to-image", "nano-banana-3"
 	for _, tc := range []struct{ name, locked, called string }{{"the person locks it", metered2, ""}, {"the Agent names it", "", metered2}} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -212,6 +215,7 @@ func TestAPlatformCreditCostIsShownBeforeItRuns_1367(t *testing.T) {
 // Every generation model the Agent can call, on a card that names none: held at
 // most once, whatever the purpose and the shape of the picture.
 func TestAModelTheAgentNamesIsHeldAtMostOnce_1381(t *testing.T) {
+	t.Parallel()
 	for _, step := range []struct{ tool, capability, arguments string }{
 		{"create_model_3d", "text-to-3d", textOnly1361},
 		{"refine_image", "text-to-image", textOnly1361},
@@ -243,6 +247,7 @@ func TestAModelTheAgentNamesIsHeldAtMostOnce_1381(t *testing.T) {
 // The same for processing steps opened without a service, on every service and
 // with a parameter that costs more.
 func TestAHeldProcessingStepRunsOnTheNextCard_1381(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ source, tool, capability, arguments, service string }{
 		{"tripo-full", "retexture_model", "retexture", `"prompt":"stone"`, hyper3DTexture1376},
 		{"tripo-full", "retexture_model", "retexture", `"prompt":"stone"`, tripoTexture1376},
@@ -270,6 +275,7 @@ func TestAHeldProcessingStepRunsOnTheNextCard_1381(t *testing.T) {
 
 // The held step goes only to an option that means it.
 func TestTheHeldStepStaysOffOtherOptions_1381(t *testing.T) {
+	t.Parallel()
 	const onMeshy = `{"prompt":"a chair","model":"meshy-7.5"}`
 	held := func() *cardFlow1376 {
 		flow := newCardFlow1378(t, purpose1378("render"))
@@ -331,6 +337,7 @@ func TestTheHeldStepStaysOffOtherOptions_1381(t *testing.T) {
 // text only mentions does not keep that step off the new card: the same call
 // would be held on every pick.
 func TestAMentionedBrandDoesNotHoldTheEditAgain_1381(t *testing.T) {
+	t.Parallel()
 	const edit = `{"prompt":"a chair","reference_image_indices":[1]}`
 	flow := newCardFlow1378(t, imagePurpose1378("icon_prop"))
 	flow.gateway.unavailable = map[generation.OfferingID]bool{}
@@ -351,6 +358,7 @@ func TestAMentionedBrandDoesNotHoldTheEditAgain_1381(t *testing.T) {
 // another brand or another option names it: the same call would be held on
 // every pick.
 func TestAServiceTheParametersPickIsNotHeldAgain_1381(t *testing.T) {
+	t.Parallel()
 	other := [3]string{"b", "换个模型", gptModel1367}
 	for _, capability := range []string{"text-to-image", "image-to-image"} {
 		for _, arguments := range []string{`{"prompt":"a chair","background":"transparent"}`,
@@ -372,6 +380,7 @@ func TestAServiceTheParametersPickIsNotHeldAgain_1381(t *testing.T) {
 // keeps the session's own, and one whose text names another brand goes back to
 // the Agent (#1430).
 func TestAHeldModelTheOptionWroteStaysOffOtherOptions_1381(t *testing.T) {
+	t.Parallel()
 	for _, arguments := range []string{textOnly1361, argumentsWith1367(textOnly1361, "model", tripoH1378)} {
 		held := func() *cardFlow1376 {
 			flow := newCardFlow1378(t, purpose1378("game_character"))
@@ -397,6 +406,7 @@ func TestAHeldModelTheOptionWroteStaysOffOtherOptions_1381(t *testing.T) {
 // A step that stops on its approval card shows its real price there, in
 // whatever unit: the new default model needs no second direction card.
 func TestTheApprovalCardShowsTheNewModelsPrice_1367(t *testing.T) {
+	t.Parallel()
 	step := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d"}
 	for mode, frozen := range map[string]int{"auto": 0, "manual": 1} {
 		run := pickedCard1361(t, mode, step, tripoP2x1361)

@@ -97,6 +97,7 @@ func twoOptions1378(label, model string) [][3]string {
 // credits), the Agent asks for 8K (15). Nothing is charged; the new card of the
 // same reply shows 15, and one click runs it once.
 func TestADearerParameterReopensTheCardAtItsPrice_1378(t *testing.T) {
+	t.Parallel()
 	for _, model := range []string{"", meshyTexture1376} {
 		flow := newCardFlow1378(t, purpose1378("game_prop"))
 		flow.options.Selection = []chat.Attachment{{Kind: chat.AttachmentKindModel, TaskID: "model-1"}}
@@ -113,6 +114,7 @@ func TestADearerParameterReopensTheCardAtItsPrice_1378(t *testing.T) {
 // The purpose, the panel and the values the Agent saved for the session are on
 // the first card, so the click they already cover is not held.
 func TestTheFirstCardCountsTheSessionsParameters_1378(t *testing.T) {
+	t.Parallel()
 	flow := newCardFlow1378(t, purpose1378("game_prop"))
 	flow.options.Selection = []chat.Attachment{{Kind: chat.AttachmentKindModel, TaskID: "model-1"}}
 	flow.wantOpen(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", "")...))
@@ -141,6 +143,7 @@ func TestTheFirstCardCountsTheSessionsParameters_1378(t *testing.T) {
 
 // No service and no purpose makes a plain click dearer than its own card.
 func TestAPlainClickIsNeverHeld_1378(t *testing.T) {
+	t.Parallel()
 	for tool, capability := range map[string]generation.Capability{"create_model_3d": generation.TextTo3D, "refine_image": generation.TextToImage} {
 		for _, purpose := range []string{"", "render", "game_character", "game_prop", "web_ar", "print"} {
 			models := []string{""}
@@ -168,6 +171,7 @@ func TestAPlainClickIsNeverHeld_1378(t *testing.T) {
 // purpose, or the multiview shape of the model the person locked, not the
 // single-picture one of the same capability.
 func TestAMultiviewStepShowsTheMultiviewModelsPrice_1378(t *testing.T) {
+	t.Parallel()
 	for _, purpose := range []string{"", "render", "game_character", "game_prop", "web_ar", "print"} {
 		for _, lock := range []string{"", tripoH1378, "tripo-p2", "meshy-7.5", "tripo-v3.1-multiview", "rodin-gen-2.5"} {
 			options := chat.TurnOptions{}
@@ -191,6 +195,7 @@ func TestAMultiviewStepShowsTheMultiviewModelsPrice_1378(t *testing.T) {
 
 // Cheaper parameters are no reason to ask.
 func TestACheaperParameterRuns_1378(t *testing.T) {
+	t.Parallel()
 	flow := newCardFlow1378(t, chat.TurnOptions{})
 	flow.wantOpen(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", meshyTexture1376)...))
 	flow.wantShown("a", "meshy.credit", "15")
@@ -200,6 +205,7 @@ func TestACheaperParameterRuns_1378(t *testing.T) {
 // A held call prices only what it would have run: another service on the new
 // card keeps its own price.
 func TestAHeldCallPricesOnlyItsOwnStep_1378(t *testing.T) {
+	t.Parallel()
 	flow := newCardFlow1378(t, purpose1378("game_prop"))
 	flow.wantOpen(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", meshyTexture1376)...))
 	flow.wantHeld(flow.pick("a", "call-1", meshy8K1378))
@@ -218,6 +224,7 @@ func TestAHeldCallPricesOnlyItsOwnStep_1378(t *testing.T) {
 // Once the step has run, the card that follows it prices a new run: the price of
 // the call held before it is over.
 func TestAHeldPriceEndsWhenTheStepRuns_1378(t *testing.T) {
+	t.Parallel()
 	flow := newCardFlow1378(t, purpose1378("game_prop"))
 	flow.wantOpen(flow.ask("retexture_model", "retexture", twoOptions1378("重做贴图", meshyTexture1376)...))
 	flow.wantHeld(flow.pick("a", "call-1", meshy8K1378))
@@ -230,6 +237,7 @@ func TestAHeldPriceEndsWhenTheStepRuns_1378(t *testing.T) {
 // Agent named itself is on the new card with its price, and the same call runs.
 // An option that names the session's own model keeps that one.
 func TestAnotherModelsHeldPriceNeedsItsName_1378(t *testing.T) {
+	t.Parallel()
 	const onMeshy = `{"prompt":"a chair","model":"meshy-7.5"}`
 	flow := newCardFlow1378(t, purpose1378("render"))
 	flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
@@ -247,6 +255,7 @@ func TestAnotherModelsHeldPriceNeedsItsName_1378(t *testing.T) {
 
 // That call does not hide the price of an earlier one the option does run.
 func TestAnotherModelsHeldPriceKeepsTheEarlierOne_1378(t *testing.T) {
+	t.Parallel()
 	flow := newCardFlow1378(t, purpose1378("render"))
 	flow.wantOpen(flow.ask("create_model_3d", "text-to-3d", twoOptions1378("重新生成", "")...))
 	flow.savePivot()
@@ -263,6 +272,7 @@ func TestAnotherModelsHeldPriceKeepsTheEarlierOne_1378(t *testing.T) {
 // card shows the edit and its price, and the same call then runs. A card that
 // offers both shapes keeps each as written.
 func TestAHeldEditIsNotHeldAgain_1378(t *testing.T) {
+	t.Parallel()
 	const edit = `{"prompt":"a chair","reference_image_indices":[1]}`
 	held := func() *cardFlow1376 {
 		flow := newCardFlow1378(t, imagePurpose1378("icon_prop"))
@@ -305,6 +315,7 @@ func TestAHeldEditIsNotHeldAgain_1378(t *testing.T) {
 // they are in its estimate. This service shows no cost, so saved after the card
 // they do not stop the pick (#1381).
 func TestTheNumberOfPicturesCounts_1378(t *testing.T) {
+	t.Parallel()
 	for _, before := range []bool{true, false} {
 		flow, want := newCardFlow1378(t, imagePurpose1378("icon_prop")), 6
 		if before {
@@ -325,6 +336,7 @@ func TestTheNumberOfPicturesCounts_1378(t *testing.T) {
 // The person locks a dearer model after the card opened: held once, and the new
 // card shows that model's price.
 func TestALockAfterTheCardIsHeldOnce_1378(t *testing.T) {
+	t.Parallel()
 	flow := newCardFlow1378(t, purpose1378("web_ar"))
 	flow.pictures = []string{"/api/v1/input-assets/front", "/api/v1/input-assets/left"}
 	flow.config.References = &fakeReferences{perURL: true}
@@ -341,6 +353,7 @@ func TestALockAfterTheCardIsHeldOnce_1378(t *testing.T) {
 // The approved plan is the consent: a step it lists runs though the card showed
 // less. Without a plan the same call is held.
 func TestAnApprovedPlanCoversTheDearerStep_1378(t *testing.T) {
+	t.Parallel()
 	low := budget.Legacy(5)
 	scope := &chat.ChoiceScope{ChoiceID: "choice-1", OptionID: "a", OptionLabel: "重画",
 		Step: &chat.ChoiceStep{Tool: "refine_image", Capability: "text-to-image"}, Quote: &low, Refusal: "refused", MismatchCorrection: "mismatch"}
@@ -361,6 +374,7 @@ func TestAnApprovedPlanCoversTheDearerStep_1378(t *testing.T) {
 // An option that switches to a function opens its empty panel: the held call's
 // parameters are not in it.
 func TestASwitchOptionIgnoresTheHeldPrice_1378(t *testing.T) {
+	t.Parallel()
 	ask := func(held ...chat.ToolCall) *cardFlow1376 {
 		flow := newCardFlow1378(t, purpose1378("game_prop"))
 		arguments := chat.AskChoiceArguments{Kind: "next_step"}
@@ -386,6 +400,7 @@ func TestASwitchOptionIgnoresTheHeldPrice_1378(t *testing.T) {
 // there, so the parameters need no second card. A model the Agent switched to
 // itself is still not what was picked.
 func TestAnApprovalCardAlreadyShowsThePrice_1378(t *testing.T) {
+	t.Parallel()
 	texture := chat.ChoiceStep{Tool: "retexture_model", Capability: "retexture", Model: meshyTexture1376}
 	low := budget.Amount{Unit: "meshy.credit", Micros: 10_000_000}
 	for mode, frozen := range map[string]int{"auto": 0, "manual": 1} {
@@ -407,6 +422,7 @@ func TestAnApprovalCardAlreadyShowsThePrice_1378(t *testing.T) {
 // A fixed function runs with what the person set in its panel: the card counts
 // it, and an option that switched to the function is held to the panel's price.
 func TestAFixedFunctionIsPricedWithItsPanel_1378(t *testing.T) {
+	t.Parallel()
 	flow := newCardFlow1378(t, chat.TurnOptions{})
 	fixed := func(resolution string) *resolve.Snapshot {
 		return &resolve.Snapshot{Selection: harness.Selection{OperationID: "retexture", OfferingID: meshyTexture1376},

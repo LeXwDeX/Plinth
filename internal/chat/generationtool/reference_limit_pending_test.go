@@ -179,6 +179,7 @@ func oneReferenceLimitText(t *testing.T) string {
 // of how many were given, so the card and the later result message can say it
 // too.
 func TestAStepWaitingOnItsCardSaysOnlyTheFirstPictureIsUsed(t *testing.T) {
+	t.Parallel()
 	run := runImageTo3DWithPictures(t, "manual", "meshy-7.5", 2)
 	if !run.result.NoSubmission || run.content["status"] != "awaiting_approval" {
 		t.Fatalf("Meshy 7.5 image to 3D must wait on its card in manual mode: %+v", run.result)
@@ -213,6 +214,7 @@ func TestAStepWaitingOnItsCardSaysOnlyTheFirstPictureIsUsed(t *testing.T) {
 
 // The same note reaches a step the session's automatic approval ran at once.
 func TestAnAutomaticallyApprovedStepSaysOnlyTheFirstPictureIsUsed(t *testing.T) {
+	t.Parallel()
 	run := runImageTo3DWithPictures(t, "auto", "meshy-7.5", 3)
 	if run.result.NoSubmission || run.result.TaskID == "" {
 		t.Fatalf("auto mode must submit: %+v", run.result)
@@ -318,6 +320,7 @@ func knowledgeDescriptionNote(t *testing.T, modelID, modelLabel string) string {
 }
 
 func TestTheToolDescriptionFollowsThePickedModelsPictureLimit(t *testing.T) {
+	t.Parallel()
 	tool, executor := toolDescriptionNoteFixture(t)
 	// The declared-settings sentence has its own test below.
 	tool.ReferenceCapacityNote.Settings = ""
@@ -387,6 +390,7 @@ func TestTheToolDescriptionFollowsThePickedModelsPictureLimit(t *testing.T) {
 }
 
 func TestReferenceToolNoteDoesNotChangePreparedInputOrApproval(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"manual", "auto"} {
 		t.Run(mode, func(t *testing.T) {
 			run := runImageTo3DWithPicturesAndNote(t, mode, "meshy-7.5-multiview", 2, true)
@@ -439,6 +443,7 @@ func TestReferenceToolNoteDoesNotChangePreparedInputOrApproval(t *testing.T) {
 // leaves all-picture requests to the person, and never reports a refusal as a
 // submission. The assertions use independent wording, not the Schema template.
 func TestTheMultiPictureToolNoteScopesItsLimitToTheSelectedModel(t *testing.T) {
+	t.Parallel()
 	tool, executor := toolDescriptionNoteFixture(t)
 	for name, test := range map[string]struct {
 		options chat.TurnOptions
@@ -475,6 +480,7 @@ func TestTheMultiPictureToolNoteScopesItsLimitToTheSelectedModel(t *testing.T) {
 }
 
 func TestReferenceToolDescriptionDoesNotPromiseUnsentText(t *testing.T) {
+	t.Parallel()
 	tool, executor := toolDescriptionNoteFixture(t)
 	const warning = "Do not promise that the person's text will affect this image-to-3D result"
 	for _, tc := range []struct {
@@ -514,6 +520,7 @@ func TestReferenceToolDescriptionDoesNotPromiseUnsentText(t *testing.T) {
 }
 
 func TestReferenceToolNoteKeepsActionAndEvidenceBoundaries(t *testing.T) {
+	t.Parallel()
 	tool, executor := toolDescriptionNoteFixture(t)
 	for _, model := range []string{"meshy-7.5", "meshy-7.5-multiview", "rodin-gen-2.5"} {
 		t.Run(model, func(t *testing.T) {
@@ -544,6 +551,7 @@ func TestReferenceToolNoteKeepsActionAndEvidenceBoundaries(t *testing.T) {
 }
 
 func TestReferenceToolDescriptionFollowsFrozenHarnessOffering(t *testing.T) {
+	t.Parallel()
 	c := qualifiedMultiviewCatalog(t)
 	app := c.Application()
 	tool, _ := toolDescriptionNoteFixture(t)
@@ -629,6 +637,7 @@ func TestReferenceToolDescriptionFollowsFrozenHarnessOffering(t *testing.T) {
 // picture, so only the prefix case may use the limit text; the fact records
 // that and survives a reload from the operation store.
 func TestImageTo3DReferenceSourceFactIsFrozenWithThePreparedInput(t *testing.T) {
+	t.Parallel()
 	run := runImageTo3DWithPictures(t, "manual", "meshy-7.5", 2)
 	fact := run.op.ReferenceSource
 	if fact.Identity == "" || fact.Selected != 2 || fact.Resolved != 2 || fact.Frozen != 1 ||
@@ -660,6 +669,7 @@ func sameReferenceSourceForTest(a, b generationtool.ReferenceSourceFact) bool {
 // fact as a manual one; the sentence that reports it reads that fact on the
 // stored operation, not today's groups.
 func TestAutoApprovedImageTo3DFreezesTheSourceFact(t *testing.T) {
+	t.Parallel()
 	run := runImageTo3DWithPictures(t, "auto", "meshy-7.5", 2)
 	if run.result.TaskID == "" || run.op.ReferenceSource.Identity == "" {
 		t.Fatalf("auto step = %+v fact=%+v", run.result, run.op.ReferenceSource)
@@ -687,6 +697,7 @@ func TestAutoApprovedImageTo3DFreezesTheSourceFact(t *testing.T) {
 // setting gets none: TestDeclaredSettingNamesAreEmptyWithoutUserSettings covers
 // that case.
 func TestToolDescriptionListsOnlyDeclaredSettings(t *testing.T) {
+	t.Parallel()
 	tool, executor := toolDescriptionNoteFixture(t)
 	template := tool.ReferenceCapacityNote.Settings
 	if !strings.Contains(template, "{model}") || !strings.Contains(template, "{settings}") {

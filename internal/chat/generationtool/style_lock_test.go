@@ -116,6 +116,7 @@ func imageHistory() []chat.Message {
 }
 
 func TestStyleLockAppliesToTextReferencePurposeAndPreviousPromptPaths(t *testing.T) {
+	t.Parallel()
 	t.Run("text-to-image without references", func(t *testing.T) {
 		rig := newStyleLockRig(t, 3)
 		result, input := rig.run(t, styleLock(true, "ink wash"), nil, `{"prompt":"a house"}`)
@@ -168,6 +169,7 @@ func TestStyleLockAppliesToTextReferencePurposeAndPreviousPromptPaths(t *testing
 }
 
 func TestStyleLockCanBeDisabledOrSkipped(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{
 		"disabled": styleLock(false, "ink wash"),
 		"skipped":  func() chat.TurnOptions { o := styleLock(true, "ink wash"); o.StyleLockSkipped = true; return o }(),
@@ -183,6 +185,7 @@ func TestStyleLockCanBeDisabledOrSkipped(t *testing.T) {
 }
 
 func TestStyleReferencesOutrankAndSurviveTheReferenceLimit(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 2)
 	result, _ := rig.run(t, styleLock(true, "ink wash", "style-a", "style-b"), imageHistory(), `{"prompt":"recolor","reference_handles":["@img1"]}`)
 	if result.NoSubmission || len(rig.resolver.urls) != 2 || rig.resolver.urls[0] != "/api/v1/input-assets/style-a" || rig.resolver.urls[1] != "/api/v1/input-assets/style-b" {
@@ -194,6 +197,7 @@ func TestStyleReferencesOutrankAndSurviveTheReferenceLimit(t *testing.T) {
 }
 
 func TestStyleLockDoesNotApplyTo3DAndRejectsUnresolvableStyleURLs(t *testing.T) {
+	t.Parallel()
 	t.Run("3D", func(t *testing.T) {
 		rig := newStyleLockRig(t, 3)
 		rig.tool = catalog.ChatToolSchema{Name: "create_3d", Capability: "text-to-3d", FallbackCapability: "text-to-3d"}

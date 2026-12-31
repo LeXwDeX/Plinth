@@ -15,6 +15,7 @@ import (
 // possible. The same failure without the report, which is also how one stored
 // before the field existed reads, is not held; a later paid step answers it.
 func TestRechargeGuardHoldsTheRepeatOfAFailureThatReportsACharge(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Hour)
 	later := generation.Task{ID: "task_later", OwnerID: "owner-a", SessionID: "session-a", Capability: "text-to-3d",
 		State: generation.TaskRunning, CreatedAt: past.Add(time.Minute), Offering: generation.Offering{ID: "tripo/fake", CreditsMetered: true}}
@@ -53,6 +54,7 @@ func TestRechargeGuardHoldsTheRepeatOfAFailureThatReportsACharge(t *testing.T) {
 // and leaves the retry to the person, in both languages; a Catalog without the
 // text keeps the ambiguous one.
 func TestChargedFailureReportLeavesTheRetryToThePerson(t *testing.T) {
+	t.Parallel()
 	application, texts := localeFixture(t)
 	failure := &generation.Failure{Class: generation.FailureUpstreamUnavailable, UpstreamCode: "1001", Charged: true}
 	task := generation.Task{State: generation.TaskFailed, Offering: generation.Offering{CreditsMetered: true}, Failure: failure}

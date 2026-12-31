@@ -10,6 +10,7 @@ import (
 // like policy:<mode>; a person's decision stays human, and a grant that was
 // never read has no source.
 func TestApprovalSourceNamesPlanApprovalsAsPolicy(t *testing.T) {
+	t.Parallel()
 	for name, testCase := range map[string]struct {
 		grant executiongrant.Grant
 		want  string

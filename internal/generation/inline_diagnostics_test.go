@@ -17,6 +17,7 @@ import (
 )
 
 func TestInlineRealStoreFailureHasSafeDiagnosticAndNeverResubmits(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(t.TempDir(), "PRIVATE_PATH_MARKER")
 	store, err := local.New(root)
 	if err != nil {

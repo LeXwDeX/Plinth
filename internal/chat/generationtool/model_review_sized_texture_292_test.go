@@ -98,6 +98,7 @@ func inspectProcessed(t *testing.T, task generation.Task, glb []byte, brief map[
 // was exported at 2048. The budget item passes on the export, says so, and the full
 // report still shows the GLB's real 8192 textures.
 func TestInspectModelJudgesTheExportThePurposeSizedAndReportsTheNativeGLB(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		brief   map[string]any
 		changes map[string]any
@@ -143,6 +144,7 @@ func TestInspectModelJudgesTheExportThePurposeSizedAndReportsTheNativeGLB(t *tes
 // Under the display purpose the budget is 8192, the export is 8192 and so is the
 // GLB: nothing differs, so the item is exactly what it was before, with no note.
 func TestInspectModelKeepsTheDisplayPurposeVerdictUnchanged(t *testing.T) {
+	t.Parallel()
 	task, glb := processedTask(t, 8192, map[string]any{"export_texture_size": "8k"})
 	item := reviewUsageItem(t, inspectProcessed(t, task, glb, map[string]any{"purpose": "render"}), "texture_size")
 	if item["status"] != "pass" || item["actual"] != float64(8192) || item["note"] != nil || item["fix_hint"] != nil {
@@ -157,6 +159,7 @@ func TestInspectModelKeepsTheDisplayPurposeVerdictUnchanged(t *testing.T) {
 // A size the Agent chose above the purpose's bound is the deliverable's failure,
 // and the fix is to size it again, not to downsample the native file.
 func TestInspectModelFailsAnExportOverTheBudgetAndSaysHowToFixIt(t *testing.T) {
+	t.Parallel()
 	task, glb := processedTask(t, 8192, map[string]any{"export_texture_size": "4k"})
 	item := reviewUsageItem(t, inspectProcessed(t, task, glb, map[string]any{"purpose": "game_character", "target_platform": "mobile"}), "texture_size")
 	if item["status"] != "fail" || item["actual"] != float64(4096) {
@@ -177,6 +180,7 @@ func TestInspectModelFailsAnExportOverTheBudgetAndSaysHowToFixIt(t *testing.T) {
 // delivered export, the inspected file decides, as it always did: its 8192-pixel
 // textures fail a 2048 budget and the general fix applies.
 func TestInspectModelJudgesTheFileWhenNoSizedExportExists(t *testing.T) {
+	t.Parallel()
 	task, glb := processedTask(t, 8192, map[string]any{"export_texture_size": "2k"})
 
 	undeclared := task
@@ -208,6 +212,7 @@ func TestInspectModelJudgesTheFileWhenNoSizedExportExists(t *testing.T) {
 // the sized edge for the saved GLB the checkpoint reads, and nothing for a Task
 // without a sized output or for the sized file itself.
 func TestSizedTextureEdgeNamesTheDeliverableACheckpointJudges(t *testing.T) {
+	t.Parallel()
 	task, glb := processedTask(t, 8192, map[string]any{"export_texture_size": "2k"})
 	executor, _ := reviewExecutor(t, newReviewGateway(task), newReviewAssets(map[generation.AssetID][]byte{"task-rig-glb": glb}), nil)
 	if edge := executor.SizedTextureEdge(task, "task-rig-glb"); edge != 2048 {
@@ -277,6 +282,7 @@ func inspectRig(t *testing.T, task generation.Task, contents map[generation.Asse
 // textures, with no export standing in for it, and the original file's 8192 pixels
 // do not count against the budget. The result still says they are there.
 func TestInspectModelJudgesTheConvertedGLBOfARigByItsOwnBytes(t *testing.T) {
+	t.Parallel()
 	task, contents := rigTask(t, 2048, map[string]any{"export_texture_size": "2k"})
 	payload := inspectRig(t, task, contents, map[string]any{"purpose": "game_character", "target_platform": "mobile"})
 	item := reviewUsageItem(t, payload, "texture_size")
@@ -300,6 +306,7 @@ func TestInspectModelJudgesTheConvertedGLBOfARigByItsOwnBytes(t *testing.T) {
 // textures, measured from the saved file, and only when they differ or could be
 // measured at all.
 func TestInspectModelNamesTheOriginalFileKeptBesideTheConvertedGLB(t *testing.T) {
+	t.Parallel()
 	brief := map[string]any{"purpose": "game_character", "target_platform": "mobile"}
 	t.Run("a larger original is named and not counted", func(t *testing.T) {
 		task, contents := rigTask(t, 2048, map[string]any{"export_texture_size": "2k"})
@@ -357,6 +364,7 @@ func TestInspectModelNamesTheOriginalFileKeptBesideTheConvertedGLB(t *testing.T)
 // frozen size of its sibling export: the GLB is measured, fails the budget, and
 // the fix is to size the step again.
 func TestInspectModelFailsAConvertedGLBWhoseTexturesAreOverTheBudget(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		edge    int
 		changes map[string]any
@@ -384,6 +392,7 @@ func TestInspectModelFailsAConvertedGLBWhoseTexturesAreOverTheBudget(t *testing.
 // sized file itself, while the original file, which no parameter sizes, is judged by
 // the exports the purpose sized and the sized edge names them.
 func TestSizedTextureEdgeOfARigLeavesItsSizedGLBToItsOwnBytes(t *testing.T) {
+	t.Parallel()
 	task, contents := rigTask(t, 2048, map[string]any{"export_texture_size": "2k"})
 	executor, _ := reviewExecutor(t, newReviewGateway(task), newReviewAssets(contents), nil)
 	for asset, want := range map[generation.AssetID]int{"task-rig-glb": 0, "task-rig-fbx": 0, "task-rig-original": 2048} {

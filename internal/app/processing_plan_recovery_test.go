@@ -106,6 +106,7 @@ type recoveryCatalog struct{ *catalog.Catalog }
 func (recoveryCatalog) OfferingAvailable(generation.OfferingID) bool { return true }
 
 func TestProcessingPlanMiddleSubmissionRecoveryPersists(t *testing.T) {
+	t.Parallel()
 	for _, afterAcceptance := range []bool{true, false} {
 		name := "before_acceptance"
 		if afterAcceptance {

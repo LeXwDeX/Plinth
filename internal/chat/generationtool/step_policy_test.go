@@ -150,6 +150,7 @@ func agentError(t *testing.T, result chat.ToolResult) string {
 // Under the steps mode nothing waits for a person: by default the Agent manages
 // its own steps, so a 3D step is approved by policy at once and submitted.
 func TestAgentToolStepsModeApprovesA3DStepWithoutACard(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, repo, _ := stepHarness(t, "create_model_3d_from_image", "image-to-3d", nil)
 	var observed []chat.ToolObservation
 	result, err := executor.Execute(context.Background(), command, func(o chat.ToolObservation) error {
@@ -174,6 +175,7 @@ func TestAgentToolStepsModeApprovesA3DStepWithoutACard(t *testing.T) {
 
 // 2D steps are never counted or blocked, even in a session whose cap is reached.
 func TestAgentToolStepsModeNeverCountsOrBlocksATwoDimensionalStep(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, repo, _ := stepHarness(t, "refine_image", "text-to-image", nil)
 	saveStepSettings(t, repo, capSettingOf(1), capSettingOf(1))
 	for index, id := range []string{"call-a", "call-b", "call-c"} {
@@ -189,6 +191,7 @@ func capSettingOf(limit int) approvalpolicy.StepSetting {
 }
 
 func TestAgentToolStepsCapRefusesTheStepOverTheCapWithTheSchemaText(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, gateway, repo, service := stepHarness(t, "create_model_3d_from_image", "image-to-3d", nil)
 	saveStepSettings(t, repo, capSettingOf(1), capSettingOf(1))
@@ -262,6 +265,7 @@ func application(t *testing.T) catalog.ApplicationSchema {
 }
 
 func TestAgentToolStepsCapTextFollowsTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, _, repo, _ := stepHarness(t, "create_model_3d_from_image", "image-to-3d", nil)
 	saveStepSettings(t, repo, capSettingOf(1), capSettingOf(1))
@@ -285,6 +289,7 @@ func TestAgentToolStepsCapTextFollowsTheTurnLocale(t *testing.T) {
 // The reliability rule stays: repeating an attempt that was charged upstream
 // but not stored still waits for a person on a card, whatever the mode.
 func TestAgentToolStepsModeStillSendsARechargeRiskToACard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	tasks := &sessionTasks{tasks: []generation.Task{unstoredTask("task_old", "image-to-3d", time.Now().Add(-time.Hour))}}
 	executor, command, gateway, repo, _ := stepHarness(t, "create_model_3d_from_image", "image-to-3d", tasks)
@@ -305,6 +310,7 @@ func TestAgentToolStepsModeStillSendsARechargeRiskToACard(t *testing.T) {
 // A steps session that names no entry cannot be governed: the step waits for a
 // person, the stricter result, instead of running unlimited.
 func TestAgentToolStepsModeWithoutAnEntryWaitsForAPerson(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, gateway, repo, service := stepHarness(t, "create_model_3d_from_image", "image-to-3d", nil)
 	service.Modes = stepSession{entry: "web"}
@@ -324,6 +330,7 @@ func TestAgentToolStepsModeWithoutAnEntryWaitsForAPerson(t *testing.T) {
 // A step the policy approved whose submit is then refused for good must give its
 // step back: otherwise the cap would stay occupied by a Task that never existed.
 func TestAgentToolStepsCapReleasesTheStepOfARefusedSubmit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, gateway, repo, service := stepHarness(t, "create_model_3d_from_image", "image-to-3d", nil)
 	saveStepSettings(t, repo, capSettingOf(1), capSettingOf(1))
