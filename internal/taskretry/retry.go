@@ -259,8 +259,9 @@ func (s *Service) priceBefore(ctx context.Context, original generation.Task, ori
 
 // CheckSubmit refuses to submit a retry that waited for a person while its
 // result came for free (#1356): the key is that of a retry whose source, or a
-// refetch of it, is being fetched again or was delivered since. Any other key,
-// and a retry that already created its Task, passes.
+// refetch of it, is being fetched again or was delivered since, or so is an
+// earlier attempt it was the paid retry of (#1435). Any other key, and a retry
+// that already created its Task, passes.
 func (s *Service) CheckSubmit(ctx context.Context, owner generation.OwnerID, session, key string) error {
 	if !strings.HasPrefix(key, keyPrefix) {
 		return nil
@@ -278,16 +279,13 @@ func (s *Service) CheckSubmit(ctx context.Context, owner generation.OwnerID, ses
 			break
 		}
 	}
-	if source == "" {
-		return nil
-	}
 	if _, err := s.config.Kernel.LookupByIdempotency(ctx, owner, key); err == nil {
 		return nil
 	} else if !isCode(err, generation.ErrNotFound) {
 		return err
 	}
 	for refetch, of := range sources {
-		if of != source {
+		if source == "" || of != source {
 			continue
 		}
 		task, err := s.config.Kernel.GetScoped(ctx, generation.OwnTasks(owner), refetch)
@@ -304,6 +302,37 @@ func (s *Service) CheckSubmit(ctx context.Context, owner generation.OwnerID, ses
 		default:
 			return ErrRefetching
 		}
+	}
+	return s.checkOutlook(ctx, owner, key)
+}
+
+// checkOutlook refuses the retry behind key while the kernel's outlook of the
+// failed Task it runs again does, which also looks at the attempts before that
+// Task (#1435).
+func (s *Service) checkOutlook(ctx context.Context, owner generation.OwnerID, key string) error {
+	if s.config.Origins == nil {
+		return nil
+	}
+	grant, found, err := s.config.Origins.GrantByKey(ctx, string(owner), key)
+	if err != nil || !found {
+		return err
+	}
+	prepared, err := s.config.Kernel.GetPreparedInput(ctx, owner, generation.PreparedInputID(grant.PreparedInputID))
+	if err != nil || prepared.RetryOf == "" {
+		return err
+	}
+	failed, err := s.config.Kernel.GetScoped(ctx, generation.OwnTasks(owner), prepared.RetryOf)
+	if isCode(err, generation.ErrNotFound) {
+		return nil
+	}
+	if err != nil || failed.RetryOutlook == nil {
+		return err
+	}
+	switch failed.RetryOutlook.Retry {
+	case generation.RetryDelivered:
+		return ErrNotRetryable
+	case generation.RetryRefetching:
+		return ErrRefetching
 	}
 	return nil
 }

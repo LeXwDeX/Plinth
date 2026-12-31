@@ -1356,6 +1356,7 @@
           "request_timeout_seconds": 1800,
           "result_refetch": {"mode": "observe", "retention_hours": 168},
           "concurrency": {
+            "conversion_pool": "model-processing",
             "pools": {
               "generation-h": {
                 "limit_env": "TRIPO_POOL_GENERATION_H_CONCURRENCY",
@@ -3287,6 +3288,7 @@
       "ui.asset_list.load_failed": "清单加载失败",
       "ui.asset_list.decide_failed": "操作失败，请重试。",
       "ui.asset_list.decide_stale": "清单已在别处更新，这次操作没有执行；请看过最新内容后再决定。",
+      "ui.asset_list.decide_price_changed": "清单的预估费用变了，这次操作没有执行；请看过最新费用后再点一次。",
       "ui.asset_list.expired": "已过期",
       "ui.asset_list.item_unavailable": "不可用",
       "ui.asset_list.chat_card_title": "资产清单",
@@ -18825,6 +18827,7 @@
             "ui.asset_list.load_failed": "The list could not be loaded",
             "ui.asset_list.decide_failed": "That action failed; try again.",
             "ui.asset_list.decide_stale": "The list changed elsewhere, so nothing was done; check the latest version, then decide.",
+            "ui.asset_list.decide_price_changed": "The list's estimated cost changed, so nothing was done; check the latest cost, then click again.",
             "ui.asset_list.expired": "Expired",
             "ui.asset_list.item_unavailable": "Unavailable",
             "ui.asset_list.chat_card_title": "Asset list",

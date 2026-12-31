@@ -2459,6 +2459,10 @@ type ProviderConnectionSchema struct {
 // a connection's dispatch paths.
 type ProviderConcurrencySchema struct {
 	Pools map[string]ProviderPoolSchema `json:"pools,omitempty"`
+	// ConversionPool names the pool that the private format conversions of every
+	// Offering queue through, when the upstream counts them by themselves and not
+	// with the job they convert (#1439). Absent: through the Offering's own pool.
+	ConversionPool string `json:"conversion_pool,omitempty"`
 }
 
 // ProviderPoolSchema is one upstream pool's declaration. LimitEnv names an

@@ -713,6 +713,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：取消后先等用户决定（#1444）。** 没有数据库迁移，Catalog revision `2026-12-25.1444.1`。新增可选 `application.chat.agent.user_canceled`（`uncharged`、`may_charge`、`charged`、`hold`）与 `asset_list.messages.run_summary_reason_canceled_by_user`（中英文）；自定义 `CATALOG_FILE` 不补照常启动，拦截照样生效，前者用内建中文文案；开了外部 MCP 的，`mcp_public.status_block.schema` 里 `failure.category` 的枚举要补 `canceled_by_user`，否则校验结果的客户端会报错。升级前取消的付费任务对 Agent 说「可能已扣费」。旧镜像不认识这些键，回滚时换回升级前的 Catalog。
 
+**升级说明：清单按看到的费用确认、Tripo 转换并发（#1442、#1439）。** 没有数据库迁移。清单决定接口新增可选的 `expected_price`，不带的旧页面与脚本照旧。可选文案 `ui.asset_list.decide_price_changed`（中英文）缺了就用 `ui.asset_list.decide_stale`。Tripo 连接新增可选的 `concurrency.conversion_pool`，自定义 `CATALOG_FILE` 不写时转换照旧排 Offering 自己的池；写了以后转换并发只由 `TRIPO_CONVERSION_CONCURRENCY` 调整。旧镜像不认识这两个字段：回滚时换回旧 Catalog，没刷新的页面点确认会得到 400，刷新即可。
+
 **升级说明：制作清单按看到的版本确认（#1437）。** 没有数据库迁移。清单决定接口新增可选的 `expected_version`，不带的旧页面与脚本照旧。可选文案 `ui.asset_list.decide_stale`（中英文）缺了就用 `ui.asset_list.edit_stale`。回滚到旧镜像后，没刷新的页面点确认会得到 400，刷新即可。
 
 **升级说明：「再来一个」没收到答复（#1434）。** 没有数据库迁移，Catalog revision `2026-12-25.1434.1`。新增可选文案（中英文）`ui.workspace.tasks.reroll_found`：自定义 `CATALOG_FILE` 不补照常启动，找回上次已提交的任务时显示原来的「已提交」文案。

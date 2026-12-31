@@ -294,6 +294,12 @@ func validateUpstreamPools(connection ProviderConnectionSchema) error {
 			return err
 		}
 	}
+	// A name nothing registers would silently never queue.
+	if name := connection.Concurrency.ConversionPool; name != "" {
+		if _, declared := connection.Concurrency.Pools[name]; !declared {
+			return fmt.Errorf("连接 %q 的 concurrency.conversion_pool %q 不在 concurrency.pools 里", connection.ID, name)
+		}
+	}
 	return nil
 }
 

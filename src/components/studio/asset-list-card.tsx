@@ -727,8 +727,8 @@ export function AssetListCard({
     setPending(decision);
     setError(null);
     try {
-      // #1437: the version on screen, so the server never starts a list the person has not seen.
-      await client.decide(projectId, detail.id, decision, detail.version);
+      // #1437, #1442: the version and price on screen, so the server never starts a list the person has not seen.
+      await client.decide(projectId, detail.id, decision, detail.version, undefined, detail);
       setConflict(null);
       onDecided?.();
     } catch (failure) {
@@ -737,10 +737,11 @@ export function AssetListCard({
         return;
       }
       const code = failure instanceof AssetListError && failure.status === 409 ? failure.code : '';
-      if (code === 'conflict' || code === 'asset_list_expired') {
-        // #1437: nothing was decided. The parent re-reads the list, and the next click is about what it then shows.
+      if (code === 'conflict' || code === 'asset_list_price_changed' || code === 'asset_list_expired') {
+        // #1437, #1442: nothing was decided. The parent re-reads the list, and the next click is about what it then shows.
         decisionPause.changed();
-        setError(code === 'conflict' ? decideStaleText() : editFailureMessage(failure));
+        setError(code === 'asset_list_expired' ? editFailureMessage(failure)
+          : (code === 'asset_list_price_changed' && text('ui.asset_list.decide_price_changed')) || decideStaleText());
         onStale?.();
         return;
       }

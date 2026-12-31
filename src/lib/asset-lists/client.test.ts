@@ -199,6 +199,16 @@ describe('asset list client', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ decision: 'reject', expected_version: 3 }),
     });
+    // #1442: the estimate on screen; a list that showed no price says so.
+    const total = { unit: 'vendor.credit', unit_label: 'Vendor credits', amount: '55' };
+    await client.decide('prj_1', 'al_1', 'confirm', 3, undefined, { price_totals: [total], unpriced_step_count: 2 });
+    expect(fetcher).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ body: JSON.stringify({
+      decision: 'confirm', expected_version: 3, expected_price: { price_totals: [total], unpriced_step_count: 2 },
+    }) }));
+    await client.decide('prj_1', 'al_1', 'confirm', 3, undefined, {});
+    expect(fetcher).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ body: JSON.stringify({
+      decision: 'confirm', expected_version: 3, expected_price: { price_totals: [], unpriced_step_count: 0 },
+    }) }));
   });
 
   it('posts a run control with the opaque run version string and returns the run', async () => {

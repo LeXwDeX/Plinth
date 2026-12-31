@@ -56,6 +56,8 @@ export interface TrackedRetryOutlook extends FailedDeliveryCharge {
   sourceTaskId: string;
   /** The source's result can still be fetched again for free. */
   refetchable: boolean;
+  /** #1435: the earlier attempt to fetch again instead, when the source was its paid retry; the charge is then that attempt's. */
+  refetchSourceTaskId?: string;
   /**
    * `allowed`, `plan_step` (its plan owns the retry), `delivered` (nothing to pay for again) or `refetching` (a free
    * refetch runs, #1356; the task is read again until it ended); anything else refuses.
@@ -206,6 +208,7 @@ function projectRetryOutlook(raw: unknown): TrackedRetryOutlook | undefined {
   return {
     sourceTaskId: text(raw.source_task_id),
     refetchable: raw.refetchable === true,
+    ...(text(raw.refetch_source_task_id) ? { refetchSourceTaskId: text(raw.refetch_source_task_id) } : {}),
     retry: text(raw.retry),
     chargesAgain: raw.charges_again === true,
     ...(text(raw.plan_id) ? { planId: text(raw.plan_id) } : {}),
