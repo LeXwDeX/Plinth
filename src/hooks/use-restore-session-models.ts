@@ -4,7 +4,7 @@ import useSWR from 'swr';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { useWorkspaceOfferings } from '@/hooks/use-workspace-offerings';
 import { createChatBrowserClient } from '@/lib/chat/browser-client';
-import { restorableSessionModels, sessionPickField } from '@/lib/workspace/session-models';
+import { pickedModelID, restorableSessionModels, sessionPickField } from '@/lib/workspace/session-models';
 import { useChatStore } from '@/store/chat-store';
 import { useWorkspaceStore } from '@/store/workspace-store';
 
@@ -30,6 +30,13 @@ export function useRestoreSessionModels(): void {
     ([, , sessionId]: readonly [string, string, string]) => createChatBrowserClient(schema).getSession(sessionId),
     { revalidateOnFocus: false, shouldRetryOnError: false },
   );
+  // A pick stored through the API by Offering ID or provider/model is shown and sent as its model ID (#1452).
+  useEffect(() => {
+    for (const [domain, choices] of [['image', image.modelChoices], ['model-3d', model3d.modelChoices]] as const) {
+      const model = pickedModelID(modelByDomain[domain], choices);
+      if (model) setModel(domain, model);
+    }
+  }, [modelByDomain, image.modelChoices, model3d.modelChoices, setModel]);
   const choicesReady = !image.isLoading && !model3d.isLoading;
   useEffect(() => {
     if (!session || session.id !== activeSessionId || restoredFor.current === activeSessionId || !choicesReady) return;
