@@ -49,7 +49,7 @@ func TestHarnessReferenceImageFromTheChatReachesTheSelectedOperation(t *testing.
 	runCtx, cancel := context.WithCancel(context.Background())
 	generationDone := make(chan error, 1)
 	go func() {
-		generationDone <- application.generation.Run(runCtx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: time.Second, BatchSize: 10})
+		generationDone <- application.generation.Run(runCtx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 10})
 	}()
 	agentDone := make(chan error, 1)
 	go func() { agentDone <- application.chatAgent.Run(runCtx) }()

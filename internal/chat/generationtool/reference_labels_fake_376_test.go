@@ -181,7 +181,7 @@ func newRodinFakeStack(t *testing.T, pictures int) *rodinFakeStack {
 	}
 	coordinator := make(chan error, 1)
 	go func() {
-		coordinator <- module.Run(ctx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: time.Second, BatchSize: 10})
+		coordinator <- module.Run(ctx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 10})
 	}()
 	t.Cleanup(func() {
 		cancel()

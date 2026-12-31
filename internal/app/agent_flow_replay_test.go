@@ -1065,7 +1065,8 @@ func TestReplayStackNeverFallsBackToTheNetwork(t *testing.T) {
 // stops for good, and the canceled paid Task cannot be retried behind the
 // person's back.
 func TestAgentFlowCancelledTaskStopsPollingAndIsNotRetried(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): the cancel must land within the one-second poll
+	// interval after the third provider call.
 	exchanges, policy := loadAgentFlowLiveCandidate(t)
 	// The first turn, the paid submission and the first two status polls.
 	stack := newReplayStack(t, exchanges[:6], policy)

@@ -88,7 +88,7 @@ func TestAssetListRunnerIsAssembledOnlyWhenExecutionIsEnabled(t *testing.T) {
 // Run counts the runner among its background components and still shuts down
 // promptly: the loop stops with runCtx instead of holding the shutdown open.
 func TestApplicationRunStopsAnEnabledAssetListRunner(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): the shutdown must finish within three seconds.
 	application := newAssetListRunnerTestApplication(t,
 		catalogFileWithAssetListExecution(t, true))
 	if application.assetListRunner == nil {

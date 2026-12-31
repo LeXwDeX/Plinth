@@ -337,7 +337,7 @@ func TestRenewalConflictCancelsCallWithoutResubmission(t *testing.T) {
 	}
 }
 func TestSlowStartDoesNotBlockOtherTaskPollingAndShutdownDrains(t *testing.T) {
-	t.Parallel()
+	// 不并行（#1490）：断言依赖不到一秒或一秒的墙钟时限，与同包用例抢 CPU 会误报。
 	adapter := &coordinatorAdapter{slow: make(chan struct{}), release: make(chan struct{})}
 	h := newHarness(t, adapter, nil)
 	m := remediationModule(t, h, h.repository, adapter)
@@ -380,7 +380,7 @@ type transientFailure struct{}
 func (transientFailure) Error() string   { return "temporary disk I/O failure" }
 func (transientFailure) Temporary() bool { return true }
 func TestCoordinatorRecoversTransientStorageAndFailsPermanentErrors(t *testing.T) {
-	t.Parallel()
+	// 不并行（#1490）：断言依赖不到一秒或一秒的墙钟时限，与同包用例抢 CPU 会误报。
 	for _, permanent := range []bool{false, true} {
 		t.Run(fmt.Sprint(permanent), func(t *testing.T) {
 			adapter := &coordinatorAdapter{}
@@ -657,7 +657,7 @@ func (a *cappedAdapter) Start(ctx context.Context, r generation.StartRequest) (g
 	return generation.Observation{}, ctx.Err()
 }
 func TestCoordinatorBackpressureBoundsAllInFlightCalls(t *testing.T) {
-	t.Parallel()
+	// 不并行（#1490）：断言依赖不到一秒或一秒的墙钟时限，与同包用例抢 CPU 会误报。
 	adapter := &cappedAdapter{calls: make(chan struct{}, 20)}
 	h := newHarness(t, adapter, nil)
 	m := remediationModule(t, h, h.repository, adapter)
@@ -695,7 +695,7 @@ func TestCoordinatorBackpressureBoundsAllInFlightCalls(t *testing.T) {
 }
 
 func TestCoordinatorRecoversRealSQLiteBusy(t *testing.T) {
-	t.Parallel()
+	// 不并行（#1490）：断言依赖不到一秒或一秒的墙钟时限，与同包用例抢 CPU 会误报。
 	path := filepath.Join(t.TempDir(), "busy.db")
 	first, err := sql.Open("sqlite", path)
 	if err != nil {

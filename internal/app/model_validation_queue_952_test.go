@@ -16,7 +16,7 @@ import (
 // validation is logged with its wait and no file content, and a canceled wait
 // leaves without being refused.
 func TestModelValidationQueueIsBuiltFromTheSchema(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): the gate is process-wide and every New replaces it.
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestModelValidationQueueIsBuiltFromTheSchema(t *testing.T) {
 }
 
 func TestModelValidationQueueIsOffWithoutAModelProfile(t *testing.T) {
-	t.Parallel()
+	// Not parallel (#1490): the gate is process-wide and every New replaces it.
 	previous := modelinput.SetGate(nil)
 	t.Cleanup(func() { modelinput.SetGate(previous) })
 	if err := configureModelValidationQueue(catalog.InputAssetRuntimeSchema{}, nil); err != nil {
