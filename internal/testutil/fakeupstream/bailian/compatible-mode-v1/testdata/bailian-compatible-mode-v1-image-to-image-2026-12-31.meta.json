@@ -1,0 +1,11 @@
+{
+  "api_version": "v1",
+  "candidate_sha256": "4dd4f0c86b6a5d32b2b4fc059d4883d4ed9ef3115c2042a4c54d41cd7e9abe83",
+  "captured_at_utc": "2026-12-31",
+  "exchanges": 2,
+  "offering": "bailian/qwen-image-3.5/image-to-image",
+  "provenance": "derived",
+  "scenario": "bailian-compatible-mode-v1-qwen-image-3-5",
+  "source_revision": "f8683df489084f6d59727421e10440784499c0b5",
+  "transformation": "Transcribed from a one-off probe on 2026-12-31 through a model gateway that offers the same OpenAI-compatible route and whose upstream is Alibaba Cloud Model Studio. It called neither the official address nor the platform task chain, and the raw wire capture was not kept. The host is an alias; the path is the gateway's. Request bodies are the ones sent, with the reference picture replaced by the placeholder ok. Response statuses and bodies are the observed ones, with created (epoch seconds) replaced by a placeholder and the picture by the placeholder ok; no media bytes are stored. The time of day is a placeholder. The response header x-request-id held 32 hex digits without dashes, which the gateway may have rewritten. Exchange 1 is a paid 2688x1512 edit of one opaque 1024x1024 RGB reference with consistent_edit true (26.2 s); the picture was an 8-bit RGB non-interlaced PNG of 1744821 bytes with the same kind of iTXt chunk, and the 1024x1024 reference was metered as qima_input_2k. Exchange 2 is the refusal of force_rgba together with consistent_edit. Not covered: the official address itself, response_format url, n above 1, the 1K tier and its boundary, size auto, prompt_extend true, several references, a reference with transparency, and every other error."
+}

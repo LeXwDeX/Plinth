@@ -265,7 +265,8 @@ GRANDFATHERED = {
     # +39 bytes: unless the person writes the first part (#1466), an execution contract.
     # +210 bytes: a stop between a grant and its step (#1469), an execution contract.
     # +82 bytes: the longest-edge limit of a reference picture (#1480), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1045431, 7256, 389),
+    # +112 bytes: transparent pixels are composited in the selection preview and the region crop (#1480), a data contract.
+    "docs/architecture/07-generation-processing.md": (1045543, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

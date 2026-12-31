@@ -268,7 +268,7 @@ Provider 的 `error_mapping` 与专属分类都没命中时，HTTP 层按下面�
 
 ## 阿里云百炼（Qwen-Image 3.5）
 
-官方页面（2026-12-31 读）：[错误码](https://help.aliyun.com/zh/model-studio/error-code)（页面 2026-12-29 更新）、[图像生成与编辑 API](https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference)。全部为 `constructed`，登记表 `bailian-compatible-mode-v1/*`。
+官方页面（2026-12-31 读）：[错误码](https://help.aliyun.com/zh/model-studio/error-code)（页面 2026-12-29 更新）、[图像生成与编辑 API](https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference)。除 `InvalidParameter` 的参数互斥拒绝有一次经模型网关的真实样本（`param` 为 null，登记表 `bailian-compatible-mode-v1/exclusive-options-refusal`）外，全部为 `constructed`，登记表 `bailian-compatible-mode-v1/*`。
 
 - 计费、幂等：超时、断连后是否计费，以及有没有幂等键，官方没写，状态为 `gap`。
 - 错误码有两种写法（如 `DataInspectionFailed` 与 `data_inspection_failed`），官方页列出的都映射。

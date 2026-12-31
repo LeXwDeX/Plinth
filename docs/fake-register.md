@@ -28,8 +28,8 @@
 | `gemini/generate-content-v1beta` | 2 | 9 | 3 | 14 | 2026-12-10 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 7 | 0 | 10 | 2026-11-23 |
-| `bailian/compatible-mode-v1` | 0 | 6 | 0 | 6 | — |
-| 合计 | 90 | 196 | 22 | 308 | 2026-12-10 |
+| `bailian/compatible-mode-v1` | 3 | 7 | 0 | 10 | 2026-12-31 |
+| 合计 | 93 | 197 | 22 | 312 | 2026-12-31 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -2724,21 +2724,48 @@
 
 ### `bailian/compatible-mode-v1`
 
-#### `bailian-compatible-mode-v1/generations-shape` · response-shape · constructed
+#### `bailian-compatible-mode-v1/generations-shape` · response-shape · real
 
 - 端点：`POST /images/generations`
-- 行为：qwen-image-3.5 文生图与图生图共用 /images/generations。200 响应顶层键为 created（epoch 秒）、data、usage；data[] 只有 url 或 b64_json（无 data: 前缀）；usage 为 output_width、output_height、input_image_count、input_image_type、output_image_count、output_image_type，输出面积不超过 2250000 像素记 qima_*_1k，更大记 qima_*_2k。响应体没有 request_id，请求标识在响应头 x-request-id（fake 给递增的占位 UUID）。图按请求 size 绘制 PNG；size 省略或为 auto 时画 1024x1024（官方由模型决定，构造）。
+- 行为：qwen-image-3.5 文生图与图生图共用 /images/generations。两个真实 200（文生图 2048x2048 且 force_rgba=true；图生图 2688x1512、1 张 1024x1024 不透明参考图、consistent_edit=true；都是 b64_json、n=1、prompt_extend 与 watermark 为 false）：顶层键 created（epoch 秒）、data、usage；data[0] 只有 b64_json（无 data: 前缀）；usage 为 output_width、output_height、input_image_count（0 与 1）、input_image_type、output_image_count（1）、output_image_type，两次都是 qima_input_2k 与 qima_output_2k：没有参考图也有 input_image_type，1024x1024 的参考图也记 2k，说明输入档位跟输出面积走，不看参考图尺寸。响应体没有 request_id，请求标识在响应头 x-request-id，为 32 位十六进制（无横线）。图的像素尺寸等于请求 size；force_rgba=false 时是 8 位 RGB 非隔行 PNG。fake 对这两个请求给出同样的键集与值（created 与图片字节除外）。其他形态见 bailian-compatible-mode-v1/generations-shape-extended。
+- 样本：`internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-text-to-image-2026-12-31.candidate.json`（2026-12-31，derived，app_revision `f8683df489084f6d59727421e10440784499c0b5`，catalog_revision `unknown`）
+- 样本：`internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-image-to-image-2026-12-31.candidate.json`（2026-12-31，derived，app_revision `f8683df489084f6d59727421e10440784499c0b5`，catalog_revision `unknown`）
+- 备注：2026-12-31 经模型网关（提供同一 OpenAI 兼容图片接口，上游为百炼）的一次性探测，没有直连百炼官方地址，也没有经过平台任务链；原始抓包未保存，样本按探测记录转写：created 与图片字节换成占位，host 为别名，参考图换成占位，故 provenance 记 derived。x-request-id 可能由网关改写，官方直连时的格式未确认。真实 PNG 在 IHDR 后各带一个约 630 字节的 iTXt 块（XMP 的 AIGC 标识），fake 不写这个块。两次耗时 12.1 秒与 26.2 秒，fake 不模拟。
+
+#### `bailian-compatible-mode-v1/generations-shape-extended` · response-shape · constructed
+
+- 端点：`POST /images/generations`
+- 行为：真实样本之外的 200 响应：输出面积不超过 2250000 像素时 input_image_type 与 output_image_type 都记 1k，更大记 2k；多张参考图时 input_image_count 为张数；response_format=url 时 data[] 只有 url；n 大于 1 时 data[] 有 n 项；size 省略或为 auto 时画 1024x1024（官方由模型决定，构造）。
 - 依据：https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference（OpenAI 兼容：响应参数与 Qwen-Image 3.5 成功响应示例）
+- 依据：2026-12-31 经模型网关的真实图生图观测（#1480），没有保留响应 JSON，未入库
 - 核对日期：2026-12-31
-- 没有真实样本的原因：没有真实样本：#1480 只用 fake 开发，没有向官方发过任何请求
+- 没有真实样本的原因：1k 与多张参考图只有一次未入库的观测，2250000 像素的分界、url 结果、n 大于 1 与 auto 没有真实请求
+- 备注：观测：1024x1536 输出、2 张 1024x1536 参考图时，input_image_type 与 output_image_type 都是 1k，input_image_count 为 2，与 fake 一致。平台固定 b64_json、n=1 与明确尺寸，用不到 url、n 大于 1 与 auto。
+
+#### `bailian-compatible-mode-v1/exclusive-options-refusal` · error-code-and-text · real
+
+- 端点：`POST /images/generations`
+- 行为：force_rgba 与 consistent_edit 同为 true（带 1 张参考图、1024x1024）：HTTP 400 {error:{message:"consistent_edit must be boolean and is incompatible with RGBA editing.", type:"invalid_request_error", param:null, code:"InvalidParameter"}}，param 是 null，不指明字段。fake 对同一请求答逐字相同的响应体。
+- 样本：`internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-image-to-image-2026-12-31.candidate.json`（2026-12-31，derived，app_revision `f8683df489084f6d59727421e10440784499c0b5`，catalog_revision `unknown`）
+- 备注：2026-12-31 经模型网关（提供同一 OpenAI 兼容图片接口，上游为百炼）的一次性探测，没有直连百炼官方地址，也没有经过平台任务链；原始抓包未保存，样本按探测记录转写：created 与图片字节换成占位，host 为别名，参考图换成占位，故 provenance 记 derived。consistent_edit 不是布尔时 fake 也答这条文案（按文案前半句推断），见 bailian-compatible-mode-v1/request-contract。
 
 #### `bailian-compatible-mode-v1/request-contract` · request-validation · constructed
 
 - 端点：`POST /images/generations`
-- 行为：按官方页校验并答 400 InvalidParameter（param 指明字段）：prompt 必填非空；image 为 null 或空数组、超过 10 张、单张超过 10 MB（按 10000000 字节）、单边超过 8000 像素、长短边比超过 10:1、格式不在 JPG/PNG/BMP/TIFF/WEBP/GIF；size 总像素 262144 至 4194304、比例不超过 8:1；n 须为整数 1 至 6，b64_json 时只能为 1；seed 0 至 2147483647；force_rgba、consistent_edit 等只收布尔；force_rgba 与 consistent_edit 互斥；consistent_edit 须有参考图。官方明写会答 400 的是 image 为 null 或空数组、字符串 n、边长超过 8000；其余只写了限制，答 400 与全部措辞是构造。negative_prompt（官方仅限 3.0 系列）、mask、stream（官方没有这两个参数）答 400，真实服务是拒绝还是忽略未知。
+- 行为：按官方页校验并答 400 InvalidParameter（param 指明字段）：prompt 必填非空；image 为 null 或空数组、超过 10 张、单张超过 10 MB（按 10000000 字节）、单边超过 8000 像素、长短边比超过 10:1、格式不在 JPG/PNG/BMP/TIFF/WEBP/GIF；size 总像素 262144 至 4194304、比例不超过 8:1；n 须为整数 1 至 6，b64_json 时只能为 1；seed 0 至 2147483647；force_rgba、consistent_edit 等只收布尔（consistent_edit 不是布尔时答互斥那条真实文案，param 为 null，由文案推断）；consistent_edit 须有参考图。官方明写会答 400 的是 image 为 null 或空数组、字符串 n、边长超过 8000；其余只写了限制，答 400 与全部措辞是构造。真实互斥错误的 param 是 null，所以这里的 param 指明字段也可能与真实不同。negative_prompt（官方仅限 3.0 系列）、stream（官方没有这个参数）答 400，真实服务是拒绝还是忽略未知。
 - 依据：https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference（OpenAI 兼容：请求体）
 - 核对日期：2026-12-31
-- 没有真实样本的原因：没有真实样本：#1480 只用 fake 开发，没有向官方发过任何请求
+- 没有真实样本的原因：这些违规请求没有真实样本；已有样本的互斥拒绝拆到 bailian-compatible-mode-v1/exclusive-options-refusal
+
+#### `bailian-compatible-mode-v1/mask-ignored` · request-validation · constructed
+
+- 端点：`POST /images/generations`
+- 行为：请求带 mask 时不报错、不生效：与不带 mask 时答同样的图与 usage，也不校验 mask 的内容。官方页没有 mask 参数。
+- 依据：2026-12-31 经模型网关的一次真实图生图观测（#1480），没有保留响应 JSON，未入库
+- 依据：https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference（OpenAI 兼容：请求体（没有 mask 参数））
+- 核对日期：2026-12-31
+- 没有真实样本的原因：只有一次观测且没有留下可入库的样本
+- 备注：观测：mask 为 data URI、透明处为重绘区，答 200，圈内没有变化，改动落在别处。请求经模型网关，不排除网关先去掉了该字段，所以不能断定百炼直连时也忽略。Catalog 不提供 mask。同日对网关的 /images/edits（multipart）得到的 400 是网关自己的路由拒绝，不是百炼的回复，不作依据。
 
 #### `bailian-compatible-mode-v1/consistent-edit-rgb` · request-validation · constructed
 
@@ -2746,15 +2773,23 @@
 - 行为：consistent_edit=true 时，带透明像素的参考图答 400。官方只写「请使用 RGB 参考图」，没有写传入 RGBA 会怎样；fake 选择拒绝，使平台漏掉铺白底时测试会失败。
 - 依据：https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference（OpenAI 兼容：consistent_edit）
 - 核对日期：2026-12-31
-- 没有真实样本的原因：没有真实样本，官方没有说明传入 RGBA 参考图的结果
+- 没有真实样本的原因：没有把 RGBA 参考图直接发给真实服务，官方也没有说明结果
+- 备注：不透明 RGB 参考图加 consistent_edit=true 有真实 200（bailian-compatible-mode-v1/generations-shape）。平台适配代码另经网关真实跑通一次（1024x1024，透明参考图铺白底后发出），未入库。
 
-#### `bailian-compatible-mode-v1/force-rgba-picture` · artifact-shape · constructed
+#### `bailian-compatible-mode-v1/force-rgba-picture` · artifact-shape · real
+
+- 端点：`POST /images/generations`
+- 行为：force_rgba=true 的真实图（2048x2048 文生图，提示词写明背景透明）是 8 位 RGBA 非隔行 PNG：主体不透明，透明背景的 alpha 是 0 或 1 而不是严格 0（全图 28% 像素为 0、44% 为 1，四角为 1、0、0、2），并且这些像素里仍有彩色 RGB，约九成是紫色 165,57,209。直接丢掉 alpha 的下游会露出紫色。fake 按同样的颜色、比例与四角取值绘制。
+- 样本：`internal/testutil/fakeupstream/bailian/compatible-mode-v1/testdata/bailian-compatible-mode-v1-text-to-image-2026-12-31.candidate.json`（2026-12-31，derived，app_revision `f8683df489084f6d59727421e10440784499c0b5`，catalog_revision `unknown`）
+- 备注：2026-12-31 经模型网关（提供同一 OpenAI 兼容图片接口，上游为百炼）的一次性探测，没有直连百炼官方地址，也没有经过平台任务链；原始抓包未保存，样本按探测记录转写：created 与图片字节换成占位，host 为别名，参考图换成占位，故 provenance 记 derived。图片字节不入库，像素统计记在样本 meta 的 transformation。只有这一张图；颜色随图而变，还是每次相同，没有验证。
+
+#### `bailian-compatible-mode-v1/force-rgba-picture-extended` · artifact-shape · constructed
 
 - 端点：`POST /images/generations`、`GET /files/{name}`
-- 行为：force_rgba=true 画背景全透明、主体不透明的 RGBA PNG，否则画不透明 PNG；不因提示词是否说明透明区域而改变（官方要求在提示词里说明）。prompt_extend、prompt_extend_mode、enable_thinking 只校验类型与取值，不改变图像。
+- 行为：真实那张图之外的透明图：fake 不因尺寸、提示词是否说明透明区域、有无参考图或 url 结果而改变底色与 alpha 的分布（官方要求在提示词里说明透明区域）；alpha 为 1 的像素按 16 像素方格分布，部分透明只在主体边缘。prompt_extend、prompt_extend_mode、enable_thinking 只校验类型与取值，不改变图像。
 - 依据：https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference（OpenAI 兼容：force_rgba 与常见问题「如何生成带透明通道的图片」）
 - 核对日期：2026-12-31
-- 没有真实样本的原因：没有真实样本；真实图的透明度由模型与提示词决定
+- 没有真实样本的原因：图生图的透明输出、其他尺寸与 url 结果没有真实样本；真实图的透明度由模型与提示词决定
 
 #### `bailian-compatible-mode-v1/documented-errors` · error-code-and-text · constructed
 
@@ -2762,7 +2797,7 @@
 - 行为：错误信封 {error:{message,type,param,code}}。请求头 X-Fake-Upstream-Code 或故障场景可答官方错误码页的码与英文原文：401 InvalidApiKey/invalid_api_key；400 Arrearage、DataInspectionFailed/data_inspection_failed、IPInfringementSuspect；403 AccessDenied、AccessDenied.Unpurchased、AllocationQuota.FreeTierOnly；404 ModelNotFound/model_not_found；429 的限流码、Throttling.AllocationQuota/insufficient_quota（同一码有两种含义：TPS/TPM 限流，或 Free allocated quota exceeded 免费额度用尽，后者用键 free-quota-exhausted）、PrepaidBillOverdue、PostpaidBillOverdue、BudgetLimitExceeded、CommodityNotPurchased；500 InternalError、503 ServiceUnavailable。其他模型名答 404 model_not_found 并回显模型名。各码 error.type 除 invalid_request_error 外官方大多没写，为构造；429 的 Retry-After、503 的文案为构造。
 - 依据：https://help.aliyun.com/zh/model-studio/error-code（错误码（页面更新于 2026-12-29））
 - 核对日期：2026-12-31
-- 没有真实样本的原因：没有真实样本：#1480 只用 fake 开发，没有向官方发过任何请求
+- 没有真实样本的原因：这些错误没有真实样本：2026-12-31 的探测只取得互斥参数的 400（bailian-compatible-mode-v1/exclusive-options-refusal）
 
 #### `bailian-compatible-mode-v1/signed-files` · artifact-shape · constructed
 
@@ -2770,4 +2805,4 @@
 - 行为：response_format=url 的结果地址：fake 自己的地址，带 Expires（当前时间加 24 小时）与 fake 签名，取回的字节与同一请求的内嵌图相同。Plinth 的 Offering 固定 b64_json，不会用到。过期地址答 403 application/xml（AccessDenied、Request has expired.），正文按 OSS 错误的形态构造。
 - 依据：https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference（OpenAI 兼容：data[].url，链接有效期 24 小时）
 - 核对日期：2026-12-31
-- 没有真实样本的原因：没有真实样本；官方没有给出过期后的响应
+- 没有真实样本的原因：没有真实样本：探测都用 b64_json；官方没有给出过期后的响应

@@ -127,6 +127,10 @@ func TestRequestEncodesLargePNGsAsMuchSmallerJPEGsAtFullSize(t *testing.T) {
 func TestTransparentPictureIsCompositedOverTheBackground(t *testing.T) {
 	picture := image.NewNRGBA(image.Rect(0, 0, 64, 64))
 	for y := 0; y < 64; y++ {
+		for x := 0; x < 32; x++ {
+			// The colour a real cut-out keeps under its clear pixels (#1480).
+			picture.SetNRGBA(x, y, color.NRGBA{R: 165, G: 57, B: 209, A: uint8(x % 2)})
+		}
 		for x := 32; x < 64; x++ {
 			picture.SetNRGBA(x, y, color.NRGBA{R: 200, A: 255})
 		}

@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -101,7 +102,7 @@ func decodeInline(t *testing.T, answer map[string]any) image.Image {
 }
 
 // The answer keeps the documented keys (no request ID in the body), draws the
-// requested size and meters by the output area.
+// requested size and meters by the output area, the references included.
 func TestAnswerFollowsTheDocumentedShape(t *testing.T) {
 	server := newServer(t)
 	reference := picture(t, 64, 64, 255)
@@ -113,6 +114,7 @@ func TestAnswerFollowsTheDocumentedShape(t *testing.T) {
 		tier       string
 	}{
 		{"1024x1024", 0, 1024, 1024, "1k"},
+		{"1024x1536", 2, 1024, 1536, "1k"}, // seen on the real service, no sample
 		{"1500x1500", 2, 1500, 1500, "1k"}, // exactly 2,250,000 pixels
 		{"1504x1500", 0, 1504, 1500, "2k"},
 		{"2688x1512", 1, 2688, 1512, "2k"},
@@ -148,12 +150,103 @@ func TestForceRGBADrawsRealTransparency(t *testing.T) {
 		_, answer := post(t, server, "key", with(map[string]any{"force_rgba": transparent, "size": "512x512"}))
 		decoded := decodeInline(t, answer)
 		_, _, _, alpha := decoded.At(0, 0).RGBA()
-		if (alpha == 0) != transparent {
+		if (alpha < 0xffff) != transparent {
 			t.Fatalf("force_rgba %v: corner alpha %d", transparent, alpha)
 		}
 		if got := color.NRGBAModel.Convert(decoded.At(256, 256)).(color.NRGBA).A; got != 255 {
 			t.Fatalf("force_rgba %v: subject alpha %d", transparent, got)
 		}
+	}
+}
+
+// The clear background of a real cut-out (#1480) is not black at alpha 0: it
+// keeps a purple colour at alpha 0 to 2. A reader that drops the alpha channel
+// shows it; one that composites over white shows white.
+func TestForceRGBAHidesAColourUnderTheClearBackground(t *testing.T) {
+	server := newServer(t)
+	_, answer := post(t, server, "key", with(map[string]any{"force_rgba": true, "size": "512x512"}))
+	drawn := decodeInline(t, answer).(*image.NRGBA)
+	for corner, want := range map[image.Point]uint8{{}: 1, {X: 511}: 0, {Y: 511}: 0, {X: 511, Y: 511}: 2} {
+		if got := drawn.NRGBAAt(corner.X, corner.Y); got != (color.NRGBA{R: 165, G: 57, B: 209, A: want}) {
+			t.Errorf("corner %v = %v", corner, got)
+		}
+	}
+	var clear, faint, dark int
+	for index := 0; index < len(drawn.Pix); index += 4 {
+		pixel := drawn.Pix[index : index+4]
+		if pixel[3] > 2 {
+			continue
+		}
+		clear++
+		if pixel[3] > 0 {
+			faint++
+		}
+		if pixel[0] < 100 || pixel[2] < 100 {
+			dark++
+		}
+	}
+	if clear < len(drawn.Pix)/4/4 || dark > 0 || faint*100 < clear*50 || faint*100 > clear*70 {
+		t.Fatalf("%d background pixels, %d at alpha 1 or 2 (61 %% in the sample), %d without the colour", clear, faint, dark)
+	}
+}
+
+// The real answers (2026-12-31, through a model gateway): the fake answers the
+// sampled requests, a synthetic reference in place of the dropped one, with the
+// sampled bodies apart from created and the picture.
+func TestFakeMatchesTheRealSamples(t *testing.T) {
+	samples, err := fakeupstream.LoadSamples(sampleFS, sampleFiles...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exchanges := samples.Find("POST /images/generations", samplePrefix)
+	if len(exchanges) != 3 {
+		t.Fatalf("the samples hold %d exchanges, want 3", len(exchanges))
+	}
+	server := newServer(t)
+	colourTypes := map[bool]byte{false: 2, true: 6} // force_rgba: RGB, RGBA
+	for _, exchange := range exchanges {
+		var request, want map[string]any
+		if json.Unmarshal(exchange.Request.Body.JSON, &request) != nil || json.Unmarshal(exchange.Response.Body.JSON, &want) != nil {
+			t.Fatal("the sample is not JSON")
+		}
+		if _, edit := request["image"]; edit {
+			request["image"] = []string{picture(t, 1024, 1024, 255)}
+		}
+		response, got := post(t, server, "key", request)
+		if response.StatusCode != exchange.Response.Status {
+			t.Fatalf("%v: HTTP %d %v, the real service %d", request["size"], response.StatusCode, got, exchange.Response.Status)
+		}
+		if id := response.Header.Get("x-request-id"); len(id) != 32 || strings.Trim(id, "0123456789abcdef") != "" {
+			t.Errorf("x-request-id %q is not 32 hex digits", id)
+		}
+		if response.StatusCode == http.StatusOK {
+			item := got["data"].([]any)[0].(map[string]any)
+			data, err := base64.StdEncoding.DecodeString(item["b64_json"].(string))
+			// IHDR: 8 bits a sample, the colour type, not interlaced.
+			if err != nil || len(data) < 29 || data[24] != 8 || data[25] != colourTypes[request["force_rgba"] == true] || data[28] != 0 {
+				t.Errorf("%v: not the sampled kind of PNG (%v)", request["size"], err)
+			}
+			if created := got["created"].(float64); created < 1e9 || created > 1e11 {
+				t.Errorf("created %v is not in epoch seconds", created)
+			}
+			item["b64_json"], got["created"] = "ok", want["created"]
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%v: the fake answered %v, the real service %v", request["size"], got, want)
+		}
+	}
+}
+
+// A real edit with a mask answered 200 and ignored the area (one call through
+// the gateway, no sample): the fake answers the picture it answers without one.
+func TestMaskIsAcceptedAndIgnored(t *testing.T) {
+	server := newServer(t)
+	edit := map[string]any{"image": picture(t, 64, 64, 255), "size": "512x512"}
+	_, plain := post(t, server, "key", with(edit))
+	edit["mask"] = picture(t, 64, 64, 0)
+	response, masked := post(t, server, "key", with(edit))
+	if response.StatusCode != http.StatusOK || !reflect.DeepEqual(masked["data"], plain["data"]) || !reflect.DeepEqual(masked["usage"], plain["usage"]) {
+		t.Fatalf("HTTP %d: the mask changed the answer", response.StatusCode)
 	}
 }
 
@@ -174,9 +267,9 @@ func TestDocumentedConstraintsAnswer400(t *testing.T) {
 		"image ratio over 10":             {map[string]any{"image": picture(t, 110, 10, 255)}, "image"},
 		"image not a picture":             {map[string]any{"image": "data:image/png;base64,AAAA"}, "image"},
 		"image without a data URI":        {map[string]any{"image": "AAAA"}, "image"},
-		"force_rgba with consistent_edit": {map[string]any{"image": reference, "force_rgba": true, "consistent_edit": true}, "force_rgba"},
+		"force_rgba with consistent_edit": {map[string]any{"image": reference, "force_rgba": true, "consistent_edit": true}, ""},
 		"consistent_edit without image":   {map[string]any{"consistent_edit": true}, "consistent_edit"},
-		"consistent_edit as a string":     {map[string]any{"image": reference, "consistent_edit": "true"}, "consistent_edit"},
+		"consistent_edit as a string":     {map[string]any{"image": reference, "consistent_edit": "true"}, ""},
 		"consistent_edit with alpha":      {map[string]any{"image": picture(t, 64, 64, 100), "consistent_edit": true}, "image"},
 		"force_rgba as a string":          {map[string]any{"force_rgba": "true"}, "force_rgba"},
 		"n above one with b64_json":       {map[string]any{"n": 2}, "n"},
@@ -188,14 +281,17 @@ func TestDocumentedConstraintsAnswer400(t *testing.T) {
 		"size with an asterisk":           {map[string]any{"size": "1024*1024"}, "size"},
 		"seed out of range":               {map[string]any{"seed": -1}, "seed"},
 		"negative_prompt":                 {map[string]any{"negative_prompt": "blur"}, "negative_prompt"},
-		"mask":                            {map[string]any{"mask": reference}, "mask"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			response, answer := post(t, server, "key", with(test.changes))
 			failure, _ := answer["error"].(map[string]any)
-			if response.StatusCode != http.StatusBadRequest || failure["code"] != "InvalidParameter" || failure["param"] != test.param ||
+			var param any // null for the refusal the real sample shows
+			if test.param != "" {
+				param = test.param
+			}
+			if response.StatusCode != http.StatusBadRequest || failure["code"] != "InvalidParameter" || failure["param"] != param ||
 				failure["type"] != "invalid_request_error" || response.Header.Get("x-request-id") == "" {
-				t.Fatalf("HTTP %d %v, want 400 on %s", response.StatusCode, answer, test.param)
+				t.Fatalf("HTTP %d %v, want 400 on %v", response.StatusCode, answer, param)
 			}
 		})
 	}
@@ -287,7 +383,7 @@ func TestURLAnswer(t *testing.T) {
 
 func TestEndpointTable(t *testing.T) {
 	server := newServer(t)
-	samples, err := fakeupstream.LoadSamples(nil)
+	samples, err := fakeupstream.LoadSamples(sampleFS, sampleFiles...)
 	if err != nil {
 		t.Fatal(err)
 	}

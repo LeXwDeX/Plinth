@@ -20,7 +20,7 @@
 | GPT Image 2.6 Sunburst | 文生图 JSON `images/generations`；图生图 multipart `images/edits` | auto、预设与自定义 WxH；边长为 16 倍数、最长 3840、比例至 3:1、总像素 655360–8294400 | quality（含 xhigh / max）、n、PNG/JPEG/WebP、压缩、背景、moderation、16 张参考图、PNG 蒙版 |
 | Nano Banana 3 | Google 原生 `generateContent`（`v1beta/models/gemini-nano-banana-3:generateContent`，`x-goog-api-key`） | 10 种比例（1:1、2:3、3:2、3:4、4:3、4:5、5:4、9:16、16:9、21:9）；1K / 2K / 4K（官方表另有 1:4、4:1、1:8、8:1 与 8K，平台不开放） | `contents[0].parts` 放提示词与参考图 `inlineData`；`generationConfig.imageConfig` 放 `aspectRatio` 与 `imageSize`；最多 14 张参考图；真实探测覆盖 1K 文生图与图生图、2K 3:4 文生图，以及 4K 的 1:1、16:9、3:4 文生图与 1:1 图生图（#1119、#1124） |
 | Seedream 5.5 | Ark v3 images/generations | 只发明确 WxH，默认 2880x2880；总像素 921600–8294400，没有 4K 档 | 固定 PNG 与无水印、`background` 可选透明、无组图、最多 10 张参考图（#819；按官方文档构造，未做真实调用） |
-| Qwen-Image 3.5 | 百炼 OpenAI 兼容 `images/generations`（JSON，文生图与图生图同一端点） | 只发明确 WxH，默认 2048x2048；总像素 262144–4194304，比例至 8:1，最高 2K | 固定 1 张、PNG、无水印；`background`（透明时发 `force_rgba: true`）、`prompt_extend`（默认显式发 `false`）、图生图 `consistent_edit`；最多 10 张参考图（#1480；按官方文档构造，未做真实调用） |
+| Qwen-Image 3.5 | 百炼 OpenAI 兼容 `images/generations`（JSON，文生图与图生图同一端点） | 只发明确 WxH，默认 2048x2048；总像素 262144–4194304，比例至 8:1，最高 2K | 固定 1 张、PNG、无水印；`background`（透明时发 `force_rgba: true`）、`prompt_extend`（默认显式发 `false`）、图生图 `consistent_edit`；最多 10 张参考图（#1480；透明底文生图与持续编辑各有一次经模型网关的真实样本，其余按官方文档构造） |
 | Seedream 4.5（已停服并从 Catalog 删除，#840、#933） | Ark v3 images/generations | 2K / 4K 与自定义 WxH；总像素 3686400–16777216 | 连续组图、max_images、水印、URL/base64 响应、standard 提示优化、14 张参考图；参考图与输出图合计不超过 15。仅作历史记录，fake 与 Catalog 都不再提供 |
 
 尺寸范围与选项以 `internal/catalog/default_catalog.json` 为执行真源。GPT Image 2.5 超过 2560×1440 的输出属于实验尺寸（catalog `max_pixels` 仍按官方上限 8294400 声明，超过 3686400 视为实验）。PNG 下省略压缩参数；JPEG 与透明背景的组合在服务端拒绝。Meshy 不发送文档未声明的 negative_prompt。Seedream 不声明旧模型 seed 或新版其他模型才有的格式选项。
@@ -105,15 +105,15 @@ GPT Image 2 文生图和图生图、Seedream 4.5、Meshy Nano Banana Pro/2（已
 
 ## Qwen-Image 3.5（阿里云百炼）
 
-依据：[API 参考](https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference)、[模型页](https://help.aliyun.com/zh/model-studio/qwen-image-3-5)、[错误码](https://help.aliyun.com/zh/model-studio/error-code)，均 2026-12-31 读取。没有真实样本，未发真实调用；fake 为 `bailian/compatible-mode-v1`。
+依据：[API 参考](https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference)、[模型页](https://help.aliyun.com/zh/model-studio/qwen-image-3-5)、[错误码](https://help.aliyun.com/zh/model-studio/error-code)，均 2026-12-31 读取。fake 为 `bailian/compatible-mode-v1`。真实证据只有 2026-12-31 经模型网关（提供同一 OpenAI 兼容图片接口，上游为百炼）的几次调用，没有直连百炼官方地址；已入库的样本是透明底文生图、持续编辑图生图与两者同开的拒绝，哪些行为仍按文档构造见 [登记表](fake-register.md) `bailian-compatible-mode-v1/*`。
 
 - **连接**：`bailian-images`，地址与 key 是 `DASHSCOPE_BASE_URL`、`DASHSCOPE_API_KEY`，缺任一项两个 Offering 不可用（见 [Provider 配置](provider-configuration.md)）。
 - **尺寸**：平台只发明确宽x高，不用 `auto`（#267）。预设是各比例接近上限的尺寸：`2048x2048`、`2688x1512`、`1512x2688`、`2304x1728`、`1728x2304`、`2496x1664`、`1664x2496`。
-- **透明背景**：`background=transparent` 发 `force_rgba: true`，自动发 `false`。官方要求提示词里同时写明哪些区域透明。
+- **透明背景**：`background=transparent` 发 `force_rgba: true`，自动发 `false`。官方要求提示词里同时写明哪些区域透明。真实的透明图（2048x2048，一张）背景 alpha 是 0 到 2 而不是严格 0，透明像素里还留着紫色 RGB，所以转 JPEG、铺底或做预览时必须按 alpha 合成，不能直接丢掉 alpha。
 - **提示词改写**：官方 `prompt_extend` 默认 `true`，会再改写一次 Agent 写好的提示词，所以平台默认显式发 `false`，用户可以打开。改写方式与思考沿用官方默认，不给控件。
-- **持续编辑**：图生图的 `consistent_edit` 默认 `false`。它与透明背景互斥（官方规定）：界面上开了一个就锁住另一个，服务端按 `input_rules` 在建 Task 前拒绝，不静默改值。
+- **持续编辑**：图生图的 `consistent_edit` 默认 `false`。它与透明背景互斥（官方规定）：界面上开了一个就锁住另一个，服务端按 `input_rules` 在建 Task 前拒绝，不静默改值。真实服务对两者同开答 400 `InvalidParameter`，`param` 为 null。
 - **参考图**：1–10 张，每张不超过 10 MB，宽高 1–8000，长短边比不超过 10:1；JPEG、PNG、WebP、GIF（官方另收 BMP、TIFF，平台不接收这两种上传）。以 data URI 数组发送。官方要求持续编辑用 RGB 参考图，所以只在开启时把透明处铺成白底，其他时候原样发送。
-- **固定与不支持**：`n=1`、`response_format=b64_json`、`watermark=false`；没有反向提示词与蒙版参数；`seed` 不开放。提示词官方只建议不超过 4500 Token，平台不设硬上限。
+- **固定与不支持**：`n=1`、`response_format=b64_json`、`watermark=false`；没有反向提示词与蒙版参数（经模型网关多带 `mask` 的一次真实图生图答 200，但没有按蒙版改，不排除网关先去掉了该字段，所以平台不提供圈选重绘）；`seed` 不开放。提示词官方只建议不超过 4500 Token，平台不设硬上限。
 - **计价缺口**：官方按张收人民币（北京）：输出面积不超过 2,250,000 像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元。`native_pricing` 不能按参考图数组的张数计数，也不能按输出面积分档，所以没有声明，提交前不显示人民币报价；`estimated_credits` 沿用同类 2D 的固定估值 6，官方标价写在模型说明里。
 
 ## 旧模型名兼容
