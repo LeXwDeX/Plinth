@@ -55,7 +55,7 @@ describe('3D view modes', () => {
     expect(one.metalness).toBe(0);
     expect(one.wireframe).toBe(false);
     expect(one.polygonOffset).toBe(false);
-    expect(one.color?.getHex()).toBe(0xcfcfcf);
+    expect(one.color?.getHex()).toBe(0xb0b0b0);
     expect(one.needsUpdate).toBe(true);
   });
 
