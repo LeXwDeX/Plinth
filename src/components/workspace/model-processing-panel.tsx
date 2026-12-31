@@ -19,7 +19,7 @@ import { processingUnavailableNotice } from '@/lib/workspace/processing-refusals
 import { stepQuoteText } from '@/lib/workspace/processing-cost';
 import { inputRuleViolations, missingRequiredParameters, parameterDefaults, uploadAssetInputs } from '@/lib/workspace/processing-inputs';
 import { uploadWorkspaceInputAssetResult } from '@/lib/workspace/input-asset-upload';
-import { continuePastCheckpoint, failedCheckpointStep, fetchProcessingPlan, NO_SHOWN_PRICE, planCanGoOn, planHoldsModel, PlanMissingError, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, shownStepPrice, stepPrice, stepPriceSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
+import { continuePastCheckpoint, endProcessingPlan, failedCheckpointStep, fetchProcessingPlan, leadingPlan, NO_SHOWN_PRICE, planCanEnd, planCanGoOn, planHoldsModel, PlanMissingError, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, shownStepPrice, stepPrice, stepPriceSuffix, type ProcessingPlan } from '@/lib/workspace/processing-plan';
 import { projectNativeTaskDetail } from '@/lib/workspace/task-projection';
 import { useChatStore } from '@/store/chat-store';
 import { useStudioStore } from '@/store/studio-store';
@@ -71,7 +71,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   const [error, setError] = useState('');
   // The steps whose extra cost was not agreed to when the server refused the plan: their option is shown beside that refusal, and goes with it.
   const [askConsent, setAskConsent] = useState<{ refusal: string; capabilities: string[] } | null>(null);
-  const lastSubmit = useRef<{ body: string; key: string } | null>(null);
+  const lastSubmit = useRef<{ body: string; key: string; planId?: string } | null>(null);
   // 同一张风格图重试时复用已上传的输入资产，计划请求体与幂等键保持不变。
   const uploadedInputs = useRef(new Map<string, string>());
   const { available: availableCapabilities, offerings, error: offeringsError, refresh: refreshOfferings } = useModelProcessingCapabilities();
@@ -108,7 +108,9 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
     if (!response.ok) throw new Error(`plans ${response.status}`);
     const body: { plans?: ProcessingPlan[] } = await response.json();
     const listed = body.plans ?? [];
-    if (!openedPlan || listed.some((plan) => plan.id === openedPlan)) return listed;
+    const named = listed.find((plan) => plan.id === openedPlan);
+    if (named) lastOpened.current = named; // The list may drop it before the next read (#1458).
+    if (!openedPlan || named) return listed;
     // The list is bounded; an old plan is read by itself. One that is gone leaves the newest plan and is not asked for
     // again (#1441). After any other failed read the plan stays as last read, so the buttons do not move to another
     // plan under the pointer.
@@ -128,11 +130,12 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   }, [processPlan, selection.taskId, selection.assetId]);
   useEffect(() => { if (openedPlan) void reload(); }, [openedPlan, reload]);
   const modelPlans = plans?.filter((plan) => plan.source_task_id === selection.taskId && plan.source_asset_id === selection.assetId);
-  const latestPlan = modelPlans?.[0];
+  const latestPlan = leadingPlan(modelPlans);
   const currentPlan = modelPlans?.find((plan) => plan.id === openedPlan) ?? latestPlan;
   // A plan that only waits for the person to confirm a step does not hold the model (#326 P): they may start
   // another plan instead of continuing it.
-  const activePlan = planHoldsModel(currentPlan) || planHoldsModel(latestPlan);
+  const activePlan = planHoldsModel(currentPlan) || planHoldsModel(latestPlan)
+    || modelPlans?.[0]?.state === 'PENDING' || modelPlans?.[0]?.state === 'RUNNING';
   // Continuing a paused step is shared with the 格式 tab (consent grant, revision checks, request body).
   const resume = useProcessingPlanResume(currentPlan, { onResumed: reload });
   const working = busy || resume.busy;
@@ -194,6 +197,9 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   // Another service or other values may have nothing extra to agree to.
   const consentSteps = askConsent && askConsent.refusal === error
     ? pricedSteps.filter((step) => askConsent.capabilities.includes(step.capability) && mayNeedConsent(step)) : [];
+  // The refusal was about an extra the values or the service no longer have (#1454).
+  const refusalSettled = Boolean(askConsent?.capabilities.length) && askConsent?.refusal === error && consentSteps.length === 0;
+  const shownError = refusalSettled ? '' : error;
   const missingSummary = steps.filter((step) => (missingFields[step.capability] ?? []).length > 0).map((step) =>
     `${schema.capabilities.find((item) => item.id === step.capability)?.label_cn ?? step.capability}: ${(missingFields[step.capability] ?? []).map((field) => field.label).join(' / ')}`);
 
@@ -253,7 +259,11 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
         planSteps.push({ offering_id: step.offering.id, expected_offering_revision: step.offering.revision, input });
       }
       const body = JSON.stringify({ session_id: sessionID, source_task_id: selection.taskId, source_asset_id: selection.assetId, steps: planSteps });
-      const key = lastSubmit.current?.body === body ? lastSubmit.current.key : randomKey();
+      // The same request again keeps its key, so a lost answer never makes a second plan. Once the plan it made is
+      // listed and holds the model no more, the person asks for another one (#1442).
+      const last = lastSubmit.current;
+      const made = plans?.find((plan) => plan.id === last?.planId);
+      const key = last?.body === body && !(made && !planHoldsModel(made)) ? last.key : randomKey();
       lastSubmit.current = { body, key };
       const response = await fetch(schema.runtime.http.routes.processing_plans, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body });
       if (!response.ok) {
@@ -263,6 +273,8 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
           && consentOf(step.offering).some((field) => stepInputs[step.capability]?.[field.name] !== true)).map((step) => step.capability) });
         throw new Error(refusal);
       }
+      const accepted: { id?: unknown } | null = await response.json().catch(() => null);
+      if (typeof accepted?.id === 'string') lastSubmit.current = { body, key, planId: accepted.id };
       setOpenedPlan('');
       // #1472: a step left chosen would run, and be charged, again with the next plan. What was filled in stays.
       setSelected([]);
@@ -319,6 +331,19 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : schemaText(schema, 'ui.workspace.processing.plan_continue_checkpoint_failed'));
       // A stale version may mean another tab already continued this plan.
+      void reload().catch(() => {});
+    } finally { setBusy(false); }
+  };
+
+  const endPlan = async () => {
+    if (!currentPlan || !planCanEnd(currentPlan) || working) return;
+    setBusy(true); setError('');
+    try {
+      const updated = await endProcessingPlan(schema, currentPlan);
+      await reload((existing) => existing?.map((plan) => plan.id === updated.id ? updated : plan), { revalidate: false });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : schemaText(schema, 'ui.workspace.processing.submit_failed'));
+      // A stale version may mean another tab already continued or ended this plan.
       void reload().catch(() => {});
     } finally { setBusy(false); }
   };
@@ -424,6 +449,10 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
               {resume.label}
             </Action>
           </ReasonHint>}
+          {planCanEnd(currentPlan) && schemaText(schema, 'ui.workspace.processing.plan_end') && <Action type="button" variant="outline" size="xs" className="mt-2"
+            disabled={working} onClick={() => void endPlan()}>
+            {schemaText(schema, 'ui.workspace.processing.plan_end')}
+          </Action>}
           {superseded && <p className="mt-2 text-muted-foreground" data-testid="processing-plan-superseded">
             {schemaText(schema, 'ui.workspace.processing.plan_superseded')}
           </p>}
@@ -513,7 +542,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
         {missingSummary.length > 0 && <div className="mb-3 text-xs">
           {notice(reasonText('required_missing'), formatSchemaText(schemaText(schema, 'ui.workspace.processing.required_missing'), { fields: missingSummary.join(' · ') }), 'processing-missing')}
         </div>}
-        {(error || resume.error) && <p role="alert" className="mb-3 text-sm text-destructive">{error || resume.error}</p>}
+        {(shownError || resume.error) && <p role="alert" className="mb-3 text-sm text-destructive">{shownError || resume.error}</p>}
         {consentSteps.map((step) => <div key={step.capability} className="mb-3 [&_label]:min-w-0 [&_label]:flex-1 [&_label]:whitespace-normal" data-testid={`processing-consent-${step.capability}`}>
           <p className="mb-1 text-xs text-muted-foreground">{schema.capabilities.find((item) => item.id === step.capability)?.label_cn ?? step.capability}</p>
           <SchemaParameters parameters={consentOf(step.offering)} values={formValues(step)} onChange={(name, value) => setValue(step, name, value)} disabled={working || activePlan} />

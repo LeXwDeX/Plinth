@@ -80,7 +80,10 @@ async function login(context, user) {
   assert.equal(response.status(), 200, 'mock login');
 }
 
-async function submit(context, sessionID, capability, offeringID, input) {
+/** Agrees to the Offering's extra credits when it has any: without the consent the defaults are refused (#1025). */
+async function submit(context, sessionID, capability, offeringID, values) {
+  const consent = catalogOfferings.find((offering) => offering.id === offeringID).parameters.some((parameter) => parameter.name === 'authorize_extra_credits');
+  const input = { ...values, ...(consent ? { authorize_extra_credits: true } : {}) };
   const prepared = await api(context, 'POST', routes.task_prepare, { session_id: sessionID, capability, offering_id: offeringID, input });
   const key = `display324-${prepared.prepared_input_id}`;
   const grant = await api(context, 'POST', routes.task_grants, { prepared_input_id: prepared.prepared_input_id }, { 'Idempotency-Key': key });
@@ -100,11 +103,15 @@ async function waitTask(context, taskID, done = ['SUCCEEDED'], timeout = 120000)
   }
 }
 
-/** A finished 3D source in a fresh session, through the public prepare → grant → submit path. */
+/**
+ * A finished 3D source in a fresh session, through the public prepare → grant → submit path. The session approves by
+ * hand: the default mode approves by itself, and the approval card and both consent clicks would never show.
+ */
 async function source(context, title, offeringID, prompt) {
   const session = await api(context, 'POST', legacy.chat_sessions, { title });
-  const consent = catalogOfferings.find((offering) => offering.id === offeringID).parameters.some((parameter) => parameter.name === 'authorize_extra_credits');
-  const taskID = await submit(context, session.id, 'text-to-3d', offeringID, { prompt, ...(consent ? { authorize_extra_credits: true } : {}) });
+  await api(context, 'PUT', routes.chat_session_approval.replace('{sessionID}', encodeURIComponent(session.id)),
+    { [application.chat.api.fields.approval_mode]: 'manual' });
+  const taskID = await submit(context, session.id, 'text-to-3d', offeringID, { prompt });
   const task = await waitTask(context, taskID);
   return { sessionID: session.id, taskID, task };
 }
@@ -225,7 +232,13 @@ async function checks(engine, browser, [width, height]) {
     await panelTab(page, 'operations');
     const harness = page.locator('[data-testid=harness-panel]');
     await harness.getByRole('radio', { name: new RegExp(application.chat.harness.operations.find((item) => item.id === 'mesh-segmentation').label) }).check({ timeout: 20000 });
-    const service = harness.getByRole('combobox').first();
+    // The service and the source are groups of their own, closed until they are opened.
+    for (const group of ['offering', 'source']) {
+      const row = harness.locator(`[data-testid=harness-section-${group}] > button`);
+      await row.waitFor({ timeout: 10000 });
+      if (await row.getAttribute('aria-expanded') !== 'true') await row.click();
+    }
+    const service = harness.locator('[data-testid=harness-section-offering]').getByRole('combobox');
     await waitFor(async () => (await service.innerText()).includes(offeringName(TRIPO_SEGMENT)) || null, 'default harness service', 10000).catch(async () => {
       await service.click();
       await page.getByRole('option', { name: new RegExp(offeringName(TRIPO_SEGMENT)) }).click();
@@ -428,7 +441,8 @@ async function checks(engine, browser, [width, height]) {
     await confirm.click();
     const plans = await waitFor(async () => {
       const listed = await api(context, 'GET', `${routes.processing_plans}?session_id=${encodeURIComponent(meshy.sessionID)}`);
-      return (listed.plans ?? []).flatMap((plan) => plan.steps).find((item) => item.task_id)?.task_id;
+      // The platform's own format conversions of this model are plans too (#1455).
+      return (listed.plans ?? []).flatMap((plan) => plan.steps).find((item) => item.capability === 'retexture' && item.task_id)?.task_id;
     }, 'the step did not run', 30000);
     retextureTask = plans;
     return `${first} | ${second}`;

@@ -388,6 +388,14 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
 - **无法确定。** 返回 409 `processing_reconcile_undetermined`，计划保持暂停。过期的 `expected_plan_version` 返回冲突，延迟点击不会处理别的尝试。
 - 前端处理面板对该状态显示「核对」按钮，文案全部来自 Schema `ui.workspace.processing.plan_reconcile_*` / `plan_reconciled_*`。
 
+#### 结束停住的计划（#1432）
+
+`POST …/resume` 带 `end_plan: true` 时结束计划（`internal/processing/end.go`），不看服务是否可用，从不提交，仍按 `expected_plan_version` 防止延迟点击。只处理可继续的暂停步骤：
+
+- 证明从未提交（同下一节的唯一依据）→ 计划 FAILED，原因 `plan_ended`。
+- 任务已取消，或按键已查不到任务且 Grant 已绑定、或停在 `plan_reconciled_absent` 而 Grant 没有正在被认领 → FAILED，原因 `plan_ended_unverified`；格式覆盖按“可能已计费”处理。
+- 其他情况返回 409 `processing_reconcile_undetermined`，计划不变。
+
 #### 冻结输入过期后重新准备（#1358）
 
 Catalog 换版后，内核在写入前拒绝旧的冻结输入（`generation.ErrNotSubmitted`）；`Module.PreparedStale` 用同一段判断提前认出它。
@@ -397,7 +405,7 @@ Catalog 换版后，内核在写入前拒绝旧的冻结输入（`generation.Err
   键本身没有封死：同一输入、同一操作再次申请会得到新的待决 Grant，所以调用方必须同时改用新键，不再申请旧身份。
   Grant 已认领或已绑定、应有却找不到、读取失败，都不算证明，不重新提交。
 - **加工计划**（`internal/processing/outdated.go`）。等待确认的步骤读出为 `plan_offering_changed`，用户点继续后按现价重新冻结、换新键，
-  再按批准方式执行。后台提交时被拒的，价格未变就直接重新准备；其他写入前的拒绝停在 `plan_prepare_unavailable`。
+  再按批准方式执行。后台提交时被拒的，价格未变就直接重新准备，连续最多 3 次（步骤的 `refreezes`，#1443）；超过次数和其他写入前的拒绝停在 `plan_prepare_unavailable`。
   旧批准不沿用到新输入。
 - **价格变了先停一次，与批准方式无关。** 计划从任何暂停继续、或重试失败步骤时，用户看到的价格与现价不同就停在 `plan_offering_changed`，
   把现价存进步骤，用户再点才执行；相同则一次点击就执行。“看到的价格”默认是步骤里存的价格；可重试的失败步骤、
@@ -811,7 +819,7 @@ Tripo 任务级失败（#142；分类表自 #487 起为 `task_error_code_map`，
 - `source_expired` → `plan_resume_source_expired`，`source_incompatible` → `plan_resume_source_incompatible`；冻结输入点名已失效原任务、但已批准的 Grant 占着这份输入和键（`preservesFrozenInput`：有 `AuthorizationRef` 或 `plan_reconciled_absent`）→ `plan_resume_frozen_expired`。这三种在读出时投影为 FAILED（步骤 FAILED、不可继续、不可重试），因此不提供付费继续，「加工」面板与格式覆盖都不再把它算作进行中。库里仍是 PAUSED，后台不推进 PAUSED 计划；`Resume` 读库后做同一判断，返回冲突；`Retry` 因库里不是 FAILED 也返回冲突。
 - `saved_file` 且没有已批准 Grant 占着 → `plan_resume_saved_file`，仍可继续。`Resume` 走 `freezeAgain`：复核 Offering 可用与版本、按当前价格重算，清掉冻结输入、Grant 引用、操作与步骤 ID 和幂等键，`Retry` 加一（新键，旧输入上任何人批过的 Grant 都不会被这个计划提交），回到 PENDING；`advance` 按今天的规则改用已保存文件重新准备，再停在 `plan_consent_required` 等人按新报价确认（或由会话批准方式决定）。请求里带的旧 Grant 一律不用。
 - 其他（来源新鲜、读不到来源或冻结输入）保持原样。
-- 前端 `planHoldsModel`（`processing-plan.ts`）：PENDING/RUNNING 和可能有付费提交未决的 PAUSED 锁住面板；只在等人确认（`plan_consent_required`、`plan_resume_saved_file`、`plan_offering_changed`）的 PAUSED 不锁，面板显示 `plan_waiting_alternative`，用户可以继续，也可以另起计划（面板显示同一来源最新的计划；从计划步骤的失败卡进入时显示那一份，见 `docs/architecture/04-frontend.md`，#1355）。没有新增放弃接口。
+- 前端 `planHoldsModel`（`processing-plan.ts`）：PENDING/RUNNING 和可能有付费提交未决的 PAUSED 锁住面板；只在等人确认（`plan_consent_required`、`plan_resume_saved_file`、`plan_offering_changed`）的 PAUSED 不锁，面板显示 `plan_waiting_alternative`，用户可以继续，也可以另起计划（面板显示同一来源最新的计划；从计划步骤的失败卡进入时显示那一份，见 `docs/architecture/04-frontend.md`，#1355）。结束计划见「结束停住的计划」（#1432）。
 
 **对话失败卡。** `Module.TaskSourceRetry(ctx, task)`：只对以 `source_expired` 失败的 Task，按当前 Offering、冻结输入点名的来源（以所有者身份读取）和冻结输入给出判断。`GET` 任务详情在所有者分支把它放进 `failure.source_retry`（公开代码 `saved_file` / `source_expired` / `source_incompatible`，列表与事件不带）。前端 `projectNativeTaskDetail` 读出为 `failure.sourceRetry`；`ChatMessage` 只对付费步骤里以 `source_expired` 失败的任务按 `task_item` 读取判断（`lib/chat/source-retry.ts`），`PaidStepNotes` 在该步下写 `ui.studio.result.source_retry.<判断>`；确定会失败时不提供「重新生成」，点击「重新生成」时再读一次，变为确定失败就不发送。新失败卡的文字仍由 N2 的 `generation_failed_by_class.source_expired` 写定（批准后的卡与 Agent 工具结果都经 `FailureMessage`）。
 

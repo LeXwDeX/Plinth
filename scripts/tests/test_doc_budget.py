@@ -89,7 +89,8 @@ GRANDFATHERED = {
     # +71 bytes: a yes to a part is no yes to the whole model (#1466), a product rule.
     # +81 bytes: a paid step works on one part at a time and asks which (#1466), a product rule.
     # +287 bytes: which picture models of Google are offered, and what moves to Nano Banana 3 (#1471), a product rule.
-    "docs/product.md": (364031, 3238, 74),
+    # +340 bytes: a paused processing plan can be ended (#1432), a product rule.
+    "docs/product.md": (364371, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -197,7 +198,8 @@ GRANDFATHERED = {
     # +541 bytes: the pause of a button that became a confirmation, and where an unsent message is kept (#1441), a frontend data flow change.
     # +683 bytes: where the processing panel gets its price and shows a refusal (#1449), a frontend data flow change.
     # +511 bytes: how the user guide reaches the page (#1470), a frontend data flow.
-    "docs/architecture/04-frontend.md": (212349, 9008, 56),
+    # +444 bytes: which plan the processing panel shows, an undeclared price and when a request gets a new key (#1455, #1450, #1442), a frontend data flow change.
+    "docs/architecture/04-frontend.md": (212793, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -266,7 +268,8 @@ GRANDFATHERED = {
     # +210 bytes: a stop between a grant and its step (#1469), an execution contract.
     # +82 bytes: the longest-edge limit of a reference picture (#1480), an execution contract.
     # +112 bytes: transparent pixels are composited in the selection preview and the region crop (#1480), a data contract.
-    "docs/architecture/07-generation-processing.md": (1045543, 7256, 389),
+    # +766 bytes: ending a paused plan and the limit on preparing a step again (#1432, #1443), an execution contract.
+    "docs/architecture/07-generation-processing.md": (1046309, 7256, 389),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

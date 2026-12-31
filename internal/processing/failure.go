@@ -47,8 +47,9 @@ func ClassifyStepFailure(reason string, task *generation.Task, attribute TaskFai
 		// Nothing is left to pay for; the person decides how to go on from it.
 		return generation.FailureReport{Category: generation.CategoryUpstreamCapacity, Action: generation.ActionAskUser,
 			UserDecisionRequired: true}
-	case ReasonDeliverySkipped:
-		// The platform left its own format conversion to the person.
+	case ReasonDeliverySkipped, ReasonEnded, ReasonEndedUnverified:
+		// The platform left its own format conversion to the person, or the person
+		// ended the plan (#1432).
 		return generation.FailureReport{Category: generation.CategoryUpstreamCapacity, Action: generation.ActionAskUser,
 			UserDecisionRequired: true}
 	case ReasonConsentRequired, ReasonOfferingChanged:

@@ -6,7 +6,7 @@ import type { ProductSchema } from '@/lib/product-schema';
 import {
   fetchProcessingPlan, isSubmissionUnknown, needsStepConsent, pausedResumableStep, planHoldsModel, processingPlanRoute, resumeButtonLabel,
   resumeProcessingPlan, reconcileProcessingPlan, unreconciledStep, retryableFailedStep, StepChangedError, stepPriceSuffix,
-  checkpointStopsPlan, continuePastCheckpoint, failedCheckpointStep,
+  checkpointStopsPlan, continuePastCheckpoint, endProcessingPlan, failedCheckpointStep, leadingPlan, planCanEnd, shownStepPrice,
   type PendingStepGrant, type ProcessingPlan, type ProcessingPlanStep,
 } from './processing-plan';
 
@@ -183,8 +183,52 @@ describe('the words on the resume button', () => {
     expect(resumeButtonLabel(schema, refrozen, false, offering({ estimated_credits: 10 }))).toBe(`${messages['ui.workspace.processing.plan_resume']} · 15`);
   });
 
+  it('says that an undeclared price is unknown, on the button and to tell whether it changed, not 0 (#1450)', () => {
+    const undeclared = step({ estimated_credits: 0 });
+    expect(stepPriceSuffix(schema, offering({ estimated_credits: 0 }), undeclared)).toBe(` · ${messages['ui.pricing.unknown']}`);
+    expect(shownStepPrice(offering({ estimated_credits: 0 }), undeclared)).toBe('unknown');
+    expect(stepPriceSuffix(schema, offering({ credits_metered: false }), undeclared)).toBe('');
+    expect(shownStepPrice(offering({ credits_metered: false }), undeclared)).toBe('unmetered');
+  });
+
   it('asks to check the last submission when its result is unknown', () => {
     expect(resumeButtonLabel(schema, step({ failure: 'plan_submit_unknown' }), false, undefined)).toBe(messages['ui.workspace.processing.plan_reconcile']);
+  });
+});
+
+describe('the plan a model shows by itself (#1455)', () => {
+  const delivery = (state: string) => plan({ id: 'delivery', state, origin: 'delivery', failure: undefined }, [step({ state, failure: undefined, resumable: false })]);
+  const own = (overrides: Partial<ProcessingPlan>, change: Partial<ProcessingPlanStep> = {}) => plan({ id: 'own', origin: 'browser', ...overrides }, [step(change)]);
+  it('keeps the plan of the person that runs or waits before a conversion the platform started', () => {
+    for (const waiting of [own({ failure: 'plan_consent_required' }, { failure: 'plan_consent_required' }), own({}), own({ state: 'RUNNING' }, { state: 'RUNNING' }),
+      own({ state: 'FAILED' }, { state: 'FAILED', retryable: true, resumable: false })]) {
+      expect(leadingPlan([delivery('SUCCEEDED'), delivery('RUNNING'), waiting])?.id).toBe('own');
+    }
+  });
+  it('shows the newest plan otherwise', () => {
+    const done = own({ state: 'SUCCEEDED' }, { state: 'SUCCEEDED', resumable: false });
+    expect(leadingPlan([delivery('RUNNING'), done])?.id).toBe('delivery');
+    expect(leadingPlan([done, own({ id: 'older' })])?.id).toBe('own');
+    expect(leadingPlan([])).toBeUndefined();
+  });
+});
+
+describe('ending a paused plan (#1432)', () => {
+  it('is offered while the plan holds the model and could be continued', () => {
+    for (const failure of ['plan_offering_unavailable', 'plan_submit_unknown', 'plan_reconciled_absent', 'plan_task_canceled']) {
+      expect(planCanEnd(plan({ failure }, [step({ failure })]))).toBe(true);
+    }
+    expect(planCanEnd(plan({ failure: 'plan_consent_required' }, [step({ failure: 'plan_consent_required' })]))).toBe(false);
+    expect(planCanEnd(plan({ state: 'FAILED' }, [step({ state: 'FAILED' })]))).toBe(false);
+  });
+  it('asks the server once, makes no grant, and passes on why it may not end', async () => {
+    const paused = plan({ failure: 'plan_offering_unavailable' }, [step({ failure: 'plan_offering_unavailable' })]);
+    const ended = plan({ state: 'FAILED', version: 4 }, [step({ state: 'FAILED', resumable: false })]);
+    const { calls, fetcher } = recorder({ POST: { json: ended } });
+    await expect(endProcessingPlan(schema, paused, fetcher)).resolves.toEqual(ended);
+    expect(calls).toEqual([{ url: schema.runtime.http.routes.processing_plan_resume.replace('{planID}', 'plan%201'), method: 'POST',
+      body: { expected_plan_version: 3, expected_offering_revision: 'r1', end_plan: true } }]);
+    await expect(endProcessingPlan(schema, paused, recorder({ POST: { ok: false, status: 409, json: { detail: 'why' } } }).fetcher)).rejects.toThrow('why');
   });
 });
 

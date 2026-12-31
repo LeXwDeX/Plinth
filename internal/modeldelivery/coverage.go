@@ -894,7 +894,8 @@ func (s *Service) ambiguousPlan(ctx context.Context, task generation.Task, plan 
 	}
 	switch step.Failure {
 	case processing.ReasonSubmitUnknown, processing.ReasonSubmitUnreconciled,
-		processing.ReasonReconciledAbsent, processing.ReasonReconciledMismatch:
+		processing.ReasonReconciledAbsent, processing.ReasonReconciledMismatch,
+		processing.ReasonEndedUnverified:
 		return true
 	}
 	if step.TaskID == "" {
@@ -993,6 +994,7 @@ var finalFailures = map[string]bool{
 	processing.ReasonSourceIncompatible:      true,
 	processing.ReasonSubmitRejected:          true,
 	processing.ReasonDeliverySkipped:         true,
+	processing.ReasonEnded:                   true,
 }
 
 // refetchOf reads the refetch view of a failed step Task. It reports false
