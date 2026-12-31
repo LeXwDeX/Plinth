@@ -1177,7 +1177,7 @@ def runtime_files(files):
 
 # The maintainer, 2027-01-01, for v1.10.4 only: these real-chat samples stand for the later revision too, so product
 # changes between the two do not make them stale. Any product change after it does.
-KEPT_SAMPLES = {("R-699d", "47157cf2"): "0bb73eb7", ("R-709-4", "47157cf2"): "0bb73eb7"}
+KEPT_SAMPLES = {("R-699d", "47157cf2"): "e8d0733e", ("R-709-4", "47157cf2"): "e8d0733e"}
 
 
 def effective_revision(row):

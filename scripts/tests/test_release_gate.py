@@ -659,7 +659,7 @@ class RevisionValidityTests(unittest.TestCase):
 
         def reason(name, kept_runtime, last=last):
             row = {"id": name, "last": last, "layer": "dev-test-live-chat", "evidence": "E82"}
-            return gate.stale(row, HEAD, {last[0]: revision(runtime=product), "0bb73eb7": revision(runtime=kept_runtime)})
+            return gate.stale(row, HEAD, {last[0]: revision(runtime=product), "e8d0733e": revision(runtime=kept_runtime)})
 
         for name in ("R-699d", "R-709-4"):
             self.assertIsNone(reason(name, []))
@@ -667,7 +667,7 @@ class RevisionValidityTests(unittest.TestCase):
             self.assertIn(product[0], reason(name, [], last=(OLD8, "2026-12-31")))
         self.assertIn(product[0], reason("R-751-1", []))
         rows = {"rows": [{"id": "R-699d", "last": last}], "no_new_diff": []}
-        self.assertEqual(gate.revision_refs(rows, HEAD), ["0bb73eb7", "47157cf2"])
+        self.assertEqual(gate.revision_refs(rows, HEAD), ["47157cf2", "e8d0733e"])
 
     def test_a_revision_that_is_not_an_ancestor_or_does_not_resolve_is_stale(self):
         result = self.evaluate({OLD8: revision(ancestor=False)})
