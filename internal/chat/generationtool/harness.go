@@ -205,6 +205,14 @@ func (executor *Executor) executeHarnessOperation(ctx context.Context, command c
 	if err := executor.verifyHarnessSource(ctx, command, offering, input); err != nil {
 		return executor.harnessRefusal(command, err)
 	}
+	// Before the missing pictures: a refusal for one of them asks nothing about the
+	// part, and the next call must not take the answer to it for one.
+	_, named := arguments["source"]
+	if question, err := executor.panelPartQuestion(ctx, command, offering, named); err != nil {
+		return chat.ToolResult{NoSubmission: true}, err
+	} else if question != "" {
+		return asking(executor.reject(command, question))
+	}
 	if missing := executor.missingConversationInputs(command, offering, snapshot.ConversationParameters, input); len(missing) > 0 {
 		return asking(executor.reject(command, strings.ReplaceAll(
 			executor.localized(command, executor.chat.Harness.MissingConversationInputMessage),

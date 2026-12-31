@@ -307,7 +307,7 @@ func (a *Adapter) readSources(ctx context.Context, request generation.InputValid
 			return nil, err
 		}
 		if hasSkeletonOrAnimation(raw) {
-			return nil, unsupportedModel("带骨骼或动画的模型暂不支持拆分或合并，请先移除骨骼和动画")
+			return nil, unsupportedModel(reasonRigged, "带骨骼或动画的模型暂不支持拆分或合并，请先移除骨骼和动画")
 		}
 		if _, err := modelinput.ValidateGLBBytes(ctx, raw, c.policy); err != nil {
 			return nil, domainError(err)

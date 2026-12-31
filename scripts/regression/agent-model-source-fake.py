@@ -10,7 +10,9 @@
   words    #1465：「给它做一个尾巴」不算要求新做，同一轮新做的模型不拿去付费加工；「做一个动作人偶」算新做，不多问。
   correct  #1463：该加工却新建、用错图时退回一次；同一回复里原样再调用即执行；要求新做时不退回。
   part     #1466：拆分后只加工用户指的那个部件；同意加工部件不等于同意加工整个模型；要加工整个拆分模型时先问是哪个部件。
-调用标记写在用户消息里，会被当成用户点名，所以标记里的 @ 一律写成 JSON 转义 \\u0040，正文里的 @ 才是用户写的。
+           #1475、#1467、#1476、#1473：「第 3 个」算选部件，「不」「不要 3 号」不算；连错两次要问用户；免费转换写明只含第 1 个部件；用句柄合并。
+调用标记写在用户消息里，会被当成用户点名，所以标记里的 @ 与 # 一律写成 JSON 转义 \\u0040、\\u0023（不转义时 #3 会被当成用户写的编号），
+正文里的才是用户写的。答话与标记之间用逗号隔开，否则标记会接在「第 3 个」「不」后面，不再是单独一句。
 来源以血缘图里任务的来源边为准，不看 Agent 的话。
 
 用法：python3 scripts/release-env.py smoke dev-test -- python3 scripts/regression/agent-model-source-fake.py [--only h35,default,quad,source,words,correct,part]
@@ -49,7 +51,7 @@ def picture(color, size=512):
 
 
 def call(name, **arguments):
-    return name + " " + json.dumps(arguments).replace("@", "\\u0040")
+    return name + " " + json.dumps(arguments).replace("@", "\\u0040").replace("#", "\\u0023")
 
 
 def script(*steps):
@@ -262,9 +264,24 @@ def part(api, r):
     free = [{"capability": "format-conversion", "parameters": {}}]
     new = s.say("把 @model2 转成 glTF", call("plan_model_processing", source_task_id="@model2", steps=free, use_default_offering=True))
     r.check("1466 整个拆分模型只做免费转换的计划：能建立，不问部件", not new and "加工计划已建立" in s.answer, s.answer[:300])
+    r.check("1476 免费转换整个拆分模型：结果写明只含第 1 个部件", '"source_note' in s.answer.replace("\\", "") and "@model2#1" in s.answer, s.answer[:500])
     paid = free + [{"capability": "retexture", "offering_id": RETEXTURE, "parameters": {"prompt": "warm wood"}}]
     new = s.say("把 @model2 转成 glTF 再换贴图", call("plan_model_processing", source_task_id="@model2", steps=paid, use_default_offering=True))
     r.check("1466 计划里先免费转换再付费换贴图：先问部件，不建立", not new and "加工计划已建立" not in s.answer and "@model2#1 … @model2#3" in s.answer, s.answer[:300])
+    s.say("给 @model2 换贴图", retexture("@model2"))
+    new = s.say("第 3 个，", retexture("@model2#3"))
+    r.check("1475 答「第 3 个」：直接加工那个部件", ran_on(s, new, split_id) and '"handle\\":\\"@model2#3' in s.answer, s.answer[:500])
+    s.say("给 @model2 换贴图", retexture("@model2"))
+    new = s.say("不要 3 号，其他随便", retexture("@model2#3"))
+    r.check("1475 说了不要 3 号：不加工第 3 个", not new and "没有同意加工 @model2#3" in s.answer, s.answer[:300])
+    new = s.say("给 @model2#3 换贴图", retexture("@model2#1"), retexture("@model2#1"))
+    r.check("1475 写明部件后连错两次：问用户，不执行", not new and "确实要加工 @model2#1" in s.answer, s.answer[-500:])
+    s.say(wood, retexture("@model2#2"), **s.select(0))
+    new = s.say("不，", retexture("@model2#2"), **s.select(0))
+    r.check("1467 答「不」：不执行", not new, s.answer[:300])
+    s.say("把 @model2 的部件合并回去", call("process_model", step="model-merge", source_assets=["@model2"]))
+    merged = [t["state"] for t in tasks(api, s.sid) if t["capability"] == "model-merge"]
+    r.check("1473 用句柄合并拆分结果", merged == ["SUCCEEDED"], f"{merged} {s.answer[:300]}")
 
 
 PARTS = {"h35": h35, "default": default, "quad": quad, "source": source, "words": words, "correct": correct, "part": part}

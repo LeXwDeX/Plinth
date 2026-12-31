@@ -94,7 +94,8 @@ GRANDFATHERED = {
     # +151 bytes: a model pick belongs to its session (#1452), and unsaved list changes are kept (#1442), product rules.
     # +333 bytes: the free refetch of an earlier attempt (#1435) and confirming a list at the total shown (#1442), product rules.
     # +0.4 KB: list replacement and refused cards, the card's model, the style Skill of three views (#1477, #1422, #1445, #1456).
-    "docs/product.md": (365242, 3238, 74),
+    # +352 bytes: which answers pick a part and which refuse it (#1475, #1467, #1476, #1473), a product rule.
+    "docs/product.md": (365600, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -154,7 +155,8 @@ GRANDFATHERED = {
     # +131 bytes: the two part texts of #1466 a custom Catalog has to add; that note is now one line over 500 characters.
     # +659 bytes: the upgrade and rollback note of #1480 (two new settings, what a custom Catalog copies, a field older images refuse).
     # +644 bytes: the upgrade and rollback note of #1442 and #1439 (two optional fields older images refuse, one optional text).
-    "docs/deployment.md": (198998, 1752, 40),
+    # +713 bytes: the upgrade and rollback note of #1475 (optional texts, an empty word now refused, fields older images refuse).
+    "docs/deployment.md": (199711, 1752, 40),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -280,7 +282,9 @@ GRANDFATHERED = {
     # +184 bytes: the shown model follows the session's lock (#1452) and one write path (#1440), a frontend data flow change.
     # +729 bytes: a flattened picture over the limit is sent as JPEG (#1485); the bound on masked compositions (#1443).
     # +413 bytes: earlier attempts in the refetch check (#1435) and the bounded retry of a cancellation (#1448), execution contracts.
-    "docs/architecture/07-generation-processing.md": (1047635, 7256, 389),
+    # +2116 bytes: how an answer picks a part, the other entries that ask, the unknown price of a plan (#1475, #1476, #1467, #1473,
+    # #1479, #1450), execution contracts.
+    "docs/architecture/07-generation-processing.md": (1049751, 7256, 390),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

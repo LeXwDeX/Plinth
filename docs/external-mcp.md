@@ -406,7 +406,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 }
 ```
 
-`generate_image` 另有 `size_note`：带 `mask` 而结果不会合成回第一张图时的说明，否则为 `null`（§4.3.6）。
+`generate_image` 另有 `size_note`：带 `mask` 而结果不会合成回第一张图时的说明，否则为 `null`（§4.3.6）。`process_model` 另有 `source_note`：免费步骤只处理了拆分结果其中一个部件时的说明，否则为 `null`（#1476）。
 
 #### 4.3.1 公共参数
 
@@ -503,7 +503,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 |---|---|
 | `operation` | 必填：`retexture`、`remesh`、`rigging`、`animation`、`format-conversion`、`model-split` |
 | `source_task_id` | 必填：同一个资产里已成功、保存了模型文件的 3D 任务（分支继承的任务也算） |
-| `source_asset_id` | 可选：来源任务里的某个模型文件 ID（`role=model`）；缺省用主模型文件 |
+| `source_asset_id` | 可选：来源任务里的某个模型文件 ID（`role=model`）；缺省用主模型文件。来源是拆出两个以上部件的拆分结果时，付费加工必传，不传返回 `source_part_required`；免费的格式转换与拆分不传就只处理其中一个（通常是第 1 个），结果的 `source_note` 会写明（#1476） |
 | `prompt` / `images` | 可选，只有服务接受时才传；`images` 最多 1 张，例如换贴图的风格参考 |
 
 来源任务必须与本次调用在同一个资产（同一个 `asset` 名）里；不传 `service` 时，服务端从接受这个来源的可用服务里选默认的。计 1 步 3D 步数，**格式转换除外**（`format-conversion` 不计步）；拆分（`model-split`）计步。
@@ -571,6 +571,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 | `invalid_arguments` | 参数名、提示词、图片、`parameter_reasons` 等问题，写明 `$.路径`；路径后的原因取 Schema `mcp_public.messages.invalid_details`，随请求语言（#517） |
 | `image_not_found` | 图片 ID 不是本人的 |
 | `source_not_found` / `source_not_ready` / `source_incompatible` | 来源任务不存在 / 未成功或无模型文件 / 服务不接受这个来源 |
+| `source_part_required` | 付费加工的来源是拆分结果而没写 `source_asset_id`；文案列出各部件的文件 ID，没有执行、没有计步（#1476） |
 | `asset_name_invalid` / `asset_project_mismatch` / `project_not_found` | 资产名、项目归属问题 |
 | `idempotency_conflict` / `in_progress` | 幂等键冲突 / 同键请求还在处理中 |
 | `too_many_in_flight` | 同时进行中的任务已达上限；错误对象带 `retry_after_seconds` |

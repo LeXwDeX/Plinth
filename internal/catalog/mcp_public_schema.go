@@ -323,6 +323,12 @@ type MCPPublicMessages struct {
 	UploadTooLarge         string `json:"upload_too_large"`
 	UploadInvalid          string `json:"upload_invalid"`
 	UploadTypeNotAllowed   string `json:"upload_type_not_allowed"`
+	// SourcePartRequired ({parts}) refuses a paid step on a split model whose call
+	// names none of its files (#1476). Optional: without it the first part's file is
+	// taken. SourceFirstPartNote ({part}, {parts}) is process_model's source_note: a
+	// free step took that part's file. Optional: without it the answer has no source_note.
+	SourcePartRequired  string `json:"source_part_required,omitempty"`
+	SourceFirstPartNote string `json:"source_first_part_note,omitempty"`
 	// The mask of an image-to-image call (#332). MaskInvalid carries {max};
 	// MaskSizeMismatch carries the four pixel sizes; MaskFormatMismatch
 	// carries {mask_format} and {image_format}, the formats the bytes of the

@@ -6476,6 +6476,24 @@ type ChatProcessingSchema struct {
 	// SplitSource ({source}, {parts}) asks which part a paid step should work on when
 	// its call names a whole split model but the service takes one file (#1466).
 	SplitSource string `json:"split_source,omitempty"`
+	// PartConfirmation ({parts}, {source}) asks the person when a call handed back
+	// by PartCorrection insists on a paid step; PartDeclined ({source}) when the
+	// person declined the called part or only asked about it (#1475). Empty lets
+	// the insisting call run and skips the second check, as before.
+	PartConfirmation string `json:"part_confirmation,omitempty"`
+	PartDeclined     string `json:"part_declined,omitempty"`
+	// SplitSourcePanel ({source}, {parts}) is SplitSource for an operation picked in
+	// the 加工 panel, whose call names a part by its file (#1476). Empty skips it.
+	SplitSourcePanel string `json:"split_source_panel,omitempty"`
+	// FirstPartOnly ({source}, {part}) is added to the result of a free step on a
+	// whole split model: it took the first part's file (#1476). Empty adds none.
+	FirstPartOnly string `json:"first_part_only,omitempty"`
+	// PartAnswer are the words by which an answer picks or declines a part or
+	// refuses a proposed model (#1475, #1467). Absent, only numbers and handles count.
+	PartAnswer ChatPartAnswerWords `json:"part_answer,omitzero"`
+	// SellerAliases are other names people use for the provider a model comes
+	// from, by provider ID ("谷歌" for the Gemini connection, #1475).
+	SellerAliases map[string][]string `json:"seller_aliases,omitempty"`
 	// NewModelWords are the words by which a message asks for a model to be
 	// made (#1462). A paid step on a model the same reply made asks first when
 	// the person's message has none of them. Empty disables that question.
@@ -6489,6 +6507,27 @@ type ChatProcessingSchema struct {
 	ClauseBreakWords []string                     `json:"clause_break_words,omitempty"`
 	ExistingModel    ChatExistingModelWords       `json:"existing_model"`
 	Failures         ChatProcessingFailuresSchema `json:"failures"`
+}
+
+// ChatPartAnswerWords read the person's answer about a part of a split model.
+type ChatPartAnswerWords struct {
+	// PartWords name a part beside its number ("部件 3", "第 3 个部件").
+	// FollowWords may come after "第 3 个" in an answer ("第 3 个吧"); any other
+	// word there is what is counted ("第 3 个方案") and names no part.
+	PartWords   []string `json:"part_words,omitempty"`
+	FollowWords []string `json:"follow_words,omitempty"`
+	// NegationWords decline the number before or after them; TurnWords after an
+	// earlier number end that ("不要 1 号用 3 号"). QuestionWords only ask about it.
+	NegationWords []string `json:"negation_words,omitempty"`
+	TurnWords     []string `json:"turn_words,omitempty"`
+	QuestionWords []string `json:"question_words,omitempty"`
+	// AllWords pick every part when the question was about the whole model;
+	// WholeWords do so after a question about one part too.
+	AllWords   []string `json:"all_words,omitempty"`
+	WholeWords []string `json:"whole_words,omitempty"`
+	// RefusalWords are a first clause that says no; RefusalOpenings start one.
+	RefusalWords    []string `json:"refusal_words,omitempty"`
+	RefusalOpenings []string `json:"refusal_openings,omitempty"`
 }
 
 type ChatProcessingFailuresSchema struct {

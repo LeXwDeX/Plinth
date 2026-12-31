@@ -574,7 +574,7 @@ func buildMerged(sources []*sourceModel, name string, limits modelinput.Limits, 
 		builder.roots = append(builder.roots, node)
 	}
 	if len(builder.roots) == 0 {
-		return nil, unsupportedModel("来源模型不包含可合并的三角形几何")
+		return nil, unsupportedModel(reasonNoGeometry, "来源模型不包含可合并的三角形几何")
 	}
 	sceneName := cleanName(name)
 	if sceneName == "" {

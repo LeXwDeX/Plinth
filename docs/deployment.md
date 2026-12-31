@@ -734,6 +734,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：阿里云百炼 Qwen-Image 3.5（#1480）。** 没有数据库迁移，Catalog revision `2026-12-31.1480.1`。启用须同时设置 `DASHSCOPE_BASE_URL` 与 `DASHSCOPE_API_KEY`；不设照常启动，只是这个模型显示为不可用。自定义 `CATALOG_FILE` 不改照常启动，但没有它；要启用，照抄两项 `settings`、连接 `bailian-images`、两个 `bailian/qwen-image-3.5/*` Offering 与译文、`provider_discovery` 的登记，以及可选文案 `runtime.input_assets.messages.edge_too_long_template`（中英文）。旧镜像不认识 `image_input.max_edge`，回滚须一并换回升级前的自定义 Catalog。
 
+**升级说明：拆分部件的核对（#1475、#1476、#1467、#1473、#1479）。** 没有数据库迁移。`chat.processing` 新增可选的 `part_confirmation`、`part_declined`、`split_source_panel`、`first_part_only`、`part_answer`、`seller_aliases`，`mcp_public.messages` 新增可选的 `source_part_required`、`source_first_part_note`，`content.messages` 新增 `error.model_parts_*`；自定义 `CATALOG_FILE` 不改照常启动，对应的核对不生效，要启用就连同译文照抄。例外：`chat.processing.model_step_words` 含空字符串的会拒绝启动（原来会让对话卡死），删掉空词即可。旧镜像不认识这些字段，回滚须换回升级前的 Catalog。
+
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -281,6 +282,7 @@ func (s *Server) mcpStartTask(call *mcpCall) (mcpOutcome, error) {
 	}
 	started := s.mcpStartedOutcome(call, task, asset, offering, defaults, counted, accepted.Replayed, note, subject)
 	s.mcpAddSizeNote(call, request, offering, prepared.NormalizedInput, started)
+	s.mcpAddSourceNote(call, request, prepared.NormalizedInput, started)
 	return started, nil
 }
 
@@ -341,12 +343,13 @@ func (s *Server) mcpReplayedTask(call *mcpCall, request mcpStartRequest, grant e
 	outcome := s.mcpStartedOutcome(call, task, asset, offering, mcpStringArgument(call, "service") == "", counted, true, "", subject)
 	// The caller may have lost the first answer, so the retry says it too.
 	var input json.RawMessage
-	if request.mask != "" {
+	if request.mask != "" || request.sourceTask != "" && request.sourceAsset == "" {
 		if prepared, err := s.generation.GetPreparedInput(call.ctx, call.owner, generation.PreparedInputID(grant.PreparedInputID)); err == nil {
 			input = prepared.NormalizedInput
 		}
 	}
 	s.mcpAddSizeNote(call, request, offering, input, outcome)
+	s.mcpAddSourceNote(call, request, input, outcome)
 	return outcome, nil
 }
 
@@ -427,6 +430,13 @@ func (s *Server) mcpFreeze(call *mcpCall, request mcpStartRequest, defaults bool
 		}
 		if offering, binding, outcome = s.mcpProcessingOffering(call, request, source, subject); outcome != nil {
 			return fail(outcome)
+		}
+		if text := service.Messages.SourcePartRequired; text != "" && request.sourceAsset == "" && generationtool.ChargesForModel(offering) {
+			// Each part of a split model is a file of its own; without a name the
+			// step would be paid for on the first one only (#1476).
+			if parts := mcpSplitParts(source); len(parts) > 1 {
+				return fail(s.mcpMessageProblem(call, "source_part_required", text, subject, "{parts}", strings.Join(parts, ", ")))
+			}
 		}
 	} else {
 		var outcome *mcpOutcome
@@ -848,6 +858,55 @@ func (s *Server) mcpProcessingSource(call *mcpCall, request mcpStartRequest, ses
 		return generation.Task{}, s.mcpMessageProblem(call, "source_not_ready", service.Messages.SourceNotReady, subject), nil
 	}
 	return task, nil, nil
+}
+
+// mcpAddSourceNote gives an answer of process_model its source_note: a free step
+// on a split model whose call names no file took one part only, read from the
+// frozen input (#1476). A paid one asks for the file instead. Like the size note
+// it only tells.
+func (s *Server) mcpAddSourceNote(call *mcpCall, request mcpStartRequest, input json.RawMessage, outcome mcpOutcome) {
+	template := s.application.MCPPublic.Messages.SourceFirstPartNote
+	if call.tool.declared.Name != catalog.MCPToolProcessModel || template == "" {
+		return
+	}
+	outcome.data["source_note"] = nil
+	if request.sourceAsset != "" {
+		return
+	}
+	source, err := s.generation.Get(call.ctx, call.owner, generation.TaskID(request.sourceTask))
+	if err != nil {
+		return
+	}
+	parts := mcpSplitParts(source)
+	if len(parts) < 2 {
+		return
+	}
+	for _, part := range parts {
+		if number, file, _ := strings.Cut(part, " = "); strings.Contains(string(input), `"`+file+`"`) {
+			outcome.data["source_note"] = s.mcpFill(call.locale, template, "{part}", number, "{parts}", strings.Join(parts, ", "))
+		}
+	}
+}
+
+// mcpSplitParts lists the files of a split result with their numbers; none for
+// any other model.
+func mcpSplitParts(task generation.Task) []string {
+	files := map[int]string{}
+	split := false
+	for _, asset := range task.Assets {
+		split = split || asset.Role == "parts_manifest"
+		if asset.Role == "model" && asset.StorageKey != "" && files[asset.Ordinal] == "" {
+			files[asset.Ordinal] = string(asset.ID)
+		}
+	}
+	if !split {
+		return nil
+	}
+	var parts []string
+	for _, number := range slices.Sorted(maps.Keys(files)) {
+		parts = append(parts, fmt.Sprintf("#%d = %s", number, files[number]))
+	}
+	return parts
 }
 
 // mcpProcessingOffering names the service of a processing step and how the
