@@ -146,7 +146,8 @@ GRANDFATHERED = {
     # +282 bytes: how to go back from v1.10.3 to v1.10.2 (#1466).
     # +368 bytes: the upgrade and rollback note of #1470 (an optional route and its texts).
     # +921 bytes: the upgrade and rollback note of #1471 (what a custom Catalog copies, and a field older images refuse).
-    "docs/deployment.md": (197564, 1752, 39),
+    # +131 bytes: the two part texts of #1466 a custom Catalog has to add; that note is now one line over 500 characters.
+    "docs/deployment.md": (197695, 1752, 40),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
