@@ -654,6 +654,21 @@ class RevisionValidityTests(unittest.TestCase):
         # The CI result itself never carries over a change to tests.
         self.assertIsNone(gate.ci_basis(OLD, HEAD, {OLD8: revision(runtime=tests)}))
 
+    def test_the_kept_v1104_samples_count_from_the_agreed_revision_and_no_other_row_does(self):
+        product, last = ["internal/providers/tripo/adapter.go"], ("47157cf2", "2026-12-31")
+
+        def reason(name, kept_runtime, last=last):
+            row = {"id": name, "last": last, "layer": "dev-test-live-chat", "evidence": "E82"}
+            return gate.stale(row, HEAD, {last[0]: revision(runtime=product), "0bb73eb7": revision(runtime=kept_runtime)})
+
+        for name in ("R-699d", "R-709-4"):
+            self.assertIsNone(reason(name, []))
+            self.assertIn(product[0], reason(name, product))
+            self.assertIn(product[0], reason(name, [], last=(OLD8, "2026-12-31")))
+        self.assertIn(product[0], reason("R-751-1", []))
+        rows = {"rows": [{"id": "R-699d", "last": last}], "no_new_diff": []}
+        self.assertEqual(gate.revision_refs(rows, HEAD), ["0bb73eb7", "47157cf2"])
+
     def test_a_revision_that_is_not_an_ancestor_or_does_not_resolve_is_stale(self):
         result = self.evaluate({OLD8: revision(ancestor=False)})
         self.assertIn(f"最后验证于 {OLD8}，不是候选 {HEAD8} 的祖先", "\n".join(result["reasons"]))

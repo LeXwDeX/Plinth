@@ -1175,9 +1175,20 @@ def runtime_files(files):
                   and not is_instruction_file(path))
 
 
+# The maintainer, 2027-01-01, for v1.10.4 only: these real-chat samples stand for the later revision too, so product
+# changes between the two do not make them stale. Any product change after it does.
+KEPT_SAMPLES = {("R-699d", "47157cf2"): "0bb73eb7", ("R-709-4", "47157cf2"): "0bb73eb7"}
+
+
+def effective_revision(row):
+    """The revision a row's result counts from: its own "最后验证", or the later one it was agreed to stand for."""
+    return KEPT_SAMPLES.get((row["id"], row["last"][0]), row["last"][0])
+
+
 def revision_refs(matrix, head):
     """The 8-character revisions the main rows and the "无新增差异" lines (#1227) name other than the candidate itself."""
-    named = {row["last"][0] for row in matrix["rows"] if row["last"]} | {revision for revision, _ in matrix["no_new_diff"]}
+    named = {effective_revision(row) for row in matrix["rows"] if row["last"]}
+    named |= {row["last"][0] for row in matrix["rows"] if row["last"]} | {revision for revision, _ in matrix["no_new_diff"]}
     return sorted(named - {head[:8]})
 
 
@@ -1273,7 +1284,7 @@ def ci_evidence(matrix, head, revisions, ci):
 
 def stale(row, head, revisions):
     """Why a row's "最后验证" does not count for the candidate, or None when it does (#718)."""
-    revision, head8 = row["last"][0], head[:8]
+    revision, head8 = effective_revision(row), head[:8]
     if revision == head8:
         return None
     info = revisions.get(revision)
