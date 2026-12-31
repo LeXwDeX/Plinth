@@ -115,6 +115,14 @@ func TestQwenImage35TransparentAndConsistentEditExcludeEachOther(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "透明背景与持续编辑不能同时开启") {
 		t.Fatalf("both on: %v", err)
 	}
+	// The person reads the reason itself, in their language, not a generic "invalid input".
+	refusal := generation.UserFacingError(err)
+	if refusal == nil || refusal.Code != generation.ErrInvalidInput {
+		t.Fatalf("the reason does not reach the person: %#v", err)
+	}
+	if got := refusal.LocalizedDetail(func(text string) string { return "EN " + text }); got != "EN "+refusal.Detail {
+		t.Fatalf("the reason is not translated: %q", got)
+	}
 	if _, err := normalize55(t, c, edit, map[string]any{"prompt": "x", "consistent_edit": "true"}); err == nil {
 		t.Fatal("consistent_edit takes a boolean only")
 	}
