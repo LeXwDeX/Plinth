@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -30,7 +31,7 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 		// A card's answer says nothing new about pictures or a new model, but it
 		// goes on with the part the card was opened for (#1466).
 		mismatch = func(ctx context.Context, command chat.ToolCommand, latest int) (correctionKind, string) {
-			return correctedPart, executor.otherPart(ctx, command, latest)
+			return correctedPart, executor.otherPart(ctx, command, latest, executor.chat.Processing.PartCorrection)
 		}
 	}
 	kind, text := mismatch(ctx, command, latest)
@@ -88,7 +89,7 @@ func (executor *Executor) objectMismatch(ctx context.Context, command chat.ToolC
 	if text := executor.rebuildInsteadOfStep(ctx, command, latest); text != "" {
 		return correctedRebuild, text
 	}
-	if text := executor.otherPart(ctx, command, latest); text != "" {
+	if text := executor.otherPart(ctx, command, latest, executor.chat.Processing.PartCorrection); text != "" {
 		return correctedPart, text
 	}
 	if text := executor.otherSeller(command, latest); text != "" {
@@ -130,13 +131,50 @@ func (executor *Executor) otherSeller(command chat.ToolCommand, latest int) stri
 				text = strings.ReplaceAll(text, shown, strings.ToLower(offering.ModelName))
 			}
 		}
-		if named, found := chat.NamedTwin(text, choice.Offering, available, executor.negatedAt); found {
+		if named, found := chat.NamedTwin(executor.sellerNamed(text, append(slices.Clone(available), choice.Offering)), choice.Offering, available, executor.negatedAt); found {
 			return executor.fillText(command, template,
 				"{named}", executor.localized(command, OfferingModelName(named))+" (model="+named.ModelID+")",
 				"{requested}", executor.localized(command, OfferingModelName(choice.Offering)))
 		}
 	}
 	return ""
+}
+
+// sellerNamed writes a provider's own brand where a lower-case text names one of
+// its models by an alias of the provider ("谷歌的 nano banana 3", #1475). One with
+// another provider right before it ("Meshy 提供的谷歌 Nano Banana 3") means that one.
+func (executor *Executor) sellerNamed(text string, offerings []generation.Offering) string {
+	for _, offering := range offerings {
+		title, _, _ := strings.Cut(strings.ReplaceAll(strings.ToLower(offering.ModelName), "（", "("), "(")
+		title = strings.TrimSpace(title)
+		brands := chat.ServiceBrands(offering)
+		for _, alias := range executor.chat.Processing.SellerAliases[offering.ProviderID] {
+			if title == "" || len(brands) == 0 {
+				break
+			}
+			alias = strings.ToLower(alias)
+			pattern := regexp.MustCompile(regexp.QuoteMeta(alias) + `(\s*(?:的|家的|官方的|直连的|'s|’s)?\s*)` + regexp.QuoteMeta(title))
+			var written strings.Builder
+			from := 0
+			for _, at := range pattern.FindAllStringSubmatchIndex(text, -1) {
+				if slices.ContainsFunc(offerings, func(other generation.Offering) bool {
+					return other.ProviderID != offering.ProviderID && slices.ContainsFunc(chat.ServiceBrands(other), func(brand string) bool {
+						before := strings.TrimRight(text[:at[0]], " ")
+						for _, link := range []string{"的", "'s", "’s", "提供", "家"} {
+							before = strings.TrimSuffix(before, link)
+						}
+						return strings.HasSuffix(strings.TrimRight(before, " "), strings.ToLower(brand))
+					})
+				}) {
+					continue
+				}
+				written.WriteString(text[from:at[0]] + strings.ToLower(brands[0]) + text[at[2]:at[1]])
+				from = at[1]
+			}
+			text = written.String() + text[from:]
+		}
+	}
+	return text
 }
 
 // rebuildInsteadOfStep: a selected or named model, words that ask for a step

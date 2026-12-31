@@ -35,6 +35,13 @@ type sourceQuestion struct {
 func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.ToolCommand, arguments map[string]json.RawMessage,
 	source generation.Task, capability generation.Capability, wanted []generation.Offering) *sourceQuestion {
 	processing := command.Tool.Processing
+	if text := executor.partQuestion(ctx, command, arguments, source); text != "" {
+		origin, part, _ := executor.replyOrigin(ctx, command, arguments, source)
+		view := sourceView(command, executor.modelDelivery, origin, partFile(origin, part), processing.SourceVariantPreference,
+			executor.versionLabels(ctx, command.OwnerID, command.SessionID), executor.localizeText(command))
+		view["handle"] = partName(handleOf(command, origin.ID), part)
+		return &sourceQuestion{message: text, proposed: view}
+	}
 	template := processing.Messages.SourceConfirmation
 	selectedTask, selectedAsset := selectedModelTask(command)
 	// #1461: the models the person named with their handles in the latest
@@ -130,14 +137,16 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 		// The person answered the question this tool asked about the model in
 		// the Agent's previous reply (a call on it that submitted nothing).
 		// The answer settles the part that was asked about, not the whole model
-		// or another part (#1466).
-		if refused := executor.refusedParts(ctx, command, latest, source); slices.Contains(refused, part) || executor.choosesPart(ctx, command, command.History[latest].Content, refused, part) {
+		// or another part (#1466). A no agrees to neither (#1467).
+		answer, refused := command.History[latest].Content, executor.refusedParts(ctx, command, latest, source)
+		no := executor.refuses(ctx, command, answer)
+		if !no && slices.Contains(refused, part) || executor.choosesPart(ctx, command, answer, refused, part) {
 			return nil
 		}
 		// #321 H: the person answered the question a call of this tool
 		// proposed this very model in (the model the refused one was made
 		// from): one answer is the confirmation.
-		if executor.proposalAnswered(ctx, command, latest, source, capability, handles) {
+		if !no && executor.proposalAnswered(ctx, command, latest, source, capability, handles) {
 			return nil
 		}
 	}

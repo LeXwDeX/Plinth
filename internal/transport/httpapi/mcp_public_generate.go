@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -847,7 +848,35 @@ func (s *Server) mcpProcessingSource(call *mcpCall, request mcpStartRequest, ses
 	if task.State != generation.TaskSucceeded || !saved {
 		return generation.Task{}, s.mcpMessageProblem(call, "source_not_ready", service.Messages.SourceNotReady, subject), nil
 	}
+	if text := service.Messages.SourcePartRequired; text != "" && request.sourceAsset == "" {
+		// Each part of a split model is a file of its own; without a name the step
+		// would work on the first one only (#1476).
+		if parts := mcpSplitParts(task); len(parts) > 1 {
+			return generation.Task{}, s.mcpMessageProblem(call, "source_part_required", text, subject, "{parts}", strings.Join(parts, ", ")), nil
+		}
+	}
 	return task, nil, nil
+}
+
+// mcpSplitParts lists the files of a split result with their numbers; none for
+// any other model.
+func mcpSplitParts(task generation.Task) []string {
+	files := map[int]string{}
+	split := false
+	for _, asset := range task.Assets {
+		split = split || asset.Role == "parts_manifest"
+		if asset.Role == "model" && asset.StorageKey != "" && files[asset.Ordinal] == "" {
+			files[asset.Ordinal] = string(asset.ID)
+		}
+	}
+	if !split {
+		return nil
+	}
+	var parts []string
+	for _, number := range slices.Sorted(maps.Keys(files)) {
+		parts = append(parts, fmt.Sprintf("#%d = %s", number, files[number]))
+	}
+	return parts
 }
 
 // mcpProcessingOffering names the service of a processing step and how the

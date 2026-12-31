@@ -1517,12 +1517,19 @@ func (executor *Executor) executeMultiSourceProcessing(
 	if minimum < 1 {
 		minimum = 1
 	}
-	if len(requestedAssets) < minimum || (sourceParameter.MaxItems > 0 && len(requestedAssets) > sourceParameter.MaxItems) {
+	countText := func() string {
 		detail := fmt.Sprintf("source_assets must contain between %d and %d model files", minimum, sourceParameter.MaxItems)
 		if sourceParameter.MaxItems <= 0 {
 			detail = fmt.Sprintf("source_assets must contain at least %d model files", minimum)
 		}
-		return executor.reject(command, executor.fillText(command, messages.InvalidInput, "{detail}", detail))
+		return executor.fillText(command, messages.InvalidInput, "{detail}", detail)
+	}
+	outside := func(count int) bool {
+		return count < minimum || sourceParameter.MaxItems > 0 && count > sourceParameter.MaxItems
+	}
+	// One handle of a split model may stand for enough files (#1473).
+	if outside(len(requestedAssets)) && !(len(requestedAssets) == 1 && strings.HasPrefix(strings.TrimSpace(requestedAssets[0]), "@")) {
+		return executor.reject(command, countText())
 	}
 	seen := make(map[string]bool, len(requestedAssets))
 	ids := make([]string, 0, len(requestedAssets))
@@ -1548,6 +1555,19 @@ func (executor *Executor) executeMultiSourceProcessing(
 				owned[string(asset.ID)] = asset
 			}
 		}
+	}
+	ids, unresolved, err := executor.mergeSources(ctx, command, ids, owned)
+	if err != nil {
+		return chat.ToolResult{NoSubmission: true}, err
+	}
+	if unresolved != "" {
+		return executor.reject(command, unresolved)
+	}
+	if outside(len(ids)) {
+		return executor.reject(command, countText())
+	}
+	if len(slices.Compact(slices.Sorted(slices.Values(ids)))) != len(ids) {
+		return executor.reject(command, executor.fillText(command, messages.InvalidInput, "{detail}", "source_assets must name distinct non-empty model asset IDs"))
 	}
 	for _, id := range ids {
 		asset, exists := owned[id]
@@ -1583,6 +1603,48 @@ func (executor *Executor) executeMultiSourceProcessing(
 	result, err := executor.prepareAgentOperation(ctx, command, capability, chosen.offering, encoded, prompt,
 		command.IdempotencyKey(), referenceUse{}, referenceSelection{}, nil, nil, "", observe, promptTrace, nil)
 	return executor.processingOutcome(command, result, err, executor.inputShape(command, input))
+}
+
+// mergeSources turns what a merge names into asset IDs (#1473): a saved asset
+// stays as it is; a model handle, a part (@model2#3) or a Task ID is resolved like
+// any other source, a split result as a whole into all its parts. Files found this
+// way are added to owned. refused is the text for a name that does not resolve.
+func (executor *Executor) mergeSources(ctx context.Context, command chat.ToolCommand, names []string,
+	owned map[string]generation.Asset) (ids []string, refused string, err error) {
+	config := command.Tool.Processing
+	for _, name := range names {
+		if _, saved := owned[name]; saved {
+			ids = append(ids, name)
+			continue
+		}
+		source, file, rejection, err := executor.resolveModelSource(ctx, command, name, "", modelSourceContract{
+			VariantPreference: config.SourceVariantPreference, SourceRequired: config.Messages.SourceRequired,
+			SourceNotFound: config.Messages.SourceNotFound, SourceNotReady: config.Messages.SourceNotReady})
+		if err != nil {
+			return nil, "", err
+		}
+		if rejection != nil {
+			return nil, rejection.message, nil
+		}
+		files := []generation.AssetID{file}
+		_, _, _, isPart := executor.partToken(name)
+		// The selection may be one later part of a split model (@selected).
+		if parts := splitParts(source); !isPart && len(parts) > 0 && file == parts[0].ID {
+			files = files[:0]
+			for _, part := range parts {
+				files = append(files, part.ID)
+			}
+		}
+		for _, asset := range source.Assets {
+			if slices.Contains(files, asset.ID) {
+				owned[string(asset.ID)] = asset
+			}
+		}
+		for _, id := range files {
+			ids = append(ids, string(id))
+		}
+	}
+	return ids, "", nil
 }
 
 // multiSourceParameter is the Offering's asset-array source parameter.

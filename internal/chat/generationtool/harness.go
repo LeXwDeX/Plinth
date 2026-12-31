@@ -210,6 +210,12 @@ func (executor *Executor) executeHarnessOperation(ctx context.Context, command c
 			executor.localized(command, executor.chat.Harness.MissingConversationInputMessage),
 			"{parameters}", strings.Join(missing, executor.harnessParameterSeparator(command)))))
 	}
+	_, named := arguments["source"]
+	if question, err := executor.panelPartQuestion(ctx, command, offering, named); err != nil {
+		return chat.ToolResult{NoSubmission: true}, err
+	} else if question != "" {
+		return asking(executor.reject(command, question))
+	}
 	encoded, err := json.Marshal(input)
 	if err != nil {
 		return chat.ToolResult{NoSubmission: true}, err
