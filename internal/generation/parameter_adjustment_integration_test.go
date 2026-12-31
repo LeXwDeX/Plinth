@@ -12,6 +12,7 @@ import (
 )
 
 func TestAdvisedInputRequiresReasonAndBindsApprovalToActualValues(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	now := time.Now().UTC()

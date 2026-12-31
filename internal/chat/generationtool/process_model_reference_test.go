@@ -16,6 +16,7 @@ func pictureHistory(h *processingHarness) []chat.Message {
 // #187 D: Bang segmentation of a local model needs a reference image; the
 // free process_model tool now takes one by handle, like retexture_model.
 func TestProcessModelPassesANamedReferenceImageToBang(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", hyper3DGLBTasks)
 	result, _ := h.runAs("owner-a", "session-a", "process_model",
 		`{"step":"mesh-segmentation","source_task_id":"model-1","offering_id":"hyper3d/bang/local-model","reference_handles":["@img1"]}`, pictureHistory(h))
@@ -31,6 +32,7 @@ func TestProcessModelPassesANamedReferenceImageToBang(t *testing.T) {
 // A step whose service takes no reference image refuses a named one, and a
 // picture that is only selected in the UI is not forced onto such a step.
 func TestProcessModelReferenceOnlyWhenTheStepDeclaresOne(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result, _ := h.runAs("owner-a", "session-a", "process_model", `{"step":"remesh","source_task_id":"model-1","reference_handles":["@img1"]}`, pictureHistory(h))
 	h.expectRejected(result, "reference")
@@ -47,6 +49,7 @@ func TestProcessModelReferenceOnlyWhenTheStepDeclaresOne(t *testing.T) {
 // layer, as a generation step does (#1214); the same picture named by its chat
 // handle records nothing.
 func TestProcessingStepKeepsThatItsReferenceCameFromTheBoard1264(t *testing.T) {
+	t.Parallel()
 	for handle, want := range map[string][]generation.AssetID{"@canvas1": {"configured-input-asset"}, "@img1": nil} {
 		h := newProcessingHarness(t, "auto", hyper3DGLBTasks)
 		result, _ := h.runWith("owner-a", "session-a", "process_model",

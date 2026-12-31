@@ -32,6 +32,7 @@ func historyWithHandles(schema catalog.ChatSchema) []chat.Message {
 }
 
 func TestReferenceHandlesResolveToTheSessionsPictures(t *testing.T) {
+	t.Parallel()
 	executor, schema := handleExecutor(t)
 	command := chat.ToolCommand{History: historyWithHandles(schema)}
 	handles := schema.Context.ReferenceHandlesArgument
@@ -59,6 +60,7 @@ func TestReferenceHandlesResolveToTheSessionsPictures(t *testing.T) {
 }
 
 func TestReferenceHandlesRefuseUnknownAndWrongKindWithSchemaWording(t *testing.T) {
+	t.Parallel()
 	executor, schema := handleExecutor(t)
 	command := chat.ToolCommand{History: historyWithHandles(schema)}
 	handles := schema.Context.ReferenceHandlesArgument
@@ -75,6 +77,7 @@ func TestReferenceHandlesRefuseUnknownAndWrongKindWithSchemaWording(t *testing.T
 }
 
 func TestReferenceHandlesNeverReachAnotherSessionsHistory(t *testing.T) {
+	t.Parallel()
 	executor, schema := handleExecutor(t)
 	// The history the server loads for this owner and session is the only
 	// source of handles: a handle that the session never showed is unknown,
@@ -88,6 +91,7 @@ func TestReferenceHandlesNeverReachAnotherSessionsHistory(t *testing.T) {
 }
 
 func TestSelectionAliasAndDefaultToSelection(t *testing.T) {
+	t.Parallel()
 	executor, schema := handleExecutor(t)
 	selection := []chat.Attachment{
 		{Handle: "@img5", Kind: chat.AttachmentKindImage, URL: "selected-1"},
@@ -121,6 +125,7 @@ func TestSelectionAliasAndDefaultToSelection(t *testing.T) {
 }
 
 func TestDefaultToSelectionIsDeclaredByTheProductSchema(t *testing.T) {
+	t.Parallel()
 	_, schema := handleExecutor(t)
 	want := map[string]bool{"remove_background": true, "create_model_3d_from_image": true, "create_gaussian_splat": true, "create_multiview_images": true,
 		"create_creative_lab_design": true, "create_model_3d_from_views": true}
@@ -135,6 +140,7 @@ func TestDefaultToSelectionIsDeclaredByTheProductSchema(t *testing.T) {
 // or by its place in the numbering. The person's pictures of this turn stay
 // the implicit references.
 func TestReferencesReachThePicturesThisReplyMade(t *testing.T) {
+	t.Parallel()
 	executor, schema := handleExecutor(t)
 	command := chat.ToolCommand{History: historyWithHandles(schema), Turn: chat.Message{Role: schema.Roles.Assistant,
 		ImageURLs: []string{"made-url"}, Attachments: []chat.Attachment{
@@ -164,6 +170,7 @@ func TestReferencesReachThePicturesThisReplyMade(t *testing.T) {
 // with the Schema's empty-selection wording, which says nothing was submitted
 // and asks for an explicit handle, not with the generic "no such object".
 func TestSelectionAliasWithoutSelectionNamesTheMissingSelection(t *testing.T) {
+	t.Parallel()
 	executor, schema := handleExecutor(t)
 	alias := schema.Context.SelectionAlias
 	want := strings.ReplaceAll(schema.Context.EmptySelectionTemplate, "{handle}", alias)

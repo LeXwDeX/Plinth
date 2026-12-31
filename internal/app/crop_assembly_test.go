@@ -21,6 +21,7 @@ import (
 // cropped, and the attachment resolver must name that copy. Naming the Task
 // output id would leave source_scene unopenable.
 func TestCropProvenanceNamesTheCopiedTaskSource(t *testing.T) {
+	t.Parallel()
 	repository, err := sqlite.Open(filepath.Join(t.TempDir(), "crop-provenance.db"))
 	if err != nil {
 		t.Fatalf("open repository: %v", err)
@@ -70,6 +71,7 @@ func TestCropProvenanceNamesTheCopiedTaskSource(t *testing.T) {
 // fail startup; the crop tool is simply left unassembled and the executor
 // answers its calls with the unavailable result.
 func TestApplicationWithoutImageCropSectionSkipsTheCropTool(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	raw, err := os.ReadFile(filepath.Join("..", "catalog", "default_catalog.json"))
 	if err != nil {

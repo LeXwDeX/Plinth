@@ -228,6 +228,7 @@ var paidEntries1430 = map[string]func(*testing.T) *paidEntry1430{
 // submission: the transaction that would create the paid Task refuses it, on
 // every way to pay. The approval outlives a refetch that ends without the result.
 func TestAPaidRetryIsRefusedByARefetchThatStartedAfterItsCheck1430(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for name, open := range paidEntries1430 {
 		for _, end := range []string{"failed", "delivered", "delivered before the submission"} {
 			t.Run(name+"/"+end, func(t *testing.T) {
@@ -275,6 +276,7 @@ func TestAPaidRetryIsRefusedByARefetchThatStartedAfterItsCheck1430(t *testing.T)
 // The paid retry came first: the free refetch still works, and it neither pays
 // nor makes anything pay again.
 func TestARefetchAfterAPaidRetryPaysNothing1430(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for name, open := range paidEntries1430 {
 		t.Run(name, func(t *testing.T) {
 			entry := open(t)
@@ -299,6 +301,7 @@ func TestARefetchAfterAPaidRetryPaysNothing1430(t *testing.T) {
 // Both at the same moment: whichever wins, a paid Task is never created once the
 // refetch exists.
 func TestAPaidRetryAndARefetchAtTheSameMoment1430(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for name, open := range paidEntries1430 {
 		if name == "processing plan" {
 			continue // its submission runs in the background worker; the order is forced above

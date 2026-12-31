@@ -9,6 +9,7 @@ import (
 // Only a declaration of no cost silences the warning: every other Offering of
 // the default Catalog, metered or not, keeps it.
 func TestOnlyDeclaredFreeOfferingsNameNoCharge1196(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

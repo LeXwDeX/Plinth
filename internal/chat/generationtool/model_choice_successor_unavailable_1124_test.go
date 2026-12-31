@@ -16,6 +16,7 @@ import (
 // default Catalog's own retired-model successor, so the test follows the
 // Schema, not a copy of it.
 func TestAMovedGemini3ProImageLockIsRefusedNotReplacedWhenNanoBanana3CannotRun(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

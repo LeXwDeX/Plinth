@@ -43,6 +43,7 @@ func smartLowPolyHarness(t *testing.T, settings map[string]any) *processingHarne
 }
 
 func TestSmartLowPolyDefaultFaceLimitFollowsTheMesh(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name     string
 		settings map[string]any
@@ -66,6 +67,7 @@ func TestSmartLowPolyDefaultFaceLimitFollowsTheMesh(t *testing.T) {
 }
 
 func TestGivenFaceLimitOutsideSmartLowPolyIsRefusedBeforeSubmission(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		settings map[string]any
 		rangeOf  string
@@ -89,6 +91,7 @@ func TestGivenFaceLimitOutsideSmartLowPolyIsRefusedBeforeSubmission(t *testing.T
 // limit nobody gave; the stricter one wins, and the budget's value keeps the
 // purpose's provenance.
 func TestSmartLowPolyAndThePurposeBudgetTakeTheStricterLimit(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name     string
 		brief    map[string]any

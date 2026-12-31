@@ -47,6 +47,7 @@ func (p *dependencyProjection) ResolveDependencyJob(r DependencyJobRequest) (Ups
 }
 
 func TestDependencyResolutionValidatesSourceAndProjection(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []string{"valid", "legacy attempt state", "failed source", "pending source", "unknown source", "other owner", "wrong capability", "wrong provider", "failed attempt", "pending attempt", "unknown attempt", "missing adapter", "empty projection", "wrong projection provider", "bad source job provider", "resolver error"} {
 		t.Run(tc, func(t *testing.T) {
 			job := UpstreamJob{ProviderID: "source-provider", RemoteID: "private-preview"}
@@ -109,6 +110,7 @@ func TestDependencyResolutionValidatesSourceAndProjection(t *testing.T) {
 }
 
 func TestAdmissionGuardMissingPortCannotBypassPreparedOrInMemoryAdmission(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		task     Task
@@ -145,6 +147,7 @@ func (c fixedClock) Now() time.Time { return time.Time(c) }
 // referenced job, so preparation, a prepared submission and dispatch all
 // refuse it before anything reaches the upstream, with the expiry as cause.
 func TestDependencyResolutionRefusesAnExpiredUpstreamJob(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name    string

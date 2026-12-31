@@ -86,6 +86,7 @@ func conversionGuard467Task(offering OfferingID) Task {
 // cannot tell a paid conversion from an ordinary Task, so construction fails
 // instead of silently disabling the guard.
 func TestNewRequiresConversionRule467(t *testing.T) {
+	t.Parallel()
 	deps := conversionGuard467Dependencies(&conversionGuard467Repo{}, conversionGuard467Rule{})
 	deps.Conversions = nil
 	module, err := New(deps)
@@ -100,6 +101,7 @@ func TestNewRequiresConversionRule467(t *testing.T) {
 // TestNewAcceptsNoConversionsRule467: a Product Schema that declares no format
 // conversion says so explicitly with NoConversions, and stays admissible.
 func TestNewAcceptsNoConversionsRule467(t *testing.T) {
+	t.Parallel()
 	module, err := New(conversionGuard467Dependencies(&conversionGuard467Repo{}, NoConversions))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -113,6 +115,7 @@ func TestNewAcceptsNoConversionsRule467(t *testing.T) {
 // nil, but the frozen Offering and input are a declared conversion, so the
 // admission must still go through the transactional guard.
 func TestCreateTaskDerivesDeclaredConversion467(t *testing.T) {
+	t.Parallel()
 	repo := &conversionGuard467GuardedRepo{}
 	module, err := New(conversionGuard467Dependencies(repo, conversionGuard467Rule{
 		offering: "tripo/tripo-v3.1/format-conversion",
@@ -134,6 +137,7 @@ func TestCreateTaskDerivesDeclaredConversion467(t *testing.T) {
 // admission against a repository without the guard must fail, because an
 // unguarded first check would race another submission.
 func TestCreateTaskRefusesUnguardedRepositoryForDerivedConversion467(t *testing.T) {
+	t.Parallel()
 	repo := &conversionGuard467Repo{}
 	module, err := New(conversionGuard467Dependencies(repo, conversionGuard467Rule{
 		offering: "tripo/tripo-v3.1/format-conversion",
@@ -155,6 +159,7 @@ func TestCreateTaskRefusesUnguardedRepositoryForDerivedConversion467(t *testing.
 // of the union. The rule no longer recognizes the Offering, but the caller
 // declared a conversion, so the guard still applies.
 func TestCreateTaskKeepsCallerDeclaredConversionGuarded467(t *testing.T) {
+	t.Parallel()
 	repo := &conversionGuard467GuardedRepo{}
 	module, err := New(conversionGuard467Dependencies(repo, conversionGuard467Rule{}))
 	if err != nil {
@@ -174,6 +179,7 @@ func TestCreateTaskKeepsCallerDeclaredConversionGuarded467(t *testing.T) {
 // and whose caller declared no conversion stays on the plain Create path, so
 // the fix does not turn every admission into a guarded one.
 func TestCreateTaskLeavesOrdinaryTaskOnCreatePath467(t *testing.T) {
+	t.Parallel()
 	repo := &conversionGuard467GuardedRepo{}
 	module, err := New(conversionGuard467Dependencies(repo, conversionGuard467Rule{
 		offering: "tripo/tripo-v3.1/format-conversion",

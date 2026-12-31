@@ -25,6 +25,7 @@ func (p *manifestOutputProbe) VerifiedPreparedOutput(context.Context, generation
 }
 
 func TestPreparedManifestMustBeExactProviderInput(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	_, err := h.repository.CreateSession(ctx, chat.Session{ID: "session-a", OwnerID: "owner-a",

@@ -7,6 +7,7 @@ import (
 )
 
 func TestObservationEventPersistsOnlyProgressSummary(t *testing.T) {
+	t.Parallel()
 	data := observationEventData(Observation{
 		Phase: UpstreamRunning, Progress: 52,
 		Job:       &UpstreamJob{ProviderID: "tripo", RemoteID: "private-job-id"},

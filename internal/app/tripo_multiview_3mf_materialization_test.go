@@ -50,6 +50,7 @@ func multiviewPicture(t *testing.T, shade uint8) []byte {
 }
 
 func TestTripoMultiviewTaskMaterializesTheRealShapedConverted3MF(t *testing.T) {
+	t.Parallel()
 	harness, _, log, inputs := fakeStackHarnessWithInputs(t, func(origin string) map[string]string {
 		return map[string]string{"tripo_base_url": origin + "/tripo/v3", "tripo_api_key": fakeUpstreamKeyPrefix + "test-key"}
 	}, "/models/convert", "/generation/multiview-to-model")

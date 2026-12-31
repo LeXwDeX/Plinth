@@ -13,6 +13,7 @@ import (
 // waiting request is still the person's, and only a new call is decided
 // against the new count.
 func TestAutoModeCheckpointCardsTheStepAfterAHundredApprovals(t *testing.T) {
+	t.Parallel()
 	approved := 100
 	executor, command, gateway, repo := policyHarnessConfigured(t, sessionMode{mode: "auto"}, "refine_image",
 		"text-to-image", func(service *executiongrant.Service) {

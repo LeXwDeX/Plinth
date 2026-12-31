@@ -141,6 +141,7 @@ func (test resolutionsCase) run(t *testing.T, f *sourceSideFixture) {
 // applies the tiers to the parameters the caller left out, so a value the caller
 // gives is always the caller's.
 func TestSourceSideDefaultsFollowThePictureSize(t *testing.T) {
+	t.Parallel()
 	for _, test := range []resolutionsCase{
 		{"a small picture keeps the static size", [][2]int{{800, 600}}, nil, 1024, 1024},
 		{"a long side of exactly 1024 is still the first tier", [][2]int{{1024, 1024}}, nil, 1024, 1024},
@@ -172,6 +173,7 @@ func TestSourceSideDefaultsFollowThePictureSize(t *testing.T) {
 // of otherwise large ones (it must not let the others choose a size it was not
 // measured for).
 func TestSourceSideDefaultsLeaveTheStaticDefaultWhenAPictureCannotBeMeasured(t *testing.T) {
+	t.Parallel()
 	f := newSourceSideFixture(t)
 	unreadable := f.upload(t, []byte("not a picture"))
 	large := f.upload(t, pictureOf(t, 3000, 2000))
@@ -191,6 +193,7 @@ func TestSourceSideDefaultsLeaveTheStaticDefaultWhenAPictureCannotBeMeasured(t *
 // The value the rule chose is frozen with the prepared input: submitting it
 // freezes the same value on the Task, and a Task never re-measures.
 func TestSourceSideDefaultsAreFrozenWithThePreparedInput(t *testing.T) {
+	t.Parallel()
 	f := newSourceSideFixture(t)
 	ctx := context.Background()
 	source := f.upload(t, pictureOf(t, 3000, 2000))
@@ -218,6 +221,7 @@ func TestSourceSideDefaultsAreFrozenWithThePreparedInput(t *testing.T) {
 // An Offering that declares no source-side rule keeps its input exactly as
 // Normalize gave it, whatever size its pictures have.
 func TestSourceSideDefaultsLeaveOtherOfferingsAlone(t *testing.T) {
+	t.Parallel()
 	f := newShippedFixture(t)
 	source := f.upload(t, pictureOf(t, 3000, 2000))
 	input, _ := json.Marshal(map[string]any{"prompt": "fix the door", "reference_assets": []generation.AssetID{source}})
@@ -244,6 +248,7 @@ func TestSourceSideDefaultsLeaveOtherOfferingsAlone(t *testing.T) {
 // stage). A value the caller gives is still the caller's, up to the service's
 // range, even one the rule used to choose.
 func TestShippedMattingResolutionsStayAt1024WhateverThePictureSize(t *testing.T) {
+	t.Parallel()
 	for _, test := range []resolutionsCase{
 		{"a small picture", [][2]int{{800, 600}}, nil, 1024, 1024},
 		{"a long side of exactly 1024", [][2]int{{1024, 1024}}, nil, 1024, 1024},
@@ -273,6 +278,7 @@ func TestShippedMattingResolutionsStayAt1024WhateverThePictureSize(t *testing.T)
 // The static values are what the Task freezes at submit too: a 2048x2048 source
 // prepared and submitted on the shipped Offering holds 1024 for both.
 func TestShippedMattingTaskFreezesTheStaticResolutions(t *testing.T) {
+	t.Parallel()
 	f := newShippedFixture(t)
 	ctx := context.Background()
 	source := f.upload(t, pictureOf(t, 2048, 2048))

@@ -18,6 +18,7 @@ import (
 // and OpenAI's insufficient_quota become agents.ErrQuotaExhausted on the
 // default and on an extra connection; a plain 429 stays a status error.
 func TestChatConnectionsReadDeclaredQuotaExhaustion(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -42,6 +42,7 @@ var secondSelected = chat.TurnOptions{Selection: []chat.Attachment{
 	{Handle: "@model2", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "rodin-2"}}}
 
 func TestACallWithoutASourceRunsOnTheMentionedModel(t *testing.T) {
+	t.Parallel()
 	for _, options := range []chat.TurnOptions{{}, secondSelected} {
 		h := twoRodins(t)
 		result, _ := h.runWith("owner-a", "session-a", "process_model", unnamedArguments, twoRodinHistory("把@model1分割成部件"), options)
@@ -58,6 +59,7 @@ func TestACallWithoutASourceRunsOnTheMentionedModel(t *testing.T) {
 }
 
 func TestSeveralMentionedModelsAreNamedOneByOne(t *testing.T) {
+	t.Parallel()
 	text := "@model1 和 @model2 都分割成部件"
 	h := twoRodins(t)
 	result, _ := h.runWith("owner-a", "session-a", "process_model", unnamedArguments, twoRodinHistory(text), secondSelected)
@@ -73,6 +75,7 @@ func TestSeveralMentionedModelsAreNamedOneByOne(t *testing.T) {
 }
 
 func TestAPaidStepOnAnotherModelThanTheMentionedOneAsksFirst(t *testing.T) {
+	t.Parallel()
 	arguments := strings.Replace(unnamedArguments, "{", `{"source_task_id":"@model2",`, 1)
 	for name, options := range map[string]chat.TurnOptions{"nothing selected": {}, "the other one selected": secondSelected} {
 		h := twoRodins(t)
@@ -95,6 +98,7 @@ func TestAPaidStepOnAnotherModelThanTheMentionedOneAsksFirst(t *testing.T) {
 }
 
 func TestACardAnswerKeepsTheMentionedModel(t *testing.T) {
+	t.Parallel()
 	h := twoRodins(t)
 	quote, err := budget.ParseAmount("hyper3d.credit", "Hyper3D credits", "0.5")
 	if err != nil {
@@ -135,6 +139,7 @@ func TestACardAnswerKeepsTheMentionedModel(t *testing.T) {
 }
 
 func TestAnUnavailableMentionNeverFallsBackToTheSelectedModel(t *testing.T) {
+	t.Parallel()
 	h := twoRodins(t)
 	options := secondSelected
 	options.UnavailableModels = []string{"@3Dv9"}
@@ -167,6 +172,7 @@ func TestAnUnavailableMentionNeverFallsBackToTheSelectedModel(t *testing.T) {
 // A plan the person approved goes on with its own steps: the service writes
 // that turn's text, so a handle in it asks nothing.
 func TestAnApprovedPlanIsNotAskedAboutItsHandles(t *testing.T) {
+	t.Parallel()
 	h := twoRodins(t)
 	arguments := strings.Replace(unnamedArguments, "{", `{"source_task_id":"@model2",`, 1)
 	result, _ := h.runWith("owner-a", "session-a", "process_model", arguments, twoRodinHistory("继续：@model1 已减面"),
@@ -179,6 +185,7 @@ func TestAnApprovedPlanIsNotAskedAboutItsHandles(t *testing.T) {
 // A service card has no ChoiceScope: its answer still goes on with the model
 // named before the card, not with the one selected by now, on the card or typed.
 func TestAServiceCardKeepsTheMentionedModel(t *testing.T) {
+	t.Parallel()
 	for _, onCard := range []bool{true, false} {
 		h, repo := choiceHarness(t, "auto")
 		h.nothingSelected = true
@@ -219,6 +226,7 @@ func TestAServiceCardKeepsTheMentionedModel(t *testing.T) {
 }
 
 func TestAPartOfAModelIsNotTheWholeModel(t *testing.T) {
+	t.Parallel()
 	h := twoRodins(t)
 	result, _ := h.runWith("owner-a", "session-a", "process_model", unnamedArguments, twoRodinHistory("把 @model1#3 分割成部件"), secondSelected)
 	h.expectRejected(result, "source_task_id")

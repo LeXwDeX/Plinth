@@ -59,6 +59,7 @@ func (r *racingRepo1448) background(t *testing.T, h *harness, id generation.Task
 // One click cancels although background writes keep winning the race, and the
 // provider is asked to cancel once.
 func TestCancelSurvivesBackgroundWrites1448(t *testing.T) {
+	t.Parallel()
 	m, repo, adapter, h, id := startedCancellation1448(t, 3)
 	repo.background(t, h, id, func(task *generation.Task) { task.Progress++ })
 	task, err := m.Cancel(context.Background(), "audit", id)
@@ -69,6 +70,7 @@ func TestCancelSurvivesBackgroundWrites1448(t *testing.T) {
 
 // A Task that ended meanwhile is answered as it ended.
 func TestCancelAnswersTheEndThatCameFirst1448(t *testing.T) {
+	t.Parallel()
 	m, repo, adapter, h, id := startedCancellation1448(t, 1)
 	repo.background(t, h, id, func(task *generation.Task) {
 		now := h.clock.Now()
@@ -83,6 +85,7 @@ func TestCancelAnswersTheEndThatCameFirst1448(t *testing.T) {
 
 // Losing every time ends with the conflict instead of going on forever.
 func TestCancelGivesUpAfterBoundedConflicts1448(t *testing.T) {
+	t.Parallel()
 	m, repo, adapter, h, id := startedCancellation1448(t, 1000)
 	repo.background(t, h, id, func(task *generation.Task) { task.Progress++ })
 	if _, err := m.Cancel(context.Background(), "audit", id); !generation.IsCode(err, generation.ErrConflict) || adapter.calls.Load() != 0 || repo.commits > 20 {

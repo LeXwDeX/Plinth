@@ -59,6 +59,7 @@ func (gateway *submissions753) Get(_ context.Context, owner generation.OwnerID, 
 // back, and the next round's same call, or the board picture after a look, runs.
 // A result that joined the board by itself sends nothing back (#1427).
 func TestNewBoardPictureSendsTheAgentBackOnce_753(t *testing.T) {
+	t.Parallel()
 	const tool = "create_model_3d_from_image"
 	call := func(name, arguments string) agents.ToolCall {
 		return agents.ToolCall{ID: "c", Name: name, Arguments: []byte(arguments)}

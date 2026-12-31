@@ -72,6 +72,7 @@ var markedScenario = multiviewScenario{also: []string{rodinImageTo3D, meshyMulti
 // The person's panel request: the first front goes first with its mark, the
 // others keep their order, and the note names every view.
 func TestMarkedUploadsBecomeRodinMarks1392(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		views    []string
 		pictures []int
@@ -107,6 +108,7 @@ func TestMarkedUploadsBecomeRodinMarks1392(t *testing.T) {
 // Agent's own views are sent as marks; pictures it says nothing about are sent
 // without marks, never with a view guessed from their position.
 func TestMarkedHandlesUnderARodinLock1392(t *testing.T) {
+	t.Parallel()
 	scenario := markedScenario
 	scenario.locked, scenario.pictures = "rodin-gen-2.5", []string{"a-url", "b-url", "c-url", "d-url", "e-url"}
 	const handles = `"reference_handles":["@img1","@img2","@img3","@img4","@img5"]`
@@ -151,6 +153,7 @@ func wantNothingSubmitted(t *testing.T, run multiviewRun) {
 // Rodin is named, and views they do take do not move to Rodin while they are
 // unavailable.
 func TestMarkedModelRunsOnlyWhenNamed1392(t *testing.T) {
+	t.Parallel()
 	const five = `"reference_handles":["@img1","@img2","@img3","@img4","@img5"]`
 	const two = `"reference_handles":["@img1","@img2"]`
 	for name, test := range map[string]struct {
@@ -210,6 +213,7 @@ func TestMarkedModelRunsOnlyWhenNamed1392(t *testing.T) {
 // views either: the refusal is about the views, not about that model. When only
 // Rodin is left, the refusal does not offer a single-picture model.
 func TestMarkedRefusalsNameWhatIsWrong1392(t *testing.T) {
+	t.Parallel()
 	const singlePicture = "tripo/tripo-p2/image-to-3d"
 	scenario := markedScenario
 	scenario.also = append([]string{singlePicture}, markedScenario.also...)
@@ -250,6 +254,7 @@ func TestMarkedRefusalsNameWhatIsWrong1392(t *testing.T) {
 // model: the refusal is about them, and offers no model that would refuse them
 // again.
 func TestViewsNoAvailableModelTakesAreRefusedAsViews1392(t *testing.T) {
+	t.Parallel()
 	scenario := markedScenario
 	scenario.also = append([]string{"tripo/tripo-p2/image-to-3d"}, markedScenario.also...)
 	scenario.pictures, scenario.unavailable = []string{"a-url", "b-url"}, []string{rodinImageTo3D}
@@ -271,6 +276,7 @@ func TestViewsNoAvailableModelTakesAreRefusedAsViews1392(t *testing.T) {
 // A model the person locked or the Agent named that is unavailable is named in
 // the refusal, which offers only models that take the call's pictures.
 func TestUnavailableNamedModelOffersOnlyModelsThatTakeTheInput1392(t *testing.T) {
+	t.Parallel()
 	scenario := markedScenario
 	scenario.also = append([]string{"tripo/tripo-p2/image-to-3d"}, markedScenario.also...)
 	scenario.pictures, scenario.unavailable = []string{"a-url", "b-url"}, []string{meshyMultiviewImageTo3D}
@@ -292,6 +298,7 @@ func TestUnavailableNamedModelOffersOnlyModelsThatTakeTheInput1392(t *testing.T)
 // A call that names neither a model nor a side runs a multiview model that was
 // there before, whatever the Catalog order.
 func TestMarkedModelIsNeverTheDefault1392(t *testing.T) {
+	t.Parallel()
 	scenario := markedScenario
 	scenario.pictures = fourViewPictures()
 	scenario.unavailable = []string{multiviewOffering}
@@ -319,6 +326,7 @@ func listedGroupOfFour() *fakeThreeViews {
 // is named or its pictures are given one by one; a view the Agent wrote wins.
 // The group still needs its front and two views.
 func TestMarkedStepsUseTheThreeViewGroupsRealViews1392(t *testing.T) {
+	t.Parallel()
 	front, left, back := "/api/v1/tasks/task-front/assets/asset-front", "/api/v1/tasks/task-left/assets/asset-left", "/api/v1/assets/upload-back"
 	run := runMultiviewIn(t, markedScenario, listedGroupOfFour(), `{"model":"rodin-gen-2.5","three_view_group":"run-1"}`, nil)
 	wantMarkedRun(t, run, []string{front, left, back}, []string{"F", "L", "B"})
@@ -342,6 +350,7 @@ func TestMarkedStepsUseTheThreeViewGroupsRealViews1392(t *testing.T) {
 // drops them from the tail, never a view, and the note says so next to the
 // views. A view that belongs to a three-view group is not replaced by its front.
 func TestMarkedViewsLeadTheStylePictures1392(t *testing.T) {
+	t.Parallel()
 	scenario := markedScenario
 	scenario.styles = []string{"style-a", "style-b"}
 	styles := []string{"/api/v1/assets/style-a", "/api/v1/assets/style-b"}
@@ -374,6 +383,7 @@ func TestMarkedViewsLeadTheStylePictures1392(t *testing.T) {
 // neither its card nor its reply states views, and without marks it freezes the
 // input the multiview tool freezes for the same unmarked pictures.
 func TestMarkedModelOnTheSinglePictureToolClaimsNoViews1392(t *testing.T) {
+	t.Parallel()
 	scenario := markedScenario
 	scenario.toolName, scenario.locked = "create_model_3d_from_image", "rodin-gen-2.5"
 	scenario.pictures = []string{"a-url", "b-url"}
@@ -405,6 +415,7 @@ func TestMarkedModelOnTheSinglePictureToolClaimsNoViews1392(t *testing.T) {
 // The turn's start asks the same rules: a repeat only on a marked model, at most
 // its pictures, and a group with its front and two views.
 func TestMarkedRequestsFitTheirModelAtTheStartOfTheTurn1392(t *testing.T) {
+	t.Parallel()
 	product := catalogOf(t)
 	defaults := product.Application().Chat.ThreeView.Multiview.MultiviewDefaults()
 	fits := func(group string, request *chat.MultiviewRequest) bool {
@@ -437,6 +448,7 @@ func TestMarkedRequestsFitTheirModelAtTheStartOfTheTurn1392(t *testing.T) {
 // The comparison with the pictures pairs only sides a render shows, and
 // compares the first ones when there are more than one call takes.
 func TestCompareModelReferenceSkipsMarkedSidesNoRenderShows1392(t *testing.T) {
+	t.Parallel()
 	rodin, ok := catalogOf(t).Get(rodinImageTo3D)
 	if !ok {
 		t.Fatal("missing the Rodin Offering")
@@ -482,6 +494,7 @@ func TestCompareModelReferenceSkipsMarkedSidesNoRenderShows1392(t *testing.T) {
 // Both tools tell the Agent that Rodin is marked by what each picture shows, and
 // the multiview tool's view list has every view of every multiview model.
 func TestMarkedViewsAreInTheToolDescriptions1392(t *testing.T) {
+	t.Parallel()
 	application := catalogOf(t).Application()
 	var tools []catalog.ChatToolSchema
 	for _, tool := range application.Chat.Tools {

@@ -16,6 +16,7 @@ import (
 // charge, one stored before the field existed and an upload that timed out
 // before any job are not held.
 func TestRechargeGuardHoldsTheRepeatOfATimeoutThatDoesNotSayItWasFree1360(t *testing.T) {
+	t.Parallel()
 	application, texts := localeFixture(t)
 	for name, test := range map[string]struct {
 		failure string

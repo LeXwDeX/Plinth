@@ -10,6 +10,7 @@ import (
 // #626 (2026-12-02 batch): a Meshy fixed-price processing step freezes its Meshy
 // credits in the prepared input's native quote, with no extra part to approve.
 func TestMeshyFixedPriceStepFreezesItsNativeQuote(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "budget", meshyCatalogTasks)
 	result, _ := h.run("process_model", `{"step":"rigging","source_task_id":"model-1","height_meters":1.8}`)
 	if result.Suspend || h.gateway.submitCount != 1 {
@@ -34,6 +35,7 @@ func TestMeshyFixedPriceStepFreezesItsNativeQuote(t *testing.T) {
 // A Tripo geometry step freezes the base price plus 10 per fixed export format,
 // and in manual mode that extra part waits on the person's approval card.
 func TestTripoGeometryStepFreezesBasePlusEachExport(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "manual", tripoNativeTasks)
 	h.gateway.normalize = true // the kernel freezes the fixed export formats
 	result, _ := h.run("process_model",
@@ -78,6 +80,7 @@ func TestTripoGeometryStepFreezesBasePlusEachExport(t *testing.T) {
 // applies to the strict mode only). The frozen quote is still the one the
 // result reports.
 func TestBudgetAgentTripoGeometryStepIsNotCardedForItsExtraSpend(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ step, offering, total, extra string }{
 		{"remesh", "tripo/geometry/decimate-triangle", "95", "60"},
 		{"mesh-segmentation", "tripo/geometry/segment", "90", "50"},

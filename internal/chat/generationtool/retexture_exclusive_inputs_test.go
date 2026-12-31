@@ -14,6 +14,7 @@ import (
 // anything is frozen, submitted or charged, and the Agent no longer receives
 // only the generic invalid-parameters copy.
 func TestRetextureWithPromptAndReferenceNamesTheExclusiveInputs(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.normalize = true
 	history := []chat.Message{{Role: "user", ImageURLs: []string{"/api/v1/input-assets/wood"}}}
@@ -41,6 +42,7 @@ func TestRetextureWithPromptAndReferenceNamesTheExclusiveInputs(t *testing.T) {
 
 // The same rule in English for an English turn.
 func TestRetextureExclusiveInputsRefusalIsLocalized(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.normalize = true
 	history := []chat.Message{{Role: "user", ImageURLs: []string{"/api/v1/input-assets/wood"}}}
@@ -64,6 +66,7 @@ func TestRetextureExclusiveInputsRefusalIsLocalized(t *testing.T) {
 
 // Either input alone still runs.
 func TestRetextureWithOneStyleInputStillRuns(t *testing.T) {
+	t.Parallel()
 	for name, arguments := range map[string]string{
 		"prompt":    `{"source_task_id":"model-1","prompt":"oak wood grain"}`,
 		"reference": `{"source_task_id":"model-1","reference_image_indices":[1]}`,

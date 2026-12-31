@@ -17,6 +17,7 @@ import (
 // 429（rate_limited），任务回到 QUEUED 自动重试且不消耗 max_attempts；
 // 第 3 次上游恢复，任务成功。
 func TestRateLimitedImageQueuesThenSucceedsAgainstFakeUpstream(t *testing.T) {
+	t.Parallel()
 	fake, err := fakeupstream.New(
 		fakeupstream.Config{FailTimes: 2},
 		openaiimagesv1.Version(),

@@ -197,6 +197,7 @@ func (rig *labelRig) valueRefusal(handle string) string {
 // Each mark follows its picture: the Agent writes the handles and the marks in
 // any order, and the frozen list is in the order the pictures are really sent.
 func TestViewLabelsFollowTheFinalPictureOrder(t *testing.T) {
+	t.Parallel()
 	rig := newLabelRig(t, 5, true, nil)
 	result := rig.run(t, chat.TurnOptions{}, nil, `{"prompt":"a robot",
 		"reference_handles":["@img3","@img1","@img2"],
@@ -223,6 +224,7 @@ func TestViewLabelsFollowTheFinalPictureOrder(t *testing.T) {
 // With no reference_handles the pictures of the turn are the references, in the
 // order the user attached them; their handles still carry the marks.
 func TestViewLabelsMarkThePicturesOfTheTurnWhenNoHandlesAreGiven(t *testing.T) {
+	t.Parallel()
 	rig := newLabelRig(t, 5, true, nil)
 	result := rig.run(t, chat.TurnOptions{}, viewHistory(rig.app.Chat, 3), `{"prompt":"a robot","view_labels":{"@img3":"B","@img2":"L"}}`)
 	if result.NoSubmission {
@@ -239,6 +241,7 @@ func TestViewLabelsMarkThePicturesOfTheTurnWhenNoHandlesAreGiven(t *testing.T) {
 // A picture the Agent did not mark is sent as unknown, so the list always has
 // one mark per picture.
 func TestViewLabelsFillUnmarkedPicturesWithTheUnknownMark(t *testing.T) {
+	t.Parallel()
 	rig := newLabelRig(t, 5, true, nil)
 	rig.run(t, chat.TurnOptions{}, nil, `{"prompt":"a robot","reference_handles":["@img1","@img2","@img3","@img4"],
 		"view_labels":{"@img1":"F","@img3":"B"}}`)
@@ -265,6 +268,7 @@ func TestViewLabelsFillUnmarkedPicturesWithTheUnknownMark(t *testing.T) {
 // that order is fixed, so each still follows its own picture and the anchor
 // picture, which the Agent cannot name by handle, is unknown.
 func TestViewLabelsFollowTheirPicturesBehindAnAnchor(t *testing.T) {
+	t.Parallel()
 	rig := newLabelRig(t, 5, true, nil)
 	options := chat.TurnOptions{}
 	options.VisualAnchors = []chat.VisualAnchor{anchor("hero", chat.VisualAnchorKindIdentity, "hero-a")}
@@ -287,6 +291,7 @@ func TestViewLabelsFollowTheirPicturesBehindAnAnchor(t *testing.T) {
 // would only cost a retry) and the pictures that are sent keep exactly their
 // own marks, an unmarked one being unknown.
 func TestViewLabelsOfPicturesCutByTheModelsLimitAreDropped(t *testing.T) {
+	t.Parallel()
 	rig := newLabelRig(t, 3, true, nil)
 	result := rig.run(t, chat.TurnOptions{}, nil, `{"prompt":"a robot","reference_handles":["@img1","@img2","@img3","@img4","@img5"],
 		"view_labels":{"@img1":"F","@img2":"L","@img3":"B"}}`)
@@ -340,6 +345,7 @@ func TestViewLabelsOfPicturesCutByTheModelsLimitAreDropped(t *testing.T) {
 // own mark. The replaced view has no picture of its own to carry a mark, so its
 // mark is dropped (not refused) and never moves onto the front picture.
 func TestViewLabelsOfAThreeViewGroupDropTheReplacedViewsMark(t *testing.T) {
+	t.Parallel()
 	front := generationtool.ModelSource{Available: true, TaskID: "task-front", AssetID: "asset-front"}
 	views := &fakeThreeViews{source: front, members: map[string]bool{"task-front": true, "task-side": true}}
 	frontURL, sideURL := "/api/v1/tasks/task-front/assets/asset-front", "/api/v1/tasks/task-side/assets/asset-side"
@@ -418,6 +424,7 @@ func TestViewLabelsOfAThreeViewGroupDropTheReplacedViewsMark(t *testing.T) {
 // pictures that are sent keep exactly their own marks, an unmarked one being
 // unknown; when no sent picture is left with a definite mark nothing is frozen.
 func TestViewLabelsOfSessionPicturesThatAreNotSentAreDropped(t *testing.T) {
+	t.Parallel()
 	const references = `"prompt":"p","reference_handles":["@img1","@img3"]`
 	for name, test := range map[string]struct {
 		fresh    bool // the turn's own message has no picture: @img1 and @img2 are of an earlier one
@@ -467,6 +474,7 @@ func TestViewLabelsOfSessionPicturesThatAreNotSentAreDropped(t *testing.T) {
 // different marks are refused too (TestViewLabelsOfTwoHandlesForOnePicture), and
 // so is a mark the model does not take (the next test).
 func TestViewLabelsThatCannotBePlacedAreRefusedBeforeSubmission(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		arguments string
 		handle    string
@@ -508,6 +516,7 @@ func TestViewLabelsThatCannotBePlacedAreRefusedBeforeSubmission(t *testing.T) {
 // A mark the chosen model does not take, and an argument that is not a map of
 // strings, are refused with the marks the model declares.
 func TestViewLabelsWithMarksTheModelDoesNotTakeAreRefused(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		arguments string
 		handle    string
@@ -533,6 +542,7 @@ func TestViewLabelsWithMarksTheModelDoesNotTakeAreRefused(t *testing.T) {
 // de-duplication it is one picture with one mark. Equal marks are that mark;
 // different ones are refused, since no mark is more right than the other.
 func TestViewLabelsOfTwoHandlesForOnePicture(t *testing.T) {
+	t.Parallel()
 	history := func(schema catalog.ChatSchema) []chat.Message {
 		return []chat.Message{{Role: schema.Roles.User, Content: "make it 3D", ImageURLs: []string{"/same", viewURL(2)},
 			Attachments: []chat.Attachment{
@@ -563,6 +573,7 @@ func TestViewLabelsOfTwoHandlesForOnePicture(t *testing.T) {
 // the frozen input, and so its hash, are byte for byte the same. Absent, null,
 // empty, blank, unknown-only and for-a-model-without-marks all leave nothing in it.
 func TestViewLabelsThatSayNothingLeaveTheFrozenInputUntouched(t *testing.T) {
+	t.Parallel()
 	const base = `"prompt":"a robot","reference_handles":["@img1","@img2","@img3"]`
 	baseline := newLabelRig(t, 5, true, nil)
 	baseline.run(t, chat.TurnOptions{}, nil, `{`+base+`}`)
@@ -618,6 +629,7 @@ func TestViewLabelsThatSayNothingLeaveTheFrozenInputUntouched(t *testing.T) {
 // The marks the executor writes are a value the shipped Offering normalizes:
 // the same list, in the same order, repeats and all.
 func TestViewLabelsPassTheShippedOfferingsNormalization(t *testing.T) {
+	t.Parallel()
 	rig := newLabelRig(t, 5, true, nil)
 	rig.run(t, chat.TurnOptions{}, nil, `{"prompt":"a robot","reference_handles":["@img1","@img2","@img3"],
 		"view_labels":{"@img1":"F","@img2":"F"}}`)

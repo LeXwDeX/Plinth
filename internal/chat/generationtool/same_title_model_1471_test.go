@@ -38,6 +38,7 @@ func fixture1471(t *testing.T, text, model string) *board753 {
 // Nano Banana 3 is sold by Google and by Meshy under one title and ids that
 // look alike: sampled live, the Agent ran Google's for "Nano Banana 3 (Meshy)".
 func TestAModelFromAnotherProviderThanTheOneNamedIsHandedBackOnce_1471(t *testing.T) {
+	t.Parallel()
 	google, meshy := `,"model":"gemini-nano-banana-3"`, `,"model":"nano-banana-3"`
 	for _, text := range []string{"用 Nano Banana 3 (Meshy) 画一把木剑", "用 Nano Banana 3（Meshy）画一把木剑", "用 Meshy 的 Nano Banana 3 画一把木剑"} {
 		fixture1471(t, text, google).wantCorrected(text, "model=nano-banana-3)")
@@ -73,6 +74,7 @@ func TestAModelFromAnotherProviderThanTheOneNamedIsHandedBackOnce_1471(t *testin
 // The correction tells the Agent to run the named model, so a model the person
 // declined must never be the one it names.
 func TestADeclinedModelIsNotTheOneNamed_1471(t *testing.T) {
+	t.Parallel()
 	google, meshy := `,"model":"gemini-nano-banana-3"`, `,"model":"nano-banana-3"`
 	for _, text := range []string{"别用 Meshy 的 Nano Banana 3，画一把木剑", "不要用 Nano Banana 3 (Meshy)，画一把木剑",
 		"画一把木剑\n不要 Meshy's Nano Banana 3", "a wooden sword, not Meshy's Nano Banana 3"} {
@@ -87,6 +89,7 @@ func TestADeclinedModelIsNotTheOneNamed_1471(t *testing.T) {
 // A picture call handed back for its provider is no yes to a later 3D call that
 // uses the wrong picture (#1463).
 func TestAProviderCorrectionDoesNotExcuseAWrongPicture_1471(t *testing.T) {
+	t.Parallel()
 	f := newBoard753(t)
 	f.command.Options.CanvasContext = nil
 	f.command.History[2].Content = "用 Meshy 的 Nano Banana 3 画一把木剑，再把 @img2 做成 3D"
@@ -100,6 +103,7 @@ func TestAProviderCorrectionDoesNotExcuseAWrongPicture_1471(t *testing.T) {
 // The English page shows Google's as "Nano Banana 3 (Latest)": the name the
 // person sees counts like the Catalog's own.
 func TestTheTranslatedModelNameNamesTheModel_1471(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"draw a wooden sword with Nano Banana 3 (Latest)", "draw a wooden sword with nano banana 3 (latest)"} {
 		f := fixture1471(t, text, `,"model":"nano-banana-3"`)
 		f.command.Options.Locale = "en"

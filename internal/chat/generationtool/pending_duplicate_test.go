@@ -33,6 +33,7 @@ func pendingCards(t *testing.T, repo *sqlite.Repository, session string, since t
 // Defect 3: a real agent may call the same tool again for the same thing. While
 // the first card is still pending the second call must not create another.
 func TestSameToolWithSameInputReturnsTheExistingPendingCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, gateway, repo := policyHarness(t, sessionMode{mode: "manual"}, "create_model_3d_from_image", "image-to-3d")
 	waiting, err := executor.Execute(ctx, withCall(command, "call-1", `{"prompt":"a fox"}`), nil)
@@ -76,6 +77,7 @@ func TestSameToolWithSameInputReturnsTheExistingPendingCard(t *testing.T) {
 
 // Only a card that is still pending and not expired absorbs a repeat.
 func TestARepeatAfterTheCardWasDecidedOrExpiredCreatesANewCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	now := time.Now()
 	clock := now
@@ -113,6 +115,7 @@ func TestARepeatAfterTheCardWasDecidedOrExpiredCreatesANewCard(t *testing.T) {
 // Defect 1 (race): a Stop that lands between the turn check and the detach must
 // not leave a detached card nobody can finish.
 func TestStopLandingBeforeTheDetachLeavesTheOperationUndetached(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, command, gateway, repo := policyHarness(t, sessionMode{mode: "manual"}, "create_model_3d_from_image", "image-to-3d")
 	service := &executiongrant.Service{Grants: repo, Prepared: repo}
@@ -160,6 +163,7 @@ func chatSchema(t *testing.T) catalog.ChatSchema {
 // The key is explicit: these fields decide whether two requests are "the same
 // thing", and nothing else does.
 func TestApprovalRequestKeyIdentity(t *testing.T) {
+	t.Parallel()
 	base := generation.PreparedInput{
 		ID: "prepared-1", OwnerID: "owner-a", SessionID: "session-a", Capability: generation.ImageTo3D,
 		OfferingID: "meshy/image-to-3d", OfferingRevision: "r1", InputHash: "hash-1",
@@ -230,6 +234,7 @@ func TestApprovalRequestKeyIdentity(t *testing.T) {
 // Calls of one turn run concurrently: whichever way they interleave, one thing
 // gets one card.
 func TestConcurrentIdenticalCallsCreateOneCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, _, repo := policyHarness(t, sessionMode{mode: "manual"}, "create_model_3d_from_image", "image-to-3d")
 	var wait sync.WaitGroup
@@ -250,6 +255,7 @@ func TestConcurrentIdenticalCallsCreateOneCard(t *testing.T) {
 
 // An automatic approval has no card, so there is nothing to merge into.
 func TestAutomaticApprovalIsNeverMergedIntoAPendingCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	mode := "manual"
 	executor, command, gateway, repo := policyHarness(t, switchableMode{mode: &mode}, "create_model_3d_from_image", "image-to-3d")
@@ -268,6 +274,7 @@ func TestAutomaticApprovalIsNeverMergedIntoAPendingCard(t *testing.T) {
 
 // Another session asking for the same thing is not a duplicate.
 func TestTheSameInputInAnotherSessionGetsItsOwnCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, _, repo := policyHarness(t, sessionMode{mode: "manual"}, "create_model_3d_from_image", "image-to-3d")
 	if _, err := executor.Execute(ctx, withCall(command, "call-1", `{"prompt":"a fox"}`), nil); err != nil {

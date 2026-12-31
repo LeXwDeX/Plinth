@@ -43,6 +43,7 @@ func projectTestExecutor(t *testing.T) (*Executor, chat.ToolCommand) {
 }
 
 func TestProjectStyleReferencesFollowTheProjectSourceAndNeverMergeSessionLock(t *testing.T) {
+	t.Parallel()
 	executor, command := projectTestExecutor(t)
 	command.Options.StyleLock = chat.StyleLock{
 		Enabled: true, Source: chat.StyleLockSourceProject, Text: "warm ink",
@@ -76,6 +77,7 @@ func TestProjectStyleReferencesFollowTheProjectSourceAndNeverMergeSessionLock(t 
 }
 
 func TestProjectStylePromptUsesTheProjectTemplate(t *testing.T) {
+	t.Parallel()
 	executor, command := projectTestExecutor(t)
 	command.Options.StyleLock = chat.StyleLock{
 		Enabled: true, Source: chat.StyleLockSourceProject, Text: "warm ink",
@@ -102,6 +104,7 @@ func TestProjectStylePromptUsesTheProjectTemplate(t *testing.T) {
 }
 
 func TestProjectHandlesResolveFromTheFrozenContextAndRefuseUnknownTokens(t *testing.T) {
+	t.Parallel()
 	executor, command := projectTestExecutor(t)
 	urls, err := executor.resolveImageHandles(command, []string{"@project1"})
 	if err != nil {
@@ -130,6 +133,7 @@ func TestProjectHandlesResolveFromTheFrozenContextAndRefuseUnknownTokens(t *test
 }
 
 func TestProjectStyleSourcesNameAssetsOnlyWhenTheirPictureWasInjected(t *testing.T) {
+	t.Parallel()
 	executor, command := projectTestExecutor(t)
 	names := executor.projectStyleSources(command, []string{"/api/v1/tasks/t2/assets/a2"})
 	if len(names) != 1 || names[0] != "Role A" {
@@ -150,6 +154,7 @@ func TestProjectStyleSourcesNameAssetsOnlyWhenTheirPictureWasInjected(t *testing
 // project-source turn writes the guide's palette into the 2D prompt as a
 // colour constraint; a session-source or off turn never carries it.
 func TestProjectPaletteJoinsTheProviderPromptOfAProjectTurn(t *testing.T) {
+	t.Parallel()
 	executor, command := projectTestExecutor(t)
 	if strings.TrimSpace(executor.project.Agent.PalettePromptTemplate) == "" {
 		t.Fatal("default catalog must declare project.agent.palette_prompt_template")
@@ -192,6 +197,7 @@ func TestProjectPaletteJoinsTheProviderPromptOfAProjectTurn(t *testing.T) {
 
 // #1463: a project picture named beside a selected one is the picture meant.
 func TestANamedProjectPictureIsNotCorrectedToTheSelectedOne(t *testing.T) {
+	t.Parallel()
 	executor, command := projectTestExecutor(t)
 	command.Options.Selection = []chat.Attachment{{Handle: "@img1", Kind: chat.AttachmentKindImage, URL: "selected-url"}}
 	command.Tool.Capability = generation.ImageTo3D

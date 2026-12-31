@@ -16,6 +16,7 @@ import (
 // Catalog): the gateway's weekly-quota 429 and OpenAI's insufficient_quota are
 // quota_exhausted, while a plain 429 stays rate_limited.
 func TestConnectionProbeTellsAUsedUpQuotaFromARateLimit(t *testing.T) {
+	t.Parallel()
 	schema := llmConnectionSchema(t)
 	for _, test := range []struct {
 		name string
@@ -59,6 +60,7 @@ func TestConnectionProbeTellsAUsedUpQuotaFromARateLimit(t *testing.T) {
 // The settings page shows llm_settings.ui.outcome_<outcome>: every outcome a
 // test can report has Schema copy in the default locale and in English.
 func TestEveryConnectionTestOutcomeHasSchemaCopy(t *testing.T) {
+	t.Parallel()
 	schema := llmConnectionSchema(t)
 	texts, err := catalog.NewTextLocalizer(schema)
 	if err != nil {

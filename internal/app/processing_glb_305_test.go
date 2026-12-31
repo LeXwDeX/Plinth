@@ -184,6 +184,7 @@ func assetOf(task generation.Task, role, variant string) generation.Asset {
 // upstream's GLB is the original file and is stored as it was; the FBX is
 // exported at the same size. Nothing is downloaded twice for a slot of its own.
 func TestRigDeliversTheConvertedGLBAsTheModelAtThePurposeSize(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		brief map[string]string
@@ -323,6 +324,7 @@ func TestRigDeliversTheConvertedGLBAsTheModelAtThePurposeSize(t *testing.T) {
 // delivered in its place as the model: the Task has no model at all, and the FBX
 // export that would have followed was not started.
 func TestARigWhoseGLBExportFailsDeliversNoModelAndNeverTheNativeGLBInItsPlace(t *testing.T) {
+	t.Parallel()
 	stack := newProcessingStack(t, 0)
 	task := riggedUnderAPurpose(t, stack, map[string]string{"purpose": "game_character", "target_platform": "mobile"}, "rig-305-glb-failed", true)
 	if task.State != generation.TaskFailed || task.Failure == nil || task.Failure.Retryable {
@@ -345,6 +347,7 @@ func TestARigWhoseGLBExportFailsDeliversNoModelAndNeverTheNativeGLBInItsPlace(t 
 // a stack whose fake answers that slowly (here a second, enough to be sure the wait
 // is on the path) still delivers the rig.
 func TestRigSurvivesASlowConversionCreation(t *testing.T) {
+	t.Parallel()
 	stack := newProcessingStack(t, time.Second)
 	start := time.Now()
 	task := riggedUnderAPurpose(t, stack, map[string]string{"purpose": "game_character", "target_platform": "mobile"}, "rig-305-slow-create", false)

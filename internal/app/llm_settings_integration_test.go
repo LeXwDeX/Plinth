@@ -16,6 +16,7 @@ import (
 // the fallback when that model goes offline, and no connection value in any
 // response the browser can read.
 func TestLLMSettingsAndSessionModelEndToEnd(t *testing.T) {
+	t.Parallel()
 	const (
 		defaultKey = "sk-default-never-shown"
 		glmKey     = "sk-glm-never-shown"
@@ -118,6 +119,7 @@ func TestLLMSettingsAndSessionModelEndToEnd(t *testing.T) {
 // In live mode each connection's requests go to its own address with its own
 // key; nothing is shared between connections (#322 Scope 2).
 func TestLiveConnectionsUseOnlyTheirOwnAddressAndKey(t *testing.T) {
+	t.Parallel()
 	type seen struct{ authorization, model string }
 	upstream := func(log *[]seen) *httptest.Server {
 		return httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

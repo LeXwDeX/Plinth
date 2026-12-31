@@ -139,6 +139,7 @@ func wireCaptureCollectDeferred(t *testing.T, c *wireCapture, firstJSON, secondS
 }
 
 func TestWireCaptureDeferredLatePolicyAndPublicReplay(t *testing.T) {
+	t.Parallel()
 	worktree, root, m, env := wireCaptureDeferredFixture(t)
 	c, err := wireCapturePrepareFixture(t, worktree, root, m, env)
 	if err != nil {
@@ -207,6 +208,7 @@ func TestWireCaptureDeferredLatePolicyAndPublicReplay(t *testing.T) {
 }
 
 func TestWireCaptureDeferredPrepareGuards(t *testing.T) {
+	t.Parallel()
 	for _, limits := range []wirefixture.DeferredLimits{{}, {MaxBytes: 0, MaxExchanges: 1}, {MaxBytes: 1, MaxExchanges: 0}, {MaxBytes: -1, MaxExchanges: 1}, {MaxBytes: 1, MaxExchanges: -1}, {MaxBytes: 64<<20 + 1, MaxExchanges: 1}, {MaxBytes: 1, MaxExchanges: 1025}} {
 		t.Run("limits", func(t *testing.T) {
 			worktree, root, m, env := wireCaptureDeferredFixture(t)
@@ -238,6 +240,7 @@ func TestWireCaptureDeferredPrepareGuards(t *testing.T) {
 }
 
 func TestWireCaptureDeferredAssemblyFailureReleases(t *testing.T) {
+	t.Parallel()
 	worktree, root, m, env := wireCaptureDeferredFixture(t)
 	c, err := wireCapturePrepareFixture(t, worktree, root, m, env)
 	if err != nil {
@@ -255,6 +258,7 @@ func TestWireCaptureDeferredAssemblyFailureReleases(t *testing.T) {
 }
 
 func TestWireCaptureDeferredFinalPolicyGuardsAndRelease(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"missing", "permissions", "oversized", "unknown-field", "trailing-json", "symlink", "keys-added", "keys-removed", "body-increased", "body-zero", "allowed-removed", "alias-changed", "unsafe-allowed", "unsafe-alias", "alias-chain", "disabled-allowed", "nested-unknown-sensitive", "unknown-value", "unknown-number", "unknown-key", "unknown-sensitive-key", "partial-sse", "pending", "late", "shutdown", "existing-policy", "policy-symlink", "existing-candidate", "public-run"} {
 		t.Run(mode, func(t *testing.T) {
 			worktree, root, m, env := wireCaptureDeferredFixture(t)
@@ -410,6 +414,7 @@ func TestWireCaptureDeferredFinalPolicyGuardsAndRelease(t *testing.T) {
 }
 
 func TestWireCaptureDeferredProjectionExport(t *testing.T) {
+	t.Parallel()
 	worktree, root, m, env := wireCaptureFixture(t)
 	m.Policy.Keys["id"] = true
 	m.Policy.PublicHosts = map[string]bool{"gateway.example.test": true}

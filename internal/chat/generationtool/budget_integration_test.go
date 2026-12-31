@@ -93,6 +93,7 @@ func budgetNumbers(t *testing.T, content map[string]any, key string) (remaining,
 // Two planned Agent steps run one after the other inside the approved plan
 // without an approval card, and each says what the plan still holds.
 func TestBudgetModeRunsPlannedStepsInsideTheLimitWithoutCards(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, repo := budgetHarness(t, "refine_image", "text-to-image")
 	createActiveBudgetPlan(t, repo, "pb-run", 15, "text-to-image")
 
@@ -140,6 +141,7 @@ func TestBudgetModeRunsPlannedStepsInsideTheLimitWithoutCards(t *testing.T) {
 // approval policy, not by the person: the tool result and the step shown in
 // the chat say policy, and the result names the plan and what it holds.
 func TestBudgetApprovedStepReportsPolicyApprovalAndItsPlan(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, repo := budgetHarness(t, "refine_image", "text-to-image")
 	createActiveBudgetPlan(t, repo, "pb-source", 15, "text-to-image")
 	command.Call.ID = "call-source"
@@ -180,6 +182,7 @@ func TestBudgetApprovedStepReportsPolicyApprovalAndItsPlan(t *testing.T) {
 // The third planned step that does not fit the limit stops at its card, and the
 // Agent is told the reason and the remaining credits.
 func TestBudgetModeSendsAStepBeyondTheLimitToItsCard(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, repo := budgetHarness(t, "refine_image", "text-to-image")
 	createActiveBudgetPlan(t, repo, "pb-over", 15, "text-to-image")
 	for _, callID := range []string{"call-a", "call-b"} {
@@ -204,6 +207,7 @@ func TestBudgetModeSendsAStepBeyondTheLimitToItsCard(t *testing.T) {
 // A capability outside the approved plan is the person's to decide even when
 // the plan still holds enough credits.
 func TestBudgetModeSendsAnOffPlanStepToItsCard(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, repo := budgetHarness(t, "create_model_3d_from_image", "image-to-3d")
 	createActiveBudgetPlan(t, repo, "pb-off-plan", 100, "text-to-image")
 	result := executeBudgetCall(t, executor, command, "call-a")
@@ -222,6 +226,7 @@ func TestBudgetModeSendsAnOffPlanStepToItsCard(t *testing.T) {
 // Without an approved plan a manual step still waits, and the reason tells the
 // Agent to propose one first.
 func TestBudgetModeWithoutAPlanSendsTheStepToItsCardWithNoPlan(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, _ := budgetHarness(t, "create_model_3d_from_image", "image-to-3d")
 	result := executeBudgetCall(t, executor, command, "call-a")
 	if !result.NoSubmission || gateway.submitCount != 0 {
@@ -236,6 +241,7 @@ func TestBudgetModeWithoutAPlanSendsTheStepToItsCardWithNoPlan(t *testing.T) {
 // A repeat of a charged-but-unstored attempt is never approved by the plan: it
 // still waits on its card, and no reservation is written (#294, #103).
 func TestBudgetModeNeverCoversARechargeAttempt(t *testing.T) {
+	t.Parallel()
 	tasks := &sessionTasks{tasks: []generation.Task{
 		unstoredTask("task_old", "text-to-image", time.Now().Add(-time.Hour)),
 	}}
@@ -264,6 +270,7 @@ func TestBudgetModeNeverCoversARechargeAttempt(t *testing.T) {
 // #103 review B4: the receipt keys are the tool's own result_fields, so a
 // Schema can rename them; the built-in names are never written on the side.
 func TestBudgetReceiptKeysComeFromTheToolResultFields(t *testing.T) {
+	t.Parallel()
 	executor, command, _, repo := budgetHarness(t, "refine_image", "text-to-image")
 	createActiveBudgetPlan(t, repo, "pb-keys", 15, "text-to-image")
 	command.Tool.ResultFields.Budget = "plan_credits"
@@ -294,6 +301,7 @@ func TestBudgetReceiptKeysComeFromTheToolResultFields(t *testing.T) {
 // A budget-approved step whose submit is refused for good inside the turn gives
 // its reservation back; otherwise the plan would look spent until replaced.
 func TestBudgetModeReleasesTheReservationOfARefusedSubmit(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, repo := budgetHarness(t, "refine_image", "text-to-image")
 	createActiveBudgetPlan(t, repo, "pb-refused", 15, "text-to-image")
 	gateway.submitErr = &generation.Error{Code: generation.ErrInvalidInput, Operation: "submit"}

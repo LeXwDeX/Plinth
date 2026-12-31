@@ -94,6 +94,7 @@ func (a *deliveryProfileAdapter) OpenAsset(_ context.Context, _ generation.OpenA
 	return io.NopCloser(bytes.NewReader(a.body)), generation.AssetMetadata{MediaType: "model/3mf", Size: int64(len(a.body))}, nil
 }
 func TestDeliveryProfileMaterializationPersistsAndRejectsReturnOrRestoredMismatch(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, returned, stored string
 		success                bool

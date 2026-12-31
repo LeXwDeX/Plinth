@@ -179,6 +179,7 @@ func (s *upgradeStack) taskCount() int {
 // under the new Catalog and starts exactly one Task, also when the person had
 // approved it just before the release.
 func TestAWaitingPlanContinuesAfterAnUpgrade1358(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for _, approvedBefore := range []bool{false, true} {
 		t.Run(map[bool]string{false: "waiting", true: "approved before the release"}[approvedBefore], func(t *testing.T) {
 			ctx := context.Background()
@@ -274,6 +275,7 @@ func modelAsset(task generation.Task) generation.AssetID {
 // The same for 「再次生成」: the request that waited is answered with a new
 // frozen input and key, and the old one can no longer run.
 func TestAWaitingRerollIsFrozenAgainAfterAnUpgrade1358(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newUpgradeStack(t)
 	source := s.source()
@@ -341,6 +343,7 @@ func (s *upgradeStack) raisePrices() {
 // price makes a reroll and a plan wait once at the new price; many clicks at it
 // start one Task each.
 func TestANewPriceAfterAnUpgradeIsNotPaidUnseen1358(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	ctx := context.Background()
 	s := newUpgradeStack(t)
 	source := s.source()

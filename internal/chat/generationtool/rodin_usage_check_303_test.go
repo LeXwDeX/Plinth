@@ -58,6 +58,7 @@ func inspectRodin(t *testing.T, fields map[string]string, purpose, platform stri
 // mode) deliver a model that passes the triangle, UV and texture-size checks of
 // the platform's budget, and nothing the purpose judges fails.
 func TestInspectModelPassesTheGameBudgetsForTheRodinFakesDelivery(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, purpose, platform string
 		fields                  map[string]string
@@ -106,6 +107,7 @@ func TestInspectModelPassesTheGameBudgetsForTheRodinFakesDelivery(t *testing.T) 
 // fail, as the real file would, and the texture one reports the edge it read:
 // this is the regression the fixed 72-triangle, 64-pixel fixture could not give.
 func TestInspectModelFailsTheGameBudgetsForTheRodinFakesDisplayDelivery(t *testing.T) {
+	t.Parallel()
 	display := map[string]string{
 		"tier": "Gen-2.5-Extreme-High", "geometry_file_format": "glb", "material": "PBR", "prompt": "a plain cube",
 		"mesh_mode": "Raw", "quality": "high", "quality_override": "2000000", "texture_mode": "extreme-high",

@@ -15,6 +15,7 @@ type sqliteFailure int
 func (e sqliteFailure) Error() string { return "sqlite fault" }
 func (e sqliteFailure) Code() int     { return int(e) }
 func TestRecoveryClassifiesSQLiteFaults(t *testing.T) {
+	t.Parallel()
 	for _, code := range []int{5, 6, 10, 13, 5 | (2 << 8)} {
 		if !recoverableCoordinatorError(&Error{Cause: sqliteFailure(code)}) {
 			t.Errorf("recoverable SQLite code %d rejected", code)
@@ -30,6 +31,7 @@ func TestRecoveryClassifiesSQLiteFaults(t *testing.T) {
 	}
 }
 func TestBackoffJitterIsBoundedAndDeterministic(t *testing.T) {
+	t.Parallel()
 	m := &Module{random: func() float64 { return 0.25 }}
 	if delay := m.jitter(time.Second); delay != 625*time.Millisecond {
 		t.Fatalf("delay=%v", delay)
@@ -42,6 +44,7 @@ func TestBackoffJitterIsBoundedAndDeterministic(t *testing.T) {
 	}
 }
 func TestCoordinatorRejectsUnsafeRenewalConfiguration(t *testing.T) {
+	t.Parallel()
 	cfg := CoordinatorConfig{LeaseFor: time.Second, LeaseRenewEvery: time.Second}
 	if validateCoordinatorConfig(cfg) == nil {
 		t.Fatal("lease can expire before first renewal")
@@ -52,6 +55,7 @@ func TestCoordinatorRejectsUnsafeRenewalConfiguration(t *testing.T) {
 // error of one Task (constraint violation, unclassified error, ErrUnavailable
 // without such a cause) is logged and backed off.
 func TestOnlyGlobalPersistenceFailuresStopCoordinator(t *testing.T) {
+	t.Parallel()
 	for _, err := range []error{
 		sqliteFailure(11), sqliteFailure(26), sqliteFailure(14), sqliteFailure(8),
 		sqliteFailure(3), sqliteFailure(23), sqliteFailure(11 | (1 << 8)),
@@ -77,12 +81,14 @@ func TestOnlyGlobalPersistenceFailuresStopCoordinator(t *testing.T) {
 }
 
 func TestMixedBatchPermanentErrorStillStopsCoordinator(t *testing.T) {
+	t.Parallel()
 	if recoverableCoordinatorError(errors.Join(sqliteFailure(5), sqliteFailure(11))) {
 		t.Fatal("busy error hid database corruption")
 	}
 }
 
 func TestEqualSourceTimestampCannotReplaceSameProgressMetadata(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	task := Task{State: TaskRunning, Progress: 80}
 	attempt := &Attempt{State: AttemptRunning, LastObservationPhase: UpstreamRunning, LastObservationAt: now}

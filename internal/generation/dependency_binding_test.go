@@ -9,6 +9,7 @@ import (
 )
 
 func TestPrivateDependencyBindingCanonicalBounds(t *testing.T) {
+	t.Parallel()
 	cases := []string{`null`, `[]`, `{}`, `{"x":null}`, `{"x":1.5}`, `{"x":1e0}`, `{"x":9223372036854775808}`, `{"x":1,"x":2}`, `{"x":true} {}`, `{"x":"` + strings.Repeat("x", 4097) + `"}`, strings.Repeat("{\"x\":", 10) + `true` + strings.Repeat("}", 10), `{"x":[` + strings.Repeat(`true,`, 32) + `true]}`, `{"x":"` + strings.Repeat("x", 17000) + `"}`}
 	for _, raw := range cases {
 		_, err := CanonicalDependencyBinding([]byte(raw))
@@ -23,6 +24,7 @@ func TestPrivateDependencyBindingCanonicalBounds(t *testing.T) {
 }
 
 func TestTaskSourceSameSessionIsExplicitAndFrozen(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"same", "other", "empty", "missing-destination", "legacy"} {
 		t.Run(name, func(t *testing.T) {
 			job := UpstreamJob{ProviderID: "p", RemoteID: "remote"}
@@ -60,6 +62,7 @@ func TestTaskSourceSameSessionIsExplicitAndFrozen(t *testing.T) {
 }
 
 func TestLegacyDependencyBytesAndPreparedHashRemainCompatible(t *testing.T) {
+	t.Parallel()
 	dep := PreparedInputDependency{Parameter: "source", TaskID: "source", Capability: TextTo3D, OfferingID: "o", ProviderID: "p", RemoteID: "r", UpstreamProviderID: "p", OutputAssets: []PreparedDependencyAsset{}}
 	raw, err := json.Marshal(dep)
 	if err != nil {
@@ -109,6 +112,7 @@ func (p *changingPrivateBinding) ResolveDependencyBinding(DependencyBindingReque
 }
 
 func TestPrivateBindingPrepareSubmitAndLeaseRejectMutationBeforeDispatch(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"unchanged", "binding-changed", "missing-binding", "malformed-binding", "session-changed", "source-attempt-changed", "missing-port"} {
 		t.Run(name, func(t *testing.T) {
 			job := UpstreamJob{ProviderID: "meshy", RemoteID: "remote"}

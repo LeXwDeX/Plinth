@@ -271,6 +271,7 @@ func completeRefetchFixture(t *testing.T) (*harness, generation.Task, generation
 }
 
 func TestRefetchCompletesTheFailedConversionTask330(t *testing.T) {
+	t.Parallel()
 	h, store, port := newCompletionHarness(t)
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
@@ -448,6 +449,7 @@ func submitWithPlanGrantOn(t *testing.T, h *harness, module *generation.Module, 
 }
 
 func TestPlanRetryCompletesTheFailedConversionTask330(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
@@ -514,6 +516,7 @@ func TestPlanRetryCompletesTheFailedConversionTask330(t *testing.T) {
 }
 
 func TestDeliveryCompletionRejectsTamperedBytesAndLeavesTheFailedTask330(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -595,6 +598,7 @@ func TestDeliveryCompletionRejectsTamperedBytesAndLeavesTheFailedTask330(t *test
 }
 
 func TestDeliveryCompletionIsIdempotent330(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
@@ -640,6 +644,7 @@ func TestDeliveryCompletionIsIdempotent330(t *testing.T) {
 }
 
 func TestPlanRetryOfAnotherInputDoesNotCompleteTheFailedConversion330(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	ctx := context.Background()
 	makeSource := func(label string) generation.Task {
@@ -674,6 +679,7 @@ func TestPlanRetryOfAnotherInputDoesNotCompleteTheFailedConversion330(t *testing
 }
 
 func TestDeliveryCompletionRejectsAnotherOwnerAndSelfPair330(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
@@ -703,6 +709,7 @@ func TestDeliveryCompletionRejectsAnotherOwnerAndSelfPair330(t *testing.T) {
 }
 
 func TestDeliveryCompletionRejectsAMismatchedPlanStep330(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	ctx := context.Background()
 	accepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
@@ -735,6 +742,7 @@ func TestDeliveryCompletionRejectsAMismatchedPlanStep330(t *testing.T) {
 }
 
 func TestPlanRetryCompletesAConversionThatFailedBeforeAnyUpstreamResult330(t *testing.T) {
+	t.Parallel()
 	port := &failFirstConversionStart{ProviderPort: mock.New()}
 	h, _, _ := newCompletionHarnessWithPort(t, port)
 	ctx := context.Background()
@@ -770,6 +778,7 @@ func TestPlanRetryCompletesAConversionThatFailedBeforeAnyUpstreamResult330(t *te
 }
 
 func TestDeliveryCompletionRejectsAGrantWhoseOwnPreparedHashNoLongerMatches330(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -826,6 +835,7 @@ func reconcileTolerantly(h *harness) {
 }
 
 func TestDeliveryCompletionWaitsForTemporaryCASReadFailure330(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -883,6 +893,7 @@ func TestDeliveryCompletionWaitsForTemporaryCASReadFailure330(t *testing.T) {
 }
 
 func TestDeliveryCompletionRollsBackWithTheDeliveryCommit330(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	ctx := context.Background()
 	sourceAccepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
@@ -968,6 +979,7 @@ func assetBody(t *testing.T, h *harness, task generation.Task, asset generation.
 }
 
 func TestCompletedConversionKeepsItsAssetsWhenEitherTaskIsDeleted330(t *testing.T) {
+	t.Parallel()
 	h, completed, delivered := completeRefetchFixture(t)
 	ctx := context.Background()
 	// The original failed Task exposes its real success and its own bytes to
@@ -1056,6 +1068,7 @@ func tombstonedTaskAttemptsAndAssets(t *testing.T, h *harness, id generation.Tas
 }
 
 func TestRefetchSourceDeletedBeforeCompletionCommitSkipsAndSucceeds330(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -1133,6 +1146,7 @@ func TestRefetchSourceDeletedBeforeCompletionCommitSkipsAndSucceeds330(t *testin
 }
 
 func TestPlanRetrySourceDeletedBeforeCompletionCommitSkipsAndSucceeds330(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -1208,6 +1222,7 @@ func TestPlanRetrySourceDeletedBeforeCompletionCommitSkipsAndSucceeds330(t *test
 // owing them forever — a shape no other test in this package exercises, because
 // newCompletionHarness pins the formats to blocking.
 func TestConversionDeliversItsOnDemandFormatsAfterSuccess462(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

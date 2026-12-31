@@ -104,6 +104,7 @@ func runRechargeCase(t *testing.T, mode, toolName, capability string, tasks *ses
 // itself, would submit at once: a repeat of a charged-but-unstored attempt still
 // waits for the person on its card.
 func TestRechargeGuardForcesTheCardWhateverTheApprovalMode(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ mode, tool, capability string }{
 		{"auto", "create_model_3d", "text-to-3d"},
 		{"auto", "refine_image", "text-to-image"},
@@ -126,6 +127,7 @@ func TestRechargeGuardForcesTheCardWhateverTheApprovalMode(t *testing.T) {
 // The Agent may switch between a tool's capabilities when it tries again: a
 // failed text-to-image is repeated by refine_image with a reference picture.
 func TestRechargeGuardCoversTheToolsOtherCapabilities(t *testing.T) {
+	t.Parallel()
 	tasks := &sessionTasks{tasks: []generation.Task{unstoredTask("task_old", "text-to-image", time.Now().Add(-time.Hour))}}
 	if _, _, recharge := runRechargeCase(t, "auto", "refine_image", "image-to-image", tasks); recharge != "task_old" {
 		t.Fatalf("recharge task = %q", recharge)
@@ -133,6 +135,7 @@ func TestRechargeGuardCoversTheToolsOtherCapabilities(t *testing.T) {
 }
 
 func TestRechargeGuardStaysOffWithoutAChargedUnstoredFailure(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Hour)
 	notMetered := unstoredTask("task_free", "text-to-image", past)
 	notMetered.Offering.CreditsMetered = false
@@ -162,6 +165,7 @@ func TestRechargeGuardStaysOffWithoutAChargedUnstoredFailure(t *testing.T) {
 }
 
 func TestRechargeGuardClearsOnceTheFailureWasAnswered(t *testing.T) {
+	t.Parallel()
 	failedAt := time.Now().Add(-time.Hour)
 	failed := unstoredTask("task_old", "text-to-3d", failedAt)
 	// A same-kind Task started after the failure was known: the person retried it,
@@ -212,6 +216,7 @@ func TestRechargeGuardClearsOnceTheFailureWasAnswered(t *testing.T) {
 // still not in hand. A refetch is free (#295), so it is never the later
 // same-kind paid decision that clears the guard.
 func TestRechargeGuardClearsOnlyAfterUpstreamRefetchSucceeded(t *testing.T) {
+	t.Parallel()
 	failedAt := time.Now().Add(-time.Hour)
 	failed := unstoredTask("task_old", "text-to-3d", failedAt)
 	refetch := generation.Task{ID: "task_refetch", OwnerID: "owner-a", SessionID: "session-a", Capability: "text-to-3d",
@@ -241,6 +246,7 @@ func TestRechargeGuardClearsOnlyAfterUpstreamRefetchSucceeded(t *testing.T) {
 // The decision is made once, when the step is created: a replay of the turn
 // (restart, late wake-up) keeps the card and never lets the policy approve it.
 func TestRechargeGuardDecisionSurvivesAReplay(t *testing.T) {
+	t.Parallel()
 	tasks := &sessionTasks{tasks: []generation.Task{unstoredTask("task_old", "text-to-3d", time.Now().Add(-time.Hour))}}
 	executor, command, gateway, repo := policyHarnessWithTasks(t, sessionMode{mode: "auto"}, "create_model_3d", "text-to-3d", nil, tasks)
 	ctx := context.Background()
@@ -275,6 +281,7 @@ var uncertainClasses = []generation.FailureClass{generation.FailureSubmissionUnk
 // policy either: the step waits on its card, and the Agent reads that the charge
 // is not confirmed, not that the provider finished it.
 func TestRechargeGuardHoldsTheRepeatOfAnUncertainFailure(t *testing.T) {
+	t.Parallel()
 	for _, class := range uncertainClasses {
 		for _, mode := range []string{"auto", "manual"} {
 			t.Run(string(class)+"/"+mode, func(t *testing.T) {
@@ -296,6 +303,7 @@ func TestRechargeGuardHoldsTheRepeatOfAnUncertainFailure(t *testing.T) {
 // still be fetched for free, the newer one only may have been charged. The card
 // and the Agent name the finished one, so the free way is offered first.
 func TestRechargeGuardNamesTheFinishedAttemptBeforeAnUncertainOne(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Hour)
 	tasks := &sessionTasks{tasks: []generation.Task{
 		unstoredTask("task_finished", "text-to-3d", past),
@@ -311,6 +319,7 @@ func TestRechargeGuardNamesTheFinishedAttemptBeforeAnUncertainOne(t *testing.T) 
 // a same-kind Task started after the failure clears it: a session is never held
 // for good.
 func TestRechargeGuardLeavesOtherFailuresAndAnsweredOnesAlone(t *testing.T) {
+	t.Parallel()
 	past := time.Now().Add(-time.Hour)
 	for _, class := range uncertainClasses {
 		failed := uncertainTask("task_old", "text-to-3d", class, past)
@@ -346,6 +355,7 @@ func TestRechargeGuardLeavesOtherFailuresAndAnsweredOnesAlone(t *testing.T) {
 // The Schema is the declaration (#1321): a Catalog without the ambiguous texts
 // holds nothing for these failures.
 func TestUncertainRechargeFollowsTheSchemaDeclaration(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

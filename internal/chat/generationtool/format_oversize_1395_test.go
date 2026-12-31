@@ -20,6 +20,7 @@ func oversizeTask1395(id, provider, code string, variants ...string) generation.
 }
 
 func TestConvertModelFormatRefusesASkippedFormat1395(t *testing.T) {
+	t.Parallel()
 	// #1467: the same holds when the model was too large to export from.
 	for _, code := range []string{"formats_oversize", "formats_source_oversize"} {
 		t.Run(code, func(t *testing.T) { convertRefusesASkippedFormat1395(t, code) })
@@ -52,6 +53,7 @@ func convertRefusesASkippedFormat1395(t *testing.T, code string) {
 }
 
 func TestProcessingPlanDoesNotConvertASkippedFormat1395(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		steps   string
 		refused bool
@@ -82,6 +84,7 @@ func TestProcessingPlanDoesNotConvertASkippedFormat1395(t *testing.T) {
 // The Agent reads why a paid GLB was not saved, not the class text that offers a
 // free fetch with the same end.
 func TestOversizeFailureText1395(t *testing.T) {
+	t.Parallel()
 	message := func(key string) string { return "text of " + key }
 	failure := &generation.Failure{Class: generation.FailureIntegrity, Reason: generation.FailureReasonModelTooLarge}
 	if text := generationtool.OversizeFailureText(failure, message); !strings.Contains(text, "model_too_large") {

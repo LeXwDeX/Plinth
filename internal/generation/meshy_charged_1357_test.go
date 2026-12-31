@@ -19,6 +19,7 @@ import (
 // waits for a person, who can still retry in one step. One that reports 0 is
 // sent again once, as the Offering declares.
 func TestChargedMeshyFailureIsNotResent(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +67,7 @@ func TestChargedMeshyFailureIsNotResent(t *testing.T) {
 // #1357: these 8 steps do not resend a job that timed out: there is one
 // upstream task, and the person may retry it in one step.
 func TestMeshyStepsLeaveATimedOutJobToThePerson(t *testing.T) {
+	t.Parallel()
 	for offering, step := range map[generation.OfferingID]struct {
 		capability generation.Capability
 		route      string

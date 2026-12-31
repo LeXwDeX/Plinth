@@ -32,6 +32,7 @@ import (
 // with over_budget. Here the plan is proposed and approved the way the product
 // does it, and the step then runs inside the budget without a card.
 func TestMeshyMultiviewPlanEstimateCoversItsFrozenQuoteAndRunsInBudget(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo, err := sqlitetest.Open(filepath.Join(t.TempDir(), "agent.sqlite"))
 	if err != nil {

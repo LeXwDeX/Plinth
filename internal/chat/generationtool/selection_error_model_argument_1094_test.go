@@ -15,6 +15,7 @@ import (
 // model_required just because the picker is empty. A tool without a
 // model_argument keeps the refusal.
 func TestPreflightDoesNotRequireTheWorkspaceModelOfAModelArgumentTool1094(t *testing.T) {
+	t.Parallel()
 	h := newWorkspaceModelHarness(t)
 	tool := h.tool(t, "refine_image")
 	if tool.ModelArgument == "" {

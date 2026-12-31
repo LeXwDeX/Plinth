@@ -31,6 +31,7 @@ func restyleExpect(template string, values ...string) string {
 // picture with their purposes. The wrapper numbers the pictures in the order
 // they are frozen, whatever order the purposes were written in.
 func TestRestyleWithPurposesNumbersThePicturesInFrozenOrder_699(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 4)
 	rig.run(t, chat.ToolCommand{}, `{"prompt":"redraw the character picture in the style picture's rendering",
 		"reference_handles":["@img7","@img3"],
@@ -50,6 +51,7 @@ func TestRestyleWithPurposesNumbersThePicturesInFrozenOrder_699(t *testing.T) {
 
 // Two pictures and no purposes: the neutral template, never "keep the style".
 func TestRestyleWithoutPurposesUsesTheNeutralTemplate_699(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 4)
 	rig.run(t, chat.ToolCommand{}, `{"prompt":"p","reference_handles":["@img7","@img3"]}`)
 	if got := rig.submittedPrompt(t); got != restyleExpect(restyleNeutral, "p") {
@@ -58,6 +60,7 @@ func TestRestyleWithoutPurposesUsesTheNeutralTemplate_699(t *testing.T) {
 }
 
 func TestSingleReferenceUsesTheNeutralTemplate_699(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 4)
 	rig.run(t, chat.ToolCommand{}, `{"prompt":"make it a watercolor","reference_handles":["@img7"]}`)
 	if got := rig.submittedPrompt(t); got != restyleExpect(restyleNeutral, "make it a watercolor") {
@@ -68,6 +71,7 @@ func TestSingleReferenceUsesTheNeutralTemplate_699(t *testing.T) {
 // Editing this tool's own result still carries the earlier request (#272), but
 // as a description of how the picture was made, not as an instruction to edit.
 func TestPreviousResultUsesTheNeutralPreviousTemplate_699(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 4)
 	rig.run(t, chat.ToolCommand{}, `{"prompt":"p","reference_handles":["@img3"]}`)
 	if got := rig.submittedPrompt(t); got != restyleExpect(restylePrevious, "white-clad gunman, new pose", "p") {
@@ -79,6 +83,7 @@ func TestPreviousResultUsesTheNeutralPreviousTemplate_699(t *testing.T) {
 // person picked on the page does. A purpose worded like the page's "input"
 // keeps the order the Agent gave.
 func TestAgentPurposesDoNotReorderWithoutTurnPurposes_699(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 4)
 	input := rig.schema.AttachmentPurposes["input"].AgentText
 	if input == "" {

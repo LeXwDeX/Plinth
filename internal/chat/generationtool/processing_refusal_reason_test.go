@@ -29,6 +29,7 @@ func refusalHarness(t *testing.T, prepareErr error) (*processingHarness, *bytes.
 // own reason, so the Agent repeats it instead of guessing one, and the server
 // logs the refusal with the call it belongs to.
 func TestProviderRefusalReasonReachesTheAgentAndTheLog(t *testing.T) {
+	t.Parallel()
 	const reason = "来源 GLB 文件头声明的长度与实际字节数不一致，文件可能不完整"
 	refused := &generation.Error{Code: generation.ErrInvalidInput, Operation: "validate_provider_input", Detail: "输入未通过供给项校验",
 		Cause: &generation.ProviderError{Failure: &generation.Failure{Class: generation.FailureInvalidInput, SafeDetail: reason}}}
@@ -47,6 +48,7 @@ func TestProviderRefusalReasonReachesTheAgentAndTheLog(t *testing.T) {
 // A server condition (no room for the upload copy) is said as such: nothing
 // was submitted and it can be retried; the Agent does not blame the model.
 func TestUnavailableProviderReasonReachesTheAgent(t *testing.T) {
+	t.Parallel()
 	const reason = "服务端暂时无法写入模型文件的上传副本（临时空间不足或不可写），没有提交，可稍后重试"
 	unavailable := &generation.Error{Code: generation.ErrUnavailable, Operation: "validate_provider_input", Detail: "输入未通过供给项校验",
 		Cause: &generation.ProviderError{Failure: &generation.Failure{Class: generation.FailureTransport, Retryable: true, SafeDetail: reason}}}
@@ -67,6 +69,7 @@ func TestUnavailableProviderReasonReachesTheAgent(t *testing.T) {
 // text. The Agent repeats that reason and its way on, and does not guess another
 // combination; nothing was submitted and no plan was created.
 func TestSourceRuleRefusalOfAProcessingStepReachesTheAgentVerbatim(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

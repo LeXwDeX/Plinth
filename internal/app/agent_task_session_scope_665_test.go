@@ -29,6 +29,7 @@ func (tasks scopeTasks) Get(_ context.Context, owner generation.OwnerID, id gene
 // registered in its project; a sibling session's Task, another project's and
 // one that does not exist get the same Schema refusal.
 func TestGetTaskReadsOnlyTheSessionScope665(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -84,6 +85,7 @@ func TestGetTaskReadsOnlyTheSessionScope665(t *testing.T) {
 // #665: the default tool result bound leaves the largest single-capability
 // list_offerings answer of the default catalog untouched.
 func TestDefaultToolResultBoundFitsEveryCapabilityListing665(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

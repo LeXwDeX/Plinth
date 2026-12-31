@@ -73,6 +73,7 @@ const (
 )
 
 func TestAQuestionAboutAPartNamesItAndOneAnswerSettlesIt_1466(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		for _, source := range []string{partThree, partFile} {
 			h := partHarness(t)
@@ -93,6 +94,7 @@ func TestAQuestionAboutAPartNamesItAndOneAnswerSettlesIt_1466(t *testing.T) {
 }
 
 func TestAYesToAPartIsNoYesToTheWholeModel_1466(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		for _, other := range []string{partWhole, `"source_task_id":"@model2#2"`} {
 			h := partHarness(t)
@@ -116,6 +118,7 @@ func TestAYesToAPartIsNoYesToTheWholeModel_1466(t *testing.T) {
 }
 
 func TestAPartThePersonWroteIsNotTheWholeModel_1466(t *testing.T) {
+	t.Parallel()
 	run := func(text, source string) (chat.ToolResult, *processingHarness) {
 		h := partHarness(t)
 		result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(source), partHistory(text, "", ""), chat.TurnOptions{})
@@ -137,6 +140,7 @@ func TestAPartThePersonWroteIsNotTheWholeModel_1466(t *testing.T) {
 }
 
 func TestACallHandedBackOrWithoutASourceIsNoQuestionAboutTheWholeModel_1466(t *testing.T) {
+	t.Parallel()
 	whole := chat.ToolCall{ID: round0Of, Name: "retexture_model", Arguments: []byte(partCall(partWhole))}
 	three := chat.ToolCall{ID: round1Of, Name: "retexture_model", Arguments: []byte(partCall(partThree))}
 	ran, file := three, three
@@ -163,6 +167,7 @@ func TestACallHandedBackOrWithoutASourceIsNoQuestionAboutTheWholeModel_1466(t *t
 }
 
 func TestACardsAnswerKeepsThePart_1466(t *testing.T) {
+	t.Parallel()
 	for _, refused := range []string{partCall(partThree), ""} {
 		history := partHistory("给 @model2#3 换贴图", refused, "用 Meshy")
 		if refused == "" {
@@ -182,6 +187,7 @@ func TestACardsAnswerKeepsThePart_1466(t *testing.T) {
 }
 
 func TestTheModelNamedByItsVersionIsTheWholeModel_1466(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		h := partHarness(t)
 		h.executor.SetModelVersions(func(context.Context, generation.OwnerID, string) (map[generation.TaskID]int, error) {
@@ -195,6 +201,7 @@ func TestTheModelNamedByItsVersionIsTheWholeModel_1466(t *testing.T) {
 }
 
 func TestAFreeStepOnThePartKeepsTheAnswer_1466(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		for file, asks := range map[string]bool{"split-1-model-3": false, "split-1-model-2": true} {
 			h := newProcessingHarness(t, "auto", func(*processingHarness) []generation.Task {
@@ -215,6 +222,7 @@ func TestAFreeStepOnThePartKeepsTheAnswer_1466(t *testing.T) {
 }
 
 func TestACallTheAgentGaveUpAfterACorrectionKeepsThePart_1466(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		for _, wrong := range []string{partWhole, `"source_task_id":"@model2#2"`} {
 			// The Agent was handed the call back and only wrote text; the yes is
@@ -251,6 +259,7 @@ func TestACallTheAgentGaveUpAfterACorrectionKeepsThePart_1466(t *testing.T) {
 }
 
 func TestAStepThatRanBesideAQuestionKeepsItsAnswer_1466(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		ran := chat.ToolCall{ID: reply753 + "_tool_0", Name: "retexture_model", TaskID: "made-1", Arguments: []byte(partCall(partWhole))}
 		asked := chat.ToolCall{ID: reply753 + "_tool_1", Name: "retexture_model", Arguments: []byte(partCall(partWhole))}
@@ -264,6 +273,7 @@ func TestAStepThatRanBesideAQuestionKeepsItsAnswer_1466(t *testing.T) {
 }
 
 func TestAPlanMergeOrBranchKeepsThePartScope_1466(t *testing.T) {
+	t.Parallel()
 	plan := newAgentPlanHarness(t, "manual", true)
 	plan.nothingSelected = true
 	plan.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))
@@ -307,6 +317,7 @@ func TestAPlanMergeOrBranchKeepsThePartScope_1466(t *testing.T) {
 }
 
 func TestAColourOrATagAfterAModelIsNoPart_1466(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"给 @model2 #8b4513 的贴图", "给 @model2 #336699 的贴图", "@model2 #3D打印 换贴图"} {
 		h := partHarness(t)
 		if result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(partWhole), partHistory(text, "", ""), chat.TurnOptions{}); result.NoSubmission {
@@ -316,6 +327,7 @@ func TestAColourOrATagAfterAModelIsNoPart_1466(t *testing.T) {
 }
 
 func TestPartsListedAfterOneHandleAreAllMeant_1466(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"给 @model2#1 和 #3 换贴图", "@model2#1、#3 换贴图", "retexture @model2 #1, #2 and #3"} {
 		for source, back := range map[string]bool{partThree: false, partWhole: true} {
 			h := partHarness(t)
@@ -330,6 +342,7 @@ func TestPartsListedAfterOneHandleAreAllMeant_1466(t *testing.T) {
 // The Agent called without a source, was refused, and asked about the part in
 // its own words: the yes is about that part.
 func TestAPartOfferedInTheReplysTextIsNotTheWholeModel_1466(t *testing.T) {
+	t.Parallel()
 	unnamed := `{"offering_id":"meshy/processing/retexture","prompt":"mossy"}`
 	for offer, wholeRuns := range map[string]bool{"要给 @model2#3 换贴图吗？": false, "要给 @model2 换贴图吗？": true} {
 		history := partHistory("换贴图", "", "")
@@ -358,6 +371,7 @@ func TestAPartOfferedInTheReplysTextIsNotTheWholeModel_1466(t *testing.T) {
 
 // An option may write the part in its description only: the answer carries the label.
 func TestAPickedOptionForAPartIsNotTheWholeModel_1466(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		for source, back := range map[string]bool{partWhole: true, `"source_task_id":"@model2#2"`: true, partThree: false} {
 			for _, written := range []string{"@model2#3", "3D v2#3"} {
@@ -407,6 +421,7 @@ func TestAPickedOptionForAPartIsNotTheWholeModel_1466(t *testing.T) {
 // Whatever name the question gives the part, a call with it works, and the
 // question describes the file of that part.
 func TestTheProposedNameOfAPartCanBeCalled_1466(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		for _, handle := range []string{"@model2", ""} {
 			history := func(refused string) []chat.Message {
@@ -440,6 +455,7 @@ func TestTheProposedNameOfAPartCanBeCalled_1466(t *testing.T) {
 // The main file of a split model is its first part: a free step the reply ran on
 // the whole model is still a step on the whole, which the person agreed to.
 func TestAFreeStepOnTheWholeModelKeepsTheAnswer_1466(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		h := newProcessingHarness(t, "auto", func(*processingHarness) []generation.Task {
 			made := savedGLBTask("made-1")
@@ -464,6 +480,7 @@ func TestAFreeStepOnTheWholeModelKeepsTheAnswer_1466(t *testing.T) {
 }
 
 func TestTheResultNamesThePartItWorkedOn_1466(t *testing.T) {
+	t.Parallel()
 	h := partHarness(t)
 	result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(partThree), partHistory("给 @model2#3 换贴图", "", ""), chat.TurnOptions{})
 	if source, _ := h.content(result)["source_model"].(map[string]any); source["handle"] != "@model2#3" {
@@ -483,6 +500,7 @@ func TestTheResultNamesThePartItWorkedOn_1466(t *testing.T) {
 // Only the same call made again insists: another wrong one, or one after a call
 // that was refused for something else, is still handed back.
 func TestOnlyTheSameCallInsists_1466(t *testing.T) {
+	t.Parallel()
 	for name, first := range map[string]chat.ToolCall{
 		"another part": {Name: "retexture_model", Arguments: []byte(partCall(partWhole))},
 		"a rebuild":    {Name: "create_model_3d", Arguments: []byte(`{"prompt":"a box"}`)},
@@ -519,6 +537,7 @@ func TestOnlyTheSameCallInsists_1466(t *testing.T) {
 }
 
 func TestAPartWrittenAfterTheVersionIsNotTheWholeModel_1466(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		for text, wholeBack := range map[string]bool{"给 3D v2#3 换贴图": true, "给 3Dv2 #3 换贴图": true, "给 3D v2 换贴图": false} {
 			for source, back := range map[string]bool{partWhole: wholeBack, partThree: false} {
@@ -536,6 +555,7 @@ func TestAPartWrittenAfterTheVersionIsNotTheWholeModel_1466(t *testing.T) {
 }
 
 func TestAQuestionAboutTheServiceNamesThePart_1466(t *testing.T) {
+	t.Parallel()
 	for source, want := range map[string]string{partThree: "@model2#3", partFile: "@model2#3", partWhole: "@model2"} {
 		h := partHarness(t)
 		result, _ := h.runWith("owner-a", "session-a", "retexture_model", partCall(source), partHistory("用 Hyper3D 换贴图", "", ""), chat.TurnOptions{})
@@ -548,6 +568,7 @@ func TestAQuestionAboutTheServiceNamesThePart_1466(t *testing.T) {
 
 // "#2" after a model without parts is something else: the step runs as before.
 func TestANumberAfterAModelWithoutPartsIsNoPart_1466(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		for _, call := range []string{partCall(partWhole), `{"offering_id":"meshy/processing/retexture","prompt":"mossy"}`} {
 			h := partHarness(t)
@@ -563,6 +584,7 @@ func TestANumberAfterAModelWithoutPartsIsNoPart_1466(t *testing.T) {
 // A service takes one file, so a paid step never runs on a whole split model:
 // it would be paid as the whole and change the first part only.
 func TestAPaidStepOnAWholeSplitModelAsksForThePart_1466(t *testing.T) {
+	t.Parallel()
 	selected := chat.TurnOptions{Selection: []chat.Attachment{
 		{Handle: "@model2", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "split-1", AssetID: "split-1-model-1"}}}
 	for name, options := range map[string]chat.TurnOptions{"selected": selected, "another selected": partOtherSelected, "nothing selected": {}} {
@@ -635,6 +657,7 @@ func TestAPaidStepOnAWholeSplitModelAsksForThePart_1466(t *testing.T) {
 // Asked about some parts, the person picks another one by its number: that is
 // their answer, neither a wrong call nor a reason to ask again.
 func TestAnAnswerMayPickAnotherPart_1466(t *testing.T) {
+	t.Parallel()
 	two := `"source_task_id":"@model2#2"`
 	unnamed := `{"offering_id":"meshy/processing/retexture","prompt":"mossy"}`
 	for name, test := range map[string]struct {
@@ -668,6 +691,7 @@ func nameVersions(h *processingHarness) {
 // A part written after the version counts wherever one after the handle does:
 // in the message before a yes, before a card, and in the Agent's own question.
 func TestAPartAfterTheVersionIsKeptByTheAnswer_1466(t *testing.T) {
+	t.Parallel()
 	two := `"source_task_id":"@model2#2"`
 	unnamed := `{"offering_id":"meshy/processing/retexture","prompt":"mossy"}`
 	for name, test := range map[string]struct {
@@ -701,6 +725,7 @@ func TestAPartAfterTheVersionIsKeptByTheAnswer_1466(t *testing.T) {
 // A plan that splits the model and goes on with a paid step would pay for the
 // first part only; free steps after the split still run.
 func TestAPlanDoesNotPayForThePartOfItsOwnSplit_1466(t *testing.T) {
+	t.Parallel()
 	split := `{"capability":"model-split","parameters":{}}`
 	for steps, refused := range map[string]bool{
 		split + `,{"capability":"remesh","parameters":{"target_polycount":20000}}`:                                         true,
@@ -722,6 +747,7 @@ func TestAPlanDoesNotPayForThePartOfItsOwnSplit_1466(t *testing.T) {
 // The page selects a split model with its first file, which is no choice of a
 // part; another file of it is one, and is not asked about again.
 func TestASelectedPartIsTheSourceOfACallWithoutOne_1466(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"", `,"source_task_id":"@selected"`} {
 		for asset, runs := range map[string]bool{"split-1-model-1": false, "split-1-model-3": true} {
 			for text, names := range map[string]bool{"换贴图": false, "给 @model2 换贴图": true} {
@@ -746,6 +772,7 @@ func TestASelectedPartIsTheSourceOfACallWithoutOne_1466(t *testing.T) {
 // A call handed back for its part, or for making a new model, is no yes to the
 // wrong picture of the next one; the same call made again runs.
 func TestAnotherCorrectionDoesNotExcuseAWrongPicture_1466(t *testing.T) {
+	t.Parallel()
 	arguments := func(source string) []byte {
 		return []byte(`{"offering_id":"meshy/processing/retexture","reference_handles":["@img1"],` + source + `}`)
 	}
@@ -780,6 +807,7 @@ func TestAnotherCorrectionDoesNotExcuseAWrongPicture_1466(t *testing.T) {
 // A free step takes a whole split model in a plan too, though a paid service
 // could run the same step; the paid one still asks which part.
 func TestAFreePlanStepRunsOnAWholeSplitModel_1466(t *testing.T) {
+	t.Parallel()
 	for service, refused := range map[string]bool{"": false, `"offering_id":"meshy/processing/convert",`: true} {
 		plan := newAgentPlanHarness(t, "manual", true)
 		plan.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))
@@ -797,6 +825,7 @@ func TestAFreePlanStepRunsOnAWholeSplitModel_1466(t *testing.T) {
 // A free step on the selected split model names no source; the paid step on its
 // result still asks which part, unless a part was selected.
 func TestAFreeStepOnTheSelectedSplitModelIsOnTheWhole_1466(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"", `,"source_task_id":"@selected"`} {
 		for asset, runs := range map[string]bool{"split-1-model-1": false, "split-1-model-3": true} {
 			h := newProcessingHarness(t, "auto", func(*processingHarness) []generation.Task {
@@ -821,6 +850,7 @@ func TestAFreeStepOnTheSelectedSplitModelIsOnTheWhole_1466(t *testing.T) {
 // The free plan of a whole split model asked nothing, so a revision that brings
 // a paid step into it asks which part.
 func TestAPaidRevisionOfAFreePlanAsksWhichPart_1466(t *testing.T) {
+	t.Parallel()
 	const free, paid = `{"capability":"format-conversion","parameters":{}}`, `"capability":"remesh","offering_id":"meshy/processing/remesh","parameters":{}`
 	for _, test := range []struct{ name, source, steps, index, revision, asks string }{
 		{"整个模型改成付费", `"split-1"`, free, "0", paid, "split-1#1 … split-1#3"},
@@ -854,6 +884,7 @@ func TestAPaidRevisionOfAFreePlanAsksWhichPart_1466(t *testing.T) {
 // person who wrote that part, or answers the question with its number, is not
 // asked again.
 func TestAPaidRevisionOfAFreePlanOnTheFirstPartIsAskedOnce_1466(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		text  string
 		asked bool
@@ -889,6 +920,7 @@ func TestAPaidRevisionOfAFreePlanOnTheFirstPartIsAskedOnce_1466(t *testing.T) {
 // A split that failed made no parts: its approved paid repair works on the model
 // before it. One that ran did, so the repair after it asks which part.
 func TestAPaidRepairOfAFailedSplitRuns_1466(t *testing.T) {
+	t.Parallel()
 	for _, failed := range []bool{true, false} {
 		h := newAgentPlanHarness(t, "manual", true)
 		h.processingHarness.gateway.tasks["model-1"] = savedGLBTask("model-1")
@@ -931,6 +963,7 @@ func TestAPaidRepairOfAFailedSplitRuns_1466(t *testing.T) {
 // A free service could run the step, but the person named a paid one: the plan
 // asks which part though its call names no service.
 func TestAPlanStepLeftToANamedPaidServiceAsksWhichPart_1466(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "manual", true)
 	h.processingHarness.gateway.tasks["split-1"] = splitTask("split-1", partsManifestJSON(t))
 	command := h.command(`{"source_task_id":"@model2","steps":[{"capability":"format-conversion","parameters":{}}]}`)

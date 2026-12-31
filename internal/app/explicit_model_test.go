@@ -10,6 +10,7 @@ import (
 // of the 3D domain. The picker sends model_id; the Offering id and the
 // provider/model pair are accepted because the generation tools match them.
 func TestExplicitModel3DValidNamesAnEnabled3DOfferingOnly(t *testing.T) {
+	t.Parallel()
 	offerings := []generation.Offering{
 		{
 			ID: "meshy/meshy-7.5/text-to-3d", ProviderID: "meshy",
@@ -50,6 +51,7 @@ func TestExplicitModel3DValidNamesAnEnabled3DOfferingOnly(t *testing.T) {
 // #239: an explicit 2D model lock may only name an enabled Offering of the
 // image domain; a 3D model is refused so the image tools do not all fail.
 func TestExplicitModelImageValidNamesAnEnabledImageOfferingOnly(t *testing.T) {
+	t.Parallel()
 	offerings := []generation.Offering{
 		{
 			ID: "meshy/nano-banana-3/text-to-image", ProviderID: "meshy",

@@ -17,6 +17,7 @@ func styleLockedOptions(references ...string) chat.TurnOptions {
 // session's style picture when the step did not fill that style input; the
 // style text stays out of the 3D prompt.
 func TestRetextureCarriesTheStyleLockReferencePicture(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result, _ := h.runWith("owner-a", "session-a", "retexture_model",
 		`{"source_task_id":"model-1"}`, nil, styleLockedOptions("style-a"))
@@ -40,6 +41,7 @@ func TestRetextureCarriesTheStyleLockReferencePicture(t *testing.T) {
 // picture one slot, a step that wrote the prompt keeps it and reports the
 // skipped style picture instead of freezing an invalid input.
 func TestRetexturePromptOccupiesTheStyleInput(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result, _ := h.runWith("owner-a", "session-a", "retexture_model",
 		`{"source_task_id":"model-1","prompt":"mossy stone"}`, nil, styleLockedOptions("style-a"))
@@ -64,6 +66,7 @@ func TestRetexturePromptOccupiesTheStyleInput(t *testing.T) {
 // #250: a step that already chose a picture for the single reference parameter
 // is not silently replaced; the result says why the style picture was skipped.
 func TestRetextureKeepsItsOwnReferenceAndReportsTheStyleSkip(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	history := []chat.Message{{Role: "user", ImageURLs: []string{"/api/v1/input-assets/turn"}}}
 	result, _ := h.runWith("owner-a", "session-a", "retexture_model",
@@ -90,6 +93,7 @@ func TestRetextureKeepsItsOwnReferenceAndReportsTheStyleSkip(t *testing.T) {
 // #250: a retexture service without a reference-image parameter reports that
 // the style picture was not sent instead of failing the step.
 func TestRetextureWithoutReferenceInputReportsTheUnsupportedStylePicture(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 		tasks := meshyCatalogTasks(h)
 		tripo := modelTask("tripo-1", "owner-a", "session-a", h.tripo, "image-to-3d", "glb")
@@ -120,6 +124,7 @@ func TestRetextureWithoutReferenceInputReportsTheUnsupportedStylePicture(t *test
 // asset picture. The initial submission path names that asset in the tool
 // result, exactly like the observation path of a recovered step.
 func TestRetextureStyleSourcesNameTheInjectedProjectAsset(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.config.Project = h.app.Project
 	executor, err := generationtool.New(h.config)
@@ -163,6 +168,7 @@ func TestRetextureStyleSourcesNameTheInjectedProjectAsset(t *testing.T) {
 // #240 review: a step whose own prompt occupies the style slot never carries
 // the project picture, so the result must not name that project asset.
 func TestRetextureStyleSourcesStayEmptyWhenTheStylePictureIsSkipped(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.config.Project = h.app.Project
 	executor, err := generationtool.New(h.config)
@@ -201,6 +207,7 @@ func TestRetextureStyleSourcesStayEmptyWhenTheStylePictureIsSkipped(t *testing.T
 
 // #250: the person's one-turn exemption also withholds the style picture.
 func TestRetextureStyleReferenceRespectsTheOneTurnExemption(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	options := styleLockedOptions("style-a")
 	options.StyleLockSkipped = true

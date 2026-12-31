@@ -50,6 +50,7 @@ func (a *queueScriptAdapter) OpenAsset(ctx context.Context, request generation.O
 // it reports; the Task read carries it while the Task runs, and it is gone
 // once the upstream starts the job and when the Task ends.
 func TestUpstreamQueueIsRecordedWhileTheJobWaitsAndClearedWhenItRuns(t *testing.T) {
+	t.Parallel()
 	ahead := func(value int) *int { return &value }
 	adapter := &queueScriptAdapter{next: mock.New(), script: []generation.Observation{
 		{Phase: generation.UpstreamAccepted, Queue: &generation.UpstreamQueue{Ahead: ahead(1313)}, DedupeKey: "PENDING:0"},

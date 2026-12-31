@@ -54,6 +54,7 @@ func (r *assetDependencyDestinationRegistry) Provider(o Offering) (ProviderPort,
 }
 
 func TestAssetsTaskPreparedInputFreezesSelectedBytesAndRevalidatesBeforeAdmission(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"valid", "unrelated added asset", "changed bytes", "changed metadata", "deleted source", "other owner", "failed source", "wrong offering", "ambiguous source", "missing store"} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()

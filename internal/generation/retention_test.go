@@ -12,6 +12,7 @@ func retentionPolicy() schema.TaskRetentionPolicy {
 	return schema.TaskRetentionPolicy{Enabled: true, MinimumAgeSeconds: 1, TaskStates: []string{"SUCCEEDED", "FAILED", "CANCELED"}, TaskTimeField: "finished_at", InputTimeField: "created_at", ReferenceMode: "preserve_all"}
 }
 func TestRetentionFixedPointAndSharedFiles(t *testing.T) {
+	t.Parallel()
 	in := RetentionInventory{SnapshotHash: "snapshot", SchemaHash: "schema", Entities: []RetentionEntity{
 		{Kind: "task", ID: "a", State: "SUCCEEDED", Time: "2020-01-01T00:00:00Z"},
 		{Kind: "task", ID: "b", State: "FAILED", Time: "2020-01-01T00:00:00Z"},
@@ -42,6 +43,7 @@ func TestRetentionFixedPointAndSharedFiles(t *testing.T) {
 	}
 }
 func TestRetentionRefusesDisabledPolicyAndFreshCutoff(t *testing.T) {
+	t.Parallel()
 	p := retentionPolicy()
 	p.Enabled = false
 	if _, e := PlanRetention(RetentionInventory{}, p, time.Now().Add(-time.Hour), time.Now()); e == nil {

@@ -7,6 +7,7 @@ import (
 )
 
 func TestResultPicturesKeepEveryCandidateForTheContactSheet(t *testing.T) {
+	t.Parallel()
 	tool := catalog.ChatToolSchema{Capability: "image-to-image"}
 	urls := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"}
 	pictures := resultPictures(tool, urls)
@@ -21,6 +22,7 @@ func TestResultPicturesKeepEveryCandidateForTheContactSheet(t *testing.T) {
 }
 
 func TestResultPicturesIgnores3DAndEmptyResults(t *testing.T) {
+	t.Parallel()
 	if pictures := resultPictures(catalog.ChatToolSchema{Capability: "text-to-3d"}, []string{"a"}); pictures != nil {
 		t.Fatalf("3D pictures = %+v", pictures)
 	}

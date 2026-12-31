@@ -43,6 +43,7 @@ func (p bindingWirePort) OpenAsset(context.Context, generation.OpenAssetRequest)
 // The source input is synthetic prompt-only; result observation, claim metadata,
 // actual PNG Store.Put, SQLite restart, PreparedInput/Grant and build wire are real.
 func TestPrivateSourceBindingSurvivesSQLiteDeliveryApprovalAndRestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	const sourceID = "meshy/creative-lab/keycap/prototype"
 	const buildID = "meshy/creative-lab/keycap/build"

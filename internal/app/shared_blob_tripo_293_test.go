@@ -17,6 +17,7 @@ import (
 // digest plus the extension of the final media type, and both slots resolve to it.
 // The whole stack runs against the fake upstream.
 func TestTripoGltfConversionFulfilsTheModelAndConvertedSlotsOverOneBlob(t *testing.T) {
+	t.Parallel()
 	harness, _, _ := lowPolyHarness(t)
 	accepted := submitStep(t, harness, generation.TextTo3D, "tripo/tripo-v3.1-full/text-to-3d",
 		`{"prompt":"a brass robot","authorize_extra_credits":true,"output_formats":["GLTF","FBX"]}`,

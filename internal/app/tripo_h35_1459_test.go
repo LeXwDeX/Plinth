@@ -14,6 +14,7 @@ import (
 // official pages; no real H3.5 task was run). The request names the H3.5 model,
 // carries none of the parameters H3.5 refuses, and all six formats arrive.
 func TestTripoH35IsDeliveredFromSubmissionToDelivery1459(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		offering   generation.OfferingID
@@ -85,6 +86,7 @@ func TestTripoH35IsDeliveredFromSubmissionToDelivery1459(t *testing.T) {
 // Every enabled Tripo step takes an H3.5 result: the kernel accepts the source,
 // and the request names the source's upstream task.
 func TestTripoStepsTakeAnH35Model1459(t *testing.T) {
+	t.Parallel()
 	for _, step := range []struct {
 		offering   generation.OfferingID
 		capability generation.Capability

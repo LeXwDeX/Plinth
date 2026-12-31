@@ -55,6 +55,7 @@ func (run *cardRun1361) say(id, tool, arguments, label, own string) chat.ToolRes
 
 // The reported charge: 15 Meshy credits on the card, 80 Tripo credits taken.
 func TestAnUnnamedServiceNeverCostsMoreThanTheCard_1376(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, tool, capability, arguments, label string
 		quoted                                   generation.OfferingID
@@ -94,6 +95,7 @@ func TestAnUnnamedServiceNeverCostsMoreThanTheCard_1376(t *testing.T) {
 // Nothing else stops: the quoted service, another one that costs no more, a
 // free one, and a card without a model as every card stored before #1361.
 func TestAnUnnamedServiceWithinTheCardsPriceRuns_1376(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, tool, capability, arguments string
 		quoted, runs                      generation.OfferingID
@@ -125,6 +127,7 @@ func TestAnUnnamedServiceWithinTheCardsPriceRuns_1376(t *testing.T) {
 // being handed back. The budget mode runs a remesh by itself, so it is held to
 // the card.
 func TestAnUnnamedServiceStillWaitsOnItsApprovalCard_1376(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"manual", "budget"} {
 		run := pickedStep1376(t, mode, "retexture_model", "retexture", "", meshyTexture1376)
 		result := run.say("call-1", "retexture_model", onTripo1376, "用 Tripo 换贴图", "")
@@ -140,6 +143,7 @@ func TestAnUnnamedServiceStillWaitsOnItsApprovalCard_1376(t *testing.T) {
 // The option picked a service. A negation in the option's own words is about
 // the work it describes; one the person wrote themselves still counts.
 func TestANegationInTheOptionTextDeclinesNothing_1376(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, model, arguments, label, own string
 		runs                               bool
@@ -177,6 +181,7 @@ func TestANegationInTheOptionTextDeclinesNothing_1376(t *testing.T) {
 // size limit). Another free one delivers the format without a second pick; a
 // paid one is still handed back.
 func TestAConversionMovesOnlyToAFreeService_1376(t *testing.T) {
+	t.Parallel()
 	const generated = "local/generated-glb/to-gltf"
 	picked := func(model generation.OfferingID, refused ...generation.OfferingID) *cardRun1361 {
 		run := pickedStep1376(t, "auto", "convert_model_format", "format-conversion", string(model), model)

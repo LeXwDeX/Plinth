@@ -137,6 +137,7 @@ func mattingTask(t *testing.T, key string) (*harness, *retryUpstream, generation
 // #1213: a matting create that found no connection was never sent, so the same
 // Task sends it again; the service ends with one batch.
 func TestMattingCreateThatWasNeverSentIsResentInTheSameTask(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := mattingTask(t, "matting-key")
 	upstream.refuse.Store(2)
 	task := h.runUntilTerminal(t, "owner-a", id)
@@ -153,6 +154,7 @@ func TestMattingCreateThatWasNeverSentIsResentInTheSameTask(t *testing.T) {
 // #1213: the retries are bounded, and the last failure says the service could
 // not be reached and stays the person's to retry in one step.
 func TestMattingUnreachableServiceEndsAfterTheDeclaredAttempts(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := mattingTask(t, "matting-key")
 	upstream.refuse.Store(1000)
 	task := h.runUntilTerminal(t, "owner-a", id)
@@ -169,6 +171,7 @@ func TestMattingUnreachableServiceEndsAfterTheDeclaredAttempts(t *testing.T) {
 // batch on its queue and GPU. A 5xx, a dropped connection and a lost response
 // cannot prove the batch does not exist, so the create is not sent again.
 func TestMattingCreateWithUnknownOutcomeIsNotResent(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []fakeupstream.Scenario{
 		fakeupstream.ScenarioServerError, fakeupstream.ScenarioLostResponse, fakeupstream.ScenarioAcceptedServerError,
 	} {
@@ -189,6 +192,7 @@ func TestMattingCreateWithUnknownOutcomeIsNotResent(t *testing.T) {
 // #1212: Meshy refunds a task that ended with task_error.type timeout and says
 // to create it again: a generation that declares the class does so once.
 func TestMeshyTaskTimeoutIsResentOnce(t *testing.T) {
+	t.Parallel()
 	h, upstream := meshyHarness(t, "/text-to-3d", func(create int32, request *http.Request) {
 		if create == 1 {
 			request.Header.Set(core.TaskErrorHeader, "timeout")
@@ -270,6 +274,7 @@ func tripoTask(t *testing.T, create string, capability generation.Capability, of
 // #1212: a paid create that found no connection was not accepted, so it is sent
 // again; the upstream sees one create.
 func TestTripoCreateThatWasNeverSentIsResent(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := tripoTask(t, "/generation/text-to-model", generation.TextTo3D, "tripo/tripo-v3.1-full/text-to-3d",
 		func(*harness) string { return `{"prompt":"a chair","authorize_extra_credits":true}` },
 		func(u *retryUpstream) { u.refuse.Store(1) })
@@ -286,6 +291,7 @@ func TestTripoCreateThatWasNeverSentIsResent(t *testing.T) {
 // sent again; the paid create still happens once. A 504 on the create itself
 // proves nothing and ends the Task.
 func TestTripoUploadTimeoutIsResentAndCreateTimeoutIsNot(t *testing.T) {
+	t.Parallel()
 	picture := func(h *harness) string {
 		return `{"reference_assets":["` + h.uploadPicture(t) + `"],"authorize_extra_credits":true}`
 	}

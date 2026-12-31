@@ -66,6 +66,7 @@ func assertStepNumber(t *testing.T, steps map[string]any, key string, want int) 
 // #330 step 3B: a successful 3D step under the cap mode carries the asset's
 // standing, the cap and the steps left beside the budget object.
 func TestGenerationToolResultCarriesTheCapStepStanding(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, _, repo, _ := stepHarness(t, "create_model_3d_from_image", "image-to-3d", nil)
 	saveStepSettings(t, repo, capSettingOf(5), capSettingOf(5))
@@ -86,6 +87,7 @@ func TestGenerationToolResultCarriesTheCapStepStanding(t *testing.T) {
 // A refused step is still a generation tool result, so its failure carries the
 // standing the refusal was decided on.
 func TestGenerationToolStepCapRefusalCarriesTheStepStanding(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, _, repo, _ := stepHarness(t, "create_model_3d_from_image", "image-to-3d", nil)
 	saveStepSettings(t, repo, capSettingOf(1), capSettingOf(1))
@@ -109,6 +111,7 @@ func TestGenerationToolStepCapRefusalCarriesTheStepStanding(t *testing.T) {
 // The agent and unlimited modes report the used steps and no limit: naming a
 // cap there would suggest one the platform never applies.
 func TestGenerationToolStepStandingFollowsTheMode(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, _, repo, _ := stepHarness(t, "create_model_3d_from_image", "image-to-3d", nil)
 
@@ -148,6 +151,7 @@ func TestGenerationToolStepStandingFollowsTheMode(t *testing.T) {
 // never counted, and a session another approval mode governs has no 3D step
 // setting to report.
 func TestGenerationToolResultWithoutStepContextHasNoSteps(t *testing.T) {
+	t.Parallel()
 	t.Run("2D step", func(t *testing.T) {
 		executor, command, _, _, _ := stepHarness(t, "refine_image", "text-to-image", nil)
 		result, err := executor.Execute(context.Background(), command, nil)
@@ -210,6 +214,7 @@ func (h *agentPlanHarness) useStepsGrants(t *testing.T) {
 // step array, never the standing object. A successful proposal keeps the array;
 // a refusal has no such key at all, even though the session reports a standing.
 func TestPlanToolResultNeverCarriesTheStepStanding(t *testing.T) {
+	t.Parallel()
 	t.Run("success keeps the plan's step array", func(t *testing.T) {
 		h := newAgentPlanHarness(t, approvalpolicy.ModeSteps, false)
 		h.useStepsGrants(t)
@@ -272,6 +277,7 @@ func (h *processingHarness) useStepsGrants(t *testing.T) {
 // even though the tool's main capability (remesh) is counted; the next counted
 // step in the same session still carries one.
 func TestProcessingStepStandingFollowsTheCallsStepCapability(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, approvalpolicy.ModeSteps, meshyCatalogTasks)
 	h.useStepsGrants(t)
 
@@ -325,6 +331,7 @@ func (s *secondReadStepStore) StepUsage(ctx context.Context, owner, sessionID st
 // standing the decision used. A second read would report the alternate numbers
 // below, so the replay's object would contradict its own text.
 func TestStepCapRefusalTextAndObjectShareOneRead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, _, repo, service := stepHarness(t, "create_model_3d_from_image", "image-to-3d", nil)
 	saveStepSettings(t, repo, capSettingOf(1), capSettingOf(1))

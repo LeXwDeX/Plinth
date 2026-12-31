@@ -147,6 +147,7 @@ func (h *failedJobHarness) failedJobTaskNow(t *testing.T, id generation.TaskID) 
 // Attempts keep their own submission key and upstream job. #1309: the Task says
 // which attempt it is on and why the last one failed.
 func TestFailedTripoJobIsSentAgainOnceInTheSameTask(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := failedJobTask(t, always("task-failed-once"), nil)
 	task := h.failedJobTaskNow(t, id)
 	if task.SystemRetry != nil {
@@ -186,6 +187,7 @@ func TestFailedTripoJobIsSentAgainOnceInTheSameTask(t *testing.T) {
 // #1215: the second failure ends the Task and gives it back to the person, whose
 // one-step retry still says it may be charged again (Retryable stays false).
 func TestFailedTripoJobStopsAfterTheDeclaredRetry(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := failedJobTask(t, always("task-failed"), nil)
 	h.runUntilTerminal(t, "owner-a", id)
 	for range 5 {
@@ -205,6 +207,7 @@ func TestFailedTripoJobStopsAfterTheDeclaredRetry(t *testing.T) {
 // #1215: a budget of zero, a Task frozen before the declaration (both have no
 // policy), and a determinate code all end the Task after one upstream job.
 func TestFailedTripoJobIsNotSentAgainWithoutBudgetOrTransientCode(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		scenario string
 		policy   func(*generation.Offering)
@@ -229,6 +232,7 @@ func TestFailedTripoJobIsNotSentAgainWithoutBudgetOrTransientCode(t *testing.T) 
 // second resend of a failed job; the count is read from the stored Attempts, so
 // a new process sees it.
 func TestFailedJobBudgetSurvivesOtherRetriesAndARestart(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := failedJobTask(t, always("task-failed"), nil)
 	refused, restarted := false, false
 	for range 60 {
@@ -261,6 +265,7 @@ func TestFailedJobBudgetSurvivesOtherRetriesAndARestart(t *testing.T) {
 // declared submit refusal (503 with Retry-After) is judged either: with one
 // class retry left it is sent again, not ended as an unknown submission.
 func TestDeclaredSubmitRefusalAfterAFailedJobKeepsItsRetry(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := failedJobTask(t, always("task-failed"), func(offering *generation.Offering) { offering.Retry.MaxAttempts = 2 })
 	refusals := 0
 	upstream.answer = func(w http.ResponseWriter, r *http.Request) bool {

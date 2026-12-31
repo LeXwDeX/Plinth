@@ -14,6 +14,7 @@ import (
 // sentence is left out. Every shipped image-to-3D Offering now declares
 // settings, so this case is built here instead of read from the Catalog.
 func TestDeclaredSettingNamesAreEmptyWithoutUserSettings(t *testing.T) {
+	t.Parallel()
 	executor := &Executor{}
 	command := chat.ToolCommand{}
 	hidden := &schema.ParameterPresentation{Surface: schema.SurfaceHidden, Control: schema.ControlBoolean}

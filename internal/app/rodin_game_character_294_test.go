@@ -25,6 +25,7 @@ import (
 // 10,000 quads and three 2048x2048 textures, read back from the asset store the way
 // the product reads a delivered model.
 func TestRodinGameCharacterRunSucceedsThroughTheWholeStack(t *testing.T) {
+	t.Parallel()
 	harness, product, _ := fakeStackHarness(t, func(origin string) map[string]string {
 		return map[string]string{
 			"hyper3d_base_url": origin + "/hyper3d/api/v2",
@@ -98,6 +99,7 @@ func TestRodinGameCharacterRunSucceedsThroughTheWholeStack(t *testing.T) {
 // 20,000-triangle and 2048-pixel budget of the phone class. This is the pass the
 // purpose's numbers were chosen for, measured on a delivered file.
 func TestRodinGameCharacterOnAPhoneStoresAModelInsideTheBudget(t *testing.T) {
+	t.Parallel()
 	harness, product, _ := fakeStackHarness(t, func(origin string) map[string]string {
 		return map[string]string{
 			"hyper3d_base_url": origin + "/hyper3d/api/v2",

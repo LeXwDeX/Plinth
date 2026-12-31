@@ -69,6 +69,7 @@ func assertSwitchQuestion(t *testing.T, h *processingHarness, result chat.ToolRe
 }
 
 func TestASwitchedSourceStillSaysWhyTheNamedServiceCannotTakeTheSelectedModel(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"manual", "auto"} {
 		h := smallOriginalHarness(t, mode)
 		result, _ := h.runWith("owner-a", "session-a", "process_model",
@@ -89,6 +90,7 @@ func TestASwitchedSourceStillSaysWhyTheNamedServiceCannotTakeTheSelectedModel(t 
 
 // The Agent calls with no service at all; the person's own words named Bang.
 func TestASwitchedSourceReadsTheServiceFromThePersonsWords(t *testing.T) {
+	t.Parallel()
 	h := smallOriginalHarness(t, "manual")
 	result, _ := h.runWith("owner-a", "session-a", "process_model",
 		`{"step":"mesh-segmentation","source_task_id":"@model1"}`,
@@ -97,6 +99,7 @@ func TestASwitchedSourceReadsTheServiceFromThePersonsWords(t *testing.T) {
 }
 
 func TestAPlanOnASwitchedSourceSaysWhyTheNamedServiceCannotTakeTheSelectedModel(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "manual", false)
 	h.gateway.tasks["rodin-1"] = rodinTask(h.processingHarness)
 	h.gateway.tasks["bang-big"] = bigBangResult(h.processingHarness)
@@ -124,6 +127,7 @@ func TestAPlanOnASwitchedSourceSaysWhyTheNamedServiceCannotTakeTheSelectedModel(
 // L: list_session_models and the source views name each model by the
 // version label the page shows.
 func TestToolResultsNameModelsByThePagesVersionLabel(t *testing.T) {
+	t.Parallel()
 	h := smallOriginalHarness(t, "manual")
 	raw, err := h.executor.ListSessionModels(context.Background(), "owner-a", "session-a")
 	if err != nil {

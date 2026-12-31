@@ -580,6 +580,7 @@ func lifecycleInputs(formats ...string) string {
 // ── P0：首个格式失败不得取消其余已授权格式；混合结果逐项公开 ──
 
 func TestRealTripoFirstFormatFailureKeepsRemainingAuthorizedFormats(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	upstream.failChild("GLTF")
 	h := newLifecycleHarness(t, upstream, false, nil)
@@ -617,6 +618,7 @@ func TestRealTripoFirstFormatFailureKeepsRemainingAuthorizedFormats(t *testing.T
 }
 
 func TestRealTripoMiddleFormatFailureExposesMixedOutcomes(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	upstream.failChild("FBX")
 	h := newLifecycleHarness(t, upstream, false, nil)
@@ -652,6 +654,7 @@ func TestRealTripoMiddleFormatFailureExposesMixedOutcomes(t *testing.T) {
 // ── P0/P2：选中 3 项只处理 1 项时不得收尾 ──
 
 func TestRealTripoSelectedThreeProcessedOneCannotFinish(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	upstream.runningRounds = 1 << 20 // 子作业永不完成
 	h := newLifecycleHarness(t, upstream, false, nil)
@@ -683,6 +686,7 @@ func TestRealTripoSelectedThreeProcessedOneCannotFinish(t *testing.T) {
 // ── P1：上游完成但下载失败 → 后续成功；重试绝不触发付费重转换 ──
 
 func TestRealTripoDownloadFailureRetriesWithoutPaidRegeneration(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	upstream.failDownloads("GLTF", 2)
 	h := newLifecycleHarness(t, upstream, false, nil)
@@ -745,6 +749,7 @@ func assertNoConvertedAsset(t *testing.T, task generation.Task, variant string) 
 }
 
 func TestRealTripoPermanentDownloadFailureDoesNotStarveUnstartedFormats(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	upstream.failDownloads("GLTF", 1<<20) // 首个格式下载永久 503
 	h := newLifecycleHarness(t, upstream, false, nil)
@@ -806,6 +811,7 @@ func TestRealTripoPermanentDownloadFailureDoesNotStarveUnstartedFormats(t *testi
 }
 
 func TestRealTripoMiddlePermanentDownloadFailureStillDeliversRemainingFormats(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	upstream.failDownloads("FBX", 1<<20) // 中间格式下载永久 503
 	h := newLifecycleHarness(t, upstream, false, nil)
@@ -872,6 +878,7 @@ func TestRealTripoMiddlePermanentDownloadFailureStillDeliversRemainingFormats(t 
 // 仍按持久化的 DeliveryAttempts 选中 GLTF。
 
 func TestRealTripoRedeliveryFairnessRotatesLeastDeliveryAttempts(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	upstream.failDownloads("FBX", 1<<20) // 字典序首个格式：下载永久 503
 	upstream.failDownloads("GLTF", 2)    // 靠后格式：前两次下载 503，其后恢复
@@ -977,6 +984,7 @@ func TestRealTripoRedeliveryFairnessRotatesLeastDeliveryAttempts(t *testing.T) {
 // ── P1：上游完成与下载之间重启 → 证据不丢、零重复付费 ──
 
 func TestRealTripoRestartBetweenUpstreamCompletionAndDownload(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	upstream.failDownloads("GLTF", 1<<20) // 重启前下载持续 503
 	h := newLifecycleHarness(t, upstream, false, nil)
@@ -1070,6 +1078,7 @@ func (r *lifecycleConflictRepo) injected() int {
 }
 
 func TestRealTripoCommitConflictKeepsEvidenceAndNeverFakesReady(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	wrapper := &lifecycleConflictRepo{failures: 1}
 	h := newLifecycleHarness(t, upstream, false, func(repository generation.Repository) generation.Repository {
@@ -1135,6 +1144,7 @@ func TestRealTripoCommitConflictKeepsEvidenceAndNeverFakesReady(t *testing.T) {
 // ── P1/P2：零本地资产永不 READY；deadline 本地收尾 ──
 
 func TestRealTripoZeroLocalAssetsNeverReadyAndDeadlineFinalizes(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	upstream.failDownloads("GLTF", 1<<20) // 下载永远 503
 	h := newLifecycleHarness(t, upstream, false, nil)
@@ -1175,6 +1185,7 @@ func TestRealTripoZeroLocalAssetsNeverReadyAndDeadlineFinalizes(t *testing.T) {
 // ── P2：缺同意 → 零付费请求 ──
 
 func TestRealTripoMissingConsentMakesZeroPaidRequests(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	h := newLifecycleHarness(t, upstream, false, nil)
 	// 缺同意：提交期即拒绝（共享评估器），零 convert 调用。
@@ -1202,6 +1213,7 @@ func TestRealTripoMissingConsentMakesZeroPaidRequests(t *testing.T) {
 // ── P2：历史聚合快照不追溯改写、不产生新付费义务 ──
 
 func TestRealTripoLegacyAggregateSnapshotKeepsShapeAndNoNewPaidDuties(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	h := newLifecycleHarness(t, upstream, true, nil)
 	// 历史形状（无 variant_from）：只有一个聚合前缀槽位，不追溯展开。

@@ -78,6 +78,7 @@ func optionIDs(card chat.Choice) []string {
 }
 
 func TestRodinModelIsRiggedByRodinWithoutAsking(t *testing.T) {
+	t.Parallel()
 	h, repo := sourceProviderHarness(t, "auto")
 	result, _ := h.run("process_model", `{"step":"rigging","source_task_id":"rodin-1"}`)
 	if result.Error != "" || len(h.gateway.frozen) != 1 || h.gateway.frozen[0].OfferingID != rigRodin || len(h.cards(repo)) != 0 {
@@ -86,6 +87,7 @@ func TestRodinModelIsRiggedByRodinWithoutAsking(t *testing.T) {
 }
 
 func TestMeshyModelIsStillRiggedByMeshy(t *testing.T) {
+	t.Parallel()
 	h, repo := sourceProviderHarness(t, "auto")
 	result, _ := h.run("process_model", `{"step":"rigging","source_task_id":"model-1"}`)
 	if result.Error != "" || len(h.gateway.frozen) != 1 || h.gateway.frozen[0].OfferingID != rigMeshy || len(h.cards(repo)) != 0 {
@@ -96,6 +98,7 @@ func TestMeshyModelIsStillRiggedByMeshy(t *testing.T) {
 // A Tripo v3.1 Full model keeps the choice between the two Tripo rigging
 // services; Meshy is no longer on the card.
 func TestTripoFullModelAsksOnlyBetweenTheTwoTripoRiggers(t *testing.T) {
+	t.Parallel()
 	h, repo := sourceProviderHarness(t, "auto")
 	result, _ := h.run("process_model", `{"step":"rigging","source_task_id":"tripo-full"}`)
 	if !result.NoSubmission || len(h.gateway.frozen) != 0 || h.content(result)["choice_required"] != true {
@@ -116,6 +119,7 @@ func TestTripoFullModelAsksOnlyBetweenTheTwoTripoRiggers(t *testing.T) {
 // explanation card (Schema text) offers the other services, and its option
 // runs the step in one answer.
 func TestNoSameProviderServiceAsksOnceInsteadOfSubmitting(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"tripo-p2", "tripo-multi", "tripo-old"} {
 		t.Run(source, func(t *testing.T) {
 			h, repo := sourceProviderHarness(t, "auto")
@@ -153,6 +157,7 @@ func TestNoSameProviderServiceAsksOnceInsteadOfSubmitting(t *testing.T) {
 // step runs as before (#839 decision; #700: no card the person would only
 // click through).
 func TestUploadedAndPlatformModelsKeepTheirChoiceWithoutTheCard(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"upload-1", "platform-1"} {
 		for _, arguments := range []string{
 			`{"step":"rigging","source_task_id":"` + source + `"}`,
@@ -175,6 +180,7 @@ func TestUploadedAndPlatformModelsKeepTheirChoiceWithoutTheCard(t *testing.T) {
 // When the selected model is another one, the existing question about the
 // model comes before the explanation card about the service.
 func TestTheModelIsConfirmedBeforeTheExplanationCard(t *testing.T) {
+	t.Parallel()
 	h, repo := sourceProviderHarness(t, "auto")
 	history := []chat.Message{
 		{Role: "assistant", Attachments: []chat.Attachment{
@@ -194,6 +200,7 @@ func TestTheModelIsConfirmedBeforeTheExplanationCard(t *testing.T) {
 // A Rodin model cannot be animated by any service: the existing refusal
 // stays, nothing is submitted and no card is shown.
 func TestRodinModelAnimationKeepsItsPlainRefusal(t *testing.T) {
+	t.Parallel()
 	h, repo := sourceProviderHarness(t, "auto")
 	result, _ := h.run("process_model", `{"step":"animation","source_task_id":"rodin-1","animation_action":"walk"}`)
 	if !result.NoSubmission || len(h.gateway.frozen) != 0 || len(h.cards(repo)) != 0 {
@@ -203,6 +210,7 @@ func TestRodinModelAnimationKeepsItsPlainRefusal(t *testing.T) {
 
 // The person's own words and an explicit offering_id run as given.
 func TestNamedServiceAndExplicitOfferingRunAsGiven(t *testing.T) {
+	t.Parallel()
 	h, repo := sourceProviderHarness(t, "auto")
 	result, _ := h.run("process_model", `{"step":"rigging","source_task_id":"rodin-1","offering_id":"`+rigMeshy+`"}`)
 	if result.Error != "" || len(h.gateway.frozen) != 1 || h.gateway.frozen[0].OfferingID != rigMeshy || len(h.cards(repo)) != 0 {
@@ -223,6 +231,7 @@ func TestNamedServiceAndExplicitOfferingRunAsGiven(t *testing.T) {
 
 // list_session_models offers the same services the tool would run by default.
 func TestSessionModelNextStepsListTheSameProviderServices(t *testing.T) {
+	t.Parallel()
 	h, _ := sourceProviderHarness(t, "auto")
 	raw, err := h.executor.ListSessionModels(context.Background(), "owner-a", "session-a")
 	if err != nil {
@@ -282,6 +291,7 @@ func planSourceProviderHarness(t *testing.T) (*agentPlanHarness, *sqlite.Reposit
 }
 
 func TestPlanRigsAModelWithItsOwnProvider(t *testing.T) {
+	t.Parallel()
 	h, _ := planSourceProviderHarness(t)
 	_, plan := h.propose(`{"source_task_id":"rodin-1","steps":[{"capability":"rigging","parameters":{}}]}`)
 	if len(plan.Steps) != 1 || plan.Steps[0].OfferingID != rigRodin {
@@ -290,6 +300,7 @@ func TestPlanRigsAModelWithItsOwnProvider(t *testing.T) {
 }
 
 func TestPlanWithoutASameProviderServiceAsksOnce(t *testing.T) {
+	t.Parallel()
 	h, repo := planSourceProviderHarness(t)
 	result, err := h.executor.Execute(context.Background(),
 		h.command(`{"source_task_id":"tripo-p2","steps":[{"capability":"rigging","parameters":{}}]}`), nil)
@@ -315,6 +326,7 @@ func TestPlanWithoutASameProviderServiceAsksOnce(t *testing.T) {
 // The card's option keeps the call's use_default_offering: it still settles
 // the plan's other steps, so answering does not reopen their choices.
 func TestPlanCardOptionKeepsTheDefaultAnswer(t *testing.T) {
+	t.Parallel()
 	h, repo := planSourceProviderHarness(t)
 	result, err := h.executor.Execute(context.Background(),
 		h.command(`{"source_task_id":"tripo-p2","use_default_offering":true,"steps":[{"capability":"rigging","parameters":{}}]}`), nil)
@@ -329,6 +341,7 @@ func TestPlanCardOptionKeepsTheDefaultAnswer(t *testing.T) {
 }
 
 func TestPlanOnAnUploadedModelKeepsItsChoiceWithoutTheCard(t *testing.T) {
+	t.Parallel()
 	h, repo := planSourceProviderHarness(t)
 	arguments := `{"source_task_id":"upload-1","steps":[{"capability":"rigging","parameters":{}}]}`
 	result, err := h.executor.Execute(context.Background(), h.command(arguments), nil)
@@ -345,6 +358,7 @@ func TestPlanOnAnUploadedModelKeepsItsChoiceWithoutTheCard(t *testing.T) {
 // A same-provider service the person declined is not planned in place of the
 // one they accepted: the plan asks, as the single-step tool does.
 func TestPlanDoesNotRigWithADeclinedSameProviderService(t *testing.T) {
+	t.Parallel()
 	h, _ := planSourceProviderHarness(t)
 	command := h.command(`{"source_task_id":"rodin-1","steps":[{"capability":"rigging","parameters":{}}]}`)
 	command.History = []chat.Message{
@@ -366,6 +380,7 @@ func TestPlanDoesNotRigWithADeclinedSameProviderService(t *testing.T) {
 // does not ask: the plan runs the source's own provider, as the single-step
 // tool does.
 func TestPlanRigsWithTheSameProviderWhenAnotherProviderIsDeclined(t *testing.T) {
+	t.Parallel()
 	h, _ := planSourceProviderHarness(t)
 	arguments := `{"source_task_id":"rodin-1","steps":[{"capability":"rigging","parameters":{}}]}`
 	command := h.command(arguments)
@@ -392,6 +407,7 @@ func TestPlanRigsWithTheSameProviderWhenAnotherProviderIsDeclined(t *testing.T) 
 // switch. The two plans differ here on purpose
 // (docs/architecture/07-generation-processing.md).
 func TestPlanStepThatMakesNoModelPassesItsOwnProviderOn(t *testing.T) {
+	t.Parallel()
 	h, _ := planSourceProviderHarness(t)
 	result, err := h.executor.Execute(context.Background(), h.command(
 		`{"source_task_id":"rodin-1","steps":[{"capability":"analyze-printability","parameters":{}},{"capability":"rigging","parameters":{}}]}`), nil)

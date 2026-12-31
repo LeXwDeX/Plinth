@@ -148,6 +148,7 @@ func readAsset(t *testing.T, h *harness, task generation.Task, asset generation.
 }
 
 func TestDeclaredIdenticalClaimsAreDownloadedOnce(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name                        string
 		modelID, convertedID, named string
@@ -202,6 +203,7 @@ func TestDeclaredIdenticalClaimsAreDownloadedOnce(t *testing.T) {
 // locator (a role-specific check, a binding in the claim's metadata), so the
 // kernel never merges downloads on its own.
 func TestEqualLocatorsWithoutADeclarationAreDownloadedPerClaim(t *testing.T) {
+	t.Parallel()
 	adapter := newDeclaredClaimsAdapter(validGLB("no declaration"), gltfSlots("m-model", "c-convert", ""))
 	harness := newHarness(t, adapter, nil)
 	task := succeeded(t, harness, submitTripoGLTF(t, harness))
@@ -213,6 +215,7 @@ func TestEqualLocatorsWithoutADeclarationAreDownloadedPerClaim(t *testing.T) {
 // A declaration that names nothing usable is ignored, not an error: the claims are
 // downloaded as before.
 func TestADeclarationNamingNoUsableClaimIsIgnored(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name  string
 		claim func(claims []generation.ArtifactClaim)
@@ -251,6 +254,7 @@ func TestADeclarationNamingNoUsableClaimIsIgnored(t *testing.T) {
 // and the retry are the same as without a declaration; the retry just needs one
 // download fewer.
 func TestAFailedFirstDownloadLeavesTheOtherClaimToDownloadItself(t *testing.T) {
+	t.Parallel()
 	shared := validGLB("retry")
 	adapter := newDeclaredClaimsAdapter(shared, gltfSlots("m-model", "c-convert", "model"))
 	adapter.failFirst = 1
@@ -388,6 +392,7 @@ func runDeclaredTask(t *testing.T, adapter generation.ProviderPort, offering gen
 // A copy is not a pass: the slot it fills is written with its own limit and
 // refuses what its contract refuses, exactly as if its file had been downloaded.
 func TestACopiedSlotIsCheckedAgainstItsOwnContract(t *testing.T) {
+	t.Parallel()
 	shared := validGLB("narrow slot")
 	adapter := newDeclaredClaimsAdapter(shared, gltfSlots("a-model", "z-convert", "converted"))
 	task, store := runNarrowSlotTask(t, adapter, int64(len(shared))-1)
@@ -416,6 +421,7 @@ func TestACopiedSlotIsCheckedAgainstItsOwnContract(t *testing.T) {
 // slot is stored first here, is refused, and so serves nobody. It may be skipped
 // for its size, since a refusal that fails the task ends the pass (#1395).
 func TestASlotThatWasNotStoredServesNoOtherClaim(t *testing.T) {
+	t.Parallel()
 	shared := validGLB("narrow first")
 	adapter := newDeclaredClaimsAdapter(shared, gltfSlots("z-model", "a-convert", "model"))
 	offering := narrowSlotOffering(int64(len(shared)) - 1)
@@ -432,6 +438,7 @@ func TestASlotThatWasNotStoredServesNoOtherClaim(t *testing.T) {
 
 // The same pair, when both slots accept the file, is one download and two records.
 func TestCopiedSlotsOfAWiderContractAreStoredOnce(t *testing.T) {
+	t.Parallel()
 	shared := validGLB("wide slots")
 	adapter := newDeclaredClaimsAdapter(shared, gltfSlots("a-model", "z-convert", "converted"))
 	task, store := runNarrowSlotTask(t, adapter, 1<<20)

@@ -123,6 +123,7 @@ func submitMeshyText(t *testing.T, h *harness, prompt string) generation.Task {
 // deadline, and one that reported a deadline inside the Plinth window stays
 // refetchable until then. Past it the refetch is closed.
 func TestUpstreamResultExpiryRefetchWindowFollowsTheUpstreamDeadline(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	t.Run("no upstream deadline keeps the declared window", func(t *testing.T) {
 		h, store, _ := newRetentionHarness(t)
@@ -181,6 +182,7 @@ func TestUpstreamResultExpiryRefetchWindowFollowsTheUpstreamDeadline(t *testing.
 // the refetch ends with the Schema's expired text, and the source is closed
 // with the reason "expired" instead of offering another read that cannot work.
 func TestUpstreamResultExpiryRefetchStopsWhenTheUpstreamReportsTheFilesExpired(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h, store, port := newRetentionHarness(t)
 	store.setFailing(true)
@@ -222,6 +224,7 @@ func TestUpstreamResultExpiryRefetchStopsWhenTheUpstreamReportsTheFilesExpired(t
 // source is closed as expired without a future available_until, and the
 // deadline is shown again once it has passed.
 func TestUpstreamResultExpiryEarlyExpiryShowsNoFutureDeadline(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h, store, port := newRetentionHarness(t)
 	deadline := h.clock.Now().Add(8 * 24 * time.Hour)
@@ -254,6 +257,7 @@ func TestUpstreamResultExpiryEarlyExpiryShowsNoFutureDeadline(t *testing.T) {
 // itself says the files are gone. The task ends with the expired text at once;
 // the three materialization passes are not spent on files that cannot come.
 func TestUpstreamResultExpiryCompletedObservationFailsWithoutRetries(t *testing.T) {
+	t.Parallel()
 	h, _, port := newRetentionHarness(t)
 	port.set(func(p *retentionPort) { p.expired = true })
 	task := submitMeshyText(t, h, "stool")
@@ -269,6 +273,7 @@ func TestUpstreamResultExpiryCompletedObservationFailsWithoutRetries(t *testing.
 // Downloads fail, then the claim refresh learns that the files expired: the
 // retry loop stops there. The source is closed as expired for refetch too.
 func TestUpstreamResultExpiryMaterializationRetryStopsAtTheRefresh(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h, _, port := newRetentionHarness(t)
 	port.set(func(p *retentionPort) { p.failDownloads, p.expireOnFailedDownload = true, true })

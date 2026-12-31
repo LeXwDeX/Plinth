@@ -29,6 +29,7 @@ func (resolver refusingReferences) Resolve(context.Context, references.Reference
 // the generic "生成异常" that reads like a model fault; nothing is submitted
 // and the turn is not marked failed.
 func TestReferenceRefusalReachesAgentWithItsReason(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -96,6 +97,7 @@ func TestReferenceRefusalReachesAgentWithItsReason(t *testing.T) {
 // and the preserved model-input codes. The model-input reason is the existing
 // error.* Schema message, never the raw diagnostic.
 func TestSchemaUnavailableAndModelInputRefusalsReachTheAgent(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -180,6 +182,7 @@ func TestSchemaUnavailableAndModelInputRefusalsReachTheAgent(t *testing.T) {
 // #358: a kernel diagnostic (an internal dependency parameter name) is never
 // returned to the Agent; the public invalid-parameters copy replaces it.
 func TestKernelDiagnosticNeverReachesTheAgent(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

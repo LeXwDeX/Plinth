@@ -35,6 +35,7 @@ func assertThumbnailRejected(t *testing.T, task generation.Task) {
 }
 
 func TestRejectedBackgroundThumbnailSettlesAtSuccess576(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	adapter.thumbnail = rejectedThumbnail()
 	h := newHistoricalPostSuccessHarness(t, adapter, filepath.Join(t.TempDir(), "ps-rejected-thumbnail.db"))
@@ -69,6 +70,7 @@ func TestRejectedBackgroundThumbnailSettlesAtSuccess576(t *testing.T) {
 }
 
 func TestRejectedLateThumbnailSettlesInPostSuccess576(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	adapter.omitThumbnail = true
 	adapter.lateThumbnail = rejectedThumbnail()
@@ -93,6 +95,7 @@ func TestRejectedLateThumbnailSettlesInPostSuccess576(t *testing.T) {
 // A thumbnail the store accepts still lands ready: the rule only settles
 // refusals.
 func TestAcceptedLateThumbnailStillLandsReady576(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	adapter.omitThumbnail = true
 	adapter.lateThumbnail = postSuccessThumbnailPNG()

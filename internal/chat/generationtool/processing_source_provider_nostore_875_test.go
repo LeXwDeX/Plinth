@@ -13,6 +13,7 @@ import (
 // must not tell the Agent it is: it fails with nothing submitted, and the
 // Schema text that says the card is on screen is never returned.
 func TestSourceProviderExplanationWithoutACardStoreFailsInsteadOfClaimingACard_875(t *testing.T) {
+	t.Parallel()
 	h, _ := sourceProviderHarness(t, "auto")
 	h.executor.SetChoices(nil)
 	command := chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a",

@@ -34,6 +34,7 @@ func (g geminiStubInputs) Resolve(context.Context, generation.OwnerID, generatio
 // left the default Product Schema in #1124; its registration and wire format stay
 // under contract test against the test-declared connection of catalogtest.
 func TestGeminiCurrentProtocolThroughApplication(t *testing.T) {
+	t.Parallel()
 	c := catalogtest.LoadDefaultWithGeminiChatImages(t)
 	// A real opaque PNG: the Gemini reference parameter declares alpha_flatten (#271), which decodes
 	// its source and passes an opaque one through byte for byte.
@@ -118,6 +119,7 @@ func TestGeminiCurrentProtocolThroughApplication(t *testing.T) {
 // missing, instead of sending the key to a guessed address. The connection is
 // the test-declared one of catalogtest (#1124).
 func TestGeminiKeyWithoutBaseURLIsNotRegistered(t *testing.T) {
+	t.Parallel()
 	c := catalogtest.LoadDefaultWithGeminiChatImages(t)
 	var logs bytes.Buffer
 	registry := providers.NewRegistry()

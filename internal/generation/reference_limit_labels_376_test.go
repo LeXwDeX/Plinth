@@ -26,6 +26,7 @@ import (
 const labelledOffering = "hyper3d/rodin-gen-2.5/image-to-3d"
 
 func TestDirectPreparationCutsTheMarksWithThePictures(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	base, err := catalog.LoadDefault()

@@ -48,6 +48,7 @@ func forbiddenKernelImports(
 }
 
 func TestKernelBoundaryGuardClassifiesForbiddenAndLegalImports(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		source string
@@ -138,6 +139,7 @@ const providerLabel = "github.com/LeXwDeX/Plinth/internal/providers/tripo"
 }
 
 func TestKernelBoundaryGuardFailsClosedOnUnparsableSource(t *testing.T) {
+	t.Parallel()
 	violations, err := forbiddenKernelImports(
 		token.NewFileSet(),
 		"synthetic.go",
@@ -149,6 +151,7 @@ func TestKernelBoundaryGuardFailsClosedOnUnparsableSource(t *testing.T) {
 }
 
 func TestKernelProductionFilesDoNotImportProviderImplementations(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

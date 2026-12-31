@@ -7,6 +7,7 @@ import (
 )
 
 func TestConfigSourceDoesNotOwnEnvironmentBindingsOrDefaults(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile("config.go")
 	if err != nil {
 		t.Fatal(err)

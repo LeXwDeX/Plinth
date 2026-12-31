@@ -30,6 +30,7 @@ func (fixture *projectPictureFixture1283) unavailable1300(t *testing.T, sessionI
 // goes, or when the session moves to another project. The board names exactly
 // those layers, and registering the picture again makes it usable again.
 func TestBoardNamesThePicturesTheAgentDoesNotGet1300(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fixture := newProjectPictureFixture1283(t)
 	fixture.save(t, "owner-a", fixture.boardID, fixture.frame(),
@@ -73,6 +74,7 @@ func TestBoardNamesThePicturesTheAgentDoesNotGet1300(t *testing.T) {
 // #1300: a board sent as the turn's picture records the Task of a project
 // picture another session made, and still no picture the project does not name.
 func TestBoardSnapshotRecordsProjectSources1300(t *testing.T) {
+	t.Parallel()
 	fixture := newProjectPictureFixture1283(t)
 	fixture.save(t, "owner-a", fixture.boardID, fixture.frame(), pictureNode1283("asset", "asset-task", 1))
 	snapshot := fixture.upload(t, "owner-a")
@@ -97,6 +99,7 @@ func TestBoardSnapshotRecordsProjectSources1300(t *testing.T) {
 // Picking and rejecting stay with the session's own pictures (#1300): a project
 // picture of another session is refused as a candidate, so the page can say why.
 func TestProjectPictureIsNotACandidate1300(t *testing.T) {
+	t.Parallel()
 	fixture := newProjectPictureFixture1283(t)
 	ctx := context.Background()
 	if _, err := fixture.chat.PickCandidate(ctx, "owner-a", fixture.session, claim1283("asset-task")); !errors.Is(err, chat.ErrPickRejected) {
@@ -109,6 +112,7 @@ func TestProjectPictureIsNotACandidate1300(t *testing.T) {
 
 // A storage outage is an error, not a picture the Agent does not get (#1300).
 func TestStorageOutageNamesNoPicture1300(t *testing.T) {
+	t.Parallel()
 	fixture := newProjectPictureFixture1283(t)
 	fixture.save(t, "owner-a", fixture.boardID, fixture.frame(), pictureNode1283("asset", "asset-task", 1))
 	fixture.unavailable1300(t, fixture.session)

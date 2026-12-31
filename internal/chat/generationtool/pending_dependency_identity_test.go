@@ -10,6 +10,7 @@ import (
 )
 
 func TestPendingCardPrivateSourceIdentityAndLegacyGolden(t *testing.T) {
+	t.Parallel()
 	p := generation.PreparedInput{Capability: generation.ImageTo3D, OfferingID: "meshy/processing/rigging", OfferingRevision: "frozen", NormalizedInput: json.RawMessage(`{"source_task":"source"}`), Dependencies: []generation.PreparedInputDependency{{Parameter: "source_task", TaskID: "source"}}}
 	// Captured from the unchanged 486ba44a implementation via an offline overlay.
 	legacy := "0e2c846ac59f3155adede75f5334d5182936533d370656174361720776e53db5"

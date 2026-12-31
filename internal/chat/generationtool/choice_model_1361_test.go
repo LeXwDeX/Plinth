@@ -101,6 +101,7 @@ func imageStep1361(capability, model string) chat.ChoiceStep {
 // The reported case: the option said "redraw" as an edit of the picture, the
 // Agent redrew without one, and the person had to pick again.
 func TestARedrawRunsWithOrWithoutTheReferencePicture_1362(t *testing.T) {
+	t.Parallel()
 	run := pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), nano31361+"image-to-image")
 	run.wantRun(run.call("call-1", "refine_image", textOnly1361, chat.TurnOptions{}), nano31361+"text-to-image")
 
@@ -112,6 +113,7 @@ func TestARedrawRunsWithOrWithoutTheReferencePicture_1362(t *testing.T) {
 // The session's own picture model is a gateway one without native credits: its
 // card shows the estimate, and the other shape at the same estimate runs too.
 func TestARedrawOnAGatewayModelRuns_1362(t *testing.T) {
+	t.Parallel()
 	const gateway = "gemini/gemini-nano-banana-3/"
 	run := pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), gateway+"image-to-image")
 	run.gateway.unavailable = nil
@@ -121,6 +123,7 @@ func TestARedrawOnAGatewayModelRuns_1362(t *testing.T) {
 // #549 stays: the other shape is no way to a dearer picture, to a second
 // model, to another tool or to a 3D step.
 func TestTheOtherImageShapeIsNoWayAroundTheCard_1362(t *testing.T) {
+	t.Parallel()
 	// The card showed 3 credits; the call would run Nano Banana 3 (4).
 	run := pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), nano31361+"image-to-image")
 	run.showed("3")
@@ -140,6 +143,7 @@ func TestTheOtherImageShapeIsNoWayAroundTheCard_1362(t *testing.T) {
 // A run that waits on its approval card is the one run of the option, in
 // whichever shape: a second call raises no second card.
 func TestTheOtherImageShapeStillRunsOnce_1362(t *testing.T) {
+	t.Parallel()
 	run := pickedCard1361(t, "manual", imageStep1361("image-to-image", ""), nano31361+"image-to-image")
 	first := run.call("call-1", "refine_image", textOnly1361, chat.TurnOptions{})
 	if len(run.gateway.frozen) != 1 || strings.Contains(first.AgentContent, correct1361) {
@@ -154,6 +158,7 @@ func TestTheOtherImageShapeStillRunsOnce_1362(t *testing.T) {
 // The option said "Meshy 7.5" and the card quoted it: that
 // model runs, whether or not the Agent repeats it, and another one does not.
 func TestThePickedOptionRunsTheModelItNames_1361(t *testing.T) {
+	t.Parallel()
 	step := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: "meshy-7.5"}
 	// The purpose would recommend Tripo P2: the model of the card wins.
 	game := chat.TurnOptions{ProductionBrief: chat.ProductionBrief{"purpose": json.RawMessage(`"game_character"`)}}
@@ -183,6 +188,7 @@ func TestThePickedOptionRunsTheModelItNames_1361(t *testing.T) {
 // A model that went away, or that the person locked out after the card opened,
 // is said so; nothing else runs in its place.
 func TestThePickedModelIsNeverReplaced_1361(t *testing.T) {
+	t.Parallel()
 	step := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d", Model: "meshy-7.5"}
 	run := pickedCard1361(t, "auto", step, meshy71x1361)
 	run.gateway.unavailable[meshy71x1361] = true
@@ -196,6 +202,7 @@ func TestThePickedModelIsNeverReplaced_1361(t *testing.T) {
 // server could not match. The session's model runs as before; a model the
 // Agent names itself runs only within the price the person saw.
 func TestAnOptionWithoutAModelKeepsItsPrice_1361(t *testing.T) {
+	t.Parallel()
 	step := chat.ChoiceStep{Tool: "create_model_3d", Capability: "text-to-3d"}
 	run := pickedCard1361(t, "auto", step, tripoP2x1361)
 	run.wantRun(run.call("call-1", "create_model_3d", textOnly1361, chat.TurnOptions{}), tripoH3x1361)
@@ -216,6 +223,7 @@ func TestAnOptionWithoutAModelKeepsItsPrice_1361(t *testing.T) {
 // A processing tool takes its service as offering_id: the option's one runs
 // without a second card asking for the service, and another one is refused.
 func TestThePickedOptionRunsTheServiceItNames_1361(t *testing.T) {
+	t.Parallel()
 	const meshyTexture, tripoTexture = "meshy/processing/retexture", "tripo/processing/texture"
 	picked := func(model string) *cardRun1361 {
 		run := pickedCard1361(t, "auto", chat.ChoiceStep{Tool: "retexture_model", Capability: "retexture", Model: model}, generation.OfferingID(model))
@@ -238,6 +246,7 @@ func TestThePickedOptionRunsTheServiceItNames_1361(t *testing.T) {
 
 // A Catalog written before the correction text keeps the #549 wording.
 func TestAMismatchWithoutItsTextUsesTheOldRefusal_1361(t *testing.T) {
+	t.Parallel()
 	run := pickedCard1361(t, "auto", imageStep1361("image-to-image", ""), nano31361+"image-to-image")
 	run.showed("3")
 	run.scope.MismatchCorrection = ""
@@ -247,6 +256,7 @@ func TestAMismatchWithoutItsTextUsesTheOldRefusal_1361(t *testing.T) {
 // The option's text describes the model it works on by its maker. That is no
 // request for another service than the one the card priced: the click runs it.
 func TestThePickedServiceOutranksABrandInTheOptionText_1361(t *testing.T) {
+	t.Parallel()
 	const tripoTexture = "tripo/processing/texture"
 	run := pickedCard1361(t, "auto", chat.ChoiceStep{Tool: "retexture_model", Capability: "retexture", Model: tripoTexture}, tripoTexture)
 	for _, task := range tripoProcessingTasks(run.processingHarness) {

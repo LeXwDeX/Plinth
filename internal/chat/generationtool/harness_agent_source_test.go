@@ -50,6 +50,7 @@ func agentHarness(t *testing.T) (*processingHarness, chat.ToolCommand) {
 }
 
 func TestAgentHarnessChoosesSecondRealCandidateAndRestoresFrozenScope(t *testing.T) {
+	t.Parallel()
 	h, command := agentHarness(t)
 	raw, _ := json.Marshal(command.Options.Harness)
 	var frozen resolve.Snapshot
@@ -84,6 +85,7 @@ func TestAgentHarnessChoosesSecondRealCandidateAndRestoresFrozenScope(t *testing
 }
 
 func TestAgentHarnessInvalidOrAmbiguousSourceNeverPrepares(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		`{"parameters":{"prompt":"wood"}}`,
 		`{"source":"{\"task_id\":\"model-2\",\"asset_id\":\"model-2-glb\"}","parameters":{"prompt":"wood"}}`,
@@ -114,6 +116,7 @@ type sourceSchemaTransport func(*http.Request) (*http.Response, error)
 func (f sourceSchemaTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestAgentHarnessFrozenToolSchemaDeclaresNestedSourceObject(t *testing.T) {
+	t.Parallel()
 	_, command := agentHarness(t)
 	var schema struct {
 		Type       string                     `json:"type"`
@@ -207,6 +210,7 @@ func TestAgentHarnessFrozenToolSchemaDeclaresNestedSourceObject(t *testing.T) {
 }
 
 func TestAgentHarnessCurrentSourceMutationNeverPrepares(t *testing.T) {
+	t.Parallel()
 	for name, mutate := range map[string]func(*generation.Task){
 		"owner":    func(t *generation.Task) { t.OwnerID = "other" },
 		"session":  func(t *generation.Task) { t.SessionID = "other" },
@@ -233,6 +237,7 @@ func TestAgentHarnessCurrentSourceMutationNeverPrepares(t *testing.T) {
 }
 
 func TestFixedHarnessRejectsEvenIdenticalTopLevelSource(t *testing.T) {
+	t.Parallel()
 	h, c := activeHarness(t)
 	c.Call.Arguments = []byte(`{"source":{"task_id":"model-1","asset_id":"model-1-glb"},"parameters":{"prompt":"wood"}}`)
 	result, err := h.executor.Execute(context.Background(), c, nil)
@@ -242,6 +247,7 @@ func TestFixedHarnessRejectsEvenIdenticalTopLevelSource(t *testing.T) {
 }
 
 func TestDetachedAgentSourceUsesOriginalTurnScopeAndPreparedIdentity(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"valid", "missing-snapshot", "binding", "hash", "offering", "pair", "changed-source", "deleted"} {
 		t.Run(kind, func(t *testing.T) {
 			h, c := agentHarness(t)
@@ -304,6 +310,7 @@ func wildcardAgentHarness(t *testing.T) (*processingHarness, chat.ToolCommand) {
 }
 
 func TestWildcardAgentUsesExistingNativeOrCrossProviderAssetRoute(t *testing.T) {
+	t.Parallel()
 	for _, id := range []string{"model-1", "tripo-1"} {
 		t.Run(id, func(t *testing.T) {
 			h, c := wildcardAgentHarness(t)
@@ -351,6 +358,7 @@ func TestWildcardAgentUsesExistingNativeOrCrossProviderAssetRoute(t *testing.T) 
 }
 
 func TestWildcardAgentRejectsIncompatibleAssetAndChangedPermission(t *testing.T) {
+	t.Parallel()
 	t.Run("format", func(t *testing.T) {
 		h, c := wildcardAgentHarness(t)
 		task := h.gateway.tasks["tripo-1"]
@@ -380,6 +388,7 @@ func TestWildcardAgentRejectsIncompatibleAssetAndChangedPermission(t *testing.T)
 }
 
 func TestWildcardAgentApprovalRechecksScopeAndOriginalAsset(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"permission", "asset", "offering"} {
 		t.Run(change, func(t *testing.T) {
 			h, c := wildcardAgentHarness(t)
@@ -416,6 +425,7 @@ func TestWildcardAgentApprovalRechecksScopeAndOriginalAsset(t *testing.T) {
 }
 
 func TestDetachedHistoricalZeroBindingRequiresNoHarnessSnapshot(t *testing.T) {
+	t.Parallel()
 	h, _ := activeHarness(t)
 	p := generation.PreparedInput{ID: "prepared", OwnerID: "owner-a", SessionID: "session-a", InputHash: "hash", OfferingID: "old", OfferingRevision: "old"}
 	op := generationtool.Operation{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a", PreparedInputID: p.ID, PreparedInputHash: p.InputHash, OfferingID: p.OfferingID, OfferingRevision: p.OfferingRevision}

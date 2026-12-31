@@ -55,6 +55,7 @@ func TestCapabilityDomainValidationOwnsSyntaxNotCatalogContents(t *testing.T) {
 // B8 按数量计费：声明 unit 参数时按用户选择张数乘算单件价；
 // 缺失/非法输入按单件价（展示口径），提交期额外积分仍走成本评估器。
 func TestOfferingEstimateTotalCreditsMultipliesUnitParameter(t *testing.T) {
+	t.Parallel()
 	offering := Offering{
 		EstimatedCredits:              6,
 		EstimatedCreditsUnitParameter: "n",

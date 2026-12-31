@@ -22,6 +22,7 @@ func savedModel(id, variant string) Asset {
 }
 
 func TestBindModelSourcePrefersTheTaskRouteForTheSameProvider(t *testing.T) {
+	t.Parallel()
 	offering := modelSourceOffering(
 		Parameter{Name: "source_task", Type: "task", Semantic: schema.SemanticSourceTask,
 			SameProvider: true, TaskCapabilities: []Capability{"text-to-3d"}},
@@ -43,6 +44,7 @@ func TestBindModelSourcePrefersTheTaskRouteForTheSameProvider(t *testing.T) {
 }
 
 func TestBindModelSourceOrdersAssetVariantsByPreference(t *testing.T) {
+	t.Parallel()
 	offering := modelSourceOffering(Parameter{Name: "source_asset", Type: "asset", Semantic: schema.SemanticSourceAsset,
 		MediaTypes: []string{"model/*"}, MaxBytes: 1000})
 	task := modelSourceTask("vendor", "text-to-3d", savedModel("a-obj", "obj"), savedModel("a-fbx", "fbx"), savedModel("a-glb", "glb"))
@@ -65,6 +67,7 @@ func TestBindModelSourceOrdersAssetVariantsByPreference(t *testing.T) {
 // job of its own, so only its saved assets may feed a step. The kernel already
 // rejects an upstream dependency on it; the binder must not emit one either.
 func TestBindModelSourceOnlyUsesSavedAssetsForLocalDeliveryCompletion(t *testing.T) {
+	t.Parallel()
 	model := savedModel("a1", "glb")
 	model.TaskID = "task-1"
 	model.SHA256 = strings.Repeat("a", 64)
@@ -98,6 +101,7 @@ func TestBindModelSourceOnlyUsesSavedAssetsForLocalDeliveryCompletion(t *testing
 }
 
 func TestBindModelSourceRejectsUnusableSources(t *testing.T) {
+	t.Parallel()
 	taskOnly := modelSourceOffering(Parameter{Name: "source_task", Type: "task", Semantic: schema.SemanticSourceTask,
 		SameProvider: true, TaskCapabilities: []Capability{"rigging"}})
 	ready := savedModel("a1", "glb")

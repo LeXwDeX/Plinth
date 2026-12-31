@@ -53,6 +53,7 @@ func (h *processingHarness) runLocked3D(call string, brief chat.ProductionBrief,
 // neither recommends nor overrides. Its face limit used to default to two
 // million; the budget now bounds it, with the purpose's provenance.
 func TestLockedModelOutsideThePurposeTakesItsTriangleBudget(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result := h.runLocked3D("call-locked", purposeBrief(t, map[string]any{"purpose": "game_prop"}), nil)
 	if len(h.gateway.frozen) != 1 || h.gateway.frozen[0].OfferingID != "tripo/tripo-v3.1-full/text-to-3d" {
@@ -72,6 +73,7 @@ func TestLockedModelOutsideThePurposeTakesItsTriangleBudget(t *testing.T) {
 
 // The brief's own triangle budget replaces the purpose's maximum.
 func TestBriefTriangleBudgetBoundsTheFaceLimit(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.runLocked3D("call-brief", purposeBrief(t, map[string]any{"purpose": "game_prop", "triangle_budget": 5000}), nil)
 	if limit := h.frozenInput(0)["face_limit"]; limit != float64(5000) {
@@ -81,6 +83,7 @@ func TestBriefTriangleBudgetBoundsTheFaceLimit(t *testing.T) {
 
 // Without a brief nothing bounds the step: the Offering default applies.
 func TestNoBriefLeavesTheOfferingDefault(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result := h.runLocked3D("call-free", nil, nil)
 	if _, set := h.frozenInput(0)["face_limit"]; set {
@@ -95,6 +98,7 @@ func TestNoBriefLeavesTheOfferingDefault(t *testing.T) {
 // value is over it and what the purpose allows, so the Agent can tell the
 // person.
 func TestExplicitValueOverTheBudgetIsKeptAndReported(t *testing.T) {
+	t.Parallel()
 	// auto submits and reports the finished step; manual stops at the
 	// approval card, whose waiting result carries the same note.
 	for _, test := range []struct{ mode, status string }{{"auto", ""}, {"manual", "awaiting_approval"}} {
@@ -139,6 +143,7 @@ func TestExplicitValueOverTheBudgetIsKeptAndReported(t *testing.T) {
 // inside the budget) rather than the 300000-face default or the budget's own
 // fallback of the purpose's upper bound (20000), which this test pinned before.
 func TestNamedModelTakesTheTextureAndTriangleBudget(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	command := chat.ToolCommand{OwnerID: "owner-a", SessionID: "session-a", AssistantMessageID: "turn-a",
 		Call: agents.ToolCall{ID: "call-named", Name: "create_model_3d",
@@ -179,6 +184,7 @@ func TestNamedModelTakesTheTextureAndTriangleBudget(t *testing.T) {
 // retexture the Agent leaves open now takes the purpose's limit; an 8K it asks
 // for is kept and reported.
 func TestRetextureTakesThePurposeTextureLimit(t *testing.T) {
+	t.Parallel()
 	options := chat.TurnOptions{ProductionBrief: purposeBrief(t, map[string]any{"purpose": "game_prop"})}
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result, _ := h.runWith("owner-a", "session-a", "retexture_model",
@@ -205,6 +211,7 @@ func TestRetextureTakesThePurposeTextureLimit(t *testing.T) {
 // A Meshy remesh face is a quad unless the step says otherwise: the Schema's
 // output estimate counts it as two triangles, so the budget halves the target.
 func TestRemeshTargetCountsQuadsAgainstTheTriangleBudget(t *testing.T) {
+	t.Parallel()
 	options := chat.TurnOptions{ProductionBrief: purposeBrief(t, map[string]any{"purpose": "game_prop"})}
 	for _, test := range []struct {
 		arguments string
@@ -227,6 +234,7 @@ func TestRemeshTargetCountsQuadsAgainstTheTriangleBudget(t *testing.T) {
 // A processing plan freezes the budget's values into its steps and says which
 // value the Agent planned over the budget.
 func TestProcessingPlanStepsFollowThePurposeBudget(t *testing.T) {
+	t.Parallel()
 	brief := purposeBrief(t, map[string]any{"purpose": "game_prop"})
 	propose := func(h *agentPlanHarness, arguments string) map[string]any {
 		t.Helper()
@@ -266,6 +274,7 @@ func TestProcessingPlanStepsFollowThePurposeBudget(t *testing.T) {
 // brief budget below the Offering's minimum face limit, so the step runs at
 // that minimum) is named on the plan.
 func TestPlanStepPurposeBudgetNoteNamesValuesTheBudgetCannotBound(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	product, err := catalog.LoadDefault()
 	if err != nil {

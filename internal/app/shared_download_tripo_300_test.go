@@ -147,6 +147,7 @@ func slotsOf(t *testing.T, task generation.Task) (model, gltf, fbx generation.As
 }
 
 func TestTripoGltfExportIsDownloadedOnceForTheModelAndConvertedSlots(t *testing.T) {
+	t.Parallel()
 	harness, log := newDownloadCountingHarness(t, "test-key")
 	task := gameSetTask(t, harness, "shared-download-300")
 	slotsOf(t, task)
@@ -175,6 +176,7 @@ func TestTripoGltfExportIsDownloadedOnceForTheModelAndConvertedSlots(t *testing.
 // stores it for the other: still one file served, two records, a retry that costs no
 // extra download.
 func TestTripoSharedDownloadSurvivesExpiredSignedURLs(t *testing.T) {
+	t.Parallel()
 	harness, log := newDownloadCountingHarness(t, "artifact-expired-2")
 	task := gameSetTask(t, harness, "shared-download-300-expired")
 	model, gltf, _ := slotsOf(t, task)

@@ -34,6 +34,7 @@ func meshyImageHistory() []chat.Message {
 // model, must reach the same answer instead of reporting that no service
 // accepts it because the handle happened to record the 3MF file.
 func TestModelHandleBindsTheSameFileThePanelBinds(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 		return []generation.Task{meshyImageTask(h)}
 	})
@@ -56,6 +57,7 @@ func TestModelHandleBindsTheSameFileThePanelBinds(t *testing.T) {
 // An explicit file the Agent names keeps its own contract: the 3MF package is
 // not a GLB, so Smart Segmentation is refused and nothing is swapped silently.
 func TestExplicitSourceAssetIsNotReplaced(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 		return []generation.Task{meshyImageTask(h)}
 	})
@@ -66,6 +68,7 @@ func TestExplicitSourceAssetIsNotReplaced(t *testing.T) {
 
 // The plan tool freezes the same source file the panel's plan uses.
 func TestPlanFromAModelHandleUsesThePanelsFile(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "auto", false)
 	h.gateway.tasks["meshy71-1"] = meshyImageTask(h.processingHarness)
 	command := h.command(`{"source_task_id":"@model1","steps":[{"capability":"mesh-segmentation","parameters":{}}]}`)

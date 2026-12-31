@@ -38,6 +38,7 @@ func orderedReferenceTask(t *testing.T, declared bool) generation.Task {
 // not fall back to the default view for the others. A historical snapshot
 // keeps pairing every picture as before.
 func TestCompareModelReferencePairsOnlyTheFrontOfAnOrderedStep(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name     string
 		declared bool

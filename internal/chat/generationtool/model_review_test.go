@@ -305,6 +305,7 @@ func reviewNumber(t *testing.T, payload map[string]any, path ...string) float64 
 }
 
 func TestModelReviewInspectReturnsTheSavedModelsReport(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -348,6 +349,7 @@ func TestModelReviewInspectReturnsTheSavedModelsReport(t *testing.T) {
 }
 
 func TestModelReviewInspectTruncatesThePartListButReportsTheTotal(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 3)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -371,6 +373,7 @@ func TestModelReviewInspectTruncatesThePartListButReportsTheTotal(t *testing.T) 
 }
 
 func TestModelReviewRefusesAForeignOrUnfinishedSource(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	cases := []struct {
 		name  string
@@ -431,6 +434,7 @@ func TestModelReviewRefusesAForeignOrUnfinishedSource(t *testing.T) {
 }
 
 func TestModelReviewResolvesHandlesAndTheSelectedModel(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -472,6 +476,7 @@ func TestModelReviewResolvesHandlesAndTheSelectedModel(t *testing.T) {
 }
 
 func TestModelReviewRefusesAnExplicitFileThatIsNotAReadableGLB(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	loaded := reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded)
 	notGLB := loaded
@@ -589,6 +594,7 @@ func TestModelReviewRefusesAnExplicitFileThatIsNotAReadableGLB(t *testing.T) {
 }
 
 func TestModelReviewRenderStoresEachViewAndReportsItsPicture(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -644,6 +650,7 @@ func TestModelReviewRenderStoresEachViewAndReportsItsPicture(t *testing.T) {
 }
 
 func TestModelReviewRenderCapsSizeAtTheSchemaMaximum(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -661,6 +668,7 @@ func TestModelReviewRenderCapsSizeAtTheSchemaMaximum(t *testing.T) {
 }
 
 func TestModelReviewRenderRefusesBadOrExhaustedCallsBeforeReadingTheModel(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	cases := []struct {
 		name   string
@@ -766,6 +774,7 @@ func TestModelReviewRenderRefusesBadOrExhaustedCallsBeforeReadingTheModel(t *tes
 }
 
 func TestModelReviewRenderReportsAStorageFailureWithoutFailingTheCall(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -789,6 +798,7 @@ func TestModelReviewRenderReportsAStorageFailureWithoutFailingTheCall(t *testing
 }
 
 func TestModelReviewRenderSaysWhenTheAgentCannotSeeItsPictures(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -807,6 +817,7 @@ func TestModelReviewRenderSaysWhenTheAgentCannotSeeItsPictures(t *testing.T) {
 }
 
 func TestModelReviewComparePutsTheModelsSideBySideAndReportsTheDifference(t *testing.T) {
+	t.Parallel()
 	small := reviewModelGLB(t, 1, 1)
 	large := reviewModelGLB(t, 2, 1)
 	gateway := newReviewGateway(
@@ -859,6 +870,7 @@ func TestModelReviewComparePutsTheModelsSideBySideAndReportsTheDifference(t *tes
 }
 
 func TestModelReviewCompareRequiresExactlyTwoModels(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -877,6 +889,7 @@ func TestModelReviewCompareRequiresExactlyTwoModels(t *testing.T) {
 }
 
 func TestModelReviewToolsReportUnavailableWithoutTheirGateways(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -923,6 +936,7 @@ func reviewUsageItem(t *testing.T, payload map[string]any, check string) map[str
 // default. The display purpose declares no origin, so its pivot is not judged;
 // a game purpose declares one and judges it (#512).
 func TestModelReviewInspectReportsThePurposeCheckAndFiltersFixHints(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	gateway.offerings = map[generation.Capability][]generation.Offering{
@@ -1139,6 +1153,7 @@ func (assets *reviewCountingAssets) UploadAsset(
 // is consulted before the saved bytes are read, while OpenAsset still runs on
 // every call so the owner check is never skipped (#103 review C7).
 func TestLoadReviewedModelCacheHitSkipsReadingBytes(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := &reviewCountingAssets{data: glb}
@@ -1237,6 +1252,7 @@ func (assets *gatedReviewAssets) UploadAsset(
 // calls that start while the first is still loading wait for its result
 // instead of reading their own copy (#120 item 2).
 func TestLoadReviewedModelSharesConcurrentFirstLoad(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := &gatedReviewAssets{data: glb, gate: make(chan struct{}), entered: make(chan struct{})}
@@ -1296,6 +1312,7 @@ func TestLoadReviewedModelSharesConcurrentFirstLoad(t *testing.T) {
 // The cache charges what a model holds after inspection and rendering, not
 // just its file size (#120 item 2).
 func TestModelReviewCacheChargesDecodedData(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -1347,6 +1364,7 @@ func reviewRequiredExtensionGLB(t testing.TB, extension string) []byte {
 // names the extension, not with the generic "cannot be reviewed" text
 // (#120 item 8).
 func TestModelReviewRefusesCompressedModelWithItsOwnText(t *testing.T) {
+	t.Parallel()
 	glb := reviewRequiredExtensionGLB(t, "KHR_draco_mesh_compression")
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})

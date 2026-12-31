@@ -94,6 +94,7 @@ func defaultSchema(t *testing.T) catalog.ApplicationSchema {
 // deprecated aliases) of a runtime.env that holds real values, and the result
 // passes the fail-closed wiring check.
 func TestFakeUpstreamOverlayReplacesEveryUpstreamVariable(t *testing.T) {
+	t.Parallel()
 	schema := defaultSchema(t)
 	overlay := fakeOverlayEnvironment(t)
 	for _, connection := range schema.Runtime.ProviderConnections {
@@ -123,6 +124,7 @@ func TestFakeUpstreamOverlayReplacesEveryUpstreamVariable(t *testing.T) {
 }
 
 func TestUpstreamShapeDefaultsToLiveAndRefusesHalfConfiguration(t *testing.T) {
+	t.Parallel()
 	schema := defaultSchema(t)
 	base := map[string]string{"PROVIDER_MODE": "live", "AGENT_MODE": "live"}
 	shape, err := resolveUpstreamShape(shapeConfig(t, schema, base))
@@ -165,6 +167,7 @@ func TestUpstreamShapeDefaultsToLiveAndRefusesHalfConfiguration(t *testing.T) {
 // Any connection left on a real address, a real key or an extra chat
 // connection keeps the fake-shaped stack from starting.
 func TestFakeUpstreamWiringFailsClosed(t *testing.T) {
+	t.Parallel()
 	schema := defaultSchema(t)
 	overlay := fakeOverlayEnvironment(t)
 	for name, change := range map[string]map[string]string{
@@ -205,6 +208,7 @@ func TestFakeUpstreamWiringFailsClosed(t *testing.T) {
 // shape's chat rule: every connection the run config declares must be a real
 // gateway, and every Provider must still be fake.
 func TestMixedUpstreamShapeWiring(t *testing.T) {
+	t.Parallel()
 	schema := defaultSchema(t)
 	overlay := fakeOverlayEnvironment(t)
 	// A runtime.env as dev-test has it (real addresses and keys), with the
@@ -299,6 +303,7 @@ func TestMixedUpstreamShapeWiring(t *testing.T) {
 // newWithDependencies refuses a misconfigured fake shape before it opens
 // anything.
 func TestApplicationRefusesFakeShapeWithRealKey(t *testing.T) {
+	t.Parallel()
 	schema := defaultSchema(t)
 	environment := map[string]string{"PROVIDER_MODE": "live", "AGENT_MODE": "live"}
 	for key, value := range fakeOverlayEnvironment(t) {
@@ -315,6 +320,7 @@ func TestApplicationRefusesFakeShapeWithRealKey(t *testing.T) {
 }
 
 func TestFakeShapeCatalogAddsFakeAssetHostOnlyToArtifactProviders(t *testing.T) {
+	t.Parallel()
 	live, err := loadCatalogForShape("", upstreamShape{})
 	if err != nil {
 		t.Fatal(err)
@@ -360,6 +366,7 @@ func (r recordedRoundTrip) RoundTrip(request *http.Request) (*http.Response, err
 }
 
 func TestFakeShapeTransportRoutesOnlyTheFakeAssetHost(t *testing.T) {
+	t.Parallel()
 	fake := &url.URL{Scheme: "http", Host: "127.0.0.1:1"}
 	decorate := fakeShapeHTTPTransport(fake)
 	var hosts []string
@@ -389,6 +396,7 @@ func TestFakeShapeTransportRoutesOnlyTheFakeAssetHost(t *testing.T) {
 // stack. With the live Catalog the same artifact URL is refused: the asset
 // host relaxation exists only in the fake shape.
 func TestFakeShapeRunsTripoTextTo3DAgainstFakeUpstream(t *testing.T) {
+	t.Parallel()
 	fake, err := registry.New(fakeupstream.Config{QueuedPolls: 1, RunningPolls: 1, ArtifactOrigin: "https://" + fakeAssetHost})
 	if err != nil {
 		t.Fatal(err)

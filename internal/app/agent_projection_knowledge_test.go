@@ -11,6 +11,7 @@ import (
 )
 
 func TestAgentOfferingsProjectionCarriesOfferingKnowledge(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -90,6 +91,7 @@ func TestAgentOfferingsProjectionCarriesOfferingKnowledge(t *testing.T) {
 }
 
 func TestListOfferingsDescriptionNamesKnowledgeAndPromptGuidance(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -112,6 +114,7 @@ func TestListOfferingsDescriptionNamesKnowledgeAndPromptGuidance(t *testing.T) {
 // alpha channel, so it does not rely on a prompt to get transparency from a
 // model that would draw a checkerboard instead.
 func TestAgentOfferingsProjectionCarriesAlphaOutput(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

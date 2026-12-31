@@ -30,6 +30,7 @@ func failedRetry1435(t *testing.T, h *harness, store *switchableStore, failed ge
 // of the first one that runs or delivered refuses the payment, one that failed
 // or was canceled does not.
 func TestARetryLooksAtTheFreeRefetchOfEveryEarlierAttempt1435(t *testing.T) {
+	t.Parallel()
 	for _, attempts := range []int{1, 2} {
 		for _, end := range []string{"delivered", "canceled"} {
 			t.Run(map[int]string{1: "second attempt", 2: "third attempt"}[attempts]+"/"+end, func(t *testing.T) {
@@ -83,6 +84,7 @@ func TestARetryLooksAtTheFreeRefetchOfEveryEarlierAttempt1435(t *testing.T) {
 // A retry that waited for the person is refused at its confirmation, and one
 // already past every check by the transaction that would create the paid Task.
 func TestAnEarlierAttemptsRefetchRefusesAPaidRetryUnderWay1435(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, late := range map[string]bool{"before the confirmation": false, "after the last check": true} {
 		t.Run(name, func(t *testing.T) {
@@ -137,6 +139,7 @@ func TestAnEarlierAttemptsRefetchRefusesAPaidRetryUnderWay1435(t *testing.T) {
 // first attempt's can still be fetched: its card offers that one, and the paid
 // retry stays one click.
 func TestAFailedRetryOffersTheFirstAttemptsResult1435(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	_, first := chargedConversion(t, h, store, "")
 	second := failedRetry1435(t, h, store, first.ID)

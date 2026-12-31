@@ -8,6 +8,7 @@ import (
 )
 
 func TestSessionAdjustmentReasonOnlyFollowsItsExactValue(t *testing.T) {
+	t.Parallel()
 	e := &Executor{offeringParameterReasons: func(string, string, string) map[string]generation.ParameterReason {
 		return map[string]generation.ParameterReason{"quality": {Value: json.RawMessage(`"low"`), Reason: "draft"}}
 	}}
@@ -21,6 +22,7 @@ func TestSessionAdjustmentReasonOnlyFollowsItsExactValue(t *testing.T) {
 
 // #1428: the object inside a JSON string gives the same reasons.
 func TestReasonsInsideAJSONStringAreTheCallsReasons1428(t *testing.T) {
+	t.Parallel()
 	command := chat.ToolCommand{OwnerID: "owner", SessionID: "session"}
 	command.Call.Arguments = json.RawMessage(`{"parameter_reasons":"{\"quality\":\"draft\"}"}`)
 	got, _, err := (&Executor{}).parameterReasons(command, generation.Offering{ID: "offering"}, json.RawMessage(`{"quality":"low"}`))
@@ -30,6 +32,7 @@ func TestReasonsInsideAJSONStringAreTheCallsReasons1428(t *testing.T) {
 }
 
 func TestAdjustmentReasonDistinguishesPendingApprovalCards(t *testing.T) {
+	t.Parallel()
 	p := generation.PreparedInput{OfferingID: "o", NormalizedInput: json.RawMessage(`{"quality":"low"}`)}
 	old := ApprovalRequestKey("generate", p)
 	p.ParameterAdjustments = []generation.ParameterAdjustment{{Name: "quality", Value: json.RawMessage(`"low"`), Reason: "draft"}}

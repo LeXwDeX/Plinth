@@ -13,6 +13,7 @@ import (
 // names one of them instead of trying model after model; with none available
 // the refusal says so.
 func TestAgentStyleSkillRefusalNamesTheModelsThatApplyIt(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	feature := executor.chat.Skills.Feature
 	executor.gateway = &choiceTestGateway{offerings: []generation.Offering{

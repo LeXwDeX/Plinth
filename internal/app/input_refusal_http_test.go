@@ -18,6 +18,7 @@ import (
 // 16:1 limit) is answered over HTTP with the Schema's reason, the same text
 // the Agent path already gives, and nothing is prepared. Mock provider only.
 func TestPrepareReturnsSchemaRefusalReasonOverHTTP(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	application, err := New(Config{
 		RuntimeSettings:           map[string]string{"llm_model": "test-model"},

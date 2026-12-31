@@ -27,6 +27,7 @@ func pendingResourceTask() generation.Task {
 }
 
 func TestConvertModelFormatRefusesAFormatThePlatformIsConverting459(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +79,7 @@ func convertFormatConvertingText(t *testing.T, h *processingHarness) string {
 }
 
 func TestConvertModelFormatRunsAFormatTheTaskOwesNothing459(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

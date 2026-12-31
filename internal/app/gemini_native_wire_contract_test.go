@@ -24,6 +24,7 @@ import (
 // Offering's endpoint adds v1beta/models/<model>:generateContent and the key
 // goes in x-goog-api-key.
 func TestNanoBanana3ThroughApplicationUsesTheNativeConnection(t *testing.T) {
+	t.Parallel()
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +95,7 @@ func TestNanoBanana3ThroughApplicationUsesTheNativeConnection(t *testing.T) {
 // left in the environment of an older deployment is not a declared setting, so
 // it neither enables the connection nor fails the start.
 func TestGeminiConnectionsAreRegisteredByTheirOwnAddresses(t *testing.T) {
+	t.Parallel()
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

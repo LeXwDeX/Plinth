@@ -26,6 +26,7 @@ func expiredMeshyTasks(h *processingHarness) []generation.Task {
 }
 
 func TestRetextureOfAnExpiredMeshyModelUsesTheSavedFile(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"old-model", "old-retexture"} {
 		t.Run(source, func(t *testing.T) {
 			h := newProcessingHarness(t, "auto", expiredMeshyTasks)
@@ -42,6 +43,7 @@ func TestRetextureOfAnExpiredMeshyModelUsesTheSavedFile(t *testing.T) {
 }
 
 func TestRetextureOfANewMeshyModelKeepsTheOriginalTask(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", expiredMeshyTasks)
 	result, _ := h.run("retexture_model", `{"source_task_id":"new-model","prompt":"walnut"}`)
 	if result.NoSubmission || h.gateway.submitCount != 1 {
@@ -53,6 +55,7 @@ func TestRetextureOfANewMeshyModelKeepsTheOriginalTask(t *testing.T) {
 }
 
 func TestAnimationOfAnExpiredRiggingTaskSaysWhy(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", expiredMeshyTasks)
 	result, _ := h.run("process_model", `{"step":"animation","source_task_id":"old-rig","action_id":3}`)
 	// #326: the reason per service, then what works: rigging the saved file again first.
@@ -79,6 +82,7 @@ func TestAnimationOfAnExpiredRiggingTaskSaysWhy(t *testing.T) {
 }
 
 func TestPlanOnAnExpiredMeshyModelBindsTheSavedFile(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "auto", false)
 	old := h.gateway.tasks["model-1"]
 	old.CreatedAt = time.Now().UTC().Add(-5 * 24 * time.Hour)
@@ -94,6 +98,7 @@ func TestPlanOnAnExpiredMeshyModelBindsTheSavedFile(t *testing.T) {
 }
 
 func TestPlanAnimationOnAnExpiredRiggingTaskSaysWhy(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "auto", false)
 	rig := modelTask("old-rig", "owner-a", "session-a", h.meshy, "rigging", "glb")
 	rig.CreatedAt = time.Now().UTC().Add(-5 * 24 * time.Hour)

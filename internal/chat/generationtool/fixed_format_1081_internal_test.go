@@ -12,6 +12,7 @@ import (
 // priced converter has none, and its fixed target must still refuse another
 // format instead of silently replacing it.
 func TestFixedFormatConflictReadsANativelyPricedConverter1081(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

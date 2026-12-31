@@ -18,6 +18,7 @@ import (
 )
 
 func TestOpenAICurrentProtocolThroughApplication(t *testing.T) {
+	t.Parallel()
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

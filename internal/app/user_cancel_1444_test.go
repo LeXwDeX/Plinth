@@ -169,6 +169,7 @@ func (a *cancelApp1444) lastResult() string {
 // server submits nothing; the person's next message submits as always. It holds
 // as well when the process restarts between the cancellation and that call.
 func TestAnAutomaticTurnSubmitsNothingAfterThePersonCanceled1444(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for _, restart := range []bool{false, true} {
 		t.Run(fmt.Sprintf("restart=%t", restart), func(t *testing.T) {
 			a := &cancelApp1444{t: t, root: t.TempDir()}

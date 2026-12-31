@@ -11,6 +11,7 @@ import (
 // recognised and not offered again. Write and I/O stages stay retryable and
 // keep the refetch open.
 func TestAssetStoreFailureRetryabilityFollowsStage(t *testing.T) {
+	t.Parallel()
 	claim := ArtifactClaim{Role: "model", Variant: "glb"}
 	inspect := assetStoreFailure(claim, AssetStorageDiagnostic{Stage: "inspect", Reason: "xml_size_limit", Errno: "other"})
 	if inspect.Retryable || inspect.Class != FailureIntegrity || inspect.UpstreamCode != "asset_store_rejected" {
@@ -39,6 +40,7 @@ func TestAssetStoreFailureRetryabilityFollowsStage(t *testing.T) {
 // cancellation) is not a content verdict: it stays retryable, and its stage and
 // reason pass the diagnostic allowlist unchanged.
 func TestAssetStoreFailureInspectionUnavailableStaysRetryable(t *testing.T) {
+	t.Parallel()
 	diagnostic := safeStorageDiagnostic(AssetStorageDiagnostic{Stage: "inspect_unavailable", Reason: "inspection_busy", Errno: "deadline"})
 	if diagnostic.Stage != "inspect_unavailable" || diagnostic.Reason != "inspection_busy" {
 		t.Fatalf("allowlist dropped the busy diagnostic: %+v", diagnostic)
@@ -63,6 +65,7 @@ func (e diagnosedStoreError) StorageDiagnostic() AssetStorageDiagnostic {
 // failed; a download, write or busy inspection keeps it pending for the next
 // round or the deadline.
 func TestDeterministicAssetRejectionFollowsTheSameRule576(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name string
 		err  error

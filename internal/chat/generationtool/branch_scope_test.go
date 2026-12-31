@@ -26,6 +26,7 @@ func listedModelIDs(t *testing.T, raw json.RawMessage) map[string]bool {
 }
 
 func TestListSessionModelsIncludesBranchAncestorModels(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.branchRefs = map[string]map[generation.TaskID]bool{
 		"branch-a": {"model-1": true},
@@ -47,6 +48,7 @@ func TestListSessionModelsIncludesBranchAncestorModels(t *testing.T) {
 }
 
 func TestListSessionModelsIgnoresBranchRefsOfAnotherOwner(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.branchRefs = map[string]map[generation.TaskID]bool{
 		"branch-a": {"model-1": true},

@@ -16,6 +16,7 @@ import (
 // GPT Image's largest legal square). The size note speaks only when the
 // canvas set the size.
 func TestCanvasTurnKeepsTheOutputSizeTheAgentChose(t *testing.T) {
+	t.Parallel()
 	_, schema := handleExecutor(t)
 	remembered := func(source string) *Executor {
 		return &Executor{

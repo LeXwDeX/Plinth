@@ -153,6 +153,7 @@ func (h *crossDomainHarness) runErr(options chat.TurnOptions) (chat.ToolResult, 
 }
 
 func TestCrossDomainToolUsesThePerDomainModelTheUserPicked(t *testing.T) {
+	t.Parallel()
 	h := newCrossDomainHarness(t,
 		generation.Offering{ID: "image/default", ModelID: "default-3d", Default: true},
 		generation.Offering{ID: "three/picked", ModelID: "picked-3d"},
@@ -174,6 +175,7 @@ func TestCrossDomainToolUsesThePerDomainModelTheUserPicked(t *testing.T) {
 }
 
 func TestCrossDomainToolFallsBackToDefaultThenRecommendedThenFirstAndSaysSo(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		offerings []generation.Offering
@@ -211,6 +213,7 @@ func TestCrossDomainToolFallsBackToDefaultThenRecommendedThenFirstAndSaysSo(t *t
 }
 
 func TestFallbackNeverPicksADisabledOrUnavailableOffering(t *testing.T) {
+	t.Parallel()
 	h := newCrossDomainHarness(t,
 		generation.Offering{ID: "o/disabled-default", ModelID: "disabled-default", Default: true},
 		generation.Offering{ID: "o/unconfigured-recommended", ModelID: "unconfigured-recommended", Recommended: true},
@@ -237,6 +240,7 @@ func TestFallbackNeverPicksADisabledOrUnavailableOffering(t *testing.T) {
 }
 
 func TestSameDomainToolStillRequiresTheUsersModel(t *testing.T) {
+	t.Parallel()
 	h := newCrossDomainHarness(t, generation.Offering{ID: "o/default", ModelID: "default", Default: true})
 	result, _ := h.run(t, chat.TurnOptions{CreativeDomain: "model-3d"})
 	if result.Error != h.tool.ModelRequiredMessage || h.gateway.submitted.OfferingID != "" {
@@ -254,6 +258,7 @@ func TestSameDomainToolStillRequiresTheUsersModel(t *testing.T) {
 // turn, the tool and the refusal's code. The preflight and Execute's own check
 // refuse the same missing model, and both say so; neither logs the prompt.
 func TestRefusedCallsAreLoggedWithTheirCode(t *testing.T) {
+	t.Parallel()
 	for name, skipPreflight := range map[string]bool{"preflight": false, "Execute": true} {
 		t.Run(name, func(t *testing.T) {
 			h := newCrossDomainHarness(t, generation.Offering{ID: "o/default", ModelID: "default", Default: true})
@@ -282,6 +287,7 @@ func TestRefusedCallsAreLoggedWithTheirCode(t *testing.T) {
 }
 
 func TestFallbackNeedsTheSchemaFlag(t *testing.T) {
+	t.Parallel()
 	h := newCrossDomainHarness(t, generation.Offering{ID: "o/default", ModelID: "default", Default: true})
 	h.tool.CrossDomainModelFallback = false
 	result, _ := h.run(t, chat.TurnOptions{AIModel: "image-model", CreativeDomain: "image"})
@@ -291,6 +297,7 @@ func TestFallbackNeedsTheSchemaFlag(t *testing.T) {
 }
 
 func TestUnknownPickedModelIsNotSilentlyReplaced(t *testing.T) {
+	t.Parallel()
 	h := newCrossDomainHarness(t, generation.Offering{ID: "o/default", ModelID: "default", Default: true})
 	result, _, err := h.runErr(chat.TurnOptions{
 		CreativeDomain: "image", DomainModels: map[string]string{"model-3d": "removed-model"},
@@ -301,6 +308,7 @@ func TestUnknownPickedModelIsNotSilentlyReplaced(t *testing.T) {
 }
 
 func TestTurnOptionsModelForPicksTheDomainModel(t *testing.T) {
+	t.Parallel()
 	options := chat.TurnOptions{
 		AIModel: "current", CreativeDomain: "image",
 		DomainModels: map[string]string{"model-3d": "three", "image": "stale"},
@@ -321,6 +329,7 @@ func TestTurnOptionsModelForPicksTheDomainModel(t *testing.T) {
 // is turned down before anything is submitted and the Agent is told the tools
 // that bind the snapshot.
 func TestCanvasTurnRefusesTextOnlyToolBeforeSubmission(t *testing.T) {
+	t.Parallel()
 	h := newCrossDomainHarness(t, generation.Offering{ID: "three/picked", ModelID: "picked-3d"})
 	h.expectOffering("three/picked")
 	result, _, err := h.runErr(chat.TurnOptions{

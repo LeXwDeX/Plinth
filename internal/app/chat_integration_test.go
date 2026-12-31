@@ -22,6 +22,7 @@ import (
 )
 
 func TestMockChatAgentRunsHTTPTaskAndSSEToCompletion(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	root := t.TempDir()
 	application, err := New(Config{
 		Environment:               "development",
@@ -271,6 +272,7 @@ func openRawAppDatabase(t *testing.T, path string) *sql.DB {
 }
 
 func TestMockChatAgentAppliesSelectedSkillFromRuntimeCatalog(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	root := t.TempDir()
 	skillCatalogFile := filepath.Join(root, "configured-skills.json")
 	if err := os.WriteFile(skillCatalogFile, []byte(`{

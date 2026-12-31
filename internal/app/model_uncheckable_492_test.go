@@ -22,6 +22,7 @@ import (
 // is the failed evidence the record keeps, record_self_check then accepts
 // not_inspectable, and none of it adds a Task or a credit to the ledger.
 func TestQuadFBXResultIsDeliveredAsNotInspectableWithoutSpendingCredits(t *testing.T) {
+	t.Parallel()
 	harness, product, _, _ := fakeStackHarnessWithInputs(t, func(origin string) map[string]string {
 		return map[string]string{
 			"tripo_base_url": origin + "/tripo/v3",

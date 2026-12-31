@@ -118,6 +118,7 @@ func submitPurposeTask(t *testing.T, h *acmeHarness, input json.RawMessage, key 
 }
 
 func TestPurposeFormatSetsDecideTheRequiredAndDeliveredSlots(t *testing.T) {
+	t.Parallel()
 	server, log := newRecordingFakeUpstream(t)
 	fakeURL, _ := url.Parse(server.URL)
 	settings := map[string]string{

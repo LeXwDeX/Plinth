@@ -23,6 +23,7 @@ import (
 // failure is not retryable, so that budget sends nothing again; the retry is
 // the person's one step (generation.UserRetryable).
 func TestTripoTaskFailedWith1001IsNotResentBySystem(t *testing.T) {
+	t.Parallel()
 	var creates atomic.Int32
 	fake, err := fakeupstream.New(fakeupstream.Config{}, tripov3.Version())
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 // run ID. The refusal now names the group that Task belongs to and lists the
 // session's groups with their run IDs and view states; nothing is submitted.
 func TestMultiviewRefusalOfAViewTaskNamesTheGroupsRunID(t *testing.T) {
+	t.Parallel()
 	views := groupOfFour()
 	views.listed = map[string][]chat.ThreeViewGroupFact{"owner-a/session-a": {{
 		RunID: "run-1",

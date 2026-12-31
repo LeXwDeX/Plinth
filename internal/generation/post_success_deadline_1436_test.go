@@ -12,6 +12,7 @@ import (
 // crosses the deadline must end at the deadline, or the pending slots would
 // stay open past the time that the Offering declares.
 func TestPostSuccessLongWaitStopsAtTheDeadline1436(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	adapter.childRunningRounds = 1 << 20
 	adapter.pollAfter = 5 * time.Minute

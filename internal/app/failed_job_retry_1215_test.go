@@ -39,6 +39,7 @@ func resendOnceCatalog(t *testing.T) string {
 // GLB export a second time inside the Attempt, and the Task succeeds. A
 // production plan holds the price once throughout and spends it once.
 func TestFailedTripoJobSucceedsOnTheResendAndSpendsItsBudgetOnce(t *testing.T) {
+	t.Parallel()
 	const jobs, exports = "/generation/text-to-model", "/models/convert"
 	h, _, log, _ := fakeStackHarnessWithCatalog(t, resendOnceCatalog(t), func(origin string) map[string]string {
 		return map[string]string{"tripo_base_url": origin + "/tripo/v3", "tripo_api_key": fakeUpstreamKeyPrefix + "task-failed-once-1215"}

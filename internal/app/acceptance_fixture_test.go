@@ -32,6 +32,7 @@ import (
 )
 
 func TestAcceptanceMarkerConcurrentAndRestart(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, "markers"), 0700); err != nil {
 		t.Fatal(err)
@@ -69,6 +70,7 @@ func TestAcceptanceMarkerConcurrentAndRestart(t *testing.T) {
 }
 
 func TestAcceptanceAssemblyDefaultsAndSingleProcessingService(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	config := Config{Environment: "development", Address: "127.0.0.1:0", DatabasePath: filepath.Join(root, "test.db"), StorageRoot: filepath.Join(root, "assets"), LegacyGeneratedImagesRoot: filepath.Join(root, "generated"), ProviderMode: "mock", AgentMode: "mock", AuthMode: "development", DevelopmentUser: "owner", RuntimeSettings: map[string]string{"llm_model": "test-model"}}
 	registryCalls, gatewayCalls := 0, 0
@@ -95,6 +97,7 @@ func TestAcceptanceAssemblyDefaultsAndSingleProcessingService(t *testing.T) {
 }
 
 func TestAcceptanceMeshyRetainsOptionalPorts(t *testing.T) {
+	t.Parallel()
 	adapter, err := meshy.New(meshy.Config{BaseURL: "https://example.invalid", APIKey: "test"})
 	if err != nil {
 		t.Fatal(err)
@@ -117,6 +120,7 @@ func TestAcceptanceMeshyRetainsOptionalPorts(t *testing.T) {
 }
 
 func TestAcceptanceBalanceUsesActualImageWireMapping(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -313,6 +317,7 @@ func (r *acceptanceTestRig) get(t *testing.T, id string) processing.Plan {
 }
 
 func TestAcceptanceRealGatewayRecoveryTransitions(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for _, fault := range []string{"submit_response_lost", "submit_before_acceptance", "prepare_unavailable"} {
 		t.Run(fault, func(t *testing.T) {
 			r := newAcceptanceTestRig(t)
@@ -385,6 +390,7 @@ func TestAcceptanceRealGatewayRecoveryTransitions(t *testing.T) {
 }
 
 func TestAcceptanceDefinitiveStartRetryAndScope(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	r := newAcceptanceTestRig(t)
 	p := r.create(t, "rigging_start_failed")
 	r.tick(t)
@@ -500,6 +506,7 @@ func TestAcceptanceDefinitiveStartRetryAndScope(t *testing.T) {
 }
 
 func TestAcceptanceSeedGuard(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if acceptanceSeedGuard(root, "live", "") == nil {
 		t.Fatal("live empty seed accepted")
@@ -533,6 +540,7 @@ func TestAcceptanceSeedGuard(t *testing.T) {
 // Explicit offline helper: create both source Tasks through the real kernel and
 // mock Provider, then copy their quiescent database and actual saved bytes.
 func TestAcceptanceOfflineSeed(t *testing.T) {
+	t.Parallel()
 	target := os.Getenv("ART_AI_ACCEPTANCE_OFFLINE_SEED")
 	if target == "" {
 		t.Skip("offline seed creation requires explicit destination")

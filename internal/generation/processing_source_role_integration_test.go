@@ -21,6 +21,7 @@ import (
 // projection: only a successful Task's model output may fill a model-source
 // parameter. A Splat delivery is not a model source for mesh processing.
 func TestRetextureRejectsNonModelTaskOutput(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	product, err := catalog.LoadDefault()
 	if err != nil {

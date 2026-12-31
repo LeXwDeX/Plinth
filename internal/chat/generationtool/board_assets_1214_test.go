@@ -16,6 +16,7 @@ import (
 // handle itself means nothing after this turn. The same picture sent by the
 // person without the board is recorded as nothing.
 func TestAutomaticStepFreezesWhichReferenceCameFromTheBoard1214(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		arguments string
 		change    func(command *chat.ToolCommand, url string)

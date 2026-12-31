@@ -18,6 +18,7 @@ func (k consentKernel) Offering(id OfferingID) (Offering, bool) {
 // leaves the input alone otherwise (no flag, unknown Offering, or a kernel
 // that cannot look Offerings up).
 func TestConsentedInputSetsOnlyTheDeclaredFlag(t *testing.T) {
+	t.Parallel()
 	declared := Offering{ID: "vendor/model", NativePricing: &schema.NativePricing{ConsentParameter: "authorize_extra_credits"}}
 	plain := Offering{ID: "vendor/plain"}
 	input := json.RawMessage(`{"prompt":"a","authorize_extra_credits":false}`)

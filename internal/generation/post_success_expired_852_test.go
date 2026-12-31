@@ -14,6 +14,7 @@ import (
 // poll asked the upstream again. It now records the expiry, closes the pending
 // slot as incomplete and stops observing, and never touches the finished Task.
 func TestPostSuccessResultExpiredClosesPendingSlotsAtOnce(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	h := newHistoricalPostSuccessHarness(t, adapter, filepath.Join(t.TempDir(), "ps-expired.db"))
 	task := submitPostSuccess(t, h, `{"prompt":"a lantern","output_formats":["GLTF"],"authorize_extra_credits":true}`)

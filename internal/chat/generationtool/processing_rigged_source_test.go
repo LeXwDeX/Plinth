@@ -78,6 +78,7 @@ func expectNoInternalNames(t *testing.T, text string) {
 // as the 加工 panel does, and offers what works: rigging the model it was made
 // from, then animating.
 func TestAnimationOfAnExpiredRiggedResultSaysWhyRiggingAgainCannotHelp(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", riggedSourceTasks(riggedCharacterBytes))
 	result, _ := h.runAs("owner-a", "session-a", "process_model",
 		`{"step":"animation","source_task_id":"@model2","action_id":14}`, riggedSourceHistory())
@@ -94,6 +95,7 @@ func TestAnimationOfAnExpiredRiggedResultSaysWhyRiggingAgainCannotHelp(t *testin
 // A rigged character that Meshy Rigging takes can be rigged again first: the
 // panel brings that step in, and the Agent says the same.
 func TestAnimationOfAnExpiredRiggedResultOffersRiggingAgainWhenItFits(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", riggedSourceTasks(30_000_000))
 	result, _ := h.runAs("owner-a", "session-a", "process_model",
 		`{"step":"animation","source_task_id":"@model2","action_id":14}`, riggedSourceHistory())
@@ -109,6 +111,7 @@ func TestAnimationOfAnExpiredRiggedResultOffersRiggingAgainWhenItFits(t *testing
 // the main one marked, and the steps the main model can feed. Rigging is not
 // one of them for the 105 MB character, though the skeleton would fit.
 func TestSessionModelListNamesFormatsAndStepsOfTheMainModel(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", riggedSourceTasks(riggedCharacterBytes))
 	listed, err := h.executor.ListSessionModels(context.Background(), "owner-a", "session-a")
 	if err != nil {
@@ -161,6 +164,7 @@ func TestSessionModelListNamesFormatsAndStepsOfTheMainModel(t *testing.T) {
 // A rigging step on the handle binds the rigged character, never the skeleton
 // the handle recorded: the same file the stage and the panel use.
 func TestRiggedResultHandleBindsTheRiggedCharacter(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", riggedSourceTasks(30_000_000))
 	result, _ := h.runAs("owner-a", "session-a", "process_model",
 		`{"step":"rigging","source_task_id":"@model2"}`, riggedSourceHistory())

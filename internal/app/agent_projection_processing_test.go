@@ -13,6 +13,7 @@ import (
 )
 
 func TestAgentOfferingProjectionIncludesProcessingDependenciesAndCredits(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +44,7 @@ func TestAgentOfferingProjectionIncludesProcessingDependenciesAndCredits(t *test
 }
 
 func TestAgentOfferingProjectionExposesTheConditionalFaceLimit(t *testing.T) {
+	t.Parallel()
 	// P2 is enabled with the official P Series price; the shared input
 	// projection carries its Agent-adjustable face budget.
 	product, err := catalog.LoadDefault()
@@ -73,6 +75,7 @@ func TestAgentOfferingProjectionExposesTheConditionalFaceLimit(t *testing.T) {
 }
 
 func TestAgentOfferingProjectionListsActionChoicesAndExtraCredits(t *testing.T) {
+	t.Parallel()
 	// Conversion ships disabled (the 3D stage reads GLB only); the projection
 	// of its extra-credit inputs is still checked with it enabled.
 	product := catalogtest.LoadDefaultWithTripoConversion(t)
@@ -115,6 +118,7 @@ func TestAgentOfferingProjectionListsActionChoicesAndExtraCredits(t *testing.T) 
 }
 
 func TestAgentOfferingProjectionOmitsDisabledFormatConversion(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -135,6 +139,7 @@ func TestAgentOfferingProjectionOmitsDisabledFormatConversion(t *testing.T) {
 }
 
 func TestAgentGenerationAdviceUsesTheSamePublicDefaultAndBounds(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -174,6 +179,7 @@ func TestAgentGenerationAdviceUsesTheSamePublicDefaultAndBounds(t *testing.T) {
 // sent as one compact "value:OfficialName" list; the public Schema keeps the
 // full Chinese labels and groups. Small option lists keep the full form.
 func TestAgentProjectionCompactsLargeOptionLists(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -249,6 +255,7 @@ func TestAgentProjectionCompactsLargeOptionLists(t *testing.T) {
 // credits if you pick extra formats"; the five formats are fixed and cost 50.
 // The projection now prices the default input as the step will be frozen.
 func TestAgentOfferingProjectionPricesTheFixedExtraFormats(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -320,6 +327,7 @@ func projectionWireOfferings(t *testing.T, raw json.RawMessage) map[string]proje
 // model takes more than the selected one. The projection now carries the
 // read-only scalar reference_image_max for a reference-image list only.
 func TestAgentOfferingProjectionStatesReferenceImageCapacity(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -381,6 +389,7 @@ func TestAgentOfferingProjectionStatesReferenceImageCapacity(t *testing.T) {
 // #356: unavailable models stay filtered out with the new scalar; a disabled or
 // unconfigured model must not reappear just because its capacity is known.
 func TestAgentOfferingProjectionKeepsAvailabilityFilterWithReferenceCapacity(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -417,6 +426,7 @@ func (a adjustedOfferings) List(capability generation.Capability) []generation.O
 // list (the multiview texture references) must not leak into it, and a list
 // without a positive max_items stays absent rather than becoming 1.
 func TestAgentOfferingProjectionDoesNotInferReferenceCapacityFromOtherArrays(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -480,6 +490,7 @@ func TestAgentOfferingProjectionDoesNotInferReferenceCapacityFromOtherArrays(t *
 // A processing Offering now lists the reference image it takes from the chat,
 // with its declared requirement.
 func TestAgentOfferingProjectionStatesTheRequiredChatImage(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -504,6 +515,7 @@ func TestAgentOfferingProjectionStatesTheRequiredChatImage(t *testing.T) {
 // limit of Rigging and what it means for the Remesh step before it, so it
 // picks compatible parameters instead of the defaults.
 func TestAgentOfferingProjectionTellsTheRemeshRiggingConstraint(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -311,6 +311,7 @@ func TestExecutorAppliesCatalogSkillThroughSchemaConfiguredFeatureTemplateAndOve
 }
 
 func TestExecutorKeepsCatalogAppliedPromptWithinOfferingLimit(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -518,6 +519,7 @@ func TestExecutorAppliesDeclaredTurnParametersWithoutAdapterBranches(
 }
 
 func TestExecutorUsesHumanSelectedModelInsteadOfAgentOffering(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -563,6 +565,7 @@ func TestExecutorUsesHumanSelectedModelInsteadOfAgentOffering(t *testing.T) {
 }
 
 func TestExecutorRunsImageGenerationWithoutAUserModel(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -599,6 +602,7 @@ func TestExecutorRunsImageGenerationWithoutAUserModel(t *testing.T) {
 }
 
 func TestExecutorPreservesGeminiUIParameters(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -743,6 +747,7 @@ type fakeGateway struct {
 }
 
 func TestExecutorRejectsMissingExplicitReferenceBeforePaidSubmit(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -857,6 +862,7 @@ func (resolver *fakeReferences) Resolve(
 }
 
 func TestExecutorResolvesMaskArgumentToOwnedAsset(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -955,6 +961,7 @@ func TestExecutorResolvesMaskArgumentToOwnedAsset(t *testing.T) {
 // offering 不声明 mask 参数时，LLM 传来的 mask 必须被丢弃而不是让整次
 // 生成失败（R1-7 回归锁定）。
 func TestExecutorDropsUndeclaredMaskArgument(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -1050,6 +1057,7 @@ func TestExecutorDropsUndeclaredMaskArgument(t *testing.T) {
 // remove_background 声明 ignore_user_model：用户所选的生图模型不能把
 // 抠图工具过滤成"无可用 Offering"（R1-8 回归锁定）。
 func TestExecutorRemoveBackgroundIgnoresUserModel(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -1138,6 +1146,7 @@ func TestExecutorRemoveBackgroundIgnoresUserModel(t *testing.T) {
 // B11 恢复重放：带 BoundTaskID 的调用直接观察等待既有任务，
 // 不重建输入（避免引用重传改变请求哈希）、不重复提交。
 func TestExecutorObservesBoundTaskWithoutResubmitting(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -1223,6 +1232,7 @@ func TestExecutorObservesBoundTaskWithoutResubmitting(t *testing.T) {
 }
 
 func TestBoundTaskCannotCrossSession(t *testing.T) {
+	t.Parallel()
 	catalogue, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -1252,6 +1262,7 @@ func TestBoundTaskCannotCrossSession(t *testing.T) {
 }
 
 func TestExecutorUsesFrozenSkillContentAfterPublishedConfigurationChanges(t *testing.T) {
+	t.Parallel()
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -1280,6 +1291,7 @@ func TestExecutorUsesFrozenSkillContentAfterPublishedConfigurationChanges(t *tes
 }
 
 func TestExecutorRejectsSkillMissingFromOwnerFrozenConfiguration(t *testing.T) {
+	t.Parallel()
 	c, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -1301,6 +1313,7 @@ func TestExecutorRejectsSkillMissingFromOwnerFrozenConfiguration(t *testing.T) {
 // A user-created scene reference must follow the explicit subject and priority
 // rules. This verifies the prepared prompt, not model behavior.
 func TestCustomSkillCompositionKeepsExplicitSubjectAndPriorityBeforeSceneReference(t *testing.T) {
+	t.Parallel()
 	for _, limit := range []int{0, 800} {
 		t.Run(fmt.Sprint(limit), func(t *testing.T) {
 			product, err := catalog.LoadDefault()
@@ -1362,6 +1375,7 @@ func TestCustomSkillCompositionKeepsExplicitSubjectAndPriorityBeforeSceneReferen
 // user as such (Schema text), while any other failed task keeps the generic
 // wording and never carries upstream text.
 func TestExecutorTellsAnExhaustedProviderBalanceApartFromOtherFailures(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -1451,6 +1465,7 @@ func TestExecutorTellsAnExhaustedProviderBalanceApartFromOtherFailures(t *testin
 // #25: a handle that names nothing in this session is a refusal the Agent can
 // act on: the Schema's wording, nothing submitted, and not "生成异常".
 func TestExecutorRefusesAnUnknownHandleWithTheSchemaWording(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

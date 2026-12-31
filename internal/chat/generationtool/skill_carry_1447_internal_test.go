@@ -28,6 +28,7 @@ func carriedCommand1447(tool catalog.ChatToolSchema, configuration *chat.AgentCo
 // Skill: the carried Skill does not move that step to another model. A card
 // that decided no step leaves the choice open, as in the turn itself.
 func TestCarriedStyleSkillKeepsTheDecidedModel1447(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	all := []generation.Offering{textModel1447("plain", 0), textModel1447("large", 5000, executor.chat.Skills.Feature)}
 	for name, test := range map[string]struct {
@@ -67,6 +68,7 @@ func (store activePlan1447) ProductionBudgetSummary(context.Context, string, str
 // #1447: an active plan beside the turn decides the picture's model only when
 // it has a picture step; a plan of 3D steps leaves the choice open.
 func TestActivePlanDecidesOnlyTheStepsItHas1447(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	command := carriedCommand1447(refine, configuration)
 	for name, test := range map[string]struct {
@@ -88,6 +90,7 @@ func TestActivePlanDecidesOnlyTheStepsItHas1447(t *testing.T) {
 // take it or whose limit the prompt with it is over. A Skill the Agent named
 // itself keeps its refusal.
 func TestCarriedStyleSkillIsLeftOutWhereItDoesNotFit1447(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	feature := executor.chat.Skills.Feature
 	command, skill := executor.resolveCallSkill(carriedCommand1447(refine, configuration))
@@ -127,6 +130,7 @@ func TestCarriedStyleSkillIsLeftOutWhereItDoesNotFit1447(t *testing.T) {
 // #1447: the Skill's quality is applied to a decided step only while the step
 // costs the same with it.
 func TestCarriedStyleSkillNeverChangesThePrice1447(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	command := carriedCommand1447(refine, configuration)
 	offering := pricedByQuality1447(executor)
@@ -167,6 +171,7 @@ func withGrants1447(executor *Executor, gateway Gateway, operations OperationSto
 // The step of an approved plan goes to the kernel with the Skill's text and
 // without its dearer quality; a Skill picked for the turn sets the quality.
 func TestCarriedStyleSkillSubmitsAtTheDecidedPrice1447(t *testing.T) {
+	t.Parallel()
 	for _, carried := range []bool{true, false} {
 		executor, refine, configuration := skillChoiceRig(t)
 		gateway := &submitGateway1447{approvalGateway: approvalGateway{offering: pricedByQuality1447(executor)}}
@@ -191,6 +196,7 @@ func TestCarriedStyleSkillSubmitsAtTheDecidedPrice1447(t *testing.T) {
 // the Agent names by itself, where the card left the model open, is refused as
 // in the turn the Skill was picked for: no picture without the style is paid for.
 func TestCarriedStyleSkillRefusesAModelOnlyTheAgentNamed1447(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		edit      func(*chat.ToolCommand)
 		submitted int
@@ -219,6 +225,7 @@ func TestCarriedStyleSkillRefusesAModelOnlyTheAgentNamed1447(t *testing.T) {
 // model outside its pins is refused, and a plan with only the tool's other
 // capability leaves the choice to the models that take the Skill.
 func TestActivePlanDecidesOnlyTheModelsItAllows1447(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		step      budget.PlanStep
 		named     string
@@ -252,6 +259,7 @@ func TestActivePlanDecidesOnlyTheModelsItAllows1447(t *testing.T) {
 // purpose's first model takes no Skill, so its second one ran, beside a plan
 // that has only the tool's other capability or fixes that second model.
 func TestTheModelBesideAPlanIsStillThePurposes1447(t *testing.T) {
+	t.Parallel()
 	for name, step := range map[string]budget.PlanStep{
 		"an edit planned":  {Capability: string(generation.ImageToImage), OfferingID: "fake/plain"},
 		"the plan's model": {Capability: string(generation.TextToImage), OfferingID: "fake/large"},
@@ -292,6 +300,7 @@ func (store answeredCards1447) ListChoices(context.Context, string, string, int)
 // person picked may name the model. That model is theirs: the step runs on it
 // without the Skill. Another model the Agent names is still refused.
 func TestCarriedStyleSkillKeepsTheModelOfTheAnsweredOption1447(t *testing.T) {
+	t.Parallel()
 	for named, want := range map[string]int{"plain": 1, "other": 0} {
 		executor, refine, configuration := skillChoiceRig(t)
 		gateway := &planGateway1447{offerings: []generation.Offering{textModel1447("plain", 0), textModel1447("other", 0), textModel1447("large", 5000, executor.chat.Skills.Feature)}}
@@ -325,6 +334,7 @@ func (store preparedCalls1447) LoadAgentOperation(_ context.Context, _, _, _, ca
 // fit the model the Agent named) drew nothing, so the Agent can still draw it
 // on another model in the same reply. One the person declined keeps its place.
 func TestARefusedSketchTakesNoPlaceInTheCount1447(t *testing.T) {
+	t.Parallel()
 	executor, _, _ := skillChoiceRig(t)
 	withGrants1447(executor, &submitGateway1447{}, preparedCalls1447{prepared: map[string]bool{"declined": true}})
 	concept := &executor.chat.ConceptDirections
@@ -365,6 +375,7 @@ func (storedOperation1447) LoadAgentOperation(context.Context, string, string, s
 
 // #1447: a call that resumes says what its first run did, and fingerprints alike.
 func TestResumedCallKnowsWhetherTheCarriedSkillWasApplied1447(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	offering := textModel1447("plain", 0)
 	gateway := &approvalGateway{offering: offering, prepared: generation.PreparedInput{OfferingID: offering.ID, Capability: offering.Capability}}

@@ -9,6 +9,7 @@ import (
 // #665 third review: only the permanent subset of the refusals before a write
 // may deny an approved grant.
 func TestRefusedPermanentlyExcludesTransientRefusals665(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		err  error
 		want bool

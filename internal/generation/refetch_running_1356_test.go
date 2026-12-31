@@ -33,6 +33,7 @@ func refetchingRefusal1356(t *testing.T, h *harness, id generation.TaskID, want 
 // While a free refetch runs, no card of the failure starts a paid run; its end
 // decides at once what is offered next.
 func TestNoPaidRetryWhileARefetchRuns1356(t *testing.T) {
+	t.Parallel()
 	for _, end := range []string{"failed", "canceled", "delivered"} {
 		t.Run(end, func(t *testing.T) {
 			h, store, _ := newCompletionHarness(t)
@@ -79,6 +80,7 @@ func TestNoPaidRetryWhileARefetchRuns1356(t *testing.T) {
 // A step without proof of a charge has no judgment of its own, except while its
 // result is being fetched again.
 func TestAFreeTaskIsJudgedOnlyWhileItsRefetchRuns1356(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	_, source := chargedConversion(t, h, store, "")
 	execute1348(t, h, `UPDATE generation_tasks SET offering_json=json_set(offering_json,'$.credits_metered',json('false')) WHERE id=?`, source.ID)
@@ -97,6 +99,7 @@ func TestAFreeTaskIsJudgedOnlyWhileItsRefetchRuns1356(t *testing.T) {
 // A plan's step is still refused as the plan's own, and gets its plan back once
 // the refetch ended.
 func TestAPlanStepWaitsForItsRunningRefetch1356(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	_, source := chargedConversion(t, h, store, "processing:plan-1348:0:0")
 	running := startRefetch1356(t, h, source.ID)
@@ -114,6 +117,7 @@ func TestAPlanStepWaitsForItsRunningRefetch1356(t *testing.T) {
 
 // A retry that was already paid for stays the answer: it starts nothing new.
 func TestAnEarlierPaidRetryAnswersWhileARefetchRuns1356(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	_, source := chargedConversion(t, h, store, "")
 	first, err := retryService(t, h).Retry(context.Background(), retryPrincipal, string(source.ID))

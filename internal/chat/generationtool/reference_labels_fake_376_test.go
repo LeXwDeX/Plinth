@@ -181,7 +181,7 @@ func newRodinFakeStack(t *testing.T, pictures int) *rodinFakeStack {
 	}
 	coordinator := make(chan error, 1)
 	go func() {
-		coordinator <- module.Run(ctx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: time.Second, BatchSize: 10})
+		coordinator <- module.Run(ctx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 10})
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -273,6 +273,7 @@ func newRodinFakeStack(t *testing.T, pictures int) *rodinFakeStack {
 }
 
 func TestAgentViewLabelsReachTheHyper3DWireInPictureOrder(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	stack := newRodinFakeStack(t, 3)
 	submissions, originals := stack.submissions, stack.originals
 	call := func(id, arguments string) generation.PreparedInput {
@@ -368,6 +369,7 @@ func TestAgentViewLabelsReachTheHyper3DWireInPictureOrder(t *testing.T) {
 // single-picture tool sends for them except its prompt: the multiview tool has
 // none, and no empty prompt is sent.
 func TestMarkedMultiviewRequestReachesTheHyper3DWire1392(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	stack := newRodinFakeStack(t, 5)
 	request := &chat.MultiviewRequest{Model: "rodin-gen-2.5"}
 	for index, view := range []string{"left", "unknown", "front", "left", "top"} {

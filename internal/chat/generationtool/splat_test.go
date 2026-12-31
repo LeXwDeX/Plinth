@@ -98,6 +98,7 @@ func splatAgentHarness(t *testing.T, mode string) (*generationtool.Executor, cha
 }
 
 func TestSplatAgentScalarInputApprovalAndPublicReceipt(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"manual", "auto"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
@@ -166,6 +167,7 @@ func TestSplatAgentScalarInputApprovalAndPublicReceipt(t *testing.T) {
 }
 
 func TestSplatAgentRejectsUnavailableAndInvalidSourcesBeforeSubmission(t *testing.T) {
+	t.Parallel()
 	for name, mutate := range map[string]func(*chat.ToolCommand, *splatGrantGateway){
 		"disabled": func(_ *chat.ToolCommand, g *splatGrantGateway) { g.offerings[0].Enabled = false },
 		"unconfigured": func(_ *chat.ToolCommand, g *splatGrantGateway) {

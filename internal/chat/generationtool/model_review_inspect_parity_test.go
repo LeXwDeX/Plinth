@@ -19,6 +19,7 @@ import (
 // by item. Only the checks are compared; the platform tool's self-check
 // evidence belongs to its turn.
 func TestModelReviewInspectCoreMatchesThePlatformEntry(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 3)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	gateway.offerings = map[generation.Capability][]generation.Offering{
@@ -111,6 +112,7 @@ func TestModelReviewInspectCoreMatchesThePlatformEntry(t *testing.T) {
 // TestModelReviewInspectCoreRefusalMatchesThePlatformText proves a refused
 // outward inspection keeps the platform's localized refusal text.
 func TestModelReviewInspectCoreRefusalMatchesThePlatformText(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	task := reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded)
 	task.Assets[1].MediaType = "model/gltf+json"

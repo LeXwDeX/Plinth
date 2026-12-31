@@ -14,6 +14,7 @@ import (
 // reason is written in the turn's language. The Provider diagnostic stays
 // out of the Agent's text, and the size/limit values are preserved.
 func TestInputRefusalWritesSchemaReasonInBothLocales(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -65,6 +66,7 @@ func TestInputRefusalWritesSchemaReasonInBothLocales(t *testing.T) {
 // #1062: the refusal of a named asset's format, as the input service answers
 // it, reads in the turn's language with the formats and the next step.
 func TestNamedAssetFormatRefusalInBothLocales1062(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +105,7 @@ func TestNamedAssetFormatRefusalInBothLocales1062(t *testing.T) {
 // A kernel diagnostic is never returned; only the Provider's explicitly safe
 // text is.
 func TestUnmarkedRefusalReturnsOnlyProviderSafeDetail(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

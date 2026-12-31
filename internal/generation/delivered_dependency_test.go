@@ -27,6 +27,7 @@ import (
 // task states and artifacts come from it); the test only records the POST
 // bodies. The dependency's remote ID is the single source task.
 func TestDeliveredMeshyDependencyFullKernelWire(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	fake, err := fakeupstream.New(fakeupstream.Config{}, meshyopenapiv1.Version(), meshyopenapiv2.Version())
 	if err != nil {

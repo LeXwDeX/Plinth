@@ -27,6 +27,7 @@ import (
 // The unplanned call is checked too, so the test proves the plan's pin changed
 // the resolution rather than that both paths happen to agree.
 func TestPlanAndExecutionResolveTheSameOfferingWithoutACard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo, err := sqlitetest.Open(filepath.Join(t.TempDir(), "model-resolve.db"))
 	if err != nil {
@@ -183,6 +184,7 @@ func TestPlanAndExecutionResolveTheSameOfferingWithoutACard(t *testing.T) {
 // budget.Plan.Allows compares like with like: the plan stores an Offering ID,
 // never the model name the Agent typed.
 func TestThePlanStoresTheOfferingIDItQuoted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo, err := sqlitetest.Open(filepath.Join(t.TempDir(), "model-resolve-pin.db"))
 	if err != nil {

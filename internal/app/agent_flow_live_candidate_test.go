@@ -46,6 +46,7 @@ func loadAgentFlowLiveCandidate(t *testing.T) ([]wirefixture.Exchange, wirefixtu
 }
 
 func TestAgentFlowLiveCandidateReplaysWholeWire(t *testing.T) {
+	t.Parallel()
 	exchanges, policy := loadAgentFlowLiveCandidate(t)
 	if len(exchanges) != 60 {
 		t.Fatalf("live candidate exchanges = %d, want the reviewed 60", len(exchanges))

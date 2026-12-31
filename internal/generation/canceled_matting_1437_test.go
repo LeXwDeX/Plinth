@@ -12,6 +12,7 @@ import (
 // amount and does not mark the service as billing in credits. A Task frozen
 // before the declaration keeps the cautious text.
 func TestCanceledMattingNamesNoCharge1437(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

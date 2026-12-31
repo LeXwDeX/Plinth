@@ -21,6 +21,7 @@ func choiceScope549(tool, capability string) *chat.ChoiceScope {
 }
 
 func TestChoiceScopeRefusesAnotherCapabilityOfTheChosenTool_549(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, _ := policyHarness(t, sessionMode{mode: "auto"}, "refine_image", "text-to-image")
 	command.ChoiceScope = choiceScope549("refine_image", "image-to-image")
 	result, err := executor.Execute(context.Background(), withCall(command, "call-a", `{"prompt":"wood"}`), nil)
@@ -34,6 +35,7 @@ func TestChoiceScopeRefusesAnotherCapabilityOfTheChosenTool_549(t *testing.T) {
 }
 
 func TestChoiceScopeRunsTheChosenStep_549(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, _ := policyHarness(t, sessionMode{mode: "auto"}, "refine_image", "text-to-image")
 	command.ChoiceScope = choiceScope549("refine_image", "text-to-image")
 	result, err := executor.Execute(context.Background(), withCall(command, "call-a", `{"prompt":"wood"}`), nil)
@@ -44,6 +46,7 @@ func TestChoiceScopeRunsTheChosenStep_549(t *testing.T) {
 
 // An option without a step authorizes none.
 func TestChoiceScopeWithoutAStepRefusesEveryStep_549(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, _ := policyHarness(t, sessionMode{mode: "auto"}, "refine_image", "text-to-image")
 	scope := choiceScope549("", "")
 	scope.Step = nil
@@ -57,6 +60,7 @@ func TestChoiceScopeWithoutAStepRefusesEveryStep_549(t *testing.T) {
 // A step the approved budget plan allows runs in the card-answer turn: the
 // person approved the plan's steps as a whole.
 func TestChoiceScopeLeavesAPlannedStepToThePlan_549(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, repo := budgetHarness(t, "refine_image", "text-to-image")
 	createActiveBudgetPlan(t, repo, "pb-549", 15, "text-to-image")
 	command.ChoiceScope = choiceScope549("process_model", "remesh")
@@ -70,6 +74,7 @@ func TestChoiceScopeLeavesAPlannedStepToThePlan_549(t *testing.T) {
 // a second call of the same reply with other arguments is the second run and
 // raises no second card, while a replay of the first call stays idempotent.
 func TestChoiceScopeCountsAnApprovalCardAsTheChosenRun_549(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	executor, command, gateway, repo := policyHarness(t, sessionMode{mode: "manual"}, "create_model_3d_from_image", "image-to-3d")
 	command.ChoiceScope = choiceScope549("create_model_3d_from_image", "image-to-3d")

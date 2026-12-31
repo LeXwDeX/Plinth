@@ -19,6 +19,7 @@ import (
 // tool per read query. The administrator can still enable the preset
 // explicitly, and then the published configuration decides.
 func TestDefaultAppProjectsAvailableLocalMCPPreset(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	application, err := New(Config{Environment: "development", Address: "127.0.0.1:0", DatabasePath: filepath.Join(root, "art-ai.db"), StorageRoot: filepath.Join(root, "storage"), LegacyGeneratedImagesRoot: filepath.Join(root, "generated"), ProviderMode: "mock", AgentMode: "mock", AuthMode: "development", DevelopmentUser: "owner-a", DevelopmentRoles: []string{"admin"}}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -97,6 +98,7 @@ func TestDefaultAppProjectsAvailableLocalMCPPreset(t *testing.T) {
 // #115: the Creative Lab Offerings are disabled, so neither the management nor
 // the effective projection lists their tools or teaches their prompt section.
 func TestDefaultAppAgentConfigurationHidesCapabilitiesWithoutEnabledOfferings(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	application, err := New(Config{Environment: "development", Address: "127.0.0.1:0", DatabasePath: filepath.Join(root, "art-ai.db"), StorageRoot: filepath.Join(root, "storage"), LegacyGeneratedImagesRoot: filepath.Join(root, "generated"), ProviderMode: "mock", AgentMode: "mock", AuthMode: "development", DevelopmentUser: "owner-a", DevelopmentRoles: []string{"admin"}}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

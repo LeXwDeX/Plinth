@@ -19,6 +19,7 @@ import (
 // selects the preset explicitly still gets its tools, with no migration of the
 // published configuration.
 func TestAgentTurnConfigurationDoesNotRepeatBuiltInReadsByDefault(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -93,6 +94,7 @@ func TestAgentTurnConfigurationDoesNotRepeatBuiltInReadsByDefault(t *testing.T) 
 // and stay. Turning execution on puts the completion tool back with no other
 // change.
 func TestAgentTurnConfigurationOffersAssetListToolsOnlyWithExecution(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -165,6 +167,7 @@ func TestAgentTurnConfigurationOffersAssetListToolsOnlyWithExecution(t *testing.
 // request_consent. A turn must still start, and its tool table must not offer
 // the two names the Catalog no longer declares.
 func TestAgentTurnConfigurationSkipsToolsTheCatalogRetired(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	product, err := catalog.LoadDefault()
 	if err != nil {
@@ -225,6 +228,7 @@ func TestAgentTurnConfigurationSkipsToolsTheCatalogRetired(t *testing.T) {
 // description points the Agent at) and still leave out what the administrator
 // turned off.
 func TestAgentTurnConfigurationOffersToolsAddedAfterThePublishedVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	product, err := catalog.LoadDefault()
 	if err != nil {

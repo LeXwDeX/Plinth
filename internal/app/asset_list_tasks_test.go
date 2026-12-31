@@ -46,6 +46,7 @@ func (r *fakeAssetListTaskReader) List(
 }
 
 func TestAssetListTaskSourceReadsTheReportedTaskById473(t *testing.T) {
+	t.Parallel()
 	reported := generation.Task{ID: "task-old", SessionID: "session-1", State: generation.TaskSucceeded}
 	newer := generation.Task{ID: "task-new", SessionID: "session-1", State: generation.TaskSucceeded}
 	// The page holds only the newest Tasks; the reported one has scrolled out.
@@ -67,6 +68,7 @@ func TestAssetListTaskSourceReadsTheReportedTaskById473(t *testing.T) {
 }
 
 func TestAssetListTaskSourceFallsBackToThePage473(t *testing.T) {
+	t.Parallel()
 	page := []generation.Task{{ID: "task-new", SessionID: "session-1", State: generation.TaskSucceeded}}
 	other := generation.Task{ID: "task-other", SessionID: "session-2", State: generation.TaskSucceeded}
 	for name, testCase := range map[string]struct {
@@ -102,6 +104,7 @@ func TestAssetListTaskSourceFallsBackToThePage473(t *testing.T) {
 }
 
 func TestAssetListTaskSourceReportsAReadFailure473(t *testing.T) {
+	t.Parallel()
 	readErr := errors.New("read failed")
 	reader := &fakeAssetListTaskReader{
 		tasks:  map[generation.TaskID]generation.Task{"task-old": {ID: "task-old", SessionID: "session-1"}},

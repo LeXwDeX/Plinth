@@ -16,6 +16,7 @@ var hanLetters = regexp.MustCompile(`\p{Han}`)
 // (A3, #121): Chinese by default, the previous English wording for an English
 // turn, and the sent-fields summary the same way.
 func TestInputReportSentencesAreSchemaCopyInBothLanguages(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

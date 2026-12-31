@@ -16,6 +16,7 @@ import (
 // Schema text that has the result checked first: the queue timeout's own
 // text, else the shared ambiguous-failure text. A certain failure is as before.
 func TestAgentTaskViewTreatsATimedOutAcceptedJobAsPossiblyCharged(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

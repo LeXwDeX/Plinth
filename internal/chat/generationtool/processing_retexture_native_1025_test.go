@@ -14,6 +14,7 @@ import (
 // 2K or 4K texture, 15 for 8K), with the server's extra-credit consent in the
 // frozen input, and the result, the plan estimate and the frozen quote agree.
 func TestRetextureStepFreezesTheOfficialNativeQuote1025(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, arguments, total, extra, components string
 	}{
@@ -63,6 +64,7 @@ func TestRetextureStepFreezesTheOfficialNativeQuote1025(t *testing.T) {
 // In manual mode the card the person decides carries the same quote the Agent
 // result, the Offering's default estimate and the plan budget use.
 func TestRetextureApprovalCardAndPlanEstimateAgreeWithTheFrozenQuote1025(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "manual", meshyCatalogTasks)
 	h.gateway.normalize = true
 	result, _ := h.run("retexture_model", `{"source_task_id":"model-1","prompt":"mossy stone"}`)

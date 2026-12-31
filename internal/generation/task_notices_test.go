@@ -52,6 +52,7 @@ func submitImage(t *testing.T, h *harness) generation.Accepted {
 // bounded and normalized, and the succeeded Task carries them in every read
 // that reads a Task: the single read and the list.
 func TestACompletionsNoticesAreKeptOnTheSucceededTask(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, noticeAdapter{next: mock.New(), notices: []generation.TaskNotice{
 		{Code: generation.NoticePartialInputs, Inputs: []int{4, 2, 2, 0, -1, 3}},
 		{Code: "Not A Code!", Inputs: []int{1}},
@@ -90,6 +91,7 @@ func TestACompletionsNoticesAreKeptOnTheSucceededTask(t *testing.T) {
 
 // Nothing is reported, nothing is carried: an ordinary success has no notices.
 func TestASucceededTaskWithoutNoticesCarriesNone(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, mock.New(), nil)
 	accepted := submitImage(t, h)
 	task := h.runUntilTerminal(t, "owner-a", accepted.TaskID)
@@ -102,6 +104,7 @@ func TestASucceededTaskWithoutNoticesCarriesNone(t *testing.T) {
 // notices but then failed its own integrity check is a failure and carries
 // none, so the public view never says "done, except..." about a failed Task.
 func TestAFailedTaskCarriesNoNotices(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, noticeAdapter{next: parameterizedInvalidImageAdapter{}, notices: []generation.TaskNotice{
 		{Code: generation.NoticePartialInputs, Inputs: []int{2}},
 	}}, nil)
@@ -128,6 +131,7 @@ func TestAFailedTaskCarriesNoNotices(t *testing.T) {
 // dropped, never refused: a malformed notice must not cost a paid result its
 // delivery.
 func TestAMalformedNoticeNeverCostsTheDelivery(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, noticeAdapter{next: mock.New(), notices: []generation.TaskNotice{
 		{Code: ""}, {Code: strings.Repeat("a", 49)}, {Code: "9starts_with_digit"}, {Code: "has-dash"},
 	}}, nil)
@@ -140,6 +144,7 @@ func TestAMalformedNoticeNeverCostsTheDelivery(t *testing.T) {
 
 // Normalization is bounded: at most four notices, each naming at most 200 positions.
 func TestNoticesAreBounded(t *testing.T) {
+	t.Parallel()
 	var many []generation.TaskNotice
 	for index := range 8 {
 		many = append(many, generation.TaskNotice{Code: "notice_" + string(rune('a'+index))})

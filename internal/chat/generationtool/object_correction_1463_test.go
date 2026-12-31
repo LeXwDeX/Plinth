@@ -36,6 +36,7 @@ func (fixture *board753) wantCorrected(name, contains string) {
 }
 
 func TestANewModelInsteadOfAStepIsHandedBackOnce_1463(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"用 @img1 给这个模型换贴图", "给它换成木头材质，参考 @img1", "retexture this model with @img1"} {
 		fixture1463(t, text, "@img1", model1463).wantCorrected(text, "@model1")
 	}
@@ -70,6 +71,7 @@ func TestANewModelInsteadOfAStepIsHandedBackOnce_1463(t *testing.T) {
 }
 
 func TestAnotherPictureThanThePersonMeantIsHandedBackOnce_1463(t *testing.T) {
+	t.Parallel()
 	fixture1463(t, "把 @img1 做成 3D", "@img2").wantCorrected("named picture", "@img1")
 	fixture1463(t, "把这张做成 3D", "@img2", picture1463).wantCorrected("selected picture", "@img1")
 	fixture1463(t, "把 @img2 做成 3D", "@img2", picture1463).wantSubmitted("a named picture wins over the selected one")
@@ -96,6 +98,7 @@ func TestAnotherPictureThanThePersonMeantIsHandedBackOnce_1463(t *testing.T) {
 }
 
 func TestATextureStepWithAnotherPictureIsHandedBack_1463(t *testing.T) {
+	t.Parallel()
 	for picture, back := range map[string]bool{"@img2": true, "@img1": false} {
 		h := newProcessingHarness(t, "auto", hyper3DGLBTasks)
 		var id generation.TaskID
@@ -122,6 +125,7 @@ func TestATextureStepWithAnotherPictureIsHandedBack_1463(t *testing.T) {
 // part into the whole model, one of several into the source, or a model that is
 // gone into the selected one.
 func TestARebuildCorrectionNamesTheModelsAsWritten_1463(t *testing.T) {
+	t.Parallel()
 	both := []chat.Attachment{model1463, {Handle: "@model2", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "rodin-2"}}
 	two := fixture1463(t, "参考 @model1 的风格，用 @img1 给 @model2 换贴图", "@img1")
 	two.command.History[1].Attachments = both
@@ -135,18 +139,21 @@ func TestARebuildCorrectionNamesTheModelsAsWritten_1463(t *testing.T) {
 
 // The English words stand alone: "split it" is not in "split item".
 func TestStepWordsAreWholeWords_1463(t *testing.T) {
+	t.Parallel()
 	fixture1463(t, "@img1 shows a split item, model that one", "@img1", model1463).wantSubmitted("part of a word")
 	fixture1463(t, "I want it retextured like @img1", "@img1", model1463).wantCorrected("past tense", "@model1")
 	fixture1463(t, "rig it, see @img1", "@img1", model1463).wantCorrected("the word itself", "@model1")
 }
 
 func TestATextOnlyModelOfANamedPictureIsHandedBack_1463(t *testing.T) {
+	t.Parallel()
 	f := fixture1463(t, "把 @img1 做成 3D", "@img1")
 	f.call(round0Of, "create_model_3d", `{"prompt":"a chair"}`)
 	f.wantCorrected("named picture", "@img1")
 }
 
 func TestAStepThatSendsNoPicture_1463(t *testing.T) {
+	t.Parallel()
 	const retexture, remesh = `{"source_task_id":"@model1","offering_id":"hyper3d/texture/local-model","prompt":"wood"}`,
 		`{"source_task_id":"@model1","step":"remesh"}`
 	for name, test := range map[string]struct {

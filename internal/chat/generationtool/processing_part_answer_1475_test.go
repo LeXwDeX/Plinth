@@ -33,6 +33,7 @@ func answerRuns(t *testing.T, refused, offer, answer, call string, options chat.
 }
 
 func TestAnOrdinalPicksAPartOnlyWhenSeveralAreInQuestion_1475(t *testing.T) {
+	t.Parallel()
 	const ask = "要加工哪个部件：@model2#1 到 @model2#3？"
 	for _, options := range []chat.TurnOptions{{}, partOtherSelected} {
 		for answer, runs := range map[string]bool{"第 3 个": true, "第3个部件": true, "第三个吧": true, "三号": true, "3 号": true, "第 3 个，颜色深一点": true,
@@ -51,6 +52,7 @@ func TestAnOrdinalPicksAPartOnlyWhenSeveralAreInQuestion_1475(t *testing.T) {
 }
 
 func TestANumberOfAnOptionIsNoPart_1475(t *testing.T) {
+	t.Parallel()
 	for offer, runs := range map[string]bool{"@model2#3 换成哪种？1. 木纹 2. 石头": false, "@model2#3 换成哪种？\n1、木纹\n2、石头": false,
 		"用哪个部件？\n1. @model2#1\n2. @model2#2": true, "用 @model2#3 吗？": true} {
 		if ran, result := answerRuns(t, partN("3"), offer, "2", partN("2"), chat.TurnOptions{}); ran != runs {
@@ -67,6 +69,7 @@ func TestANumberOfAnOptionIsNoPart_1475(t *testing.T) {
 }
 
 func TestADeclinedOrQueriedPartIsNotPaidFor_1475(t *testing.T) {
+	t.Parallel()
 	for _, options := range []chat.TurnOptions{{}, partOtherSelected, splitSelected} {
 		for answer, runs := range map[string]bool{"不要 3 号，其他随便": false, "3 号不要": false, "3 号，不要": false, "@model2#3，不要": false, "@model2#3 不要改": false,
 			"不是 3 号": false, "别动 3 号": false, "除了 3 号都要": false, "3 号现在多少面？": false, "@model2#3 长什么样": false,
@@ -101,6 +104,7 @@ func TestADeclinedOrQueriedPartIsNotPaidFor_1475(t *testing.T) {
 // More ways to say no to a part, to ask about it or to pick it: none of the first
 // list may be paid for, none of the second asked again.
 func TestMoreAnswersAboutAPart_1475(t *testing.T) {
+	t.Parallel()
 	no := []string{"不要 3 号要 2 号", "3 号就算了", "3 号先不做", "先别动 3 号", "3 号不行", "3 号我不想改", "3 号以外的都要", "除 3 号以外都要", "3 号除外", "3 号保留原样",
 		"3 号保持不变", "3 号留着", "不需要 3 号", "3 号不需要", "3 号没必要", "别是 3 号", "3 号和 1 号都不要动", "3 号、1 号不要", "3号跟1号先别改", "不要 1 号和 3 号",
 		"not part 3", "anything but 3", "all but 3", "no, not 3", "no 3", "never 3", "don't touch part 3", "leave 3 alone", "keep part 3 as is", "everything except 3",
@@ -124,6 +128,7 @@ func TestMoreAnswersAboutAPart_1475(t *testing.T) {
 
 // Words about other parts or models only are no yes to the one the Agent calls.
 func TestDecliningOneIsNoYesToAnother_1475(t *testing.T) {
+	t.Parallel()
 	first := func(text, call string, options chat.TurnOptions, parts int) (bool, chat.ToolResult) {
 		h := splitHarness(t)
 		if parts == 2 {
@@ -175,6 +180,7 @@ func TestDecliningOneIsNoYesToAnother_1475(t *testing.T) {
 }
 
 func TestAllPartsAreOneAnswer_1475(t *testing.T) {
+	t.Parallel()
 	for _, options := range []chat.TurnOptions{{}, partOtherSelected} {
 		for answer, runs := range map[string]bool{"都要": true, "全部": true, "每个部件都换": true, "all of them": true, "全部换成木纹": true, "都要，不要太亮": true,
 			"不要全部": false, "蓝色": false, "全部都不要": false, "全部不要": false, "每个部件都不要动": false, "每个部件现在多少面？": false} {
@@ -205,6 +211,7 @@ func insist(h *processingHarness, tool, call string, history []chat.Message, opt
 }
 
 func TestInsistingOnAnotherPartAsksThePerson_1475(t *testing.T) {
+	t.Parallel()
 	wrong := partN("1")
 	history := partHistory("给 @model2#3 换贴图", "", "")
 	for _, options := range []chat.TurnOptions{{}, splitSelected} {
@@ -253,6 +260,7 @@ func TestInsistingOnAnotherPartAsksThePerson_1475(t *testing.T) {
 
 // #1467: a no is no yes, neither to the model proposed nor to the part.
 func TestANoDoesNotRunWhatWasAsked_1467(t *testing.T) {
+	t.Parallel()
 	model := func(answer string, options chat.TurnOptions, source string) (bool, chat.ToolResult) {
 		h := newProcessingHarness(t, "auto", func(*processingHarness) []generation.Task {
 			return []generation.Task{savedGLBTask("model-1"), savedGLBTask("split-1")}
@@ -299,6 +307,7 @@ func TestANoDoesNotRunWhatWasAsked_1467(t *testing.T) {
 // #1479: the question named the model; the refused call named what a free step
 // of that reply made of it. The yes counts when the free step runs anew.
 func TestAYesAfterAFreeStepIsAskedOnce_1479(t *testing.T) {
+	t.Parallel()
 	for name, options := range map[string]chat.TurnOptions{"another selected": partOtherSelected, "nothing selected": {}} {
 		h := newProcessingHarness(t, "auto", func(*processingHarness) []generation.Task {
 			tasks := []generation.Task{savedGLBTask("model-1"), savedGLBTask("split-1")}
@@ -326,6 +335,7 @@ func TestAYesAfterAFreeStepIsAskedOnce_1479(t *testing.T) {
 
 // #1475: "谷歌的 Nano Banana 3" is the Gemini connection, the Catalog's alias.
 func TestAnAliasNamesTheProvider_1475(t *testing.T) {
+	t.Parallel()
 	google, meshy := `,"model":"gemini-nano-banana-3"`, `,"model":"nano-banana-3"`
 	for _, text := range []string{"用谷歌的 Nano Banana 3 画一把木剑", "用 谷歌 Nano Banana 3 画一把木剑", "draw a wooden sword with Google's Nano Banana 3", "不要 Meshy 的，用谷歌的 Nano Banana 3",
 		"用谷歌的 nano-banana-3 画一把木剑", "用谷歌家的 Nano Banana 3 画一把木剑", "用谷歌直连的 Nano  Banana 3 画一把木剑", "用 Nano Banana 3（谷歌）画一把木剑",
@@ -345,6 +355,7 @@ func TestAnAliasNamesTheProvider_1475(t *testing.T) {
 
 // #1476: a free step on a whole split model says it took the first part only.
 func TestAFreeStepOnAWholeSplitModelSaysSo_1476(t *testing.T) {
+	t.Parallel()
 	for source, noted := range map[string]bool{partWhole: true, partThree: false, `"source_task_id":"@model2#1"`: false, `"source_task_id":"@model1"`: false} {
 		h := splitHarness(t)
 		result, _ := h.runWith("owner-a", "session-a", "convert_model_format", `{"format":"gltf",`+source+`}`,
@@ -396,6 +407,7 @@ func bindPanel(t *testing.T, h *processingHarness, command chat.ToolCommand, spl
 // The part is asked about before a missing picture: the answer about the
 // picture is none about the part.
 func TestAPanelOperationAsksForThePartBeforeThePicture_1476(t *testing.T) {
+	t.Parallel()
 	h, _, command := conversationHarness(t, "hyper3d/texture/local-model", "retexture", []string{"prompt"})
 	command = bindPanel(t, h, command, splitTask("split-1", partsManifestJSON(t)), "split-1-model-1")
 	command.Call.Arguments = []byte(`{"parameters":{"prompt":"wood"}}`)
@@ -407,6 +419,7 @@ func TestAPanelOperationAsksForThePartBeforeThePicture_1476(t *testing.T) {
 
 // #1476: the 加工 panel with the source left to the Agent asks which part too.
 func TestAPanelOperationOnASplitModelAsksForThePart_1476(t *testing.T) {
+	t.Parallel()
 	source := func(part string) string {
 		return `{"source":{"task_id":"split-1","asset_id":"split-1-model-` + part + `"},"parameters":{"prompt":"wood"}}`
 	}
@@ -463,6 +476,7 @@ func TestAPanelOperationOnASplitModelAsksForThePart_1476(t *testing.T) {
 
 // #1473: a merge takes the handles the conversation shows.
 func TestAMergeTakesHandlesAndParts_1473(t *testing.T) {
+	t.Parallel()
 	for sources, want := range map[string]string{
 		`"@model1","@model2#3"`:                "model-1-glb,split-1-model-3",
 		`"@model2"`:                            "split-1-model-1,split-1-model-2,split-1-model-3",
@@ -500,6 +514,7 @@ func TestAMergeTakesHandlesAndParts_1473(t *testing.T) {
 
 // #1473: the Agent reads why the model cannot be split, not the generic text.
 func TestTheReasonAModelCannotBeSplitReachesTheAgent_1473(t *testing.T) {
+	t.Parallel()
 	cause := &generation.Error{Code: generation.ErrUnsupportedModelInput, Detail: "rigged", UserFacing: true, DetailKey: "error.model_parts_rigged"}
 	h, _ := refusalHarness(t, &generation.Error{Code: generation.ErrUnsupportedModelInput, Operation: "validate_provider_input", Detail: "diagnostic", Cause: cause})
 	var err error
@@ -518,6 +533,7 @@ func TestTheReasonAModelCannotBeSplitReachesTheAgent_1473(t *testing.T) {
 // #1450: a step billed in credits without a declared price is stored as 0; the
 // plan says its price is unknown, and only a free step is 0.
 func TestAPlanSaysAPriceIsUnknown_1450(t *testing.T) {
+	t.Parallel()
 	for _, unknown := range []bool{true, false} {
 		h := newAgentPlanHarness(t, "manual", true)
 		h.processingHarness.gateway.tasks["model-1"] = savedGLBTask("model-1")
@@ -541,6 +557,7 @@ func TestAPlanSaysAPriceIsUnknown_1450(t *testing.T) {
 
 // The paid revision of a free plan reads the answer the same way.
 func TestAPaidRevisionReadsTheAnswerAboutThePart_1475(t *testing.T) {
+	t.Parallel()
 	for answer, runs := range map[string]bool{"第 1 个部件": true, "第一个": true, "一号": true, "1 号，不要超过 10000 面": true, "不要 3 号，1 号": true,
 		"1 号不要": false, "@model2#1 不要改成付费的": false, "不是 1 号": false, "别动 1 号": false, "@model2#1 现在多少面？": false} {
 		h := newAgentPlanHarness(t, "manual", true)

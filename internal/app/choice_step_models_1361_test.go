@@ -13,6 +13,7 @@ import (
 // Offering IDs of a processing tool's services, with or without a service
 // argument (#1376). Any other tool takes none.
 func TestChoiceStepModelsFollowTheShippedToolArguments1361(t *testing.T) {
+	t.Parallel()
 	defaults, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +61,7 @@ func TestChoiceStepModelsFollowTheShippedToolArguments1361(t *testing.T) {
 // the first service that takes the model, whatever the option names, so an
 // option names none. Format conversion routes by its format argument and does.
 func TestChoiceStepModelsNeedAWayToRunTheNamedService_1376(t *testing.T) {
+	t.Parallel()
 	defaults, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +85,7 @@ func TestChoiceStepModelsNeedAWayToRunTheNamedService_1376(t *testing.T) {
 // those, as long as they can run the step now; an argument without an enum
 // takes any model that can.
 func TestChoiceStepModelsKeepAHandwrittenEnum1361(t *testing.T) {
+	t.Parallel()
 	defaults, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

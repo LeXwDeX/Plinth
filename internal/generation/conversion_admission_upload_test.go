@@ -68,6 +68,7 @@ func prepareSourceAsset(t *testing.T, h *harness, owner generation.OwnerID, sess
 }
 
 func TestUploadedLocalGLBConversionIsAdmittedAndDuplicatesRefused330(t *testing.T) {
+	t.Parallel()
 	h := newProductionConversionHarness(t)
 	ctx := context.Background()
 	session := "generation-test-session:owner-a"
@@ -94,6 +95,7 @@ func TestUploadedLocalGLBConversionIsAdmittedAndDuplicatesRefused330(t *testing.
 }
 
 func TestUploadedLocalGLBConversionRejectsAnotherOwner330(t *testing.T) {
+	t.Parallel()
 	h := newProductionConversionHarness(t)
 	ctx := context.Background()
 	ownerSession := "generation-test-session:owner-a"
@@ -119,6 +121,7 @@ func TestUploadedLocalGLBConversionRejectsAnotherOwner330(t *testing.T) {
 }
 
 func TestMeshySavedFileConversionIsAdmittedAndDuplicatesRefused330(t *testing.T) {
+	t.Parallel()
 	h := newProductionConversionHarness(t)
 	ctx := context.Background()
 	firstSource := runToTerminal(t, h, "owner-a", submitConversionSource(t, h, "saved-file one"), 30)
@@ -157,6 +160,7 @@ func modelAssetOf(t *testing.T, task generation.Task, variant string) generation
 // conversion cannot be submitted today; this test records the contract without
 // adding a guard-only restriction.
 func TestSessionlessLocalConversionPreparationRemainsAllowed330(t *testing.T) {
+	t.Parallel()
 	h := newProductionConversionHarness(t)
 	uploaded := uploadTriangleGLB(t, h, "owner-a")
 	prepared, err := h.module.PrepareInput(context.Background(), generation.PrepareInputCommand{

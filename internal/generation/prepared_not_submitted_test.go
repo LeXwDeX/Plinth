@@ -18,6 +18,7 @@ import (
 // back instead of replaying the same authorization forever. A conflict with a
 // Task that does hold the key is a different answer and stays unmarked.
 func TestSubmitPreparedMarksRefusalsBeforeAnyTaskWrite516(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	base, err := catalog.LoadDefault()

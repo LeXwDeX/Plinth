@@ -129,6 +129,7 @@ func failAfterUpstream(t *testing.T, h *harness, store *switchableStore) generat
 }
 
 func TestUpstreamRefetchRecoversWithoutNewUpstreamCreate(t *testing.T) {
+	t.Parallel()
 	h, store, port := newRefetchHarness(t)
 	ctx := context.Background()
 	source := failAfterUpstream(t, h, store)
@@ -222,6 +223,7 @@ func TestUpstreamRefetchRecoversWithoutNewUpstreamCreate(t *testing.T) {
 }
 
 func TestUpstreamRefetchFailureAllowsAnotherRefetch(t *testing.T) {
+	t.Parallel()
 	h, store, port := newRefetchHarness(t)
 	ctx := context.Background()
 	source := failAfterUpstream(t, h, store)
@@ -261,6 +263,7 @@ func TestUpstreamRefetchFailureAllowsAnotherRefetch(t *testing.T) {
 // A recovered result can feed processing that references its upstream job
 // (Meshy remesh by task id): the job is the failed source's, which delivered it.
 func TestUpstreamRefetchResultFeedsJobBasedProcessing(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newRefetchHarness(t)
 	ctx := context.Background()
 	source := failAfterUpstream(t, h, store)
@@ -286,6 +289,7 @@ func TestUpstreamRefetchResultFeedsJobBasedProcessing(t *testing.T) {
 // A refetch whose own download fails again is not a new source: only the
 // original failed Task can be fetched again, and that stays possible.
 func TestUpstreamRefetchThatFailsToStoreIsNotItselfRefetchable(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newRefetchHarness(t)
 	ctx := context.Background()
 	source := failAfterUpstream(t, h, store)
@@ -310,6 +314,7 @@ func TestUpstreamRefetchThatFailsToStoreIsNotItselfRefetchable(t *testing.T) {
 }
 
 func TestUpstreamRefetchEligibilityReasons(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newRefetchHarness(t)
 	ctx := context.Background()
 	source := failAfterUpstream(t, h, store)
@@ -385,6 +390,7 @@ func failDeliveredResult(t *testing.T, h *harness, port *countingPort) generatio
 // refetch that could only fail again. A refetch that failed differently (a
 // retryable store error) leaves it open.
 func TestUpstreamRefetchRepeatingTheSourceFailureClosesIt(t *testing.T) {
+	t.Parallel()
 	h, store, port := newRefetchHarness(t)
 	ctx := context.Background()
 	source := failDeliveredResult(t, h, port)
@@ -448,6 +454,7 @@ func TestUpstreamRefetchRepeatingTheSourceFailureClosesIt(t *testing.T) {
 // A non-deterministic refetch failure (the upstream no longer answers the
 // result) never closes the source, however often it repeats.
 func TestUpstreamRefetchTransientFailuresKeepItOpen(t *testing.T) {
+	t.Parallel()
 	h, _, port := newRefetchHarness(t)
 	ctx := context.Background()
 	source := failDeliveredResult(t, h, port)
@@ -472,6 +479,7 @@ func TestUpstreamRefetchTransientFailuresKeepItOpen(t *testing.T) {
 // #1329: a refetch only reads, so a refusal that reports the source's charge
 // does not make the refetch Task a charged one: it would count a second time.
 func TestUpstreamRefetchDoesNotTakeOverTheCharge(t *testing.T) {
+	t.Parallel()
 	h, _, port := newRefetchHarness(t)
 	source := failDeliveredResult(t, h, port)
 	port.mu.Lock()
@@ -489,6 +497,7 @@ func TestUpstreamRefetchDoesNotTakeOverTheCharge(t *testing.T) {
 
 // Every request that names a refetch Task is audited, repeats included.
 func TestUpstreamRefetchRepeatsAreLogged(t *testing.T) {
+	t.Parallel()
 	var logs bytes.Buffer
 	port := &countingPort{ProviderPort: mock.New()}
 	var store *switchableStore

@@ -12,6 +12,7 @@ import (
 var _ sharedOfferingCatalog = (*catalog.Catalog)(nil)
 
 func TestRunningCatalogExposesTheSharedOfferingView(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -29,6 +30,7 @@ func TestRunningCatalogExposesTheSharedOfferingView(t *testing.T) {
 // slice order) private to the caller while the Offering values stay shared:
 // reordering what a caller received must not reorder the Catalog.
 func TestOfferingsSharedGivesCallersTheirOwnSlice(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

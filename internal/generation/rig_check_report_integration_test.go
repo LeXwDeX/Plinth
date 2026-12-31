@@ -98,6 +98,7 @@ func (p rigDropReport) Observe(ctx context.Context, r generation.ObserveRequest)
 	return observation, err
 }
 func TestRigCheckReportSQLiteRestartOwnedCASAndNoReplay(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"false", "avian", "cas-failure", "missing-report", "missing-output", "missing-rig-type-true", "missing-rig-type-false", "unknown-post"} {
 		t.Run(kind, func(t *testing.T) { runRigReport(t, kind) })
 	}

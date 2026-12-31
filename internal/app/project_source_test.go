@@ -25,6 +25,7 @@ func (acceptingAssetSource) Model(_ context.Context, _ string, reference project
 }
 
 func TestProjectChatSourceFreezesOwnerProjectAsCanonicalURLsAndHandles(t *testing.T) {
+	t.Parallel()
 	context := context.Background()
 	loaded, err := catalog.LoadDefault()
 	if err != nil {

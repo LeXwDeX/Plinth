@@ -620,6 +620,7 @@ func drivePostSuccess(
 // ── 成功后不回退、不新增 Attempt/Start（§6.6 第 1 行） ──
 
 func TestPostSuccessNeverRollsBackOrCreatesAttempts(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	h := newHistoricalPostSuccessHarness(t, adapter, filepath.Join(t.TempDir(), "ps-no-rollback.db"))
 	task := submitPostSuccess(t, h, `{"prompt":"a lantern","output_formats":["GLTF","FBX"],"authorize_extra_credits":true}`)
@@ -670,6 +671,7 @@ func TestPostSuccessNeverRollsBackOrCreatesAttempts(t *testing.T) {
 // 资源落地，槽位由 Provider 完成断言收尾（§6.6 + W5 移交） ──
 
 func TestPostSuccessMultiFormatAuthorizedConversion(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	h := newHistoricalPostSuccessHarness(t, adapter, filepath.Join(t.TempDir(), "ps-multi.db"))
 	task := submitPostSuccess(t, h, `{"prompt":"a lantern","output_formats":["GLTF","FBX","OBJ"],"authorize_extra_credits":true}`)
@@ -710,6 +712,7 @@ func TestPostSuccessMultiFormatAuthorizedConversion(t *testing.T) {
 // ── 重复观察幂等合并：同 (role,variant) 去重、ordinal 稳定（§6.6 第 2 行） ──
 
 func TestPostSuccessDuplicateObservationsMergeIdempotently(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	h := newHistoricalPostSuccessHarness(t, adapter, filepath.Join(t.TempDir(), "ps-idempotent.db"))
 	task := submitPostSuccess(t, h, `{"prompt":"a lantern","output_formats":["GLTF"],"authorize_extra_credits":true}`)
@@ -738,6 +741,7 @@ func TestPostSuccessDuplicateObservationsMergeIdempotently(t *testing.T) {
 // SUCCEEDED（§6.6 第 3 行） ──
 
 func TestPostSuccessOptionalFailuresNeverFailTask(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	adapter.childFails = true
 	h := newHistoricalPostSuccessHarness(t, adapter, filepath.Join(t.TempDir(), "ps-optional-fail.db"))
@@ -757,6 +761,7 @@ func TestPostSuccessOptionalFailuresNeverFailTask(t *testing.T) {
 // ── 私有子作业运行中：父已完成、资源待定（不回滚父进度） ──
 
 func TestPostSuccessChildRunningKeepsParentCompleted(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	adapter.childRunningRounds = 2
 	h := newHistoricalPostSuccessHarness(t, adapter, filepath.Join(t.TempDir(), "ps-child-running.db"))
@@ -784,6 +789,7 @@ func TestPostSuccessChildRunningKeepsParentCompleted(t *testing.T) {
 // 由本地 finalizer 收尾（§6.6 第 4 行 + 恢复测试） ──
 
 func TestPostSuccessDeadlineFinalizesOnceAndStopsObserving(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	adapter.childRunningRounds = 1 << 20 // 子作业永不完成 → 走 deadline
 	dbPath := filepath.Join(t.TempDir(), "ps-deadline.db")
@@ -854,6 +860,7 @@ func loadPostSuccessEvents(
 // ── 歧义发送后重启：该格式与剩余格式 abandoned，永不重发（零重复扣费） ──
 
 func TestPostSuccessAmbiguousSendNeverReplays(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	adapter.crashAfterSend = true
 	dbPath := filepath.Join(t.TempDir(), "ps-ambiguous.db")
@@ -886,6 +893,7 @@ func TestPostSuccessAmbiguousSendNeverReplays(t *testing.T) {
 // ── 拒绝成本形态：超预算/缺同意在提交期拒绝（0 次发送） ──
 
 func TestPostSuccessOverBudgetRejectedAtSubmit(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	h := newHistoricalPostSuccessHarness(t, adapter, filepath.Join(t.TempDir(), "ps-over-budget.db"))
 	// 缺同意。
@@ -919,6 +927,7 @@ func TestPostSuccessOverBudgetRejectedAtSubmit(t *testing.T) {
 // ── 未选格式的 on-demand 槽位不进入观察（零成功后活动） ──
 
 func TestPostSuccessUnselectedOnDemandNeverObserves(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	h := newHistoricalPostSuccessHarness(t, adapter, filepath.Join(t.TempDir(), "ps-unselected.db"))
 	task := submitPostSuccess(t, h, `{"prompt":"a lantern"}`)
@@ -948,6 +957,7 @@ func TestPostSuccessUnselectedOnDemandNeverObserves(t *testing.T) {
 // 删除后迟到 webhook 不可复活（tombstone 排除）。 ──
 
 func TestPostSuccessWebhookMergeAndDeleteGuard(t *testing.T) {
+	t.Parallel()
 	adapter := newPostSuccessAdapter()
 	h := newHistoricalPostSuccessHarness(t, adapter, filepath.Join(t.TempDir(), "ps-webhook.db"))
 	task := submitPostSuccess(t, h, `{"prompt":"a lantern","output_formats":["GLTF"],"authorize_extra_credits":true}`)

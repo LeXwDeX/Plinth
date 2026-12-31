@@ -22,6 +22,7 @@ import (
 // admission boundaries. Both still enter Smart Segmentation through the same
 // public PrepareInput path and freeze the actual source asset evidence.
 func TestSmartSegmentPrepareLargeDeliveredGLBAndDirectUploadBoundary(t *testing.T) {
+	t.Parallel()
 	const offeringID = "tripo/geometry/smartsegment-model"
 	ctx := context.Background()
 	// The shipped Offering is enabled with its legacy discovery record (#185).

@@ -41,6 +41,7 @@ func (inputs *referenceInputRecorder) UploadAsset(ctx context.Context, owner gen
 }
 
 func TestRetainedForeignTaskReferenceNeverReassignsOwner(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	h := newHarness(t, referenceDeletionAdapter{mock.New()}, nil)
 	accepted, err := h.submitApproved(t, ctx, generation.SubmitCommand{
@@ -137,6 +138,7 @@ func (repository referenceHistoryReadFault) TaskTombstoned(context.Context, gene
 }
 
 func TestTaskExistenceDoesNotConvertStorageFailureToAbsence(t *testing.T) {
+	t.Parallel()
 	h := newHarness(t, mock.New(), nil)
 	if existed, err := h.module.Exists(t.Context(), "never-persisted"); err != nil || existed {
 		t.Fatalf("missing task: exists=%v error=%v", existed, err)

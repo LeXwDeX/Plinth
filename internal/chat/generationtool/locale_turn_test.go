@@ -46,6 +46,7 @@ func failingTaskGateway(tool catalog.ChatToolSchema, failure generation.Failure)
 // use the locale frozen in TurnOptions, not the locale of the request that
 // happens to wake it. An undeclared locale keeps the Schema's default text.
 func TestGenerationFailureFollowsTheTurnsFrozenLocale(t *testing.T) {
+	t.Parallel()
 	application, texts := localeFixture(t)
 	tool := application.Chat.Tools[0]
 	chinese := application.Chat.Presentation.Messages.GenerationFailedByClass[string(generation.FailureSourceExpired)]
@@ -101,6 +102,7 @@ func TestGenerationFailureFollowsTheTurnsFrozenLocale(t *testing.T) {
 // locale. Translating the filled sentence would miss the bundle entry, so
 // the template and each Schema value are translated before interpolation.
 func TestPreserveReferenceLimitFollowsTheTurnsFrozenLocale(t *testing.T) {
+	t.Parallel()
 	application, texts := localeFixture(t)
 	tool := application.Chat.Tools[0]
 	label := "参考图"
@@ -165,6 +167,7 @@ func TestPreserveReferenceLimitFollowsTheTurnsFrozenLocale(t *testing.T) {
 // template and the model name are translated before {count}/{total} are
 // filled, so the result follows the turn.
 func TestReferenceLimitNoteTranslatesTheTemplateBeforeFilling(t *testing.T) {
+	t.Parallel()
 	application, texts := localeFixture(t)
 	tool := catalog.ChatToolSchema{ResultFields: catalog.ChatToolResultFields{ReferenceNote: "reference_note"}}
 	offering := generation.Offering{
@@ -192,6 +195,7 @@ func TestReferenceLimitNoteTranslatesTheTemplateBeforeFilling(t *testing.T) {
 // #358: list_session_models names each model's provider and model in the turn
 // locale. Only the Schema names change; the task ID and format IDs stay.
 func TestSessionModelNamesFollowTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	providerZH := h.app.Chat.Presentation.Messages.GenerationFailed
 	modelZH := h.app.Chat.Presentation.Messages.GenerationError
@@ -239,6 +243,7 @@ func TestSessionModelNamesFollowTheTurnLocale(t *testing.T) {
 // turn locale. They are translated as their own Schema values before the
 // JSON result is built.
 func TestNextStepsServicesFollowTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	providerZH := h.app.Chat.Presentation.Messages.GenerationFailed
 	modelZH := h.app.Chat.Presentation.Messages.GenerationError

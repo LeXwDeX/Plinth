@@ -396,6 +396,7 @@ func tripoProcessingTasks(h *processingHarness) []generation.Task {
 }
 
 func TestRetextureAutoModeSubmitsFrozenSourceAndReportsCredits(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	// resolution and enable_pbr stay tool arguments mapped to the offering's
 	// parameters. The Schema fixes PBR, so normalization replaces it; the
@@ -443,6 +444,7 @@ func TestRetextureAutoModeSubmitsFrozenSourceAndReportsCredits(t *testing.T) {
 }
 
 func TestRetextureManualModeWaitsForTheHuman(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "manual", meshyCatalogTasks)
 	// resolution and enable_pbr stay tool arguments mapped to the offering's
 	// parameters. The Schema fixes PBR, so normalization replaces it; the
@@ -457,6 +459,7 @@ func TestRetextureManualModeWaitsForTheHuman(t *testing.T) {
 }
 
 func TestRetextureStyleImageUsesTheReferenceAssetWithoutPrompt(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	history := []chat.Message{{Role: "user", ImageURLs: []string{"/api/v1/input-assets/style"}}}
 	result, _ := h.runAs("owner-a", "session-a", "retexture_model",
@@ -474,6 +477,7 @@ func TestRetextureStyleImageUsesTheReferenceAssetWithoutPrompt(t *testing.T) {
 }
 
 func TestImplicitImageInTheTurnIsNotAStyleReference(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	history := []chat.Message{{Role: "user", ImageURLs: []string{"/api/v1/input-assets/style"}}}
 	h.runAs("owner-a", "session-a", "retexture_model", `{"source_task_id":"model-1","prompt":"mossy"}`, history)
@@ -483,6 +487,7 @@ func TestImplicitImageInTheTurnIsNotAStyleReference(t *testing.T) {
 }
 
 func TestProcessingRejectsSourcesOfAnotherOwnerOrSession(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"other-owner", "other-session", "does-not-exist"} {
 		t.Run(source, func(t *testing.T) {
 			h := newProcessingHarness(t, "auto", meshyCatalogTasks)
@@ -499,6 +504,7 @@ func TestProcessingRejectsSourcesOfAnotherOwnerOrSession(t *testing.T) {
 }
 
 func TestProcessingRejectsIncompatibleProvider(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	// Format conversion and animation continue the Provider's own job. Meshy
 	// Convert takes a Meshy result (#330), but not an animation task, and
@@ -514,6 +520,7 @@ func TestProcessingRejectsIncompatibleProvider(t *testing.T) {
 }
 
 func TestRetextureAcceptsAForeignModelOnlyThroughItsSavedFile(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result, _ := h.run("retexture_model", `{"source_task_id":"tripo-1","prompt":"rusty"}`)
 	if result.NoSubmission || h.gateway.submitCount != 1 {
@@ -529,6 +536,7 @@ func TestRetextureAcceptsAForeignModelOnlyThroughItsSavedFile(t *testing.T) {
 }
 
 func TestAnimationNeedsARiggingSource(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "budget", meshyCatalogTasks)
 	result, _ := h.run("process_model", `{"step":"animation","source_task_id":"model-1","action_id":3}`)
 	// #326: each service's reason, and that rigging can run on this model first
@@ -555,6 +563,7 @@ func TestAnimationNeedsARiggingSource(t *testing.T) {
 }
 
 func TestRiggingAndRemeshAreAutoApprovedInBudgetMode(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "budget", meshyCatalogTasks)
 	result, _ := h.run("process_model", `{"step":"rigging","source_task_id":"model-1","height_meters":1.8}`)
 	if result.Suspend || h.gateway.submitCount != 1 || h.gateway.frozen[0].Capability != "rigging" {
@@ -571,6 +580,7 @@ func TestRiggingAndRemeshAreAutoApprovedInBudgetMode(t *testing.T) {
 }
 
 func TestFormatConversionWithoutExtraCreditsIsAutoApprovedInBudgetMode(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "budget", meshyCatalogTasks)
 	result, _ := h.run("convert_model_format", `{"source_task_id":"tripo-1","format":"FBX"}`)
 	if result.Suspend || h.gateway.submitCount != 1 {
@@ -593,6 +603,7 @@ func TestFormatConversionWithoutExtraCreditsIsAutoApprovedInBudgetMode(t *testin
 // them is a Tripo processing step: its extra export formats are fixed in the
 // Offering, so the kernel freezes them into the input and they cost extra.
 func TestProcessingExtraCreditsNeedAnApprovalCardInManualMode(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "manual", tripoProcessingTasks)
 	h.gateway.normalize = true // the kernel freezes the fixed export formats
 	result, observed := h.run("process_model",
@@ -621,6 +632,7 @@ func TestProcessingExtraCreditsNeedAnApprovalCardInManualMode(t *testing.T) {
 }
 
 func TestProcessingExtraCreditsAreApprovedByAutoMode(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", tripoProcessingTasks)
 	h.gateway.normalize = true
 	result, _ := h.run("process_model",
@@ -642,12 +654,14 @@ func TestProcessingExtraCreditsAreApprovedByAutoMode(t *testing.T) {
 // call that still passes it is refused instead of being dropped or billed as an
 // extra-credit option.
 func TestFormatConversionRefusesTheRetiredTextureFormatArgument(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result, _ := h.run("convert_model_format", `{"source_task_id":"tripo-1","format":"FBX","texture_format":"PNG"}`)
 	h.expectRejected(result, "texture_format")
 }
 
 func TestExtraCreditConsentCannotComeFromToolArguments(t *testing.T) {
+	t.Parallel()
 	// The model passes the consent flag directly: it is not a declared argument.
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result, _ := h.run("convert_model_format", `{"source_task_id":"tripo-1","format":"FBX","authorize_extra_credits":true}`)
@@ -666,6 +680,7 @@ func TestExtraCreditConsentCannotComeFromToolArguments(t *testing.T) {
 }
 
 func TestListSessionModelsSkipsUnfinishedTasksWhateverTheStoreReturns(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 		running := modelTask("running-1", "owner-a", "session-a", h.meshy, "text-to-3d", "glb")
 		running.State = generation.TaskMaterializing
@@ -686,6 +701,7 @@ func TestListSessionModelsSkipsUnfinishedTasksWhateverTheStoreReturns(t *testing
 }
 
 func TestProcessingRejectsUnknownStepAndArguments(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result, _ := h.run("process_model", `{"step":"explode","source_task_id":"model-1"}`)
 	h.expectRejected(result, "explode")
@@ -699,6 +715,7 @@ func TestProcessingRejectsUnknownStepAndArguments(t *testing.T) {
 }
 
 func TestProcessingReportsKernelInputRuleRefusalsWithoutSubmitting(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.prepareErr = &generation.Error{Code: generation.ErrInvalidInput, Operation: "prepare", Detail: "exactly one of prompt or style_asset"}
 	result, _ := h.run("retexture_model", `{"source_task_id":"model-1"}`)
@@ -715,6 +732,7 @@ func TestProcessingReportsKernelInputRuleRefusalsWithoutSubmitting(t *testing.T)
 }
 
 func TestListSessionModelsIsScopedAndHidesUpstreamData(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	raw, err := h.executor.ListSessionModels(context.Background(), "owner-a", "session-a")
 	if err != nil {
@@ -778,6 +796,7 @@ func TestListSessionModelsIsScopedAndHidesUpstreamData(t *testing.T) {
 }
 
 func TestProcessingReplayedCallReusesFrozenInputAndIdempotencyKey(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.run("process_model", `{"step":"rigging","source_task_id":"model-1"}`)
 	h.calls = 0 // the same tool call is delivered again, e.g. after a restart
@@ -798,6 +817,7 @@ func modelHistory() []chat.Message {
 }
 
 func TestProcessingAcceptsAModelHandleForTheSourceTask(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result, _ := h.runAs("owner-a", "session-a", "retexture_model",
 		`{"source_task_id":"@model3","prompt":"mossy stone"}`, modelHistory())
@@ -810,6 +830,7 @@ func TestProcessingAcceptsAModelHandleForTheSourceTask(t *testing.T) {
 }
 
 func TestProcessingModelHandleStillFailsForAnotherOwnerOrSession(t *testing.T) {
+	t.Parallel()
 	// The handle only names a Task; the Task is still checked against the
 	// owner and the session like one named by its ID.
 	for _, who := range [][2]string{{"owner-b", "session-a"}, {"owner-a", "session-z"}} {
@@ -820,6 +841,7 @@ func TestProcessingModelHandleStillFailsForAnotherOwnerOrSession(t *testing.T) {
 }
 
 func TestProcessingRefusesUnknownOrImageHandles(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result, _ := h.runAs("owner-a", "session-a", "retexture_model", `{"source_task_id":"@model9","prompt":"x"}`, modelHistory())
 	h.expectRejected(result, "@model9")
@@ -830,6 +852,7 @@ func TestProcessingRefusesUnknownOrImageHandles(t *testing.T) {
 }
 
 func TestProcessingDefaultsToTheSelectedModel(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	options := chat.TurnOptions{Selection: []chat.Attachment{
 		{Handle: "@model1", Kind: chat.AttachmentKindModel, Role: chat.AttachmentRoleGenerated, TaskID: "model-1"}}}
@@ -854,6 +877,7 @@ func TestProcessingDefaultsToTheSelectedModel(t *testing.T) {
 // Meshy Retexture's 800-character input: nothing may be frozen, submitted or
 // charged, and no Task may exist after the call.
 func TestRetexturePromptOverLimitRefusesBeforePaidSubmission(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	prompt := strings.Repeat("x", 801)
 	arguments, err := json.Marshal(map[string]any{"source_task_id": "model-1", "prompt": prompt})
@@ -880,6 +904,7 @@ func TestRetexturePromptOverLimitRefusesBeforePaidSubmission(t *testing.T) {
 // cut is reported: the frozen prompt is the 800-rune prefix and prompt_note
 // names the length-limit layer and the one dropped rune.
 func TestRetexturePromptOverLimitTruncatesAndReportsTheCut(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.gateway.normalize = true // the kernel applies the default 8K texture the native quote prices
 	h.usePromptOverLimit("truncate")
@@ -921,6 +946,7 @@ func TestRetexturePromptOverLimitTruncatesAndReportsTheCut(t *testing.T) {
 // must report the same final prompt and cut note as the first submission, even
 // though it rebuilds them from the frozen PreparedInput.
 func TestRetexturePromptTruncationIsReportedTheSameOnResume(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	h.usePromptOverLimit("truncate")
 	prompt := strings.Repeat("x", 801)

@@ -93,6 +93,7 @@ func responsesSchema(t *testing.T) catalog.ApplicationSchema {
 // Chat Completions is sent exactly what it was before the Responses wire
 // existed.
 func TestChatConnectionServesEachModelOnItsProfilesWire(t *testing.T) {
+	t.Parallel()
 	gateway, log := loggedFake(t)
 	application := responsesSchema(t)
 	key := fakeUpstreamKeyPrefix + "test-key"
@@ -193,6 +194,7 @@ func TestChatConnectionServesEachModelOnItsProfilesWire(t *testing.T) {
 // adapter and the Schema needs no path for it: every request is Chat
 // Completions, as before.
 func TestChatConnectionWithoutAResponsesProfileSpeaksOnlyChatCompletions(t *testing.T) {
+	t.Parallel()
 	gateway, log := loggedFake(t)
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
@@ -222,6 +224,7 @@ func TestChatConnectionWithoutAResponsesProfileSpeaksOnlyChatCompletions(t *test
 // A connection that is not configured stays the not-configured stand-in, with
 // or without a Responses profile.
 func TestUnconfiguredConnectionStaysUnconfiguredWithAResponsesProfile(t *testing.T) {
+	t.Parallel()
 	adapter, err := buildChatAgent(Config{AgentMode: "live", RuntimeSettings: map[string]string{"llm_model": "gpt-astra"}}, responsesSchema(t))
 	if err != nil {
 		t.Fatal(err)
@@ -234,6 +237,7 @@ func TestUnconfiguredConnectionStaysUnconfiguredWithAResponsesProfile(t *testing
 // The request extensions of a Responses model are its profile's: the levels and
 // the default, and the temperature rule; a model on another wire has none.
 func TestResponsesOptionsFollowTheProfile(t *testing.T) {
+	t.Parallel()
 	application := responsesSchema(t)
 	options := responsesOptions(application.Chat.Agent, "GPT-Astra")
 	if options == nil || !options.OmitTemperature || options.DefaultEffort != "high" ||

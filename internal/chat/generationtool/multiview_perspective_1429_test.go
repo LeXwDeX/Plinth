@@ -30,6 +30,7 @@ func perspectiveGroup(replaced bool) *fakeThreeViews {
 // #1429: a 3D step from the group never sends the perspective view, whichever
 // kind of multiview model runs it, and the model choice does not count it.
 func TestGroupModelStepLeavesThePerspectiveViewOut1429(t *testing.T) {
+	t.Parallel()
 	want := []string{groupFrontURL, groupLeftURL, groupBackURL}
 	for _, model := range []string{"tripo-v3.1-multiview", "meshy-7.5-multiview", "rodin-gen-2.5"} {
 		run := runMultiviewIn(t, markedScenario, perspectiveGroup(false), `{"model":"`+model+`","three_view_group":"run-1"}`, nil)
@@ -57,6 +58,7 @@ func TestGroupModelStepLeavesThePerspectiveViewOut1429(t *testing.T) {
 // The Agent cannot hand the picture over by its handle either: it is refused by
 // name before anything is submitted, with or without a view claimed for it.
 func TestHandlesOfThePerspectiveViewAreRefused1429(t *testing.T) {
+	t.Parallel()
 	for _, replaced := range []bool{false, true} {
 		scenario := markedScenario
 		scenario.pictures = []string{groupFrontURL, groupLeftURL, groupPerspectiveURL}
@@ -81,6 +83,7 @@ func TestHandlesOfThePerspectiveViewAreRefused1429(t *testing.T) {
 // The listing holds the newest groups only: the perspective view of an older one
 // is found by its own Task and refused the same way.
 func TestAnUnlistedGroupsPerspectiveViewIsRefused1429(t *testing.T) {
+	t.Parallel()
 	views := perspectiveGroup(false)
 	views.listed = nil
 	views.members = map[string]bool{"task-front": true, "task-perspective": true}
@@ -98,6 +101,7 @@ func TestAnUnlistedGroupsPerspectiveViewIsRefused1429(t *testing.T) {
 // it for a single-image model still sends the front view, as pointing at the
 // generated one does; another upload is sent as it is.
 func TestAnUploadedViewIsReplacedByTheFrontView1443(t *testing.T) {
+	t.Parallel()
 	const uploaded, other = "/api/v1/assets/upload-perspective", "/api/v1/assets/own-upload"
 	const key = "owner-a/session-a"
 	run := runModelFromImages(t, perspectiveGroup(true), []string{uploaded})

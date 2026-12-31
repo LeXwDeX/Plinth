@@ -88,6 +88,7 @@ func storedBlobFiles(t *testing.T, harness *harness) []string {
 }
 
 func TestTwoSlotsFromOneFileMaterializeOverOneStoredBlob(t *testing.T) {
+	t.Parallel()
 	shared := validGLB("tripo gltf conversion")
 	harness := newHarness(t, sharedLocatorAdapter{body: shared}, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{

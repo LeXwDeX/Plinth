@@ -38,6 +38,7 @@ func (reader fakeAgentTaskReader) Get(
 }
 
 func TestAgentTaskReaderProjectsPublicFactsOnly(t *testing.T) {
+	t.Parallel()
 	task := generation.Task{
 		ID:         "task_1",
 		OwnerID:    "owner_a",
@@ -98,6 +99,7 @@ func TestAgentTaskReaderProjectsPublicFactsOnly(t *testing.T) {
 }
 
 func TestAgentTaskViewForbidsAutoRetryOfMeteredIntegrityFailure(t *testing.T) {
+	t.Parallel()
 	chatSchema := catalog.ChatSchema{}
 	chatSchema.Presentation.Messages.GenerationFailedMeteredByClass = map[string]string{string(generation.FailureIntegrity): "no auto retry"}
 	failed := func(metered bool, class generation.FailureClass) generation.Task {
@@ -125,6 +127,7 @@ func TestAgentTaskViewForbidsAutoRetryOfMeteredIntegrityFailure(t *testing.T) {
 // #358: get_task's metered no-auto-retry reason is Schema copy and follows
 // the turn locale. The retry decision itself is made on the canonical text.
 func TestAgentTaskViewMeteredReasonFollowsTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -174,6 +177,7 @@ func TestAgentTaskViewMeteredReasonFollowsTheTurnLocale(t *testing.T) {
 // #358: the refetch note and the repeated-failure cause are Schema copy; the
 // Task ID is an identifier and stays unchanged.
 func TestAgentTaskRefetchReasonFollowsTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -238,6 +242,7 @@ func (noopGenerate) Execute(context.Context, chat.ToolCommand, func(chat.ToolObs
 // context (command.Options.Locale); an English turn and the default turn
 // get different text.
 func TestRecoverTaskResultUsesTheTurnLocaleThroughTheTool(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -301,6 +306,7 @@ func TestRecoverTaskResultUsesTheTurnLocaleThroughTheTool(t *testing.T) {
 // #251: the Agent gets one actionable category and next action; the internal
 // detail and upstream excerpt never appear.
 func TestAgentTaskViewCarriesAnActionableFailureWithoutDetail(t *testing.T) {
+	t.Parallel()
 	task := generation.Task{
 		ID: "task_1", OwnerID: "owner_a", SessionID: "session_1", Capability: "remesh",
 		Offering: generation.Offering{ID: "meshy/processing/remesh", CreditsMetered: false},

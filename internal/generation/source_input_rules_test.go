@@ -45,6 +45,7 @@ func riggingSource(offeringID OfferingID, capability Capability, input string) (
 }
 
 func TestMeshyRiggingRefusesFingersOnAQuadSourceBeforeAnythingIsSent(t *testing.T) {
+	t.Parallel()
 	product, rigging := meshyRigging(t)
 	texts, err := catalog.NewTextLocalizer(product.Application())
 	if err != nil {
@@ -131,6 +132,7 @@ func TestMeshyRiggingRefusesFingersOnAQuadSourceBeforeAnythingIsSent(t *testing.
 // another parameter's source: the rules belong to the parameter that declares
 // them.
 func TestSourceInputRulesBelongToTheirParameter(t *testing.T) {
+	t.Parallel()
 	_, rigging := meshyRigging(t)
 	plain := rigging
 	plain.Parameters = append([]Parameter(nil), rigging.Parameters...)

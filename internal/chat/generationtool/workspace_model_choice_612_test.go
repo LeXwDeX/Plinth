@@ -103,6 +103,7 @@ func conceptArtBrief() chat.ProductionBrief {
 // the model argument with the derived choices, and no hard requirement of a
 // workspace pick, which only the concept sketch tool used to declare.
 func TestTheTwo2DGenerationToolsShareOneModelContract(t *testing.T) {
+	t.Parallel()
 	h := newWorkspaceModelHarness(t)
 	for _, name := range []string{"refine_image", "create_concept_sketch"} {
 		tool := h.tool(t, name)
@@ -117,6 +118,7 @@ func TestTheTwo2DGenerationToolsShareOneModelContract(t *testing.T) {
 // all refused with "pick a model in the workspace first". The call now runs on
 // the model the layers choose, like refine_image does, for both shapes.
 func TestAConceptSketchWithoutAWorkspaceModelIsNotRefused(t *testing.T) {
+	t.Parallel()
 	for _, capability := range []generation.Capability{generation.TextToImage, generation.ImageToImage} {
 		t.Run(string(capability), func(t *testing.T) {
 			h := newWorkspaceModelHarness(t)
@@ -145,6 +147,7 @@ func TestAConceptSketchWithoutAWorkspaceModelIsNotRefused(t *testing.T) {
 // no refusal, no card, and the step reports who chose the model so the reply can
 // say it.
 func TestAWorkspaceValueThePurposeDoesNotRecommendDoesNotStopTheCall(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"refine_image", "create_concept_sketch"} {
 		for _, capability := range []generation.Capability{generation.TextToImage, generation.ImageToImage} {
 			t.Run(name+"/"+string(capability), func(t *testing.T) {
@@ -186,6 +189,7 @@ func TestAWorkspaceValueThePurposeDoesNotRecommendDoesNotStopTheCall(t *testing.
 // purpose, which the person never chose. The step reports it as inferred, so the
 // reply's line says "the default purpose", not a purpose the person picked.
 func TestTheDefault2DPurposeIsReportedAsInferred(t *testing.T) {
+	t.Parallel()
 	h := newWorkspaceModelHarness(t)
 	tool := h.tool(t, "refine_image")
 	executor := h.executor(t)

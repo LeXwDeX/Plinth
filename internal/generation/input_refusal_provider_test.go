@@ -45,6 +45,7 @@ func (c overriddenOfferingCatalog) Normalize(cap generation.Capability, id gener
 }
 
 func TestProviderValidateInputRefusalReachesTheKernel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	product, err := catalog.LoadDefault()

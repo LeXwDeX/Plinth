@@ -45,6 +45,7 @@ func offeringNoteFixture(t *testing.T, modelID string) (catalog.ChatSchema, cata
 }
 
 func TestToolDescriptionUsesOfferingKnowledgeForNoTextAndPromptCraft(t *testing.T) {
+	t.Parallel()
 	app, tool, offering, executor := offeringNoteFixture(t, "meshy-7.5")
 	knowledge := app.Agent.OfferingKnowledge
 	model := generationtool.OfferingModelName(offering)
@@ -63,6 +64,7 @@ func TestToolDescriptionUsesOfferingKnowledgeForNoTextAndPromptCraft(t *testing.
 }
 
 func TestToolDescriptionOmitsNoTextForAnOfferingThatReadsThePrompt(t *testing.T) {
+	t.Parallel()
 	app, tool, offering, executor := offeringNoteFixture(t, "rodin-gen-2.5")
 	knowledge := app.Agent.OfferingKnowledge
 	model := generationtool.OfferingModelName(offering)
@@ -77,6 +79,7 @@ func TestToolDescriptionOmitsNoTextForAnOfferingThatReadsThePrompt(t *testing.T)
 }
 
 func TestToolDescriptionKeepsTheHistoricalNoPromptFallback(t *testing.T) {
+	t.Parallel()
 	app, tool, offering, executor := offeringNoteFixture(t, "meshy-7.5")
 	offering.Knowledge = nil
 	executor, err := generationtool.New(generationtool.Config{

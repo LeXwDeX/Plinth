@@ -13,6 +13,7 @@ import (
 // （#251）：ADMIN_PASSWORD 短于 Schema 最小长度时，启动错误写明变量名与
 // 最小字符数，而不是只有 "authentication: weak password"；原错误仍可识别。
 func TestApplicationWeakAdminPasswordNamesTheVariable(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	_, err := New(Config{
 		RuntimeSettings:           map[string]string{"llm_model": "test-model"},

@@ -10,6 +10,7 @@ import (
 // normalization gives the chosen combination, so a converged default needs
 // no reason while a value below it still does.
 func TestAdvisedRecommendationFollowsTheConditionalRange(t *testing.T) {
+	t.Parallel()
 	maximum := 2000000.0
 	presentation := &schema.ParameterPresentation{Surface: schema.SurfaceReadOnly}
 	o := Offering{Parameters: []Parameter{
@@ -30,6 +31,7 @@ func TestAdvisedRecommendationFollowsTheConditionalRange(t *testing.T) {
 }
 
 func TestAdvisedAdjustmentFreezesActualValueAndReason(t *testing.T) {
+	t.Parallel()
 	o := Offering{Parameters: []Parameter{{Name: "quality", Label: "质量", Type: "select", Default: json.RawMessage(`"high"`), AdjustmentPolicy: "advised", AdjustmentReason: "默认最高质量", Presentation: &schema.ParameterPresentation{Surface: schema.SurfaceReadOnly}}}}
 	input := json.RawMessage(`{"quality":"low"}`)
 	if _, err := freezeParameterAdjustments(o, input, nil); err == nil {
