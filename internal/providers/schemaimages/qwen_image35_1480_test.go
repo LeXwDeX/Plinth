@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
@@ -37,12 +38,16 @@ func newBailianStack(t *testing.T) (fakeStack, func() []map[string]any) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A dropped connection gives the client no answer to order its read after.
+	var mu sync.Mutex
 	var sent []map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		var body map[string]any
 		if json.Unmarshal(raw, &body) == nil {
+			mu.Lock()
 			sent = append(sent, body)
+			mu.Unlock()
 		}
 		if r.URL.Path != bailiancompatv1.Prefix+"/images/generations" || r.Header.Get("Content-Type") != "application/json" {
 			t.Errorf("request to %s as %s", r.URL.Path, r.Header.Get("Content-Type"))
@@ -51,7 +56,11 @@ func newBailianStack(t *testing.T) (fakeStack, func() []map[string]any) {
 		fake.ServeHTTP(w, r)
 	}))
 	t.Cleanup(server.Close)
-	return fakeStack{server: server}, func() []map[string]any { return sent }
+	return fakeStack{server: server}, func() []map[string]any {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(sent)
+	}
 }
 
 func halfClearPNG() []byte {

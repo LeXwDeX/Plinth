@@ -93,7 +93,7 @@ test('the 3D Provider and 2D capability lists match live_guard.py, and the catal
   for (const capability of listOf('TWO_D_CAPABILITIES')) assert.equal(isThreeDUpstream({ provider: 'meshy', capability }), false, capability);
 
   const catalog = JSON.parse(fs.readFileSync(new URL('../../internal/catalog/default_catalog.json', import.meta.url), 'utf8'));
-  const known2D = new Set(['gemini', 'jimeng', 'openai', 'matting', 'local']); // providers that are not 3D upstreams
+  const known2D = new Set(['gemini', 'jimeng', 'openai', 'bailian', 'matting', 'local']); // providers that are not 3D upstreams
   for (const offering of catalog.offerings) {
     const { provider_id: provider, capability, id } = offering;
     const threeD = isThreeDUpstream({ provider, capability });

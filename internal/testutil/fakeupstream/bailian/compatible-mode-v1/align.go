@@ -41,7 +41,7 @@ func Profile() align.Profile {
 				Fetch: []string{"data.*"}},
 		},
 		Capture: align.CaptureConfig{
-			Connection: "bailian", Scenario: "bailian-compatible-mode-v1-alignment", APIVersion: "v1",
+			Connection: "bailian", Scenario: "bailian-compatible-mode-v1-alignment", APIVersion: "v1", AliasBaseHost: true,
 			PublicHosts: []string{"dashscope-result-sz.oss-cn-shenzhen.aliyuncs.com"},
 			Projection: map[string]string{
 				"b64_json": "text", "created": "timestamp", "image": "opaque", "url": "url", "message": "text",
