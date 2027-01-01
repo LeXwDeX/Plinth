@@ -10,6 +10,9 @@ import (
 // something else. Each reading needs the words of chat.processing.part_answer
 // for all of it; whatever they do not cover stays a no, and the person is asked.
 
+// sequenceWords put what follows after something else.
+var sequenceWords = []string{"再", "然后", "就", "then", "and", "so"}
+
 func hasWord(text string, words []string) bool {
 	return slices.ContainsFunc(words, func(word string) bool { return containsWord(text, strings.ToLower(word)) })
 }
@@ -75,7 +78,7 @@ func (executor *Executor) sparesOthers(between, rest string) bool {
 	turn, found := executor.cutKept(modelBefore.ReplaceAllString(between, ""))
 	words, steps := executor.chat.Processing.PartAnswer, executor.requestSteps()
 	leads := slices.DeleteFunc(slices.Clone(words.LeadWords), func(word string) bool {
-		return slices.Contains([]string{"再", "然后", "就", "then", "and", "so"}, word)
+		return slices.Contains(sequenceWords, word)
 	})
 	if !found || turn == "" || hasWord(turn, words.ChangeWords) || !executor.madeOf(turn, words.PartTurns, leads, words.KeptVerbs, steps) {
 		return false

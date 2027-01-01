@@ -560,8 +560,8 @@ func (executor *Executor) panelPartQuestion(ctx context.Context, command chat.To
 		return "", err
 	}
 	parts, part := splitParts(source), assetPart(source, bound[0].AssetID)
-	if len(parts) == 0 {
-		return "", nil
+	if question := executor.withdrawnQuestion(ctx, command, source, part); question != "" || len(parts) == 0 {
+		return question, nil
 	}
 	latest, asked, proposed, text := executor.latestUserIndex(command.History, len(command.History)), false, false, ""
 	if latest >= 0 && !command.History[latest].ServerGenerated {

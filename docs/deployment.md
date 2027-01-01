@@ -738,6 +738,8 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **升级说明：写明部件时少问一次（#1487、#1490）。** 没有数据库迁移。`chat.processing.part_answer` 新增可选词表（`kept_verbs` 到 `outcome_words`），`question_words` 加了「会不会」。自定义 `CATALOG_FILE` 不改照常启动，仍按旧规则多问一次；要启用就照抄整段 `part_answer`。旧镜像不认识新词表，回滚须换回升级前的 Catalog。
 
+**升级说明：收回或附条件的加工请求先问（#1497）。** 没有数据库迁移。`part_answer` 再加可选的 `withdraw_words`、`condition_words`、`hold_leads`；自定义 Catalog 不改照常启动、行为不变，要启用就照抄。回滚同上。
+
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql

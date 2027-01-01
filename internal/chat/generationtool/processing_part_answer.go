@@ -452,6 +452,9 @@ func (executor *Executor) partQuestion(ctx context.Context, command chat.ToolCom
 	}
 	texts := executor.chat.Processing
 	origin, part, _ := executor.replyOrigin(ctx, command, arguments, source)
+	if question := executor.withdrawnQuestion(ctx, command, origin, part); question != "" {
+		return question
+	}
 	if handle := handleOf(command, origin.ID); texts.PartDeclined != "" && executor.modelDeclined(command.History[latest].Content, handle) {
 		return executor.fillText(command, texts.PartDeclined, "{source}", handle)
 	}
