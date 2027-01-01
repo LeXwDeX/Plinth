@@ -89,15 +89,13 @@ describe('MCP access on the account page (#1496)', () => {
     expect(rows.map((row) => within(row).queryAllByRole('button').length)).toEqual([1, 0, 0]);
   });
 
-  it('shows the placeholder configuration, V2 first, and copies the chosen format', async () => {
+  it('shows the placeholder configuration and copies it', async () => {
     show();
     const shown = await screen.findByTestId('mcp-access-config');
-    expect(shown.textContent).toBe(opencodeConfig('v2', url, t('key_placeholder')));
-    fireEvent.click(screen.getByRole('radio', { name: t('config_v1') }));
-    expect(shown.textContent).toBe(opencodeConfig('v1', url, t('key_placeholder')));
+    expect(shown.textContent).toBe(opencodeConfig(url, t('key_placeholder')));
     fireEvent.click(screen.getByRole('button', { name: /opencode\.jsonc/ }));
     await screen.findByText(t('copied'));
-    expect(writeText).toHaveBeenCalledWith(opencodeConfig('v1', url, t('key_placeholder')));
+    expect(writeText).toHaveBeenCalledWith(opencodeConfig(url, t('key_placeholder')));
   });
 
   it('creates a key, shows it once with its configuration, and keeps it nowhere', async () => {
@@ -118,7 +116,7 @@ describe('MCP access on the account page (#1496)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: new RegExp(t('created_key')) }));
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(secret));
     fireEvent.click(within(dialog).getByRole('button', { name: /opencode\.jsonc/ }));
-    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(opencodeConfig('v2', url, secret)));
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(opencodeConfig(url, secret)));
 
     fireEvent.click(within(dialog).getByRole('button', { name: t('done') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -139,7 +137,7 @@ describe('MCP access on the account page (#1496)', () => {
     await waitFor(() => expect(calls('GET')).toHaveLength(2));
     answers.GET = () => Response.json(list);
     fireEvent.click(within(dialog).getByRole('button', { name: t('retry') }));
-    expect((await within(dialog).findByTestId('mcp-access-config')).textContent).toBe(opencodeConfig('v2', url, secret));
+    expect((await within(dialog).findByTestId('mcp-access-config')).textContent).toBe(opencodeConfig(url, secret));
     expect(screen.getByTestId('mcp-access-plaintext').textContent).toBe(secret);
   });
 

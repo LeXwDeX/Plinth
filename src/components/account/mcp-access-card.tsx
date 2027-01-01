@@ -9,7 +9,6 @@ import { useProductSchema } from '@/components/product-schema-provider';
 import { Badge } from '@/components/ui/badge';
 import { Action } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ChoiceChips } from '@/components/ui/choice-chips';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -20,14 +19,13 @@ import {
   type AccountAccessKey,
   type AccountAccessKeysClient,
   type McpEndpoint,
-  type OpencodeVersion,
 } from '@/lib/account-access-keys';
 import { RequestFailure, withErrorReference } from '@/lib/problem-reference';
 import { formatSchemaText, schemaText, type AccessKeysProductSchema, type ProductSchema } from '@/lib/product-schema';
 
 /** Every text of the section, under `ui.account.mcp.`. */
 export const MCP_ACCESS_COPY = [
-  'title', 'description', 'not_enabled', 'no_address', 'config_title', 'config_hint', 'config_version', 'config_v2', 'config_v1',
+  'title', 'description', 'not_enabled', 'no_address', 'config_title', 'config_hint',
   'key_placeholder', 'keys_title', 'empty', 'load_failed', 'retry', 'create', 'create_title', 'create_description', 'name',
   'scope', 'generate_warning', 'ttl_days', 'ttl_help', 'create_failed', 'created_title', 'created_once', 'created_key',
   'created_config', 'done', 'copy', 'copied', 'copy_failed', 'prefix', 'created_at', 'last_used_at', 'never_used',
@@ -69,7 +67,6 @@ function McpAccess({ schema, limits, client, userId }: {
     () => client.list(),
     { revalidateOnFocus: false },
   );
-  const [version, setVersion] = useState<OpencodeVersion>('v2');
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState<AccountAccessKey | null>(null);
   const [revokePending, setRevokePending] = useState(false);
@@ -87,7 +84,7 @@ function McpAccess({ schema, limits, client, userId }: {
   );
   // The address comes with the list: a key made before the list loaded waits for it, or retries it, beside the key.
   const config = (key: string) => data
-    ? <McpConfig endpoint={data.mcp} accessKey={key} version={version} onVersionChange={setVersion} copy={copy} />
+    ? <McpConfig endpoint={data.mcp} accessKey={key} copy={copy} />
     : loadState;
   const scopeLabel = (value: string) => limits.scopes.find((scope) => scope.value === value)?.label ?? value;
   const time = (value: string) => {
@@ -278,11 +275,9 @@ function CreateKeyDialog({ schema, limits, client, copy, config, onCreated, onCl
 }
 
 /** The opencode configuration, or why there is none: the address always comes from the server. */
-function McpConfig({ endpoint, accessKey, version, onVersionChange, copy }: {
+function McpConfig({ endpoint, accessKey, copy }: {
   endpoint: McpEndpoint;
   accessKey: string;
-  version: OpencodeVersion;
-  onVersionChange: (version: OpencodeVersion) => void;
   copy: CopyText;
 }) {
   if (!endpoint.enabled || !endpoint.url) {
@@ -290,10 +285,7 @@ function McpConfig({ endpoint, accessKey, version, onVersionChange, copy }: {
   }
   return (
     <div className="space-y-2">
-      <ChoiceChips label={copy('config_version')} current={version}
-        options={[{ value: 'v2', label: copy('config_v2') }, { value: 'v1', label: copy('config_v1') }]}
-        onChange={(value) => onVersionChange(value === 'v1' ? 'v1' : 'v2')} />
-      <CopyBlock label="opencode.jsonc" content={opencodeConfig(version, endpoint.url, accessKey)} copy={copy} testId="mcp-access-config" />
+      <CopyBlock label="opencode.jsonc" content={opencodeConfig(endpoint.url, accessKey)} copy={copy} testId="mcp-access-config" />
     </div>
   );
 }

@@ -32,16 +32,12 @@ describe('account access keys client (#1496)', () => {
 });
 
 describe('opencode configuration', () => {
-  it('lists the server under mcp.servers in V2 and under mcp in V1', () => {
+  it('lists the server under mcp.servers and names the protocol', () => {
     const url = 'https://host.test/mcp';
     const headers = { Authorization: 'Bearer plk_a_b' };
-    expect(JSON.parse(opencodeConfig('v2', url, 'plk_a_b'))).toEqual({
+    expect(JSON.parse(opencodeConfig(url, 'plk_a_b'))).toEqual({
       $schema: 'https://opencode.ai/config.json',
       mcp: { servers: { plinth: { type: 'remote', url, protocol: '2026-07-28', oauth: false, headers } } },
-    });
-    expect(JSON.parse(opencodeConfig('v1', url, 'plk_a_b'))).toEqual({
-      $schema: 'https://opencode.ai/config.json',
-      mcp: { plinth: { type: 'remote', url, enabled: true, oauth: false, headers } },
     });
   });
 });

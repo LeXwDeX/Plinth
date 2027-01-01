@@ -87,16 +87,11 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-export type OpencodeVersion = 'v2' | 'v1';
-
 /**
- * The opencode configuration for this server. V2 lists servers under `mcp.servers`, V1 directly under `mcp`.
- * The listener speaks this one revision only, and opencode V2 before 2.4 opens with the older handshake unless told.
+ * The opencode V2 configuration for this server. The listener speaks this one revision only: V2 before 2.4 opens
+ * with the older handshake unless told, and V1 knows nothing else, so there is no V1 form to offer.
  */
-export function opencodeConfig(version: OpencodeVersion, url: string, key: string): string {
-  const connection = { oauth: false, headers: { Authorization: `Bearer ${key}` } };
-  const mcp = version === 'v2'
-    ? { servers: { plinth: { type: 'remote', url, protocol: '2026-07-28', ...connection } } }
-    : { plinth: { type: 'remote', url, enabled: true, ...connection } };
-  return JSON.stringify({ $schema: 'https://opencode.ai/config.json', mcp }, null, 2);
+export function opencodeConfig(url: string, key: string): string {
+  const plinth = { type: 'remote', url, protocol: '2026-07-28', oauth: false, headers: { Authorization: `Bearer ${key}` } };
+  return JSON.stringify({ $schema: 'https://opencode.ai/config.json', mcp: { servers: { plinth } } }, null, 2);
 }

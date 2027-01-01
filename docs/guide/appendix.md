@@ -94,7 +94,7 @@ opencode mcp list
 用 plinth 画一张图：木桌上的一只蓝色陶瓷杯，白色背景。
 ```
 
-配置默认是 opencode V2 的格式：
+需要 opencode V2。配置长这样：
 
 ```json
 {
@@ -113,7 +113,7 @@ opencode mcp list
 }
 ```
 
-还在用 V1 的，复制前先切到「opencode V1」：服务名直接写在 `mcp` 下，没有 `servers` 这一层。
+opencode V1 只会旧的连接方式，连不上，请先升级到 V2。
 
 Key 等于你本人的使用权限，不要把填了 Key 的配置提交到代码仓库或发给别人。不用了就在同一处点「吊销」，立即失效。
 
