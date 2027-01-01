@@ -292,8 +292,8 @@ GRANDFATHERED = {
     # +2116 bytes: how an answer picks a part, the other entries that ask, the unknown price of a plan (#1475, #1476, #1467, #1473,
     # #1479, #1450), execution contracts.
     # +220 bytes: the two later codes of a TaskNotice, a pointer to 12 (#1467), a data contract.
-    # +599 bytes: the mask sent as a reference picture (#1483), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1050570, 7256, 390),
+    # +760 bytes: the mask sent as a reference picture and its turn to be encoded (#1483), an execution contract.
+    "docs/architecture/07-generation-processing.md": (1050731, 7256, 390),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

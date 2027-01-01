@@ -2,6 +2,7 @@ package schemaimages_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -15,8 +16,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog/catalogtest"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/providers/schemaimages"
 )
 
 // #1483: Qwen-Image 3.5 has no mask parameter (a mask field is taken and
@@ -255,6 +259,8 @@ func TestQwenMaskedEditRefusals1483(t *testing.T) {
 		"too long a shape":       {blank(900, 100), blank(900, 100), "1024x1024", "8:1"},
 		"a mask of another size": {blank(640, 640), blank(640, 512), "640x640", "局部编辑蒙版"},
 		"over the decode bound":  {blank(5000, 4100), blank(5000, 4100), "1024x1024", "20000000"},
+		// An opaque black and white picture, as other tools use for a mask, marks nothing here.
+		"a mask that selects nothing": {blank(640, 640), blank(640, 640), "640x640", "局部编辑蒙版"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := stack.startOffering(t, bailianImages, qwenImageToImage, fmt.Sprintf(`{"prompt":"x","reference_assets":["ref"],"mask":"mask","size":%q}`, test.size),
@@ -292,5 +298,51 @@ func TestQwenMaskedEditKeepsAnOpaquePicturesBytes1483(t *testing.T) {
 	}
 	if got := sent()[0]["image"].([]any)[0]; got != "data:image/jpeg;base64,"+base64.StdEncoding.EncodeToString(encoded.Bytes()) {
 		t.Fatal("an opaque picture within the limits was encoded again")
+	}
+}
+
+// Encoding the picture and its mask takes a turn like the composition (#1443): a
+// large board costs hundreds of MB there. Nothing is sent before its turn, and an
+// edit cancelled while it waits is a retryable failure that sent nothing.
+func TestQwenMaskedEditsAreEncodedInTurns1483(t *testing.T) {
+	stack, sent := newBailianStack(t)
+	base := paintedPicture(640, 640, false)
+	maskPicture, _ := centreMask(base.Rect)
+	picture, mask := encodedPNG(t, base), encodedPNG(t, maskPicture)
+	offering, input := normalizedInput(t, catalogtest.LoadDefaultWithGeminiChatImages(t), qwenImageToImage,
+		`{"prompt":"x","reference_assets":["ref"],"mask":"mask","size":"640x640"}`)
+	adapter, err := schemaimages.New(schemaimages.Config{BaseURL: stack.base(bailianImages), APIKey: "test-key",
+		HTTPClient: stack.server.Client(), InputAssets: officialAssetStore{"ref": picture, "mask": mask}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slots := schemaimages.ComposeSlots()
+	for range cap(slots) {
+		slots <- struct{}{}
+	}
+	done := make(chan error, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	go func() {
+		_, err := adapter.Start(ctx, generation.StartRequest{TaskID: "task", AttemptID: "attempt", OwnerID: "owner", SubmissionKey: "submission",
+			Offering: offering, Input: input, InputAssets: maskInputs(picture, mask)})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Errorf("the edit did not wait: %v", err)
+	case <-time.After(200 * time.Millisecond):
+		cancel()
+		var failed *generation.ProviderError
+		if err := <-done; !errors.As(err, &failed) || failed.Failure == nil || failed.Failure.Class != generation.FailureTransport ||
+			!failed.Failure.Retryable || failed.Failure.Ambiguous {
+			t.Errorf("cancelled while waiting: %v", err)
+		}
+	}
+	for range cap(slots) {
+		<-slots
+	}
+	if got := len(sent()); got != 0 {
+		t.Fatalf("%d requests were sent", got)
 	}
 }

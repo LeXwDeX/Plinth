@@ -72,20 +72,20 @@ func encodeEdited(ctx context.Context, request generation.StartRequest, input ma
 	if err != nil {
 		return editedPicture{}, fmt.Errorf("参数 %s 的 alpha_flatten 声明无效", p.Name)
 	}
-	source, err := decodeWithin(data, policy.MaxPixels)
-	if err != nil {
-		return editedPicture{}, fmt.Errorf("参数 %s 图片无法解码: %w", p.Name, err)
-	}
 	maskData, err := readAsset(ctx, resolver, maskAsset, maskParameter)
 	if err != nil {
 		return editedPicture{}, err
 	}
-	decodedMask, err := decodeWithin(maskData, policy.MaxPixels)
+	maskConfig, err := imageinspect.Config(maskData, imageinspect.Limits{MaxPixels: policy.MaxPixels})
 	if err != nil {
 		return editedPicture{}, fmt.Errorf("参数 %s 蒙版无法解码: %w", maskParameter.Name, err)
 	}
+	source, err := decodeWithin(data, policy.MaxPixels)
+	if err != nil {
+		return editedPicture{}, fmt.Errorf("参数 %s 图片无法解码: %w", p.Name, err)
+	}
 	stored := source.Bounds().Size()
-	if decodedMask.Bounds().Size() != stored {
+	if image.Pt(maskConfig.Width, maskConfig.Height) != stored {
 		return editedPicture{}, fmt.Errorf("参数 %s 蒙版与第一张参考图尺寸不同", maskParameter.Name)
 	}
 	size := stored
@@ -109,20 +109,33 @@ func encodeEdited(ctx context.Context, request generation.StartRequest, input ma
 			return editedPicture{}, flattenedTooLarge(request.Offering, p, 0, smallest)
 		}
 	}
-	if sent.mask, err = blackAndWhite(exactNRGBA(decodedMask), size); err != nil {
+	// Decoded only now, so that it is not held beside the copies of the picture.
+	decodedMask, err := decodeWithin(maskData, policy.MaxPixels)
+	if err != nil {
+		return editedPicture{}, fmt.Errorf("参数 %s 蒙版无法解码: %w", maskParameter.Name, err)
+	}
+	encoded, selects, err := blackAndWhite(exactNRGBA(decodedMask), size)
+	if err != nil {
 		return editedPicture{}, err
 	}
+	if !selects {
+		return editedPicture{}, inputLimitRefusal(request.Offering, schema.InputRefusalParameter,
+			schema.InputRefusalValues{Label: strings.TrimSpace(maskParameter.Label)}, "蒙版没有透明区域，没有可重绘的地方")
+	}
+	sent.mask = encoded
 	return sent, nil
 }
 
 // blackAndWhite is the opaque RGB PNG of a mask at size: white where it is
 // redrawn, by the split the composition uses. Scaled down, a pixel is white when
-// any pixel it stands for is redrawn, so a thin stroke is not lost.
-func blackAndWhite(mask *image.NRGBA, size image.Point) ([]byte, error) {
+// any pixel it stands for is redrawn, so a thin stroke is not lost. It also says
+// whether any pixel is: an all black mask would be charged for the same picture.
+func blackAndWhite(mask *image.NRGBA, size image.Point) ([]byte, bool, error) {
 	out := image.NewRGBA(image.Rectangle{Max: size})
 	for index := 3; index < len(out.Pix); index += 4 {
 		out.Pix[index] = 255
 	}
+	selects := false
 	width, height := mask.Rect.Dx(), mask.Rect.Dy()
 	for y := 0; y < height; y++ {
 		row := y * size.Y / height * out.Stride
@@ -130,12 +143,13 @@ func blackAndWhite(mask *image.NRGBA, size image.Point) ([]byte, error) {
 			if mask.Pix[y*mask.Stride+4*x+3] < maskKeptAlpha {
 				at := row + 4*(x*size.X/width)
 				out.Pix[at], out.Pix[at+1], out.Pix[at+2] = 255, 255, 255
+				selects = true
 			}
 		}
 	}
 	var encoded bytes.Buffer
 	err := png.Encode(&encoded, out)
-	return encoded.Bytes(), err
+	return encoded.Bytes(), selects, err
 }
 
 // numberPictures puts the numbering_template in front of the prompt: the mask

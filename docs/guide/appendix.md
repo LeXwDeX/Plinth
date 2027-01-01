@@ -41,7 +41,7 @@
 | 概念图、立绘 | Nano Banana 3 (最新) |
 | 准备拿去建模的图 | Nano Banana 3 (Meshy) |
 | 图标、透明底、贴图素材 | GPT Image 2.6 |
-| 局部重绘 | GPT Image 2.6，只有它支持 |
+| 局部重绘 | GPT Image 2.6；Qwen-Image 3.5 也支持 |
 | 展示用的精细模型 | Tripo H3.5 |
 | 四边面、智能低模 | Tripo H3 v3.1 |
 | 游戏角色 | Tripo P2 |
