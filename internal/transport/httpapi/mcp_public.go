@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/access"
@@ -106,18 +107,24 @@ func (s *Server) MCPPublicHandler() (http.Handler, error) {
 	mux.HandleFunc("GET "+service.DownloadPath, s.withMCPKey(s.mcpDownload))
 	mux.HandleFunc("GET "+service.SignedDownloadPath, s.mcpSignedDownload)
 	mux.HandleFunc("/", s.mcpNotFound)
-	// The client address follows the main server's trusted_proxy_cidrs (#1496):
-	// behind a TLS proxy every caller has the proxy's address, and one caller's
-	// failed keys would throttle all. None is trusted by default, and then a
-	// forwarding header can neither free a throttled caller nor throttle someone
-	// else. A network listed there has to hold proxies only: a Docker gateway that
-	// also brings in direct callers would let those name their own address.
+	// Without a public address (mcp_public_url) the listener serves its callers
+	// directly and trusts no proxy, whatever the main server's trusted_proxy_cidrs
+	// lists: a forwarding header can neither free a throttled caller nor throttle
+	// someone else. With one it is behind a proxy, where every caller has the
+	// proxy's address and one caller's failed keys would throttle all, so the
+	// client address follows that list (#1496). A network listed there has to hold
+	// proxies only: a Docker gateway that also brings in direct callers would let
+	// those name their own address.
+	var proxies []netip.Prefix
+	if s.mcpPublic.URL != "" {
+		proxies = s.trustedProxies
+	}
 	// The access log is outermost, as on the main server: every 4xx and 5xx is
 	// logged with its request ID. The log never holds the key, the
 	// Authorization header, a prompt or an argument: it records the method,
 	// the path, the status and the reason the handler noted.
 	return requestLogMiddleware(s.logger, append([]routing.One{s.providerAssetRoute, signedRoute}, s.providerWebhookSecretRoutes()...),
-		localeTraceMiddleware(s.application, s.texts, clientAddressMiddleware(s.trustedProxies,
+		localeTraceMiddleware(s.application, s.texts, clientAddressMiddleware(proxies,
 			s.securityHeadersMiddleware(
 				recoverMiddleware(s.logger, s.application.MCPPublic.Messages.Internal, routeTraceMiddleware(mux)),
 			),

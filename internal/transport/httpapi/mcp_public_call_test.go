@@ -281,7 +281,8 @@ func TestMCPListServicesDescribesWhatCallServiceTakes(t *testing.T) {
 // (#1496); from any other peer a forwarding header is client input.
 func TestMCPThrottlesTheClientBehindATrustedProxy(t *testing.T) {
 	t.Parallel()
-	setMCPRuntime(t, harnessMCPRuntime{proxies: []netip.Prefix{netip.MustParsePrefix("203.0.113.5/32")}})
+	proxies := []netip.Prefix{netip.MustParsePrefix("203.0.113.5/32")}
+	setMCPRuntime(t, harnessMCPRuntime{proxies: proxies, public: httpapi.MCPPublicRuntime{Listening: true, URL: "https://studio.example.test/mcp"}})
 	f := newMCPFixture(t, nil, mcpLimits(1000, 2))
 	valid := f.issueKey("owner-a", "read")
 	const proxy, stranger = "203.0.113.5:443", "198.51.100.66:443"
@@ -306,24 +307,44 @@ func TestMCPThrottlesTheClientBehindATrustedProxy(t *testing.T) {
 	if got := f.status(valid, fromPeer("198.51.100.3:9")); got.Code != http.StatusOK {
 		t.Fatalf("a forged address throttled its owner: %d", got.Code)
 	}
+	// Without a public address the listener is not behind a proxy: the main
+	// server's list changes nothing, as before the setting existed.
+	t.Run("no public address", func(t *testing.T) {
+		t.Parallel()
+		setMCPRuntime(t, harnessMCPRuntime{proxies: proxies, public: httpapi.MCPPublicRuntime{Listening: true}})
+		f := newMCPFixture(t, nil, mcpLimits(1000, 2))
+		for _, client := range []string{"198.51.100.1", "198.51.100.2"} {
+			if got := f.status("plk_wrong", fromPeer(proxy), from(client)); got.Code != http.StatusUnauthorized {
+				t.Fatalf("failed attempt = %d", got.Code)
+			}
+		}
+		requireLimited(t, f.status(f.issueKey("owner-a", "read"), fromPeer(proxy), from("198.51.100.3")), mcpCodeAuthThrottled, 60)
+	})
 }
 
 // A download address of an answer starts with the public address when the
 // request came to its host, and with the address the request used otherwise.
 func TestMCPDownloadAddressesFollowThePublicAddress(t *testing.T) {
 	t.Parallel()
-	setMCPRuntime(t, harnessMCPRuntime{public: httpapi.MCPPublicRuntime{Listening: true, URL: "https://studio.example.test/plinth/mcp"}})
-	f := newMCPFixture(t, nil)
-	key := f.issueKey("owner-a", "read")
-	task := f.succeededTask("owner-a", "", "public-task")
-	for host, prefix := range map[string]string{
-		"studio.example.test": "https://studio.example.test/plinth/mcp/tasks/", "example.com": "http://example.com/mcp/tasks/",
+	for name, test := range map[string]struct{ public, host, prefix string }{
+		"its host":             {"https://studio.example.test/plinth/mcp", "studio.example.test", "https://studio.example.test/plinth/mcp/tasks/"},
+		"another host":         {"https://studio.example.test/plinth/mcp", "example.com", "http://example.com/mcp/tasks/"},
+		"default port written": {"https://studio.example.test:443/mcp", "studio.example.test", "https://studio.example.test:443/mcp/tasks/"},
+		"default port asked":   {"https://studio.example.test/mcp", "studio.example.test:443", "https://studio.example.test/mcp/tasks/"},
+		"another port":         {"https://studio.example.test:8443/mcp", "studio.example.test", "http://studio.example.test/mcp/tasks/"},
 	} {
-		answer := decodeToolResult(t, f.post(key, "tools/call", map[string]any{"name": "get_task_assets", "arguments": map[string]any{"task_id": string(task.ID)}},
-			func(r *http.Request) { r.Host = host }))
-		if url := answer.structured["assets"].([]any)[0].(map[string]any)["download_url"].(string); !strings.HasPrefix(url, prefix) {
-			t.Errorf("host %s: download_url = %q", host, url)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			setMCPRuntime(t, harnessMCPRuntime{public: httpapi.MCPPublicRuntime{Listening: true, URL: test.public}})
+			f := newMCPFixture(t, nil)
+			task := f.succeededTask("owner-a", "", "public-task")
+			answer := decodeToolResult(t, f.post(f.issueKey("owner-a", "read"), "tools/call",
+				map[string]any{"name": "get_task_assets", "arguments": map[string]any{"task_id": string(task.ID)}},
+				func(r *http.Request) { r.Host = test.host }))
+			if url := answer.structured["assets"].([]any)[0].(map[string]any)["download_url"].(string); !strings.HasPrefix(url, test.prefix) {
+				t.Errorf("download_url = %q, want %s…", url, test.prefix)
+			}
+		})
 	}
 }
 

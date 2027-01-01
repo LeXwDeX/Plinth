@@ -511,7 +511,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 **签名下载。** `get_task_assets` 传 `signed: true` 时，监听按 Schema `application.mcp_public.signed_download_path`（缺省 `/mcp/signed-assets/{token}`）签发短时地址，有效期取 `signed_download_ttl_seconds`（默认 300 秒，不超过 `signed_download_max_ttl_seconds`，当前 3600 秒）。签发要求运行环境文件同时配置 `PUBLIC_BASE_URL` 与 `ASSET_SIGNING_KEY`（启动校验；`ASSET_SIGNING_KEY` 不少于 32 字节），只有 `ASSET_SIGNING_KEY` 非空时监听才具备签发能力；签名 key 由 `ASSET_SIGNING_KEY` 按用途派生，与输入资产签名令牌互不通用。没有配置签名密钥时，`signed: true` 返回 `isError` 与错误码 `signed_download_unavailable`，不签发链接；未签名的鉴权下载仍可用。签名地址不要求 `Authorization`、不计入 Key 限流，但同样只走这个监听、没有 TLS：只能在内网或本机使用，不得经公网明文传输。令牌无效、过期、被篡改或所有者不符一律 404；服务端不记录令牌明文，访问日志把令牌脱敏为 `{redacted}`。客户端拿到的绝对地址按请求的 Host 与协议拼成，与鉴权下载一致，不依赖 `PUBLIC_BASE_URL`。
 
-监听按 Schema `access_keys.rate_limit` 限流（每把 Key 每分钟的请求数、每个客户端地址每分钟的鉴权失败次数），计数在进程内，重启清零，只对单实例成立。客户端地址按主服务的 `TRUSTED_PROXY_CIDRS` 解析：默认不信任任何代理，地址就是到达容器的 TCP 对端，经 Docker 网关或 NAT 到达的调用方共用一个地址、一起计数。
+监听按 Schema `access_keys.rate_limit` 限流（每把 Key 每分钟的请求数、每个客户端地址每分钟的鉴权失败次数），计数在进程内，重启清零，只对单实例成立。没设 `MCP_PUBLIC_URL` 时不信任任何代理，客户端地址就是到达容器的 TCP 对端，经 Docker 网关或 NAT 到达的调用方共用一个地址、一起计数；设了它才按主服务的 `TRUSTED_PROXY_CIDRS` 解析。
 
 **经 HTTPS 反向代理开放（#1496）。**
 
@@ -530,6 +530,7 @@ location = /mcp {
     client_max_body_size 2m;
 }
 location /mcp/ {
+    access_log off;  # 签名下载地址的路径里有凭据，不写进代理日志
     proxy_pass http://127.0.0.1:13343;
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -538,9 +539,9 @@ location /mcp/ {
 
 `MCP_PUBLIC_URL` 必须是 `http`/`https` 绝对地址，不含用户名密码、查询参数与片段，路径以 Schema `mcp_public.path`（缺省 `/mcp`）结尾、末尾没有斜杠。前面可以有前缀，如 `https://<your-host>/plinth/mcp`，这时代理要先去掉前缀再转发。不合规时进程拒绝启动并写明原因。不设就没有对外地址，其他行为不变；只设它而不设 `MCP_PUBLIC_LISTEN_ADDR` 不会开启监听。
 
-代理经 Docker 端口映射进来时，容器看到的对端是 Docker 网关。把网关写进 `TRUSTED_PROXY_CIDRS` 时，MCP 端口必须只绑定回环地址（`MCP_PUBLIC_BIND_IP` 保持缺省），否则直连的调用方也会经网关进来，可以伪造客户端地址躲开节流。
+代理经 Docker 端口映射进来时，容器看到的对端是 Docker 网关。把网关写进 `TRUSTED_PROXY_CIDRS` 时，MCP 端口必须只绑定回环地址（`MCP_PUBLIC_BIND_IP` 保持缺省），否则直连的调用方也可能经网关进来（取决于 Docker 的转发方式），可以伪造客户端地址躲开节流。
 
-**升级说明（#1496）。** 没有迁移。没改过的自定义 `CATALOG_FILE` 照常启动，只是没有 `call_service`，`MCP_PUBLIC_URL` 也不生效；要用就从默认 Catalog 复制设置 `mcp_public_url`、工具 `call_service` 与它的文案（`mcp_public.messages` 的 `service_not_found`、`caller_set_reason` 和 `invalid_details` 的 `input_*`）。旧镜像不认识这些字段，回滚时换回旧 Catalog。
+**升级说明（#1496）。** 没有迁移。不设 `MCP_PUBLIC_URL` 时，已开的监听照旧不读 `TRUSTED_PROXY_CIDRS`。没改过的自定义 `CATALOG_FILE` 照常启动，只是没有 `call_service`，`MCP_PUBLIC_URL` 也不生效；要用就从默认 Catalog 复制设置 `mcp_public_url`、工具 `call_service` 与它的文案（`mcp_public.messages` 的 `service_not_found`、`caller_set_reason` 和 `invalid_details` 的 `input_*`）。旧镜像不认识这些字段，回滚时换回旧 Catalog。
 
 **升级说明与 Catalog（#332 第 7c-2 步）。** 迁移 0099 只新增索引 `chat_self_checks(owner_id, task_id, updated_at DESC)`，不改表或列，随启动迁移自动应用；它支撑状态块跨会话按任务读取平台自检结论。使用自定义 `CATALOG_FILE` 的部署升级前必须在其 `mcp_public.status_block.schema` 中补上 `inspection`（对象或 `null`，含 `task_id`、`source`、`verdict`、`purpose`、`failed`、`waiver`、`checked_at`）并加入 `required`；缺这个属性时 Catalog 校验失败、进程拒绝启动，默认 Catalog 已包含。
 

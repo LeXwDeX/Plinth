@@ -361,7 +361,15 @@ func mcpRulesOf(offering generation.Offering) []mcpRuleView {
 func (s *Server) mcpDownloadBase(host string, secure bool) string {
 	if s.mcpPublic.URL != "" {
 		base := strings.TrimSuffix(s.mcpPublic.URL, s.application.MCPPublic.Path)
-		if _, public, _ := strings.Cut(base, "://"); host != "" && strings.EqualFold(strings.SplitN(public, "/", 2)[0], host) {
+		scheme, public, _ := strings.Cut(base, "://")
+		public, _, _ = strings.Cut(public, "/")
+		// A client leaves the scheme's own port out of Host, so an address that
+		// writes it (https://host:443/mcp) is still the same host.
+		port := ":80"
+		if strings.EqualFold(scheme, "https") {
+			port = ":443"
+		}
+		if host != "" && strings.EqualFold(strings.TrimSuffix(public, port), strings.TrimSuffix(host, port)) {
 			return base
 		}
 	}

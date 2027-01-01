@@ -161,8 +161,8 @@ GRANDFATHERED = {
     # +713 bytes: the upgrade and rollback note of #1475 (optional texts, an empty word now refused, fields older images refuse).
     # +316 bytes: the v1.10.4 rollback note about ended format conversions (#1455).
     # +947 bytes: upgrade and rollback of the oversized Tripo results (#1467).
-    # +2379 bytes: the public address and the reverse proxy of the external MCP, with its upgrade note (#1496).
-    "docs/deployment.md": (203353, 1752, 40),
+    # +2616 bytes: the public address and the reverse proxy of the external MCP, with its upgrade note (#1496).
+    "docs/deployment.md": (203590, 1752, 40),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -297,8 +297,8 @@ GRANDFATHERED = {
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).
     # +973 bytes: the Skill of a turn that continues from a card or a plan (#1447), an execution contract change.
-    # +2138 bytes: the public address, the trusted proxies and call_service of the external MCP (#1496), an execution contract change.
-    "docs/architecture/08-product-interaction.md": (79338, 3097, 32),
+    # +2162 bytes: the public address, the trusted proxies and call_service of the external MCP (#1496), an execution contract change.
+    "docs/architecture/08-product-interaction.md": (79362, 3097, 32),
     # +872 bytes: the recharge guard for failures that may have been charged (#1321), an execution contract change.
     # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
     # +986 bytes: what a charged, undelivered conversion of an earlier Offering revision keeps (#1337), same rule.
