@@ -110,7 +110,7 @@ func newMultiviewHTTP(t *testing.T) *multiviewHTTP {
 func (f *multiviewHTTP) waitTurns(want int) {
 	f.t.Helper()
 	chat := f.app.schema.Chat
-	deadline := time.Now().Add(5 * time.Minute)
+	deadline := time.Now().Add(chatWaitBudget)
 	for time.Now().Before(deadline) {
 		var done, open int
 		_ = f.database.QueryRow(`SELECT COUNT(*) FROM go_chat_turns WHERE session_id=? AND state IN (?,?)`, f.session, chat.State.TurnDone, chat.State.TurnError).Scan(&done)

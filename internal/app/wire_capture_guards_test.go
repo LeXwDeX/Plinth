@@ -235,6 +235,7 @@ func TestWireCaptureApplicationShutdownAndMissingHook(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		allowSlowShutdown(application)
 		ctx, cancel := context.WithCancel(context.Background())
 		timer := time.AfterFunc(100*time.Millisecond, cancel)
 		runErr := application.Run(ctx)

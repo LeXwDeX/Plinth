@@ -42,7 +42,7 @@ func TestMeshyNativeQuoteApprovalCardBindsTheGrant(t *testing.T) {
 	}
 
 	stack.decide(card, executiongrant.Approve)
-	deadline := time.Now().Add(5 * time.Minute)
+	deadline := time.Now().Add(chatWaitBudget)
 	for stack.tasks(session) == 0 && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}

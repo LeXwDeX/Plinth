@@ -109,7 +109,7 @@ func (s *extraCreditStack) ask(session, content string) {
 	if send.Code != http.StatusAccepted {
 		s.t.Fatalf("send = %d %s", send.Code, send.Body)
 	}
-	deadline := time.Now().Add(5 * time.Minute)
+	deadline := time.Now().Add(chatWaitBudget)
 	for time.Now().Before(deadline) {
 		var running int
 		if s.database.QueryRow(`SELECT COUNT(*) FROM go_chat_turns WHERE session_id=? AND state NOT IN (?, ?)`, session,
@@ -230,7 +230,7 @@ func TestExtraExportFormatsAskForApprovalOnACardInManualMode(t *testing.T) {
 	for range 3 {
 		stack.decide(card, executiongrant.Approve)
 	}
-	deadline := time.Now().Add(5 * time.Minute)
+	deadline := time.Now().Add(chatWaitBudget)
 	for stack.tasks(session) == 0 && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -306,7 +306,7 @@ func TestAutoModeApprovesTheExtraCreditsItselfAndShowsThemInTheCredits(t *testin
 	if cards := stack.cards(session); len(cards) != 0 {
 		t.Fatalf("auto mode must not ask: %+v", cards)
 	}
-	deadline := time.Now().Add(5 * time.Minute)
+	deadline := time.Now().Add(chatWaitBudget)
 	for stack.tasks(session) == 0 && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}

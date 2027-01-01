@@ -124,6 +124,7 @@ func wireCaptureCollectDeferred(t *testing.T, c *wireCapture, firstJSON, secondS
 			t.Fatalf("synthetic interaction %d failed: %v", i, c.recorder.Failures())
 		}
 	}
+	allowSlowShutdown(application)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := application.Run(ctx); err != nil {

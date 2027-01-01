@@ -99,7 +99,7 @@ func (r *replayTransport) RoundTrip(request *http.Request) (*http.Response, erro
 			if after, held := r.holdUntil(raw); held {
 				// Bounded: a request that never gets its turn goes on and is
 				// refused by the replay instead of hanging the test.
-				deadline := time.Now().Add(5 * time.Minute)
+				deadline := time.Now().Add(chatWaitBudget)
 				for r.calls.Load() < after && time.Now().Before(deadline) {
 					select {
 					case <-request.Context().Done():
@@ -155,7 +155,10 @@ func holdTitle(body []byte) (int64, bool) {
 // Offering's poll interval cut from five seconds to one. The kernel reschedules
 // a repeated "still running" observation at the Offering's own interval, so
 // this is the one declared knob that shortens the 57 recorded status calls
-// without touching the kernel; nothing else in the Schema changes.
+// without touching the kernel. The time limit of the title request is raised as
+// well: holdTitle keeps that request until the turn's two requests are done,
+// which takes longer than the shipped 20 seconds on a saturated CPU (#1500).
+// Nothing else in the Schema changes.
 func oneSecondRodinCatalog(t *testing.T, root string) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "catalog", "default_catalog.json"))
@@ -179,6 +182,11 @@ func oneSecondRodinCatalog(t *testing.T, root string) string {
 	if patched != 1 {
 		t.Fatalf("patched %d Rodin Offerings, want 1", patched)
 	}
+	agent := document["application"].(map[string]any)["chat"].(map[string]any)["agent"].(map[string]any)
+	if _, declared := agent["title_timeout_seconds"]; !declared {
+		t.Fatal("the Schema declares no title_timeout_seconds")
+	}
+	agent["title_timeout_seconds"] = int(chatWaitBudget.Seconds())
 	encoded, err := json.Marshal(document)
 	if err != nil {
 		t.Fatal(err)
@@ -559,7 +567,7 @@ func (s *replayStack) tasks(session string) int {
 func (s *replayStack) awaitApprovalCard(session string) replayCard {
 	s.t.Helper()
 	s.say(session, replayPrompt)
-	s.await("the approval card", 5*time.Minute, func() bool {
+	s.await("the approval card", chatWaitBudget, func() bool {
 		return s.llm.calls.Load() >= 3 && s.turnsEnded(session) && s.pendingGrants(session) == 1
 	})
 	if s.rodin.calls.Load() != 0 || s.tasks(session) != 0 {
@@ -718,7 +726,7 @@ func (s *replayStack) storedContent(session, id string) (string, bool) {
 // lists it.
 func (s *replayStack) awaitMessage(session, id string) map[string]any {
 	s.t.Helper()
-	s.await("the message "+id+" in the chat", 5*time.Minute, func() bool {
+	s.await("the message "+id+" in the chat", chatWaitBudget, func() bool {
 		_, ok := s.storedContent(session, id)
 		return ok
 	})
@@ -807,7 +815,7 @@ func TestAgentFlowSampleRunsThroughTheWholeStack(t *testing.T) {
 	if response.Code != http.StatusOK || outcome.TaskID == "" || outcome.MessageID == "" {
 		t.Fatalf("approve = %d %s", response.Code, response.Body)
 	}
-	stack.await("the public Task to succeed", 180*time.Second, func() bool {
+	stack.await("the public Task to succeed", chatWaitBudget, func() bool {
 		return stack.taskState(outcome.TaskID) == "SUCCEEDED"
 	})
 	if stack.tasks(session) != 1 {
@@ -857,7 +865,7 @@ func TestAgentFlowSampleRunsThroughTheWholeStack(t *testing.T) {
 		}
 	}
 	wantContent := strings.NewReplacer("{model}", modelName).Replace(stack.application.schema.Chat.PendingApprovals.Messages.Succeeded)
-	stack.await("the finished result in the chat", 5*time.Minute, func() bool {
+	stack.await("the finished result in the chat", chatWaitBudget, func() bool {
 		posted, _ := stack.storedContent(session, outcome.MessageID)
 		return posted == wantContent
 	})
@@ -997,10 +1005,10 @@ func TestAgentFlowUnrecordedUpstreamRequestFailsTheReplayAndNeverResubmits(t *te
 	if response.Code != http.StatusOK || outcome.TaskID == "" {
 		t.Fatalf("approve = %d %s", response.Code, response.Body)
 	}
-	stack.await("the unrecorded submission to be refused", 5*time.Minute, func() bool {
+	stack.await("the unrecorded submission to be refused", chatWaitBudget, func() bool {
 		return stack.rodin.refused.Load() > 0
 	})
-	stack.await("the Task to fail", 5*time.Minute, func() bool { return stack.taskState(outcome.TaskID) == "FAILED" })
+	stack.await("the Task to fail", chatWaitBudget, func() bool { return stack.taskState(outcome.TaskID) == "FAILED" })
 	var failed struct {
 		Failure struct {
 			Class     string `json:"class"`
@@ -1076,7 +1084,7 @@ func TestAgentFlowCancelledTaskStopsPollingAndIsNotRetried(t *testing.T) {
 	if outcome.TaskID == "" {
 		t.Fatal("approval did not create a Task")
 	}
-	stack.await("the submission and two status polls", 5*time.Minute, func() bool { return stack.rodin.calls.Load() == 3 })
+	stack.await("the submission and two status polls", chatWaitBudget, func() bool { return stack.rodin.calls.Load() == 3 })
 	if state := stack.taskState(outcome.TaskID); state != "RUNNING" {
 		t.Fatalf("task = %q, want RUNNING while the provider works", state)
 	}

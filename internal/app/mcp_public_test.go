@@ -75,6 +75,13 @@ func mcpTestApplication(t *testing.T, address string, rewrite func(string) strin
 	return application, logs
 }
 
+// allowSlowShutdown raises the Schema's 10 seconds for a shutdown, for a test
+// that checks the error Run returns while other tests share the CPU (#1500). It
+// stays below the five minutes those tests wait for Run.
+func allowSlowShutdown(application *Application) {
+	application.schema.Runtime.HTTP.ShutdownTimeoutSeconds = 240
+}
+
 // The listener needs both the Product Schema's enabled flag and an address in
 // the runtime configuration; with either missing nothing listens.
 func TestMCPListenerNeedsTheSchemaAndAnAddress(t *testing.T) {
@@ -282,6 +289,7 @@ func TestMCPListenerRunsBesideTheMainServer(t *testing.T) {
 		t.Fatalf("the main server answers /mcp: %d %s", mcpOnMain.Code, mcpOnMain.Body.String())
 	}
 
+	allowSlowShutdown(application)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- application.Run(ctx) }()
@@ -440,6 +448,7 @@ func TestMCPGenerationEndToEndWithOnlyAnAccessKey(t *testing.T) {
 		t.Fatalf("create key = %d %s", create.Code, create.Body.String())
 	}
 
+	allowSlowShutdown(application)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- application.Run(ctx) }()
