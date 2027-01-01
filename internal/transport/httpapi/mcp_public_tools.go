@@ -892,6 +892,7 @@ type mcpInputSummary struct {
 	Name     string `json:"name"`
 	Kind     string `json:"kind"`
 	Required bool   `json:"required"`
+	MinItems int    `json:"min_items,omitempty"`
 	MaxItems int    `json:"max_items,omitempty"`
 }
 
@@ -907,7 +908,9 @@ func mcpSummaryOf(view mcpServiceView, parameters bool) mcpServiceSummary {
 		Recommended: view.Recommended, StepCost: view.StepCost, Description: view.Description, Inputs: []mcpInputSummary{},
 	}
 	for _, input := range view.Inputs {
-		summary.Inputs = append(summary.Inputs, mcpInputSummary{Name: input.Name, Kind: input.Kind, Required: input.Required, MaxItems: input.MaxItems})
+		summary.Inputs = append(summary.Inputs, mcpInputSummary{
+			Name: input.Name, Kind: input.Kind, Required: input.Required, MinItems: input.MinItems, MaxItems: input.MaxItems,
+		})
 	}
 	if parameters {
 		named := make([]mcpParameterSummary, 0, len(view.Parameters))

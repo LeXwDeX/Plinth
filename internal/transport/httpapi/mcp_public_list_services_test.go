@@ -48,6 +48,9 @@ func TestMCPListServicesSummariesStaySmall(t *testing.T) {
 			services := listedServices(t, result)
 			size := len(result.text[0])
 			t.Logf("%s %s: %d services, %d bytes", language, name, len(services), size)
+			if len(services) == 0 {
+				t.Errorf("%s %s lists no service", language, name)
+			}
 			if size > limit {
 				t.Errorf("%s %s is %d bytes, more than %d", language, name, size, limit)
 			}
@@ -120,6 +123,15 @@ func TestMCPListServicesTellsOneServiceInFull(t *testing.T) {
 		}
 		if _, told := service["parameters"].([]any); !told || service["available"] != summary["available"] || service["description"] != summary["description"] {
 			t.Errorf("service %s = %v", id, service)
+		}
+		// How many items an input takes decides the choice: a multiview service may need two pictures.
+		for index, raw := range summary["inputs"].([]any) {
+			short, full := raw.(map[string]any), service["inputs"].([]any)[index].(map[string]any)
+			for _, field := range []string{"name", "kind", "required", "min_items", "max_items"} {
+				if short[field] != full[field] {
+					t.Errorf("the overview of %s: input %v has %s %v, want %v", id, full["name"], field, short[field], full[field])
+				}
+			}
 		}
 		if service["available"] == false {
 			unavailable = id
