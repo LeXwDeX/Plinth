@@ -60,7 +60,7 @@ GRANDFATHERED = {
     # +259 bytes: when an outdated frozen input is prepared again, a pointer to 07 (#1358), an execution contract.
     # +83 bytes: the last read-only observation at the post-success deadline (#1442), an execution contract.
     # +407 bytes: the two cases where a required format may be missing (#1467), a pointer to 12, a delivery contract.
-    "docs/architecture.md": (162874, 1518, 27),
+    "docs/architecture.md": (162961, 1505, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -178,7 +178,7 @@ GRANDFATHERED = {
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
     # +1911 bytes: one pull request and one full CI per version, a delivery rule of its own (#1423).
     # +110 bytes: the fake address of Alibaba Cloud Model Studio (#1480).
-    "dev_test.md": (160020, 3534, 38),
+    "dev_test.md": (160332, 3534, 37),
     "dev_ops.md": (40960, 2545, 5),
     # +99 bytes: the Model Studio fake version and its prefix (#1480).
     "docs/architecture/00-overview-notes.md": (130611, 3219, 49),
