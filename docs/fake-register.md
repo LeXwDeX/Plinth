@@ -18,7 +18,7 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 41 | 2 | 70 | 2026-11-25 |
+| `tripo/v3` | 27 | 42 | 2 | 71 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 32 | 1 | 58 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 37 | 6 | 50 | 2026-11-24 |
@@ -29,7 +29,7 @@
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 7 | 0 | 10 | 2026-11-23 |
 | `bailian/compatible-mode-v1` | 3 | 7 | 0 | 10 | 2026-12-31 |
-| 合计 | 93 | 197 | 22 | 312 | 2026-12-31 |
+| 合计 | 93 | 198 | 22 | 313 | 2026-12-31 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -450,6 +450,16 @@
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/tripo-v3-rigging-v3.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/evidence-305-rig-convert.candidate.json`（2026-11-16，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/evidence-577-real-round.candidate.json`（2026-11-24，captured，app_revision `b705f2032096c5c90cbbd180ead4f592dbf6b4ee`，catalog_revision `unknown`）
+
+#### `tripo-v3/source-limits` · request-validation · constructed
+
+- 端点：`POST /models/texture`、`POST /animations/rig`、`POST /animations/rig-check`、`POST /mesh/segment`、`POST /mesh/decimate`、`POST /models/convert`
+- 行为：来源模型超过 150 MB（按 150000000 字节）时拒绝创建；绑骨的来源另按 100000 个三角面拒绝。task_id 与本 fake 的产物 URL 按交付文件的实际字节与面数判断，file_token 按上传时的字节与 GLB 面数判断；三种写法都答 400/code 1004，不建任务、不计费。外部 URL 与不是本 fake 发出的 file_token 无法测量，照旧放行（source_limits.go）。
+- 依据：https://developers.tripo3d.ai/en/docs/animations-rig（Input：GLB、FBX、OBJ、STL，150 MB，100,000 faces；2027-01-01 读取）
+- 依据：https://developers.tripo3d.ai/en/docs/error-handling（Error handling：400/1004 参数不可用）
+- 核对日期：2027-01-01
+- 没有真实样本的原因：没有用超限模型真实请求过；3D 只用 fake
+- 备注：150 MB 与绑骨 10 万面是官方写明的上限；超限时的 HTTP 状态、错误码和 message 文档未写明，这里沿用官方对不可用参数的 400/1004，message 是 fake 自拟。150 MB 按十进制还是二进制字节计，文档也未写明，取较小的一个。场景词 dense-model 让生成任务交付 121032 面的 GLB，用于端到端验证绑骨上限。
 
 #### `tripo-v3/rig-request-values` · request-validation · constructed
 

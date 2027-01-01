@@ -343,11 +343,17 @@ func newMCPFixture(t *testing.T, readers map[string]provideraccounts.BalanceRead
 // default one.
 func newMCPFixtureWithCatalog(t *testing.T, readers map[string]provideraccounts.BalanceReader, override *catalog.Catalog, customize ...func(*catalog.ApplicationSchema)) *mcpFixture {
 	t.Helper()
+	return newMCPFixtureWithProviders(t, readers, override, nil, customize...)
+}
+
+// newMCPFixtureWithProviders also replaces the adapters of the named keys.
+func newMCPFixtureWithProviders(t *testing.T, readers map[string]provideraccounts.BalanceReader, override *catalog.Catalog, adapters map[string]generation.ProviderPort, customize ...func(*catalog.ApplicationSchema)) *mcpFixture {
+	t.Helper()
 	var databasePath string
 	// Only a deployment Bearer token answers on the main server, so a key that
 	// reaches it is refused for being a key and not taken for the development
 	// identity.
-	module, web, _, _ := newHTTPHarnessWithCatalogOverride(t, []string{"user"},
+	module, web, _, _ := newHTTPHarnessWithCatalogAndProviders(t, []string{"user"},
 		func(application *catalog.ApplicationSchema) {
 			for _, change := range customize {
 				change(application)
@@ -359,7 +365,7 @@ func newMCPFixtureWithCatalog(t *testing.T, readers map[string]provideraccounts.
 				t.Fatal(err)
 			}
 			config.Fallback = bearer
-		}, nil, readers, override,
+		}, nil, readers, override, adapters,
 		func(_ *testing.T, path string) { databasePath = path })
 	value, found := mcpFixtures.Load(module)
 	if !found {

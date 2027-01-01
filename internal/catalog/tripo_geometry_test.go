@@ -37,7 +37,11 @@ func TestTripoGeometryEnabledSourcesAndNormalization(t *testing.T) {
 			// The enabled ones are priced natively in Tripo credits since #626
 			// (2026-12-02 batch); the disabled quad decimation keeps its #292 cost.
 			// All of them deliver a GLB of up to 1 GiB since #1467.
+			// The ones that declare a source ceiling changed again in #1495.
 			revision := "2027-01-01.1467.1"
+			if h35SourceOfferings["tripo/geometry/"+kind] {
+				revision = sourceLimitRevision
+			}
 			if !ok || o.Enabled != qualified[kind] || o.Default || o.Revision != revision {
 				t.Fatalf("geometry Offering enablement drifted from the #185 qualification: %+v", o)
 			}

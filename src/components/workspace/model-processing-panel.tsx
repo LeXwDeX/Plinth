@@ -15,7 +15,7 @@ import { formatSchemaText, schemaText } from '@/lib/product-schema';
 import { unavailableLabel } from '@/lib/unavailable';
 import { faceBudgetDefaults, prerequisiteRefusal, processingPrerequisite, processingSourceLabel, processingSourceSteps, oversizeConversions, oversizeFormats, actionParameter, actionValue, panelFields, sourceRefusals, type ProcessingSourceAsset, type ProcessingSourceTask } from '@/lib/workspace/processing-source';
 import { partsKeyOf } from '@/lib/workspace/model-parts';
-import { processingUnavailableNotice } from '@/lib/workspace/processing-refusals';
+import { limitedServicesText, processingUnavailableNotice } from '@/lib/workspace/processing-refusals';
 import { stepQuoteText } from '@/lib/workspace/processing-cost';
 import { inputRuleViolations, missingRequiredParameters, parameterDefaults, uploadAssetInputs } from '@/lib/workspace/processing-inputs';
 import { uploadWorkspaceInputAssetResult } from '@/lib/workspace/input-asset-upload';
@@ -203,6 +203,10 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   const missingSummary = steps.filter((step) => (missingFields[step.capability] ?? []).length > 0).map((step) =>
     `${schema.capabilities.find((item) => item.id === step.capability)?.label_cn ?? step.capability}: ${(missingFields[step.capability] ?? []).map((field) => field.label).join(' / ')}`);
 
+  // The first step runs, but not on the services that take fewer faces than the model has: say which and why (#1495).
+  const limitedServices = steps[0]?.route && source && asset
+    ? limitedServicesText(schema, sourceRefusals(schema.task_states, offerings?.[steps[0].capability] ?? [], source, asset)) : '';
+
   // The source did not save these formats for their size; converting again is charged and likely ends the same (#1395).
   const oversize = oversizeConversions(source, steps[0], stepInputs[steps[0]?.capability ?? '']);
 
@@ -320,6 +324,9 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   // A plan that waits for the person says what it waits for (#1449). It is unavailable when it cannot go on, when its step's
   // service cannot run now, or when the Schema words its reason as one.
   const serviceGone = Boolean(offerings) && (failedStep ? !failedOffering : resume.step !== undefined && !resume.available);
+  // A Catalog from before #1495 has no text for a source over the limit; it said that the step was not submitted.
+  const failureText = (reason: string) => schemaText(schema, `ui.workspace.processing.${reason}`)
+    || (reason === 'plan_source_over_limit' ? schemaText(schema, 'ui.workspace.processing.plan_submit_rejected') : '');
   const planUnavailable = currentPlan?.failure && (reasonText(currentPlan.failure)
     || (!planCanGoOn(currentPlan) || serviceGone ? schemaText(schema, 'ui.workspace.processing.unavailable_reason.unavailable') : ''));
 
@@ -424,8 +431,8 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
             </li>)}
           </ol>
           {currentPlan.failure && <div className="mt-2 mb-2" data-testid="processing-plan-failure">
-            {planUnavailable ? notice(planUnavailable, schemaText(schema, `ui.workspace.processing.${currentPlan.failure}`))
-              : <p role="status">{schemaText(schema, `ui.workspace.processing.${currentPlan.failure}`)}</p>}
+            {planUnavailable ? notice(planUnavailable, failureText(currentPlan.failure))
+              : <p role="status">{failureText(currentPlan.failure)}</p>}
           </div>}
           {linkedTaskID && currentPlan.state === 'RUNNING' && currentPlan.steps.some((step) => step.state === 'RUNNING' && step.task_id === linkedTaskID)
             && !currentPlan.failure && <p role="status" className="mt-2 text-muted-foreground">
@@ -504,12 +511,17 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
                       : schemaText(schema, 'ui.workspace.processing.asset_route')
                 }
               </p> : <UnavailableNotice testId={`processing-refused-${capability.id}`}
-                {...processingUnavailableNotice(schema, step.blocked || !source || !asset ? { blocked: step.blocked, step: capability.id } : {
+                {...processingUnavailableNotice(schema, step.blocked || !source || !asset ? { blocked: step.blocked, step: capability.id } : step.previous ? {
+                  // #1493: the step before it runs; only its service's result does not fit here.
+                  step: capability.id, previous: step.previous,
+                  refusals: sourceRefusals(schema.task_states, offerings?.[step.previous.capability] ?? [], source, asset),
+                } : {
                   step: capability.id, size: asset.size,
                   refusals: sourceRefusals(schema.task_states, offerings?.[capability.id] ?? [], source, asset),
                   // #326: the step that would come first cannot run on the model either: say why and what works.
                   prerequisite: prerequisiteRefusal(schema.task_states, capability.id, availableCapabilities, offerings, source, asset),
                 })} />}
+              {limitedServices && step === pricedSteps[0] && <p className="text-xs text-muted-foreground" data-testid={`processing-limited-${capability.id}`}>{limitedServices}</p>}
               <p data-testid={`processing-quote-${capability.id}`}>{stepQuoteText(schema, step.offering, step.quote)}</p>
               {offering && <ReasonHint name={capability.label_cn} reason={lockReason} className="flex w-full flex-col"><SchemaParameters parameters={parameters}
                 values={formValues(step)}

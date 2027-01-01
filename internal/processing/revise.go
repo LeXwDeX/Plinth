@@ -436,8 +436,14 @@ func (s *Service) validateRevisedChain(ctx context.Context, plan *Plan, steps []
 		}
 		chain = chain.after(offering, step.Input)
 		if first {
-			if _, err := buildInput(offering, source, plan.SourceAssetID, s.sourcePreference, step.Input); err != nil {
+			input, err := buildInput(offering, source, plan.SourceAssetID, s.sourcePreference, step.Input)
+			if err != nil {
 				return ErrInvalid
+			}
+			if unstarted(step) {
+				if err := s.checkSourceLimit(ctx, plan.OwnerID, offering, input); err != nil {
+					return err
+				}
 			}
 			first = false
 		} else if _, err := generation.BindProjectedModelSource(offering, previous); err != nil {

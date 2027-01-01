@@ -576,3 +576,40 @@ func TestAgentOfferingProjectionTellsTheRemeshRiggingConstraint(t *testing.T) {
 		}
 	}
 }
+
+// #1495: the Agent sees both source ceilings of a step and, where simplifying does not help,
+// what does.
+func TestAgentOfferingProjectionStatesTheTripoSourceLimits1495(t *testing.T) {
+	t.Parallel()
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var projection struct {
+		Capabilities []agentCapabilityView `json:"capabilities"`
+	}
+	if err := json.Unmarshal(buildAgentOfferingsProjection(product.Application().Capabilities, product, nil, "", "", true, ""), &projection); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]agentOfferingView{}
+	for _, capability := range projection.Capabilities {
+		for _, offering := range capability.Offerings {
+			seen[offering.OfferingID] = offering
+			for _, chain := range offering.ChainLimits {
+				if chain.MaxTriangles <= 0 {
+					t.Errorf("%s: chain limit %+v", offering.OfferingID, chain)
+				}
+			}
+		}
+	}
+	rig, texture, meshy := seen["tripo/processing/rigging-v3"], seen["tripo/processing/texture"], seen["meshy/processing/rigging"]
+	if rig.MaxSourceTriangles != 100_000 || rig.MaxSourceSize == "" || !strings.Contains(rig.SourceLimitAlternative, "Meshy") {
+		t.Errorf("rig = %+v", rig)
+	}
+	if texture.MaxSourceTriangles != 0 || texture.MaxSourceSize != rig.MaxSourceSize || texture.SourceLimitAlternative != "" {
+		t.Errorf("texture = %+v", texture)
+	}
+	if meshy.MaxSourceTriangles != 380_000 || meshy.MaxSourceSize != "" {
+		t.Errorf("meshy = %+v", meshy)
+	}
+}

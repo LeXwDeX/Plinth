@@ -1,7 +1,9 @@
 package processing
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/schema"
@@ -48,7 +50,7 @@ func (c chainTriangles) after(offering generation.Offering, input json.RawMessag
 // existing callers keep their handling and richer ones show the reason.
 func (c chainTriangles) check(offering generation.Offering) error {
 	limit := offering.SourceModelLimit
-	if limit == nil || !c.known || c.triangles <= limit.MaxTriangles {
+	if limit == nil || limit.MaxTriangles <= 0 || !c.known || c.triangles <= limit.MaxTriangles {
 		return nil
 	}
 	choices := schema.FormatTopologyBudgets(c.producer.OutputTriangles.CompatibleFaceBudgets(*limit))
@@ -66,4 +68,27 @@ func offeringServiceName(offering generation.Offering) string {
 		return offering.ModelName
 	}
 	return offering.ModelID
+}
+
+// sourceLimitValidator is the kernel's read-only input check. It is optional: a
+// gateway without it leaves the check to the step's own preparation.
+type sourceLimitValidator interface {
+	ValidateOfferingInput(context.Context, generation.OwnerID, generation.OfferingID, string, json.RawMessage) error
+}
+
+// checkSourceLimit refuses a plan whose first step cannot take the model it
+// starts from because the model is over the step's source_model_limit (#1495).
+// The first step is the only one whose source exists already; a later step is
+// judged by the same check when it is prepared. Any other answer, a check that
+// could not run included, is left to that preparation as before. The refusal
+// keeps the Schema's reason and matches ErrInvalid.
+func (s *Service) checkSourceLimit(ctx context.Context, owner generation.OwnerID, offering generation.Offering, input json.RawMessage) error {
+	validator, ok := s.gateway.(sourceLimitValidator)
+	if !ok || offering.SourceModelLimit == nil {
+		return nil
+	}
+	if err := validator.ValidateOfferingInput(ctx, owner, offering.ID, offering.Revision, input); errors.Is(err, generation.ErrSourceOverLimit) {
+		return errors.Join(ErrInvalid, err)
+	}
+	return nil
 }

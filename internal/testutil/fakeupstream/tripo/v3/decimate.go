@@ -182,6 +182,9 @@ func (t *task) artifact(name string) (fakeupstream.File, error) {
 	if t.isDecimate() && name == "model.glb" {
 		return fakeupstream.LowPolyModelFile(t.decimateTriangles())
 	}
+	if t.deliversDenseGLB() && path.Ext(name) == ".glb" {
+		return fakeupstream.SizedModelFile(fakeupstream.MaxSizedModelTriangles, 64)
+	}
 	// A generation with texture off, and a conversion of its model, deliver a GLB
 	// without textures (untextured.go).
 	if t.deliversUntexturedGLB() && path.Ext(name) == ".glb" {
@@ -195,6 +198,9 @@ func (t *task) artifact(name string) (fakeupstream.File, error) {
 		case ".fbx":
 			return fakeupstream.ConvertedFBXFile(spec)
 		}
+	}
+	if t.sourceDense && path.Ext(name) == ".glb" {
+		return fakeupstream.SizedModelFile(fakeupstream.MaxSizedModelTriangles, 64)
 	}
 	// A generation with PBR on, and a plain conversion of its model, deliver the
 	// GLB with the three PBR textures (untextured.go).

@@ -223,14 +223,21 @@ export interface ProcessingSourceStep {
   choices: OfferingWire[];
   /** An earlier step cannot run, so this one cannot start either; it is not judged by that step's fallback (#321 E). */
   blocked?: boolean;
+  /**
+   * The step before this one runs, but its service's result does not go into this step: the services of that step
+   * that would do, possibly none (#1493).
+   */
+  previous?: { capability: string; offering: OfferingWire; services: OfferingWire[] };
 }
 
 /**
  * Each chosen step's service (#321). Candidates are the available Offerings in the server's
  * order (Schema priority, then recommended, then ID); only those that accept the step's source
  * can be chosen. The first step binds the real source; later steps bind the previous step's
- * chosen Offering by declaration. The default is the first compatible Offering, the rule the
- * Agent plan tool uses; a chosen ID that is no longer available or compatible falls back to it.
+ * chosen Offering by declaration. The default is the first compatible Offering whose result
+ * carries the most of the chosen steps after it (#1493): a rig that feeds the animation before one
+ * that does not. With nothing after it that is the first compatible one, the rule the Agent plan
+ * tool uses. A chosen ID that is no longer available or compatible falls back to the default.
  * With no compatible Offering the first available one is kept without a route, so the panel
  * states why instead of silently changing service.
  */
@@ -246,9 +253,24 @@ export function processingSourceSteps(
   const steps: ProcessingSourceStep[] = [];
   let previous: OfferingWire | undefined;
   let blocked = false;
-  for (const capability of capabilities.filter((entry) => selected.includes(entry.id))) {
-    const available = offerings?.[capability.id]?.filter((choice) => choice.available) ?? [];
-    if (available.length === 0) continue;
+  const planned = capabilities.filter((entry) => selected.includes(entry.id))
+    .map((capability) => ({ capability, available: offerings?.[capability.id]?.filter((choice) => choice.available) ?? [] }))
+    .filter((entry) => entry.available.length > 0);
+  const known = new Map<string, number>();
+  // How many of the steps after position run on this service's result; pinned keeps to the services the person chose.
+  const reach = (offering: OfferingWire, position: number, pinned: boolean): number => {
+    const next = planned[position + 1];
+    if (!next) return 0;
+    const key = `${position}:${pinned}:${offering.id}`;
+    const counted = known.get(key);
+    if (counted !== undefined) return counted;
+    const pin = pinned ? next.available.find((choice) => choice.id === chosen[next.capability.id]) : undefined;
+    const runs = (pin ? [pin] : next.available).filter((choice) => chooseProjectedProcessingSource(choice, offering));
+    const length = runs.length === 0 ? 0 : 1 + Math.max(...runs.map((choice) => reach(choice, position + 1, pinned)));
+    known.set(key, length);
+    return length;
+  };
+  for (const [position, { capability, available }] of planned.entries()) {
     if (blocked) {
       steps.push({ capability: capability.id, offering: available[0], route: null, choices: [], blocked: true });
       continue;
@@ -258,8 +280,13 @@ export function processingSourceSteps(
       route: previous ? chooseProjectedProcessingSource(offering, previous) : chooseProcessingSource(states, offering, source, asset),
     }));
     const compatible = bound.filter((entry) => entry.route !== null);
-    const pick = compatible.find((entry) => entry.offering.id === chosen[capability.id]) ?? compatible[0] ?? { offering: available[0], route: null };
-    steps.push({ capability: capability.id, offering: pick.offering, route: pick.route, choices: compatible.map((entry) => entry.offering) });
+    const carriesMore = (a: OfferingWire, b: OfferingWire) => (reach(a, position, true) - reach(b, position, true)) || (reach(a, position, false) - reach(b, position, false));
+    const byDefault = compatible.reduce<(typeof compatible)[number] | undefined>((best, entry) => (!best || carriesMore(entry.offering, best.offering) > 0 ? entry : best), undefined);
+    const pick = compatible.find((entry) => entry.offering.id === chosen[capability.id]) ?? byDefault ?? { offering: available[0], route: null };
+    const before = steps.at(-1);
+    steps.push({ capability: capability.id, offering: pick.offering, route: pick.route, choices: compatible.map((entry) => entry.offering),
+      ...(pick.route === null && before ? { previous: { capability: before.capability, offering: before.offering,
+        services: before.choices.filter((choice) => available.some((step) => chooseProjectedProcessingSource(step, choice))) } } : {}) });
     previous = pick.offering;
     blocked = pick.route === null;
   }

@@ -1908,6 +1908,7 @@
         "input_source_mismatch": "这次选择的来源与已冻结的输入不一致；这一步没有提交，也没有扣积分。请重新选择来源后再试。",
         "input_source_unavailable": "服务端暂时无法读取或写入来源文件；这一步没有提交，可稍后重试。",
         "input_source_too_large": "来源文件为 {size}，超过上限 {limit}；这一步没有提交，也没有扣积分。请压缩文件或换用更小的来源。",
+        "input_source_model_too_large": "来源模型文件至少 {size}，超过这一步最多 {limit} 的限制；这一步没有提交，也没有扣积分。减面通常也有同样的上限，先减面解决不了；请换面数更低的版本，或把面数调低后重新生成（重新生成另计费）。",
         "input_source_media_type": "来源文件的格式 {media_type} 不受此模型支持；这一步没有提交，也没有扣积分。支持的格式：{formats}。请换用支持格式的文件后再试。",
         "input_source_model_media_type": "来源模型的格式 {media_type} 不受此功能支持；这一步没有提交，也没有扣积分。支持的格式：{formats}。平台内没有把 FBX 等任务产物直接转成 GLB 的步骤：请改用支持格式的模型（同一任务常另有 GLB），或下载后用「导入模型」重新上传（会转成 GLB，不保留骨骼和动画）。",
         "input_source_dimensions": "来源图片为 {width}×{height}，超出允许的尺寸或像素范围（最少 {min_width}×{min_height}，最多 {max_pixels} 像素）；这一步没有提交，也没有扣积分。请换一张尺寸合适的图片。",
@@ -1922,6 +1923,7 @@
         "input_source_task_expired": "{label} 在服务商处的原任务已超过保留期；这一步没有提交，也没有扣积分。请先重新生成来源模型，或改用接受已保存模型文件的服务。",
         "input_source_task_unsupported": "{label} 不满足这一步的来源要求；这一步没有提交，也没有扣积分。请重新选择来源。{alternative}",
         "input_source_face_limit": "来源模型有 {faces} 个三角面，超过这一步最多 {limit} 个三角面的限制；这一步没有提交，也没有扣积分。请先把模型简化（Remesh）到上限以内再试。",
+        "input_source_face_limit_alternative": "来源模型有 {faces} 个三角面，超过这一步最多 {limit} 个三角面的限制；这一步没有提交，也没有扣积分。{alternative}",
         "plan_source_face_limit": "这个计划里，「{source_service}」按当前参数会交付约 {estimate} 个三角面，超过后面的步骤「{service}」最多接受的 {limit} 个三角面；整个计划没有创建，也没有扣积分。请调低「{source_service}」的目标面数后重新规划，兼容的拓扑与目标面数上限：{choices}。",
         "input_parameter_range": "{label}为 {value}，按当前参数组合只能在 {minimum}–{maximum} 之间；这一步没有提交，也没有扣积分。请改为这个范围内的值，或去掉这个值改用默认值后重试。"
       },
@@ -4265,6 +4267,9 @@
         "ui.workspace.processing.plan_incompatible": "所选步骤没有可用的输入路径，请调整步骤或模型。",
         "ui.workspace.processing.source_refused": "当前模型（{size}）不能直接做这一步：{reasons}。可以先勾选「重拓扑」，把模型减面、缩小后再接着做这一步（它的结果按任务 ID 交给下一步，不再上传文件）；或换一个符合这些条件的模型。",
         "ui.workspace.processing.source_refused_face_limit": "{service} 最多接受 {limit} 个三角面，当前模型约 {faces} 个",
+        "ui.workspace.processing.source_limited_services": "这些服务没有列出：{reasons}。",
+        "ui.workspace.processing.previous_cannot_feed": "「{previous}」选的「{service}」的结果接不了这一步。请把「{previous}」的服务改成：{services}。",
+        "ui.workspace.processing.previous_cannot_feed_none": "能用于当前模型的「{previous}」服务，结果都接不了这一步。",
         "ui.unavailable.label": "无法使用，{reason}",
         "ui.unavailable.reason.canvas.reference_ratio_unsupported": "模型不支持参考图比例",
         "ui.unavailable.reason.task_center.notice_blocked": "浏览器已禁止通知",
@@ -4375,6 +4380,7 @@
         "ui.unavailable.reason.processing.session_mismatch": "不是当前任务的模型",
         "ui.unavailable.reason.canvas.size_unsupported": "模型没有该画布比例",
         "ui.workspace.processing.unavailable_reason.too_large": "模型超过 {limit}",
+        "ui.workspace.processing.unavailable_reason.previous_service": "前一步的结果接不上",
         "ui.workspace.processing.unavailable_reason.face_limit": "面数超过 {limit}",
         "ui.workspace.processing.unavailable_reason.media": "不支持这种模型文件",
         "ui.workspace.processing.unavailable_reason.needs_task": "需要 {provider} 的原任务",
@@ -4406,6 +4412,7 @@
         "ui.workspace.processing.plan_ended_unverified": "你已结束这个计划，平台不会再提交这一步。它之前的任务已取消，或任务记录已清理，那一次可能已经计费。",
         "ui.workspace.processing.plan_waiting_alternative": "不想继续也可以：在下面重新选择步骤，另起一个计划。",
         "ui.workspace.processing.plan_submit_rejected": "处理步骤未能提交，请检查参数或服务。",
+        "ui.workspace.processing.plan_source_over_limit": "这一步的来源模型超过该服务接受的文件大小或面数，没有提交，也没有扣积分。请换一个接受更大模型的服务，或换面数更低的模型重新发起加工。",
         "ui.workspace.processing.plan_delivery_skipped": "平台没有执行这次自动格式转换，也没有计费：格式可能已经有了、之前可能已扣过费、已有计划在等你处理、转换服务或价格已变化，或已超过等待时限。需要时可在该模型的「格式」页手动转换。",
         "ui.workspace.processing.plan_prepare_unavailable": "暂时无法准备处理输入，请稍后继续；尚未提交生成任务。",
         "ui.workspace.processing.plan_submit_unknown": "处理步骤提交结果不明；继续时复用同一提交标识，已受理的同一请求不会重复扣费。",
@@ -9130,7 +9137,7 @@
         {
           "name": "list_offerings",
           "execution": {"implementation_key":"catalog.list","effects":["READ"],"scope":"session","domains":["image","model-3d"],"capabilities":[],"idempotency":"required","cancellation":"none","agent_scope":"utility"},
-          "description": "List the capabilities and offerings available now. With no argument it lists only capability, domain and each offering's offering_id and model_id; pass capability (a capability id such as text-to-3d or image-to-image) to get that capability's offerings with their description, knowledge, inputs and prices, and model to get only the offerings of one model_id. Read the detail before you choose or chain a model: a processing offering's description says what the step keeps or changes (for example textures or model size), max_source_triangles is the most triangles its source model may have, and chain_limits gives, per topology, the largest target face count a later step still accepts. reference_image_max is the read-only number of reference pictures an offering takes; it is absent when the Schema declares no positive limit, so never read an absent value as one. Query this list before comparing unselected models' limits; do not infer them from the selected model or a tool description. Each offering also carries knowledge when declared: strengths, weaknesses, limitations, prompt guidance (language, form, length, negative-prompt support, whether it reads a text prompt) and reference_use (what a reference picture controls). Read the offering's prompt guidance before writing that model's prompt; never invent a value the knowledge leaves unknown. A model the person locked in this session is never switched on your own; when nothing is locked, choose by the production brief's purpose and the purpose recommendation; the server states which model ran and why at the end of the reply, so do not state it yourself. style_skill marks an offering that can apply a style Skill (the skill argument of a 2D generation): when you pass skill, choose one of those offerings.",
+          "description": "List the capabilities and offerings available now. With no argument it lists only capability, domain and each offering's offering_id and model_id; pass capability (a capability id such as text-to-3d or image-to-image) to get that capability's offerings with their description, knowledge, inputs and prices, and model to get only the offerings of one model_id. Read the detail before you choose or chain a model: a processing offering's description says what the step keeps or changes (for example textures or model size), max_source_triangles is the most triangles its source model may have, max_source_size the largest source file, source_limit_alternative what to do when the model has too many triangles and a remesh does not help, and chain_limits gives, per topology, the largest target face count a later step still accepts. reference_image_max is the read-only number of reference pictures an offering takes; it is absent when the Schema declares no positive limit, so never read an absent value as one. Query this list before comparing unselected models' limits; do not infer them from the selected model or a tool description. Each offering also carries knowledge when declared: strengths, weaknesses, limitations, prompt guidance (language, form, length, negative-prompt support, whether it reads a text prompt) and reference_use (what a reference picture controls). Read the offering's prompt guidance before writing that model's prompt; never invent a value the knowledge leaves unknown. A model the person locked in this session is never switched on your own; when nothing is locked, choose by the production brief's purpose and the purpose recommendation; the server states which model ran and why at the end of the reply, so do not state it yourself. style_skill marks an offering that can apply a style Skill (the skill argument of a 2D generation): when you pass skill, choose one of those offerings.",
           "parameters": {
             "type": "object",
             "properties": {
@@ -19834,6 +19841,9 @@
             "ui.workspace.processing.plan_incompatible": "The selected steps have no usable input path. Adjust the steps or the model.",
             "ui.workspace.processing.source_refused": "The current model ({size}) cannot go into this step directly: {reasons}. Tick Remesh first to reduce the model's faces and size, then do this step on its result (passed on by task ID, with no file upload); or pick a model that meets these conditions.",
             "ui.workspace.processing.source_refused_face_limit": "{service} accepts at most {limit} triangles, and the current model has about {faces}",
+            "ui.workspace.processing.source_limited_services": "Services not listed: {reasons}.",
+            "ui.workspace.processing.previous_cannot_feed": "The result of {service}, chosen for {previous}, cannot go into this step. Change the service of {previous} to: {services}.",
+            "ui.workspace.processing.previous_cannot_feed_none": "None of the {previous} services that accept the current model gives a result this step can take.",
             "ui.unavailable.label": "Unavailable: {reason}",
             "ui.unavailable.reason.canvas.reference_ratio_unsupported": "Model does not support the reference ratio",
             "ui.unavailable.reason.task_center.notice_blocked": "Notifications blocked",
@@ -19944,6 +19954,7 @@
             "ui.unavailable.reason.processing.session_mismatch": "Model is from another task",
             "ui.unavailable.reason.canvas.size_unsupported": "Model lacks this canvas ratio",
             "ui.workspace.processing.unavailable_reason.too_large": "Model over {limit}",
+            "ui.workspace.processing.unavailable_reason.previous_service": "The previous step's result does not fit",
             "ui.workspace.processing.unavailable_reason.face_limit": "Over {limit} faces",
             "ui.workspace.processing.unavailable_reason.media": "Unsupported model file",
             "ui.workspace.processing.unavailable_reason.needs_task": "Needs the original {provider} task",
@@ -19975,6 +19986,7 @@
             "ui.workspace.processing.plan_ended_unverified": "You ended this plan and this step will not be submitted again. Its earlier task was canceled or its record has been removed, and that run may have been charged.",
             "ui.workspace.processing.plan_waiting_alternative": "If you would rather not continue, choose steps below to start another plan.",
             "ui.workspace.processing.plan_submit_rejected": "The processing step could not be submitted. Check the parameters or the service.",
+            "ui.workspace.processing.plan_source_over_limit": "This step's source model is over the file size or the face count its service accepts. It was not submitted and no credits were spent. Start the processing again with a service that accepts larger models, or with a model that has fewer faces.",
             "ui.workspace.processing.plan_delivery_skipped": "The platform did not start this format conversion and nothing was charged: the formats may already be there, may already have been charged for, or belong to a plan that waits for you, the conversion service or its price changed, or the wait took too long. You can convert them from the model's Formats tab.",
             "ui.workspace.processing.plan_prepare_unavailable": "Processing input cannot be prepared right now. Please continue later; no generation task has been submitted.",
             "ui.workspace.processing.plan_submit_unknown": "The result of submitting the processing step is unknown; continuing reuses the same submission ID, and the same request that was already accepted will not be charged twice.",
@@ -23661,6 +23673,7 @@
             "runtime.generation_messages.input_source_mismatch": "The selected source does not match the frozen input. This step was not submitted and no credits were spent. Select the source again and retry.",
             "runtime.generation_messages.input_source_unavailable": "The server could not read or write the source file temporarily. This step was not submitted; try again later.",
             "runtime.generation_messages.input_source_too_large": "The source file is {size}, over the {limit} limit. This step was not submitted and no credits were spent. Compress the file or use a smaller source.",
+            "runtime.generation_messages.input_source_model_too_large": "The source model file is at least {size}, over this step's limit of {limit}. This step was not submitted and no credits were spent. Simplifying usually has the same limit, so it does not help here; pick a version with fewer faces, or generate the model again with a lower face count (charged separately).",
             "runtime.generation_messages.input_source_media_type": "The source file type {media_type} is not supported by this model. This step was not submitted and no credits were spent. Supported formats: {formats}. Use a file in a supported format and try again.",
             "runtime.generation_messages.input_source_model_media_type": "The source model type {media_type} is not supported by this feature; this step was not submitted and no credits were spent. Supported formats: {formats}. No step here converts a finished FBX (or similar) result straight to GLB: use a model in a supported format (the same task often also has a GLB), or download it and upload it again with \"Import model\" (it is converted to GLB, without the skeleton and animations).",
             "runtime.generation_messages.input_source_dimensions": "The source image is {width}×{height}, outside the allowed size or pixel range (at least {min_width}×{min_height}, at most {max_pixels} pixels). This step was not submitted and no credits were spent. Use an image with suitable dimensions.",
@@ -23675,6 +23688,7 @@
             "runtime.generation_messages.input_source_task_expired": "The provider no longer keeps the original task for source {label} (past its retention). This step was not submitted and no credits were spent. Generate the source again, or use a service that accepts the saved model file.",
             "runtime.generation_messages.input_source_task_unsupported": "Source {label} does not meet this step's source requirements. This step was not submitted and no credits were spent. Select another source. {alternative}",
             "runtime.generation_messages.input_source_face_limit": "The source model has {faces} triangle faces, over this step's limit of {limit}. This step was not submitted and no credits were spent. Simplify the model (Remesh) to within the limit first, then retry.",
+            "runtime.generation_messages.input_source_face_limit_alternative": "The source model has {faces} triangle faces, over this step's limit of {limit}. This step was not submitted and no credits were spent. {alternative}",
             "runtime.generation_messages.plan_source_face_limit": "In this plan, {source_service} with its current settings would deliver about {estimate} triangle faces, over the {limit} that the later step {service} accepts. The plan was not created and no credits were spent. Lower the target face count of {source_service} and plan again; compatible topology and maximum target face count: {choices}.",
             "runtime.generation_messages.input_parameter_range": "{label} is {value}, but with the current combination of settings it must be between {minimum} and {maximum}. This step was not submitted and no credits were spent. Use a value in that range, or leave it out to use the default, then retry.",
             "runtime.task_cancellation.local_only": "Task canceled; it had not yet been submitted upstream",
@@ -23813,6 +23827,7 @@
             "model_delivery.archive.readme.missing_line": "- {label}: {reason}"
           },
           "offering_texts": {
+            "Tripo 绑骨只接文生、图生的原始模型，减面后的结果接不上。可以改用 Meshy 绑骨：最多接受 38 万个三角面，超过时先做重拓扑再绑骨；也可以把面数调到 10 万以内重新生成，再用 Tripo 绑骨（重新生成另计费）。": "Tripo rigging takes only the original text-to-3D or image-to-3D model, not a simplified one. Use Meshy rigging instead: it accepts up to 380,000 triangle faces, and a model above that goes through Remesh first. Or generate the model again with at most 100,000 faces and rig that with Tripo (charged separately).",
             "官方 v2 一次调用不接受 meshy-7 作几何模型（返回 400，需改用 meshy-7.1），该服务保持停用。": "The official v2 one-call task refuses meshy-7 as the geometry model (400; use meshy-7.1), so this service stays disabled.",
             "纹理模型": "Texture model",
             "v2 一次调用里负责贴图的模型，官方没有默认值，贴图任务必须显式指定。Plinth 固定 meshy-7（官方：PBR 贴图、最高 8K），不向用户开放其他纹理模型。": "The model that textures the result in a v2 one-call task. The official API has no default, so a textured task must name one. Plinth fixes meshy-7 (official: PBR maps, up to 8K) and does not offer other texture models.",
@@ -23933,7 +23948,7 @@
             "Superlove 流行舞 (Superlove_Pop_Dance)": "Superlove pop dance",
             "Trimap 扩展像素": "Trimap expansion (px)",
             "Trimap 模糊半径": "Trimap blur radius",
-            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform. A model above 150 MB after retexturing, rigging or segmentation cannot be converted to other formats; that step then delivers only the GLB.",
+            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。约 400 万面以上时，模型文件可能超过 150 MB，不能再用 Tripo 换贴图、绑骨、减面或分割。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform. From about 4 million faces the model file may exceed 150 MB, and Tripo can then no longer retexture, rig, simplify or segment it. A model above 150 MB after retexturing, rigging or segmentation cannot be converted to other formats; that step then delivers only the GLB.",
             "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; turning it on automatically switches off textures and PBR; takes longer (progress may stay at 99% for a long time).",
             "精细 (detailed，最高几何质量，额外 +15 积分)": "Detailed (highest geometry quality, +15 credits)",
             "低清图放大": "Upscale low-resolution input",
@@ -37324,7 +37339,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。约 400 万面以上时，模型文件可能超过 150 MB，不能再用 Tripo 换贴图、绑骨、减面或分割。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -38252,7 +38267,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。约 400 万面以上时，模型文件可能超过 150 MB，不能再用 Tripo 换贴图、绑骨、减面或分割。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -39186,7 +39201,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。约 400 万面以上时，模型文件可能超过 150 MB，不能再用 Tripo 换贴图、绑骨、减面或分割。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -48893,7 +48908,7 @@
     },
     {
       "id": "tripo/processing/rig-check",
-      "revision": "2026-12-29.1459.2",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -48960,6 +48975,9 @@
         }
       ],
       "asset_hosts": [],
+      "source_model_limit": {
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "animation",
         "endpoint": "animations/rig-check",
@@ -48970,7 +48988,7 @@
     },
     {
       "id": "tripo/processing/texture",
-      "revision": "2026-12-29.1459.2",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -49274,6 +49292,9 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "model-processing",
         "response_metadata": ["normalize_scale", "normalize_translation"],
@@ -49357,7 +49378,7 @@
     },
     {
       "id": "tripo/processing/rigging",
-      "revision": "2026-12-29.1459.2",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -49623,6 +49644,12 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_triangles": 100000,
+        "count_basis": "triangles",
+        "triangle_alternative": "Tripo 绑骨只接文生、图生的原始模型，减面后的结果接不上。可以改用 Meshy 绑骨：最多接受 38 万个三角面，超过时先做重拓扑再绑骨；也可以把面数调到 10 万以内重新生成，再用 Tripo 绑骨（重新生成另计费）。",
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "animation",
         "response_metadata": ["normalize_scale", "normalize_translation"],
@@ -49694,7 +49721,7 @@
     },
     {
       "id": "tripo/processing/rigging-v3",
-      "revision": "2026-12-29.1459.2",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -49997,6 +50024,12 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_triangles": 100000,
+        "count_basis": "triangles",
+        "triangle_alternative": "Tripo 绑骨只接文生、图生的原始模型，减面后的结果接不上。可以改用 Meshy 绑骨：最多接受 38 万个三角面，超过时先做重拓扑再绑骨；也可以把面数调到 10 万以内重新生成，再用 Tripo 绑骨（重新生成另计费）。",
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "animation",
         "response_metadata": ["normalize_scale", "normalize_translation"],
@@ -55314,7 +55347,7 @@
     },
     {
       "id": "tripo/geometry/decimate-triangle",
-      "revision": "2027-01-01.1467.1",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -55606,6 +55639,9 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "mesh-operations",
         "response_metadata": ["normalize_scale", "normalize_translation"],
@@ -55702,7 +55738,7 @@
     },
     {
       "id": "tripo/geometry/decimate-quad",
-      "revision": "2027-01-01.1467.1",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -55966,6 +56002,9 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "mesh-operations",
         "response_metadata": ["normalize_scale", "normalize_translation"],
@@ -56063,7 +56102,7 @@
     },
     {
       "id": "tripo/geometry/segment",
-      "revision": "2027-01-01.1467.1",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -56312,6 +56351,9 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "mesh-operations",
         "response_metadata": ["normalize_scale", "normalize_translation"],

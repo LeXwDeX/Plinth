@@ -118,11 +118,14 @@ const (
 //     credits_consumed: a failure that reports it was charged. Constructed: the
 //     Billing page says a failed task is not charged and none was seen that was
 //     (#1329).
+//   - dense-model: a text, image or multiview generation delivers a GLB of 121,032
+//     triangles, over the rig's 100,000 (#1495; source_limits.go).
 const (
 	scenarioTaskFailedOnce        = "task-failed-once"
 	scenarioTaskFailedCharged     = "task-failed-charged"
 	scenarioConvertFailedCharged  = "convert-task-failed-charged"
 	scenarioTaskUnknown           = "task-unknown"
+	scenarioDenseModel            = "dense-model"
 	scenarioConvertTask           = "convert-task"
 	scenarioRateLimitNoRetryAfter = "rate-limit-no-retry-after"
 	scenarioConcurrencyNoRetry    = "concurrency-limit-no-retry-after"
@@ -354,7 +357,11 @@ type task struct {
 	filesExpiring  bool
 	filesGone      bool
 	// usdAmounts shows the USD fields of the Billing page (usd_amounts.go, #837).
-	usdAmounts    bool
+	usdAmounts bool
+	// dense makes a generation deliver a model over the rig limit (#1495).
+	dense bool
+	// sourceDense marks a conversion of such a model.
+	sourceDense   bool
 	finishedReads int
 
 	// request is the accepted create body; a rig or retarget poll echoes parts
@@ -409,7 +416,10 @@ type handler struct {
 
 	mu    sync.Mutex
 	tasks map[string]*task
-	files map[string]bool
+	files map[string]sourceFile
+	// maxSourceBytes and maxRigTriangles are the documented source ceilings; a
+	// test lowers them (source_limits.go, #1495).
+	maxSourceBytes, maxRigTriangles int64
 	// failedOnce holds the create requests whose first task task-failed-once
 	// already failed.
 	failedOnce map[string]bool
@@ -439,8 +449,9 @@ func newFake(env *fakeupstream.Env) (*handler, error) {
 	}
 	h := &handler{
 		env: env, nonce: fmt.Sprintf("%08x", uint32(env.Now().UnixMilli())), // a restarted fake never reuses an old id
-		tasks: map[string]*task{}, files: map[string]bool{}, failedOnce: map[string]bool{},
-		polls: map[string]map[string]map[string]any{},
+		tasks: map[string]*task{}, files: map[string]sourceFile{}, failedOnce: map[string]bool{},
+		polls:          map[string]map[string]map[string]any{},
+		maxSourceBytes: documentedMaxSourceBytes, maxRigTriangles: documentedMaxRigTriangles,
 	}
 	for _, exchange := range samples.Exchanges {
 		if exchange.Response.Body.Encoding != wirefixture.PayloadJSON {
@@ -687,6 +698,7 @@ func (h *handler) postFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, 1004, "file is required", "Refer to the API documentation for parameter requirements"))
 		return
 	}
+	var stored sourceFile
 	reader, err := r.MultipartReader()
 	if err == nil {
 		for {
@@ -704,13 +716,15 @@ func (h *handler) postFile(w http.ResponseWriter, r *http.Request) {
 			}
 			// Drain the whole part: the official limit for a model is 150 MB, so a
 			// fixed read cap would truncate a valid upload. The fake only checks
-			// emptiness, not the per-type size limits (20 MB pictures, 150 MB models).
-			written, copyErr := io.Copy(io.Discard, part)
+			// emptiness here, not the per-type size limits (20 MB pictures, 150 MB
+			// models); a model step checks the file it is given (source_limits.go).
+			file, copyErr := readSourceFile(part)
+			stored = file
 			if copyErr != nil {
 				err = copyErr
 				break
 			}
-			if written == 0 {
+			if file.bytes == 0 {
 				writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, 2003, "The image file is empty", "Check if the file is corrupted"))
 				return
 			}
@@ -724,7 +738,7 @@ func (h *handler) postFile(w http.ResponseWriter, r *http.Request) {
 	}
 	token := fmt.Sprintf("file_%s-0000-4000-8000-%012d", h.nonce, h.counter.Add(1))
 	h.mu.Lock()
-	h.files[token] = true
+	h.files[token] = stored
 	h.mu.Unlock()
 	body := fakeupstream.Clone(h.upload)
 	if data, ok := fakeupstream.DigMap(body, "data"); ok {
@@ -882,6 +896,7 @@ func (h *handler) create(k kind) http.HandlerFunc {
 		if k.Path == "/models/convert" {
 			t.convert = convertEcho(body)
 		}
+		t.dense = requestedScenario(r, scenarioDenseModel)
 		t.terminal = terminalStatus(r)
 		if failure, ok := requestedTaskFailure(r); ok {
 			t.failCode, t.failMessage = failure.code, failure.message
@@ -941,6 +956,7 @@ func (h *handler) create(k kind) http.HandlerFunc {
 			}
 			if from != nil {
 				t.sourceFidelity, t.sourceTriangles = from.fidelity(), from.modelTriangles()
+				t.sourceDense = from.deliversDenseGLB()
 				t.sourceUntextured, t.sourcePBR = from.generatesUntextured(), from.generatesPBR()
 			}
 			if strings.HasPrefix(source, "file_") {
@@ -1002,6 +1018,10 @@ func (h *handler) create(k kind) http.HandlerFunc {
 					t.failCode, t.failMessage = 1004, "Invalid input parameter"
 				}
 			}
+		}
+		if message := h.sourceLimitError(k, body); message != "" {
+			writeJSON(w, http.StatusBadRequest, h.envelope(h.taskError, 1004, message, "Refer to the API documentation for parameter requirements"))
+			return
 		}
 		failedOnce := "" // the task-failed-once record this request made
 		if requestedScenario(r, scenarioTaskFailedOnce) {

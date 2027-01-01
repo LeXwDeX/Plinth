@@ -24,9 +24,20 @@ import (
 // bounds a step's source task or source asset. Both are compared with the same
 // measured Profile.InstancedTriangles through modelinput.Profile.
 // ExceedsInstancedTriangles.
+//
+// MaxBytes is the largest source file the step takes (#1495: Tripo's 150 MB).
+// Zero means undeclared, for either number; CountBasis goes with MaxTriangles.
+// A step that names its source by upstream job is judged by the stored copy of
+// that job's own result, not by a file the platform converted from it.
+//
+// TriangleAlternative says what to do about a source with too many triangles
+// when simplifying it is no way on (Tripo rigs only a generation task, never a
+// decimated one). It fills {alternative} of input_source_face_limit_alternative.
 type SourceModelLimit struct {
-	MaxTriangles int64  `json:"max_triangles"`
-	CountBasis   string `json:"count_basis"`
+	MaxTriangles        int64  `json:"max_triangles"`
+	CountBasis          string `json:"count_basis"`
+	MaxBytes            int64  `json:"max_bytes,omitempty"`
+	TriangleAlternative string `json:"triangle_alternative,omitempty"`
 }
 
 // SourceModelCountBasisTriangles is the only supported count basis.

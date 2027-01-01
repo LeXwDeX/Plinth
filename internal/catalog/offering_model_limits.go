@@ -9,15 +9,26 @@ import (
 )
 
 // validateOfferingModelLimits checks the two declarations a Processing Plan
-// compares before anything is paid (#121): the triangle ceiling a step puts on
-// its source model, and how a step's request turns into triangles. The second
+// compares before anything is paid (#121): the triangle and file-size ceilings
+// (#1495) a step puts on its source model, and how a step's request turns into triangles. The second
 // is declared by processing Offerings (Meshy Remesh) and, since #304, by 3D
 // generation Offerings whose face count a purpose's triangle budget bounds
 // (Rodin Gen-2.5), with a factor that may be fractional.
 func validateOfferingModelLimits(offering schemacontract.Offering) error {
 	if limit := offering.SourceModelLimit; limit != nil {
-		if limit.MaxTriangles <= 0 || limit.CountBasis != schemacontract.SourceModelCountBasisTriangles {
-			return fmt.Errorf("Offering %q 的 source_model_limit 需要正的 max_triangles 与 count_basis=triangles", offering.ID)
+		if limit.MaxTriangles < 0 || limit.MaxBytes < 0 || limit.MaxTriangles == 0 && limit.MaxBytes == 0 {
+			return fmt.Errorf("Offering %q 的 source_model_limit 需要正的 max_triangles 或 max_bytes", offering.ID)
+		}
+		if limit.MaxTriangles > 0 && limit.CountBasis != schemacontract.SourceModelCountBasisTriangles ||
+			limit.MaxTriangles == 0 && limit.CountBasis != "" {
+			return fmt.Errorf("Offering %q 的 source_model_limit 的 max_triangles 与 count_basis=triangles 必须一起声明", offering.ID)
+		}
+		if alternative := limit.TriangleAlternative; alternative != "" &&
+			(limit.MaxTriangles == 0 || strings.TrimSpace(alternative) != alternative || strings.ContainsAny(alternative, "{}") ||
+				len([]rune(alternative)) > maxTaskSourceAlternativeRunes ||
+				offering.ExecutionMessages.InputSourceFaceLimitAlternative == "") {
+			return fmt.Errorf("Offering %q 的 source_model_limit.triangle_alternative 需要 max_triangles 与 generation_messages.input_source_face_limit_alternative，不含首尾空白与花括号，且不超过 %d 个字符",
+				offering.ID, maxTaskSourceAlternativeRunes)
 		}
 		hasSource := false
 		for _, parameter := range offering.Parameters {
@@ -49,7 +60,7 @@ func validateOfferingModelLimits(offering schemacontract.Offering) error {
 			}
 		}
 	}
-	if offering.SourceModelLimit != nil || offering.OutputTriangles != nil {
+	if limit := offering.SourceModelLimit; limit != nil && limit.MaxTriangles > 0 || offering.OutputTriangles != nil {
 		messages := offering.ExecutionMessages.PlanSourceFaceLimit
 		for _, placeholder := range []string{"{source_service}", "{service}", "{estimate}", "{limit}", "{choices}"} {
 			if !strings.Contains(messages, placeholder) {

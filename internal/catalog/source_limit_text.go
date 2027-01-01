@@ -27,8 +27,8 @@ func expandSourceModelLimitTexts(doc *document) error {
 			if model == nil || !strings.Contains(model.Requirements, sourceLimitPlaceholder) {
 				continue
 			}
-			if offering.SourceModelLimit == nil {
-				return fmt.Errorf("offerings[%d]: 参数 %q 的 uploaded_model.requirements 使用 %s，但 Offering 没有声明 source_model_limit", index, parameter.Name, sourceLimitPlaceholder)
+			if offering.SourceModelLimit == nil || offering.SourceModelLimit.MaxTriangles <= 0 {
+				return fmt.Errorf("offerings[%d]: 参数 %q 的 uploaded_model.requirements 使用 %s，但 Offering 没有声明 source_model_limit 的 max_triangles", index, parameter.Name, sourceLimitPlaceholder)
 			}
 			template := model.Requirements
 			limit := strconv.FormatInt(offering.SourceModelLimit.MaxTriangles, 10)

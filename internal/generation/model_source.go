@@ -133,6 +133,10 @@ func BindModelSourceAt(offering Offering, source Task, chosen AssetID, prefer []
 // keeps the job a task reference names (#325).
 var ErrSourceExpired = errors.New("source upstream job expired")
 
+// ErrSourceOverLimit marks a refusal whose cause is that the source model is
+// over the step's source_model_limit (#1495).
+var ErrSourceOverLimit = schema.ErrSourceOverLimit
+
 // UpstreamJobExpired reports whether an upstream_job task parameter can no
 // longer reach source's upstream job at now: a step naming that job already
 // failed because the Provider no longer keeps it (UpstreamJobGone, #326), or

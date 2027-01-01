@@ -2,17 +2,14 @@ package meshy
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
-	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput"
 	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/providers/sourcemodel"
 	"github.com/LeXwDeX/Plinth/internal/schema"
 )
 
@@ -30,7 +27,7 @@ import (
 // remains the authority for it.
 func (a *Adapter) validateSourceFaceLimit(ctx context.Context, request generation.InputValidationRequest) error {
 	limit := request.Offering.SourceModelLimit
-	if limit == nil || a.inputAssets == nil {
+	if limit == nil || limit.MaxTriangles <= 0 || a.inputAssets == nil {
 		return nil
 	}
 	policy := modelinput.GeneratedPolicy()
@@ -49,8 +46,8 @@ func (a *Adapter) validateSourceFaceLimit(ctx context.Context, request generatio
 		return nil
 	}
 	return inputRefusal(request.Offering, schema.InputRefusalFaceLimit,
-		schema.InputRefusalValues{Faces: worst.InstancedTriangles, FaceLimit: limit.MaxTriangles},
-		generation.ErrInvalidInput, fmt.Errorf("source model has %d triangles, limit %d", worst.InstancedTriangles, limit.MaxTriangles))
+		schema.InputRefusalValues{Faces: worst.InstancedTriangles, FaceLimit: limit.MaxTriangles, Alternative: limit.TriangleAlternative},
+		generation.ErrInvalidInput, fmt.Errorf("%w: %d triangles, limit %d", generation.ErrSourceOverLimit, worst.InstancedTriangles, limit.MaxTriangles))
 }
 
 // inlineSourceLimit is the largest uploaded (inline) source file this check
@@ -94,44 +91,19 @@ func sourceModelAssets(request generation.InputValidationRequest, inlineLimit, t
 				if asset.Role != "model" || asset.MediaType != "model/gltf-binary" || asset.StorageKey == "" || asset.Size <= 0 || asset.Size > taskLimit {
 					continue
 				}
-				assets = append(assets, generation.InputAsset{
-					ID: asset.ID, OwnerID: request.OwnerID, StorageKey: asset.StorageKey,
-					AssetType: "model", MediaType: asset.MediaType, Size: asset.Size,
-					SHA256: asset.SHA256, Role: asset.Role, Variant: asset.Variant,
-				})
+				assets = append(assets, sourcemodel.StoredInput(request.OwnerID, asset))
 			}
 		}
 	}
 	return slices.DeleteFunc(assets, func(asset generation.InputAsset) bool { return asset.Size <= 0 })
 }
 
-// measureSourceModel returns the measured profile of one stored GLB. known is
-// false when the bytes cannot be measured; only a canceled context or an
-// unreadable store is an error.
+// measureSourceModel is sourcemodel.Measure with this step's refusal for a store
+// that cannot open the file.
 func (a *Adapter) measureSourceModel(ctx context.Context, offering generation.Offering, asset generation.InputAsset, policy modelinput.Policy) (modelinput.Profile, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return modelinput.Profile{}, false, err
+	profile, known, err := sourcemodel.Measure(ctx, a.inputAssets, asset, policy)
+	if errors.Is(err, sourcemodel.ErrUnreadable) {
+		err = inputRefusal(offering, schema.InputRefusalUnavailable, schema.InputRefusalValues{}, generation.ErrUnavailable, err)
 	}
-	reader, err := a.inputAssets.Open(ctx, asset)
-	if err != nil || reader == nil {
-		return modelinput.Profile{}, false, inputRefusal(offering, schema.InputRefusalUnavailable, schema.InputRefusalValues{}, generation.ErrUnavailable, err)
-	}
-	raw, readErr := io.ReadAll(io.LimitReader(modelContextReader{ctx, reader}, asset.Size+1))
-	_ = reader.Close()
-	if err := ctx.Err(); err != nil {
-		return modelinput.Profile{}, false, err
-	}
-	digest := sha256.Sum256(raw)
-	if readErr != nil || int64(len(raw)) != asset.Size || (asset.SHA256 != "" && !strings.EqualFold(hex.EncodeToString(digest[:]), asset.SHA256)) {
-		return modelinput.Profile{}, false, nil
-	}
-	profile, err := modelinput.ValidateGLBBytes(ctx, raw, policy)
-	if err != nil {
-		var validation *modelinput.Error
-		if errors.As(err, &validation) && validation.Kind == modelinput.Canceled {
-			return modelinput.Profile{}, false, context.Canceled
-		}
-		return modelinput.Profile{}, false, nil
-	}
-	return profile, true, nil
+	return profile, known, err
 }

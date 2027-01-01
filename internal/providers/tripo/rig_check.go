@@ -198,8 +198,11 @@ func (a *Adapter) validateInput(ctx context.Context, request generation.InputVal
 		return err
 	}
 	if nativeProcessingCapability(request.Offering.Capability) {
-		_, _, _, err := nativeProcessingSource(request)
-		return err
+		source, _, _, err := nativeProcessingSource(request)
+		if err != nil {
+			return err
+		}
+		return a.validateSourceLimit(ctx, request.Offering, request.OwnerID, source)
 	}
 	if request.Offering.Capability == schema.ImageTo3D {
 		return a.validateMultiviewInputsRequest(request)
@@ -207,8 +210,11 @@ func (a *Adapter) validateInput(ctx context.Context, request generation.InputVal
 	if request.Offering.Capability != schema.RigCheck {
 		return nil
 	}
-	_, err := rigCheckSource(request)
-	return err
+	source, err := rigCheckSource(request)
+	if err != nil {
+		return err
+	}
+	return a.validateSourceLimit(ctx, request.Offering, request.OwnerID, source)
 }
 func (a *Adapter) startRigCheck(ctx context.Context, request generation.StartRequest) (generation.Observation, error) {
 	source, err := rigCheckSource(generation.InputValidationRequest{OwnerID: request.OwnerID, Offering: request.Offering, Input: request.Input, InputAssets: request.InputAssets, TaskDependencies: request.TaskDependencies})

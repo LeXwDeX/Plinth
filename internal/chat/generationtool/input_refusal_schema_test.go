@@ -127,3 +127,42 @@ func TestUnmarkedRefusalReturnsOnlyProviderSafeDetail(t *testing.T) {
 		t.Fatalf("refusal = %q", got)
 	}
 }
+
+// #1495: a source over a declared limit reaches the Agent with the numbers and the way on,
+// through the same wrapping the kernel and the adapter put around it.
+func TestSourceLimitRefusalReachesTheAgentInBothLocales1495(t *testing.T) {
+	t.Parallel()
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := product.Application()
+	texts, err := catalog.NewTextLocalizer(application)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offering, _ := product.Get("tripo/processing/rigging-v3")
+	limit := offering.SourceModelLimit
+	executor := Executor{chat: application.Chat, texts: texts}
+	for _, test := range []struct {
+		reason schema.InputRefusalReason
+		values schema.InputRefusalValues
+		locale string
+		want   []string
+	}{
+		{schema.InputRefusalFaceLimit, schema.InputRefusalValues{Faces: 2_000_000, FaceLimit: limit.MaxTriangles, Alternative: limit.TriangleAlternative}, "zh-CN", []string{"2000000", "100000", "没有扣积分", "Meshy 绑骨", "重新生成"}},
+		{schema.InputRefusalFaceLimit, schema.InputRefusalValues{Faces: 2_000_000, FaceLimit: limit.MaxTriangles, Alternative: limit.TriangleAlternative}, "en", []string{"2000000", "100000", "no credits were spent", "Meshy rigging", "generate the model again"}},
+		{schema.InputRefusalModelTooLarge, schema.InputRefusalValues{Size: "163 MB", Limit: "150 MB"}, "zh-CN", []string{"163 MB", "150 MB", "没有扣积分", "重新生成"}},
+		{schema.InputRefusalModelTooLarge, schema.InputRefusalValues{Size: "163 MB", Limit: "150 MB"}, "en", []string{"163 MB", "150 MB", "no credits were spent", "lower face count"}},
+	} {
+		refusal := offering.ExecutionMessages.InputRefusal(test.reason, test.values)
+		wrapper := &generation.Error{Code: generation.ErrInvalidInput, Operation: "validate_provider_input", Detail: "diagnostic",
+			Cause: &generation.ProviderError{Failure: &generation.Failure{Class: generation.FailureInvalidInput, SafeDetail: "diagnostic"}, Cause: refusal}}
+		got := executor.refusalDetail(chat.ToolCommand{Tool: application.Chat.Tools[0], Options: chat.TurnOptions{Locale: test.locale}}, wrapper, wrapper.Detail)
+		for _, want := range test.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: %q lacks %q", test.locale, got, want)
+			}
+		}
+	}
+}

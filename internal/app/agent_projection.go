@@ -42,6 +42,12 @@ type agentOfferingView struct {
 	// MaxSourceTriangles is the most triangles the source 3D model of this
 	// step may have (Offering.SourceModelLimit); a step over it is refused.
 	MaxSourceTriangles int64 `json:"max_source_triangles,omitempty"`
+	// MaxSourceSize is the largest source model file of this step, written as
+	// the refusal writes it (#1495).
+	MaxSourceSize string `json:"max_source_size,omitempty"`
+	// SourceLimitAlternative is what to do about a source with too many
+	// triangles when simplifying it does not help (#1495).
+	SourceLimitAlternative string `json:"source_limit_alternative,omitempty"`
 	// ChainLimits tells, for an Offering whose request sets the triangle count
 	// of the model it delivers (Offering.OutputTriangles), what a later step
 	// that limits its source accepts. A plan whose earlier step exceeds it is
@@ -348,6 +354,10 @@ func buildAgentOfferingsProjection(
 				offeringView.DefaultQuote = agentDefaultQuote(offering)
 				if limit := offering.SourceModelLimit; limit != nil {
 					offeringView.MaxSourceTriangles = limit.MaxTriangles
+					offeringView.SourceLimitAlternative = limit.TriangleAlternative
+					if limit.MaxBytes > 0 {
+						offeringView.MaxSourceSize = schema.SizeText(limit.MaxBytes, false)
+					}
 				}
 				offeringView.ChainLimits = agentChainLimits(offering, offerings, available)
 				// Extra credits are a choice only when some billed option is not fixed.
@@ -385,7 +395,7 @@ func agentChainLimits(offering generation.Offering, offerings agentOfferingsSour
 	seen := map[string]bool{}
 	for _, next := range offerings.List("") {
 		limit := next.SourceModelLimit
-		if limit == nil || (available != nil && !available(next.ID)) {
+		if limit == nil || limit.MaxTriangles <= 0 || (available != nil && !available(next.ID)) {
 			continue
 		}
 		takes := false
