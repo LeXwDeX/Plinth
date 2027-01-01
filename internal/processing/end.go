@@ -14,6 +14,9 @@ import (
 // its model no more. A step that may still have a running paid Task is not
 // ended: ErrReconcileUndetermined says so, and the plan stays as it was.
 func (s *Service) end(ctx context.Context, plan Plan) (Plan, error) {
+	if plan.Failure == ReasonCheckpointFailed {
+		return s.endAtCheckpoint(ctx, plan)
+	}
 	for index := range plan.Steps {
 		step := &plan.Steps[index]
 		if step.State != Paused || !step.Resumable {
@@ -39,6 +42,38 @@ func (s *Service) end(ctx context.Context, plan Plan) (Plan, error) {
 		return plan, err
 	}
 	return Plan{}, ErrConflict
+}
+
+// endAtCheckpoint ends a plan that a failed check stopped after a step that
+// succeeded (#1490). No step is paused then: the one that would run next fails
+// instead, so that no step after the check is ever submitted. Every remaining
+// step must be proved never submitted. With none left there is nothing to end:
+// continuing past the check completes the plan for free.
+func (s *Service) endAtCheckpoint(ctx context.Context, plan Plan) (Plan, error) {
+	next := -1
+	for index, step := range plan.Steps {
+		if step.State == Succeeded || step.State == Skipped {
+			continue
+		}
+		if !unstarted(step) {
+			return Plan{}, ErrReconcileUndetermined
+		}
+		if proved, err := s.neverSubmitted(ctx, plan, index); err != nil {
+			return Plan{}, fmt.Errorf("%w: %w", ErrReconcileUndetermined, err)
+		} else if !proved {
+			return Plan{}, ErrReconcileUndetermined
+		}
+		if next < 0 {
+			next = index
+		}
+	}
+	if next < 0 {
+		return Plan{}, ErrConflict
+	}
+	// The check's result stays; its reason no longer says why the plan stopped.
+	resolveCheckpointFailures(&plan)
+	err := s.stop(ctx, &plan, &plan.Steps[next], Failed, ReasonEnded)
+	return plan, err
 }
 
 // taskGone reports a step whose key has no Task now and can get none, though it

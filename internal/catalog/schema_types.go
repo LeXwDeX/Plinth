@@ -6509,27 +6509,6 @@ type ChatProcessingSchema struct {
 	Failures         ChatProcessingFailuresSchema `json:"failures"`
 }
 
-// ChatPartAnswerWords read the person's answer about a part of a split model.
-type ChatPartAnswerWords struct {
-	// PartWords name a part beside its number ("部件 3", "第 3 个部件").
-	// FollowWords may come after "第 3 个" in an answer ("第 3 个吧"); any other
-	// word there is what is counted ("第 3 个方案") and names no part.
-	PartWords   []string `json:"part_words,omitempty"`
-	FollowWords []string `json:"follow_words,omitempty"`
-	// NegationWords decline the number before or after them; TurnWords after an
-	// earlier number end that ("不要 1 号用 3 号"). QuestionWords only ask about it.
-	NegationWords []string `json:"negation_words,omitempty"`
-	TurnWords     []string `json:"turn_words,omitempty"`
-	QuestionWords []string `json:"question_words,omitempty"`
-	// AllWords pick every part when the question was about the whole model;
-	// WholeWords do so after a question about one part too.
-	AllWords   []string `json:"all_words,omitempty"`
-	WholeWords []string `json:"whole_words,omitempty"`
-	// RefusalWords are a first clause that says no; RefusalOpenings start one.
-	RefusalWords    []string `json:"refusal_words,omitempty"`
-	RefusalOpenings []string `json:"refusal_openings,omitempty"`
-}
-
 type ChatProcessingFailuresSchema struct {
 	// Categories and Actions map the runtime ids to the wording the Agent
 	// reads. Every id of internal/generation's vocabulary must be present.

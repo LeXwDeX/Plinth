@@ -391,11 +391,13 @@ Chat Agent 通过两个付费工具和一个读取工具处理本会话（分支
 
 #### 结束停住的计划（#1432）
 
-`POST …/resume` 带 `end_plan: true` 时结束计划（`internal/processing/end.go`），不看服务是否可用，从不提交，仍按 `expected_plan_version` 防止延迟点击。只处理可继续的暂停步骤：
+`POST …/resume` 带 `end_plan: true` 时结束计划（`internal/processing/end.go`），不看服务是否可用，从不提交，仍按 `expected_plan_version` 防止延迟点击。处理可继续的暂停步骤：
 
 - 证明从未提交（同下一节的唯一依据）→ 计划 FAILED，原因 `plan_ended`。
 - 任务已取消，或按键已查不到任务且 Grant 已绑定、或停在 `plan_reconciled_absent` 而 Grant 没有正在被认领 → FAILED，原因 `plan_ended_unverified`；格式覆盖按“可能已计费”处理。
 - 其他情况返回 409 `processing_reconcile_undetermined`，计划不变。
+
+因检查点失败而暂停时没有暂停的步骤（#1490）：剩下的每一步都从未开始并证明从未提交，才结束，下一步记为 FAILED、`plan_ended`，已完成的步骤和检查结果保留；任一步证明不了返回同一个 409。没有剩余步骤时返回冲突，点继续即免费完成。
 
 #### 冻结输入过期后重新准备（#1358）
 
@@ -456,6 +458,8 @@ Catalog 换版后，内核在写入前拒绝旧的冻结输入（`generation.Err
 - **拆分后的部件不等于整个模型（#1466）。** 来源问题写明部件（`@model2#3`），用户的同意只对那个部件有效；用户写了部件、或刚同意加工部件，调用却指向整个模型或别的部件时，按 #1463 退回一次（可选的 `chat.processing.part_correction`，留空关闭），加工计划与选择卡的回答同样检查。加工结果和回合后批准的完成消息按冻结输入写明部件。没有部件的模型后面的「#2」不当部件。见 `processing_part_scope.go`。
 - **付费步骤一次只加工一个部件（#1466）。** 本平台拆分的结果每个部件一个文件；调用写整个拆分模型时，`splitSourceQuestion` 在提交前拒绝，让用户指定部件或改用拆分前的模型（可选的 `chat.processing.split_source`，留空关闭），再次提交也不放行；本轮免费步骤的结果追溯到拆分模型，同一份计划里先拆分再付费也拒绝；免费步骤不拦，之后修订成付费步骤时再拒绝，用户写明第 1 个部件时放行。
 - **怎样算选了部件（#1475、#1467、#1479）。** 用词在可选的 `chat.processing.part_answer`，新建与修订共用（`processing_part_answer.go`）。「3 号」「#3」「部件 3」算；「第 3 个」只在问的是整个模型或多个部件时算；上一轮列着「1. 木纹 2. 石头」时只答数字不算；「都要」「整个模型」算选了每个部件。被否定（「不要 3 号」「3 号不要」）或只是提问的部件，付费前用 `part_declined` 再问；退回后仍坚持用别的部件，付费步骤改为用 `part_confirmation` 问用户，免费步骤照常执行；用户说的是「2 号」而调用是别的部件、只说「不要 1 号」而剩下不止一个、或写「不要用 @model1」时，付费步骤同样先问一次。答「不」不算同意，换服务的除外。上一轮拿免费步骤的结果去付费而被问，回答算在它的来源模型上。文案或用词留空即恢复旧行为；词表里的空字符串在加载时拒绝。
+- **否定或提问旁边的加工请求（#1487、#1490）。** `processing_part_request.go`，同一份词表，不设第二套规则。三种情况不算拒绝：否定的对象是别的部件或形状等，随后转向这个部件；否定的是外观，或「不对」「不行」只是评价，后面有加工请求；先问这个部件的状况，下一句提出请求。
+  请求前后只许出现词表里的词；出现别的部件、问句、收回或不认识的词（「先报价」「换成头部」）一律先问。「换贴图会变形吗」问的是结果，也先问。新词表都可选，缺了就照旧先问。
 - **其余入口（#1476、#1473）。** 加工面板选了付费操作、来源留给 Agent 时，`panelPartQuestion` 用 `split_source_panel` 先问，并列出各部件的文件 ID；对外 MCP 的 `process_model` 付费加工没写 `source_asset_id` 时返回 `source_part_required`。免费步骤用整个拆分模型时照常执行，结果的 `source_note`（Agent 用 `first_part_only`，MCP 用 `source_first_part_note`）写明实际用的部件（通常是第 1 个）。`source_assets` 接受句柄、`@model2#3` 与任务 ID，整个拆分模型展开为全部部件；带骨骼、动画的模型不能拆分或合并时，把具体原因（`error.model_parts_*`）交给 Agent。
 - **计划里的未知报价（#1450）。** 按积分计费而 Catalog 没有声明价格的步骤，计划结果省略 `estimated_credits` 并写 `price_unknown: true`，总价同样；免费步骤仍写 0。
 - **没选中也没点名时（#1462）。** 会话里还有别的模型能做这一步时，用 `messages.source_choice` 列出候选来问（`ambiguousSource`）；用户写了版本名、选了写明这个模型的方向卡选项，或上一轮问过并回答，就直接执行；回答点名的是别的模型则不算同意；计划续跑、服务端写的回合和零积分的本地步骤（`chargesForModel`）不问。加工与计划的结果带 `source_model`（句柄、版本名、任务 ID 等），从冻结的任务读取，不取调用参数（`attachSourceModel`）；回合结束后才批准的步骤，完成消息按冻结的操作用可选的 `pending_approvals.messages.source_model` / `source_version` 写明来源模型。

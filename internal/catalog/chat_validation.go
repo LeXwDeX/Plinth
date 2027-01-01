@@ -1080,13 +1080,9 @@ func validateChatProcessing(processing ChatProcessingSchema) error {
 			}
 		}
 	}
-	words := processing.PartAnswer
-	lists := map[string][]string{
-		"model_step_words": processing.ModelStepWords, "part_answer.part_words": words.PartWords,
-		"part_answer.follow_words": words.FollowWords, "part_answer.negation_words": words.NegationWords,
-		"part_answer.turn_words": words.TurnWords, "part_answer.question_words": words.QuestionWords,
-		"part_answer.all_words": words.AllWords, "part_answer.whole_words": words.WholeWords,
-		"part_answer.refusal_words": words.RefusalWords, "part_answer.refusal_openings": words.RefusalOpenings,
+	lists := map[string][]string{"model_step_words": processing.ModelStepWords}
+	for name, words := range processing.PartAnswer.lists() {
+		lists["part_answer."+name] = words
 	}
 	for provider, aliases := range processing.SellerAliases {
 		lists["seller_aliases."+provider] = aliases

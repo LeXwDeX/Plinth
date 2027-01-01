@@ -97,7 +97,8 @@ GRANDFATHERED = {
     # +0.4 KB: list replacement and refused cards, the card's model, the style Skill of three views (#1477, #1422, #1445, #1456).
     # +352 bytes: which answers pick a part and which refuse it (#1475, #1467, #1476, #1473), a product rule.
     # +386 bytes: what a Tripo result over 150 MB means for the person (#1467), a product rule.
-    "docs/product.md": (365986, 3238, 74),
+    # +276 bytes: which noes and questions beside a request are no refusal (#1487), ending a plan at a failed check (#1490), product rules.
+    "docs/product.md": (366262, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -160,7 +161,8 @@ GRANDFATHERED = {
     # +713 bytes: the upgrade and rollback note of #1475 (optional texts, an empty word now refused, fields older images refuse).
     # +316 bytes: the v1.10.4 rollback note about ended format conversions (#1455).
     # +947 bytes: upgrade and rollback of the oversized Tripo results (#1467).
-    "docs/deployment.md": (200974, 1752, 40),
+    # +410 bytes: the upgrade and rollback note of #1487 (optional word lists older images refuse).
+    "docs/deployment.md": (201384, 1752, 40),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -290,7 +292,8 @@ GRANDFATHERED = {
     # +2116 bytes: how an answer picks a part, the other entries that ask, the unknown price of a plan (#1475, #1476, #1467, #1473,
     # #1479, #1450), execution contracts.
     # +220 bytes: the two later codes of a TaskNotice, a pointer to 12 (#1467), a data contract.
-    "docs/architecture/07-generation-processing.md": (1049971, 7256, 390),
+    # +955 bytes: a request beside a no or a question (#1487), ending a plan stopped at a checkpoint (#1490), execution contracts.
+    "docs/architecture/07-generation-processing.md": (1050926, 7256, 390),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

@@ -686,7 +686,7 @@ func (executor *Executor) meansFirstPart(ctx context.Context, command chat.ToolC
 		return false
 	}
 	text := command.History[latest].Content
-	if executor.declines(text, handleOf(command, source.ID)) {
+	if executor.modelDeclined(text, handleOf(command, source.ID)) {
 		return false
 	}
 	other := func(part int) bool { return part != 1 }
@@ -705,22 +705,6 @@ func (executor *Executor) meansFirstPart(ctx context.Context, command chat.ToolC
 				return true
 			}
 		}
-	}
-	return false
-}
-
-// declines reports a negation shortly before any mention of name in a text.
-func (executor *Executor) declines(text, name string) bool {
-	text, name = chat.ASCIILower(text), chat.ASCIILower(name)
-	for offset := 0; name != ""; {
-		at := strings.Index(text[offset:], name)
-		if at < 0 {
-			return false
-		}
-		if executor.negatedAt(text, offset+at) {
-			return true
-		}
-		offset += at + len(name)
 	}
 	return false
 }
