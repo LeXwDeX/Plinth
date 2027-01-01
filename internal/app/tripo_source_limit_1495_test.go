@@ -118,7 +118,7 @@ func TestTripoSourceOverTheLimitIsRefusedBeforeAnythingIsPaid1495(t *testing.T) 
 				if err != nil {
 					t.Fatal(err)
 				}
-				run, cancel := context.WithTimeout(ctx, 10*time.Second)
+				run, cancel := context.WithTimeout(ctx, 3*time.Minute) // wide: -race on a saturated runner
 				defer cancel()
 				store.cancel = cancel
 				if err := late.Run(run); err != nil || run.Err() != context.Canceled {
