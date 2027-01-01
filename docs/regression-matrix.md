@@ -22,7 +22,7 @@
 
 | 顺序 | 时机 | 行 | 命令 |
 |---|---|---|---|
-| 1 | 发布候选选定后，reviewer 发布轮里 code-review 与修复合入后，对版本分支上该轮最终的精确 revision（即本版最终候选） | G2 | 按 `dev_test.md` §2「CI/CD 流程总览」的 fallback 链取一次结果（走链上哪一条、谁触发、何时降级只以该节为准）：`.github/workflows/ci.yml` 的手动运行，或 `python3 scripts/host-ci/run.py <sha>` |
+| 1 | `dev-test` 验收全部通过、发布候选选定后，reviewer 发布轮核对没有未审改动（有就先补审）之后，对版本分支上该轮最终的精确 revision（即本版最终候选） | G2 | 按 `dev_test.md` §2「CI/CD 流程总览」的 fallback 链取一次结果（走链上哪一条、谁触发、何时降级只以该节为准）：`.github/workflows/ci.yml` 的手动运行，或 `python3 scripts/host-ci/run.py <sha>` |
 | 2 | `release-env.py release dev-test` 的 fake 形态发布后（脚本自动跑并写机器报告） | S1、S2、S3 | `scripts/smoke/smoke-l0-browser-boot.sh`、`scripts/smoke/smoke-l1-free.sh`、`scripts/smoke/smoke-l1-agent-mode.sh` |
 | 3 | `prod` 发布后 | P1、P2 | `scripts/regression/post-release-readonly.py`、`scripts/smoke/smoke-l0-browser-boot.sh` |
 | 4 | `prod` 发布后 | P6 | 服务端日志只读检查（人工） |
