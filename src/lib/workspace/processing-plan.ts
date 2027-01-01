@@ -144,8 +144,16 @@ export function leadingPlan(plans: readonly ProcessingPlan[] | undefined): Proce
   return planCanGoOn(own) && !needsPerson ? own : newest;
 }
 
-/** The person may end a paused plan instead of continuing it, also while its service is off (#1432). */
+/**
+ * The person may end a paused plan instead of continuing it, also while its service is off (#1432). One stopped by a
+ * failed check may end too (#1490) while steps are left and none of them has started; with none left, continuing
+ * finishes the plan for free. The server decides.
+ */
 export function planCanEnd(plan: ProcessingPlan | null | undefined): boolean {
+  if (failedCheckpointStep(plan)) {
+    const left = plan!.steps.filter((step) => step.state !== 'SUCCEEDED' && step.state !== 'SKIPPED');
+    return left.length > 0 && left.every((step) => step.state === 'PENDING' && !step.task_id && !isSubmissionUnknown(step));
+  }
   return pausedResumableStep(plan) !== undefined && planHoldsModel(plan);
 }
 
@@ -195,7 +203,7 @@ export async function continuePastCheckpoint(
 export async function endProcessingPlan(
   schema: ProductSchema, plan: ProcessingPlan, fetcher: typeof fetch = (input, init) => fetch(input, init),
 ): Promise<ProcessingPlan> {
-  return settlePausedPlan(schema, plan, pausedResumableStep(plan), 'ui.workspace.processing.submit_failed', { end_plan: true }, fetcher);
+  return settlePausedPlan(schema, plan, failedCheckpointStep(plan) ?? pausedResumableStep(plan), 'ui.workspace.processing.submit_failed', { end_plan: true }, fetcher);
 }
 
 async function settlePausedPlan(

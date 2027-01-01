@@ -13,6 +13,8 @@ import { unavailableLabel } from '@/lib/unavailable';
 import { UnavailableNotice } from '@/components/ui/unavailable-notice';
 import { RETEXTURE, buildModelPickerTable, pickerTriggerNames, type PickerCellValue } from '@/lib/workspace/model-picker';
 import { retiredModelSwitch } from '@/lib/workspace/retired-models';
+import { pinnedCapability } from '@/lib/workspace/session-models';
+import { useChatStore } from '@/store/chat-store';
 import { useWorkspaceStore, type WorkspaceDomain } from '@/store/workspace-store';
 
 const COLUMNS: Record<WorkspaceDomain, string> = {
@@ -38,6 +40,8 @@ export interface DomainPick {
   /** 选中模型的简称和全名（供应商只在同名时才带上，#324）；未选时都是"选择模型"。 */
   short: string;
   full: string;
+  /** #1489: the one capability the session pins this model for (an API pick by Offering ID); absent for a whole model. */
+  pinnedCapability?: string;
   /**
    * #546: drop the person's pick for this domain so the Agent chooses again: the picker shows no selection and the
    * session's explicit lock is cleared through the same serialized write a pick uses (an empty model clears it).
@@ -53,7 +57,7 @@ export function useDomainModelPick(domain: WorkspaceDomain): DomainPick {
   const { schema } = useProductSchema();
   const selectedModel = useWorkspaceStore((state) => state.modelByDomain[domain]);
   const pickModel = usePickGenerationModel();
-  const { offeringsByCapability, isLoading, error } = useWorkspaceOfferings(schema, domain);
+  const { offeringsByCapability, modelChoices, isLoading, error } = useWorkspaceOfferings(schema, domain);
   const { data: retexture } = useSWR<OfferingWire[]>(
     domain === 'model-3d' ? ['workspace-offerings', schema.revision, RETEXTURE] : null,
     () => fetchCapabilityOfferings(schema, RETEXTURE),
@@ -76,6 +80,13 @@ export function useDomainModelPick(domain: WorkspaceDomain): DomainPick {
     const change = retiredModelSwitch(retired, selectedModel, choices);
     if (change) switchRetiredModel(domain, change.to, { from: change.from, to: change.toName });
   }, [domain, error, isLoading, offeringsByCapability, retired, selectedModel, switchRetiredModel, table.rows]);
+  // #1489: what the session stores pins one capability, so the row is not checked as if the whole model were picked.
+  // Pressing it does pick the whole model. An older Schema without the words keeps the plain pick.
+  const stored = useChatStore((state) => state.sessions.find((session) => session.id === state.activeSessionId)?.explicitModels?.[domain]);
+  const pin = useMemo(() => pinnedCapability(stored, modelChoices, retired), [stored, modelChoices, retired]);
+  const capability = pin && pin.modelId === selectedModel
+    ? schema.capabilities.find((item) => item.id === pin.capability)?.label_cn ?? pin.capability : undefined;
+  const pinnedTag = capability && formatSchemaText(schemaText(schema, 'ui.studio.picker.tag.capability_pinned'), { capability });
   const rows = table.rows.map((row) => ({
     key: row.modelId,
     disabled: !row.enabled,
@@ -84,8 +95,8 @@ export function useDomainModelPick(domain: WorkspaceDomain): DomainPick {
       {
         text: row.name,
         strong: true,
-        tag: !row.enabled ? schemaText(schema, 'ui.studio.picker.tag.disabled') : row.recommended ? schemaText(schema, 'ui.studio.picker.tag.recommended') : undefined,
-        tagTone: row.enabled && row.recommended ? 'reminder' as const : undefined,
+        tag: !row.enabled ? schemaText(schema, 'ui.studio.picker.tag.disabled') : pinnedTag && row.modelId === selectedModel ? pinnedTag : row.recommended ? schemaText(schema, 'ui.studio.picker.tag.recommended') : undefined,
+        tagTone: row.enabled && (row.recommended || (pinnedTag && row.modelId === selectedModel)) ? 'reminder' as const : undefined,
       },
       { text: row.provider, muted: true },
       ...row.cells.map((cell): TableCell => cellText(cell, schemaText(schema, 'ui.pricing.unknown'))),
@@ -107,9 +118,11 @@ export function useDomainModelPick(domain: WorkspaceDomain): DomainPick {
       fullWithProvider: schemaText(schema, 'ui.studio.picker.full_with_provider'),
     })
     : { short: schemaText(schema, 'ui.studio.picker.choose'), full: schemaText(schema, 'ui.studio.picker.choose') };
+  const scoped = (name: string) => (pinnedTag && formatSchemaText(schemaText(schema, 'ui.studio.picker.capability_only'), { model: name, capability: capability! })) || name;
   return {
-    short: names.short,
-    full: names.full,
+    short: scoped(names.short),
+    full: scoped(names.full),
+    ...(pinnedTag ? { pinnedCapability: capability } : {}),
     clear: () => pickModel(domain, null),
     section: {
       testId: `workspace-model-picker-${scope}`,
@@ -120,7 +133,7 @@ export function useDomainModelPick(domain: WorkspaceDomain): DomainPick {
         : text(`col.${key}`)),
       columns: COLUMNS[domain],
       rows,
-      selectedKey: selectedModel,
+      selectedKey: pinnedTag ? null : selectedModel,
       foot,
       loading: isLoading,
       loadingText: schemaText(schema, 'ui.workspace.models.loading'),

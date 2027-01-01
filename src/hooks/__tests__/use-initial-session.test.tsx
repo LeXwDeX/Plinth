@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import defaultCatalog from '../../../internal/catalog/default_catalog.json';
 import { useInitialSession } from '@/hooks/use-initial-session';
@@ -43,6 +43,68 @@ it('keeps the address, says so and opens the named session once it can be read (
   expect(active()).toBe('named');
   expect(toast.dismiss).toHaveBeenCalled();
   expect(listSessionPage).not.toHaveBeenCalled();
+});
+
+describe('a named session that keeps failing (#1490)', () => {
+  const text = (key: string) => schema.content.messages[key];
+  const notice = () => toast.error.mock.lastCall as [string, { action: { label: string; onClick: () => void }; cancel?: { label: string; onClick: () => void } }];
+  beforeEach(() => { getSession.mockRejectedValue(Object.assign(new ChatBrowserError('', 503), { serverAnswered: true })); });
+
+  it('opens no other session by itself and offers both ways on', async () => {
+    renderHook(() => useInitialSession(client, schema));
+    await pass(600_000);
+    expect(active()).toBeNull();
+    expect(listSessionPage).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('?session=named');
+    expect(notice()[1].action.label).toBe(text('ui.chat.toast.reply_stalled.retry'));
+    expect(notice()[1].cancel?.label).toBe(text('ui.chat.toast.open_session_latest'));
+    expect(text('ui.chat.toast.open_session_latest')).toBeTruthy();
+  });
+
+  it('opens the latest other session in one press', async () => {
+    listSessionPage.mockResolvedValue({ sessions: [session('named'), session('latest')], nextCursor: '', total: 2 });
+    renderHook(() => useInitialSession(client, schema));
+    await pass(600_000);
+    const reads = getSession.mock.calls.length;
+    act(() => notice()[1].cancel!.onClick());
+    await pass(600_000);
+    expect(active()).toBe('latest');
+    expect(createSession).not.toHaveBeenCalled();
+    expect(getSession).toHaveBeenCalledTimes(reads);
+  });
+
+  it('starts a new session when the person has no other', async () => {
+    listSessionPage.mockResolvedValue({ sessions: [session('named')], nextCursor: '', total: 1 });
+    createSession.mockResolvedValue(session('new'));
+    renderHook(() => useInitialSession(client, schema));
+    await pass(0);
+    act(() => notice()[1].cancel!.onClick());
+    await pass(0);
+    expect(active()).toBe('new');
+  });
+
+  it('says so and keeps both ways when the latest cannot be opened either', async () => {
+    listSessionPage.mockRejectedValue(new ChatBrowserError('', 503));
+    renderHook(() => useInitialSession(client, schema));
+    await pass(600_000);
+    act(() => notice()[1].cancel!.onClick());
+    await pass(0);
+    expect(active()).toBeNull();
+    expect(notice()[0]).toBe(text('ui.chat.toast.open_session_latest_failed'));
+    expect(notice()[1].cancel).toBeDefined();
+    getSession.mockResolvedValue(session('named'));
+    act(() => notice()[1].action.onClick());
+    await pass(0);
+    expect(active()).toBe('named');
+  });
+
+  it('leaves the notice without the second way for a Schema that has no words for it', async () => {
+    const { 'ui.chat.toast.open_session_latest': _gone, ...messages } = schema.content.messages;
+    const older = { ...schema, content: { ...schema.content, messages } } as ProductSchema;
+    renderHook(() => useInitialSession(client, older));
+    await pass(0);
+    expect(notice()[1].cancel).toBeUndefined();
+  });
 });
 
 it('leaves an ended login to its own banner and does not promise a retry', async () => {

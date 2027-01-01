@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { groupWorkspaceModels } from './model-choices';
-import { pickedModelID, restorableSessionModels } from './session-models';
+import { pickedModelID, pinnedCapability, restorableSessionModels } from './session-models';
 
 describe('restorableSessionModels (#318)', () => {
   const choices = { image: ['img-a', 'img-b'], 'model-3d': ['m3-a'] };
@@ -53,5 +53,30 @@ describe('pickedModelID (#1452)', () => {
   it('leaves a model ID, no pick, and a pick nothing on offer matches alone', () => {
     expect(['a', null, '', 'openai/gone', 'gone'].map((pick) => pickedModelID(pick, choices))).toEqual(Array(5).fill(undefined));
     expect(pickedModelID('openai/a', [])).toBeUndefined();
+  });
+});
+
+describe('pinnedCapability (#1489)', () => {
+  const offering = (id: string, model: string, capability: string) => ({ id, provider_id: 'meshy', model_id: model, capability, available: true });
+  const choices = groupWorkspaceModels({
+    text: [offering('meshy/new/text-to-3d', 'new', 'text-to-3d'), offering('meshy/t/text-to-3d', 't', 'text-to-3d')],
+    image: [offering('meshy/new/image-to-3d', 'new', 'image-to-3d')],
+  } as unknown as Parameters<typeof groupWorkspaceModels>[0]);
+  const retired = [
+    { provider_id: 'meshy', model_id: 'old', model_name: 'Old', successor_model_id: 'new', offering_ids: { 'image-to-3d': 'meshy/old/image-to-3d' } },
+    { provider_id: 'meshy', model_id: 'old-t', model_name: 'Old T', successor_model_id: 't', offering_ids: { 'image-to-3d': 'meshy/old-t/image-to-3d' } },
+  ];
+
+  it('names the one capability an Offering ID pins, and its model', () => {
+    expect(pinnedCapability('meshy/new/image-to-3d', choices, retired)).toEqual({ modelId: 'new', capability: 'image-to-3d' });
+  });
+
+  it('follows the Offering ID of a retired model to its successor', () => {
+    expect(pinnedCapability('meshy/old/image-to-3d', choices, retired)).toEqual({ modelId: 'new', capability: 'image-to-3d' });
+  });
+
+  it('names none for a pick of the whole model, no pick, an unknown id, or a successor without that capability', () => {
+    expect(['new', 'meshy/new', 'old', 'meshy/old', null, undefined, '', 'meshy/old/rigging', 'meshy/old-t/image-to-3d'].map((pick) => pinnedCapability(pick, choices, retired)))
+      .toEqual(Array(9).fill(undefined));
   });
 });
