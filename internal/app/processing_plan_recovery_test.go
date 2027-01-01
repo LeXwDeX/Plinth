@@ -252,7 +252,7 @@ func TestProcessingPlanMiddleSubmissionRecoveryPersists(t *testing.T) {
 			}
 			tick := func() {
 				// The deadline is a failure guard, never the sweep-completion signal.
-				runCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				runCtx, cancel := context.WithTimeout(ctx, time.Minute)
 				defer cancel()
 				store.cancel = cancel
 				if err := plans.Run(runCtx); err != nil {

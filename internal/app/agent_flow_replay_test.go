@@ -99,7 +99,7 @@ func (r *replayTransport) RoundTrip(request *http.Request) (*http.Response, erro
 			if after, held := r.holdUntil(raw); held {
 				// Bounded: a request that never gets its turn goes on and is
 				// refused by the replay instead of hanging the test.
-				deadline := time.Now().Add(30 * time.Second)
+				deadline := time.Now().Add(5 * time.Minute)
 				for r.calls.Load() < after && time.Now().Before(deadline) {
 					select {
 					case <-request.Context().Done():

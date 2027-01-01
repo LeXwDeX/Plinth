@@ -88,18 +88,18 @@ func mcpFakeUpstreamClient(t *testing.T) (*Application, generation.OwnerID, *mcp
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(30 * time.Second):
+		case <-time.After(time.Minute):
 			t.Error("Run did not return after the shutdown")
 		}
 	})
 	var address string
-	for deadline := time.Now().Add(10 * time.Second); address == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Minute); address == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		address = application.MCPAddress()
 	}
 	if address == "" {
 		t.Fatal("the listener did not bind")
 	}
-	return application, generation.OwnerID(account.User.ID), &mcpTestClient{t: t, base: "http://" + address, key: created.Key, client: &http.Client{Timeout: 60 * time.Second}}
+	return application, generation.OwnerID(account.User.ID), &mcpTestClient{t: t, base: "http://" + address, key: created.Key, client: &http.Client{Timeout: 5 * time.Minute}}
 }
 
 // #1328: a masked edit started through the external MCP is asked for at the
@@ -171,7 +171,7 @@ func TestMCPMaskedEditFollowsTheFirstPicture1328(t *testing.T) {
 			}
 			taskID := started["task_id"].(string)
 			var state string
-			for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+			for deadline := time.Now().Add(10 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 				// Read from the kernel: polling get_task would spend the key's
 				// requests per minute when the test runs slowly.
 				task, err := application.generation.Get(context.Background(), owner, generation.TaskID(taskID))

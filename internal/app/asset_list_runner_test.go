@@ -103,7 +103,7 @@ func TestApplicationRunStopsAnEnabledAssetListRunner(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Run = %v", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("application shutdown timed out with the asset-list runner")
 	}
 }

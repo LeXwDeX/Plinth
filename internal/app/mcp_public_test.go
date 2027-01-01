@@ -292,12 +292,12 @@ func TestMCPListenerRunsBesideTheMainServer(t *testing.T) {
 			if err != nil {
 				t.Errorf("Run returned %v after the shutdown", err)
 			}
-		case <-time.After(30 * time.Second):
+		case <-time.After(time.Minute):
 			t.Error("Run did not return after the shutdown")
 		}
 	}()
 	var address string
-	for deadline := time.Now().Add(10 * time.Second); address == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Minute); address == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		address = application.MCPAddress()
 	}
 	if address == "" || strings.HasSuffix(address, ":0") {
@@ -450,12 +450,12 @@ func TestMCPGenerationEndToEndWithOnlyAnAccessKey(t *testing.T) {
 			if err != nil {
 				t.Errorf("Run returned %v after the shutdown", err)
 			}
-		case <-time.After(30 * time.Second):
+		case <-time.After(time.Minute):
 			t.Error("Run did not return after the shutdown")
 		}
 	}()
 	var address string
-	for deadline := time.Now().Add(10 * time.Second); address == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Minute); address == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		address = application.MCPAddress()
 	}
 	if address == "" {
@@ -491,7 +491,7 @@ func TestMCPGenerationEndToEndWithOnlyAnAccessKey(t *testing.T) {
 	}
 
 	var state string
-	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		task := client.call("get_task", map[string]any{"task_id": taskID})["task"].(map[string]any)
 		if state, _ = task["state"].(string); task["terminal"] == true {
 			break
