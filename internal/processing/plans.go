@@ -42,6 +42,9 @@ const (
 	ReasonOfferingUnavailable = "plan_offering_unavailable"
 	ReasonSourceIncompatible  = "plan_source_incompatible"
 	ReasonSubmitRejected      = "plan_submit_rejected"
+	// ReasonSourceOverLimit: the step's source is over the file size or the
+	// triangles its service takes (#1495). Nothing was submitted.
+	ReasonSourceOverLimit = "plan_source_over_limit"
 	// ReasonDeliverySkipped: the platform ended its own format conversion
 	// before submitting it (#1398): the formats arrived, may already have been
 	// paid for, or could not be judged in time, the Offering or its price
@@ -558,6 +561,11 @@ func (s *Service) Create(ctx context.Context, command CreateCommand) (Plan, erro
 		if len(steps) == 0 {
 			// The first step has a real persisted source and selected asset.
 			previewInput, err = buildInput(offering, source, command.SourceAssetID, s.sourcePreference, requested.Input)
+			if err == nil {
+				if overLimit := s.checkSourceLimit(ctx, command.OwnerID, offering, previewInput); overLimit != nil {
+					return Plan{}, overLimit
+				}
+			}
 		} else {
 			var contract generation.ModelSourceContract
 			contract, err = generation.BindProjectedModelSource(offering, previous)
@@ -1363,6 +1371,9 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 				if errors.Is(prepareErr, generation.ErrSourceExpired) {
 					return s.stop(ctx, plan, step, Failed, ReasonSourceExpired)
 				}
+				if errors.Is(prepareErr, generation.ErrSourceOverLimit) {
+					return s.stop(ctx, plan, step, Failed, ReasonSourceOverLimit)
+				}
 				if submitRejected(prepareErr) || generation.IsCode(prepareErr, generation.ErrConflict) {
 					return s.stop(ctx, plan, step, Failed, ReasonSubmitRejected)
 				}
@@ -1420,6 +1431,9 @@ func (s *Service) advance(ctx context.Context, plan *Plan) error {
 			}
 			if errors.Is(err, generation.ErrSourceExpired) {
 				return s.stop(ctx, plan, step, Failed, ReasonSourceExpired)
+			}
+			if errors.Is(err, generation.ErrSourceOverLimit) {
+				return s.stop(ctx, plan, step, Failed, ReasonSourceOverLimit)
 			}
 			if submitRejected(err) {
 				return s.stop(ctx, plan, step, Failed, ReasonSubmitRejected)

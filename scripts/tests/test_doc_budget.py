@@ -101,7 +101,8 @@ GRANDFATHERED = {
     # +276 bytes: which noes and questions beside a request are no refusal (#1487), ending a plan at a failed check (#1490), product rules.
     # +329 bytes: what call_service does for an outside Agent (#1496), a product rule.
     # +545 bytes: what a masked redraw with Qwen-Image takes and costs (#1483), a product rule.
-    "docs/product.md": (367339, 3238, 74),
+    # +64 bytes: what stops a Tripo step before it is paid for (#1495), a product rule.
+    "docs/product.md": (367403, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).

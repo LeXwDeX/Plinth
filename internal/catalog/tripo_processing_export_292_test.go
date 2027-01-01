@@ -50,12 +50,15 @@ var h35SourceOfferings = map[string]bool{
 	"tripo/geometry/decimate-triangle": true, "tripo/geometry/decimate-quad": true, "tripo/geometry/segment": true,
 }
 
+// sourceLimitRevision is theirs since they declare the source ceilings (#1495).
+const sourceLimitRevision = "2027-01-01.1495.1"
+
 func exportRevision(id string) string {
+	if h35SourceOfferings[id] {
+		return sourceLimitRevision
+	}
 	if strings.HasPrefix(id, "tripo/geometry/") {
 		return "2027-01-01.1467.1" // the GLB limit of 1 GiB
-	}
-	if h35SourceOfferings[id] {
-		return "2026-12-29.1459.2"
 	}
 	if nativelyPricedExportOfferings[id] {
 		return "2026-11-30.626.2"

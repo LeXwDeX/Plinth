@@ -24,6 +24,8 @@ import (
 // processingGateway serves the real default Offerings and a set of seeded
 // tasks, and records what was frozen for each paid step.
 type processingGateway struct {
+	// inputErr is what the read-only input check answers.
+	inputErr error
 	*grantGateway
 	product *catalog.Catalog
 	tasks   map[generation.TaskID]generation.Task
@@ -66,7 +68,7 @@ func (g *processingGateway) Offerings(capability generation.Capability) []genera
 // harness has no source trust or resource profile of its own to check; a test
 // of a refused route wraps the gateway with its own check.
 func (g *processingGateway) ValidateOfferingInput(context.Context, generation.OwnerID, generation.OfferingID, string, json.RawMessage) error {
-	return nil
+	return g.inputErr
 }
 
 func (g *processingGateway) PrepareInput(ctx context.Context, cmd generation.PrepareInputCommand) (generation.PreparedInput, error) {

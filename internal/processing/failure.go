@@ -18,7 +18,7 @@ type TaskFailureAttribution func(task generation.Task) generation.FailureReport
 // category, action and the public retry flags.
 func ClassifyStepFailure(reason string, task *generation.Task, attribute TaskFailureAttribution) generation.FailureReport {
 	switch reason {
-	case ReasonSourceIncompatible, ReasonSourceExpired,
+	case ReasonSourceIncompatible, ReasonSourceExpired, ReasonSourceOverLimit,
 		ReasonRetrySourceIncompatible, ReasonRetrySourceExpired, ReasonResumeSourceIncompatible,
 		ReasonResumeSourceExpired, ReasonResumeFrozenExpired:
 		return generation.FailureReport{Category: generation.CategoryInputInvalid, Action: generation.ActionFixInput}

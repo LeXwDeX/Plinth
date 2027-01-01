@@ -576,3 +576,65 @@ func TestAgentOfferingProjectionTellsTheRemeshRiggingConstraint(t *testing.T) {
 		}
 	}
 }
+
+// #1495: the Agent sees both source ceilings of a step and, where simplifying does not help,
+// what does.
+func TestAgentOfferingProjectionStatesTheTripoSourceLimits1495(t *testing.T) {
+	t.Parallel()
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var projection struct {
+		Capabilities []agentCapabilityView `json:"capabilities"`
+	}
+	if err := json.Unmarshal(buildAgentOfferingsProjection(product.Application().Capabilities, product, nil, "", "", true, ""), &projection); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]agentOfferingView{}
+	for _, capability := range projection.Capabilities {
+		for _, offering := range capability.Offerings {
+			seen[offering.OfferingID] = offering
+			for _, chain := range offering.ChainLimits {
+				if chain.MaxTriangles <= 0 {
+					t.Errorf("%s: chain limit %+v", offering.OfferingID, chain)
+				}
+			}
+		}
+	}
+	rig, texture, meshy := seen["tripo/processing/rigging-v3"], seen["tripo/processing/texture"], seen["meshy/processing/rigging"]
+	if rig.MaxSourceTriangles != 100_000 || rig.MaxSourceTrianglesQuad != 200_000 || rig.MaxSourceSize == "" || !strings.Contains(rig.SourceLimitAlternative, "Meshy") {
+		t.Errorf("rig = %+v", rig)
+	}
+	if texture.MaxSourceTriangles != 0 || texture.MaxSourceSize != rig.MaxSourceSize || texture.SourceLimitAlternative != "" {
+		t.Errorf("texture = %+v", texture)
+	}
+	if meshy.MaxSourceTriangles != 380_000 || meshy.MaxSourceTrianglesQuad != 0 || meshy.MaxSourceSize != "" {
+		t.Errorf("meshy = %+v", meshy)
+	}
+}
+
+// #1495: the limit of a Tripo rig is no chain limit of a Rodin model, which only
+// Meshy Rigging takes; two limits for one step would make the Agent cut too much.
+func TestAgentChainLimitsLeaveOutARigThatDoesNotTakeTheModel1495(t *testing.T) {
+	t.Parallel()
+	product, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []generation.OfferingID{"hyper3d/rodin-gen-2.5/text-to-3d", "hyper3d/rodin-gen-2.5/image-to-3d"} {
+		offering, found := product.Get(id)
+		if !found {
+			t.Fatalf("%s is not in the catalog", id)
+		}
+		var rigging []int
+		for _, chain := range agentChainLimits(offering, product, nil) {
+			if chain.NextCapability == "rigging" {
+				rigging = append(rigging, int(chain.MaxTriangles))
+			}
+		}
+		if len(rigging) != 1 || rigging[0] != 380_000 {
+			t.Errorf("%s: rigging limits = %v, want only 380000", id, rigging)
+		}
+	}
+}

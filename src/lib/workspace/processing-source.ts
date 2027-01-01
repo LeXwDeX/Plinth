@@ -19,6 +19,8 @@ export interface ProcessingSourceTask {
   upstream_job_gone?: boolean;
   /** The formats the Task lacks because a file is too large (#1395, #1467). */
   oversize_formats?: string[];
+  /** The parameters the Task ran on, as the server shows them to the owner; absent when it does not. */
+  parameters?: Record<string, unknown>;
 }
 
 /** The formats a succeeded Task lacks because its files are too large to save (#1395) or to export from (#1467). */
@@ -52,9 +54,22 @@ export type SourceParameter = OfferingWire['parameters'][number];
 /** The model the panel works on; `triangles` is what the stage measured, absent until it has (#93). */
 export type ProcessingSourceAsset = TrackedAsset & { triangles?: number };
 
-/** The model has more triangles than the step takes (#93). Unknown counts never refuse; the server measures again. */
-export function exceedsSourceModelLimit(offering: Pick<OfferingWire, 'source_model_limit'>, asset: Pick<ProcessingSourceAsset, 'triangles'>): boolean {
+/**
+ * The most triangles the step takes from this Task's model, 0 for no limit. Mirrors Go SourceModelLimit.TrianglesFor (#1495):
+ * a service that counts a quad as one face takes twice as many of a quad mesh, and an unknown mesh is not limited here.
+ */
+export function sourceTriangleLimit(offering: Pick<OfferingWire, 'source_model_limit'>, task: Pick<ProcessingSourceTask, 'parameters'>): number {
   const limit = offering.source_model_limit?.max_triangles ?? 0;
+  const parameter = offering.source_model_limit?.quad_parameter;
+  if (!parameter) return limit;
+  if (!task.parameters) return 0;
+  const quad = task.parameters[parameter] ?? false;
+  return typeof quad === 'boolean' ? limit * (quad ? 2 : 1) : 0;
+}
+
+/** The model has more triangles than the step takes (#93). Unknown counts never refuse; the server measures again. */
+export function exceedsSourceModelLimit(offering: Pick<OfferingWire, 'source_model_limit'>, task: Pick<ProcessingSourceTask, 'parameters'>, asset: Pick<ProcessingSourceAsset, 'triangles'>): boolean {
+  const limit = sourceTriangleLimit(offering, task);
   return limit > 0 && typeof asset.triangles === 'number' && asset.triangles > limit;
 }
 export type SourceParameterRole = 'task' | 'asset' | 'url';
@@ -134,7 +149,7 @@ export function chooseProcessingSource(
 ): ProcessingSource | null {
   // Only a task that ended in success has a result to process; the outcome is read from the Schema's task_states.
   if (!offering.available || findTaskState(states, task.state)?.outcome !== 'success' || asset.kind !== 'model' || !asset.id || !asset.url) return null;
-  if (exceedsSourceModelLimit(offering, asset)) return null;
+  if (exceedsSourceModelLimit(offering, task, asset)) return null;
   const taskParameter = offering.parameters.find((parameter) => sourceParameterRole(parameter) === 'task' && parameter.type === 'task');
   let taskExpired = false;
   if (taskParameter
@@ -223,14 +238,21 @@ export interface ProcessingSourceStep {
   choices: OfferingWire[];
   /** An earlier step cannot run, so this one cannot start either; it is not judged by that step's fallback (#321 E). */
   blocked?: boolean;
+  /**
+   * The step before this one runs, but its service's result does not go into this step: the services of that step
+   * that would do, possibly none (#1493).
+   */
+  previous?: { capability: string; offering: OfferingWire; services: OfferingWire[] };
 }
 
 /**
  * Each chosen step's service (#321). Candidates are the available Offerings in the server's
  * order (Schema priority, then recommended, then ID); only those that accept the step's source
  * can be chosen. The first step binds the real source; later steps bind the previous step's
- * chosen Offering by declaration. The default is the first compatible Offering, the rule the
- * Agent plan tool uses; a chosen ID that is no longer available or compatible falls back to it.
+ * chosen Offering by declaration. The default is the first compatible Offering whose result
+ * carries the most of the chosen steps after it (#1493): a rig that feeds the animation before one
+ * that does not. With nothing after it that is the first compatible one, the rule the Agent plan
+ * tool uses. A chosen ID that is no longer available or compatible falls back to the default.
  * With no compatible Offering the first available one is kept without a route, so the panel
  * states why instead of silently changing service.
  */
@@ -246,9 +268,24 @@ export function processingSourceSteps(
   const steps: ProcessingSourceStep[] = [];
   let previous: OfferingWire | undefined;
   let blocked = false;
-  for (const capability of capabilities.filter((entry) => selected.includes(entry.id))) {
-    const available = offerings?.[capability.id]?.filter((choice) => choice.available) ?? [];
-    if (available.length === 0) continue;
+  const planned = capabilities.filter((entry) => selected.includes(entry.id))
+    .map((capability) => ({ capability, available: offerings?.[capability.id]?.filter((choice) => choice.available) ?? [] }))
+    .filter((entry) => entry.available.length > 0);
+  const known = new Map<string, number>();
+  // How many of the steps after position run on this service's result; pinned keeps to the services the person chose.
+  const reach = (offering: OfferingWire, position: number, pinned: boolean): number => {
+    const next = planned[position + 1];
+    if (!next) return 0;
+    const key = `${position}:${pinned}:${offering.id}`;
+    const counted = known.get(key);
+    if (counted !== undefined) return counted;
+    const pin = pinned ? next.available.find((choice) => choice.id === chosen[next.capability.id]) : undefined;
+    const runs = (pin ? [pin] : next.available).filter((choice) => chooseProjectedProcessingSource(choice, offering));
+    const length = runs.length === 0 ? 0 : 1 + Math.max(...runs.map((choice) => reach(choice, position + 1, pinned)));
+    known.set(key, length);
+    return length;
+  };
+  for (const [position, { capability, available }] of planned.entries()) {
     if (blocked) {
       steps.push({ capability: capability.id, offering: available[0], route: null, choices: [], blocked: true });
       continue;
@@ -258,8 +295,13 @@ export function processingSourceSteps(
       route: previous ? chooseProjectedProcessingSource(offering, previous) : chooseProcessingSource(states, offering, source, asset),
     }));
     const compatible = bound.filter((entry) => entry.route !== null);
-    const pick = compatible.find((entry) => entry.offering.id === chosen[capability.id]) ?? compatible[0] ?? { offering: available[0], route: null };
-    steps.push({ capability: capability.id, offering: pick.offering, route: pick.route, choices: compatible.map((entry) => entry.offering) });
+    const carriesMore = (a: OfferingWire, b: OfferingWire) => (reach(a, position, true) - reach(b, position, true)) || (reach(a, position, false) - reach(b, position, false));
+    const byDefault = compatible.reduce<(typeof compatible)[number] | undefined>((best, entry) => (!best || carriesMore(entry.offering, best.offering) > 0 ? entry : best), undefined);
+    const pick = compatible.find((entry) => entry.offering.id === chosen[capability.id]) ?? byDefault ?? { offering: available[0], route: null };
+    const before = steps.at(-1);
+    steps.push({ capability: capability.id, offering: pick.offering, route: pick.route, choices: compatible.map((entry) => entry.offering),
+      ...(pick.route === null && before ? { previous: { capability: before.capability, offering: before.offering,
+        services: before.choices.filter((choice) => available.some((step) => chooseProjectedProcessingSource(step, choice))) } } : {}) });
     previous = pick.offering;
     blocked = pick.route === null;
   }
@@ -283,7 +325,7 @@ export function processingPrerequisite(
   const available = offerings?.[capabilityID]?.filter((choice) => choice.available) ?? [];
   if (available.length === 0 || available.some((choice) => chooseProcessingSource(states, choice, source, asset))) return null;
   // Over a step's face limit only a step that sets how many faces it delivers helps (Remesh before UV unwrap, #93).
-  const needsFewerFaces = available.every((choice) => exceedsSourceModelLimit(choice, asset));
+  const needsFewerFaces = available.every((choice) => exceedsSourceModelLimit(choice, source, asset));
   const wanted = new Set(available.flatMap((choice) => choice.parameters
     .filter((parameter) => sourceParameterRole(parameter) === 'task')
     .flatMap((parameter) => parameter.task_capabilities ?? [])));
@@ -349,12 +391,15 @@ export function sourceRefusals(states: readonly TaskStateSchema[], offerings: re
   const refusals: SourceRefusal[] = [];
   for (const offering of offerings) {
     if (!offering.available || chooseProcessingSource(states, offering, task, asset, now)) continue;
-    if (exceedsSourceModelLimit(offering, asset)) {
-      refusals.push({ offering, kind: 'face_limit', limit: offering.source_model_limit!.max_triangles, faces: asset.triangles! });
-      continue;
-    }
     const assetParameter = offering.parameters.find((parameter) => sourceParameterRole(parameter) === 'asset' && parameter.type === 'asset'
       && !parameter.uploaded_model?.native_only);
+    // The face count is the reason only where fewer faces would help: a service that takes only its own tasks' models
+    // refuses another model whatever its count (#1495).
+    if (exceedsSourceModelLimit(offering, task, asset)
+      && (assetParameter || chooseProcessingSource(states, { ...offering, source_model_limit: undefined }, task, asset, now))) {
+      refusals.push({ offering, kind: 'face_limit', limit: sourceTriangleLimit(offering, task), faces: asset.triangles! });
+      continue;
+    }
     const expiredTask = offering.parameters.find((parameter) => sourceParameterRole(parameter) === 'task' && parameter.type === 'task'
       && (!parameter.task_capabilities?.length || parameter.task_capabilities.includes(task.capability))
       && task.provider_id === offering.provider_id && upstreamJobExpired(parameter, task, now));

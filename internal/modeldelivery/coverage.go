@@ -993,6 +993,7 @@ var finalFailures = map[string]bool{
 	processing.ReasonRetrySourceIncompatible: true,
 	processing.ReasonSourceIncompatible:      true,
 	processing.ReasonSubmitRejected:          true,
+	processing.ReasonSourceOverLimit:         true,
 	processing.ReasonDeliverySkipped:         true,
 	processing.ReasonEnded:                   true,
 }

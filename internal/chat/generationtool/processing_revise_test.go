@@ -43,6 +43,29 @@ func TestReviseProcessingPlanSkipsAnUnstartedStep(t *testing.T) {
 	}
 }
 
+// #1495: a revision that puts a step on a model over its limit is refused with the
+// reason the plan tool gives, not only as an invalid revision.
+func TestReviseProcessingPlanSaysWhyTheSourceIsRefused1495(t *testing.T) {
+	t.Parallel()
+	h := newAgentPlanHarness(t, "auto", false)
+	_, plan := h.propose(agentPlanArguments)
+	const reason = "来源模型有 400000 个三角面，超过上限"
+	h.gateway.inputErr = &generation.Error{Code: generation.ErrInvalidInput, Operation: "validate_provider_input", Detail: reason,
+		UserFacing: true, Cause: generation.ErrSourceOverLimit}
+	// Without the remesh the rig works on the plan's own model.
+	result, err := h.executor.ReviseProcessingPlan(context.Background(), reviseCommand(`{"plan_id":"`+plan.ID+`","expected_plan_version":`+
+		jsonNumber(plan.Version)+`,"operation":"skip","step_index":0,"reason":"不减面"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Error, reason) || !strings.Contains(result.AgentContent, reason) {
+		t.Fatalf("refusal = %q %s", result.Error, result.AgentContent)
+	}
+	if kept := h.get(plan.ID); kept.Steps[0].State != processing.Pending {
+		t.Fatalf("refused revision changed the plan: %+v", kept.Steps[0])
+	}
+}
+
 func TestReviseProcessingPlanRefusesStaleAndUnsupportedRequests(t *testing.T) {
 	t.Parallel()
 	h := newAgentPlanHarness(t, "auto", false)

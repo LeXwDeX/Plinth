@@ -96,7 +96,7 @@ func TestNativeTripoAvailabilityKeepsExactSourcesFullQuotesAndDelivery(t *testin
 			// is 10 per animation with no extras; the texture (30) and the rig (25)
 			// carry one advanced export (10) per format in the selection, the same
 			// total their legacy cost declaration quoted.
-			revision := map[string]string{"texture": "2026-12-29.1459.2", "rigging": "2026-12-29.1459.2", "animation": "2026-11-30.626.1"}[candidate.name]
+			revision := map[string]string{"texture": "2027-01-01.1495.1", "rigging": "2027-01-01.1495.1", "animation": "2026-11-30.626.1"}[candidate.name]
 			wantExtra := map[string]string{"texture": "50", "rigging": "20", "animation": "0"}[candidate.name]
 			quote, err := o.DefaultNativeQuote(nil)
 			if err != nil || quote == nil || quote.Unit != "tripo.credit" || quote.ExtraAmount != wantExtra || o.EstimatedCredits != 0 || o.Cost != nil || o.CostPolicy != nil {

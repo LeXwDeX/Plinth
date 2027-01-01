@@ -43,6 +43,18 @@ UV 展开、尺寸调整、打印三端点与 Text to Motion 无参数调整，�
 
 **Go 去重与 Schema 化、计划级预检（#121）。** 面数上限只在 Schema 声明一次：Offering 顶层 `source_model_limit`（来源任务/来源资产，Rigging 380000）与 `provider_options.model_input_profile.max_instanced_triangles`（带 profile 的 inline 模型输入，UV 展开 40000）语义不同、保留两个字段，共用 `modelinput.Profile.ExceedsInstancedTriangles` 与 `modelinput.Ceilings`。Offering 顶层 `output_triangles`（`count_parameter`/`topology_parameter`/`triangles_per_face`）声明请求如何换算成交付三角面数，`processing.Service.Create` 据此在付费前拒绝 Remesh→Rigging 超限的计划（`plan_source_face_limit` 文案，按 Schema 声明算出，当前是 `quad ≤ 190000 / triangle ≤ 380000`）；Provider 的提交前校验仍是兜底。#304 起 `triangles_per_face` 是正的有限数、可以是小数，3D 生成 Offering 也可声明（Rodin Gen-2.5 的 Quad 2.2，见「Rodin Gen-2.5 游戏向参数」的「四边面系数」），预算适配与超预算提示据此换算。`message_matchers[].http_status` 可把匹配器限定在某个 HTTP 状态区间（Meshy `credit limit` 限定 402）。`Failure.UpstreamExcerpt` 只有 `generation.UpstreamExcerpt` 一个去敏实现，httpjson/Meshy 调用，内核落库与日志前再按冻结输入统一执行。缺失输入报告句式位于 `chat.presentation.messages.input_gap_*`/`input_shape_*`（中英各一份）。细节与验证见 `docs/architecture.md` 同名条目。
 
+**来源模型的大小上限与 Tripo 绑骨面数（#1495）。** `source_model_limit` 增加两个可选字段：`max_bytes`（来源文件字节上限）和 `triangle_alternative`（超面数时写给用户的下一步）；`max_triangles` 也变为可选，至少声明一个上限。另有 `quad_parameter`，见下。旧 Catalog 不写这些字段，行为不变。
+
+- 声明：Tripo 换贴图、绑骨检查、两个绑骨、两个减面、分割声明 `max_bytes: 150000000`，与 `native_conversion.max_source_bytes` 同口径；两个绑骨另声明 100000 个三角面。补全和动画只收任务编号，官方没写大小，不声明。
+- 判断依据在 `internal/providers/sourcemodel`，Meshy 与 Tripo 共用：有已存的上游原始文件（`original_model`）就用它，否则用 `model`。H3.1 与 H3.5 的全格式任务没有保存原始文件，`model` 是请求上游导出的 GLTF。
+- 导出保留网格，所以面数照量；导出会重写贴图，所以大小只取扣掉内嵌图片后的部分，作为原始文件的下限。读不出来时放行，由上游判断：宁可漏拦，不误拦。
+- 四边面：官方 100,000 说的是 faces，已存 GLB 里一个四边面是两个三角面。两个绑骨用 `quad_parameter: quad` 指明来源任务输入里的四边面开关：开着时上限按两倍三角面（200000）算，关着或没有这个参数时按 100000，读不出时不按面数拦。面板与 Agent（`max_source_triangles_quad`）用同一声明。Meshy 官方写明一个四边面算两个，不声明。
+- 读取成本：大小先用已记录的字节数判断，只有超限的导出才读 JSON 头；量面数要整份读入，只在绑骨发生，读之前先进全局的大文件校验队列（#952）。
+- 拒绝点：Adapter 的 `ValidateInput`，直接提交、Agent 与对外 MCP 都经过它；处理计划在 `Create`、修改未开始的首步、以及执行到该步提交前各核对一次，都在授权扣费与上游请求之前。执行中拒绝的步骤原因是 `plan_source_over_limit`。
+- 哨兵错误是 `schema.ErrSourceOverLimit`，业务包据此分类，不依赖 Provider 实现。文案是 `runtime.generation_messages` 的 `input_source_model_too_large` 与 `input_source_face_limit_alternative`，缺省时退回原有文案。
+- 减面结果不能接 Tripo 绑骨：两个绑骨的 `source_task` 只列文生、图生 Offering，官方页也只写生成任务。
+- 加工面板（#1493）：默认服务取第一个结果能接上最多后续步骤的，用户选过的服务不改；超过面数上限的不会被默认选中，并写明数字。面板不预判文件大小，由服务端拒绝。
+
 **拒绝理由（#329）。** `runtime.generation_messages.reference_limit_exceeded`（`{label}`、`{max}`、`{actual}`）是 preserve 策略下参考图超过 `max_items` 的唯一拒绝文案；`catalog` 只填公开参数 label 与数量，拒绝发生在 PreparedInput、Grant、Task 和 Provider 派发之前，不把超限列表截成上限来让请求通过。`runtime.generation_messages.extra_credits_consent_required` 与 `extra_credits_over_limit` 是原生报价缺少/超出额外积分授权时的文案；有 `cost_policy.messages` 的 Offering 仍以该 Offering 的文案优先。两者产生的 `schema.Error` 标记 `UserFacing` 并带 `DetailTemplate`/`DetailValues`，由普通与兼容 HTTP 按请求语言填写；Agent 工具结果使用同一模板并保持 `NoSubmission`。它们只描述本人输入的公开 label、数量和同意要求，不进入公开 Schema，也不改变价格、上限、批准规则或校验强度；缺文案时仍回退到内部诊断措辞，不冒充公开理由。
 
 轮次内 consent 在核验 owner、session、Grant、PreparedInput hash 和 Offering 修订后按冻结来源事实本地化来源说明；脱离轮次的批准列表也按请求语言生成说明，并为资产输入投影冻结的可选 `media_type`。冻结输入资产使用 owner 鉴权的 `asset_item`，已知非图片不请求图片预览；旧响应没有媒体类型时保留既有行为，Task 预览不携带源模型的媒体类型。无句柄时显示 Schema 参数名或通用附件名及序号，不据相同 SHA 猜测图片来源。以上为源码合同，浏览器与真实 Agent 验收待完成。

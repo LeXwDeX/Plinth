@@ -309,7 +309,7 @@ type Offering struct {
 	Outputs             []AssetRequirement    `json:"outputs"`
 	AssetHosts          []string              `json:"asset_hosts,omitempty"`
 	ProviderOptions     json.RawMessage       `json:"provider_options,omitempty"`
-	// SourceModelLimit 声明该步骤接受的来源 3D 模型的三角面上限（见
+	// SourceModelLimit 声明该步骤接受的来源 3D 模型的三角面与文件大小上限（见
 	// SourceModelLimit）；OutputTriangles 声明该步骤交付模型的三角面数如何由
 	// 请求参数推出，供处理计划在付费前核对下游上限。两者都只在 Schema 中写一次。
 	SourceModelLimit *SourceModelLimit       `json:"source_model_limit,omitempty"`
@@ -438,7 +438,10 @@ type ExecutionMessages struct {
 	InputSourceMismatch    string `json:"input_source_mismatch,omitempty"`
 	InputSourceUnavailable string `json:"input_source_unavailable,omitempty"`
 	InputSourceTooLarge    string `json:"input_source_too_large,omitempty"`
-	InputSourceMediaType   string `json:"input_source_media_type,omitempty"`
+	// InputSourceModelTooLarge is InputSourceTooLarge for a 3D source model
+	// over source_model_limit.max_bytes (#1495). Empty uses the former.
+	InputSourceModelTooLarge string `json:"input_source_model_too_large,omitempty"`
+	InputSourceMediaType     string `json:"input_source_media_type,omitempty"`
 	// InputSourceModelMediaType is InputSourceMediaType for a 3D model source;
 	// it adds the way to a supported format (#1062). Empty uses the former.
 	InputSourceModelMediaType string `json:"input_source_model_media_type,omitempty"`
@@ -479,6 +482,10 @@ type ExecutionMessages struct {
 	// count is over the step's declared limit (#103); {faces} is the counted
 	// value and {limit} the declared maximum.
 	InputSourceFaceLimit string `json:"input_source_face_limit,omitempty"`
+	// InputSourceFaceLimitAlternative is the same refusal for a step whose
+	// source_model_limit declares triangle_alternative (#1495); {faces},
+	// {limit} and {alternative}. Empty uses the former.
+	InputSourceFaceLimitAlternative string `json:"input_source_face_limit_alternative,omitempty"`
 	// InputParameterRange is the refusal for a number the caller gave outside
 	// the range the parameter's maximum_when entries allow for the chosen
 	// combination (#139: Tripo's face limit with smart low poly); {label},

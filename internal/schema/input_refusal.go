@@ -1,10 +1,16 @@
 package schema
 
 import (
+	"errors"
 	"math"
 	"strconv"
 	"strings"
 )
+
+// ErrSourceOverLimit is the cause of a refusal that says the source model is
+// over the step's source_model_limit (#103, #1495): the step can never run on
+// this source, and nothing was submitted.
+var ErrSourceOverLimit = errors.New("source model over the step's declared limit")
 
 // InputRefusalReason names the Schema text for a synchronous input check that
 // refuses a step before anything is submitted (#358). A Provider chooses one
@@ -21,6 +27,10 @@ const (
 	InputRefusalUnavailable InputRefusalReason = "input_source_unavailable"
 	// InputRefusalTooLarge: the frozen source is over the declared size limit.
 	InputRefusalTooLarge InputRefusalReason = "input_source_too_large"
+	// InputRefusalModelTooLarge: the same for a 3D source model over
+	// source_model_limit.max_bytes, whose text says what helps (#1495). A
+	// Catalog without that text uses the one of InputRefusalTooLarge.
+	InputRefusalModelTooLarge InputRefusalReason = "input_source_model_too_large"
 	// InputRefusalMediaType: the frozen source type is not among the declared
 	// types.
 	InputRefusalMediaType InputRefusalReason = "input_source_media_type"
@@ -99,6 +109,7 @@ type InputRefusalValues struct {
 	// Alternative is the source parameter's declared route to take instead
 	// (Parameter.TaskSourceAlternative); it fills {alternative} of the
 	// unsupported-source refusal and is empty when the parameter declares none.
+	// For InputRefusalFaceLimit it is SourceModelLimit.TriangleAlternative.
 	Alternative string
 	// Value, RangeMinimum and RangeMaximum are already formatted numbers.
 	Value        string
@@ -123,8 +134,11 @@ func (messages ExecutionMessages) InputRefusal(reason InputRefusalReason, values
 		template = messages.InputSourceMismatch
 	case InputRefusalUnavailable:
 		template, code = messages.InputSourceUnavailable, ErrUnavailable
-	case InputRefusalTooLarge:
+	case InputRefusalTooLarge, InputRefusalModelTooLarge:
 		template = messages.InputSourceTooLarge
+		if reason == InputRefusalModelTooLarge && messages.InputSourceModelTooLarge != "" {
+			template = messages.InputSourceModelTooLarge
+		}
 		if values.Size == "" || values.Limit == "" {
 			return nil
 		}
@@ -223,6 +237,10 @@ func (messages ExecutionMessages) InputRefusal(reason InputRefusalReason, values
 		}
 		pairs = []string{
 			"{faces}", strconv.FormatInt(values.Faces, 10), "{limit}", strconv.FormatInt(values.FaceLimit, 10),
+		}
+		if values.Alternative != "" && messages.InputSourceFaceLimitAlternative != "" {
+			template = messages.InputSourceFaceLimitAlternative
+			pairs = append(pairs, "{alternative}", values.Alternative)
 		}
 	case InputRefusalParameterRange:
 		template = messages.InputParameterRange

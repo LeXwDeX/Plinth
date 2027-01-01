@@ -1236,6 +1236,35 @@
       ]
     },
     {
+      "id": "tripo-v3/source-limits",
+      "provider": "tripo",
+      "api": "v3",
+      "endpoints": [
+        "POST /models/texture",
+        "POST /animations/rig",
+        "POST /animations/rig-check",
+        "POST /mesh/segment",
+        "POST /mesh/decimate",
+        "POST /models/convert"
+      ],
+      "category": "request-validation",
+      "status": "constructed",
+      "behavior": "来源模型超过 150 MB（按 150000000 字节）时拒绝创建；绑骨的来源另按 100000 个三角面拒绝。task_id 与本 fake 的产物 URL 按交付文件的实际字节与面数判断，file_token 按上传时的字节与 GLB 面数判断；三种写法都答 400/code 1004，不建任务、不计费。外部 URL 与不是本 fake 发出的 file_token 无法测量，照旧放行（source_limits.go）。",
+      "note": "150 MB 与绑骨 10 万面是官方写明的上限；超限时的 HTTP 状态、错误码和 message 文档未写明，这里沿用官方对不可用参数的 400/1004，message 是 fake 自拟。150 MB 按十进制还是二进制字节计，文档也未写明，取较小的一个。场景词 dense-model 让生成任务交付 121032 面的 GLB，用于端到端验证绑骨上限。",
+      "basis": [
+        {
+          "source": "https://developers.tripo3d.ai/en/docs/animations-rig",
+          "section": "Input：GLB、FBX、OBJ、STL，150 MB，100,000 faces；2027-01-01 读取"
+        },
+        {
+          "source": "https://developers.tripo3d.ai/en/docs/error-handling",
+          "section": "Error handling：400/1004 参数不可用"
+        }
+      ],
+      "checked_at": "2027-01-01",
+      "why_not_real": "没有用超限模型真实请求过；3D 只用 fake"
+    },
+    {
       "id": "tripo-v3/rig-request-values",
       "provider": "tripo",
       "api": "v3",

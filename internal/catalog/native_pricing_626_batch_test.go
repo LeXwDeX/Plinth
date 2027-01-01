@@ -178,6 +178,9 @@ func TestTripoGeometry626PricesEachExportNatively(t *testing.T) {
 				t.Fatalf("legacy price left: estimated=%d cost=%+v policy=%+v metered=%v", o.EstimatedCredits, o.Cost, o.CostPolicy, o.CreditsMetered)
 			}
 			revision := "2027-01-01.1467.1" // the GLB limit of 1 GiB (#1467)
+			if o.SourceModelLimit != nil {  // and its source ceiling (#1495)
+				revision = "2027-01-01.1495.1"
+			}
 			if o.Revision != revision {
 				t.Fatalf("revision = %s, want %s", o.Revision, revision)
 			}

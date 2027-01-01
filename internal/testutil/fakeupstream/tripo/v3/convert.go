@@ -271,8 +271,12 @@ func (t *task) normalize(output map[string]any) {
 }
 
 // modelTriangles is the triangle count of the model this task delivers when it is
-// not the plain fixture: the low-poly model a decimation builds.
+// not the plain fixture: the low-poly model a decimation builds, or the dense one of
+// the dense-model scenario.
 func (t *task) modelTriangles() int {
+	if t.deliversDenseGLB() {
+		return fakeupstream.MaxSizedModelTriangles
+	}
 	if t.isDecimate() && !t.decimatesToQuad() {
 		return fakeupstream.LowPolyTriangles(t.decimateTriangles())
 	}

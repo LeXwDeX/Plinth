@@ -608,6 +608,9 @@ func offeringUserFacingCopy(offering schemacontract.Offering) []offeringCopyFiel
 			copies = append(copies, offeringCopyField{fmt.Sprintf("%s.options[%d].label", prefix, optionIndex), option.Label})
 		}
 	}
+	if limit := offering.SourceModelLimit; limit != nil {
+		copies = append(copies, offeringCopyField{"source_model_limit.triangle_alternative", limit.TriangleAlternative})
+	}
 	for ruleIndex, rule := range offering.InputRules {
 		copies = append(copies, offeringCopyField{fmt.Sprintf("input_rules[%d].message", ruleIndex), rule.Message})
 	}
