@@ -44,7 +44,8 @@ OVERSIZE = {
     # +4: the Bailian image Offerings in the existing tables (#1480).
     # +33: the stop between the approval and the submission of a front view (#1478).
     # +20: call_service once for 2D and once for 3D in the existing mcp scenario (#1496).
-    "scripts/smoke/smoke-fake-stack.py": 11335,
+    # +13: the overview and the one-service answer of list_services in the existing mcp scenario (#1496).
+    "scripts/smoke/smoke-fake-stack.py": 11348,
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
     # +2: the optional query of #1401 and its comment in the existing query type.

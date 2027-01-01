@@ -541,7 +541,7 @@ location /mcp/ {
 
 代理经 Docker 端口映射进来时，容器看到的对端是 Docker 网关。把网关写进 `TRUSTED_PROXY_CIDRS` 时，MCP 端口必须只绑定回环地址（`MCP_PUBLIC_BIND_IP` 保持缺省），否则直连的调用方也可能经网关进来（取决于 Docker 的转发方式），可以伪造客户端地址躲开节流。
 
-**升级说明（#1496）。** 没有迁移。不设 `MCP_PUBLIC_URL` 时，已开的监听照旧不读 `TRUSTED_PROXY_CIDRS`。没改过的自定义 `CATALOG_FILE` 照常启动，只是没有 `call_service`，`MCP_PUBLIC_URL` 也不生效；要用就从默认 Catalog 复制设置 `mcp_public_url`、工具 `call_service` 与它的文案（`mcp_public.messages` 的 `service_not_found`、`caller_set_reason` 和 `invalid_details` 的 `input_*`）。旧镜像不认识这些字段，回滚时换回旧 Catalog。
+**升级说明（#1496）。** 没有迁移。不设 `MCP_PUBLIC_URL` 时，已开的监听照旧不读 `TRUSTED_PROXY_CIDRS`。没改过的自定义 `CATALOG_FILE` 照常启动，只是没有 `call_service`，`MCP_PUBLIC_URL` 也不生效；要用就从默认 Catalog 复制设置 `mcp_public_url`、工具 `call_service` 与它的文案（`mcp_public.messages` 的 `service_not_found`、`caller_set_reason` 和 `invalid_details` 的 `input_*`）。自定义 Catalog 的 `list_services` 照旧返回全量明细；要改成先概览后明细，把默认 Catalog 里它的整段声明与 `messages.services_hint`、`service_not_found` 一起复制过去。旧镜像不认识这些字段，回滚时换回旧 Catalog。
 
 **升级说明与 Catalog（#332 第 7c-2 步）。** 迁移 0099 只新增索引 `chat_self_checks(owner_id, task_id, updated_at DESC)`，不改表或列，随启动迁移自动应用；它支撑状态块跨会话按任务读取平台自检结论。使用自定义 `CATALOG_FILE` 的部署升级前必须在其 `mcp_public.status_block.schema` 中补上 `inspection`（对象或 `null`，含 `task_id`、`source`、`verdict`、`purpose`、`failed`、`waiver`、`checked_at`）并加入 `required`；缺这个属性时 Catalog 校验失败、进程拒绝启动，默认 Catalog 已包含。
 

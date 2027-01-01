@@ -231,22 +231,17 @@ func TestMCPCallServiceKeepsIdempotencyAndTheStepMode(t *testing.T) {
 func TestMCPListServicesDescribesWhatCallServiceTakes(t *testing.T) {
 	t.Parallel()
 	f := newMCPFixture(t, nil)
-	result := f.call(f.issueKey("owner-a", "read"), "list_services", nil)
+	key := f.issueKey("owner-a", "read")
 	services := map[string]map[string]map[string]any{}
 	rules := map[string]any{}
-	for _, group := range result.structured["groups"].([]any) {
-		for _, capability := range group.(map[string]any)["capabilities"].([]any) {
-			for _, raw := range capability.(map[string]any)["services"].([]any) {
-				service := raw.(map[string]any)
-				named := map[string]map[string]any{}
-				inputs, _ := service["inputs"].([]any)
-				for _, parameter := range slices.Concat(inputs, service["parameters"].([]any)) {
-					view := parameter.(map[string]any)
-					named[view["name"].(string)] = view
-				}
-				services[service["id"].(string)], rules[service["id"].(string)] = named, service["rules"]
-			}
+	for _, id := range []string{callImageService, callModelService, callTextModel, callRemesh, "local/model-parts/split"} {
+		service := listedServices(t, f.call(key, "list_services", map[string]any{"service": id}))[id]
+		named := map[string]map[string]any{}
+		for _, parameter := range slices.Concat(service["inputs"].([]any), service["parameters"].([]any)) {
+			view := parameter.(map[string]any)
+			named[view["name"].(string)] = view
 		}
+		services[id], rules[id] = named, service["rules"]
 	}
 	if prompt := services[callImageService]["prompt"]; prompt == nil || prompt["required"] != true {
 		t.Fatalf("prompt = %v", prompt)
