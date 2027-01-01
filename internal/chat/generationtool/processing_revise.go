@@ -80,7 +80,7 @@ func (executor *Executor) ReviseProcessingPlan(ctx context.Context, command chat
 		}
 	}
 	steps := stepsAfterRevision(plan, arguments, contingency)
-	if text, err := executor.withdrawnRevision(ctx, command, plan, steps); err != nil {
+	if text, err := executor.withdrawnRevision(ctx, command, plan, arguments.Operation, steps); err != nil {
 		return chat.ToolResult{NoSubmission: true}, err
 	} else if text != "" {
 		return asking(executor.reject(command, text))
