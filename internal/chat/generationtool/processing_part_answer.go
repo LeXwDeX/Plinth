@@ -48,10 +48,19 @@ var (
 	latinWord    = regexp.MustCompile(`[a-z']+`)
 )
 
+// plainMarks writes the marks and the traditional characters of the words these
+// readings use as the Catalog does ("先別", "多少錢", #1501).
+var plainMarks = strings.NewReplacer("’", "'", "＃", "#",
+	"別", "别", "錢", "钱", "價", "价", "費", "费", "確", "确", "認", "认", "報", "报", "謝", "谢", "還", "还", "慮", "虑", "讓", "让",
+	"換", "换", "貼", "贴", "圖", "图", "積", "积", "點", "点", "貴", "贵", "號", "号", "個", "个", "給", "给", "這", "这", "幾", "几",
+	"動", "动", "綁", "绑", "減", "减", "須", "须", "沒", "没", "決", "决", "問", "问", "說", "说", "訴", "诉", "時", "时", "後", "后",
+	"稍候", "稍等", "開", "开", "暫", "暂", "緩", "缓", "為", "为", "無", "无", "論", "论", "關", "关", "係", "系", "聲", "声", "會", "会",
+	"屬", "属", "紋", "纹", "顏", "颜", "藍", "蓝", "綠", "绿", "夠", "够", "嗎", "吗", "預", "预", "餘", "余", "額", "额", "準", "准", "紅", "红", "銀", "银", "頭", "头", "條", "条", "過", "过", "來", "来")
+
 // answerText is a lower-case text with Chinese part numbers in digits ("第一个",
 // "三号"); "一个" counts something and stays.
 func answerText(text string) string {
-	text = strings.NewReplacer("’", "'", "＃", "#").Replace(strings.ToLower(text))
+	text = plainMarks.Replace(strings.ToLower(text))
 	return chineseNumber.ReplaceAllStringFunc(text, func(found string) string {
 		return chineseDigits.ReplaceAllStringFunc(found, func(written string) string {
 			tens, units, ten := strings.Cut(written, "十")
@@ -227,6 +236,9 @@ func (executor *Executor) partDeclinedAt(text string, mention numberMention, nex
 		after, following = rest[:end], rest[end+size:]
 	}
 	has, clause := hasWord, before+" "+after
+	if executor.waivesPrice(clause) && executor.asksForAnother(clause, following, mention.number) {
+		return true // "3 号多少钱都行，2 号换贴图".
+	}
 	alone := next >= mention.end+len(after) // No other number is in this clause.
 	if has(clause, words.QuestionWords) && !executor.waivesPrice(clause) {
 		return !alone || !executor.asksStateOnly(before, after) || executor.declinedBefore(before, rest) || !executor.requested(following)

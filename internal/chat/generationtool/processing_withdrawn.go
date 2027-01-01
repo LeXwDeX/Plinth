@@ -31,7 +31,7 @@ var (
 	// stepTarget is the model or part a clause names.
 	stepTarget = regexp.MustCompile(`@[a-z]+[0-9]*(?:\s*#\s*[0-9]+)?|3d\s*v[0-9]+|(?:第|#)?\s*[0-9]+\s*[号个]?`)
 	// asides are marks that set words apart without ending a clause elsewhere.
-	asides = strings.NewReplacer("（", "，", "）", "，", "(", "，", ")", "，", "…", "，", "—", "，", "：", "，", "~", "，", " - ", "，")
+	asides = strings.NewReplacer("（", "，", "）", "，", "(", "，", ")", "，", "…", "，", "—", "，", "：", "，", "~", "，", " - ", "，", listMark, "，")
 )
 
 // withdrawnQuestion is the text that stops a paid step the person's latest
@@ -139,6 +139,9 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		earlier := whole[:start]
 		another := executor.namesAnotherTarget(clause, model, part)
 		opens := executor.holds(clause, words.ConditionWords, earlier, false, !another)
+		if !another && !opens {
+			opens = executor.onlyPrice(clause, earlier)
+		}
 		if asks && !another && !opens && endsWith(clause, words.ConditionWords) {
 			// "换成龙鳞贴图多少钱？", not "绑骨多少钱？".
 			_, step := firstWord(clause, executor.requestSteps())
@@ -195,6 +198,9 @@ func (executor *Executor) holds(text string, held []string, earlier string, afte
 	for cut := 0; text != "" && cut <= maxHoldLeads; cut++ {
 		if rest, found := cutWord(text, held); found {
 			_, withdraws := cutWord(text, words.WithdrawWords)
+			if slices.Contains(words.WatchWords, rest) {
+				return false // "等我回来看".
+			}
 			// "加动画，先别加动画" takes back what it asked for.
 			if after, waived := cutWord(rest, words.WaiveWords); waived && !(withdraws && strings.Contains(earlier, strings.TrimSpace(strings.TrimSuffix(rest, after)))) {
 				return false
@@ -203,7 +209,8 @@ func (executor *Executor) holds(text string, held []string, earlier string, afte
 				return false
 			}
 			kept, others := executor.cutKept(rest)
-			return !(executor.degreeOfLook(rest) || executor.isLook(rest) || others && kept == "")
+			used, _ := cutWord(rest, []string{"用", "加", "带"}) // "先别用金色".
+			return !(executor.degreeOfLook(rest) || executor.isLook(rest) || used != "" && executor.isLook(used) || others && kept == "")
 		}
 		if at := stepTarget.FindStringIndex(text); target && at != nil && at[0] == 0 {
 			text = strings.TrimSpace(text[at[1]:])
@@ -282,6 +289,34 @@ func (executor *Executor) asksAgain(clause string) bool {
 		return false
 	}
 	return executor.madeOf(rest, slices.DeleteFunc(known, func(word string) bool { return slices.Contains(sequenceWords, word) }))
+}
+
+// onlyPrice reports a clause that names the price and nothing else, behind the
+// step it asks for or alone: "价格？", "费用呢", "换贴图价格？". "绑骨价格？" after
+// another step is about that one, and "价格无所谓" says more.
+func (executor *Executor) onlyPrice(clause, earlier string) bool {
+	words := executor.chat.Processing.PartAnswer
+	rest := stepTarget.ReplaceAllString(clause, " ")
+	if at, step := firstWord(rest, executor.requestSteps()); at >= 0 {
+		if executor.anotherStep(step, earlier) {
+			return false
+		}
+		rest = rest[at+len(step):]
+	}
+	return hasWord(rest, words.PriceWords) && executor.madeOf(rest, words.PriceWords, words.HoldLeads, words.LeadWords,
+		[]string{"呢", "吗", "呀", "啊", "是", "的", "一下", "多少", "几个", "够吗", "够不够", "the", "is", "what", "what's"})
+}
+
+// asksForAnother reports that the clause after one that names no step asks for a
+// step on another number.
+func (executor *Executor) asksForAnother(clause, following string, number int) bool {
+	steps := executor.requestSteps()
+	if end := clauseEnd(following, clauseEnds); end >= 0 {
+		following = following[:end]
+	}
+	return !hasWord(clause, steps) && hasWord(following, steps) && slices.ContainsFunc(executor.numbersIn(following), func(mention numberMention) bool {
+		return mention.number != number && (mention.clear || mention.numbered || mention.ordinal)
+	})
 }
 
 // waivesPrice reports a clause whose only question is waived: "换贴图多少钱都行".

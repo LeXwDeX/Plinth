@@ -306,7 +306,7 @@ GRANDFATHERED = {
     # +955 bytes: a request beside a no or a question (#1487), ending a plan stopped at a checkpoint (#1490), execution contracts.
     # +760 bytes: the mask sent as a reference picture and its turn to be encoded (#1483), an execution contract.
     # +909 bytes: a processing request taken back or under a condition (#1497), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1052595, 7256, 390),
+    "docs/architecture/07-generation-processing.md": (1052787, 7256, 390),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

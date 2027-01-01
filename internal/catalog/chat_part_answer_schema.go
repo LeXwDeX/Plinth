@@ -69,6 +69,11 @@ type WithdrawnWords struct {
 	ConditionWords []string `json:"condition_words,omitempty"`
 	HoldLeads      []string `json:"hold_leads,omitempty"`
 	WaiveWords     []string `json:"waive_words,omitempty"`
+	// PriceWords ask for the price when a clause says nothing else ("价格？").
+	// WatchWords after a condition word, to the end of the clause, only say when
+	// the person looks at the result ("等我回来看") (#1501).
+	PriceWords []string `json:"price_words,omitempty"`
+	WatchWords []string `json:"watch_words,omitempty"`
 }
 
 // lists are the word lists by the name they have in the Catalog.
@@ -81,6 +86,6 @@ func (words ChatPartAnswerWords) lists() map[string][]string {
 		"part_turns": words.PartTurns, "look_words": words.LookWords, "look_negations": words.LookNegations, "tail_words": words.TailWords, "verdict_words": words.VerdictWords, "redo_words": words.RedoWords,
 		"change_words": words.ChangeWords, "lead_words": words.LeadWords, "state_questions": words.StateQuestions,
 		"outcome_words": words.OutcomeWords, "withdraw_words": words.WithdrawWords, "condition_words": words.ConditionWords,
-		"hold_leads": words.HoldLeads, "waive_words": words.WaiveWords,
+		"hold_leads": words.HoldLeads, "waive_words": words.WaiveWords, "price_words": words.PriceWords, "watch_words": words.WatchWords,
 	}
 }
