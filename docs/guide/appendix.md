@@ -104,6 +104,7 @@ opencode mcp list
       "plinth": {
         "type": "remote",
         "url": "https://<your-host>/mcp",
+        "protocol": "2026-07-28",
         "oauth": false,
         "headers": { "Authorization": "Bearer <你的 Key>" }
       }

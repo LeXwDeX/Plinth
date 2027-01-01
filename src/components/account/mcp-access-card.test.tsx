@@ -51,8 +51,8 @@ const show = () => render(
 );
 const calls = (method: string) => fetcher.mock.calls.filter(([, init]) => init.method === method);
 
-async function fillForm() {
-  await screen.findByText(t('empty'));
+async function fillForm(ready = t('empty')) {
+  await screen.findByText(ready);
   fireEvent.click(screen.getByRole('button', { name: t('create') }));
   const dialog = await screen.findByRole('dialog');
   fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: ' my laptop ' } });
@@ -127,6 +127,20 @@ describe('MCP access on the account page (#1496)', () => {
     expect(location.href).not.toContain(secret);
     fireEvent.click(screen.getByRole('button', { name: t('create') }));
     expect((await screen.findByRole('dialog')).textContent).not.toContain(secret);
+  });
+
+  it('offers the retry beside a new key when the list did not load, then its configuration', async () => {
+    answers.GET = () => Response.json({}, { status: 500 });
+    show();
+    const dialog = await fillForm(t('load_failed'));
+    submit(dialog);
+    await screen.findByTestId('mcp-access-plaintext');
+    expect((await within(dialog).findByRole('alert')).textContent).toContain(t('load_failed'));
+    await waitFor(() => expect(calls('GET')).toHaveLength(2));
+    answers.GET = () => Response.json(list);
+    fireEvent.click(within(dialog).getByRole('button', { name: t('retry') }));
+    expect((await within(dialog).findByTestId('mcp-access-config')).textContent).toBe(opencodeConfig('v2', url, secret));
+    expect(screen.getByTestId('mcp-access-plaintext').textContent).toBe(secret);
   });
 
   it('cannot be closed while the key is being made', async () => {

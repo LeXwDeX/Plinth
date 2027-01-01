@@ -74,9 +74,21 @@ function McpAccess({ schema, limits, client, userId }: {
   const [revoking, setRevoking] = useState<AccountAccessKey | null>(null);
   const [revokePending, setRevokePending] = useState(false);
 
+  const loadState = (
+    <>
+      {error ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+          <span>{failureText(error, copy('load_failed'))}</span>
+          <Action type="button" size="sm" variant="outline" onClick={() => void mutate()}>{copy('retry')}</Action>
+        </div>
+      ) : null}
+      {isLoading && !data ? <Skeleton className="h-24 w-full" data-testid="mcp-access-loading" /> : null}
+    </>
+  );
+  // The address comes with the list: a key made before the list loaded waits for it, or retries it, beside the key.
   const config = (key: string) => data
     ? <McpConfig endpoint={data.mcp} accessKey={key} version={version} onVersionChange={setVersion} copy={copy} />
-    : null;
+    : loadState;
   const scopeLabel = (value: string) => limits.scopes.find((scope) => scope.value === value)?.label ?? value;
   const time = (value: string) => {
     const date = new Date(value);
@@ -108,13 +120,7 @@ function McpAccess({ schema, limits, client, userId }: {
         <Action type="button" icon={<Plus />} onClick={() => setCreating(true)}>{copy('create')}</Action>
       </CardHeader>
       <CardContent className="space-y-5">
-        {error ? (
-          <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-            <span>{failureText(error, copy('load_failed'))}</span>
-            <Action type="button" size="sm" variant="outline" onClick={() => void mutate()}>{copy('retry')}</Action>
-          </div>
-        ) : null}
-        {isLoading && !data ? <Skeleton className="h-24 w-full" data-testid="mcp-access-loading" /> : null}
+        {loadState}
         {data ? (
           <>
             <section className="space-y-2">

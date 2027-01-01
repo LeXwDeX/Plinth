@@ -37,7 +37,7 @@ describe('opencode configuration', () => {
     const headers = { Authorization: 'Bearer plk_a_b' };
     expect(JSON.parse(opencodeConfig('v2', url, 'plk_a_b'))).toEqual({
       $schema: 'https://opencode.ai/config.json',
-      mcp: { servers: { plinth: { type: 'remote', url, oauth: false, headers } } },
+      mcp: { servers: { plinth: { type: 'remote', url, protocol: '2026-07-28', oauth: false, headers } } },
     });
     expect(JSON.parse(opencodeConfig('v1', url, 'plk_a_b'))).toEqual({
       $schema: 'https://opencode.ai/config.json',
