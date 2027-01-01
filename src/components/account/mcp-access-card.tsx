@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   createAccountAccessKeysClient,
-  opencodeConfig,
+  OPENCODE_CONFIG_FILE, opencodeConfig,
   type AccountAccessKey,
   type AccountAccessKeysClient,
   type McpEndpoint,
@@ -285,7 +285,7 @@ function McpConfig({ endpoint, accessKey, copy }: {
   }
   return (
     <div className="space-y-2">
-      <CopyBlock label="opencode.jsonc" content={opencodeConfig(endpoint.url, accessKey)} copy={copy} testId="mcp-access-config" />
+      <CopyBlock label={OPENCODE_CONFIG_FILE} content={opencodeConfig(endpoint.url, accessKey)} copy={copy} testId="mcp-access-config" />
     </div>
   );
 }

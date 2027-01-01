@@ -171,7 +171,8 @@ GRANDFATHERED = {
     # +533 bytes: the upgrade and rollback note of #1483 (what an older image does with the new keys).
     # +206 bytes: how a custom Catalog gets the overview of list_services, in the same upgrade note (#1496).
     # +289 bytes: the upgrade note of #1497 (optional word lists older images refuse).
-    "docs/deployment.md": (205028, 1752, 40),
+    # +456 bytes: the upgrade and rollback note of #1495 (limits older images refuse).
+    "docs/deployment.md": (205484, 1752, 40),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).

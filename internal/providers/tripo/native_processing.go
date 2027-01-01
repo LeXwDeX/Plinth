@@ -57,11 +57,13 @@ func nativeProcessingSourceMismatch(o generation.Offering) error {
 // The resend budget (#1215) says nothing about the job, and a version from
 // before it drops the field when it reads the snapshot: counting it would lose
 // a paid job in progress on a rollback. The fields #1495 added are left out the
-// same way: the source is checked before the job exists.
+// same way: the source is checked before the job exists. So is the refusal text
+// of masked edits (#1483), which the Catalog copies into every Offering.
 func nativeOfferingDigest(offering generation.Offering) string {
 	offering.FailedJobRetry = nil
 	offering.ExecutionMessages.InputSourceModelTooLarge = ""
 	offering.ExecutionMessages.InputSourceFaceLimitAlternative = ""
+	offering.ExecutionMessages.InputMaskedPictureShape = ""
 	if limit := offering.SourceModelLimit; limit != nil {
 		offering.SourceModelLimit = &generation.SourceModelLimit{MaxTriangles: limit.MaxTriangles, CountBasis: limit.CountBasis}
 	}

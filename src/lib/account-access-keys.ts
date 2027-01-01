@@ -87,6 +87,9 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
+/** The file the configuration goes into: a file name, no Schema text. */
+export const OPENCODE_CONFIG_FILE = 'opencode.jsonc';
+
 /**
  * The opencode V2 configuration for this server. The listener speaks this one revision only: V2 before 2.4 opens
  * with the older handshake unless told, and V1 knows nothing else, so there is no V1 form to offer.

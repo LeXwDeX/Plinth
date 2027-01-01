@@ -192,10 +192,15 @@ func TestTripoRigFaceRefusalText1495(t *testing.T) {
 }
 
 // A snapshot frozen with the new fields has the digest v1.10.4 computes for it, which knows
-// only the two old ones, so a paid job in progress survives a rollback.
+// only the two old ones of the limit and not the mask text every Offering carries (#1483), so a
+// paid job in progress survives a rollback.
 func TestSourceLimitKeepsTheRollbackDigest1495(t *testing.T) {
 	offering := shippedOffering(t, "tripo/processing/rigging-v3")
+	if offering.ExecutionMessages.InputMaskedPictureShape == "" {
+		t.Fatal("the shipped Offering no longer carries the mask text")
+	}
 	with := nativeOfferingDigest(offering)
+	offering.ExecutionMessages.InputMaskedPictureShape = ""
 	offering.SourceModelLimit = &generation.SourceModelLimit{MaxTriangles: 100_000, CountBasis: "triangles"}
 	offering.ExecutionMessages.InputSourceModelTooLarge, offering.ExecutionMessages.InputSourceFaceLimitAlternative = "", ""
 	if old := nativeOfferingDigest(offering); with != old {
