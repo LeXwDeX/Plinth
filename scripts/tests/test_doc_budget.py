@@ -214,7 +214,8 @@ GRANDFATHERED = {
     # +683 bytes: where the processing panel gets its price and shows a refusal (#1449), a frontend data flow change.
     # +511 bytes: how the user guide reaches the page (#1470), a frontend data flow.
     # +537 bytes: which plan the processing panel shows, an undeclared price and when a request gets a new key (#1455, #1450, #1442), a frontend data flow change.
-    "docs/architecture/04-frontend.md": (212886, 9008, 56),
+    # +325 bytes: the access keys and MCP configuration on the account page (#1496), a frontend data flow.
+    "docs/architecture/04-frontend.md": (213211, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
