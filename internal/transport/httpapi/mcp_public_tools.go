@@ -96,6 +96,7 @@ func (s *Server) newMCPRuntime(service catalog.MCPPublicSchema, route routing.Tw
 		catalog.MCPToolRemoveBackground: s.mcpStartTask,
 		catalog.MCPToolCreateModel:      s.mcpStartTask,
 		catalog.MCPToolProcessModel:     s.mcpStartTask,
+		catalog.MCPToolCallService:      s.mcpStartTask,
 	}
 	runtime := &mcpRuntime{server: s, service: service, tools: map[string]*mcpTool{}, downloadRoute: route, signedRoute: signedRoute, signedTTL: ttl}
 	for _, declared := range service.Tools {
@@ -194,14 +195,14 @@ func (r *mcpRuntime) CallTool(ctx context.Context, name string, arguments json.R
 	}
 	subject := outcome.subject
 	subject.OwnerID = principal.ID()
-	return r.finish(ctx, locale, subject, outcome)
+	return r.finish(ctx, locale, subject, outcome, !tool.declared.OmitStatusBlock)
 }
 
 // finish builds the ordinary tool result of an outcome: the status block, the
 // business error and the text blocks. The completed result of a Task is the
-// same shape (tasks/get carries it).
-func (r *mcpRuntime) finish(ctx context.Context, locale string, subject mcppublic.Subject, outcome mcpOutcome) (mcphttp.PublicResult, error) {
-	block := r.server.mcpStatus.Build(ctx, locale, subject)
+// same shape (tasks/get carries it). A tool that declares omit_status_block
+// answers without the block and its summary line (withStatus false).
+func (r *mcpRuntime) finish(ctx context.Context, locale string, subject mcppublic.Subject, outcome mcpOutcome, withStatus bool) (mcphttp.PublicResult, error) {
 	structured := make(map[string]any, len(outcome.data)+2)
 	for key, value := range outcome.data {
 		structured[key] = value
@@ -213,7 +214,12 @@ func (r *mcpRuntime) finish(ctx context.Context, locale string, subject mcppubli
 		}
 		structured["error"] = failure
 	}
-	structured[r.server.mcpStatus.Key()] = block
+	var summary []string
+	if withStatus {
+		block := r.server.mcpStatus.Build(ctx, locale, subject)
+		structured[r.server.mcpStatus.Key()] = block
+		summary = []string{r.server.mcpStatus.Summary(locale, block)}
+	}
 	encoded, err := json.Marshal(structured)
 	if err != nil {
 		return mcphttp.PublicResult{}, fmt.Errorf("encode tool result: %w", err)
@@ -224,7 +230,7 @@ func (r *mcpRuntime) finish(ctx context.Context, locale string, subject mcppubli
 	}
 	return mcphttp.PublicResult{
 		Structured: encoded,
-		Text:       []string{text, r.server.mcpStatus.Summary(locale, block)},
+		Text:       append([]string{text}, summary...),
 		IsError:    outcome.problem != nil,
 		Task:       outcome.task,
 	}, nil
@@ -301,7 +307,7 @@ func (r *mcpRuntime) GetTask(ctx context.Context, taskID string) (mcphttp.Public
 		}
 		subject := outcome.subject
 		subject.OwnerID = principal.ID()
-		result, err := r.finish(ctx, locale, subject, outcome)
+		result, err := r.finish(ctx, locale, subject, outcome, true)
 		if err != nil {
 			return mcphttp.PublicTaskResult{}, err
 		}
@@ -814,6 +820,13 @@ type mcpInputView struct {
 	MediaTypes       []string `json:"media_types,omitempty"`
 	MaxBytes         int64    `json:"max_bytes,omitempty"`
 	TaskCapabilities []string `json:"task_capabilities,omitempty"`
+	// Accepts says which IDs call_service takes for a picture or a source
+	// (#1496), SameAsset that the source must be of the asset the call names, and
+	// SameProvider that it must be a Task of this service's provider.
+	Accepts      []string `json:"accepts,omitempty"`
+	SameAsset    bool     `json:"same_asset,omitempty"`
+	SameProvider bool     `json:"same_provider,omitempty"`
+	Description  string   `json:"description,omitempty"`
 }
 
 type mcpOptionView struct {
@@ -836,6 +849,11 @@ type mcpParameterView struct {
 	Minimum   *float64        `json:"minimum,omitempty"`
 	Maximum   *float64        `json:"maximum,omitempty"`
 	MaxLength int             `json:"max_length,omitempty"`
+	// Integer is a number without a fraction; MinItems and MaxItems bound a list.
+	Integer     bool   `json:"integer,omitempty"`
+	MinItems    int    `json:"min_items,omitempty"`
+	MaxItems    int    `json:"max_items,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 type mcpServiceView struct {
@@ -849,6 +867,8 @@ type mcpServiceView struct {
 	StepCost     *mcpCostView       `json:"step_cost"`
 	Inputs       []mcpInputView     `json:"inputs"`
 	Parameters   []mcpParameterView `json:"parameters"`
+	// Rules say which values go together and which do not.
+	Rules []mcpRuleView `json:"rules,omitempty"`
 }
 
 type mcpCapabilityView struct {
@@ -922,7 +942,7 @@ func mcpServiceOf(offering generation.Offering, available bool) mcpServiceView {
 	view := mcpServiceView{
 		ID: string(offering.ID), Provider: offering.ProviderID, ProviderName: offering.ProviderName,
 		Model: offering.ModelID, ModelName: offering.ModelName, Available: available, Recommended: offering.Recommended,
-		Inputs: []mcpInputView{}, Parameters: []mcpParameterView{},
+		Inputs: []mcpInputView{}, Parameters: []mcpParameterView{}, Rules: mcpRulesOf(offering),
 	}
 	if quote := defaultNativePrice(offering); quote != nil {
 		view.StepCost = &mcpCostView{Amount: quote.TotalAmount, Unit: quote.Unit, UnitLabel: quote.UnitLabel}
@@ -945,6 +965,7 @@ func mcpServiceOf(offering generation.Offering, available bool) mcpServiceView {
 			// The prompt is an input of its own (the prompt argument), not a parameter.
 			view.Inputs = append(view.Inputs, mcpInputView{
 				Name: parameter.Name, Label: parameter.Label, Kind: "prompt", Required: parameter.Required, MaxLength: parameter.MaxLength,
+				Description: parameter.Description,
 			})
 			continue
 		}
@@ -953,6 +974,8 @@ func mcpServiceOf(offering generation.Offering, available bool) mcpServiceView {
 			input := mcpInputView{
 				Name: parameter.Name, Label: parameter.Label, Kind: parameter.Type, Required: parameter.Required,
 				MinItems: parameter.MinItems, MaxItems: parameter.MaxItems, MediaTypes: parameter.MediaTypes, MaxBytes: parameter.MaxBytes,
+				Accepts: mcpAcceptedIDs(parameter), SameAsset: parameter.SameSession, SameProvider: parameter.SameProvider,
+				Description: parameter.Description,
 			}
 			for _, capability := range parameter.TaskCapabilities {
 				input.TaskCapabilities = append(input.TaskCapabilities, string(capability))
@@ -963,6 +986,7 @@ func mcpServiceOf(offering generation.Offering, available bool) mcpServiceView {
 				Name: parameter.Name, Label: parameter.Label, Type: parameter.Type, Required: parameter.Required,
 				Advised: parameter.AdjustmentPolicy == "advised", Advice: advice(parameter),
 				Default: parameter.Default, Minimum: parameter.Minimum, Maximum: parameter.Maximum, MaxLength: parameter.MaxLength,
+				Integer: parameter.Integer, MinItems: parameter.MinItems, MaxItems: parameter.MaxItems, Description: parameter.Description,
 			}
 			for _, option := range parameter.Options {
 				entry.Options = append(entry.Options, mcpOptionView{Value: option.Value, Label: option.Label})

@@ -548,3 +548,42 @@ func TestAccessKeyBesideASessionChangesNothing(t *testing.T) {
 		t.Fatalf("step policy write beside a key = %d %s", response.Code, response.Body.String())
 	}
 }
+
+// The account page learns from the key list where the keys work (#1496).
+func TestAccountAccessKeyListSaysWhereTheKeysWork(t *testing.T) {
+	t.Parallel()
+	const public = "https://studio.example.test/mcp"
+	for name, test := range map[string]struct {
+		runtime httpapi.MCPPublicRuntime
+		want    string
+		off     string
+	}{
+		"listening, with an address": {httpapi.MCPPublicRuntime{Listening: true, URL: public},
+			`{"enabled":true,"url":"` + public + `"}`, `{"enabled":false,"url":"` + public + `"}`},
+		"listening, no address": {httpapi.MCPPublicRuntime{Listening: true}, `{"enabled":true,"url":null}`, `{"enabled":false,"url":null}`},
+		"not listening":         {httpapi.MCPPublicRuntime{}, `{"enabled":false,"url":null}`, `{"enabled":false,"url":null}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			setMCPRuntime(t, harnessMCPRuntime{public: test.runtime})
+			handler, cookie, repository := accessKeyHarness(t)
+			read := func() string {
+				response := grantTestRequest(t, handler, cookie, http.MethodGet, accessKeysPath, "", "")
+				var body map[string]json.RawMessage
+				if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != http.StatusOK || string(body["data"]) != "[]" {
+					t.Fatalf("list = %d %s", response.Code, response.Body.String())
+				}
+				return string(body["mcp"])
+			}
+			if got := read(); got != test.want {
+				t.Fatalf("mcp = %s, want %s", got, test.want)
+			}
+			if err := repository.SetAccessKeySwitch(context.Background(), false, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if got := read(); got != test.off {
+				t.Fatalf("mcp with access keys turned off = %s, want %s", got, test.off)
+			}
+		})
+	}
+}

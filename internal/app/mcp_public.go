@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
+	pathpkg "path"
 	"strconv"
 	"strings"
 	"time"
@@ -23,10 +25,9 @@ import (
 // is started only when the Product Schema enables application.mcp_public and
 // the runtime configuration names an address (mcp_public_listen_addr); with
 // either missing nothing listens. It serves the MCP routes and nothing else:
-// not the pages, not /api/v1/*, and it is not behind the reverse proxy that
-// fronts the main server. It has no TLS: it is meant for a LAN or the local
-// host, and a deployment that exposes it publicly configures the certificate
-// in the process or terminates TLS in front of it.
+// not the pages and not /api/v1/*. It has no TLS: it is meant for a LAN or the
+// local host, and a deployment that exposes it publicly terminates TLS in front
+// of it and names the public address (mcp_public_url).
 
 // mcpStatusFromSchema builds the builder of the status block every external MCP
 // response carries. It is nil when the Catalog does not declare the service.
@@ -160,6 +161,32 @@ func validMCPListenAddress(address, mainAddress string) error {
 	// Port 0 asks the system for a free port, so two of them never collide.
 	if number != 0 && address == strings.TrimSpace(mainAddress) {
 		return errors.New("运行设置 mcp_public_listen_addr 不能与 address 相同：对外 MCP 用独立的监听")
+	}
+	return nil
+}
+
+// validMCPPublicURL checks the runtime setting mcp_public_url (#1496): the whole
+// address a client is given. It ends with the Schema's mcp_public.path; what
+// stands before that is the prefix the reverse proxy takes off. The text of a
+// refused value is not repeated: it may hold a password.
+func validMCPPublicURL(raw, path string) error {
+	if raw == "" {
+		return nil
+	}
+	const setting = "运行设置 mcp_public_url（MCP_PUBLIC_URL）"
+	address, err := url.Parse(raw)
+	switch {
+	case err != nil:
+		return errors.New(setting + " 不是合法的 URL")
+	case address.Scheme != "http" && address.Scheme != "https" || address.Hostname() == "":
+		return errors.New(setting + " 必须是以 http:// 或 https:// 开头、带主机名的完整地址")
+	case address.User != nil:
+		return errors.New(setting + " 不能含用户名或密码")
+	case strings.ContainsAny(raw, "?#"):
+		return errors.New(setting + " 不能含查询参数（?）或片段（#）")
+	case !strings.HasSuffix(raw, path) || !strings.HasSuffix(address.EscapedPath(), path) || pathpkg.Clean(address.Path) != address.Path:
+		return fmt.Errorf("%s 的路径必须以 mcp_public.path（%s）结尾，前面可以加反向代理去掉的前缀，例如 https://host%s 或 https://host/prefix%s",
+			setting, path, path, path)
 	}
 	return nil
 }

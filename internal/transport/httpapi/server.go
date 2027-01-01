@@ -135,7 +135,9 @@ type Config struct {
 	// MCPAssets maps the asset names of the external MCP service to chat
 	// sessions (#332). The tools that start work need it, the grant service,
 	// the input assets and the chat service.
-	MCPAssets       *mcppublic.Assets
+	MCPAssets *mcppublic.Assets
+	// MCPPublic is the listener as the process runs it (#1496).
+	MCPPublic       MCPPublicRuntime
 	Readiness       func(context.Context) error
 	Generation      *generation.Module
 	ExecutionGrants *executiongrant.Service
@@ -299,6 +301,7 @@ type Server struct {
 	mcpIdentity        IdentityResolver
 	mcpStatus          *mcppublic.Builder
 	mcpAssets          *mcppublic.Assets
+	mcpPublic          MCPPublicRuntime
 	modelInspector     MCPModelInspector
 	imageInspector     MCPImageInspector
 	pictureAssets      MCPPictureAssetLookup
@@ -556,6 +559,7 @@ func New(config Config) (*Server, error) {
 		mcpIdentity:               config.MCPIdentity,
 		mcpStatus:                 config.MCPStatus,
 		mcpAssets:                 config.MCPAssets,
+		mcpPublic:                 config.MCPPublic,
 		modelInspector:            config.ModelInspector,
 		imageInspector:            config.ImageInspector,
 		pictureAssets:             config.PictureAssets,

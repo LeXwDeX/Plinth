@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -60,6 +61,26 @@ func harnessLogger(t *testing.T) *slog.Logger {
 	harnessLogs.Store(t, buffer)
 	t.Cleanup(func() { harnessLogs.Delete(t) })
 	return slog.New(slog.NewTextHandler(buffer, nil))
+}
+
+// harnessMCPRuntime is how a test's server sees the process around it: the
+// external listener and the proxies it trusts. Set it before the server is built.
+type harnessMCPRuntime struct {
+	public  httpapi.MCPPublicRuntime
+	proxies []netip.Prefix
+}
+
+var harnessMCPRuntimes sync.Map
+
+func setMCPRuntime(t *testing.T, runtime harnessMCPRuntime) {
+	harnessMCPRuntimes.Store(t, runtime)
+	t.Cleanup(func() { harnessMCPRuntimes.Delete(t) })
+}
+
+func mcpRuntimeOf(t *testing.T) harnessMCPRuntime {
+	stored, _ := harnessMCPRuntimes.Load(t)
+	runtime, _ := stored.(harnessMCPRuntime)
+	return runtime
 }
 
 // mcpClock is the balance cache's time source in the harness.

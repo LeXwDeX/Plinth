@@ -269,8 +269,8 @@ func TestMCPConcurrentAttemptsAndTheFailureLimit(t *testing.T) {
 // minute is refused with 429 before any key is looked up: from then on even a
 // valid key gets no answer from it, so guessing keys is capped per address. The
 // failure count belongs to the address as the product resolves it (an IPv6
-// /64 is one address; the listener trusts no proxy, so a forwarding header
-// never names it),
+// /64 is one address; without a trusted proxy a forwarding header never
+// names it),
 // a success does not clear it, and the next window starts clean.
 func TestMCPFailedAuthenticationsThrottleTheClientAddress(t *testing.T) {
 	t.Parallel()

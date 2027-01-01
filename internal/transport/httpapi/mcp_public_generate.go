@@ -28,7 +28,8 @@ import (
 )
 
 // The tools of the external MCP service that start a Task (#332):
-// generate_image, remove_background, create_model and process_model.
+// generate_image, remove_background, create_model and process_model, and
+// call_service (#1496), whose own rules are in mcp_public_call.go.
 //
 // Each call works on one asset (a chat session the service keeps for a name)
 // and takes the same road every other entry takes to a paid step, so nothing
@@ -78,6 +79,9 @@ type mcpStartRequest struct {
 	// sourceTask and sourceAsset name the model a processing step takes.
 	sourceTask  string
 	sourceAsset string
+	// direct marks a call_service call: parameters is the service's whole input,
+	// run as the caller wrote it (mcp_public_call.go).
+	direct bool
 }
 
 // mcpProblemOutcome is a business failure of a call, with what the status block
@@ -123,6 +127,11 @@ func (s *Server) mcpStartArguments(call *mcpCall) (mcpStartRequest, *mcpOutcome)
 	}
 	details := s.application.MCPPublic.Messages.InvalidDetails
 	switch call.tool.declared.Name {
+	case catalog.MCPToolCallService:
+		// The service named decides the capability, when the input is frozen.
+		request.direct = true
+		request.parameters, _ = call.arguments["input"].(map[string]any)
+		return request, nil
 	case catalog.MCPToolGenerateImage:
 		request.capability = generation.TextToImage
 		if len(request.images) > 0 {
@@ -184,7 +193,7 @@ func mcpOperationID(tool string, arguments map[string]any, assetKey, key string)
 	return "mcp:" + hex.EncodeToString(sum[:16])
 }
 
-// mcpStartTask is the common road of the four tools that start a Task.
+// mcpStartTask is the common road of the tools that start a Task.
 func (s *Server) mcpStartTask(call *mcpCall) (mcpOutcome, error) {
 	service := s.application.MCPPublic
 	request, stopped := s.mcpStartArguments(call)
@@ -384,33 +393,16 @@ func (s *Server) mcpFreeze(call *mcpCall, request mcpStartRequest, defaults bool
 	mcppublic.NamedAsset, generation.PreparedInput, generation.Offering, *mcpOutcome, error,
 ) {
 	service := s.application.MCPPublic
-	owner := string(call.owner)
 	fail := func(outcome *mcpOutcome) (mcppublic.NamedAsset, generation.PreparedInput, generation.Offering, *mcpOutcome, error) {
 		return mcppublic.NamedAsset{}, generation.PreparedInput{}, generation.Offering{}, outcome, nil
+	}
+	if request.direct {
+		return s.mcpFreezeDirect(call, request)
 	}
 	processing := call.tool.declared.Name == catalog.MCPToolProcessModel
 	// A processing step takes a model an asset made, so the asset has to exist;
 	// every other step makes the asset the first time its name is used.
-	resolve := func() (mcppublic.NamedAsset, *mcpOutcome, error) {
-		asset, err := s.mcpAssets.Resolve(call.ctx, mcppublic.AssetRequest{
-			OwnerID: owner, OwnerName: call.ownerName, Locale: call.locale, Name: request.asset,
-			ProjectID: request.project, FindOnly: processing,
-		})
-		switch {
-		case err == nil:
-			return asset, nil, nil
-		case errors.Is(err, mcppublic.ErrInvalidAssetName):
-			return asset, s.mcpMessageProblem(call, "asset_name_invalid", service.Messages.AssetNameInvalid, mcppublic.Subject{},
-				"{max}", strconv.Itoa(service.Assets.NameMaxLength)), nil
-		case errors.Is(err, mcppublic.ErrProjectMismatch):
-			return asset, s.mcpMessageProblem(call, "asset_project_mismatch", service.Messages.AssetProjectMismatch, mcppublic.Subject{}), nil
-		case errors.Is(err, chat.ErrProjectNotFound):
-			return asset, s.mcpMessageProblem(call, "project_not_found", service.Messages.ProjectNotFound, mcppublic.Subject{}), nil
-		case errors.Is(err, mcppublic.ErrAssetNotFound):
-			return asset, s.mcpMessageProblem(call, "source_not_found", service.Messages.SourceNotFound, mcppublic.Subject{}), nil
-		}
-		return asset, nil, err
-	}
+	resolve := func() (mcppublic.NamedAsset, *mcpOutcome, error) { return s.mcpResolveAsset(call, request, processing) }
 
 	var (
 		offering generation.Offering
@@ -469,6 +461,29 @@ func (s *Server) mcpFreeze(call *mcpCall, request mcpStartRequest, defaults bool
 		return mcppublic.NamedAsset{}, generation.PreparedInput{}, generation.Offering{}, outcome, err
 	}
 	return asset, prepared, offering, nil, nil
+}
+
+// mcpResolveAsset finds the asset a call names, or makes it unless findOnly.
+func (s *Server) mcpResolveAsset(call *mcpCall, request mcpStartRequest, findOnly bool) (mcppublic.NamedAsset, *mcpOutcome, error) {
+	service := s.application.MCPPublic
+	asset, err := s.mcpAssets.Resolve(call.ctx, mcppublic.AssetRequest{
+		OwnerID: string(call.owner), OwnerName: call.ownerName, Locale: call.locale, Name: request.asset,
+		ProjectID: request.project, FindOnly: findOnly,
+	})
+	switch {
+	case err == nil:
+		return asset, nil, nil
+	case errors.Is(err, mcppublic.ErrInvalidAssetName):
+		return asset, s.mcpMessageProblem(call, "asset_name_invalid", service.Messages.AssetNameInvalid, mcppublic.Subject{},
+			"{max}", strconv.Itoa(service.Assets.NameMaxLength)), nil
+	case errors.Is(err, mcppublic.ErrProjectMismatch):
+		return asset, s.mcpMessageProblem(call, "asset_project_mismatch", service.Messages.AssetProjectMismatch, mcppublic.Subject{}), nil
+	case errors.Is(err, chat.ErrProjectNotFound):
+		return asset, s.mcpMessageProblem(call, "project_not_found", service.Messages.ProjectNotFound, mcppublic.Subject{}), nil
+	case errors.Is(err, mcppublic.ErrAssetNotFound):
+		return asset, s.mcpMessageProblem(call, "source_not_found", service.Messages.SourceNotFound, mcppublic.Subject{}), nil
+	}
+	return asset, nil, err
 }
 
 // mcpDirectFailure words a refused preparation for the calling Agent, or hands
@@ -626,7 +641,7 @@ func (s *Server) mcpDecide(call *mcpCall, grant executiongrant.Grant, prepared g
 	// result is the one step the Agent path also never lets its policy approve.
 	offering, _ := s.generation.Offering(prepared.OfferingID)
 	unstored, err := generationtool.UnstoredChargedTasks(call.ctx, s.generation, s.application.Chat, call.owner, prepared.SessionID,
-		generationtool.RechargeKinds(offering, prepared.Capability, call.tool.declared.Capabilities))
+		generationtool.RechargeKinds(offering, prepared.Capability, s.mcpRepeatCapabilities(call, prepared.Capability)))
 	if err != nil {
 		return executiongrant.Grant{}, nil, err
 	}
@@ -661,6 +676,9 @@ func ptrOutcome(outcome mcpOutcome) *mcpOutcome { return &outcome }
 // mcpStartedOutcome is the answer of a call that has its Task.
 func (s *Server) mcpStartedOutcome(call *mcpCall, task generation.Task, asset mcppublic.NamedAsset, offering generation.Offering,
 	defaulted, counted, replayed bool, note string, subject mcppublic.Subject) mcpOutcome {
+	if call.tool.declared.Name == catalog.MCPToolCallService {
+		return s.mcpCalledOutcome(call, task, subject)
+	}
 	view, _ := s.mcpTaskView(call.locale, task)
 	var name *string
 	if asset.Name != "" {
@@ -748,12 +766,9 @@ func (s *Server) mcpNamedOffering(call *mcpCall, request mcpStartRequest) (gener
 		// the ids the service argument takes, if that one can run now. It is still
 		// never substituted. The retired service itself may be gone (#1471), so
 		// the capability is read from its successor, which has the same one.
-		retired := s.application.Runtime.GenerationMessages.RetiredModel
-		successor, _ := s.generation.SuccessorOffering(generation.OfferingID(request.service))
-		if replacement, ok := s.generation.Offering(successor); ok && retired != "" && replacement.Capability == request.capability &&
-			s.generation.OfferingAvailable(successor) {
-			return generation.Offering{}, s.mcpMessageProblem(call, "service_mismatch", retired, mcppublic.Subject{},
-				"{from}", request.service, "{to}", string(successor))
+		if replacement, ok := s.mcpReplacement(request.service); ok && replacement.Capability == request.capability {
+			return generation.Offering{}, s.mcpMessageProblem(call, "service_mismatch", s.application.Runtime.GenerationMessages.RetiredModel,
+				mcppublic.Subject{}, "{from}", request.service, "{to}", string(replacement.ID))
 		}
 		return generation.Offering{}, s.mcpMessageProblem(call, "service_mismatch", service.Messages.ServiceMismatch, mcppublic.Subject{},
 			"{service}", request.service)
@@ -763,6 +778,14 @@ func (s *Server) mcpNamedOffering(call *mcpCall, request mcpStartRequest) (gener
 			"{service}", request.service)
 	}
 	return offering, nil
+}
+
+// mcpReplacement is the service that replaced a retired one, if the Schema has
+// the words to name it and it can run now.
+func (s *Server) mcpReplacement(retired string) (generation.Offering, bool) {
+	successor, _ := s.generation.SuccessorOffering(generation.OfferingID(retired))
+	replacement, found := s.generation.Offering(successor)
+	return replacement, found && s.application.Runtime.GenerationMessages.RetiredModel != "" && s.generation.OfferingAvailable(successor)
 }
 
 // mcpMaskOffering names the service of an image-to-image call that carries a

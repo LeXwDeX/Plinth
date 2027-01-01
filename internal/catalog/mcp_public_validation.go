@@ -424,6 +424,39 @@ var mcpToolArguments = map[string][]string{
 	MCPToolCreateModel:      {"asset", "project", "service", "prompt", "images", "parameters", "parameter_reasons", "idempotency_key"},
 	MCPToolProcessModel: {"asset", "project", "service", "operation", "source_task_id", "source_asset_id", "prompt", "images",
 		"parameters", "parameter_reasons", "idempotency_key"},
+	MCPToolCallService: {"asset", "project", "service", "input", "idempotency_key"},
+}
+
+// validateMCPCallService requires what call_service reads beyond its arguments
+// (#1496): the service and the input in every call, and its own texts.
+func validateMCPCallService(service *MCPPublicSchema, tool MCPPublicTool, input *toolschema.Schema) error {
+	if tool.Name != MCPToolCallService {
+		if tool.OmitStatusBlock {
+			return fmt.Errorf("mcp_public.tools[%s] 不能声明 omit_status_block（只有 %s 可以）", tool.Name, MCPToolCallService)
+		}
+		return nil
+	}
+	for name, kind := range map[string]string{"service": "string", "input": "object"} {
+		if types := input.Properties[name].Types; !slices.Contains(input.Required, name) || len(types) != 1 || types[0] != kind {
+			return fmt.Errorf("mcp_public.tools[%s].input_schema 的 %s 必须是必填的 %s", tool.Name, name, kind)
+		}
+	}
+	messages, details := service.Messages, service.Messages.InvalidDetails
+	for name, check := range map[string]struct{ text, holder string }{
+		"service_not_found": {messages.ServiceNotFound, "{service}"}, "caller_set_reason": {messages.CallerSetReason, ""},
+		"invalid_details.input_unknown": {details.InputUnknown, ""}, "invalid_details.input_fixed": {details.InputFixed, "{value}"},
+		"invalid_details.input_closed": {details.InputClosed, ""}, "invalid_details.input_consent": {details.InputConsent, ""},
+		"invalid_details.input_overridden":          {details.InputOverridden, "{value}"},
+		"invalid_details.input_not_applied":         {details.InputNotApplied, ""},
+		"invalid_details.input_source_missing":      {details.InputSourceMissing, ""},
+		"invalid_details.input_source_incompatible": {details.InputSourceIncompatible, ""},
+		"invalid_details.input_source_parts":        {details.InputSourceParts, "{parts}"},
+	} {
+		if strings.TrimSpace(check.text) == "" || !strings.Contains(check.text, check.holder) {
+			return fmt.Errorf("mcp_public.messages.%s 不能为空，且必须含它的占位符 %s（声明了 %s）", name, check.holder, MCPToolCallService)
+		}
+	}
+	return nil
 }
 
 func validateMCPServiceGroups(groups []MCPPublicServiceGroup, capabilities map[schemacontract.Capability]struct{}) error {
@@ -545,6 +578,9 @@ func validateMCPTools(service *MCPPublicSchema, keys *AccessKeysSchema, capabili
 			return fmt.Errorf("mcp_public.tools[%s].input_schema 无效: %w", tool.Name, err)
 		}
 		if err := validateMCPToolContract(service, tool, input, capabilities); err != nil {
+			return err
+		}
+		if err := validateMCPCallService(service, tool, input); err != nil {
 			return err
 		}
 		for _, name := range mcpForbiddenArguments {

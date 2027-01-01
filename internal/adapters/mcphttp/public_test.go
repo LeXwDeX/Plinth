@@ -352,3 +352,35 @@ func TestNewPublicHandlerNeedsItsParts(t *testing.T) {
 		}
 	}
 }
+
+// opencode 2.7.0 probes a server with a text ID and sends capabilities with
+// extensions this server does not know (#1496); both are accepted.
+func TestPublicAcceptsTheProbeOfOpencode(t *testing.T) {
+	t.Parallel()
+	handler := newPublic(t, echoRuntime(), &observed{})
+	const body = `{"jsonrpc":"2.0","id":"server-discover-probe-1","method":"server/discover","params":{"_meta":{` +
+		`"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
+		`"io.modelcontextprotocol/clientInfo":{"name":"opencode","version":"2.7.0"},` +
+		`"io.modelcontextprotocol/clientCapabilities":{"elicitation":{"form":{},"url":{}},"extensions":{"example.test/unknown":{"a":[1]}}}}}}`
+	answer := send(t, handler, http.MethodPost, body, nil)
+	if answer.status != http.StatusOK || answer.body["id"] != "server-discover-probe-1" {
+		t.Fatalf("server/discover = %d %s", answer.status, answer.raw)
+	}
+	// The required members of a 2026-07-28 DiscoverResult: without
+	// supportedVersions the client gives the server up.
+	discovered, _ := answer.body["result"].(map[string]any)
+	versions, _ := discovered["supportedVersions"].([]any)
+	capabilities, _ := discovered["capabilities"].(map[string]any)
+	meta, _ := discovered["_meta"].(map[string]any)
+	info, _ := meta["io.modelcontextprotocol/serverInfo"].(map[string]any)
+	if len(versions) != 1 || versions[0] != "2026-07-28" || discovered["resultType"] != "complete" || capabilities["tools"] == nil ||
+		discovered["ttlMs"] != 0.0 || discovered["cacheScope"] != "private" || info["name"] != "Plinth" || info["version"] == nil {
+		t.Fatalf("DiscoverResult = %s", answer.raw)
+	}
+	list := send(t, handler, http.MethodPost, strings.Replace(body, "server/discover", "tools/list", 1), nil)
+	listed, _ := list.body["result"].(map[string]any)
+	if tools, _ := listed["tools"].([]any); list.status != http.StatusOK || len(tools) == 0 || listed["resultType"] != "complete" ||
+		listed["ttlMs"] != 0.0 || listed["cacheScope"] != "private" {
+		t.Fatalf("tools/list = %d %s", list.status, list.raw)
+	}
+}

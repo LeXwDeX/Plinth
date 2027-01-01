@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -37,6 +38,31 @@ type accessKeyCreatedWire struct {
 
 type accessKeyListWire struct {
 	Data []accessKeyWire `json:"data"`
+	// MCP says where these keys work (#1496).
+	MCP accessKeyMCPWire `json:"mcp"`
+}
+
+// accessKeyMCPWire is the external MCP as the account page needs it: Enabled
+// while the listener is open and no administrator turned access keys off, URL
+// the public address, null when the deployment names none.
+type accessKeyMCPWire struct {
+	Enabled bool    `json:"enabled"`
+	URL     *string `json:"url"`
+}
+
+func (s *Server) accessKeyMCP(ctx context.Context) (accessKeyMCPWire, error) {
+	wire := accessKeyMCPWire{Enabled: s.mcpPublic.Listening && s.mcpPublicServed()}
+	if s.mcpPublic.URL != "" {
+		wire.URL = &s.mcpPublic.URL
+	}
+	if wire.Enabled && s.administrationAccessKeys != nil {
+		enabled, err := s.administrationAccessKeys.Enabled(ctx)
+		if err != nil {
+			return accessKeyMCPWire{}, err
+		}
+		wire.Enabled = enabled
+	}
+	return wire, nil
 }
 
 func accessKeyRecordWire(record accesskeys.Record, now time.Time) accessKeyWire {
@@ -97,8 +123,13 @@ func (s *Server) listAccountAccessKeys(writer http.ResponseWriter, request *http
 		s.writeAccessKeyError(writer, request, err)
 		return
 	}
+	mcp, err := s.accessKeyMCP(request.Context())
+	if err != nil {
+		s.writeAccessKeyError(writer, request, err)
+		return
+	}
 	now := time.Now()
-	response := accessKeyListWire{Data: make([]accessKeyWire, 0, len(records))}
+	response := accessKeyListWire{Data: make([]accessKeyWire, 0, len(records)), MCP: mcp}
 	for _, record := range records {
 		response.Data = append(response.Data, accessKeyRecordWire(record, now))
 	}

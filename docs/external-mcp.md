@@ -9,16 +9,19 @@
 - **独立监听、无状态 HTTP。** 对外 MCP 由部署方单独开启，地址与主 Web 服务不同；只挂三条路由：JSON-RPC 端点、鉴权产物下载、短时签名下载。其余路径一律 JSON 404，主 Web 服务也不挂这三条路由。
 - **协议固定为 2026-07-28。** JSON-RPC 2.0，每个请求自带版本、方法与客户端元数据；没有 `initialize`，没有会话 ID，不提供 SSE 流，任何请求都可以由任意实例处理。
 - **只认个人访问 Key。** `Authorization: Bearer plk_…`；Cookie、部署令牌、开发身份一律不认。Key 只代表**持有人本人**的范围，管理员的 Key 也没有管理员权限。
-- **工具分两类。** 只读工具（查询服务、状态、任务、产物、模型检查、图片检查）要 `read` 范围；发起工作的工具（上传、生图、去背景、生成 3D、加工模型）要 `generate` 范围，`generate` 包含 `read`。
-- **每次工具调用都带状态块。** 响应里的 `structuredContent.status` 给出 3D 步数模式、已用步数、供应商余额、每步大约费用、失败归因与平台自检结论，外部 Agent 在默认的「Agent 自己管理」模式下自行决定是否继续。
+- **工具分两类。** 只读工具（查询服务、状态、任务、产物、模型检查、图片检查）要 `read` 范围；发起工作的工具（上传、生图、去背景、生成 3D、加工模型、按服务直接调用）要 `generate` 范围，`generate` 包含 `read`。
+- **直接调用某个服务。** `call_service` 照调用方写的参数运行指定的服务，不选默认服务、不换模型、不改提示词（§4.4）。
+- **工具调用带状态块（`call_service` 除外）。** 响应里的 `structuredContent.status` 给出 3D 步数模式、已用步数、供应商余额、每步大约费用、失败归因与平台自检结论，外部 Agent 在默认的「Agent 自己管理」模式下自行决定是否继续。
 - **可选 Tasks 扩展。** 客户端在请求里声明 `io.modelcontextprotocol/tasks` 后，发起工作的工具返回 `CreateTaskResult`，用 `tasks/get` 轮询、用 `tasks/cancel` 取消。
-- **没有 TLS。** 监听定位是内网或本机直连。Bearer Key 与签名地址都不能在公网上走明文；要对公网开放，须由部署方在进程里配置证书或在前方放 TLS 终结（本仓库不提供）。
+- **没有 TLS。** 监听定位是内网或本机直连。Bearer Key 与签名地址都不能在公网上走明文；要对公网开放，须由部署方在前方放 TLS 终结（做法见 [部署文档](deployment.md) §6），并用 `MCP_PUBLIC_URL` 写明对外地址。
+
+只想在 opencode 里用，直接看 §9.8。
 
 ## 2. 连接与鉴权
 
 ### 2.1 监听地址与路由
 
-监听地址由部署方给出（运行设置 `MCP_PUBLIC_LISTEN_ADDR`，缺省为空；为空就不监听）。接入方拿到的是 `http://<your-host>:<port>` 或 TLS 终结后的 `https://<your-host>`。
+监听地址由部署方给出（运行设置 `MCP_PUBLIC_LISTEN_ADDR`，缺省为空；为空就不监听）。接入方拿到的是 `http://<your-host>:<port>` 或 TLS 终结后的 `https://<your-host>`。部署方设了 `MCP_PUBLIC_URL` 时，它就是要填进客户端的完整地址，账户接口会返回它（§2.5）。
 
 默认路由（路径以部署方 Catalog 为准）：
 
@@ -32,7 +35,8 @@
 
 - JSON-RPC 端点只接受 `POST`。`GET`（探测 SSE 流）与 `DELETE`（探测会话）在要 Key 之前就返回 `405` 与 `Allow: POST`；其他路径返回 JSON 404。
 - 两条下载路由只接受 `GET`。
-- 监听不信任任何代理：客户端地址就是到达监听的 TCP 对端，`X-Forwarded-For` 之类的转发头既不能让被节流的调用方脱身，也不能把别人的地址拖进节流。同一 NAT 或经 Docker 网关到达的调用方共用一个地址、一起计数。
+- 监听默认不信任任何代理：客户端地址就是到达监听的 TCP 对端，同一 NAT 或经 Docker 网关到达的调用方共用一个地址、一起计数。
+- 部署方设了 `MCP_PUBLIC_URL`，并在 `TRUSTED_PROXY_CIDRS` 里声明了反向代理时，来自该代理的请求按 `X-Forwarded-For` 里的真实客户端地址计数（#1496）。其他来源写的转发头一律不采用：既不能让被节流的调用方脱身，也不能把别人的地址拖进节流。
 
 ### 2.2 请求头
 
@@ -85,6 +89,14 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 
 默认 Catalog 的约束：每人最多 10 个有效 Key；有效期默认 90 天、最长 365 天；名称最长 80 个字符；范围只能是 `read` 与 `generate`。明文 Key **只在创建响应里返回一次**（字段 `key`），服务端只存 SHA-256；列表不再返回明文或摘要。吊销立即生效；重复吊销仍成功，不写新的审计。
 
+列表响应在 `data` 之外还有 `mcp`，说明这些 Key 现在能不能用、用在哪个地址（#1496）：
+
+```json
+{"data": [], "mcp": {"enabled": true, "url": "https://<your-host>/mcp"}}
+```
+
+`enabled` 为 `true` 表示监听已开启，且管理员没有整体关闭访问 Key；`url` 是部署方设的 `MCP_PUBLIC_URL`，没有设就是 `null`。
+
 ## 3. 协议约定
 
 ### 3.1 无状态信封
@@ -119,7 +131,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 
 | 方法 | 作用 |
 |---|---|
-| `server/discover` | 返回服务名、版本、能力（含可选的 Tasks 扩展）与一段使用说明 |
+| `server/discover` | 返回支持的协议版本、服务名、能力（含可选的 Tasks 扩展）与一段使用说明 |
 | `tools/list` | 列出当前 Key 范围允许的工具、说明、输入 Schema 与输出 Schema |
 | `tools/call` | 调用一个工具 |
 | `tasks/get` | 查询一个 Task（需要 `read`） |
@@ -130,6 +142,10 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 ```json
 {
   "resultType": "complete",
+  "supportedVersions": ["2026-07-28"],
+  "ttlMs": 0,
+  "cacheScope": "private",
+  "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "Plinth", "version": "1"}},
   "serverInfo": {"name": "Plinth", "version": "1"},
   "capabilities": {
     "tools": {},
@@ -139,7 +155,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 }
 ```
 
-`capabilities.extensions` 只在部署启用了 Tasks 扩展时出现；`instructions` 随请求语言。
+`capabilities.extensions` 只在部署启用了 Tasks 扩展时出现；`instructions` 随请求语言。服务名以 `_meta` 里的为准，外层的 `serverInfo` 只为早先的接入方保留。
 
 `tools/list` 的结果：
 
@@ -183,7 +199,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 ```
 
 - `structuredContent` 是机器可读结果；`content` 的第一个文本块是它的 JSON 文本（业务错误时换成错误文案），第二个文本块是一行状态摘要。
-- **业务错误也是成功的调用**：HTTP `200`，`isError: true`，`structuredContent.error = {code, message}`（部分错误带 `retry_after_seconds`），并且同样带状态块。原因写给调用的 Agent 看，可直接转告用户。
+- **业务错误也是成功的调用**：HTTP `200`，`isError: true`，`structuredContent.error = {code, message}`（部分错误带 `retry_after_seconds`），并且同样带状态块。`call_service` 的结果没有 `status`，也没有第二个文本块。原因写给调用的 Agent 看，可直接转告用户。
 - 调用方无法处理的内部错误才是协议错误：HTTP `500`、JSON-RPC `error` 码 `-32603`。
 - 客户端声明了 Tasks 扩展且调用的是会创建 Task 的工具时，结果换成 `CreateTaskResult`（`resultType: "task"`），不含 `content`/`structuredContent`/状态块，见 §5。
 
@@ -213,6 +229,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 | `remove_background` | `generate` | 去背景 |
 | `create_model` | `generate` | 文生 3D / 图生 3D / 多视图生 3D |
 | `process_model` | `generate` | 换贴图、重拓扑、绑骨、动画、格式转换、拆分 |
+| `call_service` | `generate` | 照调用方写的参数运行任意一个服务 |
 
 ### 4.1 只读工具
 
@@ -226,6 +243,12 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 | `available_only` | boolean，可选 | 为 `true` 时只列当前可用的服务 |
 
 结果 `groups[]` 按服务分组（图片、3D 模型、模型加工），每个能力下列出服务：`id`、`provider`、`model`、`available`、`recommended`、`step_cost`（原生单位与名称）、`inputs[]`、`parameters[]`。`inputs` 里含 `mask` 的服务支持图生图蒙版；`parameters` 只列调用方能设置的参数，标了 `advised` 的参数另给 `advice`。
+
+写 `call_service` 的 `input` 需要的信息也在这里（#1496）：
+
+- `inputs[]` 与 `parameters[]` 的 `name` 就是 `input` 的参数名；`required`、`default`、`minimum`、`maximum`、`max_length`、`options`、`integer`、`min_items`、`max_items` 说明取值，`description` 是说明。
+- `inputs[].accepts` 说明接受哪些 ID：`image_id`、`task_id` 或 `model_asset_id`。`same_asset` 为 `true` 时来源必须在同一个资产里，`same_provider` 为 `true` 时来源任务必须由同一家供应商完成。
+- `rules[]` 是参数之间的规则：哪些不能同时给，或 `parameters` 里至少给几个（`minimum`）、最多给几个（`maximum`）。
 
 服务不可用时 `available: false` 会明说，调用时明确拒绝，从不替换成别的模型。
 
@@ -578,6 +601,55 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 
 `too_many_in_flight` 时**用同一个 `idempotency_key` 重试**：这一步已获批准，重试会接着提交；不要换新键，否则会重新排队并占住另一步。放弃重试的话，这一步会作为「已批准、还没有任务」的步数一直占着，直到同一个键被重试。内核在写任务之前就确定、且不建议重试的提交（输入无效、服务未知等）会释放已批准的授权，不占步数。
 
+### 4.4 按服务直接调用：`call_service`
+
+照调用方写的参数运行一个服务（#1496）。先用 `list_services` 找到服务和它的参数，再调用：
+
+```json
+{
+  "service": "<SERVICE_ID>",
+  "input": {"prompt": "a red barrel", "quality": "high"},
+  "asset": "木桶",
+  "idempotency_key": "<UUID>"
+}
+```
+
+| 参数 | 说明 |
+|---|---|
+| `service` | 必填：服务 ID。没有默认服务，也不会换成别的；已停用的服务返回 `service_mismatch`，文案写明接替它的服务 |
+| `input` | 必填：`{参数名: 值}`，提示词、图片和来源也写在这里。没写的参数用服务的默认值 |
+| `idempotency_key` | 必填，规则同 §4.3.8 |
+| `asset` / `project` | 可选，同 §4.3.1 与 §4.3.7 |
+
+结果只有任务本身，没有状态块；用 `get_task` 轮询，用 `get_task_assets` 取文件，用 `get_status` 看步数与余额：
+
+```json
+{"task_id": "<TASK_ID>", "state": "PENDING", "terminal": false, "service": "<SERVICE_ID>", "poll_after_seconds": 5}
+```
+
+同一个键重试拿到的任务已经失败时，另有 `failure`，内容与 `get_task` 的相同。
+
+与其他生成工具不同的地方：
+
+- 不合并项目风格与制作简报里的用途取值，不改写提示词；参考图超过服务的上限时拒绝，不裁掉多出的图。
+- 带蒙版时不替调用方选输出尺寸，没写就用服务的默认尺寸。
+- 改 `advised` 的参数不用写理由；任务记录里写明这个值由外部程序指定。
+
+参数填法：
+
+- 图片参数填图片 ID：`upload_image` 返回的，或本人成功任务的图片产物 ID。
+- 来源参数填本人已成功任务的 ID。`accepts` 含 `model_asset_id` 的参数填任务 ID 时用它的主模型文件，也可以直接填某个模型文件的 ID；任务拆出了多个部件时必须填文件 ID，文案会列出各部件。
+
+不会静默忽略任何参数。下面的情况返回 `invalid_arguments`，写明 `$.input.<参数名>` 与原因，不建任务：
+
+- 服务没有这个参数，或它由平台固定、由平台设置（隐藏的协议字段、来源 URL）。
+- 额外积分的同意参数：是否同意由平台按访问 Key 的规则决定。
+- 这个值会被服务的规则改成别的，或因为其他参数的取值而不会发给服务商。
+
+服务 ID 不存在是 `service_not_found`。值的类型、范围与组合由内核检查，拒绝是 `input_refused`；这个错误目前不一定写出是哪个参数，请对照 `list_services` 检查。
+
+归属、幂等、任务记录、3D 步数模式与 `needs_person` 都和其他生成工具相同。这不是字节级转发：供应商密钥只在服务端，调用方写的是 Product Schema 声明的参数名，不是供应商接口的原始字段。
+
 ## 5. Tasks 扩展
 
 服务端在 `server/discover` 的 `capabilities.extensions` 里声明 `io.modelcontextprotocol/tasks`（部署默认启用；是否提供 `tasks/get`、`tasks/cancel` 由 Catalog 的 `mcp_public.tasks.methods` 决定）。
@@ -672,7 +744,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 
 ### 6.1 位置与形状
 
-每个 `tools/call` 的响应——包括 `isError: true` 的业务错误——在 `structuredContent` 的固定键 `status` 下带一个状态块，并在文本内容末尾追加一行状态摘要。它只在普通工具结果里出现；`CreateTaskResult` 不带，`tasks/get` 的 `result` 或 `error.data.status` 里带。
+除 `call_service` 外，每个 `tools/call` 的响应——包括 `isError: true` 的业务错误——在 `structuredContent` 的固定键 `status` 下带一个状态块，并在文本内容末尾追加一行状态摘要。它只在普通工具结果里出现；`CreateTaskResult` 不带，`tasks/get` 的 `result` 或 `error.data.status` 里带。
 
 示例：
 
@@ -822,7 +894,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 | `invalid_arguments` | 参数无效，Message 写明 `$.路径` 或可用值 |
 | `task_not_found` / `asset_not_found` / `image_not_found` | 任务、资产或图片不存在或不属于本人 |
 | `step_cap_reached` / `needs_person` / `too_many_in_flight` | 3D 步数上限 / 需要真人 / 进行中任务已满 |
-| `service_unavailable` / `service_mismatch` / `no_service` | 服务不可用 / 不匹配 / 没有可用服务 |
+| `service_unavailable` / `service_mismatch` / `no_service` / `service_not_found` | 服务不可用 / 不匹配 / 没有可用服务 / 没有这个服务（只有 `call_service`） |
 | `input_refused` / `source_not_found` / `source_not_ready` / `source_incompatible` | 输入被服务拒绝 / 来源任务问题 |
 | `asset_name_invalid` / `asset_project_mismatch` / `project_not_found` | 资产名与项目问题 |
 | `idempotency_conflict` / `in_progress` | 幂等键冲突 / 同键请求处理中 |
@@ -1032,6 +1104,37 @@ curl -sS -o model.glb '<SIGNED_DOWNLOAD_URL>'
 
 `tasks/cancel` 同理，只把方法换成 `tasks/cancel`；它需要 `generate` 范围。
 
+### 9.8 在 opencode 里使用
+
+1. 在账户设置里创建一把有 `generate` 范围的访问 Key，复制明文（只显示一次）。
+2. 把下面的 JSON 写进 opencode 的配置文件（项目目录的 `opencode.json`，或全局配置），把地址换成部署方给的完整 MCP 地址，把 `<KEY>` 换成你的 Key。
+3. 重启 opencode，让它列出工具；先让它调 `list_services`，再用 `call_service` 或其他生成工具。
+
+需要 opencode V2：2.4.0 以上，或像下面这样写明 `protocol`。
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "plinth": {
+        "type": "remote",
+        "url": "https://<your-host>/mcp",
+        "protocol": "2026-07-28",
+        "oauth": false,
+        "headers": {"Authorization": "Bearer <KEY>"}
+      }
+    }
+  }
+}
+```
+
+- `oauth` 写 `false`：本服务只认 Key，没有 OAuth 登录。
+- `protocol` 写明协议版本；2.4.0 以上的版本会自己探测，可以不写。
+- opencode V1 只会旧的 `initialize` 握手，连不上，请升级到 V2。
+- 外部调用没有批准卡，付费步骤会直接扣费；想限制 3D，在账户设置里把 MCP 步数模式改成每个资产最多 N 步。
+- Key 写在配置文件里，不要把这个文件提交到公开仓库。
+
 ## 10. 平台内端点与外部监听的区别
 
 | 项目 | 平台内 MCP（`POST /api/v1/mcp`） | 外部 MCP 监听 |
@@ -1040,7 +1143,7 @@ curl -sS -o model.glb '<SIGNED_DOWNLOAD_URL>'
 | 路由 | 挂主 Web 服务 | 独立端口，只挂三条路由 |
 | 工具错误 | 折成一个协议错误 | `isError: true` 的工具结果，写给调用的 Agent |
 | 结构化输出 | 无 | `structuredContent` + 声明的 `outputSchema` |
-| 工具范围 | 只读预置 | 只读 + 上传 + 生成/加工 |
+| 工具范围 | 只读预置 | 只读 + 上传 + 生成/加工 + 按服务直接调用 |
 | Tasks 扩展 | 无 | 可选 |
 
 外部客户端不要使用平台内端点；主 Web 服务也不接受访问 Key。
@@ -1050,7 +1153,7 @@ curl -sS -o model.glb '<SIGNED_DOWNLOAD_URL>'
 接入方能否连上，取决于部署方是否配置了以下各项（细节见 [部署文档](deployment.md) §6 与 [架构文档](architecture/08-product-interaction.md) 的「对外 MCP 监听」）：
 
 - Catalog 的 `application.mcp_public.enabled` 为真，且运行设置给了监听地址；缺一个都不监听。
-- 监听地址与主 Web 服务不同；没有 TLS，需要对公网开放时由部署方加证书或 TLS 终结。
+- 监听地址与主 Web 服务不同；没有 TLS，需要对公网开放时由部署方加 TLS 终结，设 `MCP_PUBLIC_URL`，并把该代理写进 `TRUSTED_PROXY_CIDRS`。
 - `application.access_keys` 已声明，访问 Key 才能签发；限流是否声明、额度多少也由这里决定。
 - 签名下载需要运行配置同时具备 `PUBLIC_BASE_URL` 与 `ASSET_SIGNING_KEY`；没有时 `signed: true` 返回 `signed_download_unavailable`。
 - 自定义 Catalog 可以调整工具清单、参数、文案、分页、限流与签名有效期；以实际部署的 `tools/list`、`list_services` 与错误文案为准。
