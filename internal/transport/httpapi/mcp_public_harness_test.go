@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -60,6 +61,26 @@ func harnessLogger(t *testing.T) *slog.Logger {
 	harnessLogs.Store(t, buffer)
 	t.Cleanup(func() { harnessLogs.Delete(t) })
 	return slog.New(slog.NewTextHandler(buffer, nil))
+}
+
+// harnessMCPRuntime is how a test's server sees the process around it: the
+// external listener and the proxies it trusts. Set it before the server is built.
+type harnessMCPRuntime struct {
+	public  httpapi.MCPPublicRuntime
+	proxies []netip.Prefix
+}
+
+var harnessMCPRuntimes sync.Map
+
+func setMCPRuntime(t *testing.T, runtime harnessMCPRuntime) {
+	harnessMCPRuntimes.Store(t, runtime)
+	t.Cleanup(func() { harnessMCPRuntimes.Delete(t) })
+}
+
+func mcpRuntimeOf(t *testing.T) harnessMCPRuntime {
+	stored, _ := harnessMCPRuntimes.Load(t)
+	runtime, _ := stored.(harnessMCPRuntime)
+	return runtime
 }
 
 // mcpClock is the balance cache's time source in the harness.
@@ -343,11 +364,17 @@ func newMCPFixture(t *testing.T, readers map[string]provideraccounts.BalanceRead
 // default one.
 func newMCPFixtureWithCatalog(t *testing.T, readers map[string]provideraccounts.BalanceReader, override *catalog.Catalog, customize ...func(*catalog.ApplicationSchema)) *mcpFixture {
 	t.Helper()
+	return newMCPFixtureWithProviders(t, readers, override, nil, customize...)
+}
+
+// newMCPFixtureWithProviders also replaces the adapters of the named keys.
+func newMCPFixtureWithProviders(t *testing.T, readers map[string]provideraccounts.BalanceReader, override *catalog.Catalog, adapters map[string]generation.ProviderPort, customize ...func(*catalog.ApplicationSchema)) *mcpFixture {
+	t.Helper()
 	var databasePath string
 	// Only a deployment Bearer token answers on the main server, so a key that
 	// reaches it is refused for being a key and not taken for the development
 	// identity.
-	module, web, _, _ := newHTTPHarnessWithCatalogOverride(t, []string{"user"},
+	module, web, _, _ := newHTTPHarnessWithCatalogAndProviders(t, []string{"user"},
 		func(application *catalog.ApplicationSchema) {
 			for _, change := range customize {
 				change(application)
@@ -359,7 +386,7 @@ func newMCPFixtureWithCatalog(t *testing.T, readers map[string]provideraccounts.
 				t.Fatal(err)
 			}
 			config.Fallback = bearer
-		}, nil, readers, override,
+		}, nil, readers, override, adapters,
 		func(_ *testing.T, path string) { databasePath = path })
 	value, found := mcpFixtures.Load(module)
 	if !found {

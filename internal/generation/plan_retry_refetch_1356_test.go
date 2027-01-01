@@ -159,7 +159,7 @@ func TestAnApprovedPlanRetryIsHeldAfterItsFailedTaskWasDeleted1356(t *testing.T)
 				done := make(chan error, 1)
 				go func() { done <- plans.Run(running) }()
 				stored := before
-				for deadline := time.Now().Add(10 * time.Second); err == nil && stored.Version == before.Version && time.Now().Before(deadline); {
+				for deadline := time.Now().Add(time.Minute); err == nil && stored.Version == before.Version && time.Now().Before(deadline); {
 					time.Sleep(5 * time.Millisecond)
 					stored, err = h.repository.GetProcessingPlan(ctx, "owner-a", plan.ID)
 				}

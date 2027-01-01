@@ -33,7 +33,10 @@ type Config struct {
 	Address            string
 	// MCPPublicAddress is where the external MCP listener (#332) listens; empty
 	// means it does not run.
-	MCPPublicAddress          string
+	MCPPublicAddress string
+	// MCPPublicURL is the public address of that listener, such as
+	// https://host/mcp (#1496); empty when the deployment names none.
+	MCPPublicURL              string
 	DatabasePath              string
 	StorageRoot               string
 	WebAssetsRoot             string
@@ -129,7 +132,8 @@ func LoadConfig() (Config, error) {
 // runtimeWiringSettingNames 是 Go 运行时按名字直接消费的设置名单：
 // 核心接线字面量 + Schema 声明的 Chat Agent 设置引用。名单与默认
 // Catalog 的声明一致性由 config 测试守卫；Provider 连接设置不在此列，
-// 由 provider_connections 的 base_url_setting/api_key_setting 引用解析。
+// 由 provider_connections 的 base_url_setting/api_key_setting 引用解析；
+// mcp_public_url 也不在此列：早于它的自定义 Catalog 没有声明，照样启动（#1496）。
 func runtimeWiringSettingNames(schema catalog.ApplicationSchema) []string {
 	return []string{
 		"address",
@@ -205,6 +209,7 @@ func loadConfigFromSchema(
 		Environment:               environment,
 		Address:                   values["address"],
 		MCPPublicAddress:          strings.TrimSpace(values["mcp_public_listen_addr"]),
+		MCPPublicURL:              strings.TrimSpace(values["mcp_public_url"]),
 		DatabasePath:              values["database_path"],
 		StorageRoot:               values["storage_root"],
 		WebAssetsRoot:             values["web_assets_root"],

@@ -72,7 +72,7 @@ func TestOpenPreviewQueuesALargeFileBehindTheGateBeforeReadingIt(t *testing.T) {
 		if !generation.IsCode(got.err, generation.ErrUnavailable) {
 			t.Fatalf("a canceled wait is unavailable, not a refusal: %v", got.err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("canceled preview did not return")
 	}
 	if body.closed != 1 {
@@ -105,7 +105,7 @@ func TestOpenPreviewDoesNotQueueASmallFile(t *testing.T) {
 			t.Fatal(got.err)
 		}
 		got.preview.Close()
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("a small preview waited for a slot")
 	}
 }

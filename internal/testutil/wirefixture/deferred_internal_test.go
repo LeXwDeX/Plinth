@@ -211,7 +211,7 @@ func TestDeferredRawAndCallbacksReleasedOnEveryExit(t *testing.T) {
 					_ = r.Release()
 				} else {
 					cancel()
-					deadline := time.After(time.Second)
+					deadline := time.After(time.Minute)
 					for {
 						d := r.deferred
 						d.mu.Lock()

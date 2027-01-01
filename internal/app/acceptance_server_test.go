@@ -954,7 +954,7 @@ func TestAcceptanceServer(t *testing.T) {
 	go func() { done <- application.Run(ctx) }()
 	client := &http.Client{Timeout: time.Second}
 	ready := false
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(5 * time.Minute)
 	for time.Now().Before(deadline) {
 		response, err := client.Get("http://" + m.Address + application.schema.Runtime.HTTP.Routes.Readiness)
 		if err == nil {

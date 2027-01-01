@@ -18,7 +18,7 @@
 
 | Provider / API | real | constructed | gap | 合计 | 最近一次真实调用 |
 |---|---|---|---|---|---|
-| `tripo/v3` | 27 | 41 | 2 | 70 | 2026-11-25 |
+| `tripo/v3` | 27 | 42 | 2 | 71 | 2026-11-25 |
 | `openai/v1` | 5 | 17 | 0 | 22 | 2026-11-25 |
 | `meshy/openapi-v1` | 25 | 32 | 1 | 58 | 2026-11-25 |
 | `meshy/openapi-v2` | 7 | 37 | 6 | 50 | 2026-11-24 |
@@ -28,8 +28,8 @@
 | `gemini/generate-content-v1beta` | 2 | 9 | 3 | 14 | 2026-12-10 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 7 | 0 | 10 | 2026-11-23 |
-| `bailian/compatible-mode-v1` | 3 | 7 | 0 | 10 | 2026-12-31 |
-| 合计 | 93 | 197 | 22 | 312 | 2026-12-31 |
+| `bailian/compatible-mode-v1` | 3 | 8 | 0 | 11 | 2026-12-31 |
+| 合计 | 93 | 199 | 22 | 314 | 2026-12-31 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -450,6 +450,16 @@
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/tripo-v3-rigging-v3.candidate.json`（2026-10-29，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/evidence-305-rig-convert.candidate.json`（2026-11-16，captured，app_revision `unknown`，catalog_revision `unknown`）
 - 样本：`internal/testutil/fakeupstream/tripo/v3/testdata/evidence-577-real-round.candidate.json`（2026-11-24，captured，app_revision `b705f2032096c5c90cbbd180ead4f592dbf6b4ee`，catalog_revision `unknown`）
+
+#### `tripo-v3/source-limits` · request-validation · constructed
+
+- 端点：`POST /models/texture`、`POST /animations/rig`、`POST /animations/rig-check`、`POST /mesh/segment`、`POST /mesh/decimate`、`POST /models/convert`
+- 行为：来源模型超过 150 MB（按 150000000 字节）时拒绝创建；绑骨的来源另按 100000 个三角面拒绝。task_id 与本 fake 的产物 URL 按交付文件的实际字节与面数判断，file_token 按上传时的字节与 GLB 面数判断；三种写法都答 400/code 1004，不建任务、不计费。外部 URL 与不是本 fake 发出的 file_token 无法测量，照旧放行（source_limits.go）。
+- 依据：https://developers.tripo3d.ai/en/docs/animations-rig（Input：GLB、FBX、OBJ、STL，150 MB，100,000 faces；2027-01-01 读取）
+- 依据：https://developers.tripo3d.ai/en/docs/error-handling（Error handling：400/1004 参数不可用）
+- 核对日期：2027-01-01
+- 没有真实样本的原因：没有用超限模型真实请求过；3D 只用 fake
+- 备注：150 MB 与绑骨 10 万面是官方写明的上限；超限时的 HTTP 状态、错误码和 message 文档未写明，这里沿用官方对不可用参数的 400/1004，message 是 fake 自拟。150 MB 按十进制还是二进制字节计，文档也未写明，取较小的一个。场景词 dense-model 让生成任务交付 121032 面的 GLB，用于端到端验证绑骨上限。
 
 #### `tripo-v3/rig-request-values` · request-validation · constructed
 
@@ -2765,7 +2775,17 @@
 - 依据：https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference（OpenAI 兼容：请求体（没有 mask 参数））
 - 核对日期：2026-12-31
 - 没有真实样本的原因：只有一次观测且没有留下可入库的样本
-- 备注：观测：mask 为 data URI、透明处为重绘区，答 200，圈内没有变化，改动落在别处。请求经模型网关，不排除网关先去掉了该字段，所以不能断定百炼直连时也忽略。Catalog 不提供 mask。同日对网关的 /images/edits（multipart）得到的 400 是网关自己的路由拒绝，不是百炼的回复，不作依据。
+- 备注：观测：mask 为 data URI、透明处为重绘区，答 200，圈内没有变化，改动落在别处。请求经模型网关，不排除网关先去掉了该字段，所以不能断定百炼直连时也忽略。平台不发 mask 字段，蒙版改作第二张参考图发送，见 bailian-compatible-mode-v1/mask-as-reference。同日对网关的 /images/edits（multipart）得到的 400 是网关自己的路由拒绝，不是百炼的回复，不作依据。
+
+#### `bailian-compatible-mode-v1/mask-as-reference` · artifact-shape · constructed
+
+- 端点：`POST /images/generations`
+- 行为：第二张参考图是第一张的蒙版时按蒙版改图：它不透明、只有黑白两色且两色都有、与第一张同尺寸，并且提示词含「蒙版」或 mask。结果按请求 size 画第一张图，只在白色区域画渐变，其余位置每通道偏离 1 至 2，用来检验平台合成。带 alpha、尺寸不同、含其他颜色或提示词没有提到蒙版时不报错，按普通多参考图出图，照常计量。蒙版计入 input_image_count。
+- 依据：2026-12-31 经模型网关的一次真实图生图观测（#1483），没有保留响应 JSON，未入库
+- 依据：https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference（OpenAI 兼容：image（多张参考图，提示词里按顺序指代；没有蒙版说明））
+- 核对日期：2026-12-31
+- 没有真实样本的原因：只有一次观测且没有留下可入库的样本；圈内画什么、圈外偏离多少由模型决定
+- 备注：观测：1024x1536、原图在前蒙版在后、consistent_edit=true、force_rgba=false 时，改动落在白色区域内。不合规的蒙版真实服务怎样理解没有试过，只知道它不校验；平台在提交前保证发出的蒙版合规。
 
 #### `bailian-compatible-mode-v1/consistent-edit-rgb` · request-validation · constructed
 

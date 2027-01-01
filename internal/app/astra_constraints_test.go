@@ -301,7 +301,7 @@ func TestSessionOnTheAstraConnectionRunsAnAgentTurnOnTheResponsesWire(t *testing
 		`{"content":"which models do I have? `+openaiv1.ToolMarkerFor("list_session_models", "")+`"}`, http.StatusAccepted)
 
 	var content string
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(5 * time.Minute)
 	for time.Now().Before(deadline) {
 		listed := appChatRequest(application.server.Handler, http.MethodGet, "/api/chat/sessions/"+sessionID+"/messages", "")
 		var current []map[string]any

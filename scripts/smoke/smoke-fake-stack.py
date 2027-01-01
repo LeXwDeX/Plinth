@@ -89,7 +89,7 @@ smoke-l5-meshy-endpoints.py, smoke-l5-hyper3d.py and smoke-l5-tripo-endpoints.py
 with the fake target shape and no live switch: every Meshy, Rodin and Tripo API function once through prepare, grants
 and tasks (the Tripo chain with a ceiling above its whole price; they are in the full run, not in the gate subset);
 "mcp" runs the external MCP listener's generation loop on the main stack (access key, upload, image-to-3D, the twelve
-files, keyed and signed downloads, inspect_model, remesh); the listener binds loopback port 19413
+files, keyed and signed downloads, inspect_model, remesh, call_service once for 2D and once for 3D); the listener binds loopback port 19413
 (FAKE_STACK_MCP_PORT) and the run still proves zero real upstream requests;
 "model-convert" the free local conversions of a static model (no upstream): an uploaded GLB through
 local/static-glb/to-gltf and that Task through local/static-gltf/to-glb, the round trip keeping the triangles,
@@ -1768,6 +1768,19 @@ def scenario_mcp(api, mcp_base):
     wanted = {"upload_image", "create_model", "process_model", "get_task", "get_task_assets", "inspect_model", "get_status"}
     record("mcp tools/list lists the generated-work tools", status == 200 and wanted <= names, f"status {status}, {len(names)} tools")
 
+    # #1496: the overview fits a model's context; one named service comes in full.
+    overview, capability, detail = (mcp.tool("list_services", arguments) for arguments in
+                                    ({}, {"capability": "image-to-3d"}, {"service": MESHY_IMAGE_TO_3D}))
+    sizes = [len("".join(answer["text"][:1]).encode()) for answer in (overview, capability, detail)]
+    told = [service for group in detail["structured"].get("groups") or [] for entry in group["capabilities"] for service in entry["services"]]
+    record("mcp list_services is an overview first and one service in full",
+           0 < sizes[0] <= 25 * 1024 and 0 < sizes[1] <= 30 * 1024 and "service" in (overview["structured"].get("hint") or "")
+           and [service.get("id") for service in told] == [MESHY_IMAGE_TO_3D] and bool(told[0].get("rules"))
+           and any("options" in parameter for parameter in told[0]["parameters"]), f"bytes {sizes}")
+    unknown = mcp.tool("list_services", {"service": "no/such/service"})
+    record("mcp list_services names an unknown service", unknown["is_error"] and "no/such/service" in "".join(unknown["text"]),
+           str((unknown["structured"].get("error") or {}).get("code")))
+
     status, _headers, raw = mcp.call("server/discover", {})
     discover_capabilities = {}
     try:
@@ -2012,6 +2025,26 @@ def scenario_mcp(api, mcp_base):
         record("mcp tasks/cancel on a terminal task says so",
                status == 200 and again.get("alreadyTerminal") is True,
                f"status {status}, already {again.get('alreadyTerminal')}")
+
+    # call_service (#1496): one 2D and one 3D service, run with the input as written.
+    for label, service, values in (
+            ("2D", "openai/gpt-image-2/text-to-image", {"prompt": "call_service smoke", "quality": "low"}),
+            ("3D", MESHY_IMAGE_TO_3D, {"reference_assets": [image_id], "target_polycount": 20000})):
+        request = {"service": service, "input": values, "asset": asset + "-direct", "idempotency_key": "mcp-call-" + uuid.uuid4().hex}
+        called = mcp.tool("call_service", request)
+        answer = called["structured"]
+        record(f"mcp call_service starts the {label} service and answers the Task only",
+               not called["is_error"] and answer.get("service") == service and "status" not in answer and len(called["text"]) == 1,
+               f"status {called['http_status']}, fields {sorted(answer)}")
+        called_view, _last = mcp_wait_task(mcp, answer.get("task_id") or "")
+        again_id = mcp.tool("call_service", request)["structured"].get("task_id")
+        record(f"mcp call_service {label} task reaches SUCCEEDED and a retry finds it",
+               called_view.get("state") == "SUCCEEDED" and again_id == answer.get("task_id"), f"state {called_view.get('state')}")
+    refused = mcp.tool("call_service", {"service": MESHY_IMAGE_TO_3D, "asset": asset + "-direct", "idempotency_key": "mcp-call-" + uuid.uuid4().hex,
+                                        "input": {"reference_assets": [image_id], "authorize_extra_credits": True}})
+    steps = (mcp.tool("get_status")["structured"].get("status") or {}).get("total_used_steps")
+    record("mcp call_service names a parameter it does not take and counts one 3D step",
+           refused["is_error"] and "authorize_extra_credits" in "".join(refused["text"]) and steps == 3, f"total steps {steps}")
 
 
 def scenario_endpoint_script(api, label, script, extra=()):

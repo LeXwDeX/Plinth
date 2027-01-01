@@ -385,13 +385,30 @@ describe('a plan stopped by a failed checkpoint (#251)', () => {
     step({ capability: 'remesh', state: 'SUCCEEDED', failure: 'plan_checkpoint_failed', resumable: false,
       checkpoint: { state: 'failed', checks: [{ check: 'triangles', maximum: 60000 }],
         results: [{ check: 'triangles', status: 'fail', actual: 100000 }] } }),
-    step({ capability: 'rigging', state: 'PENDING', failure: undefined, resumable: false }),
+    step({ capability: 'rigging', state: 'PENDING', failure: undefined, resumable: false, prepared_input_id: undefined, prepared_input_hash: undefined }),
   ]);
 
   it('names the failed checkpoint step and keeps the model held', () => {
     expect(checkpointStopsPlan(stopped())).toBe(true);
     expect(failedCheckpointStep(stopped())?.capability).toBe('remesh');
     expect(checkpointStopsPlan(plan())).toBe(false);
+  });
+
+  it('may be ended while nothing is under way or unknown (#1490)', async () => {
+    expect(planCanEnd(stopped())).toBe(true);
+    const [checked, next] = stopped().steps;
+    expect(planCanEnd({ ...stopped(), steps: [checked, { ...next, state: 'SKIPPED' }, next] })).toBe(true);
+    // Nothing is left to run: continuing finishes the plan for free, and the server refuses to end it.
+    expect(planCanEnd({ ...stopped(), steps: [checked] })).toBe(false);
+    expect(planCanEnd({ ...stopped(), steps: [checked, { ...next, state: 'SKIPPED' }] })).toBe(false);
+    for (const open of [{ state: 'RUNNING' }, { state: 'PAUSED', failure: 'plan_submit_unreconciled' }, { submission_uncertain: true }, { task_id: 't2' }, { prepared_input_id: 'p2' }]) {
+      expect(planCanEnd({ ...stopped(), steps: [checked, { ...next, ...open }] })).toBe(false);
+    }
+    const ended = { ...stopped(), state: 'FAILED', version: 4, failure: 'plan_ended' };
+    const api = recorder({ POST: { ok: true, json: ended } });
+    await expect(endProcessingPlan(schema, stopped(), api.fetcher)).resolves.toEqual(ended);
+    expect(api.calls[0].body).toEqual({ expected_plan_version: stopped().version, expected_offering_revision: checked.revision, end_plan: true });
+    await expect(endProcessingPlan(schema, stopped(), recorder({ POST: { ok: false, status: 409, json: { detail: 'why' } } }).fetcher)).rejects.toThrow('why');
     expect(planHoldsModel(stopped())).toBe(true);
   });
 

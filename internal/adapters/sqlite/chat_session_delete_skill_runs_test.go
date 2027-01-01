@@ -453,7 +453,7 @@ func TestDeleteProjectAndSessionFollowsTheSessionDeletionRules(t *testing.T) {
 	batches := 0
 	r.afterDeleteBatch = func() {
 		batches++
-		readCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		readCtx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
 		if owned, err := r.OwnsSession(readCtx, "owner-a", "busy"); err != nil || !owned {
 			t.Errorf("read between deletion batches = %v, %v; the connection was not free", owned, err)

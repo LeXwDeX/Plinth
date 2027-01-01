@@ -30,6 +30,9 @@ const (
 	MCPToolRemoveBackground = "remove_background"
 	MCPToolCreateModel      = "create_model"
 	MCPToolProcessModel     = "process_model"
+	// MCPToolCallService runs any service with the input the caller wrote
+	// (#1496).
+	MCPToolCallService = "call_service"
 )
 
 // MCPPublicToolNames is the tools the code implements, in declaration order.
@@ -39,6 +42,7 @@ func MCPPublicToolNames() []string {
 		MCPToolInspectModel,
 		MCPToolInspectImage,
 		MCPToolUploadImage, MCPToolGenerateImage, MCPToolRemoveBackground, MCPToolCreateModel, MCPToolProcessModel,
+		MCPToolCallService,
 	}
 }
 
@@ -220,7 +224,8 @@ type MCPPublicServiceGroup struct {
 
 // MCPPublicTool declares one tool. InputSchema describes the arguments (closed
 // objects only); OutputSchema describes the tool's own result. The status
-// block is added to the served output schema under StatusBlock.Key.
+// block is added to the served output schema under StatusBlock.Key, unless the
+// tool leaves it out.
 type MCPPublicTool struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -233,6 +238,9 @@ type MCPPublicTool struct {
 	Capabilities []schemacontract.Capability `json:"capabilities,omitempty"`
 	InputSchema  json.RawMessage             `json:"input_schema"`
 	OutputSchema json.RawMessage             `json:"output_schema"`
+	// OmitStatusBlock answers without the status block and its summary line
+	// (#1496). Only call_service may declare it.
+	OmitStatusBlock bool `json:"omit_status_block,omitempty"`
 }
 
 // MCPPublicStatusBlock declares the facts every tool response carries so the
@@ -366,6 +374,15 @@ type MCPPublicMessages struct {
 	// server prefixes each with the JSON path it names, such as "$.images: ";
 	// ToolNotOffering carries {capability}, PurposeUnknown {purposes}.
 	InvalidDetails MCPPublicInvalidDetails `json:"invalid_details"`
+	// The texts of call_service (#1496), required only with the tool.
+	// ServiceNotFound carries {service}; CallerSetReason is frozen as the reason
+	// of an advised parameter the caller wrote.
+	ServiceNotFound string `json:"service_not_found,omitempty"`
+	CallerSetReason string `json:"caller_set_reason,omitempty"`
+	// ServicesHint says in a summary of list_services how to get the details
+	// (#1496). It and ServiceNotFound are required when the tool declares the
+	// service argument; without the argument the listing is never a summary.
+	ServicesHint string `json:"services_hint,omitempty"`
 }
 
 // MCPPublicInvalidDetails words why an argument of a tool call was refused.
@@ -390,15 +407,30 @@ type MCPPublicInvalidDetails struct {
 	ImageOrTaskIDMissing      string `json:"image_or_task_id_missing"`
 	AssetIDNeedsTaskID        string `json:"asset_id_needs_task_id"`
 	PurposeWithInputChecklist string `json:"purpose_with_input_checklist"`
+	// Why call_service refuses a member of input (#1496), required only with the
+	// tool. InputFixed and InputOverridden carry {value}, InputSourceParts {parts}.
+	InputUnknown            string `json:"input_unknown,omitempty"`
+	InputFixed              string `json:"input_fixed,omitempty"`
+	InputClosed             string `json:"input_closed,omitempty"`
+	InputConsent            string `json:"input_consent,omitempty"`
+	InputOverridden         string `json:"input_overridden,omitempty"`
+	InputNotApplied         string `json:"input_not_applied,omitempty"`
+	InputSourceMissing      string `json:"input_source_missing,omitempty"`
+	InputSourceIncompatible string `json:"input_source_incompatible,omitempty"`
+	InputSourceParts        string `json:"input_source_parts,omitempty"`
 }
 
 // ToolOutputSchema is the output schema a tool is served with: its own result
-// schema with the status block under the Schema's key, required. A caller gets
+// schema with the status block under the Schema's key, required, or its own
+// schema alone when the tool leaves the block out. A caller gets
 // an error when the tool is not declared or a stored schema is not an object.
 func (m MCPPublicSchema) ToolOutputSchema(name string) (json.RawMessage, bool, error) {
 	for _, tool := range m.Tools {
 		if tool.Name != name {
 			continue
+		}
+		if tool.OmitStatusBlock {
+			return tool.OutputSchema, true, nil
 		}
 		var output map[string]any
 		if err := json.Unmarshal(tool.OutputSchema, &output); err != nil {

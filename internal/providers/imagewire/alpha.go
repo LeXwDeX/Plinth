@@ -7,10 +7,7 @@ import (
 	"fmt"
 	"image"
 	_ "image/gif"
-	"image/jpeg"
-	"image/png"
 	"io"
-	"path"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/assets/imagefit"
@@ -67,39 +64,16 @@ func flattenAlpha(request generation.StartRequest, data []byte, asset generation
 	if opaque, ok := source.(interface{ Opaque() bool }); ok && opaque.Opaque() {
 		return data, asset, nil
 	}
-	flat := imagefit.Flatten(source, background)
-	var encoded bytes.Buffer
-	if err := png.Encode(&encoded, flat); err != nil {
+	_, _, masked := sentPicture(request, input, schema.SemanticMask)
+	encoded, mediaType, smallest, err := encodeFlat(imagefit.Flatten(source, background), p, !(masked && index == 0))
+	if err != nil {
 		return nil, asset, err
 	}
-	mediaType, extension, smallest := "image/png", ".png", encoded.Len()
-	_, _, masked := sentPicture(request, input, schema.SemanticMask)
-	if imagefit.Accepts(p.MediaTypes, "image/jpeg") && !(masked && index == 0) {
-		for _, quality := range flattenedJPEGQualities {
-			if int64(encoded.Len()) <= p.MaxBytes {
-				break
-			}
-			encoded.Reset()
-			if err := jpeg.Encode(&encoded, flat, &jpeg.Options{Quality: quality}); err != nil {
-				return nil, asset, err
-			}
-			mediaType, extension, smallest = "image/jpeg", ".jpg", min(smallest, encoded.Len())
-		}
-	}
-	if int64(encoded.Len()) > p.MaxBytes {
-		values := schema.InputRefusalValues{Label: strings.TrimSpace(p.Label), Index: int64(index + 1),
-			Size: schema.SizeText(int64(smallest), true), Limit: schema.SizeText(p.MaxBytes, false)}
-		return nil, asset, inputLimitRefusal(request.Offering, schema.InputRefusalImageFlattenedTooLarge, values,
-			fmt.Sprintf("第 %d 张图片铺上底色后为 %s，超过 %s 上限", values.Index, values.Size, values.Limit))
+	if int64(len(encoded)) > p.MaxBytes {
+		return nil, asset, flattenedTooLarge(request.Offering, p, index, smallest)
 	}
 	// The wire carries a new picture: say what it is, and claim no digest of the stored one.
-	asset.MediaType = mediaType
-	asset.Size = int64(encoded.Len())
-	asset.SHA256 = ""
-	if name := strings.TrimSpace(asset.OriginalFilename); name != "" {
-		asset.OriginalFilename = strings.TrimSuffix(name, path.Ext(name)) + extension
-	}
-	return encoded.Bytes(), asset, nil
+	return encoded, renamedAsset(asset, mediaType, len(encoded)), nil
 }
 
 // overFlattenPixels is the alpha_flatten pixel bound: a non-JPEG source over
@@ -157,8 +131,8 @@ func checkInputLimits(
 			sent = sent[:1]
 		}
 		label := strings.TrimSpace(p.Label)
-		for _, asset := range sent {
-			if p.MaxBytes > 0 && asset.Size > p.MaxBytes {
+		for index, asset := range sent {
+			if p := storedLimit(offering, p, input, index); p.MaxBytes > 0 && asset.Size > p.MaxBytes {
 				values := schema.InputRefusalValues{Label: label, Size: schema.SizeText(asset.Size, true), Limit: schema.SizeText(p.MaxBytes, false)}
 				// The image text tells the person to shrink a picture; any
 				// other file (a Hyper3D source model) gets the source text.
@@ -186,10 +160,12 @@ func checkInputLimits(
 				// An empty picture is not over the limit; it cannot be sent.
 				return inputLimitRefusal(offering, schema.InputRefusalInvalid, schema.InputRefusalValues{Label: label}, "图片尺寸无效")
 			}
-			values := schema.InputRefusalValues{Label: label, Width: int64(config.Width), Height: int64(config.Height), MaxPixels: policy.MaxPixels}
-			return inputLimitRefusal(offering, schema.InputRefusalImagePixels, values,
-				fmt.Sprintf("图片为 %dx%d，超过 %d 像素上限", config.Width, config.Height, policy.MaxPixels))
+			return inputPixelRefusal(offering, label, config, policy.MaxPixels)
 		}
+	}
+	var protocol Protocol
+	if json.Unmarshal(offering.ProviderOptions, &protocol) == nil && maskReference(offering, input, assets, protocol) != nil {
+		return checkMaskReference(ctx, offering, input, assets, resolver)
 	}
 	return nil
 }
@@ -206,7 +182,7 @@ func inputLimitRefusal(offering generation.Offering, reason schema.InputRefusalR
 	if values.Label != "" {
 		diagnostic = "「" + values.Label + "」的" + fact
 	} else if reason == schema.InputRefusalImageTooLarge || reason == schema.InputRefusalImagePixels ||
-		reason == schema.InputRefusalImageFlattenedTooLarge {
+		reason == schema.InputRefusalImageFlattenedTooLarge || reason == schema.InputRefusalMaskedPicture || reason == schema.InputRefusalParameter {
 		reason, values = schema.InputRefusalParameters, schema.InputRefusalValues{}
 	}
 	if refusal := offering.ExecutionMessages.InputRefusal(reason, values); refusal != nil {

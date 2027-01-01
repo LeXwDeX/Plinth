@@ -100,7 +100,7 @@ func newSkillRig(t *testing.T) *skillRig {
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(30 * time.Second):
+		case <-time.After(time.Minute):
 			t.Error("Run did not return after the shutdown")
 		}
 		_ = rig.app.generation.Close()

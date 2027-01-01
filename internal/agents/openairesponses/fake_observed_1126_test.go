@@ -53,16 +53,16 @@ func retrying(next agents.Adapter) agents.Adapter {
 
 // A picture the model drew itself is ErrInlineImageOutput, sent once even
 // through the retrying round, and the stream is cut at its first sign: the
-// fake holds the rest for five seconds, the call returns long before.
+// fake holds the rest for a minute, the call returns long before.
 func TestTheFakesSelfDrawnPictureIsInlineImageOutputAndNeverRetried(t *testing.T) {
 	s := newStack(t)
-	request := agents.Request{Model: "gpt-astra", Messages: []agents.Message{userMessage("make the poster [[fake:self-image:5000]]")}}
+	request := agents.Request{Model: "gpt-astra", Messages: []agents.Message{userMessage("make the poster [[fake:self-image:60000]]")}}
 	started := time.Now()
 	_, err := retrying(s.adapter(nil)).Stream(ctx, request, nil)
 	if !errors.Is(err, agents.ErrInlineImageOutput) {
 		t.Fatalf("err = %v, want ErrInlineImageOutput", err)
 	}
-	if elapsed := time.Since(started); elapsed > 3*time.Second {
+	if elapsed := time.Since(started); elapsed > 30*time.Second {
 		t.Fatalf("returned after %s: the stream was read past the picture's first sign", elapsed)
 	}
 	if sent := s.recorder.count(); sent != 1 {

@@ -2,6 +2,7 @@ package catalog_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,7 +51,7 @@ func TestDefaultMCPPublicLoadsAndStaysServerSide(t *testing.T) {
 		wantScope := "read"
 		switch tool.Name {
 		case catalog.MCPToolUploadImage, catalog.MCPToolGenerateImage, catalog.MCPToolRemoveBackground,
-			catalog.MCPToolCreateModel, catalog.MCPToolProcessModel:
+			catalog.MCPToolCreateModel, catalog.MCPToolProcessModel, catalog.MCPToolCallService:
 			wantScope = "generate"
 		}
 		if tool.Scope != wantScope {
@@ -137,7 +138,7 @@ func TestDefaultMCPInspectImageDeclaration(t *testing.T) {
 	for _, tool := range service.Tools {
 		names = append(names, tool.Name)
 	}
-	if len(names) != 12 || names[5] != catalog.MCPToolInspectModel || names[6] != catalog.MCPToolInspectImage {
+	if len(names) != 13 || names[5] != catalog.MCPToolInspectModel || names[6] != catalog.MCPToolInspectImage {
 		t.Fatalf("tools = %v", names)
 	}
 	if service.InspectImage.MaxPixels != 20000000 ||
@@ -244,7 +245,7 @@ func TestDefaultMCPInspectModelDeclarationHasPurpose(t *testing.T) {
 
 // The status block's JSON Schema is embedded in every tool's served output
 // schema under the one key, and is required there; the tool's own schema
-// stays as declared.
+// stays as declared. call_service alone answers without the block (#1496).
 func TestToolOutputSchemaCarriesTheStatusBlock(t *testing.T) {
 	t.Parallel()
 	service := defaultApplication(t).MCPPublic
@@ -256,6 +257,12 @@ func TestToolOutputSchemaCarriesTheStatusBlock(t *testing.T) {
 		parsed, err := toolschema.Parse(served, toolschema.Options{RootObject: true})
 		if err != nil {
 			t.Fatalf("%s: served schema invalid: %v", tool.Name, err)
+		}
+		if tool.Name == catalog.MCPToolCallService {
+			if _, present := parsed.Properties["status"]; present {
+				t.Fatalf("%s: served schema has a status block: %s", tool.Name, served)
+			}
+			continue
 		}
 		if _, ok := parsed.Properties["status"]; !ok || len(parsed.Required) == 0 || parsed.Required[len(parsed.Required)-1] != "status" {
 			t.Fatalf("%s: served schema lacks the required status block: %s", tool.Name, served)
@@ -579,6 +586,99 @@ func TestMCPPublicCopyIsLocalized(t *testing.T) {
 	for name, message := range map[string]string{"rate_limited": service.Messages.RateLimited, "auth_throttled": service.Messages.AuthThrottled} {
 		if got := localizer.Text("en", message); !strings.Contains(got, "{seconds}") {
 			t.Fatalf("the English %s message lost its placeholder: %q", name, got)
+		}
+	}
+}
+
+// call_service (#1496) is optional: a Catalog that does not declare it needs
+// none of its texts, and one that does needs them all.
+func TestMCPCallServiceDeclarationIsValidated(t *testing.T) {
+	t.Parallel()
+	load := func() catalog.ApplicationSchema {
+		product, err := catalog.LoadDefault()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return product.Application()
+	}
+	older := load()
+	older.MCPPublic.Tools = slices.DeleteFunc(slices.Clone(older.MCPPublic.Tools), func(tool catalog.MCPPublicTool) bool {
+		return tool.Name == catalog.MCPToolCallService
+	})
+	// Such a Catalog has no service argument of list_services either, which needs service_not_found too.
+	for index := range older.MCPPublic.Tools {
+		if tool := &older.MCPPublic.Tools[index]; tool.Name == catalog.MCPToolListServices {
+			tool.InputSchema = json.RawMessage(`{"type":"object","properties":{"capability":{"type":"string"}},"additionalProperties":false}`)
+		}
+	}
+	older.MCPPublic.Messages.ServicesHint = ""
+	older.MCPPublic.Messages.ServiceNotFound, older.MCPPublic.Messages.CallerSetReason = "", ""
+	details := &older.MCPPublic.Messages.InvalidDetails
+	details.InputUnknown, details.InputFixed, details.InputClosed, details.InputConsent, details.InputOverridden = "", "", "", "", ""
+	details.InputNotApplied, details.InputSourceMissing, details.InputSourceIncompatible, details.InputSourceParts = "", "", "", ""
+	older.Localization = nil
+	if err := catalog.ValidateApplicationSchema(older); err != nil {
+		t.Fatalf("a Catalog without call_service: %v", err)
+	}
+	for name, change := range map[string]func(*catalog.MCPPublicSchema, *catalog.MCPPublicTool){
+		"no text": func(s *catalog.MCPPublicSchema, _ *catalog.MCPPublicTool) {
+			s.Messages.InvalidDetails.InputUnknown = " "
+		},
+		"no holder": func(s *catalog.MCPPublicSchema, _ *catalog.MCPPublicTool) {
+			s.Messages.ServiceNotFound = "没有这个服务"
+		},
+		"no reason":      func(s *catalog.MCPPublicSchema, _ *catalog.MCPPublicTool) { s.Messages.CallerSetReason = "" },
+		"block left out": func(s *catalog.MCPPublicSchema, _ *catalog.MCPPublicTool) { s.Tools[0].OmitStatusBlock = true },
+		"service not needed": func(_ *catalog.MCPPublicSchema, tool *catalog.MCPPublicTool) {
+			tool.InputSchema = json.RawMessage(strings.Replace(string(tool.InputSchema), `"required": ["service", "input", `, `"required": ["input", `, 1))
+		},
+	} {
+		application := load()
+		tools := application.MCPPublic.Tools
+		index := slices.IndexFunc(tools, func(tool catalog.MCPPublicTool) bool { return tool.Name == catalog.MCPToolCallService })
+		before := string(tools[index].InputSchema)
+		change(application.MCPPublic, &tools[index])
+		if name == "service not needed" && string(tools[index].InputSchema) == before {
+			t.Fatal("the input schema did not change")
+		}
+		if err := catalog.ValidateApplicationSchema(application); err == nil {
+			t.Errorf("%s: the Catalog was accepted", name)
+		}
+	}
+}
+
+// The service argument of list_services (#1496) is optional: a Catalog without
+// it needs none of its texts, and one that declares it needs them.
+func TestMCPListServicesDeclarationIsValidated(t *testing.T) {
+	t.Parallel()
+	validate := func(change func(*catalog.MCPPublicSchema, *catalog.MCPPublicTool)) error {
+		product, err := catalog.LoadDefault()
+		if err != nil {
+			t.Fatal(err)
+		}
+		application := product.Application()
+		application.Localization = nil
+		tools := application.MCPPublic.Tools
+		change(application.MCPPublic, &tools[slices.IndexFunc(tools, func(tool catalog.MCPPublicTool) bool { return tool.Name == catalog.MCPToolListServices })])
+		return catalog.ValidateApplicationSchema(application)
+	}
+	older := json.RawMessage(`{"type":"object","properties":{"capability":{"type":"string"},"available_only":{"type":"boolean"}},"additionalProperties":false}`)
+	if err := validate(func(s *catalog.MCPPublicSchema, tool *catalog.MCPPublicTool) {
+		s.Messages.ServicesHint, tool.InputSchema = "", older
+	}); err != nil {
+		t.Fatalf("a Catalog without the service argument: %v", err)
+	}
+	for name, change := range map[string]func(*catalog.MCPPublicSchema, *catalog.MCPPublicTool){
+		"no hint": func(s *catalog.MCPPublicSchema, _ *catalog.MCPPublicTool) { s.Messages.ServicesHint = " " },
+		"service required": func(_ *catalog.MCPPublicSchema, tool *catalog.MCPPublicTool) {
+			tool.InputSchema = json.RawMessage(`{"type":"object","properties":{"service":{"type":"string"}},"required":["service"],"additionalProperties":false}`)
+		},
+		"service not a string": func(_ *catalog.MCPPublicSchema, tool *catalog.MCPPublicTool) {
+			tool.InputSchema = json.RawMessage(`{"type":"object","properties":{"service":{"type":"boolean"}},"additionalProperties":false}`)
+		},
+	} {
+		if err := validate(change); err == nil || !strings.Contains(err.Error(), "list_services") {
+			t.Errorf("%s: err = %v", name, err)
 		}
 	}
 }

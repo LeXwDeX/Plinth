@@ -586,7 +586,7 @@ func TestDurableStreamReplaysThenPublishesConfiguredEvents(t *testing.T) {
 			received.Data["configured-kind"] != "configured-text" {
 			t.Fatalf("received = %#v", received)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("timed out waiting for configured event")
 	}
 	if err := service.FinishStream(ctx, session.ID, repository.streams[session.ID].AssistantMessageID, false); err != nil {

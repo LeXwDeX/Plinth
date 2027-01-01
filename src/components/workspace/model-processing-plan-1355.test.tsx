@@ -137,6 +137,21 @@ describe('the 加工 panel opened from a step of an earlier plan (#1355)', () =>
     expect(screen.queryByText(messages['ui.workspace.processing.plan_end'])).toBeNull();
   });
 
+  it('ends a plan stopped by a failed check before a later paid step, and shows why the server refuses (#1490)', async () => {
+    const [first] = plan('own', 'PAUSED', false).steps;
+    const stopped: ProcessingPlan = { ...plan('own', 'PAUSED', false), failure: 'plan_checkpoint_failed', steps: [
+      { ...first, state: 'SUCCEEDED', failure: 'plan_checkpoint_failed', resumable: false, checkpoint: { state: 'failed', results: [] } },
+      { capability: 'retexture', offering_id: 'later', revision: 'v1', state: 'PENDING' }] };
+    mock.plans = [stopped];
+    render(<ModelProcessingPanel selection={selection} />);
+    expect(screen.getByText(messages['ui.workspace.processing.plan_continue_checkpoint'])).toBeTruthy();
+    mock.reload.mockResolvedValue(undefined);
+    fetched.mockResolvedValue({ ok: false, status: 409, json: async () => ({ detail: 'the server says why' }) });
+    await act(async () => { fireEvent.click(screen.getByText(messages['ui.workspace.processing.plan_end'])); });
+    expect(JSON.parse(fetched.mock.calls[0][1].body).end_plan).toBe(true);
+    expect(screen.getByRole('alert').textContent).toContain('the server says why');
+  });
+
   it('keeps showing the plan it ended, not a later conversion, and drops an earlier refusal to continue (#1432)', async () => {
     const paused: ProcessingPlan = { ...plan('own', 'PAUSED', false), failure: 'plan_submit_unknown', origin: 'browser', steps: [{
       ...plan('own', 'PAUSED', false).steps[0], task_id: undefined, failure: 'plan_submit_unknown', resumable: true }] };

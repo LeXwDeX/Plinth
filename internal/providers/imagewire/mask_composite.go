@@ -60,7 +60,7 @@ type MaskCompositor struct {
 	tolerance  int
 	maxPixels  int64
 	maxBytes   int64
-	covering   image.Point // the legal output size asked for a base whose own size is not legal
+	covering   image.Point // the legal output size asked for the base: its own, or the one scaled to it
 }
 
 // SendsMask reports whether the results of this request are composed: the
@@ -108,7 +108,7 @@ func NewMaskCompositor(ctx context.Context, request generation.StartRequest, pro
 			compositor.maxBytes = output.MaxBytes
 		}
 	}
-	data, err := readAsset(ctx, resolver, asset, parameter)
+	data, err := readAsset(ctx, resolver, asset, storedLimit(request.Offering, parameter, input, 0))
 	if err != nil {
 		return nil, &MaskCompositeError{"input_unreadable", err}
 	}
@@ -118,12 +118,8 @@ func NewMaskCompositor(ctx context.Context, request generation.StartRequest, pro
 	if data, err = readAsset(ctx, resolver, maskAsset, maskParameter); err != nil {
 		return nil, &MaskCompositeError{"input_unreadable", err}
 	}
-	for _, output := range request.Offering.Parameters {
-		if output.Semantic == schema.SemanticOutputSize && output.ImageSize != nil {
-			if width, height, ok := output.ImageSize.Covering(int64(compositor.base.Rect.Dx()), int64(compositor.base.Rect.Dy())); ok {
-				compositor.covering = image.Pt(int(width), int(height))
-			}
-		}
+	if width, height, ok := maskedOutputSize(request.Offering, compositor.base.Rect.Size()); ok {
+		compositor.covering = image.Pt(width, height)
 	}
 	mask, err := compositor.decode(data)
 	if err != nil {
@@ -157,9 +153,9 @@ func sentPicture(request generation.StartRequest, input map[string]any, semantic
 // Compose returns the PNG of one upstream result composed onto the reference.
 // A result it cannot compose (another size, unreadable, over the pixel bound or
 // the output's max_bytes) is refused. The one size that is scaled is the legal
-// size covering a reference the model cannot draw at (ImageSizeConstraint
-// Covering): shrinking it to the reference does not distort it. Its backdrop is
-// made transparent before it is shrunk: afterwards the edge of the drawing is
+// size asked for a reference the model cannot draw at (schema.MaskedOutputSize):
+// scaling it to the reference does not distort it. Its backdrop is made
+// transparent before it is scaled: afterwards the edge of the drawing is
 // blended with the backdrop and would stay as a light opaque outline. The soft
 // edges themselves are handled in mask_composite_edges.go (#1339, #1352).
 func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
@@ -167,16 +163,16 @@ func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	shrunk := picture.Rect != c.base.Rect
-	if shrunk && picture.Rect.Size() != c.covering {
+	resized := picture.Rect != c.base.Rect
+	if resized && picture.Rect.Size() != c.covering {
 		return nil, sizeMismatch("result", picture, c.base)
 	}
 	answered := &image.NRGBA{Pix: slices.Clone(picture.Pix), Stride: picture.Stride, Rect: picture.Rect}
 	c.softenEdges(picture, c.restoreTransparency(picture))
 	var solid []bool
-	if shrunk {
+	if resized {
 		solid = c.solidContent(picture)
-		picture, answered = shrink(picture, c.base.Rect), shrink(answered, c.base.Rect)
+		picture, answered = scale(picture, c.base.Rect), scale(answered, c.base.Rect)
 	}
 	untouched := c.untouchedEdges(picture, answered)
 	for index, kept := range c.kept {
@@ -184,7 +180,7 @@ func (c *MaskCompositor) Compose(result []byte) ([]byte, error) {
 		switch {
 		case kept || pixel[3] == 0 && stored[3] < opaqueAlpha && c.blank(stored):
 			copy(pixel, stored)
-		case shrunk && solid[index]:
+		case resized && solid[index]:
 			pixel[3] = 255 // its own colour: laid on the backdrop it would be a light line
 		}
 	}
@@ -476,13 +472,17 @@ func exactNRGBA(decoded image.Image) *image.NRGBA {
 	return out
 }
 
-// shrink scales a covering result to the reference's size. The two differ by a
-// few pixels as a rule, where the cheap sampler is enough; a board far below the
-// model's smallest size needs one that averages, which costs little there.
-func shrink(picture *image.NRGBA, bounds image.Rectangle) *image.NRGBA {
+// scale brings a result of the size asked for to the reference's size. The two
+// differ by a few pixels as a rule, where the cheap sampler is enough; a board
+// far below the model's smallest size needs one that averages, which costs little
+// there, and one above its largest size a sharper one (#1483).
+func scale(picture *image.NRGBA, bounds image.Rectangle) *image.NRGBA {
 	var scaler xdraw.Interpolator = xdraw.ApproxBiLinear
-	if picture.Rect.Dx() > 2*bounds.Dx() {
+	switch {
+	case picture.Rect.Dx() > 2*bounds.Dx():
 		scaler = xdraw.BiLinear
+	case picture.Rect.Dx() < bounds.Dx():
+		scaler = xdraw.CatmullRom
 	}
 	out := image.NewRGBA(bounds)
 	scaler.Scale(out, bounds, picture, picture.Rect, xdraw.Src, nil)

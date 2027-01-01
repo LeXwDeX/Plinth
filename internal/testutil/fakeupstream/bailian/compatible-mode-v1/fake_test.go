@@ -250,6 +250,67 @@ func TestMaskIsAcceptedAndIgnored(t *testing.T) {
 	}
 }
 
+// #1483: a right mask as the second picture is followed, with the rest slightly
+// redrawn. Any other second picture is an ordinary reference: never an error,
+// always metered, and the white area means nothing.
+func TestMaskAsTheSecondPictureIsFollowed(t *testing.T) {
+	server := newServer(t)
+	original := picture(t, 512, 512, 255)
+	area := image.Rect(128, 128, 384, 256)
+	mask := func(size int, white color.Color) string {
+		canvas := image.NewNRGBA(image.Rect(0, 0, size, size))
+		for y := range size {
+			for x := range size {
+				canvas.Set(x, y, color.Black)
+				if image.Pt(x, y).In(area) {
+					canvas.Set(x, y, white)
+				}
+			}
+		}
+		var encoded bytes.Buffer
+		if err := png.Encode(&encoded, canvas); err != nil {
+			t.Fatal(err)
+		}
+		return "data:image/png;base64," + base64.StdEncoding.EncodeToString(encoded.Bytes())
+	}
+	edit := func(prompt string, images ...string) image.Image {
+		t.Helper()
+		response, answer := post(t, server, "key", with(map[string]any{"prompt": prompt, "image": images, "size": "512x512", "consistent_edit": false}))
+		if response.StatusCode != http.StatusOK || answer["usage"].(map[string]any)["input_image_count"] != float64(len(images)) {
+			t.Fatalf("HTTP %d: %v", response.StatusCode, answer["usage"])
+		}
+		return decodeInline(t, answer)
+	}
+	// followed reports whether the change is the drawing in the area and a drift beside it.
+	followed := func(result image.Image) bool {
+		for y := range 512 {
+			for x := range 512 {
+				got := color.NRGBAModel.Convert(result.At(x, y)).(color.NRGBA)
+				near := got.R >= 198 && got.R <= 199 && got.G >= 1 && got.G <= 2 && got.B >= 1 && got.B <= 2
+				if near == image.Pt(x, y).In(area) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	right := mask(512, color.White)
+	if !followed(edit("图2是图1的蒙版", original, right)) || !followed(edit("image 2 is the mask", original, right, original)) {
+		t.Error("a right mask was not followed")
+	}
+	for name, result := range map[string]image.Image{
+		"no word of a mask": edit("a cat", original, right),
+		"mask first":        edit("图2是图1的蒙版", right, original),
+		"another size":      edit("图2是图1的蒙版", original, mask(400, color.White)),
+		"alpha":             edit("图2是图1的蒙版", original, mask(512, color.Transparent)),
+		"another colour":    edit("图2是图1的蒙版", original, mask(512, color.NRGBA{R: 250, G: 250, B: 250, A: 255})),
+	} {
+		if followed(result) {
+			t.Errorf("%s: followed as a mask", name)
+		}
+	}
+}
+
 func TestDocumentedConstraintsAnswer400(t *testing.T) {
 	server := newServer(t)
 	reference := picture(t, 64, 64, 255)

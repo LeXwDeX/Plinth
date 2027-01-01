@@ -76,10 +76,11 @@ func TestDuplicateUpstreamJobEndsOnlyThatTaskAndCoordinatorKeepsRunning(t *testi
 	duplicate := submitMeshyPrompt(t, h, mock.MarkerDuplicateRemoteID+" second")
 	other := submitMeshyPrompt(t, h, "an unrelated concurrent task")
 
-	runCtx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
-	defer cancel()
-	err := h.module.Run(runCtx, generation.CoordinatorConfig{WorkerID: "dup", Concurrency: 2, PollEvery: time.Millisecond})
-	if !errors.Is(err, context.DeadlineExceeded) {
+	err := runCoordinatorUntil(h.module, generation.CoordinatorConfig{WorkerID: "dup", Concurrency: 2, PollEvery: time.Millisecond}, func() bool {
+		task, err := h.module.Get(ctx, "owner-a", duplicate)
+		return err == nil && task.State.Terminal()
+	})
+	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("coordinator stopped on a duplicate upstream job: %v", err)
 	}
 
@@ -186,10 +187,11 @@ func TestCoordinatorSurvivesPerTaskStepErrors(t *testing.T) {
 			repo.task = bad
 			repo.mu.Unlock()
 			good := submitRemediation(t, m, h.repository, h.clock, "good")
-			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-			defer cancel()
-			err := m.Run(ctx, generation.CoordinatorConfig{Concurrency: 2, PollEvery: time.Millisecond})
-			if !errors.Is(err, context.DeadlineExceeded) {
+			err := runCoordinatorUntil(m, generation.CoordinatorConfig{Concurrency: 2, PollEvery: time.Millisecond}, func() bool {
+				task, err := m.Get(context.Background(), "audit", good)
+				return err == nil && task.State == generation.TaskRunning && adapter.starts.Load() > 0
+			})
+			if !errors.Is(err, context.Canceled) {
 				t.Fatalf("per-task error stopped the coordinator: %v", err)
 			}
 			task, err := m.Get(context.Background(), "audit", good)
@@ -211,9 +213,7 @@ func TestCoordinatorSurvivesPerTaskStepErrors(t *testing.T) {
 			repo := &leaseRepo{Repository: h.repository, claimError: failure}
 			m := remediationModule(t, h, repo, adapter)
 			submitRemediation(t, m, h.repository, h.clock, "fast")
-			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-			defer cancel()
-			err := m.Run(ctx, generation.CoordinatorConfig{Concurrency: 1, PollEvery: time.Millisecond})
+			err := runCoordinatorUntil(m, generation.CoordinatorConfig{Concurrency: 1, PollEvery: time.Millisecond}, func() bool { return false })
 			if !errors.Is(err, failure) {
 				t.Fatalf("global persistence failure did not stop the coordinator: %v", err)
 			}

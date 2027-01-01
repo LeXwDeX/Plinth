@@ -98,7 +98,7 @@ func (r *terminalCommitProbeRepo) RenewLease(ctx context.Context, id generation.
 		// 首 pass：begin_attempt 落库前不许续租冲突抢占（事件排序，无墙钟竞态）。
 		select {
 		case <-r.beginDone:
-		case <-time.After(30 * time.Second):
+		case <-time.After(time.Minute):
 			return errors.New("regression gate: begin_attempt never committed before renewal")
 		}
 	}
@@ -122,7 +122,7 @@ func (r *terminalCommitProbeRepo) Commit(ctx context.Context, commit generation.
 		// 重驱 pass 的 fail-closed 终态提交：先等本轮续租冲突真实触发。
 		select {
 		case <-r.conflictChan():
-		case <-time.After(30 * time.Second):
+		case <-time.After(time.Minute):
 			return errors.New("regression gate: renewal conflict never fired before the terminal commit")
 		}
 		// 修复前：ctx 就是被 renew 冲突 cancel 的 callCtx——等 cancel 落地，
@@ -132,7 +132,7 @@ func (r *terminalCommitProbeRepo) Commit(ctx context.Context, commit generation.
 		if ctx.Done() != nil {
 			select {
 			case <-ctx.Done():
-			case <-time.After(30 * time.Second):
+			case <-time.After(time.Minute):
 				return errors.New("regression gate: attached commit ctx was never cancelled after renewal conflict")
 			}
 		}

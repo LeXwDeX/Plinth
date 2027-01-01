@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/access"
@@ -36,13 +37,14 @@ import (
 // of another owner is a Task that does not exist.
 //
 // There is no TLS here. The listener is meant for a LAN or the local host;
-// a deployment that exposes it to the public network configures the
-// certificate in the process or puts a TLS terminator in front of it.
+// a deployment that exposes it to the public network puts a TLS terminator in
+// front of it and sets its address (mcp_public_url).
 
 type mcpPrincipalKey struct{}
 
-// mcpBaseKey carries "scheme://host" of the request, so the download URLs a
-// tool names are ones the caller can reach on the address it used.
+// mcpBaseKey carries "scheme://host" of the request, or what stands before the
+// endpoint in the public address when the request came to its host, so the
+// download URLs a tool names are ones the caller can reach on the address it used.
 type mcpBaseKey struct{}
 
 // mcpClientKey carries who is calling, as the product audit writes it.
@@ -61,7 +63,7 @@ func mcpPrincipalFrom(ctx context.Context) (access.Principal, bool) {
 // non-nil handler.
 func (s *Server) MCPPublicHandler() (http.Handler, error) {
 	service := s.application.MCPPublic
-	if service == nil || !service.Enabled || s.mcpIdentity == nil || s.mcpStatus == nil {
+	if !s.mcpPublicServed() {
 		return nil, nil
 	}
 	if service.ProtocolVersion != mcphttp.ProtocolVersion {
@@ -105,18 +107,24 @@ func (s *Server) MCPPublicHandler() (http.Handler, error) {
 	mux.HandleFunc("GET "+service.DownloadPath, s.withMCPKey(s.mcpDownload))
 	mux.HandleFunc("GET "+service.SignedDownloadPath, s.mcpSignedDownload)
 	mux.HandleFunc("/", s.mcpNotFound)
-	// The listener serves its callers directly and never sits behind the web
-	// server's reverse proxy, so it trusts no proxy: the client address is the
-	// TCP peer, and a forwarding header can neither free a throttled caller nor
-	// throttle someone else, whatever trusted_proxy_cidrs lists for the main
-	// server (a Docker gateway registered there would otherwise make every
-	// connection that arrives through it trust X-Forwarded-For).
+	// Without a public address (mcp_public_url) the listener serves its callers
+	// directly and trusts no proxy, whatever the main server's trusted_proxy_cidrs
+	// lists: a forwarding header can neither free a throttled caller nor throttle
+	// someone else. With one it is behind a proxy, where every caller has the
+	// proxy's address and one caller's failed keys would throttle all, so the
+	// client address follows that list (#1496). A network listed there has to hold
+	// proxies only: a Docker gateway that also brings in direct callers would let
+	// those name their own address.
+	var proxies []netip.Prefix
+	if s.mcpPublic.URL != "" {
+		proxies = s.trustedProxies
+	}
 	// The access log is outermost, as on the main server: every 4xx and 5xx is
 	// logged with its request ID. The log never holds the key, the
 	// Authorization header, a prompt or an argument: it records the method,
 	// the path, the status and the reason the handler noted.
 	return requestLogMiddleware(s.logger, append([]routing.One{s.providerAssetRoute, signedRoute}, s.providerWebhookSecretRoutes()...),
-		localeTraceMiddleware(s.application, s.texts, clientAddressMiddleware(nil,
+		localeTraceMiddleware(s.application, s.texts, clientAddressMiddleware(proxies,
 			s.securityHeadersMiddleware(
 				recoverMiddleware(s.logger, s.application.MCPPublic.Messages.Internal, routeTraceMiddleware(mux)),
 			),
@@ -128,14 +136,7 @@ func (s *Server) MCPPublicHandler() (http.Handler, error) {
 // base address of the request in the context for the download URLs.
 func (s *Server) mcpEndpoint(endpoint http.Handler) http.HandlerFunc {
 	authenticated := s.withMCPKey(func(writer http.ResponseWriter, request *http.Request, _ access.Principal) {
-		scheme := "http"
-		if request.TLS != nil {
-			scheme = "https"
-		}
-		base := ""
-		if request.Host != "" {
-			base = scheme + "://" + request.Host
-		}
+		base := s.mcpDownloadBase(request.Host, request.TLS != nil)
 		headers := s.application.Administration.AuditLogs.RequestHeaders
 		client := mcpClient{address: request.Header.Get(headers.ForwardedFor), userAgent: request.Header.Get(headers.UserAgent)}
 		if client.address == "" {

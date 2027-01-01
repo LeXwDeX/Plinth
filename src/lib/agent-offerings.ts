@@ -146,7 +146,7 @@ export interface OfferingWire {
   input_rules?: Array<{ parameters: string[]; minimum: number; maximum: number; forbidden_when?: ParamCondition[]; message?: string }>;
   outputs?: unknown[];
   /** The most triangles this step takes from its source model (#93); the server rechecks it. */
-  source_model_limit?: { max_triangles: number; count_basis: string };
+  source_model_limit?: { max_triangles: number; count_basis: string; max_bytes?: number; quad_parameter?: string };
   /**
    * How this step's face budget turns into delivered triangles (Remesh's target and topology, #93). The factor per topology
    * may be a decimal (#304: Rodin's Quad face is 2.2 triangles); only processing steps use it in the client.
@@ -154,6 +154,8 @@ export interface OfferingWire {
   output_triangles?: { count_parameter: string; topology_parameter: string; triangles_per_face: Record<string, number> };
   /** #1107: a masked result is composed back onto its first picture, so a canvas turn with a selection keeps the canvas size. */
   mask_composite?: boolean;
+  /** #1483: also for a picture over the largest output size: the answer, at the largest legal size of its shape, is enlarged onto it. */
+  mask_enlarge?: boolean;
   /** #752: present only on an Offering that takes several views of one object; the one source the client reads. */
   multiview?: OfferingMultiviewWire;
 }

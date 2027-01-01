@@ -548,11 +548,12 @@ func (executor *Executor) firstPartNote(command chat.ToolCommand, source generat
 // panelPartQuestion asks which part of a split model a paid operation picked in
 // the 加工 panel works on, when its source was left to the Agent (#1476). The
 // panel binds the first file for the whole model, and its call names files, not
-// handles, so the text lists the file of each part. "" lets it go on.
+// handles, so the text lists the file of each part. A request taken back is asked
+// about whoever picked the source (#1497). "" lets it go on.
 func (executor *Executor) panelPartQuestion(ctx context.Context, command chat.ToolCommand, offering generation.Offering, named bool) (string, error) {
 	template, snapshot := executor.chat.Processing.SplitSourcePanel, command.Options.Harness
 	bound := snapshot.BoundSources()
-	if template == "" || !resolve.AgentSource(snapshot.Selection) || len(bound) != 1 || !chargesForModel(offering) || command.Options.PlanContinuation != "" {
+	if len(bound) != 1 || bound[0].TaskID == "" || !chargesForModel(offering) || command.Options.PlanContinuation != "" {
 		return "", nil
 	}
 	source, err := executor.gateway.Get(ctx, generation.OwnerID(command.OwnerID), generation.TaskID(bound[0].TaskID))
@@ -560,8 +561,8 @@ func (executor *Executor) panelPartQuestion(ctx context.Context, command chat.To
 		return "", err
 	}
 	parts, part := splitParts(source), assetPart(source, bound[0].AssetID)
-	if len(parts) == 0 {
-		return "", nil
+	if question := executor.withdrawnQuestion(ctx, command, source, part); question != "" || len(parts) == 0 || template == "" || !resolve.AgentSource(snapshot.Selection) {
+		return question, nil
 	}
 	latest, asked, proposed, text := executor.latestUserIndex(command.History, len(command.History)), false, false, ""
 	if latest >= 0 && !command.History[latest].ServerGenerated {
@@ -686,7 +687,7 @@ func (executor *Executor) meansFirstPart(ctx context.Context, command chat.ToolC
 		return false
 	}
 	text := command.History[latest].Content
-	if executor.declines(text, handleOf(command, source.ID)) {
+	if executor.modelDeclined(text, handleOf(command, source.ID)) {
 		return false
 	}
 	other := func(part int) bool { return part != 1 }
@@ -705,22 +706,6 @@ func (executor *Executor) meansFirstPart(ctx context.Context, command chat.ToolC
 				return true
 			}
 		}
-	}
-	return false
-}
-
-// declines reports a negation shortly before any mention of name in a text.
-func (executor *Executor) declines(text, name string) bool {
-	text, name = chat.ASCIILower(text), chat.ASCIILower(name)
-	for offset := 0; name != ""; {
-		at := strings.Index(text[offset:], name)
-		if at < 0 {
-			return false
-		}
-		if executor.negatedAt(text, offset+at) {
-			return true
-		}
-		offset += at + len(name)
 	}
 	return false
 }

@@ -1285,7 +1285,7 @@ func TestLoadReviewedModelSharesConcurrentFirstLoad(t *testing.T) {
 		wait.Add(1)
 		go call(index)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for assets.openCount() < callers && time.Now().Before(deadline) {
 		runtime.Gosched()
 	}

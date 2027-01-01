@@ -266,10 +266,11 @@ describe('predicted processing sources use declarations, never invented saved by
     const plainForward = { ...forward, id: 'local/plain', outputs: [{ role: 'model', variant: 'glb', minimum: 1, media_types: ['model/gltf-binary'], max_bytes: 200 }] };
     const offerings = { 'format-conversion': [plainForward, forward], reverse: [reverse] };
     const capabilities = [{ id: 'format-conversion' }, { id: 'reverse' }];
-    const byDefault = processingSourceSteps(states, capabilities, ['format-conversion', 'reverse'], offerings, task, asset);
-    expect(byDefault[0].offering.id).toBe('local/plain');
-    expect(byDefault[0].choices.map((choice) => choice.id)).toEqual(['local/plain', 'local/forward']);
-    expect(byDefault[1].route).toBeNull();
+    const plain = processingSourceSteps(states, capabilities, ['format-conversion', 'reverse'], offerings, task, asset, { 'format-conversion': 'local/plain' });
+    expect(plain[0].offering.id).toBe('local/plain');
+    expect(plain[0].choices.map((choice) => choice.id)).toEqual(['local/plain', 'local/forward']);
+    expect(plain[1].route).toBeNull();
+    expect(plain[1].previous).toEqual({ capability: 'format-conversion', offering: plainForward, services: [forward] });
     const chosen = processingSourceSteps(states, capabilities, ['format-conversion', 'reverse'], offerings, task, asset, { 'format-conversion': 'local/forward' });
     expect(chosen[0].offering.id).toBe('local/forward');
     expect(chosen[1].offering.id).toBe(reverse.id);
@@ -281,6 +282,58 @@ describe('predicted processing sources use declarations, never invented saved by
     const offerings = { 'format-conversion': [forward, { ...second, available: false }] };
     expect(processingSourceSteps(states, [{ id: 'format-conversion' }], ['format-conversion'], offerings, task, asset, { 'format-conversion': 'local/second' })[0].offering.id).toBe(forward.id);
     expect(processingSourceSteps(states, [{ id: 'format-conversion' }], ['format-conversion'], offerings, task, asset, { 'format-conversion': 'missing' })[0].offering.id).toBe(forward.id);
+  });
+});
+
+describe('the rigging service chosen by default (#1493, #1495)', () => {
+  const taskSource = (offerings: string[], capabilities: string[]) => ({ name: 'source_task', label: 'task', type: 'task' as const, semantic: 'source-task', same_provider: true,
+    task_capabilities: capabilities, task_offerings: offerings });
+  const service = (id: string, capability: string, parameters: OfferingWire['parameters'], limit?: number): OfferingWire => ({ id, revision: '1', provider_id: id.split('/')[0], provider_name: id.split('/')[0],
+    model_id: id, model_name: id, capability, available: true, parameters, outputs: [{ role: 'model', media_types: ['model/gltf-binary'] }],
+    ...(limit ? { source_model_limit: { max_triangles: limit, count_basis: 'triangles', max_bytes: 150_000_000 } } : {}) });
+  const generated = taskSource(['tripo/gen'], ['text-to-3d']);
+  const older = service('tripo/rigging', 'rigging', [generated], 100_000);
+  const latest = service('tripo/rigging-v3', 'rigging', [generated], 100_000);
+  const meshy = service('meshy/rigging', 'rigging', [{ name: 'source_asset', label: 'model', type: 'asset', semantic: 'source-asset', max_bytes: 73400320, media_types: ['model/gltf-binary'] }], 380_000);
+  const tripoAnimation = service('tripo/animation', 'animation', [taskSource(['tripo/rigging-v3'], ['rigging'])]);
+  const meshyAnimation = service('meshy/animation', 'animation', [taskSource(['meshy/rigging'], ['rigging'])]);
+  const capabilities = [{ id: 'rigging' }, { id: 'animation' }];
+  const offerings = { rigging: [older, latest, meshy], animation: [meshyAnimation, tripoAnimation] };
+  const source: ProcessingSourceTask = { ...task, provider_id: 'tripo', capability: 'text-to-3d', offering_id: 'tripo/gen' };
+  const plan = (selected: string[], triangles: number | undefined, chosen: Record<string, string> = {}, services = offerings) =>
+    processingSourceSteps(states, capabilities, selected, services, source, { ...asset, triangles }, chosen);
+  const ids = (steps: ReturnType<typeof plan>) => steps.map((step) => [step.offering.id, step.route !== null]);
+
+  it('keeps the first service for rigging alone', () => {
+    expect(ids(plan(['rigging'], 3000))).toEqual([['tripo/rigging', true]]);
+  });
+  it('takes the first rig the animation can use when animation follows', () => {
+    expect(ids(plan(['rigging', 'animation'], 3000))).toEqual([['tripo/rigging-v3', true], ['tripo/animation', true]]);
+    expect(ids(plan(['rigging', 'animation'], undefined))).toEqual([['tripo/rigging-v3', true], ['tripo/animation', true]]);
+  });
+  it('follows the animation service the person chose, and never changes a chosen rig', () => {
+    expect(ids(plan(['rigging', 'animation'], 3000, { animation: 'meshy/animation' }))).toEqual([['meshy/rigging', true], ['meshy/animation', true]]);
+    const kept = plan(['rigging', 'animation'], 3000, { rigging: 'tripo/rigging' });
+    expect(ids(kept)).toEqual([['tripo/rigging', true], ['meshy/animation', false]]);
+    expect(kept[1].previous?.services.map((choice) => choice.id)).toEqual(['tripo/rigging-v3', 'meshy/rigging']);
+  });
+  it('never picks a rig over its face limit, and the limit itself is allowed', () => {
+    expect(ids(plan(['rigging', 'animation'], 100_001))).toEqual([['meshy/rigging', true], ['meshy/animation', true]]);
+    expect(ids(plan(['rigging'], 100_001))).toEqual([['meshy/rigging', true]]);
+    expect(ids(plan(['rigging'], 100_000))).toEqual([['tripo/rigging', true]]);
+  });
+  it('names the face limit only for a service that would take the model with fewer faces', () => {
+    const kinds = (from: ProcessingSourceTask, triangles: number) =>
+      sourceRefusals(states, offerings.rigging, from, { ...asset, triangles }).map((refusal) => [refusal.offering.id, refusal.kind]);
+    expect(kinds(source, 200_000)).toEqual([['tripo/rigging', 'face_limit'], ['tripo/rigging-v3', 'face_limit']]);
+    const other = { ...source, provider_id: 'meshy', offering_id: 'meshy/gen' };
+    expect(kinds(other, 200_000)).toEqual([['tripo/rigging', 'needs_task'], ['tripo/rigging-v3', 'needs_task']]);
+    expect(kinds(other, 400_000)).toEqual([['tripo/rigging', 'needs_task'], ['tripo/rigging-v3', 'needs_task'], ['meshy/rigging', 'face_limit']]);
+  });
+  it('blocks the animation when no rig takes the model, and says when none of them feeds it', () => {
+    expect(plan(['rigging', 'animation'], 380_001).map((step) => [step.route, step.blocked])).toEqual([[null, undefined], [null, true]]);
+    const none = plan(['rigging', 'animation'], 3000, {}, { rigging: [older], animation: [tripoAnimation] });
+    expect(none[1].previous).toEqual({ capability: 'rigging', offering: older, services: [] });
   });
 });
 

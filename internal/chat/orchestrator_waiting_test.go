@@ -263,7 +263,7 @@ func waitingOrchestrator(t *testing.T, service *chat.Service, e *waitingExecutor
 
 func waitFor(t *testing.T, condition func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(4 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) {
 		if condition() {
 			return
@@ -513,7 +513,7 @@ func TestQueuedTurnNobodyScheduledIsPickedUp665(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for {
 		turn, err := service.GetTurn(ctx, "owner-a", session.ID, assistant.ID)
 		if err == nil && turn.State != service.TurnQueuedState() {

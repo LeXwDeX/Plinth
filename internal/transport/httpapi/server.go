@@ -135,7 +135,9 @@ type Config struct {
 	// MCPAssets maps the asset names of the external MCP service to chat
 	// sessions (#332). The tools that start work need it, the grant service,
 	// the input assets and the chat service.
-	MCPAssets       *mcppublic.Assets
+	MCPAssets *mcppublic.Assets
+	// MCPPublic is the listener as the process runs it (#1496).
+	MCPPublic       MCPPublicRuntime
 	Readiness       func(context.Context) error
 	Generation      *generation.Module
 	ExecutionGrants *executiongrant.Service
@@ -299,6 +301,7 @@ type Server struct {
 	mcpIdentity        IdentityResolver
 	mcpStatus          *mcppublic.Builder
 	mcpAssets          *mcppublic.Assets
+	mcpPublic          MCPPublicRuntime
 	modelInspector     MCPModelInspector
 	imageInspector     MCPImageInspector
 	pictureAssets      MCPPictureAssetLookup
@@ -556,6 +559,7 @@ func New(config Config) (*Server, error) {
 		mcpIdentity:               config.MCPIdentity,
 		mcpStatus:                 config.MCPStatus,
 		mcpAssets:                 config.MCPAssets,
+		mcpPublic:                 config.MCPPublic,
 		modelInspector:            config.ModelInspector,
 		imageInspector:            config.ImageInspector,
 		pictureAssets:             config.PictureAssets,
@@ -2231,7 +2235,7 @@ func (s *Server) listOfferings(
 			Outputs:                       offering.Outputs,
 			SourceModelLimit:              offering.SourceModelLimit,
 			OutputTriangles:               offering.OutputTriangles,
-			MaskComposite:                 schemacontract.ComposesMask(offering.ProviderOptions),
+			MaskEdit:                      schemacontract.MaskEditOf(offering.ProviderOptions),
 		})
 	}
 	writeJSON(writer, http.StatusOK, s.localizedSchemaData(request, map[string]any{"offerings": response}))
@@ -2288,10 +2292,9 @@ type offeringResponse struct {
 	// Offering, whose upstream reads only the first picture as the front
 	// (#752 review). Absent for an Offering that takes no several views.
 	Multiview *schemacontract.MultiviewSpec `json:"multiview,omitempty"`
-	// MaskComposite says a masked result is composed back onto its first
-	// picture (#1107), so a canvas turn with a selection asks for the board's
-	// size; the canvas size notice says so.
-	MaskComposite bool `json:"mask_composite,omitempty"`
+	// MaskEdit adds mask_composite and mask_enlarge: whether and how far a
+	// masked result is composed back onto its first picture (#1107, #1483).
+	schemacontract.MaskEdit
 }
 
 // offeringMultiview projects the Offering's normalized multiview spec (#752).

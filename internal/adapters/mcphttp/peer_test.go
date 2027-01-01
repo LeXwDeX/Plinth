@@ -37,8 +37,21 @@ func TestLocalJSONRPCRoundTripAndHTTPHeaderMetadataAgreement(t *testing.T) {
 	if _, err := peer.CallTool(context.Background(), "read", json.RawMessage(`{}`)); err != nil || runtime.calls != 1 {
 		t.Fatal(err)
 	}
-	if _, err := peer.Discover(context.Background()); err != nil {
+	raw, err := peer.Discover(context.Background())
+	if err != nil {
 		t.Fatal(err)
+	}
+	// The required members of a DiscoverResult (#1496), and the older serverInfo.
+	var discovered map[string]any
+	if err := json.Unmarshal(raw, &discovered); err != nil {
+		t.Fatal(err)
+	}
+	versions, _ := discovered["supportedVersions"].([]any)
+	meta, _ := discovered["_meta"].(map[string]any)
+	if len(versions) != 1 || versions[0] != ProtocolVersion || discovered["resultType"] != "complete" || discovered["ttlMs"] != 0.0 ||
+		discovered["cacheScope"] != "private" || discovered["capabilities"] == nil || discovered["serverInfo"] == nil ||
+		meta["io.modelcontextprotocol/serverInfo"] == nil {
+		t.Fatalf("DiscoverResult = %s", raw)
 	}
 	for _, test := range []struct {
 		id                                                             any

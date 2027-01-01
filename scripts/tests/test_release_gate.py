@@ -467,7 +467,8 @@ class KnownUntrackedTests(unittest.TestCase):
                           ("73ef5cb1b842e116ecec42277de81651c5dd0a5b", "2026-12-10"),
                           ("0952a7813e970d10ec1b978ee14dbf3c5f4b7b3c", "2026-12-10"),
                           ("c5c1b7a86986359ea27b17030918193082d6e93f", "2026-12-10"),
-                          ("fe2cdcbe59f28f04d1c5953f69220855aebd5ed1", "2026-12-14")])
+                          ("fe2cdcbe59f28f04d1c5953f69220855aebd5ed1", "2026-12-14"),
+                          ("0a2430a01faced178dd2c3ba19855b392ddefff3", "2027-01-01")])
         self.assertTrue(all(gate.FULL_SHA.fullmatch(entry["sha"]) and entry["reason"] for entry in parsed["known_untracked"]))
 
     def test_the_table_is_read_from_a_real_range_by_main(self):

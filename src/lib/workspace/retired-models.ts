@@ -8,6 +8,24 @@ export interface RetiredGenerationModel {
   model_id: string;
   model_name: string;
   successor_model_id: string;
+  /** The retired model's Offering IDs by capability; the public Schema names every one the server still moves. */
+  offering_ids?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The retired model a pick names: by model ID, or, stored through the API, by provider/model or by an Offering ID, which
+ * pins only its own `capability` (#1489). The server moves the same names to the successor.
+ */
+export function retiredPick(
+  retired: readonly RetiredGenerationModel[] | undefined,
+  picked: string,
+): { entry: RetiredGenerationModel; capability?: string } | undefined {
+  for (const entry of retired ?? []) {
+    if (picked === entry.model_id || picked === `${entry.provider_id}/${entry.model_id}`) return { entry };
+    const capability = Object.entries(entry.offering_ids ?? {}).find(([, id]) => id === picked)?.[0];
+    if (capability) return { entry, capability };
+  }
+  return undefined;
 }
 
 export interface RetiredModelSwitch {
@@ -27,7 +45,7 @@ export function retiredModelSwitch(
 ): RetiredModelSwitch | null {
   if (!retired || !modelId || !choices) return null;
   if (choices.some((choice) => choice.model_id === modelId)) return null;
-  const entry = retired.find((item) => item.model_id === modelId);
+  const entry = retiredPick(retired, modelId)?.entry;
   const successor = entry && choices.find((choice) => choice.model_id === entry.successor_model_id);
   return entry && successor ? { from: entry.model_name, to: successor.model_id, toName: successor.model_name } : null;
 }

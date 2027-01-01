@@ -82,7 +82,7 @@ func TestOrchestratorWorkerSkipsStaleCommandForFinishedTurn(t *testing.T) {
 	runCtx, cancel := context.WithCancel(context.Background())
 	runDone := make(chan error, 1)
 	go func() { runDone <- orchestrator.Run(runCtx) }()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for {
 		pending, err := service.RecoverTurns(ctx)
 		if err != nil {

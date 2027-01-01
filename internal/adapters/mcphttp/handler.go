@@ -57,7 +57,12 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	var result any
 	switch message.Method {
 	case "server/discover":
-		result = map[string]any{"resultType": "complete", "serverInfo": map[string]string{"name": "Plinth workspace", "version": "1"}, "capabilities": map[string]any{"tools": map[string]any{}}}
+		// The members the protocol requires, as in the public endpoint (#1496).
+		server := map[string]string{"name": "Plinth workspace", "version": "1"}
+		result = map[string]any{
+			"resultType": "complete", "supportedVersions": []string{ProtocolVersion}, "capabilities": map[string]any{"tools": map[string]any{}},
+			"ttlMs": 0, "cacheScope": "private", "_meta": map[string]any{"io.modelcontextprotocol/serverInfo": server}, "serverInfo": server,
+		}
 	case "tools/list":
 		tools, err := h.runtime.ListTools(request.Context())
 		if err != nil || len(tools) > h.policy.MaxTools {

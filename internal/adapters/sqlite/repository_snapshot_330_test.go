@@ -244,7 +244,7 @@ func TestAggregateReadIsOneSnapshotAcrossDeliveryCompletion330(t *testing.T) {
 			}()
 			select {
 			case <-gate.hit:
-			case <-time.After(10 * time.Second):
+			case <-time.After(time.Minute):
 				t.Fatal("aggregate read did not reach the asset query")
 			}
 			commitAggregateSnapshotDelivery330(t, writer)

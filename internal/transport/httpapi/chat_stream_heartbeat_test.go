@@ -69,7 +69,7 @@ func readChatStreamHeartbeats(
 			}
 		}
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	probe := &heartbeatProbe{header: http.Header{}, frame: frame, want: 2, cancel: cancel}
 	request := httptest.NewRequest(http.MethodGet, "/api/chat/sessions/live/stream", nil).WithContext(ctx)

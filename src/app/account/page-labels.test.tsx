@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/components/product-schema-provider', () => ({ useProductSchema: () => ({ schema }) }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: { id: 'owner' } }) }));
 vi.mock('swr', () => ({ default: () => ({ data: state.usage, isLoading: false }) }));
+vi.mock('@/components/account/mcp-access-card', () => ({ McpAccessCard: () => null, accountAccessKeysCacheKey: () => null }));
 vi.mock('swr/infinite', () => ({ default: () => ({ data: state.pages, isLoading: false, size: 1, setSize: vi.fn() }) }));
 vi.mock('@/components/result/result-detail', () => ({ ResultDetailHost: () => null, ResultDetailDialog: () => null }));
 vi.mock('@/components/result/result-card-parts', () => ({

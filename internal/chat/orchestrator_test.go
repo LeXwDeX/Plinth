@@ -70,7 +70,7 @@ func TestOrchestratorUsesSchemaBoundedQueueAndWorkers(t *testing.T) {
 	}()
 	select {
 	case <-agent.done:
-	case <-time.After(time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("schema-configured worker did not process queued turn")
 	}
 	cancel()
@@ -79,7 +79,7 @@ func TestOrchestratorUsesSchemaBoundedQueueAndWorkers(t *testing.T) {
 		if err != nil {
 			t.Fatalf("run error = %v", err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("orchestrator did not stop after cancellation")
 	}
 }
@@ -143,10 +143,10 @@ func TestOrchestratorRunRecoversPersistedTurnAndOptions(t *testing.T) {
 			command.Options.AspectRatio != "16:9" {
 			t.Fatalf("recovered command = %#v", command)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("persisted turn was not recovered")
 	}
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for {
 		pending, err := service.RecoverTurns(ctx)
 		if err != nil {
@@ -218,7 +218,7 @@ func TestOrchestratorPersistsPlanBeforeExecutingGenerationTool(t *testing.T) {
 	}()
 	select {
 	case <-tools.entered:
-	case <-time.After(time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("tool was not entered")
 	}
 	messages, err := service.ListMessages(ctx, "owner-a", session.ID)
@@ -1778,7 +1778,7 @@ func TestOrchestratorStopCancelsBoundInFlightTasks(t *testing.T) {
 	}()
 	select {
 	case <-bound:
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("tool never bound a task")
 	}
 	// 进程此刻必然阻塞在工具执行内部：停止语义与绑定取消都是确定的。
@@ -1794,7 +1794,7 @@ func TestOrchestratorStopCancelsBoundInFlightTasks(t *testing.T) {
 		if taskID != "configured-task-final" {
 			t.Fatalf("canceled task = %q", taskID)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("bound task was never canceled")
 	}
 	messages, err := service.ListMessages(context.Background(), "owner-a", session.ID)

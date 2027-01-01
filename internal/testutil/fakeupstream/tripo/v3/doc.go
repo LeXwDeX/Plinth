@@ -36,7 +36,11 @@
 //   - POST /files refuses an empty part with 400/code 2003 and a type outside
 //     JPEG/PNG/WebP pictures and GLB/GLTF/FBX/OBJ/STL models with 400/code
 //     2004. The part is streamed, not capped, because the official model limit
-//     is 150 MB; the per-type size limits themselves are not enforced.
+//     is 150 MB; the per-type size limits themselves are not enforced at upload.
+//   - A texture, rig, rig check, segment, decimate or convert request whose source
+//     model is over 150 MB, and a rig of one over 100,000 triangles, are refused
+//     with 400/code 1004 whichever way the source is named (source_limits.go,
+//     #1495). The limits are documented, the code for passing them is not.
 //   - Request-rate limiting is 429/code 1007 with X-RateLimit-Limit,
 //     X-RateLimit-Remaining and X-RateLimit-Reset; a full per-category concurrency
 //     pool (creation only) is the distinct 429/code 2000 with Retry-After. The

@@ -48,6 +48,8 @@ type processingStack struct {
 	// scenario sent with that creating request only, so the source generation
 	// stays unaffected (#852, #861).
 	scenarios *sync.Map
+	// posts counts every POST the fake got, uploads and task creations alike.
+	posts *atomic.Int32
 }
 
 // scenarioOn makes the fake create the tasks POSTed to the endpoint under the
@@ -71,6 +73,7 @@ func newProcessingStackOf(t *testing.T, convertDelay time.Duration, catalogFile 
 	}
 	failGLB := &atomic.Bool{}
 	scenarios := &sync.Map{}
+	posts := &atomic.Int32{}
 	downloads := &downloadLog{served: map[string]int{}, refused: map[string]int{}}
 	log := &pathLog{posts: map[string][]map[string]any{}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,6 +84,7 @@ func newProcessingStackOf(t *testing.T, convertDelay time.Duration, catalogFile 
 			return
 		}
 		if r.Method == http.MethodPost {
+			posts.Add(1)
 			// The longest matching ending wins, so overlapping endings
 			// (animations/rig and rig) pick the same scenario on every run
 			// whatever order the map ranges in.
@@ -126,6 +130,7 @@ func newProcessingStackOf(t *testing.T, convertDelay time.Duration, catalogFile 
 		bodies:    func() []map[string]any { return log.bodies("/models/convert") },
 		failGLB:   failGLB,
 		scenarios: scenarios,
+		posts:     posts,
 	}
 }
 

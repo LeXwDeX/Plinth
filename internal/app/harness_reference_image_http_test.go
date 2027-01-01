@@ -96,7 +96,7 @@ func TestHarnessReferenceImageFromTheChatReachesTheSelectedOperation(t *testing.
 	database := openRawAppDatabase(t, filepath.Join(root, "art-ai.db"))
 	waitTurns := func(want int) {
 		t.Helper()
-		deadline := time.Now().Add(120 * time.Second)
+		deadline := time.Now().Add(5 * time.Minute)
 		for time.Now().Before(deadline) {
 			var done, open int
 			_ = database.QueryRow(`SELECT COUNT(*) FROM go_chat_turns WHERE session_id=? AND state IN (?,?)`, session.ID,

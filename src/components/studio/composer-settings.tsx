@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatSchemaText, schemaText } from '@/lib/product-schema';
 import {
   COMPOSER_SETTINGS_TABS,
+  MODELS_CAPABILITY_NOTE_TEXT,
   SETTINGS_CHANGED_NOTE_TEXT,
   SETTINGS_TAB_TEXT,
   changedSettings,
@@ -93,6 +94,12 @@ export function ComposerSettings({ skill, params, locked }: ComposerSettingsProp
   const lockedDomains = lockedModelDomains(modelByDomain);
   const picks = { image, 'model-3d': model3d } as const;
   const lockedNames = lockedDomains.map((domain) => picks[domain].short).join(separator);
+  // #1489: a model the session pins for one capability only says so, and leaves the others open.
+  const pinnedCapabilities = lockedDomains.flatMap((domain) => picks[domain].pinnedCapability ?? []);
+  const capabilityNote = pinnedCapabilities.length > 0
+    ? formatSchemaText(text('ui.studio.composer.settings.models_locked_capability'), { capabilities: pinnedCapabilities.join(separator) }) : '';
+  const changedNote = (id: ComposerSettingsTab) => (id === 'models' && pinnedCapabilities.length === lockedDomains.length && pinnedCapabilities.length > 0
+    && text(MODELS_CAPABILITY_NOTE_TEXT)) || text(SETTINGS_CHANGED_NOTE_TEXT[id]);
   const restoreAuto = () => { for (const domain of lockedDomains) picks[domain].clear(); };
 
   // A selected Skill that cannot be used, or a chat model that could not be read: the short reasons, as every hint says it (#94).
@@ -176,12 +183,12 @@ export function ComposerSettings({ skill, params, locked }: ComposerSettingsProp
                     {tabLabel(id)}
                     {changedTabs.has(id) ? (
                       // #546: the dot says what it means, to the pointer (the tab's hint) and to a screen reader (its name).
-                      <span role="img" aria-label={text(SETTINGS_CHANGED_NOTE_TEXT[id])} data-testid={`composer-settings-tab-dot-${id}`} className="size-1.5 rounded-full bg-primary" />
+                      <span role="img" aria-label={changedNote(id)} data-testid={`composer-settings-tab-dot-${id}`} className="size-1.5 rounded-full bg-primary" />
                     ) : null}
                   </TabsTrigger>
                 );
                 return changedTabs.has(id)
-                  ? <HintTooltip key={id} name={tabLabel(id)} hint={text(SETTINGS_CHANGED_NOTE_TEXT[id])} passive className="flex-none">{trigger}</HintTooltip>
+                  ? <HintTooltip key={id} name={tabLabel(id)} hint={changedNote(id)} passive className="flex-none">{trigger}</HintTooltip>
                   : trigger;
               })}
             </TabsList>
@@ -189,7 +196,7 @@ export function ComposerSettings({ skill, params, locked }: ComposerSettingsProp
               <TabsContent value="models" className="flex flex-col gap-3">
                 {lockedDomains.length > 0 ? (
                   <div role="status" data-testid="composer-settings-models-locked" className="flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-xs">
-                    <span className="min-w-0 flex-1">{formatSchemaText(text('ui.studio.composer.settings.models_locked'), { models: lockedNames })}</span>
+                    <span className="min-w-0 flex-1">{formatSchemaText(text('ui.studio.composer.settings.models_locked'), { models: lockedNames })}{capabilityNote ? <span className="mt-1 block text-muted-foreground" data-testid="composer-settings-models-capability">{capabilityNote}</span> : null}</span>
                     <Action type="button" variant="outline" size="xs" onClick={restoreAuto} data-testid="composer-settings-models-reset">
                       {text('ui.studio.composer.settings.models_reset')}
                     </Action>

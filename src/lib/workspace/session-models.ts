@@ -1,6 +1,6 @@
 import type { ProductSchema } from '@/lib/product-schema';
 import type { WorkspaceModelChoice } from '@/lib/workspace/model-choices';
-import type { RetiredGenerationModel } from '@/lib/workspace/retired-models';
+import { retiredPick, type RetiredGenerationModel } from '@/lib/workspace/retired-models';
 import type { WorkspaceDomain } from '@/store/workspace-store';
 
 const DOMAINS: WorkspaceDomain[] = ['image', 'model-3d'];
@@ -51,4 +51,24 @@ export function pickedModelID(picked: string | null, choices: readonly Workspace
   if (!picked || choices.some((choice) => choice.model_id === picked)) return undefined;
   return choices.find((choice) => `${choice.provider_id}/${choice.model_id}` === picked
     || choice.offerings.some((offering) => offering.id === picked))?.model_id;
+}
+
+/**
+ * #1489: an Offering ID pins its model for that Offering's capability only; the other capabilities stay open. Returns that
+ * capability and the model (the successor for a retired model's Offering), or undefined when the pick is a whole model.
+ */
+export function pinnedCapability(
+  picked: string | null | undefined,
+  choices: readonly WorkspaceModelChoice[],
+  retired: readonly RetiredGenerationModel[] | undefined,
+): { modelId: string; capability: string } | undefined {
+  if (!picked) return undefined;
+  const offering = choices.flatMap((choice) => choice.offerings).find((item) => item.id === picked);
+  if (offering) return { modelId: offering.model_id, capability: offering.capability };
+  const old = retiredPick(retired, picked);
+  const capability = old?.capability;
+  if (!old || !capability) return undefined;
+  const successor = choices.find((choice) => choice.provider_id === old.entry.provider_id
+    && choice.model_id === old.entry.successor_model_id && choice.capabilities.includes(capability));
+  return successor && { modelId: successor.model_id, capability };
 }

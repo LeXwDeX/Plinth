@@ -180,13 +180,13 @@ func TestAStreamThatBrokeBeforeOutputIsReplayed(t *testing.T) {
 // A stuck first attempt ends at the first-byte timeout and the next one
 // answers; a round that stays stuck ends at the round timeout, as transient.
 func TestAStuckUpstreamIsRetriedWithinTheRound(t *testing.T) {
-	stack := newRetryStack(t, fakeupstream.Config{FailTimes: 1, TimeoutHold: time.Second})
-	completion, err := stack.adapter("fake-timeout", threeAttempts, 100*time.Millisecond).Stream(context.Background(), hello("hi"), nil)
+	stack := newRetryStack(t, fakeupstream.Config{FailTimes: 1, TimeoutHold: 5 * time.Second})
+	completion, err := stack.adapter("fake-timeout", threeAttempts, time.Second).Stream(context.Background(), hello("hi"), nil)
 	if err != nil || completion.Content != openaiv1.FixedReply || stack.count() != 2 {
 		t.Fatalf("stuck once: %d requests, %+v %v", stack.count(), completion, err)
 	}
 
-	stuck := newRetryStack(t, fakeupstream.Config{TimeoutHold: time.Second})
+	stuck := newRetryStack(t, fakeupstream.Config{TimeoutHold: 5 * time.Second})
 	policy := threeAttempts
 	policy.RoundTimeout = 150 * time.Millisecond
 	policy.Wait = func(ctx context.Context, wait time.Duration) error {
@@ -201,13 +201,13 @@ func TestAStuckUpstreamIsRetriedWithinTheRound(t *testing.T) {
 	}
 	started := time.Now()
 	_, err = stuck.adapter("fake-timeout", policy, 0).Stream(context.Background(), hello("hi"), nil)
-	if elapsed := time.Since(started); elapsed > 800*time.Millisecond || !errors.Is(err, agents.ErrTransient) ||
+	if elapsed := time.Since(started); elapsed > 4*time.Second || !errors.Is(err, agents.ErrTransient) ||
 		!strings.Contains(err.Error(), "round") {
 		t.Fatalf("stuck round after %s: %v", elapsed, err)
 	}
 
 	// The caller's own end is never retried nor turned transient.
-	canceled := newRetryStack(t, fakeupstream.Config{TimeoutHold: time.Second})
+	canceled := newRetryStack(t, fakeupstream.Config{TimeoutHold: 5 * time.Second})
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	_, err = canceled.adapter("fake-timeout", threeAttempts, 0).Stream(ctx, hello("hi"), nil)

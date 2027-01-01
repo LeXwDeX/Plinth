@@ -19,6 +19,7 @@ import (
 
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite"
 	"github.com/LeXwDeX/Plinth/internal/adapters/sqlite/sqlitetest"
+	inputassets "github.com/LeXwDeX/Plinth/internal/assets/input"
 	"github.com/LeXwDeX/Plinth/internal/assets/local"
 	"github.com/LeXwDeX/Plinth/internal/assets/modelinput/modelinputtest"
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -414,12 +415,17 @@ func newAcmeHarnessWithTransport(
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = assetStore.Close() })
+	// The adapters read stored sources as they do in the application (#1495).
+	inputs, err := inputassets.NewWithConfig(repository, assetStore, inputassets.Config{ProviderAssetRoute: taskCatalog.Application().Runtime.HTTP.Routes.ProviderAsset})
+	if err != nil {
+		t.Fatal(err)
+	}
 	registry := providers.NewRegistry()
 	if err := registerProvidersWithTransport(
 		Config{ProviderMode: "live", RuntimeSettings: settings},
 		taskCatalog,
 		registry,
-		nil, nil,
+		inputs, nil,
 		discardLogger(),
 		transport,
 	); err != nil {

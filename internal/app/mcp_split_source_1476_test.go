@@ -18,7 +18,7 @@ func TestMCPFreeStepOnASplitModelSaysWhichPart1476(t *testing.T) {
 	finish := func(started map[string]any) generation.Task {
 		t.Helper()
 		id := generation.TaskID(started["task_id"].(string))
-		for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		for deadline := time.Now().Add(5 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 			task, err := application.generation.Get(context.Background(), owner, id)
 			if err != nil {
 				t.Fatal(err)

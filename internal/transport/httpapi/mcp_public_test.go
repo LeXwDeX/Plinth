@@ -172,8 +172,8 @@ func TestMCPGenerateScopeIncludesRead(t *testing.T) {
 	f := newMCPFixture(t, nil)
 	generateOnly := f.issueKey("owner-a", "generate")
 	list := decodeToolResultRaw(t, f.post(generateOnly, "tools/list", nil))
-	if len(list["tools"].([]any)) != 12 {
-		t.Fatalf("a generate key lists %d tools; it carries the read scope too, so 7 reading and 5 starting tools", len(list["tools"].([]any)))
+	if len(list["tools"].([]any)) != 13 {
+		t.Fatalf("a generate key lists %d tools; it carries the read scope too, so 7 reading and 6 starting tools", len(list["tools"].([]any)))
 	}
 	task := f.succeededTask("owner-a", "", "generate-reads")
 	for _, tool := range []struct {
@@ -224,7 +224,7 @@ func TestMCPScopeIsEnforcedPerTool(t *testing.T) {
 	if names := toolNames(readOnly); len(names) != 6 || containsString(anySlice(names), "get_task") {
 		t.Fatalf("a read key lists %v", names)
 	}
-	if names := toolNames(generateOnly); len(names) != 12 || !containsString(anySlice(names), "get_task") {
+	if names := toolNames(generateOnly); len(names) != 13 || !containsString(anySlice(names), "get_task") {
 		t.Fatalf("a generate key lists %v", names)
 	}
 	denied := f.post(readOnly, "tools/call", map[string]any{"name": "get_task", "arguments": map[string]any{"task_id": "task_x"}})
@@ -953,6 +953,7 @@ func TestMCPListServicesFollowsTheCatalogAndNeverInventsOne(t *testing.T) {
 	if image3D.NativePricing != nil && (cost == nil || cost["unit"] == "" || cost["amount"] == "") {
 		t.Fatalf("service %s has a native price but no step cost: %v", image3D.ID, entry)
 	}
+	entry = listedServices(t, f.call(key, "list_services", map[string]any{"service": string(image3D.ID)}))[string(image3D.ID)]
 	if len(entry["inputs"].([]any)) == 0 || len(entry["parameters"].([]any)) == 0 {
 		t.Fatalf("service %s lists no inputs or parameters: %v", image3D.ID, entry)
 	}
@@ -1124,7 +1125,7 @@ func findAccessKey(t *testing.T, f *mcpFixture, owner string) accesskeys.Record 
 
 func waitForAccessKeyUsage(t *testing.T, f *mcpFixture, owner string, want int64) {
 	t.Helper()
-	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if record := findAccessKey(t, f, owner); record.RequestCount >= want {
 			return
 		}

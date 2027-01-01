@@ -172,7 +172,7 @@ func TestCacheCallerGivesUpWithoutBlockingOnAnotherCallersRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	go cache.Read(context.Background(), []string{"meshy"})
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for source.calls.Load() == 0 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}

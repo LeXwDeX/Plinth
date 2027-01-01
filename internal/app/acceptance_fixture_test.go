@@ -275,7 +275,7 @@ func (r *acceptanceTestRig) finish(t *testing.T, id generation.TaskID) generatio
 }
 func (r *acceptanceTestRig) tick(t *testing.T) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(r.ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(r.ctx, time.Minute)
 	defer cancel()
 	r.store.cancel = cancel
 	defer func() { r.store.cancel = nil }()

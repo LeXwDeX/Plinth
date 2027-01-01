@@ -157,7 +157,7 @@ func (s *upgradeStack) source() generation.Task {
 
 func (s *upgradeStack) tick() {
 	s.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	s.store.cancel = cancel
 	if err := s.plans.Run(ctx); err != nil || ctx.Err() != context.Canceled {

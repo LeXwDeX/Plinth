@@ -43,7 +43,9 @@ GENERATED_HEAD_LINES = 10
 OVERSIZE = {
     # +4: the Bailian image Offerings in the existing tables (#1480).
     # +33: the stop between the approval and the submission of a front view (#1478).
-    "scripts/smoke/smoke-fake-stack.py": 11315,
+    # +20: call_service once for 2D and once for 3D in the existing mcp scenario (#1496).
+    # +13: the overview and the one-service answer of list_services in the existing mcp scenario (#1496).
+    "scripts/smoke/smoke-fake-stack.py": 11348,
     # +7: one route and two message fields of the existing structs (#1300).
     # +5: one optional message field of an existing struct (#1329).
     # +2: the optional query of #1401 and its comment in the existing query type.
@@ -73,7 +75,8 @@ OVERSIZE = {
     # +3: the call of the check of a confirmed paid retry, which is in task_retry.go (#1356).
     # +2: the formats of a task notice, one field of an existing struct (#1395).
     # +1: the route of the processing quote, whose handler is in processing_plans.go (#1449).
-    "internal/transport/httpapi/server.go": 4376,
+    # +4: one field for the external MCP as the process runs it (#1496).
+    "internal/transport/httpapi/server.go": 4380,
     # +7: the registration of migration 0122 (#1081).
     # +3: the call of the free refetch check in the Task transaction, which is in upstream_refetch.go (#1430).
     "internal/adapters/sqlite/repository.go": 3320,
@@ -83,7 +86,8 @@ OVERSIZE = {
     # +3: wiring the same fact into the item completion tool and the list runner (#1444).
     # +2: the version lookup is also handed to the pending approvals (#1462).
     # +1: the background colour of the selection preview, one field of an existing literal (#1480).
-    "internal/app/app.go": 3123,
+    # +6: the startup check of the public MCP address and its hand-over, one field (#1496).
+    "internal/app/app.go": 3129,
     "src/components/studio/chat-column.tsx": 2924,
     # +1: the route of #1300 in the existing route type.
     # +2: the optional query of #1401 and its comment in the existing query type.

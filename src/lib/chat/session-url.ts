@@ -35,7 +35,8 @@ export function writeSessionToAddress(
  * server still returns it for this user, otherwise the most recent one.
  * #1446: only the server saying it is gone or not this user's (404, 403) falls back.
  * Any other failure (a rate limit, a server error, no network) is thrown, so the
- * caller reads the named one again instead of opening another in its place.
+ * caller reads the named one again instead of opening another in its place; the
+ * person may choose the latest instead (`latestOtherSession`, #1490).
  * `sessions` is the list to seed the store with; null `session` means none exists yet.
  */
 export async function resolveInitialSession(
@@ -54,4 +55,12 @@ export async function resolveInitialSession(
   }
   const { sessions } = await client.listSessionPage({ search: '', limit: 1 }, signal);
   return { session: sessions[0] ?? null, sessions };
+}
+
+/** #1490: the most recent conversation besides the one that cannot be read, or null when there is no other. */
+export async function latestOtherSession(
+  client: Pick<ChatBrowserClient, 'listSessionPage'>, unreadableId: string, signal?: AbortSignal,
+): Promise<ChatSession | null> {
+  const { sessions } = await client.listSessionPage({ search: '', limit: 2 }, signal);
+  return sessions.find((session) => session.id !== unreadableId) ?? null;
 }

@@ -696,7 +696,7 @@ func TestMCPParametersAreValidatedByTheServicesOwnDeclaration(t *testing.T) {
 		t.Fatalf("pictures for a text-to-image service = %s", pictures.raw)
 	}
 	// list_services offers exactly what a caller can set, and marks the advised ones.
-	listed := f.call(key, "list_services", map[string]any{"capability": "text-to-image"})
+	listed := f.call(key, "list_services", map[string]any{"service": service})
 	found := false
 	for _, group := range listed.structured["groups"].([]any) {
 		for _, capability := range group.(map[string]any)["capabilities"].([]any) {
@@ -1232,7 +1232,7 @@ func TestMCPGenerateImageMaskEditsOnlyTheMaskedRegion(t *testing.T) {
 	referenceID, maskID := f.upload(key, reference), f.upload(key, testMaskPNG(t, 64))
 
 	// list_services names the mask input of the services that take one.
-	listed := f.call(key, "list_services", map[string]any{"capability": "image-to-image"})
+	listed := f.call(key, "list_services", map[string]any{"service": "openai/gpt-image-2/image-to-image"})
 	foundMask := false
 	for _, group := range listed.structured["groups"].([]any) {
 		for _, capability := range group.(map[string]any)["capabilities"].([]any) {

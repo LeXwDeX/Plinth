@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -211,6 +212,41 @@ func TestFitCompressesOverLimitImageKeepingDimensions(t *testing.T) {
 	within, err := h.fitAndResolve(referenceOffering(generation.Parameter{MaxBytes: source.Size}), referenceInput(source.ID))
 	if err != nil || within[0].ID != source.ID {
 		t.Fatalf("image within its limit was re-encoded: %v %v", within, err)
+	}
+}
+
+// #1483: the picture of a masked edit is the one the result is composed onto, so
+// an Offering that sends its mask as a reference takes it as stored, up to a
+// limit of its own; the wire encodes it to fit. The other references, and an
+// edit without a mask, are compressed as before.
+func TestFitLeavesTheEditedPictureOfAMaskReferenceAlone(t *testing.T) {
+	h := newFitHarness(t, fitPolicy)
+	source, other := h.upload(picture(t, 320, 200, 255, png.BestCompression)), h.upload(picture(t, 300, 200, 255, png.BestCompression))
+	mask := h.upload(picture(t, 8, 8, 0, png.BestCompression))
+	edit := func(pictureLimit int64) generation.Offering {
+		offering := referenceOffering(generation.Parameter{MaxBytes: source.Size / 2})
+		offering.Parameters = append(offering.Parameters, generation.Parameter{Name: "mask", Semantic: generation.SemanticMask, Type: "asset",
+			MediaTypes: []string{"image/png"}, MaxBytes: 1 << 20})
+		offering.ProviderOptions = json.RawMessage(fmt.Sprintf(`{"mask_reference":{"picture_max_bytes":%d}}`, pictureLimit))
+		return offering
+	}
+	input := func(masked bool) json.RawMessage {
+		values := map[string]any{"reference_assets": []generation.AssetID{source.ID, other.ID}}
+		if masked {
+			values["mask"] = mask.ID
+		}
+		raw, _ := json.Marshal(values)
+		return raw
+	}
+	sent, err := h.fitAndResolve(edit(source.Size), input(true))
+	if err != nil || sent[0].ID != source.ID || sent[1].ID == other.ID {
+		t.Fatalf("with a mask: %+v, %v", sent, err)
+	}
+	if sent, err = h.fitAndResolve(edit(source.Size), input(false)); err != nil || sent[0].ID == source.ID {
+		t.Fatalf("without a mask: %+v, %v", sent, err)
+	}
+	if _, err = h.fitAndResolve(edit(source.Size-1), input(true)); err == nil {
+		t.Fatal("a picture over its own limit was taken")
 	}
 }
 

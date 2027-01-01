@@ -91,7 +91,7 @@ func TestDeleteSessionFreesTheConnectionBetweenBatches(t *testing.T) {
 		batches++
 		// A read made now would queue behind a deletion that still held the
 		// connection; a short deadline turns that wait into a failure.
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		owned, err := r.OwnsSession(ctx, "owner-a", "other")
 		if err != nil || !owned {

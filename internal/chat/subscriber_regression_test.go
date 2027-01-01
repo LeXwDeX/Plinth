@@ -33,7 +33,7 @@ func TestSlowSubscriberDoesNotBlockOtherSession(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(time.Minute):
 		<-sub.Events
 		<-done
 		sub.Close()

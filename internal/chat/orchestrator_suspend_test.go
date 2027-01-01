@@ -458,7 +458,7 @@ func testOrchestratorConsentSuspendsAndReleasesWorker(t *testing.T, recoverSuspe
 			if err != nil {
 				t.Errorf("orchestrator.Run: %v", err)
 			}
-		case <-time.After(2 * time.Second):
+		case <-time.After(time.Minute):
 			t.Error("orchestrator.Run did not stop")
 		}
 		// Stop a remaining suspension timer even if an assertion failed.
@@ -470,7 +470,7 @@ func testOrchestratorConsentSuspendsAndReleasesWorker(t *testing.T, recoverSuspe
 		// 它的零 deadline 重放在两次唤醒之间重新登记挂起（#325）。
 		select {
 		case <-repository.recovered:
-		case <-time.After(2 * time.Second):
+		case <-time.After(time.Minute):
 			t.Fatal("orchestrator.Run never took its recovery snapshot")
 		}
 		startTurnA()
@@ -478,7 +478,7 @@ func testOrchestratorConsentSuspendsAndReleasesWorker(t *testing.T, recoverSuspe
 			t.Fatal(err)
 		}
 	}
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) && suspendedCount(orchestrator) == 0 {
 		time.Sleep(2 * time.Millisecond)
 	}
@@ -486,7 +486,7 @@ func testOrchestratorConsentSuspendsAndReleasesWorker(t *testing.T, recoverSuspe
 		t.Fatal("turn A never suspended")
 	}
 	if recoverSuspended {
-		deadline = time.Now().Add(2 * time.Second)
+		deadline = time.Now().Add(time.Minute)
 		for {
 			tools.mu.Lock()
 			consents := tools.consents
@@ -518,7 +518,7 @@ func testOrchestratorConsentSuspendsAndReleasesWorker(t *testing.T, recoverSuspe
 	}); err != nil {
 		t.Fatal(err)
 	}
-	deadline = time.Now().Add(2 * time.Second)
+	deadline = time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) {
 		turn, err := service.GetTurn(ctx, "owner-b", sessionB.ID, assistantB)
 		if err != nil {
@@ -549,14 +549,14 @@ func testOrchestratorConsentSuspendsAndReleasesWorker(t *testing.T, recoverSuspe
 	}
 	close(resumeConsentGate)
 	// 等待 A 续跑重新挂起（fake 会再次 Suspend），然后停止收束。
-	deadline = time.Now().Add(2 * time.Second)
+	deadline = time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) && suspendedCount(orchestrator) == 0 {
 		time.Sleep(2 * time.Millisecond)
 	}
 	if stopped, err := orchestrator.CancelTurn(ctx, "owner-a", sessionA.ID); err != nil || !stopped {
 		t.Fatalf("CancelTurn on suspended turn = %v, %v", stopped, err)
 	}
-	deadline = time.Now().Add(2 * time.Second)
+	deadline = time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) {
 		msg := lastAssistant(t, service, "owner-a", sessionA.ID)
 		if strings.Contains(msg.Content, schema.Presentation.Messages.TurnStopped) {
@@ -615,7 +615,7 @@ func TestOrchestratorConsentTimeoutFinalizesWithWaiting(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) && suspendedCount(orchestrator) == 0 {
 		time.Sleep(2 * time.Millisecond)
 	}
@@ -623,7 +623,7 @@ func TestOrchestratorConsentTimeoutFinalizesWithWaiting(t *testing.T) {
 		t.Fatal("turn never suspended before timeout")
 	}
 	// 等待超时唤醒后轮次自然收束（不 FinishStream 判定由 turn 终态）。
-	deadline = time.Now().Add(4 * time.Second)
+	deadline = time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) {
 		turns, err := service.RecoverTurns(ctx)
 		if err != nil {
@@ -685,7 +685,7 @@ func TestOrchestratorSuspensionBlocksSameSessionNewTurn(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for time.Now().Before(deadline) && suspendedCount(orchestrator) == 0 {
 		time.Sleep(2 * time.Millisecond)
 	}

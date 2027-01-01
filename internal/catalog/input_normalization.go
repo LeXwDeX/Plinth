@@ -97,6 +97,10 @@ func normalizeInput(offering schemacontract.Offering, raw json.RawMessage) (json
 					total += len(v)
 				case []any:
 					total += len(v)
+				case string:
+					if p.Type == "asset" && inputValuePresent(v) {
+						total++
+					}
 				default:
 					if n, ok := asFloat(v); ok {
 						total += int(n)

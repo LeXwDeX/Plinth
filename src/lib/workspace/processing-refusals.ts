@@ -1,7 +1,7 @@
 import { activeLocale } from '@/lib/i18n/locale';
 import { formatSchemaText, schemaText, type ProductSchema } from '@/lib/product-schema';
 import { groupedCount } from '@/lib/workspace/model-stats';
-import type { PrerequisiteRefusal, SourceRefusal } from '@/lib/workspace/processing-source';
+import type { PrerequisiteRefusal, ProcessingSourceStep, SourceRefusal } from '@/lib/workspace/processing-source';
 import { sizeText } from '@/lib/size-text';
 import { unavailableLabel } from '@/lib/unavailable';
 import type { UnavailableNoticeContent } from '@/components/ui/unavailable-notice';
@@ -56,6 +56,15 @@ export function prerequisiteRefusalText(schema: ProductSchema, refusal: Prerequi
   });
 }
 
+/**
+ * The services a runnable step leaves out because the model has more triangles than they take (#1495), with the
+ * numbers: another service was chosen by default, and the person sees why. Empty when none is left out for that.
+ */
+export function limitedServicesText(schema: ProductSchema, refusals: readonly SourceRefusal[]): string {
+  const limited = refusals.filter((refusal) => refusal.kind === 'face_limit');
+  return limited.length === 0 ? '' : formatSchemaText(schemaText(schema, 'ui.workspace.processing.source_limited_services'), { reasons: refusalReasons(schema, limited) });
+}
+
 /** The few words that say why a service does not take the model, for the notice's inline line (#93). */
 export function unavailableReason(schema: ProductSchema, refusal: SourceRefusal): string {
   const text = (kind: string) => schemaText(schema, `ui.workspace.processing.unavailable_reason.${kind}`);
@@ -79,12 +88,21 @@ export function unavailableReason(schema: ProductSchema, refusal: SourceRefusal)
  * prerequisite step), or that the step before it cannot run. Without a known model there is no detail to give.
  */
 export function processingUnavailableNotice(schema: ProductSchema, options: {
-  blocked?: boolean; refusals?: readonly SourceRefusal[]; prerequisite?: PrerequisiteRefusal | null; size?: number; step: string;
+  blocked?: boolean; previous?: ProcessingSourceStep['previous']; refusals?: readonly SourceRefusal[]; prerequisite?: PrerequisiteRefusal | null; size?: number; step: string;
 }): UnavailableNoticeContent {
-  const { blocked, refusals = [], prerequisite = null, size = 0, step } = options;
+  const { blocked, previous, refusals = [], prerequisite = null, size = 0, step } = options;
   if (blocked) {
     return { label: unavailableLabel(schema, schemaText(schema, 'ui.workspace.processing.unavailable_reason.blocked')),
       detail: schemaText(schema, 'ui.workspace.processing.blocked_by_previous') };
+  }
+  const unfed = previous ? schemaText(schema, `ui.workspace.processing.previous_cannot_feed${previous.services.length > 0 ? '' : '_none'}`) : '';
+  // A Catalog without the text keeps the notice about the model.
+  if (previous && unfed) {
+    const values = { previous: capabilityLabel(schema, previous.capability), service: previous.offering.model_name,
+      services: previous.services.map((service) => `${service.provider_name} · ${service.model_name}`).join(schemaText(schema, 'ui.studio.list_separator')) };
+    return { label: unavailableLabel(schema, schemaText(schema, 'ui.workspace.processing.unavailable_reason.previous_service')),
+      detail: formatSchemaText(unfed, values)
+        + limitedServicesText(schema, refusals) };
   }
   const first = refusals[0] ?? prerequisite?.refusals[0];
   const reason = first ? unavailableReason(schema, first) : schemaText(schema, 'ui.workspace.processing.unavailable_reason.unavailable');

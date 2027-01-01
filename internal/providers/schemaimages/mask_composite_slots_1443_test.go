@@ -54,7 +54,7 @@ func finished(t *testing.T, done <-chan editResult) []byte {
 			t.Fatalf("edit = %+v, %v", result.observation, result.err)
 		}
 		return result.observation.Artifacts[0].Inline
-	case <-time.After(30 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("the edit did not finish")
 		return nil
 	}

@@ -61,7 +61,7 @@ func TestWorkerErrorDoesNotStopHTTPServer(t *testing.T) {
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(10 * time.Second):
+		case <-time.After(time.Minute):
 			t.Error("application did not shut down")
 		}
 	})
@@ -139,7 +139,7 @@ func TestWorkerErrorDoesNotStopHTTPServer(t *testing.T) {
 
 func waitTask(t *testing.T, application *Application, owner generation.OwnerID, id generation.TaskID, done <-chan error, ready func(generation.Task) bool) generation.Task {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(5 * time.Minute)
 	for {
 		select {
 		case err := <-done:
@@ -163,7 +163,7 @@ func waitTask(t *testing.T, application *Application, owner generation.OwnerID, 
 func waitStatus(t *testing.T, url string, want int, done <-chan error) {
 	t.Helper()
 	client := &http.Client{Timeout: time.Second}
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(5 * time.Minute)
 	var last string
 	for time.Now().Before(deadline) {
 		select {

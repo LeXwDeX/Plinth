@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -88,6 +89,9 @@ func validateImageProtocol(offering schemacontract.Offering) error {
 	if err := validateMaskComposite(offering, protocol); err != nil {
 		return err
 	}
+	if err := validateMaskReference(offering, protocol); err != nil {
+		return err
+	}
 	if protocol.RequestEncoding == "multipart" {
 		for field, value := range object {
 			if !multipartFieldPattern.MatchString(field) {
@@ -133,6 +137,48 @@ func validateMaskComposite(offering schemacontract.Offering, protocol schemacont
 	}
 	if protocol.Response.ImagesPath == "" || protocol.Response.Base64Field == "" {
 		return fmt.Errorf("mask_composite 需要响应声明 base64_field")
+	}
+	return nil
+}
+
+// validateMaskReference checks the mask_reference of an image protocol (#1483):
+// a JSON request whose references are a list the mask can be put into, the
+// composition that keeps what was not selected, a wrap that tells the model what
+// the mask is, an output size to ask for, and the texts that number the pictures.
+func validateMaskReference(offering schemacontract.Offering, protocol schemacontract.ImageProtocol) error {
+	declaration := protocol.MaskReference
+	if declaration == nil {
+		return nil
+	}
+	if protocol.MaskComposite == nil || protocol.RequestEncoding == "multipart" {
+		return fmt.Errorf("mask_reference 需要 JSON 请求并声明 mask_composite")
+	}
+	mask, listed, sized := "", false, false
+	for _, parameter := range offering.Parameters {
+		switch parameter.Semantic {
+		case schemacontract.SemanticMask:
+			mask = parameter.Name
+		case schemacontract.SemanticReferenceImage:
+			listed = parameter.Type == "asset-array" && declaration.PictureMaxBytes >= parameter.MaxBytes
+		case schemacontract.SemanticOutputSize:
+			sized = sized || parameter.ImageSize != nil
+		}
+	}
+	if !listed {
+		return fmt.Errorf("mask_reference 需要参考图是图片数组，且 picture_max_bytes 不小于它的 max_bytes")
+	}
+	if !sized {
+		return fmt.Errorf("mask_reference 需要输出尺寸参数声明 image_size")
+	}
+	if !slices.ContainsFunc(protocol.PromptWraps, func(wrap schemacontract.PromptWrap) bool {
+		return wrap.When.Parameter == mask && wrap.When.Operator == "present"
+	}) {
+		return fmt.Errorf("mask_reference 需要一条带蒙版时生效的 prompt_wraps")
+	}
+	if strings.Count(declaration.NumberingTemplate, schemacontract.MaskNumberingItems) != 1 ||
+		!strings.Contains(declaration.NumberingItemTemplate, schemacontract.MaskNumberingNumber) ||
+		!strings.Contains(declaration.NumberingItemTemplate, schemacontract.MaskNumberingPosition) {
+		return fmt.Errorf("mask_reference 的 numbering_template 必须含一次 {items}，numbering_item_template 必须含 {number} 与 {position}")
 	}
 	return nil
 }

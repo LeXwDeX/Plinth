@@ -55,7 +55,7 @@ func TestContinuationHoldsTheViewsGuardWhileAPersonClicksTheSameView(t *testing.
 		if err != nil {
 			t.Fatalf("the click after the continuation = %v, want the started view and no error", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("the person's click never returned")
 	}
 	if f.gateway.submits != submits+1 {

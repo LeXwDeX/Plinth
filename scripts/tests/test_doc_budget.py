@@ -60,7 +60,7 @@ GRANDFATHERED = {
     # +259 bytes: when an outdated frozen input is prepared again, a pointer to 07 (#1358), an execution contract.
     # +83 bytes: the last read-only observation at the post-success deadline (#1442), an execution contract.
     # +407 bytes: the two cases where a required format may be missing (#1467), a pointer to 12, a delivery contract.
-    "docs/architecture.md": (162874, 1518, 27),
+    "docs/architecture.md": (162961, 1505, 27),
     # +460 bytes: the provider status table in the balance popover, a new product rule (#1263).
     # +582 bytes: the plan refusal of #1194, a failure class of its own with a way on for the person.
     # +101 bytes: which failures do not make a provider abnormal, a product rule (#1289).
@@ -97,7 +97,13 @@ GRANDFATHERED = {
     # +0.4 KB: list replacement and refused cards, the card's model, the style Skill of three views (#1477, #1422, #1445, #1456).
     # +352 bytes: which answers pick a part and which refuse it (#1475, #1467, #1476, #1473), a product rule.
     # +386 bytes: what a Tripo result over 150 MB means for the person (#1467), a product rule.
-    "docs/product.md": (365986, 3238, 74),
+    # +295 bytes: what a session pinned for one capability shows (#1489) and a stopped plan that may end (#1490).
+    # +276 bytes: which noes and questions beside a request are no refusal (#1487), ending a plan at a failed check (#1490), product rules.
+    # +329 bytes: what call_service does for an outside Agent (#1496), a product rule.
+    # +545 bytes: what a masked redraw with Qwen-Image takes and costs (#1483), a product rule.
+    # +64 bytes: what stops a Tripo step before it is paid for (#1495), a product rule.
+    # +197 bytes: a processing request taken back or under a condition asks first (#1497), a product rule.
+    "docs/product.md": (367600, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -160,13 +166,19 @@ GRANDFATHERED = {
     # +713 bytes: the upgrade and rollback note of #1475 (optional texts, an empty word now refused, fields older images refuse).
     # +316 bytes: the v1.10.4 rollback note about ended format conversions (#1455).
     # +947 bytes: upgrade and rollback of the oversized Tripo results (#1467).
-    "docs/deployment.md": (200974, 1752, 40),
+    # +410 bytes: the upgrade and rollback note of #1487 (optional word lists older images refuse).
+    # +2616 bytes: the public address and the reverse proxy of the external MCP, with its upgrade note (#1496).
+    # +533 bytes: the upgrade and rollback note of #1483 (what an older image does with the new keys).
+    # +206 bytes: how a custom Catalog gets the overview of list_services, in the same upgrade note (#1496).
+    # +289 bytes: the upgrade note of #1497 (optional word lists older images refuse).
+    # +456 bytes: the upgrade and rollback note of #1495 (limits older images refuse).
+    "docs/deployment.md": (205484, 1752, 40),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
     # +1911 bytes: one pull request and one full CI per version, a delivery rule of its own (#1423).
     # +110 bytes: the fake address of Alibaba Cloud Model Studio (#1480).
-    "dev_test.md": (160020, 3534, 38),
+    "dev_test.md": (160332, 3534, 37),
     "dev_ops.md": (40960, 2545, 5),
     # +99 bytes: the Model Studio fake version and its prefix (#1480).
     "docs/architecture/00-overview-notes.md": (130611, 3219, 49),
@@ -214,7 +226,8 @@ GRANDFATHERED = {
     # +683 bytes: where the processing panel gets its price and shows a refusal (#1449), a frontend data flow change.
     # +511 bytes: how the user guide reaches the page (#1470), a frontend data flow.
     # +537 bytes: which plan the processing panel shows, an undeclared price and when a request gets a new key (#1455, #1450, #1442), a frontend data flow change.
-    "docs/architecture/04-frontend.md": (212886, 9008, 56),
+    # +325 bytes: the access keys and MCP configuration on the account page (#1496), a frontend data flow.
+    "docs/architecture/04-frontend.md": (213211, 9008, 56),
     # +734 bytes: the refusal of a named asset's format and the rule for a saved model without a type (#1062).
     "docs/architecture/05-schema-constants.md": (44488, 3174, 10),
     # +2458 bytes: the pictures a step used, a new field of the prepared input and of the version chain (#1214), an
@@ -290,12 +303,17 @@ GRANDFATHERED = {
     # +2116 bytes: how an answer picks a part, the other entries that ask, the unknown price of a plan (#1475, #1476, #1467, #1473,
     # #1479, #1450), execution contracts.
     # +220 bytes: the two later codes of a TaskNotice, a pointer to 12 (#1467), a data contract.
-    "docs/architecture/07-generation-processing.md": (1049971, 7256, 390),
+    # +955 bytes: a request beside a no or a question (#1487), ending a plan stopped at a checkpoint (#1490), execution contracts.
+    # +760 bytes: the mask sent as a reference picture and its turn to be encoded (#1483), an execution contract.
+    # +909 bytes: a processing request taken back or under a condition (#1497), an execution contract.
+    "docs/architecture/07-generation-processing.md": (1052595, 7256, 390),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).
     # +973 bytes: the Skill of a turn that continues from a card or a plan (#1447), an execution contract change.
-    "docs/architecture/08-product-interaction.md": (77200, 3097, 32),
+    # +2162 bytes: the public address, the trusted proxies and call_service of the external MCP (#1496), an execution contract change.
+    # +500 bytes: what each form of list_services returns and the size it keeps (#1496), an execution contract.
+    "docs/architecture/08-product-interaction.md": (79862, 3097, 32),
     # +872 bytes: the recharge guard for failures that may have been charged (#1321), an execution contract change.
     # +1539 bytes: the failure that reports a charge and what a paid model loses with its conversion (#1329), same rule.
     # +986 bytes: what a charged, undelivered conversion of an earlier Offering revision keeps (#1337), same rule.

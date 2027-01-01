@@ -488,6 +488,7 @@ func (m *Module) resolveTaskDependencies(
 				TaskID: aggregate.Task.ID, Capability: aggregate.Task.Capability,
 				OfferingID: aggregate.Task.Offering.ID, ProviderID: aggregate.Task.Offering.ProviderID,
 				ModelID: aggregate.Task.Offering.ModelID, SessionID: boundSession, Assets: []Asset{asset},
+				Input: append(json.RawMessage(nil), aggregate.Task.Input...),
 			}
 			continue
 		}
@@ -549,6 +550,7 @@ func (m *Module) resolveTaskDependencies(
 			ModelID:     aggregate.Task.Offering.ModelID,
 			UpstreamJob: job,
 			Assets:      append([]Asset(nil), aggregate.Task.Assets...),
+			Input:       append(json.RawMessage(nil), aggregate.Task.Input...),
 		}
 	}
 	return dependencies, nil

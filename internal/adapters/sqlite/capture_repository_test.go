@@ -329,7 +329,7 @@ func TestCaptureRejectsUnreadySourceAndCorruptScreenshot(t *testing.T) {
 func TestCaptureReleasesSingleSQLiteConnectionBeforeReadingAsset(t *testing.T) {
 	repo, store, cmd, data := captureFixture(t)
 	store.cfg.Bytes = captureDBBytes{repo: repo, data: data}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	if _, err := store.Record(ctx, cmd); err != nil {
 		t.Fatalf("capture with same-database asset reader: %v", err)

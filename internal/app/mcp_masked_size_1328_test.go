@@ -88,18 +88,18 @@ func mcpFakeUpstreamClient(t *testing.T) (*Application, generation.OwnerID, *mcp
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(30 * time.Second):
+		case <-time.After(time.Minute):
 			t.Error("Run did not return after the shutdown")
 		}
 	})
 	var address string
-	for deadline := time.Now().Add(10 * time.Second); address == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Minute); address == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		address = application.MCPAddress()
 	}
 	if address == "" {
 		t.Fatal("the listener did not bind")
 	}
-	return application, generation.OwnerID(account.User.ID), &mcpTestClient{t: t, base: "http://" + address, key: created.Key, client: &http.Client{Timeout: 60 * time.Second}}
+	return application, generation.OwnerID(account.User.ID), &mcpTestClient{t: t, base: "http://" + address, key: created.Key, client: &http.Client{Timeout: 5 * time.Minute}}
 }
 
 // #1328: a masked edit started through the external MCP is asked for at the
@@ -126,12 +126,17 @@ func TestMCPMaskedEditFollowsTheFirstPicture1328(t *testing.T) {
 		extraReference bool
 		size           string
 		composed       bool
+		service        string
 	}{
 		// 683 is no multiple of 16: the smallest legal size that shrinks to the picture.
 		{name: "no size", width: 1024, height: 683, size: "1056x704", composed: true},
 		{name: "no size, more references", width: 1024, height: 768, extraReference: true, size: "1024x768", composed: true},
 		{name: "the caller's size", width: 1024, height: 683, parameters: map[string]any{"size": "1024x1024"}, size: "1024x1024"},
 		{name: "no legal size covers it", width: 800, height: 200, size: "2880x2880"},
+		// #1483: a service whose upstream takes the mask as a reference picture,
+		// also for a picture over its largest size.
+		{name: "qwen", width: 1024, height: 683, extraReference: true, size: "1024x683", composed: true, service: "bailian/qwen-image-3.5/image-to-image"},
+		{name: "qwen over the largest size", width: 2560, height: 2048, size: "2289x1831", composed: true, service: "bailian/qwen-image-3.5/image-to-image"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			selection := image.Rect(test.width/4, test.height/4, test.width/2, test.height/2)
@@ -153,6 +158,9 @@ func TestMCPMaskedEditFollowsTheFirstPicture1328(t *testing.T) {
 			}
 			arguments := map[string]any{"prompt": "add a blue handle", "images": images, "mask": upload(mask, "mask.png"),
 				"idempotency_key": "masked-1328-" + strings.ReplaceAll(test.name, " ", "-")}
+			if test.service != "" {
+				arguments["service"] = test.service
+			}
 			if test.parameters != nil {
 				arguments["parameters"] = test.parameters
 			}
@@ -163,7 +171,7 @@ func TestMCPMaskedEditFollowsTheFirstPicture1328(t *testing.T) {
 			}
 			taskID := started["task_id"].(string)
 			var state string
-			for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+			for deadline := time.Now().Add(10 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 				// Read from the kernel: polling get_task would spend the key's
 				// requests per minute when the test runs slowly.
 				task, err := application.generation.Get(context.Background(), owner, generation.TaskID(taskID))

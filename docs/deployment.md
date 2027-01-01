@@ -63,7 +63,7 @@
   - 改行为前写清预期、边界与验证路径。Schema/共享接口变更检查 Catalog 校验、公开投影、扩展 discovery、兼容 API、前端消费者、fixture/快照与运行时可用性；跨 Provider 链测成功、失败、跨用户、同/异 Provider、格式不兼容及重试/同意路径。
   - TDD；本机只跑受影响的小测试。开发过程（草稿 PR、标为就绪、push、并入版本分支、合并到 `main`）不触发 CI，合并不要求 CI；CI 的触发、次数、路径与证据只以 `dev_test.md` §2「CI/CD 流程总览」为准（#957）。
   - 版本 PR 的合并条件（在阶段 3 收尾时合并）：Codex 对当前 head 的审核已完成、无未解决发现（见下文「Codex 审核」）。有发现则修复并推送，必要时评论 `@codex review` 重审。
-- **阶段 3 `dev-test` 全量回归**：本轮全部 Issue 并入版本分支后，先按下文「部署到开发测试环境」用 `--branch release/vX.Y.Z` 发布 `dev-test`（全新数据）并完成下面的回归，问题都在版本分支上修完；接着在版本 PR 评论 `@codex review` 并修完发现（留到 CI 之后修会作废那次 CI）；再冻结候选做 reviewer 发布轮：code-review（high）加修复，通过（或已修复且复审通过）之后，由 reviewer 在版本分支的最终 revision 上触发一次 CI（路径、次数与证据见 `dev_test.md` §2「CI/CD 流程总览」），该 revision 即本版最终候选。Codex 或发布轮的修复改了运行产物时，先在 `dev-test` 复验（含升级演练）再触发 CI。
+- **阶段 3 `dev-test` 全量回归**：本轮全部 Issue 并入版本分支后，先做本机预检、整体 code-review（high）与 `@codex review` 并修完发现；再按下文「部署到开发测试环境」用 `--branch release/vX.Y.Z` 发布 `dev-test`（全新数据）并完成下面的回归；全部通过后冻结候选，由 reviewer 在版本分支的最终 revision 上触发一次 CI（路径、次数与证据见 `dev_test.md` §2「CI/CD 流程总览」），该 revision 即本版最终候选。此间的修复改了运行产物时，先在 `dev-test` 复验（含升级演练）再触发 CI。
   - 第一轮 fake：发布脚本自动跑 L0、L1、L1 Agent 并写机器报告（§4），再跑 `docs/regression-matrix.md` 中本次相关的行。fake 没有遗漏就不进第二轮。发布轮里 fake 回归行（`scripts/regression/run-fake-rows.py`）与全栈冒烟（`scripts/smoke/smoke-fake-stack.py`）串行：同一时刻只跑一个，前一个结束（含清理一次性栈与数据）再起下一个，不并行抢同一套栈、端口与数据目录；先后顺序不限，不依赖对方的状态（#1151）。
   - 第二轮真实 2D：用真实对话模型驱动 2D 流程，使用真实数据，过程与结果记录在 Issue；`dev-test` 的 2D 真实调用不限量、无需逐次同意（`AGENTS.md`「上游接口与 Fake」）；真实对话经 `--live-chat` 发布，真实 2D 生图只经脚本级成对开关（`--live` 加 `ART_AI_LIVE_ACK=1`），发布命令没有只开 2D 生图的真实形态，`--live-upstream` 含 3D 通道、不在例外内；真实 2D 的入口是脚本直连模型网关，次序是先 fake、fake 与真实不符才走真实一次并回灌 fake，之后继续 fake。据此补全 fake：改 fake 代码，补 fake 接口 SOP 文档。SOP 只回答三件事：fake 支持哪些接口、各返回什么、覆盖哪个 Provider 的哪个 API 版本；不写笔记与历史。回灌后复跑 fake 回归。3D 的遗漏只补 fake；真实 3D、`prod` 与带 `--live-upstream` 的发布须当次同意。
   - 对话模型探测兜底：第二轮的对话模型不通时，不卡在这里。去网关读当前模型列表，按该测试路线对应的模型系列（前缀）动态匹配候选，对各候选做一次极小的对话探测，用第一个能通的继续；探测次数与总时长设宽松上限；401 是凭据问题，直接报错，不换模型。全部不通则退回 fake，并记为测试缺口「真实 2D 回归本次未覆盖」：缺口必须补测（模型恢复后重跑第二轮），补齐前不进入阶段 4，确认卡风险栏也要写明。选用的模型与原因写进报告。覆盖情况写成带 `real_2d` 字段的 JSON 文件交给门禁（`--real-2d-report`，`not_covered` 判失败，用户明确放行时脚本结论仍是失败，放行原话记在 #2 与确认卡），阶段 4 的 `release-env.py prepare prod` 带同一个文件（`--real-2d-report`），未覆盖项会自动写进阶段 5 确认卡的风险栏（[`release-gate.md`](release-gate.md) ⑦）。
@@ -499,7 +499,7 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 ### 外部 MCP 监听（#332）
 
-外部 MCP 客户端用本人的个人访问 Key 直连进程里的独立监听（只挂 MCP 路由，不经 Web 服务，也不经反向代理）。接入方的连接、鉴权、工具、Tasks 扩展与示例见 [外部 MCP 使用文档](external-mcp.md)。默认关闭，要同时满足三件事才可达：
+外部 MCP 客户端用本人的个人访问 Key 直连进程里的独立监听（只挂 MCP 路由，不经 Web 服务）。接入方的连接、鉴权、工具、Tasks 扩展与示例见 [外部 MCP 使用文档](external-mcp.md)。默认关闭，要同时满足三件事才可达：
 
 1. Schema `application.mcp_public.enabled` 为真（默认 Catalog 为真）。
 2. 运行环境文件 `production/runtime.env` 设 `MCP_PUBLIC_LISTEN_ADDR=0.0.0.0:13343`。缺省为空，空就不监听；容器内的地址必须是 `0.0.0.0:13343`，与 `docker-compose.go-production.yml` 固定的容器端口 13343 对应，改成别的端口映射就对不上。
@@ -507,11 +507,41 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 
 两个键都不写的环境发布行为与此前完全一致，`compose.env` 也不出现它们。写了的键由发布脚本与其他 `layout` 键一样导出给 Compose 并写入 `production/compose.env`（手工 Compose 与 `release-env.py compose-env` 用同一份值）；值不是合法的 IPv4 或端口时在构建之前拒绝，端口不能与同一地址上的 `GO_WEB_HOST_PORT` 相同。同一台主机上有两个用这个 Compose 文件的栈时，两栈的 `MCP_PUBLIC_HOST_PORT` 必须不同。隔离预检与仍在运行的栈同时存在，所以预检容器不用栈的 MCP 主机端口，改用回环上的 `CUTOVER_PREFLIGHT_MCP_PORT`（缺省 13342）。
 
-监听没有 TLS，访问 Key 是 Bearer 令牌：只在局域网或本机使用，不得经公网明文传输；要对公网开放，须在进程里配置证书或在前面放 TLS 终结（本仓库不提供）。候选栈的 Compose 文件（`docker-compose.go-candidate.yml`）与自部署的根 `docker-compose.yml` 不发布这个端口。发布后用该 Key 对 `POST /mcp` 调 `server/discover` 与 `get_status`，确认监听与状态块（行为见 [`architecture/08-product-interaction.md`](architecture/08-product-interaction.md)「对外 MCP 监听」）。要确认只读检查，可对一个已成功的 3D 任务调 `inspect_model`（`task_id` 必填，`asset_id` 缺省用主模型文件，`purpose` 可选）：它返回模型事实与按制作简报用途或 `purpose` 的逐条判定。抽查 `purpose` 时可对同一任务分别按默认用途与 `purpose=game_character` 各调一次，确认 `usage_check.purpose` 与预算随参数改变、`purpose_source=argument`，未知用途返回 `invalid_arguments` 并列出可用 ID。补救提示（`fix_hint`）只点名 MCP 的 `process_model` 能执行的能力（如 remesh、rigging、format-conversion）；UV、水密、比例、碎片与退化面等 MCP 执行不了的修复项给“没有可用能力”的说明，不再点名 uv-unwrap、resize、repair-printability 或 model-merge。它只支持 GLB，不写自检记录、不计步、不扣费。Catalog 声明了 `inspect_model` 时，`chat.model_review.inspect.limits` 必须同时声明（加载时校验）；进程未装配模型检查器或会话服务时监听启动失败。要确认图片检查，可先调 `upload_image` 再对返回的图片 ID 调 `inspect_image`，或对一个已成功的 2D 任务调 `inspect_image`（`task_id` 必填，`asset_id` 用该任务 `role=image` 的产物）：它返回图片事实与按制作简报用途（或 `purpose` 参数）的清单判定，只支持 PNG/JPEG/WebP（GIF 返回 `image_unreadable`），不写自检记录、不计步、不扣费；用只读 Key 调用前后，同一资产的步数应不变。Catalog 声明了 `inspect_image` 时，`chat.image_review.limits` 的 `max_bytes` 与 `max_pixels` 必须为正数，且 `mcp_public.inspect_image.max_pixels` 不超过 `limits.max_pixels`（加载时校验）；进程未装配图片检查器或会话服务时监听启动失败。要确认状态块的自检结论，对一个已被平台 Agent 审阅过（`chat_self_checks` 有记录）的成功 3D 任务调 `get_task` 或 `get_task_assets`：`inspection` 的 `verdict` 取 `passed`/`issues`/`unchecked`/`uncheckable`，`failed` 只列失败的检查名，`waiver` 与 `checked_at` 一并给出；2D 任务与纯 MCP 任务为 `null`。读取失败只写 `null` 并记服务端日志，调用本身不失败。
+监听没有 TLS，访问 Key 是 Bearer 令牌：只在局域网或本机使用，不得经公网明文传输；要对公网开放，须在前面放 TLS 终结，见下文「经 HTTPS 反向代理开放」。候选栈的 Compose 文件（`docker-compose.go-candidate.yml`）与自部署的根 `docker-compose.yml` 不发布这个端口。发布后用该 Key 对 `POST /mcp` 调 `server/discover` 与 `get_status`，确认监听与状态块（行为见 [`architecture/08-product-interaction.md`](architecture/08-product-interaction.md)「对外 MCP 监听」）。要确认只读检查，可对一个已成功的 3D 任务调 `inspect_model`（`task_id` 必填，`asset_id` 缺省用主模型文件，`purpose` 可选）：它返回模型事实与按制作简报用途或 `purpose` 的逐条判定。抽查 `purpose` 时可对同一任务分别按默认用途与 `purpose=game_character` 各调一次，确认 `usage_check.purpose` 与预算随参数改变、`purpose_source=argument`，未知用途返回 `invalid_arguments` 并列出可用 ID。补救提示（`fix_hint`）只点名 MCP 的 `process_model` 能执行的能力（如 remesh、rigging、format-conversion）；UV、水密、比例、碎片与退化面等 MCP 执行不了的修复项给“没有可用能力”的说明，不再点名 uv-unwrap、resize、repair-printability 或 model-merge。它只支持 GLB，不写自检记录、不计步、不扣费。Catalog 声明了 `inspect_model` 时，`chat.model_review.inspect.limits` 必须同时声明（加载时校验）；进程未装配模型检查器或会话服务时监听启动失败。要确认图片检查，可先调 `upload_image` 再对返回的图片 ID 调 `inspect_image`，或对一个已成功的 2D 任务调 `inspect_image`（`task_id` 必填，`asset_id` 用该任务 `role=image` 的产物）：它返回图片事实与按制作简报用途（或 `purpose` 参数）的清单判定，只支持 PNG/JPEG/WebP（GIF 返回 `image_unreadable`），不写自检记录、不计步、不扣费；用只读 Key 调用前后，同一资产的步数应不变。Catalog 声明了 `inspect_image` 时，`chat.image_review.limits` 的 `max_bytes` 与 `max_pixels` 必须为正数，且 `mcp_public.inspect_image.max_pixels` 不超过 `limits.max_pixels`（加载时校验）；进程未装配图片检查器或会话服务时监听启动失败。要确认状态块的自检结论，对一个已被平台 Agent 审阅过（`chat_self_checks` 有记录）的成功 3D 任务调 `get_task` 或 `get_task_assets`：`inspection` 的 `verdict` 取 `passed`/`issues`/`unchecked`/`uncheckable`，`failed` 只列失败的检查名，`waiver` 与 `checked_at` 一并给出；2D 任务与纯 MCP 任务为 `null`。读取失败只写 `null` 并记服务端日志，调用本身不失败。
 
 **签名下载。** `get_task_assets` 传 `signed: true` 时，监听按 Schema `application.mcp_public.signed_download_path`（缺省 `/mcp/signed-assets/{token}`）签发短时地址，有效期取 `signed_download_ttl_seconds`（默认 300 秒，不超过 `signed_download_max_ttl_seconds`，当前 3600 秒）。签发要求运行环境文件同时配置 `PUBLIC_BASE_URL` 与 `ASSET_SIGNING_KEY`（启动校验；`ASSET_SIGNING_KEY` 不少于 32 字节），只有 `ASSET_SIGNING_KEY` 非空时监听才具备签发能力；签名 key 由 `ASSET_SIGNING_KEY` 按用途派生，与输入资产签名令牌互不通用。没有配置签名密钥时，`signed: true` 返回 `isError` 与错误码 `signed_download_unavailable`，不签发链接；未签名的鉴权下载仍可用。签名地址不要求 `Authorization`、不计入 Key 限流，但同样只走这个监听、没有 TLS：只能在内网或本机使用，不得经公网明文传输。令牌无效、过期、被篡改或所有者不符一律 404；服务端不记录令牌明文，访问日志把令牌脱敏为 `{redacted}`。客户端拿到的绝对地址按请求的 Host 与协议拼成，与鉴权下载一致，不依赖 `PUBLIC_BASE_URL`。
 
-监听按 Schema `access_keys.rate_limit` 限流（每把 Key 每分钟的请求数、每个客户端地址每分钟的鉴权失败次数），计数在进程内，重启清零，只对单实例成立。监听不信任任何代理，不读 `trusted_proxy_cidrs`：客户端地址就是到达容器的 TCP 对端，经 Docker 网关或 NAT 到达的调用方共用一个地址、一起计数。
+监听按 Schema `access_keys.rate_limit` 限流（每把 Key 每分钟的请求数、每个客户端地址每分钟的鉴权失败次数），计数在进程内，重启清零，只对单实例成立。没设 `MCP_PUBLIC_URL` 时不信任任何代理，客户端地址就是到达容器的 TCP 对端，经 Docker 网关或 NAT 到达的调用方共用一个地址、一起计数；设了它才按主服务的 `TRUSTED_PROXY_CIDRS` 解析。
+
+**经 HTTPS 反向代理开放（#1496）。**
+
+1. 代理把 `/mcp` 和 `/mcp/` 下的全部路径转到 MCP 监听的主机端口，不转到主服务；下载地址在 `/mcp/` 下，只转 `/mcp` 会取不到文件。
+2. 代理保留客户端的 `Host`，并把客户端地址追加到 `X-Forwarded-For`；请求体上限不低于 Schema `mcp_public.max_request_bytes`。
+3. 运行环境文件设 `MCP_PUBLIC_URL`，写完整的对外地址，例如 `https://<your-host>/mcp`。账户页用它生成配置；请求的 `Host` 与它相同时，鉴权下载与签名下载的地址也以它开头。
+4. 把代理到达容器时的地址写进 `TRUSTED_PROXY_CIDRS`，限流才按真实客户端计数；不写的话所有人共用代理的地址，一个人的 20 次鉴权失败会让所有人暂时收到 429。
+
+nginx 示例：
+
+```nginx
+location = /mcp {
+    proxy_pass http://127.0.0.1:13343;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    client_max_body_size 2m;
+}
+location /mcp/ {
+    access_log off;  # 签名下载地址的路径里有凭据，不写进代理日志
+    proxy_pass http://127.0.0.1:13343;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
+`MCP_PUBLIC_URL` 必须是 `http`/`https` 绝对地址，不含用户名密码、查询参数与片段，路径以 Schema `mcp_public.path`（缺省 `/mcp`）结尾、末尾没有斜杠。前面可以有前缀，如 `https://<your-host>/plinth/mcp`，这时代理要先去掉前缀再转发。不合规时进程拒绝启动并写明原因。不设就没有对外地址，其他行为不变；只设它而不设 `MCP_PUBLIC_LISTEN_ADDR` 不会开启监听。
+
+代理经 Docker 端口映射进来时，容器看到的对端是 Docker 网关。把网关写进 `TRUSTED_PROXY_CIDRS` 时，MCP 端口必须只绑定回环地址（`MCP_PUBLIC_BIND_IP` 保持缺省），否则直连的调用方也可能经网关进来（取决于 Docker 的转发方式），可以伪造客户端地址躲开节流。
+
+**升级说明（#1496）。** 没有迁移。不设 `MCP_PUBLIC_URL` 时，已开的监听照旧不读 `TRUSTED_PROXY_CIDRS`。没改过的自定义 `CATALOG_FILE` 照常启动，只是没有 `call_service`，`MCP_PUBLIC_URL` 也不生效；要用就从默认 Catalog 复制设置 `mcp_public_url`、工具 `call_service` 与它的文案（`mcp_public.messages` 的 `service_not_found`、`caller_set_reason` 和 `invalid_details` 的 `input_*`）。自定义 Catalog 的 `list_services` 照旧返回全量明细；要改成先概览后明细，把默认 Catalog 里它的整段声明与 `messages.services_hint`、`service_not_found` 一起复制过去。旧镜像不认识这些字段，回滚时换回旧 Catalog。
 
 **升级说明与 Catalog（#332 第 7c-2 步）。** 迁移 0099 只新增索引 `chat_self_checks(owner_id, task_id, updated_at DESC)`，不改表或列，随启动迁移自动应用；它支撑状态块跨会话按任务读取平台自检结论。使用自定义 `CATALOG_FILE` 的部署升级前必须在其 `mcp_public.status_block.schema` 中补上 `inspection`（对象或 `null`，含 `task_id`、`source`、`verdict`、`purpose`、`failed`、`waiver`、`checked_at`）并加入 `required`；缺这个属性时 Catalog 校验失败、进程拒绝启动，默认 Catalog 已包含。
 
@@ -735,6 +765,14 @@ python3 scripts/release-env.py smoke <环境> -- bash scripts/smoke/smoke-l1-age
 **升级说明：阿里云百炼 Qwen-Image 3.5（#1480）。** 没有数据库迁移，Catalog revision `2026-12-31.1475.1`。启用须同时设置 `DASHSCOPE_BASE_URL` 与 `DASHSCOPE_API_KEY`；不设照常启动，只是这个模型显示为不可用。自定义 `CATALOG_FILE` 不改照常启动，但没有它；要启用，照抄两项 `settings`、连接 `bailian-images`、两个 `bailian/qwen-image-3.5/*` Offering 与译文、`provider_discovery` 的登记，以及可选文案 `runtime.input_assets.messages.edge_too_long_template`（中英文）。旧镜像不认识 `image_input.max_edge`，回滚须一并换回升级前的自定义 Catalog。
 
 **升级说明：拆分部件的核对（#1475、#1476、#1467、#1473、#1479）。** 没有数据库迁移。`chat.processing` 新增可选的 `part_confirmation`、`part_declined`、`split_source_panel`、`first_part_only`、`part_answer`、`seller_aliases`，`mcp_public.messages` 新增可选的 `source_part_required`、`source_first_part_note`，`content.messages` 新增 `error.model_parts_*`；自定义 `CATALOG_FILE` 不改照常启动，对应的核对不生效，要启用就连同译文照抄。例外：`chat.processing.model_step_words` 含空字符串的会拒绝启动（原来会让对话卡死），删掉空词即可。旧镜像不认识这些字段，回滚须换回升级前的 Catalog。
+
+**升级说明：写明部件时少问一次（#1487、#1490）。** 没有数据库迁移。`chat.processing.part_answer` 新增可选词表（`kept_verbs` 到 `outcome_words`），`question_words` 加了「会不会」。自定义 `CATALOG_FILE` 不改照常启动，仍按旧规则多问一次；要启用就照抄整段 `part_answer`。旧镜像不认识新词表，回滚须换回升级前的 Catalog。
+
+**升级说明：Qwen-Image 3.5 局部重绘（#1483）。** 没有数据库迁移。自定义 `CATALOG_FILE` 不改照常启动，这个模型仍不支持蒙版；要启用，连同译文照抄 `bailian/qwen-image-3.5/image-to-image` 整项，以及可选文案 `runtime.generation_messages.input_masked_picture_shape`（中英文）。回滚须换回升级前的 Catalog：旧镜像见到这条文案会拒绝启动，只见到 `provider_options.mask_reference` 则会忽略它，改发上游不生效的 `mask`，照样计费。
+
+**升级说明：Tripo 加工的来源上限（#1495）。** 没有数据库迁移。自定义 `CATALOG_FILE` 不改照常启动，仍不在扣费前核对 150 MB 与绑骨面数；要启用，连同译文照抄 Tripo 各加工项的 `source_model_limit`，以及 `runtime.generation_messages` 的 `input_source_model_too_large`、`input_source_face_limit_alternative`。回滚须换回升级前的 Catalog：旧镜像见到这些字段会拒绝启动。
+
+**升级说明：收回或附条件的加工请求先问（#1497）。** 没有数据库迁移。`part_answer` 再加可选的 `withdraw_words`、`condition_words`、`hold_leads`、`waive_words`；自定义 Catalog 不改照常启动、行为不变，要启用就照抄。回滚同上。
 
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 

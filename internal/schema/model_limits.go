@@ -24,9 +24,50 @@ import (
 // bounds a step's source task or source asset. Both are compared with the same
 // measured Profile.InstancedTriangles through modelinput.Profile.
 // ExceedsInstancedTriangles.
+//
+// MaxBytes is the largest source file the step takes (#1495: Tripo's 150 MB).
+// Zero means undeclared, for either number; CountBasis goes with MaxTriangles.
+// A step that names its source by upstream job is judged by the stored copy of
+// that job's own result, not by a file the platform converted from it.
+//
+// TriangleAlternative says what to do about a source with too many triangles
+// when simplifying it is no way on (Tripo rigs only a generation task, never a
+// decimated one). It fills {alternative} of input_source_face_limit_alternative.
+//
+// QuadParameter names the boolean of a source Task's input that asked for a quad
+// mesh. The service counts faces and a stored GLB holds two triangles for a quad,
+// so such a source may have twice MaxTriangles; see TrianglesFor.
 type SourceModelLimit struct {
-	MaxTriangles int64  `json:"max_triangles"`
-	CountBasis   string `json:"count_basis"`
+	MaxTriangles        int64  `json:"max_triangles"`
+	CountBasis          string `json:"count_basis"`
+	MaxBytes            int64  `json:"max_bytes,omitempty"`
+	TriangleAlternative string `json:"triangle_alternative,omitempty"`
+	QuadParameter       string `json:"quad_parameter,omitempty"`
+}
+
+// TrianglesFor is the most triangles a source may have whose Task ran on input.
+// Zero means no limit: none is declared, or the input does not tell whether the
+// model is a quad mesh, and a count that may be double refuses nothing.
+func (l SourceModelLimit) TrianglesFor(input json.RawMessage) int64 {
+	if l.MaxTriangles <= 0 || l.QuadParameter == "" {
+		return l.MaxTriangles
+	}
+	var values map[string]json.RawMessage
+	if json.Unmarshal(input, &values) != nil || values == nil {
+		return 0
+	}
+	raw, asked := values[l.QuadParameter]
+	if !asked {
+		return l.MaxTriangles
+	}
+	var quad *bool
+	if json.Unmarshal(raw, &quad) != nil {
+		return 0
+	}
+	if quad != nil && *quad {
+		return 2 * l.MaxTriangles
+	}
+	return l.MaxTriangles
 }
 
 // SourceModelCountBasisTriangles is the only supported count basis.

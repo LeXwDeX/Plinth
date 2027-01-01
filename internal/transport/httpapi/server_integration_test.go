@@ -2020,6 +2020,8 @@ func newHTTPHarnessWithCatalogAndProviders(
 	}
 	api, err := httpapi.New(httpapi.Config{
 		MCPIdentity:                       mcpParts.identity,
+		MCPPublic:                         mcpRuntimeOf(t).public,
+		TrustedProxies:                    mcpRuntimeOf(t).proxies,
 		MCPStatus:                         mcpParts.status,
 		MCPAssets:                         mcpParts.assets,
 		ModelInspector:                    mcpParts.inspector,

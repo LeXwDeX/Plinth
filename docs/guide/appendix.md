@@ -41,7 +41,7 @@
 | 概念图、立绘 | Nano Banana 3 (最新) |
 | 准备拿去建模的图 | Nano Banana 3 (Meshy) |
 | 图标、透明底、贴图素材 | GPT Image 2.6 |
-| 局部重绘 | GPT Image 2.6，只有它支持 |
+| 局部重绘 | GPT Image 2.6；Qwen-Image 3.5 也支持 |
 | 展示用的精细模型 | Tripo H3.5 |
 | 四边面、智能低模 | Tripo H3 v3.1 |
 | 游戏角色 | Tripo P2 |
@@ -50,7 +50,7 @@
 
 Nano Banana 3 有两家：「Nano Banana 3 (最新)」由 Gemini 提供，「Nano Banana 3 (Meshy)」由 Meshy 提供，每张 4 Meshy credits。想指定哪一家，就在对话里写「Nano Banana 3 (Meshy)」或「Gemini 的 Nano Banana 3」。
 
-Qwen-Image 3.5（阿里云百炼）不会被自动推荐，要用就在「生成模型」里选：最高 2K，支持透明底，最多 10 张参考图。
+Qwen-Image 3.5（阿里云百炼）不会被自动推荐，要用就在「生成模型」里选：最高 2K，支持透明底，最多 10 张参考图；支持局部重绘，蒙版占一张参考图，也按一张计费。
 
 画风 Skill 不能配 Seedream 5.5 用。多角度图转 3D 能用哪些模型，见 [5.4](05-2d-to-3d.md#54-三视图转-3d)。
 
@@ -72,6 +72,52 @@ Qwen-Image 3.5（阿里云百炼）不会被自动推荐，要用就在「生成
 | `⌘Z` / `⌘⇧Z` | 撤销 / 重做 |
 | `⌘J` | 复制图层 |
 | `⌘0` | 回到画布；看模型时是复位视角 |
+
+## 在 opencode 里使用（MCP）
+
+opencode 等支持 MCP 的工具可以用你的 Key 直接调用本平台，出图、做 3D 都行。
+
+> **会直接扣费。** 用「生成」范围的 Key 调用时，付费步骤会直接执行并扣费，没有批准卡。只想查询和下载，就选「只读」。
+
+1. 打开「我的资源」，在「MCP 接入」里点「创建 Key」，填名称，选范围和有效期。要出图就选「生成」。
+2. 创建后会显示 Key 和已经填好 Key 的配置，点配置旁的「复制」。**Key 只显示这一次**，关闭后不能再看，丢了就吊销旧的、再建一把。
+3. 把配置放进 `opencode.jsonc`：只给一个项目用，放在项目根目录；所有项目都用，放在 `~/.config/opencode/` 下。文件里已有其他内容时，只把 `plinth` 这一项并进去。
+4. 在终端运行下面的命令，看到 `plinth` 后面是 `connected` 就接通了：
+
+```text
+opencode mcp list
+```
+
+5. 打开 opencode，说一句话试试：
+
+```text
+用 plinth 画一张图：木桌上的一只蓝色陶瓷杯，白色背景。
+```
+
+需要 opencode V2。配置长这样：
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "plinth": {
+        "type": "remote",
+        "url": "https://<your-host>/mcp",
+        "protocol": "2026-07-28",
+        "oauth": false,
+        "headers": { "Authorization": "Bearer <你的 Key>" }
+      }
+    }
+  }
+}
+```
+
+opencode V1 只会旧的连接方式，连不上，请先升级到 V2。
+
+Key 等于你本人的使用权限，不要把填了 Key 的配置提交到代码仓库或发给别人。不用了就在同一处点「吊销」，立即失效。
+
+页面写着「管理员还没有开启 MCP 接入」或「管理员还没有设置对外地址」时，请联系管理员。
 
 ## 名词
 

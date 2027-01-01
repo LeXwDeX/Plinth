@@ -82,6 +82,9 @@ func TestQwenImage35Parameters(t *testing.T) {
 			}
 		}
 		for _, name := range []string{"negative_prompt", "mask", "seed", "n", "prompt_extend_mode", "enable_thinking"} {
+			if name == "mask" && id == qwen35IDs[1] {
+				continue // the edit takes one (#1483)
+			}
 			if _, err := normalize55(t, c, id, map[string]any{"prompt": "x", name: "1"}); err == nil {
 				t.Errorf("%s accepts %s", id, name)
 			}

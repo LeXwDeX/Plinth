@@ -28,6 +28,9 @@ export const SETTINGS_CHANGED_NOTE_TEXT: Record<ComposerSettingsTab, string> = {
   chat: 'ui.studio.composer.settings.changed_note.chat',
 };
 
+/** #1489: the models tab's note when every pinned model is pinned for one capability only. */
+export const MODELS_CAPABILITY_NOTE_TEXT = 'ui.studio.composer.settings.changed_note.models_capability';
+
 export function isComposerSettingsTab(value: unknown): value is ComposerSettingsTab {
   return typeof value === 'string' && (COMPOSER_SETTINGS_TABS as readonly string[]).includes(value);
 }

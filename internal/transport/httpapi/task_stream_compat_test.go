@@ -98,7 +98,7 @@ func TestLegacyTaskStreamEmitsPendingThenTerminalChanges(t *testing.T) {
 		cancelRequest()
 		select {
 		case <-streamFinished:
-		case <-time.After(2 * time.Second):
+		case <-time.After(time.Minute):
 			t.Error("task stream handler did not stop after request cancellation")
 		}
 	}()
@@ -107,7 +107,7 @@ func TestLegacyTaskStreamEmitsPendingThenTerminalChanges(t *testing.T) {
 	case <-response.firstFlush:
 	case <-streamFinished:
 		t.Fatalf("task stream returned before flushing its first event: %s", response.Body.String())
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("task stream did not flush its first event")
 	}
 	reconcileTaskStreamToTerminal(t, module, taskID)
@@ -121,7 +121,7 @@ func TestLegacyTaskStreamEmitsPendingThenTerminalChanges(t *testing.T) {
 			events[len(events)-1]["status"] != "SUCCEEDED" {
 			t.Fatalf("events=%#v", events)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		cancelRequest()
 		t.Fatal("task stream did not finish after terminal state")
 	}

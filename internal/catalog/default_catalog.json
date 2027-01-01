@@ -1,7 +1,7 @@
 {
   "version": 1,
   "application": {
-    "revision": "2027-01-01.1467.1",
+    "revision": "2027-01-01.1496.1",
     "terminology": {
       "user_facing": [
         {
@@ -63,6 +63,15 @@
             "environment": [
               {
                 "name": "MCP_PUBLIC_LISTEN_ADDR"
+              }
+            ],
+            "default": ""
+          },
+          "mcp_public_url": {
+            "type": "string",
+            "environment": [
+              {
+                "name": "MCP_PUBLIC_URL"
               }
             ],
             "default": ""
@@ -1908,6 +1917,7 @@
         "input_source_mismatch": "这次选择的来源与已冻结的输入不一致；这一步没有提交，也没有扣积分。请重新选择来源后再试。",
         "input_source_unavailable": "服务端暂时无法读取或写入来源文件；这一步没有提交，可稍后重试。",
         "input_source_too_large": "来源文件为 {size}，超过上限 {limit}；这一步没有提交，也没有扣积分。请压缩文件或换用更小的来源。",
+        "input_source_model_too_large": "来源模型文件至少 {size}，超过这一步最多 {limit} 的限制；这一步没有提交，也没有扣积分。减面通常也有同样的上限，先减面解决不了；请换面数更低的版本，或把面数调低后重新生成（重新生成另计费）。",
         "input_source_media_type": "来源文件的格式 {media_type} 不受此模型支持；这一步没有提交，也没有扣积分。支持的格式：{formats}。请换用支持格式的文件后再试。",
         "input_source_model_media_type": "来源模型的格式 {media_type} 不受此功能支持；这一步没有提交，也没有扣积分。支持的格式：{formats}。平台内没有把 FBX 等任务产物直接转成 GLB 的步骤：请改用支持格式的模型（同一任务常另有 GLB），或下载后用「导入模型」重新上传（会转成 GLB，不保留骨骼和动画）。",
         "input_source_dimensions": "来源图片为 {width}×{height}，超出允许的尺寸或像素范围（最少 {min_width}×{min_height}，最多 {max_pixels} 像素）；这一步没有提交，也没有扣积分。请换一张尺寸合适的图片。",
@@ -1916,12 +1926,14 @@
         "input_source_pixels": "来源图片为 {width}×{height}，超过最多 {max_pixels} 像素的限制；这一步没有提交，也没有扣积分。请换一张像素更少的图片。",
         "input_image_too_large": "「{label}」的文件为 {size}，超过当前模型的上限 {limit}；这一步没有提交，也没有扣积分。这是文件大小的问题，不是网络或服务异常，重试不能解决。请先压缩图片或缩小尺寸后再试；系统不会自动缩小图片。",
         "input_image_flattened_too_large": "「{label}」的第 {index} 张图片带透明背景，当前模型不收透明图，铺上底色并压缩后仍有 {size}，超过上限 {limit}；这一步没有提交，也没有扣积分。这是图片大小的问题，不是网络或服务异常，重试不能解决。请把这张图的宽高缩小后再试；系统不会自动缩小图片。",
+        "input_masked_picture_shape": "「{label}」要局部重绘的图片为 {width}×{height}，当前模型只能画长短边比不超过 {max_ratio}:1 的图，画完放不回原图；这一步没有提交，也没有扣积分。请把图片裁到这个比例以内，或换一个支持局部重绘的模型。",
         "input_image_pixels": "「{label}」的图片为 {width}×{height}，超过平台处理图片的上限 {max_pixels} 像素（这是平台本地的处理上限，不是模型的限制）；这一步没有提交，也没有扣积分。这是图片尺寸的问题，不是网络或服务异常，重试不能解决。请把图片缩小到 {suggested_width}×{suggested_height} 或更小后再试；系统不会自动缩小图片。",
         "input_parameter_invalid": "{label}的值无效；这一步没有提交，也没有扣积分。请检查后重试。",
         "input_parameters_invalid": "这次请求的输入参数无效；这一步没有提交，也没有扣积分。请检查后重试。",
         "input_source_task_expired": "{label} 在服务商处的原任务已超过保留期；这一步没有提交，也没有扣积分。请先重新生成来源模型，或改用接受已保存模型文件的服务。",
         "input_source_task_unsupported": "{label} 不满足这一步的来源要求；这一步没有提交，也没有扣积分。请重新选择来源。{alternative}",
         "input_source_face_limit": "来源模型有 {faces} 个三角面，超过这一步最多 {limit} 个三角面的限制；这一步没有提交，也没有扣积分。请先把模型简化（Remesh）到上限以内再试。",
+        "input_source_face_limit_alternative": "来源模型有 {faces} 个三角面，超过这一步最多 {limit} 个三角面的限制；这一步没有提交，也没有扣积分。{alternative}",
         "plan_source_face_limit": "这个计划里，「{source_service}」按当前参数会交付约 {estimate} 个三角面，超过后面的步骤「{service}」最多接受的 {limit} 个三角面；整个计划没有创建，也没有扣积分。请调低「{source_service}」的目标面数后重新规划，兼容的拓扑与目标面数上限：{choices}。",
         "input_parameter_range": "{label}为 {value}，按当前参数组合只能在 {minimum}–{maximum} 之间；这一步没有提交，也没有扣积分。请改为这个范围内的值，或去掉这个值改用默认值后重试。"
       },
@@ -3822,7 +3834,9 @@
         "ui.chat.toast.delete_message_retry": "删除消息失败，请重试",
         "ui.chat.toast.stop_failed": "没能停止这一轮，它还在继续，请稍后再试",
         "ui.chat.toast.stage_request_waiting": "附件还在上传，上传完成后再发出这个请求",
-        "ui.chat.toast.open_session_retrying": "暂时读不到这个会话，会自动重试；也可以从会话菜单打开别的会话",
+        "ui.chat.toast.open_session_retrying": "暂时读不到这个会话，会自动重试几次",
+        "ui.chat.toast.open_session_latest": "打开最近的会话",
+        "ui.chat.toast.open_session_latest_failed": "最近的会话也暂时打不开，请稍后再试",
         "ui.chat.toast.reply_stalled": "这一轮的回复迟迟没有结果，已停止自动刷新；排队的消息会等它有结果后再发出",
         "ui.chat.toast.reply_stalled.retry": "重新读取",
         "ui.chat.toast.delete_failed": "删除失败",
@@ -4265,6 +4279,9 @@
         "ui.workspace.processing.plan_incompatible": "所选步骤没有可用的输入路径，请调整步骤或模型。",
         "ui.workspace.processing.source_refused": "当前模型（{size}）不能直接做这一步：{reasons}。可以先勾选「重拓扑」，把模型减面、缩小后再接着做这一步（它的结果按任务 ID 交给下一步，不再上传文件）；或换一个符合这些条件的模型。",
         "ui.workspace.processing.source_refused_face_limit": "{service} 最多接受 {limit} 个三角面，当前模型约 {faces} 个",
+        "ui.workspace.processing.source_limited_services": "这些服务没有列出：{reasons}。",
+        "ui.workspace.processing.previous_cannot_feed": "「{previous}」选的「{service}」的结果接不了这一步。请把「{previous}」的服务改成：{services}。",
+        "ui.workspace.processing.previous_cannot_feed_none": "能用于当前模型的「{previous}」服务，结果都接不了这一步。",
         "ui.unavailable.label": "无法使用，{reason}",
         "ui.unavailable.reason.canvas.reference_ratio_unsupported": "模型不支持参考图比例",
         "ui.unavailable.reason.task_center.notice_blocked": "浏览器已禁止通知",
@@ -4375,6 +4392,7 @@
         "ui.unavailable.reason.processing.session_mismatch": "不是当前任务的模型",
         "ui.unavailable.reason.canvas.size_unsupported": "模型没有该画布比例",
         "ui.workspace.processing.unavailable_reason.too_large": "模型超过 {limit}",
+        "ui.workspace.processing.unavailable_reason.previous_service": "前一步的结果接不上",
         "ui.workspace.processing.unavailable_reason.face_limit": "面数超过 {limit}",
         "ui.workspace.processing.unavailable_reason.media": "不支持这种模型文件",
         "ui.workspace.processing.unavailable_reason.needs_task": "需要 {provider} 的原任务",
@@ -4406,6 +4424,7 @@
         "ui.workspace.processing.plan_ended_unverified": "你已结束这个计划，平台不会再提交这一步。它之前的任务已取消，或任务记录已清理，那一次可能已经计费。",
         "ui.workspace.processing.plan_waiting_alternative": "不想继续也可以：在下面重新选择步骤，另起一个计划。",
         "ui.workspace.processing.plan_submit_rejected": "处理步骤未能提交，请检查参数或服务。",
+        "ui.workspace.processing.plan_source_over_limit": "这一步的来源模型超过该服务接受的文件大小或面数，没有提交，也没有扣积分。请换一个接受更大模型的服务，或换面数更低的模型重新发起加工。",
         "ui.workspace.processing.plan_delivery_skipped": "平台没有执行这次自动格式转换，也没有计费：格式可能已经有了、之前可能已扣过费、已有计划在等你处理、转换服务或价格已变化，或已超过等待时限。需要时可在该模型的「格式」页手动转换。",
         "ui.workspace.processing.plan_prepare_unavailable": "暂时无法准备处理输入，请稍后继续；尚未提交生成任务。",
         "ui.workspace.processing.plan_submit_unknown": "处理步骤提交结果不明；继续时复用同一提交标识，已受理的同一请求不会重复扣费。",
@@ -5066,6 +5085,48 @@
         "ui.account.empty_uploads": "暂无上传资源",
         "ui.account.empty_outputs": "暂无产物",
         "ui.account.back_to_workspace": "返回创作工作台",
+        "ui.account.mcp.title": "MCP 接入",
+        "ui.account.mcp.description": "创建访问 Key，把下面的配置放进 opencode，就能在那里直接调用本平台。",
+        "ui.account.mcp.not_enabled": "管理员还没有开启 MCP 接入",
+        "ui.account.mcp.no_address": "管理员还没有设置对外地址",
+        "ui.account.mcp.config_title": "opencode 配置",
+        "ui.account.mcp.config_hint": "需要 opencode V2。放进 opencode.jsonc，并把其中的占位文字换成你的 Key。",
+        "ui.account.mcp.key_placeholder": "<你的 Key>",
+        "ui.account.mcp.keys_title": "我的 Key",
+        "ui.account.mcp.empty": "还没有 Key",
+        "ui.account.mcp.load_failed": "Key 加载失败",
+        "ui.account.mcp.retry": "重试",
+        "ui.account.mcp.create": "创建 Key",
+        "ui.account.mcp.create_title": "创建访问 Key",
+        "ui.account.mcp.create_description": "Key 只代表你本人，可以随时吊销。",
+        "ui.account.mcp.name": "名称",
+        "ui.account.mcp.scope": "范围",
+        "ui.account.mcp.generate_warning": "用这把 Key 调用会直接执行并扣费，没有批准卡。",
+        "ui.account.mcp.ttl_days": "有效期（天）",
+        "ui.account.mcp.ttl_help": "最长 {max} 天",
+        "ui.account.mcp.create_failed": "Key 创建失败",
+        "ui.account.mcp.created_title": "Key 已创建",
+        "ui.account.mcp.created_once": "Key 只显示这一次，关闭后不能再查看。请先复制保存。",
+        "ui.account.mcp.created_key": "访问 Key",
+        "ui.account.mcp.created_config": "已填好 Key 的 opencode 配置",
+        "ui.account.mcp.done": "我已保存，关闭",
+        "ui.account.mcp.copy": "复制",
+        "ui.account.mcp.copied": "已复制",
+        "ui.account.mcp.copy_failed": "复制失败，已为你选中文字，请手动复制。",
+        "ui.account.mcp.prefix": "前缀",
+        "ui.account.mcp.created_at": "创建",
+        "ui.account.mcp.last_used_at": "最近使用",
+        "ui.account.mcp.never_used": "从未使用",
+        "ui.account.mcp.expires_at": "到期",
+        "ui.account.mcp.status_active": "有效",
+        "ui.account.mcp.status_revoked": "已吊销",
+        "ui.account.mcp.status_expired": "已过期",
+        "ui.account.mcp.revoke": "吊销",
+        "ui.account.mcp.revoke_key": "吊销 {name}",
+        "ui.account.mcp.revoke_confirm": "吊销「{name}」（{prefix}）后，使用它的工具会立即无法访问，不能恢复。",
+        "ui.account.mcp.revoke_failed": "Key 吊销失败",
+        "ui.account.mcp.revoked": "Key 已吊销",
+        "ui.account.mcp.cancel": "取消",
         "ui.help.entry": "使用教程",
         "ui.help.entry_hint": "在新标签页打开，当前页面不受影响",
         "ui.help.chapters": "章节",
@@ -5178,6 +5239,8 @@
         "ui.studio.picker.col.retexture": "换贴图",
         "ui.studio.picker.tag.recommended": "推荐",
         "ui.studio.picker.tag.disabled": "未启用",
+        "ui.studio.picker.tag.capability_pinned": "{capability}已固定",
+        "ui.studio.picker.capability_only": "{model}（仅{capability}）",
         "ui.studio.picker.foot_mask": "局部重绘（蒙版）目前只有 {models} 支持。",
         "ui.studio.picker.foot_retexture": "换贴图目前只有 {providers} 的模型支持。",
         "ui.studio.picker.choose": "选择模型",
@@ -5506,10 +5569,12 @@
         "ui.studio.composer.settings.label_changed": "{title}（已更改：{items}）",
         "ui.studio.composer.settings.item_value": "{name}（{value}）",
         "ui.studio.composer.settings.changed_note.models": "已固定生成模型：Agent 不再自行选择",
+        "ui.studio.composer.settings.changed_note.models_capability": "只固定了一种能力的生成模型，其他能力没有固定",
         "ui.studio.composer.settings.changed_note.skills": "已选 Skill：之后的回合按它执行",
         "ui.studio.composer.settings.changed_note.params": "已手动固定参数：Agent 不会改动这些参数",
         "ui.studio.composer.settings.changed_note.chat": "对话模型或思考档位与默认不同",
         "ui.studio.composer.settings.models_locked": "当前：由你固定 {models}，点此恢复由 Agent 选择",
+        "ui.studio.composer.settings.models_locked_capability": "{capabilities}已固定，所属模型的其他能力没有固定；在下表选中模型可固定它的全部能力。",
         "ui.studio.composer.settings.models_reset": "恢复自动",
         "ui.studio.agent_scope.label": "Agent 模式",
         "ui.studio.agent_scope.mode_2d": "2D 模式",
@@ -6729,7 +6794,7 @@
       "signed_download_max_ttl_seconds": 3600,
       "protocol_version": "2026-07-28",
       "server_name": "Plinth",
-      "instructions": "Plinth 的对外 MCP 服务，用你自己的访问 Key 作 Bearer 调用。每个工具的响应都带状态块（structuredContent 里的 status）：3D 步数模式、本资产与累计已用的 3D 步数、三家 3D 供应商的余额、失败归因与建议动作。默认由你自己判断要不要继续做 3D 步骤，平台不拦截。余额读不到时写 unknown，不代表零。",
+      "instructions": "Plinth 的对外 MCP 服务，用你自己的访问 Key 作 Bearer 调用。除 call_service 外，每个工具的响应都带状态块（structuredContent 里的 status）：3D 步数模式、本资产与累计已用的 3D 步数、三家 3D 供应商的余额、失败归因与建议动作。默认由你自己判断要不要继续做 3D 步骤，平台不拦截。余额读不到时写 unknown，不代表零。要照原样运行某个服务：先用 list_services 看概览选服务，再用它的 service 参数取这个服务的参数明细，然后用 call_service。",
       "max_request_bytes": 1048576,
       "max_response_bytes": 4194304,
       "read_header_timeout_seconds": 10,
@@ -6801,10 +6866,10 @@
       "tools": [
         {
           "name": "list_services",
-          "description": "列出可以通过 MCP 使用的服务（供给项），按能力分组，写明每个服务当前是否可用、每一步大约消耗多少、要什么输入、有哪些可调参数。inputs 里含 mask 的服务支持图生图的局部编辑蒙版。服务不可用时会明说，不会换成别的模型。",
+          "description": "列出可以通过 MCP 使用的服务（供给项）。分三步看：不传参数是概览，按能力分组，写明每个服务当前是否可用、每一步大约消耗多少、要什么输入；传 capability 另给这个能力下每个服务的参数名、类型和是否必填；传 service（服务 ID）给这一个服务的完整明细（inputs、parameters、rules），写参数前先取它。inputs 里含 mask 的服务支持图生图的局部编辑蒙版。服务不可用时会明说，不会换成别的模型。",
           "scope": "read",
-          "input_schema": {"type": "object", "properties": {"capability": {"type": "string", "minLength": 1, "maxLength": 64, "description": "只看某个能力，如 image-to-3d；不传则列出全部"}, "available_only": {"type": "boolean", "description": "为 true 时只列出当前可用的服务"}}, "additionalProperties": false},
-          "output_schema": {"type": "object", "properties": {"groups": {"type": "array", "description": "按用途分组的能力", "items": {"type": "object", "properties": {"id": {"type": "string", "description": "分组 ID"}, "label": {"type": "string", "description": "分组名称"}, "capabilities": {"type": "array", "items": {"type": "object", "properties": {"capability": {"type": "string", "description": "能力"}, "services": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string", "description": "服务（供给项）ID，后续生成类工具用它指定服务"}, "provider": {"type": "string", "description": "供应商 ID"}, "provider_name": {"type": "string", "description": "供应商名称"}, "model": {"type": "string", "description": "模型 ID"}, "model_name": {"type": "string", "description": "模型名称"}, "available": {"type": "boolean", "description": "运行配置是否可用；不可用的服务不会被悄悄换成别的"}, "recommended": {"type": "boolean", "description": "是否推荐"}, "step_cost": {"type": ["object", "null"], "description": "每一步大约消耗的原生单位（约数）；没有原生计价为 null", "properties": {"amount": {"type": "string"}, "unit": {"type": "string"}, "unit_label": {"type": "string"}}}, "inputs": {"type": "array", "description": "这个服务要的输入：图片、来源任务等", "items": {"type": "object", "properties": {"name": {"type": "string", "description": "参数名"}, "label": {"type": "string", "description": "名称"}, "kind": {"type": "string", "description": "asset、asset-array 或 task"}, "required": {"type": "boolean"}, "min_items": {"type": "integer"}, "max_items": {"type": "integer"}, "media_types": {"type": "array", "items": {"type": "string"}}, "max_bytes": {"type": "integer"}, "task_capabilities": {"type": "array", "description": "来源任务必须属于的能力", "items": {"type": "string"}}}}}, "parameters": {"type": "array", "description": "调用方能设置的参数（用 generate_image 等工具的 parameters 传）；固定的、隐藏的、只读的和图片、来源类的输入不列在这里", "items": {"type": "object", "properties": {"name": {"type": "string", "description": "参数名"}, "label": {"type": "string", "description": "名称"}, "type": {"type": "string", "description": "参数类型"}, "required": {"type": "boolean"}, "advised": {"type": "boolean", "description": "为 true 时服务建议不要改这个参数；改它必须在 parameter_reasons 里说明理由"}, "advice": {"type": "string", "description": "建议不改的说明，只有 advised 为 true 时有"}, "default": {"type": ["string", "number", "boolean", "array", "object", "null"], "description": "默认值"}, "options": {"type": "array", "items": {"type": "object", "properties": {"value": {"type": "string"}, "label": {"type": "string"}}}}, "minimum": {"type": ["number", "null"]}, "maximum": {"type": ["number", "null"]}, "max_length": {"type": "integer"}}}}}, "required": ["id", "provider", "model", "available"]}}}}}}}}, "error": {"type": "object", "description": "业务错误：只在 isError 为 true 的结果里出现", "properties": {"code": {"type": "string", "description": "错误码"}, "message": {"type": "string", "description": "原因，可直接转告用户"}}, "required": ["code", "message"]}}}
+          "input_schema": {"type": "object", "properties": {"capability": {"type": "string", "minLength": 1, "maxLength": 64, "description": "只看某个能力，如 image-to-3d；不传则列出全部"}, "service": {"type": "string", "minLength": 1, "maxLength": 200, "description": "服务 ID（精确），取自概览：只返回这一个服务，带完整的 inputs、parameters 与 rules"}, "available_only": {"type": "boolean", "description": "为 true 时只列出当前可用的服务；传了 service 时不起作用"}}, "additionalProperties": false},
+          "output_schema": {"type": "object", "properties": {"hint": {"type": "string", "description": "没有列全明细时，说明怎样取；传 service 时不出现"}, "groups": {"type": "array", "description": "按用途分组的能力", "items": {"type": "object", "properties": {"id": {"type": "string", "description": "分组 ID"}, "label": {"type": "string", "description": "分组名称"}, "capabilities": {"type": "array", "items": {"type": "object", "properties": {"capability": {"type": "string", "description": "能力"}, "services": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string", "description": "服务（供给项）ID，后续生成类工具用它指定服务"}, "provider": {"type": "string", "description": "供应商 ID"}, "provider_name": {"type": "string", "description": "供应商名称"}, "model": {"type": "string", "description": "模型 ID"}, "model_name": {"type": "string", "description": "模型名称"}, "available": {"type": "boolean", "description": "运行配置是否可用；不可用的服务不会被悄悄换成别的"}, "recommended": {"type": "boolean", "description": "是否推荐"}, "step_cost": {"type": ["object", "null"], "description": "每一步大约消耗的原生单位（约数）；没有原生计价为 null", "properties": {"amount": {"type": "string"}, "unit": {"type": "string"}, "unit_label": {"type": "string"}}}, "inputs": {"type": "array", "description": "这个服务要的输入：图片、来源任务等。没传 service 时只有 name、kind、required、min_items、max_items", "items": {"type": "object", "properties": {"name": {"type": "string", "description": "参数名"}, "label": {"type": "string", "description": "名称"}, "kind": {"type": "string", "description": "asset、asset-array 或 task"}, "required": {"type": "boolean"}, "min_items": {"type": "integer"}, "max_items": {"type": "integer"}, "media_types": {"type": "array", "items": {"type": "string"}}, "max_bytes": {"type": "integer"}, "task_capabilities": {"type": "array", "description": "来源任务必须属于的能力", "items": {"type": "string"}}, "accepts": {"type": "array", "description": "call_service 的 input 里这个参数接受哪些 ID：image_id 是 upload_image 返回的或自己成功任务的图片产物 ID；task_id 是自己已成功任务的 ID；model_asset_id 是某个模型文件的 ID（get_task_assets 里 role 为 model 的产物）", "items": {"type": "string"}}, "same_asset": {"type": "boolean", "description": "为 true 时来源必须在调用所写的同一个资产（asset）里"}, "same_provider": {"type": "boolean", "description": "为 true 时来源任务必须由这个服务的供应商完成"}, "description": {"type": "string", "description": "参数说明"}}}}, "description": {"type": "string", "description": "这个服务做什么、不保留什么；没有说明时不出现"}, "parameters": {"type": "array", "description": "没传 capability 与 service 时不出现；只传 capability 时只有 name、type、required。调用方能设置的参数（用 generate_image 等工具的 parameters 传，或写进 call_service 的 input）；固定的、隐藏的、只读的和图片、来源类的输入不列在这里", "items": {"type": "object", "properties": {"name": {"type": "string", "description": "参数名"}, "label": {"type": "string", "description": "名称"}, "type": {"type": "string", "description": "参数类型"}, "required": {"type": "boolean"}, "advised": {"type": "boolean", "description": "为 true 时服务建议不要改这个参数；改它必须在 parameter_reasons 里说明理由"}, "advice": {"type": "string", "description": "建议不改的说明，只有 advised 为 true 时有"}, "default": {"type": ["string", "number", "boolean", "array", "object", "null"], "description": "默认值"}, "options": {"type": "array", "items": {"type": "object", "properties": {"value": {"type": "string"}, "label": {"type": "string"}}}}, "minimum": {"type": ["number", "null"]}, "maximum": {"type": ["number", "null"]}, "max_length": {"type": "integer"}, "integer": {"type": "boolean", "description": "为 true 时只接受整数"}, "min_items": {"type": "integer", "description": "列表类参数最少几项"}, "max_items": {"type": "integer", "description": "列表类参数最多几项"}, "description": {"type": "string", "description": "参数说明"}}}}, "rules": {"type": "array", "description": "参数之间的规则：哪些不能同时给，或几个里要给几个。只在传 service 时给；没有规则时不出现", "items": {"type": "object", "properties": {"message": {"type": "string", "description": "规则说明"}, "parameters": {"type": "array", "description": "规则涉及的参数名", "items": {"type": "string"}}, "minimum": {"type": "integer", "description": "这些参数里至少给几个"}, "maximum": {"type": "integer", "description": "这些参数里最多给几个"}}}}}, "required": ["id", "provider", "model", "available"]}}}}}}}}, "error": {"type": "object", "description": "业务错误：只在 isError 为 true 的结果里出现", "properties": {"code": {"type": "string", "description": "错误码"}, "message": {"type": "string", "description": "原因，可直接转告用户"}}, "required": ["code", "message"]}}}
         },
         {
           "name": "get_status",
@@ -6860,7 +6925,7 @@
           "description": "生成图片：只有 prompt 是文生图；带 images（参考图 ID）是图生图。图生图可以带 mask（蒙版 ID）：蒙版必须是 PNG、与第一张参考图同尺寸，第一张参考图也必须是 PNG（蒙版与它须同格式，不是 PNG 就先转成 PNG 再上传），透明区域是要重绘的区域；只有 list_services 里 inputs 含 mask 的服务支持，不传 service 时服务端会选一个支持蒙版的图生图服务。带 mask 时想保持选区外不变，就不要在 parameters 里传输出尺寸：服务端按第一张参考图取尺寸，并把结果合成回原图；传了不同的尺寸就按它出图，不会合成回原图，选区外也可能变化，结果里的 size_note 会说明。立即返回任务 ID 与实际用的服务，用 get_task 轮询到结束，再用 get_task_assets 取图。2D 不设步数限制。需要 idempotency_key：同一个键重试拿到同一个任务。可以用 asset 把任务放进一个有名字的资产。",
           "scope": "generate",
           "capabilities": ["text-to-image", "image-to-image"],
-          "input_schema": {"type": "object", "properties": {"prompt": {"type": "string", "minLength": 1, "maxLength": 8000, "description": "提示词"}, "images": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 200}, "minItems": 1, "maxItems": 16, "uniqueItems": true, "description": "参考图 ID（upload_image 返回的，或自己成功任务的图片产物 ID）。传了就是图生图"}, "mask": {"type": "string", "minLength": 1, "maxLength": 200, "description": "蒙版图片 ID（upload_image 返回的，或自己成功任务的图片产物 ID），仅图生图使用：必须是 PNG，与 images 的第一张图同尺寸；images 的第一张图也必须是 PNG（蒙版与它须同格式，不是 PNG 就先转成 PNG 再上传），透明区域是要重绘的区域。只有 list_services 里 inputs 含 mask 的服务支持；不传则整图生成或按参考图重绘。"}, "asset": {"type": "string", "minLength": 1, "maxLength": 60, "description": "资产名，例如「木桶」。同一个名字总是对应同一个资产（一个对话会话，人在界面的会话列表里能看到它）；不传则用你的默认资产（不带 project 时一个，每个项目各一个）。同一个资产里的后续加工（重拓扑、绑骨）要用同一个名字。"}, "project": {"type": "string", "minLength": 1, "maxLength": 200, "description": "项目 ID（只能是你自己的项目）。新建资产时把它建在这个项目下，继承项目的风格指南与约定；已有的资产不能换项目。"}, "service": {"type": "string", "minLength": 1, "maxLength": 200, "description": "指定服务（供给项）ID，取自 list_services。不传则用这个能力的默认服务，结果里会写明用了哪个。指定的服务不可用时会明确拒绝，不会换成别的模型。"}, "parameters": {"type": "object", "additionalProperties": true, "description": "服务的可调参数：{参数名: 值}。可用的参数名、取值范围与默认值见 list_services 里这个服务的 parameters；固定的、隐藏的和不可调的参数会被拒绝。提示词和图片不要放在这里，它们有单独的参数。"}, "parameter_reasons": {"type": "object", "additionalProperties": true, "description": "改动「建议不要改」的参数（list_services 里标了 advised）时必须说明理由：{参数名: 理由文字}。不改这类参数时不用传。"}, "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 128, "description": "幂等键（建议用 UUID）。同一个键、同样的参数重试会拿到同一个任务，不会重复开始、重复计步或重复扣费；同一个键配不同的参数会被拒绝。每个新请求用新的键。"}}, "required": ["prompt", "idempotency_key"], "additionalProperties": false},
+          "input_schema": {"type": "object", "properties": {"prompt": {"type": "string", "minLength": 1, "maxLength": 8000, "description": "提示词"}, "images": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 200}, "minItems": 1, "maxItems": 16, "uniqueItems": true, "description": "参考图 ID（upload_image 返回的，或自己成功任务的图片产物 ID）。传了就是图生图"}, "mask": {"type": "string", "minLength": 1, "maxLength": 200, "description": "蒙版图片 ID（upload_image 返回的，或自己成功任务的图片产物 ID），仅图生图使用：必须是 PNG，与 images 的第一张图同尺寸；images 的第一张图也必须是 PNG（蒙版与它须同格式，不是 PNG 就先转成 PNG 再上传），透明区域是要重绘的区域。只有 list_services 里 inputs 含 mask 的服务支持；不传则整图生成或按参考图重绘。"}, "asset": {"type": "string", "minLength": 1, "maxLength": 60, "description": "资产名，例如「木桶」。同一个名字总是对应同一个资产（一个对话会话，人在界面的会话列表里能看到它）；不传则用你的默认资产（不带 project 时一个，每个项目各一个）。同一个资产里的后续加工（重拓扑、绑骨）要用同一个名字。"}, "project": {"type": "string", "minLength": 1, "maxLength": 200, "description": "项目 ID（只能是你自己的项目）。新建资产时把它建在这个项目下，继承项目的风格指南与约定；已有的资产不能换项目。"}, "service": {"type": "string", "minLength": 1, "maxLength": 200, "description": "指定服务（供给项）ID，取自 list_services。不传则用这个能力的默认服务，结果里会写明用了哪个。指定的服务不可用时会明确拒绝，不会换成别的模型。"}, "parameters": {"type": "object", "additionalProperties": true, "description": "服务的可调参数：{参数名: 值}。可用的参数名、取值范围与默认值，把服务 ID 作为 service 传给 list_services，看结果里的 parameters；固定的、隐藏的和不可调的参数会被拒绝。提示词和图片不要放在这里，它们有单独的参数。"}, "parameter_reasons": {"type": "object", "additionalProperties": true, "description": "改动「建议不要改」的参数（list_services 传 service 取到的明细里标了 advised）时必须说明理由：{参数名: 理由文字}。不改这类参数时不用传。"}, "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 128, "description": "幂等键（建议用 UUID）。同一个键、同样的参数重试会拿到同一个任务，不会重复开始、重复计步或重复扣费；同一个键配不同的参数会被拒绝。每个新请求用新的键。"}}, "required": ["prompt", "idempotency_key"], "additionalProperties": false},
           "output_schema": {"type": "object", "properties": {"task_id": {"type": "string", "description": "任务 ID，用 get_task 轮询；重放时是原来的任务"}, "state": {"type": "string", "description": "任务的公开状态，取自产品状态表（如 PENDING、IN_PROGRESS、SUCCEEDED、FAILED）"}, "state_label": {"type": "string", "description": "状态名称"}, "terminal": {"type": "boolean", "description": "为 true 时任务已结束，不用再轮询"}, "replayed": {"type": "boolean", "description": "为 true 时这是同一个 idempotency_key 的重放：返回的是原来的任务，没有重新开始，也没有再计步"}, "asset": {"type": "object", "description": "任务所在的资产", "properties": {"id": {"type": "string", "description": "资产 ID（会话 ID）"}, "name": {"type": ["string", "null"], "description": "资产名；默认资产为 null"}, "title": {"type": "string", "description": "资产在会话列表里的标题"}}, "required": ["id", "name", "title"]}, "service": {"type": "object", "description": "实际用的服务", "properties": {"id": {"type": "string", "description": "服务（供给项）ID"}, "provider": {"type": "string", "description": "供应商 ID"}, "model": {"type": "string", "description": "模型 ID"}, "capability": {"type": "string", "description": "能力"}, "defaulted": {"type": "boolean", "description": "为 true 时是服务端按默认选的，没有指定 service"}}, "required": ["id", "provider", "model", "capability", "defaulted"]}, "step_counted": {"type": "boolean", "description": "这一步是否算 3D 步数（状态块里的数字已经包含它）"}, "poll_after_seconds": {"type": ["integer", "null"], "description": "建议隔几秒再用 get_task 查；任务已结束为 null"}, "reference_note": {"type": ["string", "null"], "description": "参考图被服务裁剪时的说明；没有为 null"}, "size_note": {"type": ["string", "null"], "description": "带 mask 而输出尺寸与第一张参考图对不上、结果不会合成回原图时的说明；没有为 null"}, "error": {"type": "object", "description": "业务错误：只在 isError 为 true 的结果里出现", "properties": {"code": {"type": "string", "description": "错误码"}, "message": {"type": "string", "description": "原因，可直接转告用户"}, "retry_after_seconds": {"type": "integer", "description": "进行中的任务已满时，建议隔几秒后用同一个 idempotency_key 重试"}}, "required": ["code", "message"]}}}
         },
         {
@@ -6868,15 +6933,15 @@
           "description": "去掉一张图片的背景（透明底）。image 是图片 ID。立即返回任务 ID，用 get_task 轮询，再用 get_task_assets 取图。不设步数限制。需要 idempotency_key。",
           "scope": "generate",
           "capabilities": ["background-removal"],
-          "input_schema": {"type": "object", "properties": {"image": {"type": "string", "minLength": 1, "maxLength": 200, "description": "图片 ID（upload_image 返回的，或自己成功任务的图片产物 ID）"}, "asset": {"type": "string", "minLength": 1, "maxLength": 60, "description": "资产名，例如「木桶」。同一个名字总是对应同一个资产（一个对话会话，人在界面的会话列表里能看到它）；不传则用你的默认资产（不带 project 时一个，每个项目各一个）。同一个资产里的后续加工（重拓扑、绑骨）要用同一个名字。"}, "project": {"type": "string", "minLength": 1, "maxLength": 200, "description": "项目 ID（只能是你自己的项目）。新建资产时把它建在这个项目下，继承项目的风格指南与约定；已有的资产不能换项目。"}, "service": {"type": "string", "minLength": 1, "maxLength": 200, "description": "指定服务（供给项）ID，取自 list_services。不传则用这个能力的默认服务，结果里会写明用了哪个。指定的服务不可用时会明确拒绝，不会换成别的模型。"}, "parameters": {"type": "object", "additionalProperties": true, "description": "服务的可调参数：{参数名: 值}。可用的参数名、取值范围与默认值见 list_services 里这个服务的 parameters；固定的、隐藏的和不可调的参数会被拒绝。提示词和图片不要放在这里，它们有单独的参数。"}, "parameter_reasons": {"type": "object", "additionalProperties": true, "description": "改动「建议不要改」的参数（list_services 里标了 advised）时必须说明理由：{参数名: 理由文字}。不改这类参数时不用传。"}, "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 128, "description": "幂等键（建议用 UUID）。同一个键、同样的参数重试会拿到同一个任务，不会重复开始、重复计步或重复扣费；同一个键配不同的参数会被拒绝。每个新请求用新的键。"}}, "required": ["image", "idempotency_key"], "additionalProperties": false},
+          "input_schema": {"type": "object", "properties": {"image": {"type": "string", "minLength": 1, "maxLength": 200, "description": "图片 ID（upload_image 返回的，或自己成功任务的图片产物 ID）"}, "asset": {"type": "string", "minLength": 1, "maxLength": 60, "description": "资产名，例如「木桶」。同一个名字总是对应同一个资产（一个对话会话，人在界面的会话列表里能看到它）；不传则用你的默认资产（不带 project 时一个，每个项目各一个）。同一个资产里的后续加工（重拓扑、绑骨）要用同一个名字。"}, "project": {"type": "string", "minLength": 1, "maxLength": 200, "description": "项目 ID（只能是你自己的项目）。新建资产时把它建在这个项目下，继承项目的风格指南与约定；已有的资产不能换项目。"}, "service": {"type": "string", "minLength": 1, "maxLength": 200, "description": "指定服务（供给项）ID，取自 list_services。不传则用这个能力的默认服务，结果里会写明用了哪个。指定的服务不可用时会明确拒绝，不会换成别的模型。"}, "parameters": {"type": "object", "additionalProperties": true, "description": "服务的可调参数：{参数名: 值}。可用的参数名、取值范围与默认值，把服务 ID 作为 service 传给 list_services，看结果里的 parameters；固定的、隐藏的和不可调的参数会被拒绝。提示词和图片不要放在这里，它们有单独的参数。"}, "parameter_reasons": {"type": "object", "additionalProperties": true, "description": "改动「建议不要改」的参数（list_services 传 service 取到的明细里标了 advised）时必须说明理由：{参数名: 理由文字}。不改这类参数时不用传。"}, "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 128, "description": "幂等键（建议用 UUID）。同一个键、同样的参数重试会拿到同一个任务，不会重复开始、重复计步或重复扣费；同一个键配不同的参数会被拒绝。每个新请求用新的键。"}}, "required": ["image", "idempotency_key"], "additionalProperties": false},
           "output_schema": {"type": "object", "properties": {"task_id": {"type": "string", "description": "任务 ID，用 get_task 轮询；重放时是原来的任务"}, "state": {"type": "string", "description": "任务的公开状态，取自产品状态表（如 PENDING、IN_PROGRESS、SUCCEEDED、FAILED）"}, "state_label": {"type": "string", "description": "状态名称"}, "terminal": {"type": "boolean", "description": "为 true 时任务已结束，不用再轮询"}, "replayed": {"type": "boolean", "description": "为 true 时这是同一个 idempotency_key 的重放：返回的是原来的任务，没有重新开始，也没有再计步"}, "asset": {"type": "object", "description": "任务所在的资产", "properties": {"id": {"type": "string", "description": "资产 ID（会话 ID）"}, "name": {"type": ["string", "null"], "description": "资产名；默认资产为 null"}, "title": {"type": "string", "description": "资产在会话列表里的标题"}}, "required": ["id", "name", "title"]}, "service": {"type": "object", "description": "实际用的服务", "properties": {"id": {"type": "string", "description": "服务（供给项）ID"}, "provider": {"type": "string", "description": "供应商 ID"}, "model": {"type": "string", "description": "模型 ID"}, "capability": {"type": "string", "description": "能力"}, "defaulted": {"type": "boolean", "description": "为 true 时是服务端按默认选的，没有指定 service"}}, "required": ["id", "provider", "model", "capability", "defaulted"]}, "step_counted": {"type": "boolean", "description": "这一步是否算 3D 步数（状态块里的数字已经包含它）"}, "poll_after_seconds": {"type": ["integer", "null"], "description": "建议隔几秒再用 get_task 查；任务已结束为 null"}, "reference_note": {"type": ["string", "null"], "description": "参考图被服务裁剪时的说明；没有为 null"}, "error": {"type": "object", "description": "业务错误：只在 isError 为 true 的结果里出现", "properties": {"code": {"type": "string", "description": "错误码"}, "message": {"type": "string", "description": "原因，可直接转告用户"}, "retry_after_seconds": {"type": "integer", "description": "进行中的任务已满时，建议隔几秒后用同一个 idempotency_key 重试"}}, "required": ["code", "message"]}}}
         },
         {
           "name": "create_model",
-          "description": "生成 3D 模型：只有 prompt 是文生 3D；一张图是图生 3D；多张图是多视图生 3D（不传 service 时服务端选一个支持多视图的服务，视图标注用 parameters 的 reference_views，见 list_services）。这一步算 1 步 3D 步数。立即返回任务 ID，用 get_task 轮询，成功后用 get_task_assets 下载。需要 idempotency_key：同一个键重试拿到同一个任务，不会重复扣费。",
+          "description": "生成 3D 模型：只有 prompt 是文生 3D；一张图是图生 3D；多张图是多视图生 3D（不传 service 时服务端选一个支持多视图的服务，视图标注用 parameters 的 reference_views，取值见 list_services 传 service 取到的明细）。这一步算 1 步 3D 步数。立即返回任务 ID，用 get_task 轮询，成功后用 get_task_assets 下载。需要 idempotency_key：同一个键重试拿到同一个任务，不会重复扣费。",
           "scope": "generate",
           "capabilities": ["text-to-3d", "image-to-3d"],
-          "input_schema": {"type": "object", "properties": {"prompt": {"type": "string", "minLength": 1, "maxLength": 8000, "description": "提示词。文生 3D 必填；图生 3D 时只有服务接受提示词才能传"}, "images": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 200}, "minItems": 1, "maxItems": 16, "uniqueItems": true, "description": "参考图 ID（upload_image 返回的，或自己成功任务的图片产物 ID）。一张是图生 3D，多张是多视图生 3D"}, "asset": {"type": "string", "minLength": 1, "maxLength": 60, "description": "资产名，例如「木桶」。同一个名字总是对应同一个资产（一个对话会话，人在界面的会话列表里能看到它）；不传则用你的默认资产（不带 project 时一个，每个项目各一个）。同一个资产里的后续加工（重拓扑、绑骨）要用同一个名字。"}, "project": {"type": "string", "minLength": 1, "maxLength": 200, "description": "项目 ID（只能是你自己的项目）。新建资产时把它建在这个项目下，继承项目的风格指南与约定；已有的资产不能换项目。"}, "service": {"type": "string", "minLength": 1, "maxLength": 200, "description": "指定服务（供给项）ID，取自 list_services。不传则用这个能力的默认服务，结果里会写明用了哪个。指定的服务不可用时会明确拒绝，不会换成别的模型。"}, "parameters": {"type": "object", "additionalProperties": true, "description": "服务的可调参数：{参数名: 值}。可用的参数名、取值范围与默认值见 list_services 里这个服务的 parameters；固定的、隐藏的和不可调的参数会被拒绝。提示词和图片不要放在这里，它们有单独的参数。"}, "parameter_reasons": {"type": "object", "additionalProperties": true, "description": "改动「建议不要改」的参数（list_services 里标了 advised）时必须说明理由：{参数名: 理由文字}。不改这类参数时不用传。"}, "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 128, "description": "幂等键（建议用 UUID）。同一个键、同样的参数重试会拿到同一个任务，不会重复开始、重复计步或重复扣费；同一个键配不同的参数会被拒绝。每个新请求用新的键。"}}, "required": ["idempotency_key"], "additionalProperties": false},
+          "input_schema": {"type": "object", "properties": {"prompt": {"type": "string", "minLength": 1, "maxLength": 8000, "description": "提示词。文生 3D 必填；图生 3D 时只有服务接受提示词才能传"}, "images": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 200}, "minItems": 1, "maxItems": 16, "uniqueItems": true, "description": "参考图 ID（upload_image 返回的，或自己成功任务的图片产物 ID）。一张是图生 3D，多张是多视图生 3D"}, "asset": {"type": "string", "minLength": 1, "maxLength": 60, "description": "资产名，例如「木桶」。同一个名字总是对应同一个资产（一个对话会话，人在界面的会话列表里能看到它）；不传则用你的默认资产（不带 project 时一个，每个项目各一个）。同一个资产里的后续加工（重拓扑、绑骨）要用同一个名字。"}, "project": {"type": "string", "minLength": 1, "maxLength": 200, "description": "项目 ID（只能是你自己的项目）。新建资产时把它建在这个项目下，继承项目的风格指南与约定；已有的资产不能换项目。"}, "service": {"type": "string", "minLength": 1, "maxLength": 200, "description": "指定服务（供给项）ID，取自 list_services。不传则用这个能力的默认服务，结果里会写明用了哪个。指定的服务不可用时会明确拒绝，不会换成别的模型。"}, "parameters": {"type": "object", "additionalProperties": true, "description": "服务的可调参数：{参数名: 值}。可用的参数名、取值范围与默认值，把服务 ID 作为 service 传给 list_services，看结果里的 parameters；固定的、隐藏的和不可调的参数会被拒绝。提示词和图片不要放在这里，它们有单独的参数。"}, "parameter_reasons": {"type": "object", "additionalProperties": true, "description": "改动「建议不要改」的参数（list_services 传 service 取到的明细里标了 advised）时必须说明理由：{参数名: 理由文字}。不改这类参数时不用传。"}, "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 128, "description": "幂等键（建议用 UUID）。同一个键、同样的参数重试会拿到同一个任务，不会重复开始、重复计步或重复扣费；同一个键配不同的参数会被拒绝。每个新请求用新的键。"}}, "required": ["idempotency_key"], "additionalProperties": false},
           "output_schema": {"type": "object", "properties": {"task_id": {"type": "string", "description": "任务 ID，用 get_task 轮询；重放时是原来的任务"}, "state": {"type": "string", "description": "任务的公开状态，取自产品状态表（如 PENDING、IN_PROGRESS、SUCCEEDED、FAILED）"}, "state_label": {"type": "string", "description": "状态名称"}, "terminal": {"type": "boolean", "description": "为 true 时任务已结束，不用再轮询"}, "replayed": {"type": "boolean", "description": "为 true 时这是同一个 idempotency_key 的重放：返回的是原来的任务，没有重新开始，也没有再计步"}, "asset": {"type": "object", "description": "任务所在的资产", "properties": {"id": {"type": "string", "description": "资产 ID（会话 ID）"}, "name": {"type": ["string", "null"], "description": "资产名；默认资产为 null"}, "title": {"type": "string", "description": "资产在会话列表里的标题"}}, "required": ["id", "name", "title"]}, "service": {"type": "object", "description": "实际用的服务", "properties": {"id": {"type": "string", "description": "服务（供给项）ID"}, "provider": {"type": "string", "description": "供应商 ID"}, "model": {"type": "string", "description": "模型 ID"}, "capability": {"type": "string", "description": "能力"}, "defaulted": {"type": "boolean", "description": "为 true 时是服务端按默认选的，没有指定 service"}}, "required": ["id", "provider", "model", "capability", "defaulted"]}, "step_counted": {"type": "boolean", "description": "这一步是否算 3D 步数（状态块里的数字已经包含它）"}, "poll_after_seconds": {"type": ["integer", "null"], "description": "建议隔几秒再用 get_task 查；任务已结束为 null"}, "reference_note": {"type": ["string", "null"], "description": "参考图被服务裁剪时的说明；没有为 null"}, "error": {"type": "object", "description": "业务错误：只在 isError 为 true 的结果里出现", "properties": {"code": {"type": "string", "description": "错误码"}, "message": {"type": "string", "description": "原因，可直接转告用户"}, "retry_after_seconds": {"type": "integer", "description": "进行中的任务已满时，建议隔几秒后用同一个 idempotency_key 重试"}}, "required": ["code", "message"]}}}
         },
         {
@@ -6884,8 +6949,17 @@
           "description": "加工一个已经成功的 3D 模型：换贴图、重拓扑、绑骨、动画、格式转换、拆分。来源 source_task_id 必须是同一个资产（同一个 asset 名）里已成功的 3D 任务；不传 service 时服务端从接受这个来源的服务里选默认的。一次调用算 1 步 3D 步数（格式转换除外），不看产出几个文件。立即返回任务 ID，用 get_task 轮询。需要 idempotency_key。",
           "scope": "generate",
           "capabilities": ["retexture", "remesh", "rigging", "animation", "format-conversion", "model-split"],
-          "input_schema": {"type": "object", "properties": {"operation": {"type": "string", "enum": ["retexture", "remesh", "rigging", "animation", "format-conversion", "model-split"], "description": "加工类型：retexture 换贴图、remesh 重拓扑、rigging 绑骨、animation 动画、format-conversion 格式转换、model-split 拆分"}, "source_task_id": {"type": "string", "minLength": 1, "maxLength": 200, "description": "来源：同一个资产里已成功的 3D 任务 ID"}, "source_asset_id": {"type": "string", "minLength": 1, "maxLength": 200, "description": "来源任务里的某个模型文件 ID（get_task_assets 里 role 为 model 的产物）；不传则用主模型文件。来源是拆出两个以上部件的拆分结果时，每个部件是单独的文件：付费加工必须传，免费的格式转换与拆分不传就只处理其中一个（通常是第 1 个）"}, "prompt": {"type": "string", "minLength": 1, "maxLength": 8000, "description": "提示词，例如换贴图时描述想要的材质；只有服务接受提示词才能传"}, "images": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 200}, "minItems": 1, "maxItems": 1, "uniqueItems": true, "description": "参考图 ID，例如换贴图的风格参考；只有服务接受参考图才能传"}, "asset": {"type": "string", "minLength": 1, "maxLength": 60, "description": "资产名，例如「木桶」。同一个名字总是对应同一个资产（一个对话会话，人在界面的会话列表里能看到它）；不传则用你的默认资产（不带 project 时一个，每个项目各一个）。同一个资产里的后续加工（重拓扑、绑骨）要用同一个名字。"}, "project": {"type": "string", "minLength": 1, "maxLength": 200, "description": "项目 ID（只能是你自己的项目）。新建资产时把它建在这个项目下，继承项目的风格指南与约定；已有的资产不能换项目。"}, "service": {"type": "string", "minLength": 1, "maxLength": 200, "description": "指定服务（供给项）ID，取自 list_services。不传则用这个能力的默认服务，结果里会写明用了哪个。指定的服务不可用时会明确拒绝，不会换成别的模型。"}, "parameters": {"type": "object", "additionalProperties": true, "description": "服务的可调参数：{参数名: 值}。可用的参数名、取值范围与默认值见 list_services 里这个服务的 parameters；固定的、隐藏的和不可调的参数会被拒绝。提示词和图片不要放在这里，它们有单独的参数。"}, "parameter_reasons": {"type": "object", "additionalProperties": true, "description": "改动「建议不要改」的参数（list_services 里标了 advised）时必须说明理由：{参数名: 理由文字}。不改这类参数时不用传。"}, "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 128, "description": "幂等键（建议用 UUID）。同一个键、同样的参数重试会拿到同一个任务，不会重复开始、重复计步或重复扣费；同一个键配不同的参数会被拒绝。每个新请求用新的键。"}}, "required": ["operation", "source_task_id", "idempotency_key"], "additionalProperties": false},
+          "input_schema": {"type": "object", "properties": {"operation": {"type": "string", "enum": ["retexture", "remesh", "rigging", "animation", "format-conversion", "model-split"], "description": "加工类型：retexture 换贴图、remesh 重拓扑、rigging 绑骨、animation 动画、format-conversion 格式转换、model-split 拆分"}, "source_task_id": {"type": "string", "minLength": 1, "maxLength": 200, "description": "来源：同一个资产里已成功的 3D 任务 ID"}, "source_asset_id": {"type": "string", "minLength": 1, "maxLength": 200, "description": "来源任务里的某个模型文件 ID（get_task_assets 里 role 为 model 的产物）；不传则用主模型文件。来源是拆出两个以上部件的拆分结果时，每个部件是单独的文件：付费加工必须传，免费的格式转换与拆分不传就只处理其中一个（通常是第 1 个）"}, "prompt": {"type": "string", "minLength": 1, "maxLength": 8000, "description": "提示词，例如换贴图时描述想要的材质；只有服务接受提示词才能传"}, "images": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 200}, "minItems": 1, "maxItems": 1, "uniqueItems": true, "description": "参考图 ID，例如换贴图的风格参考；只有服务接受参考图才能传"}, "asset": {"type": "string", "minLength": 1, "maxLength": 60, "description": "资产名，例如「木桶」。同一个名字总是对应同一个资产（一个对话会话，人在界面的会话列表里能看到它）；不传则用你的默认资产（不带 project 时一个，每个项目各一个）。同一个资产里的后续加工（重拓扑、绑骨）要用同一个名字。"}, "project": {"type": "string", "minLength": 1, "maxLength": 200, "description": "项目 ID（只能是你自己的项目）。新建资产时把它建在这个项目下，继承项目的风格指南与约定；已有的资产不能换项目。"}, "service": {"type": "string", "minLength": 1, "maxLength": 200, "description": "指定服务（供给项）ID，取自 list_services。不传则用这个能力的默认服务，结果里会写明用了哪个。指定的服务不可用时会明确拒绝，不会换成别的模型。"}, "parameters": {"type": "object", "additionalProperties": true, "description": "服务的可调参数：{参数名: 值}。可用的参数名、取值范围与默认值，把服务 ID 作为 service 传给 list_services，看结果里的 parameters；固定的、隐藏的和不可调的参数会被拒绝。提示词和图片不要放在这里，它们有单独的参数。"}, "parameter_reasons": {"type": "object", "additionalProperties": true, "description": "改动「建议不要改」的参数（list_services 传 service 取到的明细里标了 advised）时必须说明理由：{参数名: 理由文字}。不改这类参数时不用传。"}, "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 128, "description": "幂等键（建议用 UUID）。同一个键、同样的参数重试会拿到同一个任务，不会重复开始、重复计步或重复扣费；同一个键配不同的参数会被拒绝。每个新请求用新的键。"}}, "required": ["operation", "source_task_id", "idempotency_key"], "additionalProperties": false},
           "output_schema": {"type": "object", "properties": {"task_id": {"type": "string", "description": "任务 ID，用 get_task 轮询；重放时是原来的任务"}, "state": {"type": "string", "description": "任务的公开状态，取自产品状态表（如 PENDING、IN_PROGRESS、SUCCEEDED、FAILED）"}, "state_label": {"type": "string", "description": "状态名称"}, "terminal": {"type": "boolean", "description": "为 true 时任务已结束，不用再轮询"}, "replayed": {"type": "boolean", "description": "为 true 时这是同一个 idempotency_key 的重放：返回的是原来的任务，没有重新开始，也没有再计步"}, "asset": {"type": "object", "description": "任务所在的资产", "properties": {"id": {"type": "string", "description": "资产 ID（会话 ID）"}, "name": {"type": ["string", "null"], "description": "资产名；默认资产为 null"}, "title": {"type": "string", "description": "资产在会话列表里的标题"}}, "required": ["id", "name", "title"]}, "service": {"type": "object", "description": "实际用的服务", "properties": {"id": {"type": "string", "description": "服务（供给项）ID"}, "provider": {"type": "string", "description": "供应商 ID"}, "model": {"type": "string", "description": "模型 ID"}, "capability": {"type": "string", "description": "能力"}, "defaulted": {"type": "boolean", "description": "为 true 时是服务端按默认选的，没有指定 service"}}, "required": ["id", "provider", "model", "capability", "defaulted"]}, "step_counted": {"type": "boolean", "description": "这一步是否算 3D 步数（状态块里的数字已经包含它）"}, "poll_after_seconds": {"type": ["integer", "null"], "description": "建议隔几秒再用 get_task 查；任务已结束为 null"}, "reference_note": {"type": ["string", "null"], "description": "参考图被服务裁剪时的说明；没有为 null"}, "source_note": {"type": ["string", "null"], "description": "来源是拆分结果、又没写 source_asset_id 的免费步骤只处理了其中一个部件时的说明；没有为 null"}, "error": {"type": "object", "description": "业务错误：只在 isError 为 true 的结果里出现", "properties": {"code": {"type": "string", "description": "错误码"}, "message": {"type": "string", "description": "原因，可直接转告用户"}, "retry_after_seconds": {"type": "integer", "description": "进行中的任务已满时，建议隔几秒后用同一个 idempotency_key 重试"}}, "required": ["code", "message"]}}}
+        },
+        {
+          "name": "call_service",
+          "description": "照你写的参数运行一个服务，不做任何改动：不选默认服务，不换模型，不改提示词，也不要求说明修改参数的理由。先看 list_services 的概览选服务，再把它的 ID 作为 service 传给 list_services，取它的 inputs 与 parameters，然后把服务 ID 写进 service、参数写进 input。未知的参数、平台固定的参数，以及会被另一个参数覆盖的值，会按名字拒绝并写明原因，不会忽略。立即返回任务 ID，用 get_task 轮询，成功后用 get_task_assets 下载。3D 服务按 3D 步数模式计步（格式转换除外）。响应不带状态块，要看步数和余额用 get_status。需要 idempotency_key：同一个键重试拿到同一个任务，不会重复扣费。",
+          "scope": "generate",
+          "capabilities": ["text-to-image", "image-to-image", "background-removal", "text-to-3d", "image-to-3d", "retexture", "remesh", "rigging", "animation", "format-conversion", "model-split"],
+          "omit_status_block": true,
+          "input_schema": {"type": "object", "properties": {"service": {"type": "string", "minLength": 1, "maxLength": 200, "description": "服务（供给项）ID，取自 list_services。必填，没有默认服务，也不会换成别的"}, "input": {"type": "object", "additionalProperties": true, "description": "这个服务的输入：{参数名: 值}。参数名、类型、范围、默认值和哪些必填，见 list_services 传 service 取到的 inputs 与 parameters；提示词、图片和来源也写在这里。图片参数填图片 ID；来源参数填自己已成功任务的 ID，接受 model_asset_id 的也可以填某个模型文件的 ID。没写的参数用服务的默认值"}, "idempotency_key": {"type": "string", "minLength": 8, "maxLength": 128, "description": "幂等键（建议用 UUID）。同一个键、同样的参数重试会拿到同一个任务，不会重复开始、重复计步或重复扣费；同一个键配不同的参数会被拒绝。每个新请求用新的键。"}, "asset": {"type": "string", "minLength": 1, "maxLength": 60, "description": "资产名，例如「木桶」。同一个名字总是对应同一个资产（一个对话会话，人在界面的会话列表里能看到它）；不传则用你的默认资产（不带 project 时一个，每个项目各一个）。同一个资产里的后续加工（重拓扑、绑骨）要用同一个名字。"}, "project": {"type": "string", "minLength": 1, "maxLength": 200, "description": "项目 ID（只能是你自己的项目）。新建资产时把它建在这个项目下，继承项目的风格指南与约定；已有的资产不能换项目。"}}, "required": ["service", "input", "idempotency_key"], "additionalProperties": false},
+          "output_schema": {"type": "object", "properties": {"task_id": {"type": "string", "description": "任务 ID，用 get_task 轮询；重放时是原来的任务"}, "state": {"type": "string", "description": "任务的公开状态，取自产品状态表（如 PENDING、IN_PROGRESS、SUCCEEDED、FAILED）"}, "terminal": {"type": "boolean", "description": "为 true 时任务已结束，不用再轮询"}, "service": {"type": "string", "description": "运行的服务 ID"}, "poll_after_seconds": {"type": ["integer", "null"], "description": "建议隔几秒再用 get_task 查；任务已结束为 null"}, "failure": {"type": "object", "description": "失败原因：只在重试拿到的任务已经失败时出现，内容与 get_task 的 failure 相同"}, "error": {"type": "object", "description": "业务错误：只在 isError 为 true 的结果里出现", "properties": {"code": {"type": "string", "description": "错误码"}, "message": {"type": "string", "description": "原因，可直接转告用户"}, "retry_after_seconds": {"type": "integer", "description": "进行中的任务已满时，建议隔几秒后用同一个 idempotency_key 重试"}}, "required": ["code", "message"]}}}
         }
       ],
       "messages": {
@@ -6906,7 +6980,7 @@
         "service_unavailable": "服务「{service}」当前不可用，这一步没有执行，也不会换成别的模型。可以稍后重试，或用 list_services 选一个可用的服务（available 为 true）。",
         "service_mismatch": "服务「{service}」做不了这一步（它不是这个工具、这组输入对应的能力）。用 list_services 选一个对应能力的服务，或不传 service 使用默认服务。",
         "no_service": "现在没有可用的服务能做这一步，没有执行。可以稍后重试，或用 list_services 看哪些服务可用。",
-        "input_refused": "服务拒绝了这组输入：参数取值、图片或来源不符合它的要求。对照 list_services 里这个服务的 inputs 与 parameters 修改后再试。",
+        "input_refused": "服务拒绝了这组输入：参数取值、图片或来源不符合它的要求。把服务 ID 作为 service 传给 list_services，对照它的 inputs、parameters 与 rules 修改后再试。",
         "source_not_found": "没有找到这个来源：它必须是这个资产里已经成功的 3D 任务。用 list_tasks（带 asset_id）找，并用同一个 asset 名调用。",
         "source_not_ready": "来源任务还没有成功，或没有可用的模型文件。等它成功（get_task 的 terminal 为 true 且 state 为 SUCCEEDED）后再加工。",
         "source_part_required": "来源任务是拆分结果，每个部件是单独的模型文件，这一步一次只加工一个，没有写明是哪个，所以没有执行，也没有计步。各部件的文件 ID：{parts}。把要加工的那个放进 source_asset_id 再调用；不清楚要哪个就先问用户，不要替他选。",
@@ -6942,7 +7016,7 @@
           "reason_text": "理由必须是 1 到 4096 字节的文字",
           "reason_required": "这个参数建议不要改；要改请在 parameter_reasons 里说明理由",
           "reason_not_taken": "这个参数不用写理由（只有建议不要改的参数才要）",
-          "parameter_not_settable": "不是这个服务允许调用方设置的参数（见 list_services）",
+          "parameter_not_settable": "不是这个服务允许调用方设置的参数（把服务 ID 作为 service 传给 list_services 查看）",
           "prompt_in_parameters": "提示词请放在 prompt 参数里",
           "parameters_not_encodable": "无法编码",
           "prompt_not_taken": "这个服务不接受提示词",
@@ -6956,8 +7030,20 @@
           "image_or_task_id": "与 task_id 二选一",
           "image_or_task_id_missing": "image 或 task_id 必须给一个",
           "asset_id_needs_task_id": "只能与 task_id 同用",
-          "purpose_with_input_checklist": "不能与 checklist=3d_input 同用"
-        }
+          "purpose_with_input_checklist": "不能与 checklist=3d_input 同用",
+          "input_unknown": "这个服务没有这个参数。参数名见 list_services 传 service 取到的 inputs 与 parameters",
+          "input_fixed": "由平台固定为 {value}，不能传。请去掉它",
+          "input_closed": "由平台设置，调用方不能传。请去掉它",
+          "input_consent": "是否同意额外消耗积分由平台按访问 Key 的规则决定，不能传。请去掉它",
+          "input_overridden": "这个服务按它的规则和其他参数的取值会用 {value}，你写的值不会生效。请改成这个值，或修改相关参数",
+          "input_not_applied": "其他参数的取值使它不会发给服务商，写了也不生效。请去掉它，或修改相关参数",
+          "input_source_missing": "没有找到这个来源。请填自己已成功任务的 ID，接受 model_asset_id 的参数也可以填模型文件的 ID",
+          "input_source_incompatible": "这个任务没有这个服务能用的模型文件。请换一个来源，或把服务 ID 作为 service 传给 list_services，看它接受的格式与大小",
+          "input_source_parts": "这个任务拆成了多个部件，请填其中一个模型文件的 ID：{parts}"
+        },
+        "service_not_found": "没有「{service}」这个服务，这一步没有执行。请不带参数调用 list_services 查可用的服务 ID。",
+        "services_hint": "这里没有列全参数。用 capability 取某个能力下各服务的参数名、类型和是否必填；用 service（服务 ID）取一个服务的完整明细（inputs、parameters、rules），再调用它。",
+        "caller_set_reason": "外部程序调用 call_service 时写明了这个值。"
       }
     },
     "chat": {
@@ -8276,19 +8362,36 @@
         "seller_correction": "这一步还没有提交。用户的话里写了 {named}，这次调用用的却是另一家的同名模型 {requested}。对照用户的话核对：这一步要用的是 {named}，就把 model 换成它再调用；他只是提到那一家（例如说上一张是它画的）或说了不要它，原样再调用一次即可，会照常执行。这次退回不用告诉用户。",
         "split_source": "这一步还没有提交，也没有扣积分。{source} 是拆分结果，每个部件是单独的文件（{parts}），这个服务一次只能加工一个，不会加工整个模型。用户的话已经说明是哪个部件，就用那个部件的句柄再调用；说的是全部部件，就逐个调用；没说明就用一两句话问他要加工哪个部件，还是改用拆分前的整个模型，不要替他选。",
         "part_confirmation": "这一步还没有提交，也没有扣积分。用户指的是拆分后的部件 {parts}，这次调用用的还是 {source}。先用一两句话问用户：确实要加工 {source}，还是 {parts}。他同意之后再调用；其实是你选错了，就改用 {parts} 再调用，不用问。",
-        "part_declined": "这一步还没有提交，也没有扣积分。用户的话里没有同意加工 {source}：他说了不要它、只说了不要别的，或者只是在问情况。他已经说明要加工哪个模型或部件，就用那个再调用；没说明就用一两句话问他，不要替他选。",
+        "part_declined": "这一步还没有提交，也没有扣积分。用户的话里没有同意加工 {source}：他说了不要它、只说了不要别的、只是在问情况，或者提了要求又收回、要先报价或先确认。收回或附了条件的，先照他说的做（例如报价），再用一两句话问他要不要现在做，他回答之前不要再调用；他已经说明要加工的是别的模型或部件，就用那个再调用；没说明就问他，不要替他选。",
         "split_source_panel": "这一步还没有提交，也没有扣积分。这个模型是拆分结果，每个部件是单独的文件，这个服务一次只能加工一个，不会加工整个模型。各部件的文件：{parts}。用户已经说明是哪个部件，就在 source 里写 task_id = {source} 和那个部件的 asset_id 再调用；说的是全部部件，就逐个调用；没说明就用一两句话问他要加工哪个部件，不要替他选。跟用户说部件编号，不要说文件 ID。",
         "first_part_only": "{source} 是拆分结果，每个部件是单独的文件，这一步只处理其中一个部件 {part}，不是整个模型。把这一点告诉用户；其余部件要用各自的句柄再处理。",
         "part_answer": {
           "part_words": ["部件", "零件", "组件", "部分", "块", "part"],
           "follow_words": ["吧", "就", "呢", "呀", "啊", "哦", "了", "要", "也", "都", "和", "跟", "与", "或", "行", "可以", "换", "改", "做", "加工", "绑", "减", "的话"],
-          "negation_words": ["不要", "不用", "不想", "不是", "不换", "不改", "不选", "不动", "不做", "不加工", "别用", "别动", "别换", "别改", "别选", "别碰", "别做", "别加工", "别把", "别给", "别管", "除了", "除去", "跳过", "不行", "不对", "不需要", "不必", "不可以", "无需", "没必要", "别是", "别再", "先别", "先不", "以外", "之外", "除外", "算了", "留着", "保留原样", "保持原样", "保持不变", "已经好了", "not", "don't", "dont", "without", "except", "skip", "never", "no", "all but", "anything but", "everything but", "leave", "alone", "as is", "wrong"],
+          "negation_words": ["不要", "不用", "不想", "不是", "不换", "不改", "不选", "不动", "不做", "不加工", "别用", "别动", "别换", "别改", "别选", "别碰", "别做", "别加工", "别把", "别给", "别管", "除了", "除去", "跳过", "不行", "不对", "不需要", "不必", "不可以", "无需", "没必要", "别是", "别再", "先别", "先不", "先不要", "以外", "之外", "除外", "算了", "留着", "保留原样", "保持原样", "保持不变", "已经好了", "not", "don't", "dont", "without", "except", "skip", "never", "no", "all but", "anything but", "everything but", "leave", "alone", "as is", "wrong"],
           "turn_words": ["要", "用", "是", "换", "改", "选", "只", "而", "但", "use", "take", "but", "only"],
-          "question_words": ["多少", "多大", "多重", "多长", "是不是", "为什么", "是什么", "什么样", "长什么", "怎么样", "是哪", "哪个", "哪一", "how many", "how much", "what is", "what's", "what does", "why", "which part", "which one"],
+          "question_words": ["多少", "多大", "多重", "多长", "是不是", "为什么", "是什么", "什么样", "长什么", "怎么样", "是哪", "哪个", "哪一", "how many", "how much", "what is", "what's", "what does", "why", "which part", "which one", "会不会"],
           "all_words": ["都要", "都换", "都做", "都改", "都加工", "全部", "全都", "全要", "每个", "每一个", "所有", "其他都", "其它都", "其余都", "其他的都", "其他随便", "其它随便", "其余随便", "剩下的都", "all", "both", "every", "each"],
           "whole_words": ["整个模型", "整个都", "整体", "全部部件", "所有部件", "每个部件", "所有的部件", "全部的部件", "whole model", "entire model", "all parts", "all the parts", "every part", "each part"],
-          "refusal_words": ["不", "不要", "不用", "不用了", "不是", "不是的", "不行", "不可以", "不同意", "不对", "不了", "算了", "先不", "都不用", "一个都不要", "一个都不用", "哪个都不要", "none", "none of them", "neither", "not all", "not all of them", "no", "nope", "no thanks", "not now", "don't"],
-          "refusal_openings": ["不要改", "不要换", "不要用", "不用改", "不用换", "别换", "别改", "别用", "不换", "不改", "don't use", "don't change", "don't switch", "do not"]
+          "refusal_words": ["不", "不要", "不用", "不用了", "不是", "不是的", "不行", "不可以", "不同意", "不对", "不了", "算了", "先不", "都不用", "一个都不要", "一个都不用", "哪个都不要", "别", "先别", "别换", "别做", "别贴", "不换", "不做", "不要换", "不要做", "不换贴图了", "停", "停一下", "等一下", "等等", "稍等", "none", "none of them", "neither", "not all", "not all of them", "no", "nope", "no thanks", "not now", "don't", "stop", "cancel", "nvm", "wait", "hold on", "not yet"],
+          "refusal_openings": ["不要改", "不要换", "不要用", "不用改", "不用换", "别换", "别改", "别用", "不换", "不改", "don't use", "don't change", "don't switch", "do not"],
+          "kept_verbs": ["动", "改", "换", "碰", "管", "做", "处理", "变", "调", "改变", "改动", "修改", "调整", "影响", "破坏", "touch", "change", "alter", "modify"],
+          "kept_words": ["形状", "外形", "造型", "轮廓", "结构", "姿势", "姿态", "比例", "大小", "尺寸", "颜色", "配色", "布线", "面数", "the shape", "its shape", "the geometry", "the pose", "the proportions", "the size", "the color", "the colour"],
+          "other_words": ["其他", "其它", "其余", "别的", "另外的", "剩下的", "剩余的", "的是", "the other parts", "other parts", "the others", "others", "the rest"],
+          "part_turns": ["只", "换", "改", "但", "而", "only", "but"],
+          "look_words": ["金属感", "金属", "金属光泽", "反光", "高光", "光泽", "光泽感", "发光", "塑料感", "塑料", "颗粒感", "油腻感", "磨损", "锈迹", "划痕", "花纹", "图案", "碳纤维", "水晶", "混凝土", "砖纹", "毛绒", "丝绸", "不锈钢", "深一点", "浅一点", "亮一点", "暗一点", "深", "浅", "亮", "暗", "丑", "难看", "单调", "模糊", "鲜艳", "花哨", "dark", "bright", "深色", "浅色", "木纹", "木头", "木质", "石头", "石纹", "石质", "皮革", "布料", "玻璃", "陶瓷", "黄金", "青铜", "红色", "橙色", "黄色", "绿色", "蓝色", "紫色", "粉色", "黑色", "白色", "灰色", "棕色", "金色", "银色", "metal", "metallic", "shiny", "glossy", "reflective", "plastic", "matte", "rusty", "rust", "scratches", "wood", "wooden", "stone", "leather", "fabric", "glass", "ceramic", "gold", "bronze", "red", "orange", "yellow", "green", "blue", "purple", "pink", "black", "white", "grey", "gray", "brown", "silver"],
+          "verdict_words": ["不对", "不行", "wrong"],
+          "look_negations": ["不要", "不用", "不是", "不需要", "not", "no", "without"],
+          "redo_words": ["重新贴图", "重新贴", "重贴", "重新上色", "重新换材质", "重新做贴图", "redo the texture", "redo its texture"],
+          "change_words": ["换成", "换上", "改成", "改为", "变成", "变为", "做成", "弄成", "make it", "turn it into", "change it to"],
+          "lead_words": ["重新", "再", "请", "麻烦", "帮", "帮我", "给", "给我", "把", "将", "为", "为我", "你", "它", "这个", "就", "直接", "那就", "那", "然后", "please", "then", "and", "so", "just", "now"],
+          "tail_words": ["吧", "呀", "啊", "哦", "贴图", "材质", "纹理", "一下", "一遍", "一次", "成", "为", "的", "那种", "it", "this", "part", "to", "into", "with", "again", "please", "a", "the", "texture", "谢谢", "thanks"],
+          "state_questions": ["为什么", "会不会", "多少", "多大", "多重", "多长", "什么样", "长什么", "怎么样", "how many", "how much", "why"],
+          "outcome_words": ["会不会", "会变", "会影响", "会丢", "会坏", "会破", "会怎", "会花", "会多", "will it", "would it", "does it"],
+          "withdraw_words": ["先别", "先不", "先不要", "先不用", "等一下", "等下", "等会", "等一会", "等等", "稍等", "慢着", "且慢", "先等", "先停", "先放", "算了", "不用了", "不要了", "不换了", "不做了", "不改了", "不弄了", "不贴了", "别换了", "别做了", "别改了", "别弄了", "别贴了", "别开始", "还是别", "还是不要", "暂时不", "暂时别", "暂时不要", "暂时不用", "再想想", "再考虑", "考虑一下", "想一下", "取消", "改天", "以后再", "下次再", "晚点再", "回头再", "暂停", "别急", "hold on", "hold off", "not yet", "wait", "no wait", "not now", "never mind", "nevermind", "forget it", "cancel it", "cancel that", "scratch that", "don't do it", "don't start"],
+          "condition_words": ["等我", "价格先", "等确认", "我先确认", "我再确认", "我确认后", "我确认了再", "我同意后", "我同意了再", "经我同意", "先确认", "先问我", "先问一下我", "问我一下", "先告诉我", "先报价", "先报个价", "先给我报价", "先给报价", "报个价", "先说多少钱", "先说价格", "先说一下价格", "先看价格", "先看看价格", "先看多少钱", "先看看多少钱", "先看报价", "先看看报价", "先估价", "先估个价", "告诉我价格", "告诉我多少钱", "ask me first", "ask me before", "check with me", "quote first", "quote me", "give me a quote", "tell me the price", "tell me the cost", "tell me how much", "let me know the price", "let me know the cost", "let me confirm", "check the price first", "check the cost first", "get my approval", "get my ok", "wait for me", "wait for my", "wait until i", "after i confirm", "once i confirm", "until i confirm", "when i confirm", "after i approve", "once i approve", "until i approve", "多少钱", "多少积分", "多少费用", "多少点数", "花多少", "价格多少", "价格是多少", "费用多少", "费用是多少", "什么价", "贵不贵", "贵吗", "要钱吗", "花钱吗", "收费吗", "怎么收费", "how much", "what does it cost", "what will it cost", "what would it cost", "what's the cost", "what is the cost", "what's the price", "what is the price", "is it expensive", "does it cost", "how many credits", "很贵吗", "报价呢", "价格呢", "预算多少", "先估一下价"],
+          "waive_words": ["不管", "别管", "不用管", "no matter", "不论", "无论", "都行", "都可以", "都没关系", "都没问题", "都无所谓", "都换", "都做", "都要", "都给", "都接受", "我都", "也行", "也可以", "也换", "也做", "也要", "无所谓", "没关系", "不重要", "不是问题", "随便", "键", "按钮", "标志", "图标", "牌", "符号", "的感觉", "的样子", "的图案", "的表情", "的部件", "原来", "原有", "细节", "加动画", "sign", "button", "icon"],
+          "hold_leads": ["贴图", "这样", "before you start", "大概", "大约", "一共", "总共", "会", "我", "我想", "让我", "我们", "要不", "暂时", "现在", "这次", "今天", "但", "但是", "不过", "还是", "先", "要", "需要", "必须", "记得", "得", "之前", "以前", "前", "后", "时", "的时候", "开始", "动手", "做", "付费", "扣费", "嗯", "哎", "but", "though", "first", "actually", "oh", "let me"]
         },
         "seller_aliases": {"gemini": ["谷歌", "Google"]},
         "picture_correction": "这一步还没有提交。用户写明、选中或附上的图是 {pictures}，这次调用一张都没有用。对照用户的话核对他指的是哪张：是其中的图就改用它再调用；话里指的是别的图（例如选中着一张，说的却是“第一张”），或现在这张就是用那张图处理出来的，原样再调用一次即可，会照常执行，并在回复里说明用了哪张。这次退回不用告诉用户。",
@@ -9130,7 +9233,7 @@
         {
           "name": "list_offerings",
           "execution": {"implementation_key":"catalog.list","effects":["READ"],"scope":"session","domains":["image","model-3d"],"capabilities":[],"idempotency":"required","cancellation":"none","agent_scope":"utility"},
-          "description": "List the capabilities and offerings available now. With no argument it lists only capability, domain and each offering's offering_id and model_id; pass capability (a capability id such as text-to-3d or image-to-image) to get that capability's offerings with their description, knowledge, inputs and prices, and model to get only the offerings of one model_id. Read the detail before you choose or chain a model: a processing offering's description says what the step keeps or changes (for example textures or model size), max_source_triangles is the most triangles its source model may have, and chain_limits gives, per topology, the largest target face count a later step still accepts. reference_image_max is the read-only number of reference pictures an offering takes; it is absent when the Schema declares no positive limit, so never read an absent value as one. Query this list before comparing unselected models' limits; do not infer them from the selected model or a tool description. Each offering also carries knowledge when declared: strengths, weaknesses, limitations, prompt guidance (language, form, length, negative-prompt support, whether it reads a text prompt) and reference_use (what a reference picture controls). Read the offering's prompt guidance before writing that model's prompt; never invent a value the knowledge leaves unknown. A model the person locked in this session is never switched on your own; when nothing is locked, choose by the production brief's purpose and the purpose recommendation; the server states which model ran and why at the end of the reply, so do not state it yourself. style_skill marks an offering that can apply a style Skill (the skill argument of a 2D generation): when you pass skill, choose one of those offerings.",
+          "description": "List the capabilities and offerings available now. With no argument it lists only capability, domain and each offering's offering_id and model_id; pass capability (a capability id such as text-to-3d or image-to-image) to get that capability's offerings with their description, knowledge, inputs and prices, and model to get only the offerings of one model_id. Read the detail before you choose or chain a model: a processing offering's description says what the step keeps or changes (for example textures or model size), max_source_triangles is the most triangles its source model may have (max_source_triangles_quad when the source was generated with quad on), max_source_size the largest source file, source_limit_alternative what to do when the model has too many triangles and a remesh does not help, and chain_limits gives, per topology, the largest target face count a later step still accepts. reference_image_max is the read-only number of reference pictures an offering takes; it is absent when the Schema declares no positive limit, so never read an absent value as one. Query this list before comparing unselected models' limits; do not infer them from the selected model or a tool description. Each offering also carries knowledge when declared: strengths, weaknesses, limitations, prompt guidance (language, form, length, negative-prompt support, whether it reads a text prompt) and reference_use (what a reference picture controls). Read the offering's prompt guidance before writing that model's prompt; never invent a value the knowledge leaves unknown. A model the person locked in this session is never switched on your own; when nothing is locked, choose by the production brief's purpose and the purpose recommendation; the server states which model ran and why at the end of the reply, so do not state it yourself. style_skill marks an offering that can apply a style Skill (the skill argument of a 2D generation): when you pass skill, choose one of those offerings.",
           "parameters": {
             "type": "object",
             "properties": {
@@ -19391,7 +19494,9 @@
             "ui.chat.toast.delete_message_retry": "Failed to delete message, please retry",
             "ui.chat.toast.stop_failed": "Couldn't stop this turn; it is still running. Please try again shortly.",
             "ui.chat.toast.stage_request_waiting": "Attachments are still uploading; this request will be sent once they finish.",
-            "ui.chat.toast.open_session_retrying": "This session cannot be read right now; it will be tried again. You can open another one from the session menu.",
+            "ui.chat.toast.open_session_retrying": "This session cannot be read right now; it will be tried again a few times.",
+            "ui.chat.toast.open_session_latest": "Open the latest session",
+            "ui.chat.toast.open_session_latest_failed": "The latest session cannot be opened right now either. Try again later.",
             "ui.chat.toast.reply_stalled": "This reply still has no result; automatic refresh has stopped. Queued messages wait until it has one.",
             "ui.chat.toast.reply_stalled.retry": "Check again",
             "ui.chat.toast.delete_failed": "Failed to delete",
@@ -19834,6 +19939,9 @@
             "ui.workspace.processing.plan_incompatible": "The selected steps have no usable input path. Adjust the steps or the model.",
             "ui.workspace.processing.source_refused": "The current model ({size}) cannot go into this step directly: {reasons}. Tick Remesh first to reduce the model's faces and size, then do this step on its result (passed on by task ID, with no file upload); or pick a model that meets these conditions.",
             "ui.workspace.processing.source_refused_face_limit": "{service} accepts at most {limit} triangles, and the current model has about {faces}",
+            "ui.workspace.processing.source_limited_services": "Services not listed: {reasons}.",
+            "ui.workspace.processing.previous_cannot_feed": "The result of {service}, chosen for {previous}, cannot go into this step. Change the service of {previous} to: {services}.",
+            "ui.workspace.processing.previous_cannot_feed_none": "None of the {previous} services that accept the current model gives a result this step can take.",
             "ui.unavailable.label": "Unavailable: {reason}",
             "ui.unavailable.reason.canvas.reference_ratio_unsupported": "Model does not support the reference ratio",
             "ui.unavailable.reason.task_center.notice_blocked": "Notifications blocked",
@@ -19944,6 +20052,7 @@
             "ui.unavailable.reason.processing.session_mismatch": "Model is from another task",
             "ui.unavailable.reason.canvas.size_unsupported": "Model lacks this canvas ratio",
             "ui.workspace.processing.unavailable_reason.too_large": "Model over {limit}",
+            "ui.workspace.processing.unavailable_reason.previous_service": "The previous step's result does not fit",
             "ui.workspace.processing.unavailable_reason.face_limit": "Over {limit} faces",
             "ui.workspace.processing.unavailable_reason.media": "Unsupported model file",
             "ui.workspace.processing.unavailable_reason.needs_task": "Needs the original {provider} task",
@@ -19975,6 +20084,7 @@
             "ui.workspace.processing.plan_ended_unverified": "You ended this plan and this step will not be submitted again. Its earlier task was canceled or its record has been removed, and that run may have been charged.",
             "ui.workspace.processing.plan_waiting_alternative": "If you would rather not continue, choose steps below to start another plan.",
             "ui.workspace.processing.plan_submit_rejected": "The processing step could not be submitted. Check the parameters or the service.",
+            "ui.workspace.processing.plan_source_over_limit": "This step's source model is over the file size or the face count its service accepts. It was not submitted and no credits were spent. Start the processing again with a service that accepts larger models, or with a model that has fewer faces.",
             "ui.workspace.processing.plan_delivery_skipped": "The platform did not start this format conversion and nothing was charged: the formats may already be there, may already have been charged for, or belong to a plan that waits for you, the conversion service or its price changed, or the wait took too long. You can convert them from the model's Formats tab.",
             "ui.workspace.processing.plan_prepare_unavailable": "Processing input cannot be prepared right now. Please continue later; no generation task has been submitted.",
             "ui.workspace.processing.plan_submit_unknown": "The result of submitting the processing step is unknown; continuing reuses the same submission ID, and the same request that was already accepted will not be charged twice.",
@@ -20639,6 +20749,48 @@
             "ui.account.empty_uploads": "No uploaded resources yet",
             "ui.account.empty_outputs": "No outputs yet",
             "ui.account.back_to_workspace": "Back to workspace",
+            "ui.account.mcp.title": "MCP access",
+            "ui.account.mcp.description": "Create an access key and put the configuration below into opencode to call this platform from there.",
+            "ui.account.mcp.not_enabled": "The administrator has not enabled MCP access yet",
+            "ui.account.mcp.no_address": "The administrator has not set a public address yet",
+            "ui.account.mcp.config_title": "opencode configuration",
+            "ui.account.mcp.config_hint": "Needs opencode V2. Put it into opencode.jsonc and replace the placeholder with your key.",
+            "ui.account.mcp.key_placeholder": "<your key>",
+            "ui.account.mcp.keys_title": "My keys",
+            "ui.account.mcp.empty": "No keys yet",
+            "ui.account.mcp.load_failed": "Failed to load keys",
+            "ui.account.mcp.retry": "Retry",
+            "ui.account.mcp.create": "Create key",
+            "ui.account.mcp.create_title": "Create an access key",
+            "ui.account.mcp.create_description": "A key acts only as you, and you can revoke it at any time.",
+            "ui.account.mcp.name": "Name",
+            "ui.account.mcp.scope": "Scope",
+            "ui.account.mcp.generate_warning": "Calls with this key run and are charged right away, without an approval card.",
+            "ui.account.mcp.ttl_days": "Valid for (days)",
+            "ui.account.mcp.ttl_help": "At most {max} days",
+            "ui.account.mcp.create_failed": "Failed to create the key",
+            "ui.account.mcp.created_title": "Key created",
+            "ui.account.mcp.created_once": "The key is shown only this once and can't be viewed after you close this. Copy and save it first.",
+            "ui.account.mcp.created_key": "Access key",
+            "ui.account.mcp.created_config": "opencode configuration with your key",
+            "ui.account.mcp.done": "I saved it, close",
+            "ui.account.mcp.copy": "Copy",
+            "ui.account.mcp.copied": "Copied",
+            "ui.account.mcp.copy_failed": "Copy failed. The text is selected; copy it manually.",
+            "ui.account.mcp.prefix": "Prefix",
+            "ui.account.mcp.created_at": "Created",
+            "ui.account.mcp.last_used_at": "Last used",
+            "ui.account.mcp.never_used": "Never used",
+            "ui.account.mcp.expires_at": "Expires",
+            "ui.account.mcp.status_active": "Active",
+            "ui.account.mcp.status_revoked": "Revoked",
+            "ui.account.mcp.status_expired": "Expired",
+            "ui.account.mcp.revoke": "Revoke",
+            "ui.account.mcp.revoke_key": "Revoke {name}",
+            "ui.account.mcp.revoke_confirm": "After you revoke \"{name}\" ({prefix}), tools using it lose access at once. This can't be undone.",
+            "ui.account.mcp.revoke_failed": "Failed to revoke the key",
+            "ui.account.mcp.revoked": "Key revoked",
+            "ui.account.mcp.cancel": "Cancel",
             "ui.help.entry": "User guide",
             "ui.help.entry_hint": "Opens in a new tab; this page stays as it is",
             "ui.help.chapters": "Chapters",
@@ -20751,6 +20903,8 @@
             "ui.studio.picker.col.retexture": "Retexture",
             "ui.studio.picker.tag.recommended": "Recommended",
             "ui.studio.picker.tag.disabled": "Not enabled",
+            "ui.studio.picker.tag.capability_pinned": "{capability} pinned",
+            "ui.studio.picker.capability_only": "{model} ({capability} only)",
             "ui.studio.picker.foot_mask": "Inpainting (mask) is currently supported only by {models}.",
             "ui.studio.picker.foot_retexture": "Retexturing is currently supported only by models from {providers}.",
             "ui.studio.picker.choose": "Select model",
@@ -21079,10 +21233,12 @@
             "ui.studio.composer.settings.label_changed": "{title} (changed: {items})",
             "ui.studio.composer.settings.item_value": "{name} ({value})",
             "ui.studio.composer.settings.changed_note.models": "Generation model pinned: the Agent no longer picks one",
+            "ui.studio.composer.settings.changed_note.models_capability": "Generation model pinned for one capability only; the others are not pinned",
             "ui.studio.composer.settings.changed_note.skills": "Skill selected: the next turns follow it",
             "ui.studio.composer.settings.changed_note.params": "Parameters set by hand: the Agent keeps them as you set them",
             "ui.studio.composer.settings.changed_note.chat": "Chat model or thinking level differs from the default",
             "ui.studio.composer.settings.models_locked": "Now pinned by you: {models}. Restore to let the Agent choose",
+            "ui.studio.composer.settings.models_locked_capability": "Pinned for {capabilities} only; the other capabilities of the same model are not pinned. Pick the model in the table to pin it for all of them.",
             "ui.studio.composer.settings.models_reset": "Restore auto",
             "ui.studio.agent_scope.label": "Agent mode",
             "ui.studio.agent_scope.mode_2d": "2D mode",
@@ -22965,7 +23121,7 @@
             "asset_list.ui.replace_button": "Replace current list",
             "asset_list.ui.empty_text": "No work list yet. Ask the Agent for one in a chat; it shows here once confirmed.",
             "asset_list.execution.continuation.message": "Continue working on list item \"{name}\" ({description}) along route {route}; this is round {round}. Check the existing results first and do not resubmit steps that already finished. Once the result succeeded and passed your self-check, call submit_asset_list_item with status=done to report the item; if it really cannot be done, report status=failed with the reason. An item that is never reported fails when its rounds run out.",
-            "mcp_public.instructions": "Plinth's external MCP service. Call it with your own access key as the Bearer token. Every tool response carries a status block (status in structuredContent): the 3D step mode, the 3D steps used by this asset and in total, the balances of the three 3D providers, and a failure attribution with a suggested action. By default you decide whether to continue with 3D steps; the platform does not block. A balance that could not be read says unknown, which does not mean zero.",
+            "mcp_public.instructions": "Plinth's external MCP service. Call it with your own access key as the Bearer token. Every tool response except that of call_service carries a status block (status in structuredContent): the 3D step mode, the 3D steps used by this asset and in total, the balances of the three 3D providers, and a failure attribution with a suggested action. By default you decide whether to continue with 3D steps; the platform does not block. A balance that could not be read says unknown, which does not mean zero. To run one service exactly as you write it: choose it from the overview of list_services, read its parameters by passing its ID as service to list_services, then use call_service.",
             "mcp_public.service_groups[id=image].label": "Images",
             "mcp_public.service_groups[id=model].label": "3D models",
             "mcp_public.service_groups[id=processing].label": "Model processing",
@@ -22999,7 +23155,7 @@
             "mcp_public.messages.invalid_details.reason_text": "must be a text of 1 to 4096 bytes",
             "mcp_public.messages.invalid_details.reason_required": "this parameter is advised against changing; say why in parameter_reasons",
             "mcp_public.messages.invalid_details.reason_not_taken": "this parameter takes no reason (only an advised parameter does)",
-            "mcp_public.messages.invalid_details.parameter_not_settable": "is not a parameter this service lets a caller set (see list_services)",
+            "mcp_public.messages.invalid_details.parameter_not_settable": "is not a parameter this service lets a caller set (pass its ID as service to list_services to see them)",
             "mcp_public.messages.invalid_details.prompt_in_parameters": "give the prompt in the prompt argument",
             "mcp_public.messages.invalid_details.parameters_not_encodable": "cannot be encoded",
             "mcp_public.messages.invalid_details.prompt_not_taken": "this service takes no prompt",
@@ -23014,7 +23170,19 @@
             "mcp_public.messages.invalid_details.image_or_task_id_missing": "give image or task_id",
             "mcp_public.messages.invalid_details.asset_id_needs_task_id": "only goes with task_id",
             "mcp_public.messages.invalid_details.purpose_with_input_checklist": "does not go with checklist=3d_input",
-            "mcp_public.tools[name=list_services].description": "Lists the services (offerings) usable through MCP, grouped by capability, with whether each is available right now, roughly what one step costs, which inputs it needs and which parameters can be tuned. A service whose inputs include mask takes an image-to-image edit mask. An unavailable service is said to be unavailable; it is never replaced by another model.",
+            "mcp_public.messages.invalid_details.input_unknown": "this service has no such parameter. Pass its ID as service to list_services to see its inputs and parameters",
+            "mcp_public.messages.invalid_details.input_fixed": "the platform fixes this at {value}, so it cannot be set. Remove it",
+            "mcp_public.messages.invalid_details.input_closed": "the platform sets this, so a caller cannot. Remove it",
+            "mcp_public.messages.invalid_details.input_consent": "the platform decides the consent to extra credits by the rules for access keys, so it cannot be set. Remove it",
+            "mcp_public.messages.invalid_details.input_overridden": "by its rules and the other values of this input the service would use {value}, so your value would have no effect. Use that value, or change the other parameters",
+            "mcp_public.messages.invalid_details.input_not_applied": "other values of this input keep this from being sent to the provider, so it would have no effect. Remove it, or change the other parameters",
+            "mcp_public.messages.invalid_details.input_source_missing": "that source was not found. Give the ID of one of your own succeeded tasks, or of a model file where the parameter accepts model_asset_id",
+            "mcp_public.messages.invalid_details.input_source_incompatible": "that task has no model file this service can use. Choose another source, or pass the service ID as service to list_services to see the formats and sizes it accepts",
+            "mcp_public.messages.invalid_details.input_source_parts": "that task was split into several parts. Give the ID of one of its model files: {parts}",
+            "mcp_public.messages.service_not_found": "There is no service \"{service}\", so this step did not run. Call list_services without arguments to find a service ID.",
+            "mcp_public.messages.services_hint": "Parameters are not listed in full here. Pass capability for the parameter names, types and required flags of that capability's services; pass service (a service ID) for everything about one service (inputs, parameters, rules) before you call it.",
+            "mcp_public.messages.caller_set_reason": "The external program wrote this value in its call_service call.",
+            "mcp_public.tools[name=list_services].description": "Lists the services (offerings) usable through MCP, in three steps. Without arguments: an overview grouped by capability, with whether each service is available right now, roughly what one step costs and which inputs it needs. With capability: also the name, type and required flag of every parameter of its services. With service (a service ID): everything about that one service (inputs, parameters, rules); read it before you write parameters. A service whose inputs include mask takes an image-to-image edit mask. An unavailable service is said to be unavailable; it is never replaced by another model.",
             "mcp_public.tools[name=get_status].description": "Shows the 3D step mode, the 3D steps each of your MCP assets used, the running total and the balances of the three 3D providers. Reading counts no step and charges nothing. Every tool response carries the same status block, so there is no need to call this just to get it.",
             "mcp_public.tools[name=get_task].description": "Reads one task: state, progress, failure attribution with a suggested action, and the asset it belongs to. An unfinished task comes with a suggested polling interval. Only your own tasks can be read; another person's task is treated as missing.",
             "mcp_public.tools[name=list_tasks].description": "Lists tasks: with asset_id the tasks of that asset (chat session), without it your most recent tasks. Paged; pass the returned next_cursor for the next page. Only your own tasks are listed.",
@@ -23025,14 +23193,15 @@
             "mcp_public.tools[name=upload_image].description": "Uploads one reference picture as base64 and returns its image ID, which later calls of generate_image, create_model, remove_background and process_model take as a picture input. Upload an image-to-image edit mask the same way: it must be a PNG of the same size as the first reference picture, and the first reference picture must be a PNG too (a mask has its format). The size cap and the accepted types are in the Schema; the type is read from the bytes, not from anything you declare. Resize larger pictures first. Uploading counts no step, charges nothing and belongs to no asset.",
             "mcp_public.tools[name=generate_image].description": "Generates a picture: with only prompt it is text-to-image; with images (reference picture IDs) it is image-to-image. An image-to-image call may add mask (a mask picture ID): the mask must be a PNG of the same size as the first reference picture, the first reference picture must be a PNG too (a mask has its format: convert another picture to PNG and upload it first), and its transparent area is the region to redraw; only a service whose inputs in list_services include mask takes one, and without service the server picks a mask-capable image-to-image service. To keep everything outside the selection unchanged, do not set an output size in parameters when you pass mask: the server takes the size from the first reference picture and composes the result back onto it. A different size is carried out as asked, but the result is then not composed back and the area outside the selection may change too; size_note in the result says so. Returns the task ID and the service actually used at once; poll with get_task until it ends, then fetch the picture with get_task_assets. 2D has no step limit. Needs idempotency_key: retrying with the same key returns the same task. Pass asset to put the task in a named asset.",
             "mcp_public.tools[name=remove_background].description": "Removes the background of one picture (transparent background). image is an image ID. Returns the task ID at once; poll with get_task, then fetch the picture with get_task_assets. No step limit. Needs idempotency_key.",
-            "mcp_public.tools[name=create_model].description": "Generates a 3D model: only prompt is text-to-3D; one picture is image-to-3D; several pictures are multiview-to-3D (without service the server picks a service that takes several views; label the views with the reference_views parameter, see list_services). This counts as 1 3D step. Returns the task ID at once; poll with get_task and download with get_task_assets once it succeeds. Needs idempotency_key: the same key returns the same task and never charges twice.",
+            "mcp_public.tools[name=create_model].description": "Generates a 3D model: only prompt is text-to-3D; one picture is image-to-3D; several pictures are multiview-to-3D (without service the server picks a service that takes several views; label the views with the reference_views parameter; its values are in the details list_services gives when you pass service). This counts as 1 3D step. Returns the task ID at once; poll with get_task and download with get_task_assets once it succeeds. Needs idempotency_key: the same key returns the same task and never charges twice.",
             "mcp_public.tools[name=process_model].description": "Processes a 3D model that already succeeded: retexture, remesh, rigging, animation, format conversion, split. source_task_id must be a succeeded 3D task of the same asset (the same asset name); without service the server picks the default among the services that accept the source. One call counts as 1 3D step (format conversion excepted), however many files it yields. Returns the task ID at once; poll with get_task. Needs idempotency_key.",
+            "mcp_public.tools[name=call_service].description": "Runs one service with exactly the parameters you write: no default service, no other model, no rewritten prompt, and no reasons asked for changing a parameter. First choose a service from the overview of list_services, read its inputs and parameters by passing its ID as service to list_services, then put its ID in service and the parameters in input. An unknown parameter, one the platform fixes, or a value another parameter would override is refused by name with the reason, never ignored. Returns the task ID at once; poll with get_task, then download with get_task_assets. A 3D service counts a step under the 3D step mode (except format conversion). The response carries no status block; read steps and balances with get_status. Needs idempotency_key: retrying with the same key returns the same task and charges nothing twice.",
             "mcp_public.messages.needs_person": "This step needs a person at the web interface; an access key cannot approve it in their place: an earlier generation of the same kind in this asset was completed by the provider and may have been charged (task {task_id}), but its result could not be saved, and generating again would charge again. This step was not run. Tell the user to handle it in the web interface: fetch that result again for free, or confirm the repeat on the approval card.",
             "mcp_public.messages.needs_person_unconfirmed": "This step needs a person at the web interface; an access key cannot approve it in their place: an earlier generation of the same kind in this asset (task {task_id}) returned no result, and the provider may already have run it and charged for it, but this is not confirmed; generating again may be charged a second time. This step was not run. Tell the user to check that task in the web interface and decide there whether to generate again.",
             "mcp_public.messages.service_unavailable": "Service \"{service}\" is not available right now; this step was not run and no other model was substituted. Retry later, or pick an available service (available true) from list_services.",
             "mcp_public.messages.service_mismatch": "Service \"{service}\" cannot do this step (it is not a service of the capability this tool and these inputs call for). Pick a service of the right capability from list_services, or omit service to use the default.",
             "mcp_public.messages.no_service": "No service is available for this step right now; nothing was run. Retry later, or see which services are available with list_services.",
-            "mcp_public.messages.input_refused": "The service refused this input: a parameter value, a picture or the source does not meet its requirements. Compare with the service's inputs and parameters in list_services and try again.",
+            "mcp_public.messages.input_refused": "The service refused this input: a parameter value, a picture or the source does not meet its requirements. Pass its ID as service to list_services, compare with its inputs, parameters and rules, and try again.",
             "mcp_public.messages.source_not_found": "That source was not found: it must be a succeeded 3D task of this asset. Find it with list_tasks (with asset_id) and call with the same asset name.",
             "mcp_public.messages.source_not_ready": "The source task has not succeeded or has no usable model file. Wait until it has (terminal true and state SUCCEEDED in get_task) before processing it.",
             "mcp_public.messages.source_part_required": "The source task is a split result: every part is a model file of its own, and this step works on one at a time. The call does not say which, so nothing was run and no step was counted. The file IDs of the parts: {parts}. Put the one to process in source_asset_id and call again; when it is not clear which one, ask the user instead of choosing.",
@@ -23661,6 +23830,7 @@
             "runtime.generation_messages.input_source_mismatch": "The selected source does not match the frozen input. This step was not submitted and no credits were spent. Select the source again and retry.",
             "runtime.generation_messages.input_source_unavailable": "The server could not read or write the source file temporarily. This step was not submitted; try again later.",
             "runtime.generation_messages.input_source_too_large": "The source file is {size}, over the {limit} limit. This step was not submitted and no credits were spent. Compress the file or use a smaller source.",
+            "runtime.generation_messages.input_source_model_too_large": "The source model file is at least {size}, over this step's limit of {limit}. This step was not submitted and no credits were spent. Simplifying usually has the same limit, so it does not help here; pick a version with fewer faces, or generate the model again with a lower face count (charged separately).",
             "runtime.generation_messages.input_source_media_type": "The source file type {media_type} is not supported by this model. This step was not submitted and no credits were spent. Supported formats: {formats}. Use a file in a supported format and try again.",
             "runtime.generation_messages.input_source_model_media_type": "The source model type {media_type} is not supported by this feature; this step was not submitted and no credits were spent. Supported formats: {formats}. No step here converts a finished FBX (or similar) result straight to GLB: use a model in a supported format (the same task often also has a GLB), or download it and upload it again with \"Import model\" (it is converted to GLB, without the skeleton and animations).",
             "runtime.generation_messages.input_source_dimensions": "The source image is {width}×{height}, outside the allowed size or pixel range (at least {min_width}×{min_height}, at most {max_pixels} pixels). This step was not submitted and no credits were spent. Use an image with suitable dimensions.",
@@ -23669,12 +23839,14 @@
             "runtime.generation_messages.input_source_pixels": "The source image is {width}×{height}, over the {max_pixels}-pixel limit. This step was not submitted and no credits were spent. Use an image with fewer pixels.",
             "runtime.generation_messages.input_image_too_large": "The {label} file is {size}, over this model's {limit} limit. This step was not submitted and no credits were spent. This is the file size, not a network or service problem, so retrying will not help. Compress the image or shrink its dimensions and try again; images are never shrunk automatically.",
             "runtime.generation_messages.input_image_flattened_too_large": "Image {index} of {label} has a transparent background, which this model does not take. Laid on a solid color and compressed it is still {size}, over the {limit} limit. This step was not submitted and no credits were spent. This is the image size, not a network or service problem, so retrying will not help. Shrink the image's width and height and try again; images are never shrunk automatically.",
+            "runtime.generation_messages.input_masked_picture_shape": "The {label} picture to repaint is {width}×{height}, but this model only draws pictures whose long side is at most {max_ratio} times the short side, so the result could not be put back onto it. This step was not submitted and no credits were spent. Crop the picture to within that ratio, or choose another model that supports local repainting.",
             "runtime.generation_messages.input_image_pixels": "The {label} image is {width}×{height}, over the platform's {max_pixels}-pixel image processing limit (a local limit of the platform, not a limit of the model). This step was not submitted and no credits were spent. This is the image size, not a network or service problem, so retrying will not help. Shrink the image to {suggested_width}×{suggested_height} or smaller and try again; images are never shrunk automatically.",
             "runtime.generation_messages.input_parameter_invalid": "{label} has an invalid value. This step was not submitted and no credits were spent. Check it and retry.",
             "runtime.generation_messages.input_parameters_invalid": "The input parameters for this request are invalid. This step was not submitted and no credits were spent. Check them and retry.",
             "runtime.generation_messages.input_source_task_expired": "The provider no longer keeps the original task for source {label} (past its retention). This step was not submitted and no credits were spent. Generate the source again, or use a service that accepts the saved model file.",
             "runtime.generation_messages.input_source_task_unsupported": "Source {label} does not meet this step's source requirements. This step was not submitted and no credits were spent. Select another source. {alternative}",
             "runtime.generation_messages.input_source_face_limit": "The source model has {faces} triangle faces, over this step's limit of {limit}. This step was not submitted and no credits were spent. Simplify the model (Remesh) to within the limit first, then retry.",
+            "runtime.generation_messages.input_source_face_limit_alternative": "The source model has {faces} triangle faces, over this step's limit of {limit}. This step was not submitted and no credits were spent. {alternative}",
             "runtime.generation_messages.plan_source_face_limit": "In this plan, {source_service} with its current settings would deliver about {estimate} triangle faces, over the {limit} that the later step {service} accepts. The plan was not created and no credits were spent. Lower the target face count of {source_service} and plan again; compatible topology and maximum target face count: {choices}.",
             "runtime.generation_messages.input_parameter_range": "{label} is {value}, but with the current combination of settings it must be between {minimum} and {maximum}. This step was not submitted and no credits were spent. Use a value in that range, or leave it out to use the default, then retry.",
             "runtime.task_cancellation.local_only": "Task canceled; it had not yet been submitted upstream",
@@ -23728,7 +23900,7 @@
             "chat.processing.seller_correction": "This step is not submitted yet. The person wrote {named}, and this call uses the model of the same name from another provider, {requested}. Check their words: when this step should run on {named}, call again with that model. When they only mention it (for example it made the last picture) or do not want it, repeat this call with the same arguments and it runs as usual. Do not mention this check to the user.",
             "chat.processing.split_source": "Nothing was submitted and no credits were used. {source} is a split result: every part is a file of its own ({parts}), and this service works on one file at a time, never on the whole model. When the person's words say which part, call again with its handle; when they mean all parts, call once for each. Otherwise ask them in one or two sentences which part to use, or whether to use the whole model from before the split. Do not choose for them.",
             "chat.processing.part_confirmation": "This step was not submitted and no credits were used. The person means the split part {parts}, and this call still uses {source}. Ask them in one or two sentences whether they really want {source} or {parts}. Call again after they agree; when it was your own mistake, call again with {parts} without asking.",
-            "chat.processing.part_declined": "This step was not submitted and no credits were used. The person did not agree to a step on {source}: they said not to use it, only said what not to use, or only asked about it. When they already said which model or part to use, call again with that one; otherwise ask them in one or two sentences. Do not choose for them.",
+            "chat.processing.part_declined": "This step was not submitted and no credits were used. The person did not agree to a step on {source}: they said not to use it, only said what not to use, only asked about it, or asked for the step and then took it back or wanted the price or a confirmation first. In that last case do what they asked (for example, tell the price), ask in one or two sentences whether to go on now, and do not call again before they answer. When they already said to use another model or part, call again with that one; otherwise ask them. Do not choose for them.",
             "chat.processing.split_source_panel": "This step was not submitted and no credits were used. This model is a split result: every part is a file of its own, and this service works on one file at a time, never on the whole model. The files of the parts: {parts}. When the person already said which part, call again with source holding task_id = {source} and the asset_id of that part; when they mean all parts, call once for each. Otherwise ask them in one or two sentences which part to use. Do not choose for them. Tell the person part numbers, not file IDs.",
             "chat.processing.first_part_only": "{source} is a split result: every part is a file of its own, and this step works on one part, {part}, only, not on the whole model. Tell the person so; the other parts need a call each, with their own handles.",
             "chat.processing.picture_correction": "This step is not submitted yet. The person named, selected or attached {pictures}, and this call uses none of these pictures. Check their words for the picture they mean: when it is one of these, call again with it. When they mean another one (for example one is selected but they say \"the first picture\"), or the picture you gave was made from theirs, repeat this call with the same arguments and it runs as usual; say in the reply which picture was used. Do not mention this check to the user.",
@@ -23813,6 +23985,7 @@
             "model_delivery.archive.readme.missing_line": "- {label}: {reason}"
           },
           "offering_texts": {
+            "Tripo 绑骨只接文生、图生的原始模型，减面后的结果接不上。可以改用 Meshy 绑骨：最多接受 38 万个三角面，超过时先做重拓扑再绑骨；也可以把面数调到 10 万以内重新生成，再用 Tripo 绑骨（重新生成另计费）。": "Tripo rigging takes only the original text-to-3D or image-to-3D model, not a simplified one. Use Meshy rigging instead: it accepts up to 380,000 triangle faces, and a model above that goes through Remesh first. Or generate the model again with at most 100,000 faces and rig that with Tripo (charged separately).",
             "官方 v2 一次调用不接受 meshy-7 作几何模型（返回 400，需改用 meshy-7.1），该服务保持停用。": "The official v2 one-call task refuses meshy-7 as the geometry model (400; use meshy-7.1), so this service stays disabled.",
             "纹理模型": "Texture model",
             "v2 一次调用里负责贴图的模型，官方没有默认值，贴图任务必须显式指定。Plinth 固定 meshy-7（官方：PBR 贴图、最高 8K），不向用户开放其他纹理模型。": "The model that textures the result in a v2 one-call task. The official API has no default, so a textured task must name one. Plinth fixes meshy-7 (official: PBR maps, up to 8K) and does not offer other texture models.",
@@ -23933,7 +24106,7 @@
             "Superlove 流行舞 (Superlove_Pop_Dance)": "Superlove pop dance",
             "Trimap 扩展像素": "Trimap expansion (px)",
             "Trimap 模糊半径": "Trimap blur radius",
-            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform. A model above 150 MB after retexturing, rigging or segmentation cannot be converted to other formats; that step then delivers only the GLB.",
+            "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。约 400 万面以上时，模型文件可能超过 150 MB，不能再用 Tripo 换贴图、绑骨、减面或分割。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。": "Defaults to 2 million faces; standard geometry quality allows at most 2 million faces and detailed geometry quality at most 5 million. When the session's purpose sets a lower triangle limit, a generation the Agent starts uses that limit. Results above 4 million triangles cannot be split into parts or packaged as GLTF on this platform. From about 4 million faces the model file may exceed 150 MB, and Tripo can then no longer retexture, rig, simplify or segment it. A model above 150 MB after retexturing, rigging or segmentation cannot be converted to other formats; that step then delivers only the GLB.",
             "分部件模式生成可单独编辑的分段部件；开启后会自动关闭纹理与 PBR；耗时较长（进度可能长时间停在 99%）。": "Part-based mode generates separately editable segmented parts; turning it on automatically switches off textures and PBR; takes longer (progress may stay at 99% for a long time).",
             "精细 (detailed，最高几何质量，额外 +15 积分)": "Detailed (highest geometry quality, +15 credits)",
             "低清图放大": "Upscale low-resolution input",
@@ -25206,7 +25379,7 @@
             "阿里云百炼 千问图像生成与编辑 API（参数契约）": "Alibaba Cloud Model Studio Qwen image generation and editing API (parameter contract)",
             "阿里云百炼 错误码": "Alibaba Cloud Model Studio error codes",
             "描述要生成或修改的画面，支持中英文，官方推荐不超过 4500 Token。需要透明背景时，还要在提示词里写明哪些区域透明。": "Describe the picture to make or the change to apply, in Chinese or English; the vendor recommends at most 4500 tokens. For a transparent background, also state in the prompt which areas are transparent.",
-            "1 至 10 张，每张不超过 10 MB，宽高不超过 8000 像素，长短边比不超过 10:1。提示词里的图片序号对应这里的顺序。官方对每张参考图另外计费。": "1 to 10 images, each up to 10 MB, no side over 8000 pixels, long side at most 10 times the short side. Image numbers in the prompt follow this order. The vendor charges for each reference image as well.",
+            "1 至 10 张，每张不超过 10 MB，宽高不超过 8000 像素，长短边比不超过 10:1；局部重绘时蒙版占一张，最多 9 张，长短边比不超过 8:1。提示词里的图片序号对应这里的顺序，不用算上蒙版。官方对每张参考图另外计费，蒙版按一张参考图计费。": "1 to 10 pictures, each at most 10 MB, at most 8000 pixels wide or high, with a side ratio of at most 10:1; for a local repaint the mask takes one place, so at most 9 pictures, and the ratio is at most 8:1. Picture numbers in the prompt follow this order, without counting the mask. The vendor charges extra for each reference picture, and charges the mask as one.",
             "最高 2K：预设都是该比例接近上限（4194304 像素）的尺寸，也可以输入其他宽x高，总像素 262144 至 4194304，长短边比不超过 8:1。只发送明确的宽x高，画布按它的比例对齐，不使用由模型决定尺寸的 auto（#267）。": "Up to 2K: every preset is close to the ceiling (4194304 pixels) for its ratio. Another width x height also works, with 262144 to 4194304 total pixels and a long side at most 8 times the short side. Only an explicit width x height is sent and the canvas follows its ratio; auto, where the model picks the size, is not used (#267).",
             "选透明时直接输出带透明通道的 PNG；提示词里还要写明哪些区域透明。": "Transparent outputs a PNG with a real alpha channel directly; the prompt must also state which areas are transparent.",
             "持续编辑": "Consistent editing",
@@ -25217,9 +25390,12 @@
             "官方称能渲染数十种语言的文字，适合画面里带文字的图。": "The vendor says it renders text in dozens of languages, so it suits pictures that contain text.",
             "最高 2K（约 419 万像素，2048x2048），没有 4K 档。": "Up to 2K (about 4.19 million pixels, 2048x2048); there is no 4K tier.",
             "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元。": "The vendor charges CNY per picture (Beijing region, 2026-12-31): 0.08 for an output of up to 2.25 million pixels, 0.16 above that.",
-            "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元。": "The vendor charges CNY per picture (Beijing region, 2026-12-31): 0.08 for an output of up to 2.25 million pixels, 0.16 above that, plus 0.05 for each reference image.",
+            "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元，局部重绘的蒙版按一张参考图计费。": "The vendor charges CNY per picture (Beijing region, 2026-12-31): 0.08 for an output of up to 2.25 million pixels, 0.16 above that, plus 0.05 for each reference image; the mask of a local repaint is charged as one reference picture.",
             "不支持反向提示词参数。": "There is no negative prompt parameter.",
-            "不支持蒙版参数，局部修改要在提示词里写清位置。": "There is no mask parameter; for a local change, say where it is in the prompt.",
+            "透明区域为编辑区域；尺寸须与第一张参考图一致。蒙版作为一张参考图发送，官方按一张参考图计费。": "The transparent area is the area to edit; the size must match the first reference picture. The mask is sent as a reference picture, and the vendor charges it as one.",
+            "局部重绘时蒙版占一张参考图，最多再带 9 张参考图（含原图），这一步没有提交。请减少参考图后再试。": "For a local repaint the mask takes the place of one reference picture, so at most 9 references (the original included) fit beside it. This step was not submitted. Remove some references and try again.",
+            "局部重绘不能同时选透明背景，这一步没有提交。请把背景改回自动；原图没圈选的透明处会照样保留。": "A local repaint cannot be combined with a transparent background, so this step was not submitted. Set the background back to automatic; transparent parts of the original outside the selection are kept.",
+            "局部重绘时蒙版作为一张参考图发送，所以最多再带 9 张参考图（含原图）；这一步固定开启持续编辑，不能同时选透明背景，原图没圈选的透明处照样保留。": "For a local repaint the mask is sent as one reference picture, so at most 9 references (the original included) fit beside it. Consistent editing is always on for it and a transparent background cannot be chosen; transparent parts of the original outside the selection are kept.",
             "透明背景与持续编辑互斥（官方规定），只能开启一个。": "Transparent background and consistent editing exclude each other (vendor rule); only one can be on.",
             "每个任务 1 张。": "Each task makes one picture.",
             "透明背景与持续编辑不能同时开启（官方规定），这一步没有提交。请把背景改回自动，或关闭持续编辑。": "A transparent background and consistent editing cannot both be on (vendor rule), so this step was not submitted. Set the background back to Auto, or turn consistent editing off.",
@@ -28852,7 +29028,7 @@
     },
     {
       "id": "bailian/qwen-image-3.5/image-to-image",
-      "revision": "2026-12-31.1480.1",
+      "revision": "2027-01-01.1483.1",
       "provider_id": "bailian",
       "provider_name": "阿里云百炼",
       "provider_short_label": "BAILIAN",
@@ -28865,11 +29041,11 @@
         ],
         "weaknesses": [
           "最高 2K（约 419 万像素，2048x2048），没有 4K 档。",
-          "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元。"
+          "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元，局部重绘的蒙版按一张参考图计费。"
         ],
         "limitations": [
           "不支持反向提示词参数。",
-          "不支持蒙版参数，局部修改要在提示词里写清位置。",
+          "局部重绘时蒙版作为一张参考图发送，所以最多再带 9 张参考图（含原图）；这一步固定开启持续编辑，不能同时选透明背景，原图没圈选的透明处照样保留。",
           "透明背景与持续编辑互斥（官方规定），只能开启一个。",
           "每个任务 1 张。"
         ],
@@ -28967,7 +29143,7 @@
           },
           "semantic": "reference-image",
           "wire_name": "image",
-          "description": "1 至 10 张，每张不超过 10 MB，宽高不超过 8000 像素，长短边比不超过 10:1。提示词里的图片序号对应这里的顺序。官方对每张参考图另外计费。"
+          "description": "1 至 10 张，每张不超过 10 MB，宽高不超过 8000 像素，长短边比不超过 10:1；局部重绘时蒙版占一张，最多 9 张，长短边比不超过 8:1。提示词里的图片序号对应这里的顺序，不用算上蒙版。官方对每张参考图另外计费，蒙版按一张参考图计费。"
         },
         {
           "name": "size",
@@ -29054,6 +29230,15 @@
           "label": "持续编辑",
           "type": "boolean",
           "default": false,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "mask",
+                "operator": "present"
+              },
+              "value": true
+            }
+          ],
           "presentation": {
             "surface": "provider",
             "control": "boolean",
@@ -29123,9 +29308,51 @@
             }
           ],
           "fixed": true
+        },
+        {
+          "name": "mask",
+          "semantic": "mask",
+          "label": "局部编辑蒙版",
+          "description": "透明区域为编辑区域；尺寸须与第一张参考图一致。蒙版作为一张参考图发送，官方按一张参考图计费。",
+          "type": "asset",
+          "max_bytes": 4194304,
+          "media_types": [
+            "image/png"
+          ],
+          "extensions": [
+            "png"
+          ],
+          "wire_name": "mask",
+          "presentation": {
+            "surface": "provider",
+            "control": "asset"
+          }
         }
       ],
       "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "background",
+              "operator": "equals",
+              "value": "transparent"
+            },
+            {
+              "parameter": "mask",
+              "operator": "present"
+            }
+          ],
+          "message": "局部重绘不能同时选透明背景，这一步没有提交。请把背景改回自动；原图没圈选的透明处会照样保留。",
+          "parameters": []
+        },
+        {
+          "max_total_items": 10,
+          "message": "局部重绘时蒙版占一张参考图，最多再带 9 张参考图（含原图），这一步没有提交。请减少参考图后再试。",
+          "parameters": [
+            "reference_assets",
+            "mask"
+          ]
+        },
         {
           "forbidden_when": [
             {
@@ -29159,6 +29386,23 @@
         "request_template": {
           "model": "$model",
           "n": 1
+        },
+        "prompt_wraps": [
+          {
+            "when": {
+              "parameter": "mask",
+              "operator": "present"
+            },
+            "template": "图1是原图，图2是图1的蒙版：白色为重绘区域，黑色为必须保持不变的区域。只在白色区域内按下面的要求修改，没有另外要求时画风与原图一致。\n要求：{prompt}\n输出完整的图1，不要输出蒙版。"
+          }
+        ],
+        "mask_composite": {
+          "background_tolerance": 12
+        },
+        "mask_reference": {
+          "numbering_template": "下面的要求按用户自己的图片编号，没有算上蒙版：{items}",
+          "numbering_item_template": "要求里的“图{number}”或“image {number}”是这里的第{position}张图；",
+          "picture_max_bytes": 52428800
         },
         "response": {
           "images_path": "data.*",
@@ -37324,7 +37568,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。约 400 万面以上时，模型文件可能超过 150 MB，不能再用 Tripo 换贴图、绑骨、减面或分割。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -38252,7 +38496,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。约 400 万面以上时，模型文件可能超过 150 MB，不能再用 Tripo 换贴图、绑骨、减面或分割。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -39186,7 +39430,7 @@
             }
           ],
           "default": 2000000,
-          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
+          "description": "默认 200 万面；标准几何质量最多 200 万面，精细几何质量最多 500 万面。会话用途规定了更低的三角面上限时，Agent 发起的生成按上限取值。超过 400 万面的结果不能在本平台拆分部件或打包成 GLTF。约 400 万面以上时，模型文件可能超过 150 MB，不能再用 Tripo 换贴图、绑骨、减面或分割。换贴图、绑骨或分割后的模型超过 150 MB 时无法转换格式，那一步只交付 GLB。",
           "presentation": {
             "surface": "readonly",
             "control": "number",
@@ -48893,7 +49137,7 @@
     },
     {
       "id": "tripo/processing/rig-check",
-      "revision": "2026-12-29.1459.2",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -48960,6 +49204,9 @@
         }
       ],
       "asset_hosts": [],
+      "source_model_limit": {
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "animation",
         "endpoint": "animations/rig-check",
@@ -48970,7 +49217,7 @@
     },
     {
       "id": "tripo/processing/texture",
-      "revision": "2026-12-29.1459.2",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -49274,6 +49521,9 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "model-processing",
         "response_metadata": ["normalize_scale", "normalize_translation"],
@@ -49357,7 +49607,7 @@
     },
     {
       "id": "tripo/processing/rigging",
-      "revision": "2026-12-29.1459.2",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -49623,6 +49873,13 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_triangles": 100000,
+        "count_basis": "triangles",
+        "quad_parameter": "quad",
+        "triangle_alternative": "Tripo 绑骨只接文生、图生的原始模型，减面后的结果接不上。可以改用 Meshy 绑骨：最多接受 38 万个三角面，超过时先做重拓扑再绑骨；也可以把面数调到 10 万以内重新生成，再用 Tripo 绑骨（重新生成另计费）。",
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "animation",
         "response_metadata": ["normalize_scale", "normalize_translation"],
@@ -49694,7 +49951,7 @@
     },
     {
       "id": "tripo/processing/rigging-v3",
-      "revision": "2026-12-29.1459.2",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -49997,6 +50254,13 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_triangles": 100000,
+        "count_basis": "triangles",
+        "quad_parameter": "quad",
+        "triangle_alternative": "Tripo 绑骨只接文生、图生的原始模型，减面后的结果接不上。可以改用 Meshy 绑骨：最多接受 38 万个三角面，超过时先做重拓扑再绑骨；也可以把面数调到 10 万以内重新生成，再用 Tripo 绑骨（重新生成另计费）。",
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "animation",
         "response_metadata": ["normalize_scale", "normalize_translation"],
@@ -55314,7 +55578,7 @@
     },
     {
       "id": "tripo/geometry/decimate-triangle",
-      "revision": "2027-01-01.1467.1",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -55606,6 +55870,9 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "mesh-operations",
         "response_metadata": ["normalize_scale", "normalize_translation"],
@@ -55702,7 +55969,7 @@
     },
     {
       "id": "tripo/geometry/decimate-quad",
-      "revision": "2027-01-01.1467.1",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -55966,6 +56233,9 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "mesh-operations",
         "response_metadata": ["normalize_scale", "normalize_translation"],
@@ -56063,7 +56333,7 @@
     },
     {
       "id": "tripo/geometry/segment",
-      "revision": "2027-01-01.1467.1",
+      "revision": "2027-01-01.1495.1",
       "provider_id": "tripo",
       "provider_name": "Tripo3D",
       "provider_short_label": "TRIPO",
@@ -56312,6 +56582,9 @@
         "tripo3d.com",
         "tripo3d.ai"
       ],
+      "source_model_limit": {
+        "max_bytes": 150000000
+      },
       "provider_options": {
         "pool": "mesh-operations",
         "response_metadata": ["normalize_scale", "normalize_translation"],

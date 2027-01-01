@@ -982,6 +982,8 @@ type TaskDependency struct {
 	// UpstreamJob references the delivered result, not necessarily the source submission.
 	UpstreamJob UpstreamJob
 	Assets      []Asset
+	// Input is the source Task's own frozen input: what its model was asked to be.
+	Input json.RawMessage
 }
 
 // ErrWebhookNotApplicable 由 Provider 的 DecodeWebhook 返回，表示该载荷

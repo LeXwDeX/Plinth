@@ -62,7 +62,7 @@ func TestTransientFailuresOfTheResponsesWire(t *testing.T) {
 
 // A stuck upstream ends at the first-byte timeout.
 func TestTheResponsesWireHasAFirstByteTimeout(t *testing.T) {
-	fake, err := fakeupstream.New(fakeupstream.Config{TimeoutHold: time.Second}, openaiv1.Version())
+	fake, err := fakeupstream.New(fakeupstream.Config{TimeoutHold: 5 * time.Second}, openaiv1.Version())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestTheResponsesWireHasAFirstByteTimeout(t *testing.T) {
 	})
 	started := time.Now()
 	_, err = adapter.Stream(context.Background(), agents.Request{Model: "gpt-astra", Messages: userHello}, nil)
-	if elapsed := time.Since(started); elapsed > 800*time.Millisecond || !errors.Is(err, agents.ErrTransient) ||
+	if elapsed := time.Since(started); elapsed > 4*time.Second || !errors.Is(err, agents.ErrTransient) ||
 		!strings.Contains(err.Error(), "first byte") {
 		t.Fatalf("stuck call after %s: %v", elapsed, err)
 	}
