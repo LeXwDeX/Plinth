@@ -1,11 +1,12 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import useSWR from 'swr';
+import useSWR, { mutate } from 'swr';
 import useSWRInfinite from 'swr/infinite';
 import { useAuth } from '@/hooks/use-auth';
 import { useProductSchema } from '@/components/product-schema-provider';
 import { AssetPreviewDialog, type PreviewAsset } from '@/components/account/asset-preview-dialog';
+import { McpAccessCard, accountAccessKeysCacheKey } from '@/components/account/mcp-access-card';
 import { Action } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { SchemaDateField } from '@/components/form/schema-date-field';
@@ -114,7 +115,11 @@ export default function AccountPage() {
   const uploads = firstPage?.uploads;
   const loading = usageLoading || resourcesLoading;
 
-  const refresh = () => Promise.all([refreshUsage(), refreshResources()]);
+  const refresh = () => Promise.all([
+    refreshUsage(),
+    refreshResources(),
+    user ? mutate(accountAccessKeysCacheKey(schema, user.id)) : undefined,
+  ]);
 
   return (
     <div className="space-y-5">
@@ -228,6 +233,7 @@ export default function AccountPage() {
           </CardContent>
         </Card>
       </div>
+      {user ? <McpAccessCard userId={user.id} /> : null}
       <AssetPreviewDialog asset={preview} onClose={() => setPreview(null)} />
       <ResultDetailHost />
     </div>

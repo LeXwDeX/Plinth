@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({ usage: undefined as unknown }));
 vi.mock('@/components/product-schema-provider', () => ({ useProductSchema: () => ({ schema: defaultCatalog.application }) }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: { id: 'owner' } }) }));
 vi.mock('swr', () => ({ default: () => ({ data: state.usage, isLoading: false }) }));
+vi.mock('@/components/account/mcp-access-card', () => ({ McpAccessCard: () => null, accountAccessKeysCacheKey: () => null }));
 vi.mock('swr/infinite', () => ({ default: () => ({ isLoading: false }) }));
 vi.mock('@/components/result/result-detail', () => ({ ResultDetailHost: () => null, ResultDetailDialog: () => null }));
 describe('account usage price modes', () => {
