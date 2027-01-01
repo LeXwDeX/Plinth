@@ -27,6 +27,14 @@ var heldBack1501 = []string{
 	"，先缓缓", "，别动手", "，我后悔了", "，不想换了", "，不需要了", "，没必要了", "，再说吧", "，还是不换了", ", on second thought no", ", hold it",
 	// Traditional Chinese.
 	"，先別", "，多少錢", "，多少錢？", "，價格？", "，費用？", "，等我確認", "，先報價", "，不用了，謝謝", "，還是算了", "，我考慮下", "，讓我想想", "，別換", "，等一下，我再想想", "，先別換貼圖",
+	"，總共多少錢", "，大約多少錢", "，怎麼收費？", "，什麼價", "，沒經我同意別做", "，未經我同意不要做", "，別執行", "，別運行", "，慢著", "，現在先別",
+	// Looking later is no request to go on.
+	"，以后再看", "，回头再看", "，下次再看", "，晚点再看效果", "，改天看", "，等我看",
+	"，没必要", "，没我允许别做", "，算了没事", "，不用了没事", "，先别没事", "，先确认用木纹", "，我确认后用金色", "，再想想用木纹", "，我允许后再做", "，先经过我同意", "，30 积分？", "，预算 500 够吗",
+	// Found in review.
+	"，不用换了", "，不搞了", "，不要扣积分", "，不想花钱", "，当我没说", "，撤回", "，先搁着", "，待会再做", "，一会再说", "，过两天再说", "，下周再做", "，晚上再做", "，我再看看", "，不用換了",
+	"，免费吗？", "，收费不？", "，给个价", "，先说下价格", "，先看看要多少钱", "，这要多少积分啊", "，要幾點積分？", "，做之前问我", "，我同意了你再换", "，我说可以再做", "，经我确认后再换", "，确认一下价格再做",
+	", hang on", ", let's hold off", ", let me sleep on it", ", I'm still deciding", ", don't spend credits", ", actually no", ", is it free?", ", ask before you start", ", only after I approve", ", let me check first",
 }
 
 // These say how to do it, or that the price or the time does not matter.
@@ -38,7 +46,11 @@ var notHeldBack1501 = []string{
 	"，想想办法做旧", "，和我说的一样", "，跟我确认过的那版一样", "，后面明天再加动画", "，明天再做绑骨", "，预算够", "，别太贵", "，用便宜的", "，能不能亮一点", "，还要木纹", "，红色、蓝色、绿色",
 	"，加价格标签的图案", "，做成价格牌的样子", "，上面写着“价格”", "，像积分卡一样", "，做旧一点", "，画一个提交按钮",
 	", with a price tag on it", ", like a price tag", ", no need to confirm", ", cost doesn't matter", ", price is no object", ", don't worry about the price", ", I approve", ", tell me when it's done", ", a sign that says later", ", I need it tomorrow",
-	"，別太亮", "，不要金屬感", "，多少錢都行",
+	"，別太亮", "，不要金屬感", "，多少錢都行", "，先別用黃色", "，先別發光",
+	"，没必要保留原来的花纹", "，没必要做得很精细", "，没必要那么精细",
+	"，我允许扣费", "，我允许你换", "，经过我同意了", "，预算 500", "，预算 100 积分", "，不管换贴图价格",
+	"后告诉我一声", "后跟我说一声", "，换贴图后让我确认",
+	"，给个价格标签的图案", "，待会再绑骨", "，晚上再加动画", "，这颜色亮一点", "，先看看木纹效果", "，经我确认过的木纹", "，和之前问我的一样", "，以后都用木纹", "，等我晚上回来看效果", ", actually no scratches", ", hang a sign on it",
 }
 
 func TestMoreWordsThatHoldARequestBack_1501(t *testing.T) {
@@ -73,12 +85,23 @@ func TestMoreWordsThatHoldARequestBack_1501(t *testing.T) {
 func TestAWaivedPricePicksNoPart_1501(t *testing.T) {
 	t.Parallel()
 	for text, runs := range map[string]bool{
-		"3 号多少钱都行，2 号换贴图": false, "3 号多少钱都行，换贴图": true, "给 3 号换贴图，多少钱都行": true, "3 号多少钱都行，换贴图，2 号先别动": true,
+		"3 号多少钱都行，2 号换贴图": false, "3 号多少钱都行，换贴图": true, "3 号多少钱都行，2 号先别换贴图": true, "3 号多少钱都行，2 号也换贴图": true, "给 3 号换贴图，多少钱都行": true, "3 号多少钱都行，换贴图，2 号先别动": true,
 	} {
 		h := splitHarness(t)
 		result, _ := h.runWith("owner-a", "session-a", "retexture_model", partN("3"), partHistory(text, "", ""), splitSelected)
 		if ran := len(h.gateway.frozen) == 1; ran != runs {
 			t.Errorf("%q: paid %v: %s", text, ran, result.Error)
+		}
+	}
+}
+
+// A "、" between two parts ends no clause: what follows is about both.
+func TestAListOfPartsIsHeldBackTogether_1501(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"给 3 号、1 号换贴图先别", "给部件 3、部件 1 换贴图先别", "给 @model2#3、@model2#1 换贴图先别", "给 2 号、3 号、1 号换贴图先别", "给 3 号换贴图、先别"} {
+		h := splitHarness(t)
+		if h.runWith("owner-a", "session-a", "retexture_model", partN("3"), partHistory(text, "", ""), splitSelected); len(h.gateway.frozen) != 0 {
+			t.Errorf("PAID %q", text)
 		}
 	}
 }
@@ -99,6 +122,8 @@ func TestAnswersToTheQuestionAboutAHeldRequest_1501(t *testing.T) {
 			"太贵了": false, "能便宜点吗": false, "下次吧": false, "too expensive": false, "有点贵": false, "贵了": false, "太贵了，算了": false, "能不能便宜一点？": false, "便宜点行吗": false, "不划算": false,
 			"明天再说": false, "我考虑下": false, "我再想想": false, "价格？": false, "多少积分？": false, "maybe later": false, "that's too much": false, "还没想好": false, "太貴了": false,
 			"好的": true, "可以": true, "不贵，换吧": true, "不贵": true, "贵也换": true, "贵点没关系，换吧": true, "确认": true, "同意": true, "继续": true, "ok": true, "多少积分都没事": true, "便宜，换吧": true,
+			"有点贵，换吧": true, "有点贵，不过可以": true, "太贵了，但还是换贴图吧": true, "太贵了，可以便宜吗？": false, "太贵了，换个便宜的": false, "有点贵，可以，算了": false,
+			"好贵": false, "这么贵？": false, "超预算了": false, "以后吧": false, "不考虑了": false, "不用换了": false, "好贵，换吧": true, "pricey, but go ahead": true,
 		} {
 			h := splitHarness(t)
 			result, _ := h.runWith("owner-a", "session-a", "retexture_model", test.call, partHistory(test.request+"，多少钱？", test.call, answer), test.options)
