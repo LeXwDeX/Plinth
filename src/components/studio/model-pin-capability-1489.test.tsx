@@ -95,3 +95,10 @@ it('keeps a pick of the whole model as it was', async () => {
   expect(gear()).not.toContain('仅');
   expect(screen.queryByTestId('composer-settings-models-capability')).toBeNull();
 });
+
+it('does not call the whole 3D model unpinned when only the 2D one is pinned for one capability', async () => {
+  show({ image: 'openai/gpt/image-to-image', 'model-3d': 'meshy-7.5' });
+  await waitFor(() => expect(gear()).toContain('GPT（仅图生图）'));
+  expect(screen.getByTestId('composer-settings-models-capability').textContent).toContain('图生图已固定，所属模型的其他能力没有固定');
+  expect(row('Meshy 7.5').getAttribute('aria-checked')).toBe('true');
+});

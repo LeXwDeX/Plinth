@@ -98,6 +98,22 @@ describe('a named session that keeps failing (#1490)', () => {
     expect(active()).toBe('named');
   });
 
+  it('shows the answer to a press under another id, because sonner takes the pressed notice away later', async () => {
+    const id = () => (notice()[1] as unknown as { id: string }).id;
+    listSessionPage.mockRejectedValue(new ChatBrowserError('', 503));
+    const { unmount } = renderHook(() => useInitialSession(client, schema));
+    await pass(600_000);
+    for (const way of ['cancel', 'action'] as const) {
+      const pressed = id();
+      act(() => notice()[1][way]!.onClick());
+      await pass(0);
+      expect(id()).not.toBe(pressed);
+    }
+    const shown = id();
+    unmount();
+    expect(toast.dismiss).toHaveBeenLastCalledWith(shown);
+  });
+
   it('leaves the notice without the second way for a Schema that has no words for it', async () => {
     const { 'ui.chat.toast.open_session_latest': _gone, ...messages } = schema.content.messages;
     const older = { ...schema, content: { ...schema.content, messages } } as ProductSchema;

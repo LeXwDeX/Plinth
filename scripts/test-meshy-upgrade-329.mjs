@@ -233,7 +233,9 @@ const referenceRefusalIn = (locale, actual = 5) => fill(field('runtime.generatio
 const IMAGE_BASE = application.chat.context.image_index_base;
 // The composer states capacity before sending; the task API and ordinary-prefix results state the actual source.
 // #721: it also offers 用作多视角 and names the multiview model that would take both; which one leads is not this check's.
-const pictureCapacitiesIn = (locale) => catalogOfferings.filter((item) => item.enabled && item.capability === 'image-to-3d').map((item) =>
+const takesBoth = (item) => item.enabled && item.capability === 'image-to-3d' && item.id !== LATEST_IMAGE.id
+  && item.parameters.some((wire) => wire.semantic === 'reference-image' && wire.type === 'asset-array' && wire.max_items >= 2);
+const pictureCapacitiesIn = (locale) => catalogOfferings.filter(takesBoth).map((item) =>
   fill(field('runtime.generation_messages.reference_capacity_multiview', locale), { model: nameIn(LATEST_IMAGE.model_name, locale), count: 1, total: 2, multiview: nameIn(item.model_name, locale) }));
 const pictureNoteIn = (locale) => fill(field('runtime.generation_messages.reference_limit_one', locale), { model: nameIn(LATEST_IMAGE.model_name, locale), count: 1, total: 2 });
 const finishedNoteIn = (locale) => fill(field('chat.pending_approvals.messages.succeeded_with_note', locale), { note: pictureNoteIn(locale) });

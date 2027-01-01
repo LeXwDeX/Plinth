@@ -152,7 +152,7 @@ export function leadingPlan(plans: readonly ProcessingPlan[] | undefined): Proce
 export function planCanEnd(plan: ProcessingPlan | null | undefined): boolean {
   if (failedCheckpointStep(plan)) {
     const left = plan!.steps.filter((step) => step.state !== 'SUCCEEDED' && step.state !== 'SKIPPED');
-    return left.length > 0 && left.every((step) => step.state === 'PENDING' && !step.task_id && !isSubmissionUnknown(step));
+    return left.length > 0 && left.every((step) => step.state === 'PENDING' && !step.task_id && !step.prepared_input_id && !isSubmissionUnknown(step));
   }
   return pausedResumableStep(plan) !== undefined && planHoldsModel(plan);
 }

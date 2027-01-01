@@ -33,16 +33,27 @@ export function useInitialSession(client: ChatBrowserClient, schema: ProductSche
     let failed = false;
     let openingLatest = false;
     const leaving = new AbortController();
-    const showNotice = (message: string) => toast.error(message, {
-      id: RETRY_TOAST,
-      duration: Infinity,
-      action: { label: schemaText(schema, 'ui.chat.toast.reply_stalled.retry'), onClick: () => reads.retry() },
-      // Two buttons leave the text no room beside them: they go under it.
-      ...(latestText ? {
-        cancel: { label: latestText, onClick: () => void openLatest() },
-        style: { flexWrap: 'wrap' as const }, classNames: { content: 'flex-1 basis-[80%]' },
-      } : {}),
-    });
+    let noticeId = RETRY_TOAST;
+    let presses = 0;
+    const showNotice = (message: string) => {
+      const id = noticeId;
+      // sonner takes a pressed notice away a moment later, with whatever was shown under its id meanwhile: an answer
+      // that fails at once would be lost, so the notice after a press has its own id.
+      const press = (act: () => void) => () => {
+        if (noticeId === id) noticeId = `${RETRY_TOAST}-${presses += 1}`;
+        act();
+      };
+      toast.error(message, {
+        id,
+        duration: Infinity,
+        action: { label: schemaText(schema, 'ui.chat.toast.reply_stalled.retry'), onClick: press(() => reads.retry()) },
+        // Two buttons leave the text no room beside them: they go under it.
+        ...(latestText ? {
+          cancel: { label: latestText, onClick: press(() => void openLatest()) },
+          style: { flexWrap: 'wrap' as const }, classNames: { content: 'flex-1 basis-[80%]' },
+        } : {}),
+      });
+    };
     const openLatest = async () => {
       if (!requested || openingLatest) return;
       openingLatest = true;
@@ -68,7 +79,7 @@ export function useInitialSession(client: ChatBrowserClient, schema: ProductSche
             failed = true;
             // The login ended: the connectivity banner says so, and only a new login helps. Read again on focus only.
             if (error instanceof ChatBrowserError && error.serverAnswered && error.status === 401) {
-              toast.dismiss(RETRY_TOAST);
+              toast.dismiss(noticeId);
               return;
             }
             showNotice((requested && schemaText(schema, 'ui.chat.toast.open_session_retrying')) || failedText);
@@ -77,7 +88,7 @@ export function useInitialSession(client: ChatBrowserClient, schema: ProductSche
         }
         if (signal.aborted) return;
         failed = false;
-        toast.dismiss(RETRY_TOAST);
+        toast.dismiss(noticeId);
         const store = useChatStore.getState();
         if (found.session) {
           store.setSessions(found.sessions);
@@ -100,7 +111,7 @@ export function useInitialSession(client: ChatBrowserClient, schema: ProductSche
     return () => {
       leaving.abort();
       reads.stop();
-      toast.dismiss(RETRY_TOAST);
+      toast.dismiss(noticeId);
     };
   }, [activeSessionId, sessionsLoaded, client, schema]);
 }

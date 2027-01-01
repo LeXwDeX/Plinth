@@ -431,11 +431,16 @@ func (c *Catalog) retiredOfferings(entry RetiredGenerationModel) map[schemacontr
 // Offerings the Catalog keeps, which a document may not list there itself: the
 // browser is never given a disabled Offering, and needs these ids to show a
 // lock on one as its successor for that capability (#1489), as currentLock
-// runs it. Of several ids of one capability the first is named.
+// runs it. An id the document declares stays: the Catalog knows a removed
+// Offering from nowhere else, and the server moves locks by it. Of several kept
+// ids of one capability the first is named.
 func (c *Catalog) nameRetiredOfferings(entries []RetiredGenerationModel) {
 	for index := range entries {
 		offerings := c.retiredOfferings(entries[index])
 		named := make(map[schemacontract.Capability]schemacontract.OfferingID, len(offerings))
+		for capability, id := range entries[index].OfferingIDs {
+			named[capability] = id
+		}
 		for _, id := range sortedOfferingIDs(offerings) {
 			capability := offerings[schemacontract.OfferingID(id)]
 			if _, exists := named[capability]; !exists {
