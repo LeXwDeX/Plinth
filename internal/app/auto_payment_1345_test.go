@@ -208,7 +208,7 @@ func (h *autoPay) scan() (processing.Plan, bool) {
 // advance runs the plan worker until the plan was looked at once.
 func (h *autoPay) advance(id string) processing.Plan {
 	h.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	h.repo.cancel = cancel
 	if err := h.plans.Run(ctx); err != nil {

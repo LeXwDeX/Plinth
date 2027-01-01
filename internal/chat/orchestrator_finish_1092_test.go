@@ -307,7 +307,7 @@ func TestClientReadingDoneFindsTheTurnEnded1092(t *testing.T) {
 		if got.sendErr != nil {
 			t.Errorf("StartTurn on done = %v", got.sendErr)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("the subscriber never received the done event")
 	}
 }

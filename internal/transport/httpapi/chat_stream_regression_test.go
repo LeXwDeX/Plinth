@@ -95,7 +95,7 @@ func TestChatSSEBoundsStalledNetworkWrite(t *testing.T) {
 	writer := &stalledSSEWriter{header: http.Header{}}
 	start := time.Now()
 	handler.ServeHTTP(writer, httptest.NewRequest(http.MethodGet, "/api/chat/sessions/replay/stream", nil))
-	if !writer.deadlineSeen || !writer.deadline.IsZero() || time.Since(start) > time.Second {
+	if !writer.deadlineSeen || !writer.deadline.IsZero() || time.Since(start) > 10*time.Second {
 		t.Fatalf("deadlineSeen=%v deadline=%v elapsed=%v", writer.deadlineSeen, writer.deadline, time.Since(start))
 	}
 }

@@ -304,7 +304,7 @@ func TestMCPListenerRunsBesideTheMainServer(t *testing.T) {
 		t.Fatalf("the listener did not bind: %q", address)
 	}
 	base := "http://" + address
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: time.Minute}
 	get := func(path string) (int, string) {
 		response, err := client.Get(base + path)
 		if err != nil {
@@ -461,7 +461,7 @@ func TestMCPGenerationEndToEndWithOnlyAnAccessKey(t *testing.T) {
 	if address == "" {
 		t.Fatal("the listener did not bind")
 	}
-	client := &mcpTestClient{t: t, base: "http://" + address, key: created.Key, client: &http.Client{Timeout: 20 * time.Second}}
+	client := &mcpTestClient{t: t, base: "http://" + address, key: created.Key, client: &http.Client{Timeout: time.Minute}}
 
 	picture := image.NewRGBA(image.Rect(0, 0, 128, 128))
 	for x := 0; x < 128; x++ {

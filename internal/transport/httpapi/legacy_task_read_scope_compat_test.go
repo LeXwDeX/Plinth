@@ -171,7 +171,7 @@ func reconcileFixtureTask(
 ) generation.Task {
 	t.Helper()
 	var task generation.Task
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for {
 		if _, err := module.ReconcileOnce(
 			context.Background(),

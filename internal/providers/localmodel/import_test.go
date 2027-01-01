@@ -216,7 +216,7 @@ func TestImportConversionsAreBoundedByTheDeclaredSlots(t *testing.T) {
 			done <- err
 		}()
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for gate.opened() < 2 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}

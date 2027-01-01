@@ -36,7 +36,7 @@ func TestPrivateSourceRejectsFIFOAndSymlink(t *testing.T) {
 		if err == nil {
 			t.Fatal("FIFO evidence read succeeded")
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("FIFO evidence read blocked")
 	}
 	if err := os.Remove(paths[0]); err != nil {

@@ -142,7 +142,7 @@ func TestLargeUSDCInspectionsRunOneAtATime1395(t *testing.T) {
 	go func() { small <- inspectUSDC(bytes.NewReader(make([]byte, 88)), 88, nil, "", nil) }()
 	select {
 	case <-small:
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("a small USDC waited for the large slot")
 	}
 	close(first.gate)
@@ -152,7 +152,7 @@ func TestLargeUSDCInspectionsRunOneAtATime1395(t *testing.T) {
 			if err == nil {
 				t.Fatal("an empty layer passed")
 			}
-		case <-time.After(10 * time.Second):
+		case <-time.After(time.Minute):
 			t.Fatal("the large slot was not released")
 		}
 	}

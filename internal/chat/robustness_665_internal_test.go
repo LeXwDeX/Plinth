@@ -70,7 +70,7 @@ func TestConsentDecisionBeforeTheWaitWakesTheTurn(t *testing.T) {
 			t.Fatalf("woke %q", woken.AssistantMessageID)
 		}
 		orchestrator.unmarkQueued(woken.AssistantMessageID)
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("the early decision was lost; the turn waits for its timeout")
 	}
 	if orchestrator.PendingConsentWaits() != 0 {

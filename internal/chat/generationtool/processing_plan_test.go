@@ -199,7 +199,7 @@ func (h *agentPlanHarness) propose(arguments string) (chat.ToolResult, processin
 // the deadline only detects a broken fixture, not normal sweep completion.
 func (h *agentPlanHarness) tick() {
 	h.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	h.store.cancel = cancel
 	defer func() { h.store.cancel = nil }()

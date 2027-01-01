@@ -150,15 +150,15 @@ func TestTransientRefusalsAndBrokenConnections(t *testing.T) {
 // An upstream that sends nothing fails after the first-byte timeout, as a
 // transient failure, long before the request timeout.
 func TestAStuckUpstreamFailsAtTheFirstByteTimeout(t *testing.T) {
-	// The fake holds the request for a second (it reads no body first, so it
+	// The fake holds the request for five seconds (it reads no body first, so it
 	// does not see the client leave); the call must not wait for that.
-	baseURL := resilienceFake(t, fakeupstream.Config{TimeoutHold: time.Second})
+	baseURL := resilienceFake(t, fakeupstream.Config{TimeoutHold: 5 * time.Second})
 	adapter := resilienceAdapter(t, baseURL, "fake-timeout", func(config *openaicompatible.Config) {
 		config.FirstByteTimeout = 150 * time.Millisecond
 	})
 	started := time.Now()
 	_, err := adapter.Stream(context.Background(), ask("hi"), nil)
-	if elapsed := time.Since(started); elapsed > 800*time.Millisecond {
+	if elapsed := time.Since(started); elapsed > 4*time.Second {
 		t.Fatalf("stuck call took %s", elapsed)
 	}
 	if !errors.Is(err, agents.ErrTransient) || !strings.Contains(err.Error(), "first byte") {

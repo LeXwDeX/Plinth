@@ -101,7 +101,7 @@ func TestStopRecoversAcceptedTaskWithoutBindingAfterLookupRetry(t *testing.T) {
 			go func() { processDone <- orchestrator.Process(ctx, command) }()
 			select {
 			case <-executor.accepted:
-			case <-time.After(2 * time.Second):
+			case <-time.After(time.Minute):
 				t.Fatal("paid submission was not accepted")
 			}
 			messages, err := service.ListMessages(ctx, "owner-a", session.ID)

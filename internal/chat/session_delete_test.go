@@ -94,7 +94,7 @@ func TestDeleteSessionStopsTheRunningTurnBeforeItsRowsGo(t *testing.T) {
 	go func() { deleteDone <- service.DeleteSession(ctx, "owner-a", session.ID) }()
 	select {
 	case <-agent.canceled:
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("deleting the session did not interrupt its running turn")
 	}
 	select {
@@ -108,7 +108,7 @@ func TestDeleteSessionStopsTheRunningTurnBeforeItsRowsGo(t *testing.T) {
 		if err != nil {
 			t.Fatalf("DeleteSession: %v", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("DeleteSession did not return once the turn left")
 	}
 	select {
@@ -116,7 +116,7 @@ func TestDeleteSessionStopsTheRunningTurnBeforeItsRowsGo(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the interrupted turn reported %v; a deleted session is not an error", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("the interrupted turn did not return")
 	}
 	if got := logs.count(slog.LevelError); got != 0 {
@@ -256,7 +256,7 @@ func TestRunSkipsTurnsOfDeletedSessions(t *testing.T) {
 	runCtx, cancel := context.WithCancel(ctx)
 	runDone := make(chan error, 1)
 	go func() { runDone <- orchestrator.Run(runCtx) }()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for {
 		pending, err := service.RecoverTurns(ctx)
 		if err != nil {
@@ -398,7 +398,7 @@ func TestTurnEndsQuietlyWhenItsRowsAreDeletedUnderIt(t *testing.T) {
 		if err != nil {
 			t.Fatalf("a turn whose session was deleted reported %v", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("the turn did not return")
 	}
 	if got := logs.count(slog.LevelError); got != 0 {
@@ -549,7 +549,7 @@ func TestRunSessionDeletionResumesTheInterruptedTurnWhenNothingWasDeleted(t *tes
 	if err != nil || deleted {
 		t.Fatalf("RunSessionDeletion = %v, %v, want false and no error", deleted, err)
 	}
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for {
 		messages, err := service.ListMessages(ctx, "owner-a", session.ID)
 		if err != nil {
@@ -616,7 +616,7 @@ func TestRunSessionDeletionResumesTheTurnWhenTheFinalCheckRefuses(t *testing.T) 
 	if deleted || !errors.Is(err, chat.ErrSessionDeletionBlocked) {
 		t.Fatalf("RunSessionDeletion = %v, %v, want the final check's refusal", deleted, err)
 	}
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for {
 		messages, err := service.ListMessages(ctx, "owner-a", session.ID)
 		if err != nil {
@@ -717,7 +717,7 @@ func TestDeleteSessionRefusedInsideThePreflightWindowLeavesAFinishedTurnFinished
 			if err != nil {
 				t.Errorf("the turn finishing in the preflight window reported %v", err)
 			}
-		case <-time.After(2 * time.Second):
+		case <-time.After(time.Minute):
 			t.Error("the turn did not finish in the preflight window")
 		}
 	}

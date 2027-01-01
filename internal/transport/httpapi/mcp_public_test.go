@@ -1125,7 +1125,7 @@ func findAccessKey(t *testing.T, f *mcpFixture, owner string) accesskeys.Record 
 
 func waitForAccessKeyUsage(t *testing.T, f *mcpFixture, owner string, want int64) {
 	t.Helper()
-	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if record := findAccessKey(t, f, owner); record.RequestCount >= want {
 			return
 		}

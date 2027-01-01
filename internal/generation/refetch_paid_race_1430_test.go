@@ -160,7 +160,7 @@ func planEntry1430(t *testing.T) *paidEntry1430 {
 		ended := make(chan error, 1)
 		go func() { ended <- plans.Run(running) }()
 		current := stored()
-		for deadline := time.Now().Add(10 * time.Second); !done(current) && time.Now().Before(deadline); current = stored() {
+		for deadline := time.Now().Add(time.Minute); !done(current) && time.Now().Before(deadline); current = stored() {
 			time.Sleep(5 * time.Millisecond)
 		}
 		stop()

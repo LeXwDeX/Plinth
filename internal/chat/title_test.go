@@ -216,7 +216,7 @@ func (a *slowTurnAgent) Stream(
 ) (agents.Completion, error) {
 	select {
 	case <-a.titled:
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute):
 		return agents.Completion{}, errors.New("title was not generated while the turn was running")
 	case <-ctx.Done():
 		return agents.Completion{}, ctx.Err()

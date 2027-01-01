@@ -115,7 +115,7 @@ func TestAgentStopBeforePaidAdmissionRejectsTaskAfterAssetValidation(t *testing.
 			}()
 			select {
 			case <-inputs.entered:
-			case <-time.After(5 * time.Second):
+			case <-time.After(time.Minute):
 				t.Fatal("submission did not reach asset validation")
 			}
 			stopped, active, err := h.repository.RequestTurnStop(ctx, owner, session,
@@ -129,7 +129,7 @@ func TestAgentStopBeforePaidAdmissionRejectsTaskAfterAssetValidation(t *testing.
 				if err == nil {
 					t.Fatal("stopped turn created a paid Task")
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(time.Minute):
 				t.Fatal("submission did not finish after input release")
 			}
 			if _, err := h.repository.GetByIdempotency(ctx, owner, key); !errors.Is(err, generation.RepositoryNotFound) {

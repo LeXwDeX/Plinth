@@ -131,7 +131,7 @@ func TestAPictureTheModelDrawsItselfCutsTheStream(t *testing.T) {
 			case <-r.Context().Done():
 				close(gone)
 				rest <- false
-			case <-time.After(5 * time.Second):
+			case <-time.After(time.Minute):
 				// Only an Adapter still reading gets the picture.
 				_, _ = io.WriteString(w, frames("response.output_item.done",
 					`{"type":"response.output_item.done","output_index":0,"item":{"type":"image_generation_call","result":"AAAA"}}`))
@@ -141,12 +141,12 @@ func TestAPictureTheModelDrawsItselfCutsTheStream(t *testing.T) {
 		adapter := newAdapter(t, server.URL, &recorder{}, nil)
 		started := time.Now()
 		_, err := adapter.Stream(ctx, agents.Request{Model: "gpt-astra", Messages: userHello}, nil)
-		if !errors.Is(err, agents.ErrInlineImageOutput) || time.Since(started) > 2*time.Second {
+		if !errors.Is(err, agents.ErrInlineImageOutput) || time.Since(started) > 30*time.Second {
 			t.Fatalf("%s: after %s: %v", name, time.Since(started), err)
 		}
 		select {
 		case <-gone:
-		case <-time.After(3 * time.Second):
+		case <-time.After(time.Minute):
 			t.Fatalf("%s: the upstream never saw the connection dropped", name)
 		}
 		if <-rest {

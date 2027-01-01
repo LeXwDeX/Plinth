@@ -934,7 +934,7 @@ func TestJSONDrainCancellationDoesNotHang(t *testing.T) {
 		if err != nil {
 			t.Fatalf("business close failed: %v", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("drain did not stop after cancellation")
 	}
 	if calls != 1 {

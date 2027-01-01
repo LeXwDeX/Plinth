@@ -81,13 +81,13 @@ func runReclaimHarness(t *testing.T, repository *strandingRepository, agent agen
 			if err != nil {
 				t.Errorf("orchestrator.Run: %v", err)
 			}
-		case <-time.After(2 * time.Second):
+		case <-time.After(time.Minute):
 			t.Error("orchestrator.Run did not stop")
 		}
 	})
 	select {
 	case <-repository.recovered:
-	case <-time.After(2 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("orchestrator.Run never took its recovery snapshot")
 	}
 	return service, orchestrator, ctx

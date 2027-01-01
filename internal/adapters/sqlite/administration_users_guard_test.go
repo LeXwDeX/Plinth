@@ -37,7 +37,7 @@ func TestAdministrationFloorIsAtomicAcrossDatabaseConnections(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = second.Close() })
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			users := make([]administration.StoredUser, test.minimum+1)
 			for index := range users {

@@ -174,7 +174,7 @@ func TestAMultiRoundTurnIsRunningWhileItsSecondRoundRuns403(t *testing.T) {
 	case <-secondRoundEntered:
 	case err := <-processDone:
 		t.Fatalf("the turn ended before its second round: %v", err)
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("the second round never started")
 	}
 

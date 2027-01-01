@@ -301,7 +301,7 @@ func TestTaskStreamPostSuccessOptInContinuesUntilResourcesComplete(t *testing.T)
 		if len(events) < 1 {
 			t.Fatalf("no events: %s", body)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("opt-in stream did not close after resources completed")
 	}
 }

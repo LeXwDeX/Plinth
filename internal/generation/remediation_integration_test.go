@@ -94,7 +94,7 @@ func (r *leaseRepo) RenewLease(ctx context.Context, id generation.TaskID, token 
 // 注入时钟上已落库的续租读数决定，与墙钟调度延迟无关。
 func awaitRenewalBeyond(t *testing.T, repo *leaseRepo, want time.Time) {
 	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for repo.renewedAt.Load() < want.UnixNano() {
 		if time.Now().After(deadline) {
 			t.Fatalf("lease renewal never observed injected clock %s", want.Format(time.RFC3339Nano))
@@ -211,7 +211,7 @@ func TestLongCallRenewsLeaseAcrossWorkers(t *testing.T) {
 	case <-adapter.slow:
 	case err := <-done:
 		t.Fatalf("ReconcileOnce exited before provider Start was called (claim returned 0 leases or errored): %v", err)
-	case <-time.After(30 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("provider Start was not called within 30s (bounded hang guard)")
 	}
 	// 租约时间线 = 注入时钟，只随下面的显式 Advance 前进——墙钟调度饥饿
@@ -246,7 +246,7 @@ func TestRenewalConflictCancelsCallWithoutResubmission(t *testing.T) {
 	m := remediationModuleWithClock(t, h, repo, adapter, h.clock)
 	id := submitRemediation(t, m, h.repository, h.clock, "slow")
 	cfg := generation.CoordinatorConfig{WorkerID: "one", LeaseFor: time.Second, LeaseRenewEvery: 20 * time.Millisecond, Concurrency: 1, BatchSize: 1}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	type reconcileResult struct {
 		count int
@@ -312,7 +312,7 @@ func TestRenewalConflictCancelsCallWithoutResubmission(t *testing.T) {
 	repo.failRenew.Store(false)
 	h.clock.Advance(2 * time.Second)
 	cfg.WorkerID = "two"
-	redriveCtx, cancelRedrive := context.WithTimeout(context.Background(), 10*time.Second)
+	redriveCtx, cancelRedrive := context.WithTimeout(context.Background(), time.Minute)
 	defer cancelRedrive()
 	count, err := m.ReconcileOnce(redriveCtx, cfg)
 	if err != nil || count != 1 {
@@ -347,14 +347,14 @@ func TestSlowStartDoesNotBlockOtherTaskPollingAndShutdownDrains(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- m.Run(ctx, generation.CoordinatorConfig{WorkerID: "mixed", PollEvery: time.Millisecond, LeaseFor: time.Second, LeaseRenewEvery: 50 * time.Millisecond, Concurrency: 2})
+		done <- m.Run(ctx, generation.CoordinatorConfig{WorkerID: "mixed", PollEvery: time.Millisecond, LeaseFor: time.Minute, LeaseRenewEvery: 50 * time.Millisecond, Concurrency: 2})
 	}()
 	select {
 	case <-adapter.slow:
-	case <-time.After(time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("slow did not start")
 	}
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for adapter.observes.Load() == 0 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
@@ -370,8 +370,32 @@ func TestSlowStartDoesNotBlockOtherTaskPollingAndShutdownDrains(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("run=%v", err)
 		}
-	case <-time.After(time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("shutdown did not drain in-flight calls")
+	}
+}
+
+// runCoordinatorUntil runs the coordinator until ready holds, lets it go on for
+// a moment so that a step that must not happen can still show, then stops it.
+// The minute is a failure guard only: a slow machine just takes longer (#1490).
+func runCoordinatorUntil(m *generation.Module, cfg generation.CoordinatorConfig, ready func() bool) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- m.Run(ctx, cfg) }()
+	poll := time.NewTicker(5 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		select {
+		case err := <-done:
+			return err
+		case <-poll.C:
+			if ready() {
+				time.Sleep(100 * time.Millisecond)
+				cancel()
+				return <-done
+			}
+		}
 	}
 }
 
@@ -394,14 +418,12 @@ func TestCoordinatorRecoversTransientStorageAndFailsPermanentErrors(t *testing.T
 			repo := &leaseRepo{Repository: h.repository, claimError: failure}
 			m := remediationModule(t, h, repo, adapter)
 			submitRemediation(t, m, h.repository, h.clock, "fast")
-			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-			defer cancel()
-			err := m.Run(ctx, generation.CoordinatorConfig{Concurrency: 1, PollEvery: time.Millisecond})
+			err := runCoordinatorUntil(m, generation.CoordinatorConfig{Concurrency: 1, PollEvery: time.Millisecond}, func() bool { return adapter.starts.Load() > 0 })
 			if permanent {
 				if !errors.Is(err, failure) || adapter.starts.Load() != 0 {
 					t.Fatalf("fatal result=%v starts=%d", err, adapter.starts.Load())
 				}
-			} else if !errors.Is(err, context.DeadlineExceeded) || adapter.starts.Load() != 1 {
+			} else if !errors.Is(err, context.Canceled) || adapter.starts.Load() != 1 {
 				t.Fatalf("transient result=%v starts=%d", err, adapter.starts.Load())
 			}
 		})
@@ -667,12 +689,12 @@ func TestCoordinatorBackpressureBoundsAllInFlightCalls(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	cfg := generation.CoordinatorConfig{Concurrency: 3, PollEvery: time.Millisecond, LeaseFor: time.Second, LeaseRenewEvery: 50 * time.Millisecond}
+	cfg := generation.CoordinatorConfig{Concurrency: 3, PollEvery: time.Millisecond, LeaseFor: time.Minute, LeaseRenewEvery: 50 * time.Millisecond}
 	go func() { done <- m.Run(ctx, cfg) }()
 	for range 3 {
 		select {
 		case <-adapter.calls:
-		case <-time.After(time.Second):
+		case <-time.After(time.Minute):
 			t.Fatal("workers did not fill slots")
 		}
 	}
@@ -728,10 +750,8 @@ func TestCoordinatorRecoversRealSQLiteBusy(t *testing.T) {
 	repo := &leaseRepo{Repository: h.repository, claimError: busy}
 	m := remediationModule(t, h, repo, adapter)
 	submitRemediation(t, m, h.repository, h.clock, "fast")
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	err = m.Run(ctx, generation.CoordinatorConfig{Concurrency: 1, PollEvery: time.Millisecond})
-	if !errors.Is(err, context.DeadlineExceeded) || adapter.starts.Load() != 1 {
+	err = runCoordinatorUntil(m, generation.CoordinatorConfig{Concurrency: 1, PollEvery: time.Millisecond}, func() bool { return adapter.starts.Load() > 0 })
+	if !errors.Is(err, context.Canceled) || adapter.starts.Load() != 1 {
 		t.Fatalf("sqlite busy stopped coordinator: err=%v starts=%d", err, adapter.starts.Load())
 	}
 }

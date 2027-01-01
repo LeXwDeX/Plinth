@@ -187,7 +187,7 @@ func newRodinFakeStack(t *testing.T, pictures int) *rodinFakeStack {
 		cancel()
 		select {
 		case <-coordinator:
-		case <-time.After(30 * time.Second):
+		case <-time.After(time.Minute):
 			t.Error("the coordinator did not stop")
 		}
 	})

@@ -305,10 +305,14 @@ func TestAPlanEndedByANewRevisionHoldsNothing1398(t *testing.T) {
 	round()
 	plan := f.onlyPlan1398(t)
 	f.revisions[meshyConvert] = publishedAfter1337
-	advance, stop := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer stop()
-	if err := f.plans.Run(advance); err != nil { // one round, then the deadline
-		t.Fatal(err)
+	// One round, then the deadline; a slow machine gets a longer one (#1490).
+	for limit := 200 * time.Millisecond; limit < time.Minute && f.store.plans[plan.ID].State != processing.Failed; limit *= 2 {
+		advance, stop := context.WithTimeout(context.Background(), limit)
+		err := f.plans.Run(advance)
+		stop()
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	if plan = f.store.plans[plan.ID]; plan.State != processing.Failed || plan.Failure != processing.ReasonDeliverySkipped {
 		t.Fatalf("plan = %+v", plan)
