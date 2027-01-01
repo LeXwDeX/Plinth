@@ -77,11 +77,17 @@ func StoredInput(owner generation.OwnerID, asset generation.Asset) generation.In
 
 // Measure returns the measured profile of one stored GLB. known is false when
 // the bytes cannot be measured. An error is the canceled context, or wraps
-// ErrUnreadable when the store cannot open the file.
+// ErrUnreadable when the store cannot open the file. The whole file is held in
+// memory, so a large one waits for a validation slot before it is read (#952).
 func Measure(ctx context.Context, store generation.InputAssetResolver, asset generation.InputAsset, policy modelinput.Policy) (profile modelinput.Profile, known bool, err error) {
 	if err := ctx.Err(); err != nil {
 		return modelinput.Profile{}, false, err
 	}
+	ctx, release, err := modelinput.EnterGate(ctx, asset.Size)
+	if err != nil {
+		return modelinput.Profile{}, false, context.Canceled
+	}
+	defer release()
 	reader, err := store.Open(ctx, asset)
 	if err != nil || reader == nil {
 		return modelinput.Profile{}, false, fmt.Errorf("%w: %w", ErrUnreadable, err)

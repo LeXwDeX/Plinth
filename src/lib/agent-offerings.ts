@@ -146,7 +146,7 @@ export interface OfferingWire {
   input_rules?: Array<{ parameters: string[]; minimum: number; maximum: number; forbidden_when?: ParamCondition[]; message?: string }>;
   outputs?: unknown[];
   /** The most triangles this step takes from its source model (#93); the server rechecks it. */
-  source_model_limit?: { max_triangles: number; count_basis: string; max_bytes?: number };
+  source_model_limit?: { max_triangles: number; count_basis: string; max_bytes?: number; quad_parameter?: string };
   /**
    * How this step's face budget turns into delivered triangles (Remesh's target and topology, #93). The factor per topology
    * may be a decimal (#304: Rodin's Quad face is 2.2 triangles); only processing steps use it in the client.

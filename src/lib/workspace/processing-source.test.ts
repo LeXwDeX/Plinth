@@ -322,6 +322,14 @@ describe('the rigging service chosen by default (#1493, #1495)', () => {
     expect(ids(plan(['rigging'], 100_001))).toEqual([['meshy/rigging', true]]);
     expect(ids(plan(['rigging'], 100_000))).toEqual([['tripo/rigging', true]]);
   });
+  it('names the face limit only for a service that would take the model with fewer faces', () => {
+    const kinds = (from: ProcessingSourceTask, triangles: number) =>
+      sourceRefusals(states, offerings.rigging, from, { ...asset, triangles }).map((refusal) => [refusal.offering.id, refusal.kind]);
+    expect(kinds(source, 200_000)).toEqual([['tripo/rigging', 'face_limit'], ['tripo/rigging-v3', 'face_limit']]);
+    const other = { ...source, provider_id: 'meshy', offering_id: 'meshy/gen' };
+    expect(kinds(other, 200_000)).toEqual([['tripo/rigging', 'needs_task'], ['tripo/rigging-v3', 'needs_task']]);
+    expect(kinds(other, 400_000)).toEqual([['tripo/rigging', 'needs_task'], ['tripo/rigging-v3', 'needs_task'], ['meshy/rigging', 'face_limit']]);
+  });
   it('blocks the animation when no rig takes the model, and says when none of them feeds it', () => {
     expect(plan(['rigging', 'animation'], 380_001).map((step) => [step.route, step.blocked])).toEqual([[null, undefined], [null, true]]);
     const none = plan(['rigging', 'animation'], 3000, {}, { rigging: [older], animation: [tripoAnimation] });

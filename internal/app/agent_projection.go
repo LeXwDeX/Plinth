@@ -42,6 +42,9 @@ type agentOfferingView struct {
 	// MaxSourceTriangles is the most triangles the source 3D model of this
 	// step may have (Offering.SourceModelLimit); a step over it is refused.
 	MaxSourceTriangles int64 `json:"max_source_triangles,omitempty"`
+	// MaxSourceTrianglesQuad is the same for a source generated as a quad mesh,
+	// where the service counts a quad as one face (#1495).
+	MaxSourceTrianglesQuad int64 `json:"max_source_triangles_quad,omitempty"`
 	// MaxSourceSize is the largest source model file of this step, written as
 	// the refusal writes it (#1495).
 	MaxSourceSize string `json:"max_source_size,omitempty"`
@@ -354,6 +357,9 @@ func buildAgentOfferingsProjection(
 				offeringView.DefaultQuote = agentDefaultQuote(offering)
 				if limit := offering.SourceModelLimit; limit != nil {
 					offeringView.MaxSourceTriangles = limit.MaxTriangles
+					if limit.QuadParameter != "" {
+						offeringView.MaxSourceTrianglesQuad = 2 * limit.MaxTriangles
+					}
 					offeringView.SourceLimitAlternative = limit.TriangleAlternative
 					if limit.MaxBytes > 0 {
 						offeringView.MaxSourceSize = schema.SizeText(limit.MaxBytes, false)
@@ -383,9 +389,9 @@ func buildAgentOfferingsProjection(
 }
 
 // agentChainLimits lists the later processing steps that limit the triangles of
-// their source model and can take a task of this Offering's capability as that
-// source. Empty unless the Offering declares how its request sets the
-// triangle count (Offering.OutputTriangles).
+// their source model and can take this Offering's model as that source. Empty
+// unless the Offering declares how its request sets the triangle count
+// (Offering.OutputTriangles).
 func agentChainLimits(offering generation.Offering, offerings agentOfferingsSource, available func(generation.OfferingID) bool) []agentChainLimitView {
 	estimate := offering.OutputTriangles
 	if estimate == nil {
@@ -405,6 +411,11 @@ func agentChainLimits(offering generation.Offering, offerings agentOfferingsSour
 					takes = takes || allowed == offering.Capability
 				}
 			}
+		}
+		// A step of the same capability may still not take this Offering's model
+		// at any count: a Tripo rig takes only Tripo generations (#1495).
+		if _, err := generation.BindProjectedModelSource(next, offering); err != nil {
+			continue
 		}
 		compatible := schema.FormatTopologyBudgets(estimate.CompatibleFaceBudgets(*limit))
 		key := string(next.Capability) + "|" + compatible

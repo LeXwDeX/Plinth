@@ -30,6 +30,9 @@ func validateOfferingModelLimits(offering schemacontract.Offering) error {
 			return fmt.Errorf("Offering %q 的 source_model_limit.triangle_alternative 需要 max_triangles 与 generation_messages.input_source_face_limit_alternative，不含首尾空白与花括号，且不超过 %d 个字符",
 				offering.ID, maxTaskSourceAlternativeRunes)
 		}
+		if limit.QuadParameter != "" && (limit.MaxTriangles == 0 || strings.TrimSpace(limit.QuadParameter) != limit.QuadParameter) {
+			return fmt.Errorf("Offering %q 的 source_model_limit.quad_parameter 需要 max_triangles，且不含首尾空白", offering.ID)
+		}
 		hasSource := false
 		for _, parameter := range offering.Parameters {
 			if role, ok := schemacontract.SourceParameterRole(parameter); ok &&

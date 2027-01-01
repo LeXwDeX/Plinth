@@ -47,6 +47,9 @@ func sizedGLB(t *testing.T, triangles int, edges ...int) []byte {
 func validateLimited(store generation.InputAssetResolver, request generation.StartRequest, limit generation.SourceModelLimit, assets ...generation.Asset) error {
 	source := request.TaskDependencies["source_task"]
 	source.Assets = assets
+	if source.Input == nil {
+		source.Input = json.RawMessage(`{"prompt":"a robot"}`)
+	}
 	request.Offering.SourceModelLimit = &limit
 	return (&Adapter{inputAssets: store}).ValidateInput(context.Background(), generation.InputValidationRequest{OwnerID: request.OwnerID,
 		Offering: request.Offering, Input: request.Input, TaskDependencies: map[string]generation.TaskDependency{"source_task": source}})
@@ -113,6 +116,47 @@ func TestTripoSourceLimits1495(t *testing.T) {
 	}
 	if err := validateLimited(nil, rig, declared, storedGLB("model", "over", over)); err != nil {
 		t.Fatalf("without a store nothing can be counted: %v", err)
+	}
+}
+
+// A quad is one face of Tripo's limit and two triangles of the stored GLB: such a source may
+// have twice the triangles, and one that cannot be told from it is left to Tripo.
+func TestTripoCountsAQuadSourceAsFaces1495(t *testing.T) {
+	// The largest fixture is under 200,000 triangles, so the limit is scaled.
+	store := storedModels{"model": sizedGLB(t, 120_000)}
+	for _, test := range []struct {
+		name, input, refused string
+		limit                int64
+	}{
+		{"exactly the limit", `{"quad":true}`, "", 60_000},
+		{"more quads", `{"quad":true}`, "119998", 59_999},
+		{"triangles", `{"quad":false}`, "60000", 60_000},
+		{"no such parameter", `{"prompt":"a robot"}`, "60000", 60_000},
+		{"null", `{"quad":null}`, "60000", 60_000},
+		{"not a boolean", `{"quad":"yes"}`, "", 60_000},
+		{"input unreadable", `[`, "", 60_000},
+		{"input empty", `null`, "", 60_000},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			for _, id := range []string{"tripo/processing/rigging", "tripo/processing/rigging-v3"} {
+				rig := shippedRigging(t, id, nil)
+				source := rig.TaskDependencies["source_task"]
+				source.Input = json.RawMessage(test.input)
+				rig.TaskDependencies["source_task"] = source
+				limit := *rig.Offering.SourceModelLimit
+				limit.MaxTriangles = test.limit
+				err := validateLimited(store, rig, limit, storedGLB("model", "model", store["model"]))
+				if test.refused == "" {
+					if err != nil {
+						t.Fatalf("%s refused: %v", id, err)
+					}
+					continue
+				}
+				if refusal := generation.UserFacingError(err); refusal == nil || !strings.Contains(refusal.Detail, "最多 "+test.refused+" ") {
+					t.Fatalf("%s: %v", id, err)
+				}
+			}
+		})
 	}
 }
 

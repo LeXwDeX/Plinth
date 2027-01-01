@@ -28,7 +28,7 @@ func TestTripoStepsDeclareTheirDocumentedSourceLimits1495(t *testing.T) {
 	} {
 		offering, _ := product.Get(id)
 		limit := offering.SourceModelLimit
-		if limit == nil || limit.MaxBytes != 150_000_000 || limit.MaxTriangles != triangles || (limit.TriangleAlternative != "") != (triangles > 0) {
+		if limit == nil || limit.MaxBytes != 150_000_000 || limit.MaxTriangles != triangles || (limit.TriangleAlternative != "") != (triangles > 0) || (limit.QuadParameter == "quad") != (triangles > 0) {
 			t.Errorf("%s limit = %+v", id, limit)
 		}
 	}
@@ -131,6 +131,7 @@ func TestCatalogRejectsInvalidSourceSizeLimits1495(t *testing.T) {
 		"alternative without triangles": func(d map[string]any) {
 			limit(d, "tripo/processing/texture")["triangle_alternative"] = "换一个服务。"
 		},
+		"quad parameter without triangles": func(d map[string]any) { limit(d, "tripo/processing/texture")["quad_parameter"] = "quad" },
 		"alternative with a placeholder": func(d map[string]any) {
 			limit(d, "tripo/processing/rigging")["triangle_alternative"] = "最多 {limit}。"
 		},

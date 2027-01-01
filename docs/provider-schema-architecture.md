@@ -43,11 +43,13 @@ UV 展开、尺寸调整、打印三端点与 Text to Motion 无参数调整，�
 
 **Go 去重与 Schema 化、计划级预检（#121）。** 面数上限只在 Schema 声明一次：Offering 顶层 `source_model_limit`（来源任务/来源资产，Rigging 380000）与 `provider_options.model_input_profile.max_instanced_triangles`（带 profile 的 inline 模型输入，UV 展开 40000）语义不同、保留两个字段，共用 `modelinput.Profile.ExceedsInstancedTriangles` 与 `modelinput.Ceilings`。Offering 顶层 `output_triangles`（`count_parameter`/`topology_parameter`/`triangles_per_face`）声明请求如何换算成交付三角面数，`processing.Service.Create` 据此在付费前拒绝 Remesh→Rigging 超限的计划（`plan_source_face_limit` 文案，按 Schema 声明算出，当前是 `quad ≤ 190000 / triangle ≤ 380000`）；Provider 的提交前校验仍是兜底。#304 起 `triangles_per_face` 是正的有限数、可以是小数，3D 生成 Offering 也可声明（Rodin Gen-2.5 的 Quad 2.2，见「Rodin Gen-2.5 游戏向参数」的「四边面系数」），预算适配与超预算提示据此换算。`message_matchers[].http_status` 可把匹配器限定在某个 HTTP 状态区间（Meshy `credit limit` 限定 402）。`Failure.UpstreamExcerpt` 只有 `generation.UpstreamExcerpt` 一个去敏实现，httpjson/Meshy 调用，内核落库与日志前再按冻结输入统一执行。缺失输入报告句式位于 `chat.presentation.messages.input_gap_*`/`input_shape_*`（中英各一份）。细节与验证见 `docs/architecture.md` 同名条目。
 
-**来源模型的大小上限与 Tripo 绑骨面数（#1495）。** `source_model_limit` 增加两个可选字段：`max_bytes`（来源文件字节上限）和 `triangle_alternative`（超面数时写给用户的下一步）；`max_triangles` 也变为可选，至少声明一个上限。旧 Catalog 不写这些字段，行为不变。
+**来源模型的大小上限与 Tripo 绑骨面数（#1495）。** `source_model_limit` 增加两个可选字段：`max_bytes`（来源文件字节上限）和 `triangle_alternative`（超面数时写给用户的下一步）；`max_triangles` 也变为可选，至少声明一个上限。另有 `quad_parameter`，见下。旧 Catalog 不写这些字段，行为不变。
 
 - 声明：Tripo 换贴图、绑骨检查、两个绑骨、两个减面、分割声明 `max_bytes: 150000000`，与 `native_conversion.max_source_bytes` 同口径；两个绑骨另声明 100000 个三角面。补全和动画只收任务编号，官方没写大小，不声明。
 - 判断依据在 `internal/providers/sourcemodel`，Meshy 与 Tripo 共用：有已存的上游原始文件（`original_model`）就用它，否则用 `model`。H3.1 与 H3.5 的全格式任务没有保存原始文件，`model` 是请求上游导出的 GLTF。
 - 导出保留网格，所以面数照量；导出会重写贴图，所以大小只取扣掉内嵌图片后的部分，作为原始文件的下限。读不出来时放行，由上游判断：宁可漏拦，不误拦。
+- 四边面：官方 100,000 说的是 faces，已存 GLB 里一个四边面是两个三角面。两个绑骨用 `quad_parameter: quad` 指明来源任务输入里的四边面开关：开着时上限按两倍三角面（200000）算，关着或没有这个参数时按 100000，读不出时不按面数拦。面板与 Agent（`max_source_triangles_quad`）用同一声明。Meshy 官方写明一个四边面算两个，不声明。
+- 读取成本：大小先用已记录的字节数判断，只有超限的导出才读 JSON 头；量面数要整份读入，只在绑骨发生，读之前先进全局的大文件校验队列（#952）。
 - 拒绝点：Adapter 的 `ValidateInput`，直接提交、Agent 与对外 MCP 都经过它；处理计划在 `Create`、修改未开始的首步、以及执行到该步提交前各核对一次，都在授权扣费与上游请求之前。执行中拒绝的步骤原因是 `plan_source_over_limit`。
 - 哨兵错误是 `schema.ErrSourceOverLimit`，业务包据此分类，不依赖 Provider 实现。文案是 `runtime.generation_messages` 的 `input_source_model_too_large` 与 `input_source_face_limit_alternative`，缺省时退回原有文案。
 - 减面结果不能接 Tripo 绑骨：两个绑骨的 `source_task` 只列文生、图生 Offering，官方页也只写生成任务。

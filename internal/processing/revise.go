@@ -431,10 +431,6 @@ func (s *Service) validateRevisedChain(ctx context.Context, plan *Plan, steps []
 		if !ok || !offering.Enabled || offering.Domain != generation.DomainProcessing {
 			return ErrInvalid
 		}
-		if err := chain.check(offering); err != nil {
-			return err
-		}
-		chain = chain.after(offering, step.Input)
 		if first {
 			input, err := buildInput(offering, source, plan.SourceAssetID, s.sourcePreference, step.Input)
 			if err != nil {
@@ -449,6 +445,12 @@ func (s *Service) validateRevisedChain(ctx context.Context, plan *Plan, steps []
 		} else if _, err := generation.BindProjectedModelSource(offering, previous); err != nil {
 			return ErrInvalid
 		}
+		// Only for a step that takes the model at all: fewer faces do not make
+		// another service's result fit.
+		if err := chain.check(offering); err != nil {
+			return err
+		}
+		chain = chain.after(offering, step.Input)
 		previous = offering
 	}
 	return nil

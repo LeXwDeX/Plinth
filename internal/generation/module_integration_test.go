@@ -2067,7 +2067,8 @@ func (a *taskDependencyAdapter) Start(
 		a.sawResolvedDependency = exists &&
 			dependency.TaskID != "" &&
 			dependency.Capability == generation.Rigging &&
-			dependency.UpstreamJob.RemoteID == "rigging-remote"
+			dependency.UpstreamJob.RemoteID == "rigging-remote" &&
+			json.Valid(dependency.Input)
 		if !a.sawResolvedDependency {
 			return generation.Observation{}, errors.New("missing resolved dependency")
 		}

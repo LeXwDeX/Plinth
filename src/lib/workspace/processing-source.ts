@@ -19,6 +19,8 @@ export interface ProcessingSourceTask {
   upstream_job_gone?: boolean;
   /** The formats the Task lacks because a file is too large (#1395, #1467). */
   oversize_formats?: string[];
+  /** The parameters the Task ran on, as the server shows them to the owner; absent when it does not. */
+  parameters?: Record<string, unknown>;
 }
 
 /** The formats a succeeded Task lacks because its files are too large to save (#1395) or to export from (#1467). */
@@ -52,9 +54,22 @@ export type SourceParameter = OfferingWire['parameters'][number];
 /** The model the panel works on; `triangles` is what the stage measured, absent until it has (#93). */
 export type ProcessingSourceAsset = TrackedAsset & { triangles?: number };
 
-/** The model has more triangles than the step takes (#93). Unknown counts never refuse; the server measures again. */
-export function exceedsSourceModelLimit(offering: Pick<OfferingWire, 'source_model_limit'>, asset: Pick<ProcessingSourceAsset, 'triangles'>): boolean {
+/**
+ * The most triangles the step takes from this Task's model, 0 for no limit. Mirrors Go SourceModelLimit.TrianglesFor (#1495):
+ * a service that counts a quad as one face takes twice as many of a quad mesh, and an unknown mesh is not limited here.
+ */
+export function sourceTriangleLimit(offering: Pick<OfferingWire, 'source_model_limit'>, task: Pick<ProcessingSourceTask, 'parameters'>): number {
   const limit = offering.source_model_limit?.max_triangles ?? 0;
+  const parameter = offering.source_model_limit?.quad_parameter;
+  if (!parameter) return limit;
+  if (!task.parameters) return 0;
+  const quad = task.parameters[parameter] ?? false;
+  return typeof quad === 'boolean' ? limit * (quad ? 2 : 1) : 0;
+}
+
+/** The model has more triangles than the step takes (#93). Unknown counts never refuse; the server measures again. */
+export function exceedsSourceModelLimit(offering: Pick<OfferingWire, 'source_model_limit'>, task: Pick<ProcessingSourceTask, 'parameters'>, asset: Pick<ProcessingSourceAsset, 'triangles'>): boolean {
+  const limit = sourceTriangleLimit(offering, task);
   return limit > 0 && typeof asset.triangles === 'number' && asset.triangles > limit;
 }
 export type SourceParameterRole = 'task' | 'asset' | 'url';
@@ -134,7 +149,7 @@ export function chooseProcessingSource(
 ): ProcessingSource | null {
   // Only a task that ended in success has a result to process; the outcome is read from the Schema's task_states.
   if (!offering.available || findTaskState(states, task.state)?.outcome !== 'success' || asset.kind !== 'model' || !asset.id || !asset.url) return null;
-  if (exceedsSourceModelLimit(offering, asset)) return null;
+  if (exceedsSourceModelLimit(offering, task, asset)) return null;
   const taskParameter = offering.parameters.find((parameter) => sourceParameterRole(parameter) === 'task' && parameter.type === 'task');
   let taskExpired = false;
   if (taskParameter
@@ -310,7 +325,7 @@ export function processingPrerequisite(
   const available = offerings?.[capabilityID]?.filter((choice) => choice.available) ?? [];
   if (available.length === 0 || available.some((choice) => chooseProcessingSource(states, choice, source, asset))) return null;
   // Over a step's face limit only a step that sets how many faces it delivers helps (Remesh before UV unwrap, #93).
-  const needsFewerFaces = available.every((choice) => exceedsSourceModelLimit(choice, asset));
+  const needsFewerFaces = available.every((choice) => exceedsSourceModelLimit(choice, source, asset));
   const wanted = new Set(available.flatMap((choice) => choice.parameters
     .filter((parameter) => sourceParameterRole(parameter) === 'task')
     .flatMap((parameter) => parameter.task_capabilities ?? [])));
@@ -376,12 +391,15 @@ export function sourceRefusals(states: readonly TaskStateSchema[], offerings: re
   const refusals: SourceRefusal[] = [];
   for (const offering of offerings) {
     if (!offering.available || chooseProcessingSource(states, offering, task, asset, now)) continue;
-    if (exceedsSourceModelLimit(offering, asset)) {
-      refusals.push({ offering, kind: 'face_limit', limit: offering.source_model_limit!.max_triangles, faces: asset.triangles! });
-      continue;
-    }
     const assetParameter = offering.parameters.find((parameter) => sourceParameterRole(parameter) === 'asset' && parameter.type === 'asset'
       && !parameter.uploaded_model?.native_only);
+    // The face count is the reason only where fewer faces would help: a service that takes only its own tasks' models
+    // refuses another model whatever its count (#1495).
+    if (exceedsSourceModelLimit(offering, task, asset)
+      && (assetParameter || chooseProcessingSource(states, { ...offering, source_model_limit: undefined }, task, asset, now))) {
+      refusals.push({ offering, kind: 'face_limit', limit: sourceTriangleLimit(offering, task), faces: asset.triangles! });
+      continue;
+    }
     const expiredTask = offering.parameters.find((parameter) => sourceParameterRole(parameter) === 'task' && parameter.type === 'task'
       && (!parameter.task_capabilities?.length || parameter.task_capabilities.includes(task.capability))
       && task.provider_id === offering.provider_id && upstreamJobExpired(parameter, task, now));

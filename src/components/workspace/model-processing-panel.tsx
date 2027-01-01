@@ -65,7 +65,7 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   const [selected, setSelected] = useState<string[]>([]);
   const [values, setValues] = useState<Record<string, Record<string, unknown>>>({});
   const [actions, setActions] = useState<Record<string, string>>({});
-  // The service the person picked per capability; absent means the step's default.
+  // The service the person picked, or whose form they filled in, per capability; absent means the step's default.
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -88,7 +88,8 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
       provider_id: String(task.provider_id ?? ''), offering_id: projected.offeringId, state: projected.state, assets: projected.downloadables,
       created_at: typeof task.created_at === 'string' ? task.created_at : undefined,
       upstream_job_created_at: typeof task.upstream_job_created_at === 'string' ? task.upstream_job_created_at : undefined,
-      upstream_job_gone: task.upstream_job_gone === true, oversize_formats: oversizeFormats(task.notices) };
+      upstream_job_gone: task.upstream_job_gone === true, oversize_formats: oversizeFormats(task.notices),
+      parameters: (task.input as { parameters?: Record<string, unknown> } | undefined)?.parameters };
   }, { revalidateOnFocus: false });
   const tracked = source?.assets.find((candidate) => candidate.id === selection.assetId && candidate.kind === 'model') ?? null;
   // The triangles the stage measured on this model (every mesh instance in its scene), so a step over its face limit
@@ -191,6 +192,8 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
   const setValue = (step: (typeof steps)[number], name: string, value: unknown) => {
     const key = formKey(step.capability, step.offering.id);
     setValues((current) => ({ ...current, [key]: { ...current[key], [name]: value } }));
+    // A form that was filled in keeps its service: another default for a later step would drop these values unseen (#1493).
+    setChosen((current) => (current[step.capability] ? current : { ...current, [step.capability]: step.offering.id }));
   };
   const consentOf = (offering: (typeof steps)[number]['offering']) => panelFields(offering).filter((field) => field.name === offering.extra_credit_consent_parameter);
   const mayNeedConsent = (step: (typeof pricedSteps)[number]) => consentOf(step.offering).length > 0 && step.quote?.native_quote?.extra_amount !== '0';
@@ -514,7 +517,9 @@ export function ModelProcessingPanel({ selection }: { selection: CurrentObject }
                 {...processingUnavailableNotice(schema, step.blocked || !source || !asset ? { blocked: step.blocked, step: capability.id } : step.previous ? {
                   // #1493: the step before it runs; only its service's result does not fit here.
                   step: capability.id, previous: step.previous,
-                  refusals: sourceRefusals(schema.task_states, offerings?.[step.previous.capability] ?? [], source, asset),
+                  // Only the first step works on the current model; a later one takes the result before it.
+                  refusals: step.previous.capability === steps[0]?.capability
+                    ? sourceRefusals(schema.task_states, offerings?.[step.previous.capability] ?? [], source, asset) : [],
                 } : {
                   step: capability.id, size: asset.size,
                   refusals: sourceRefusals(schema.task_states, offerings?.[capability.id] ?? [], source, asset),

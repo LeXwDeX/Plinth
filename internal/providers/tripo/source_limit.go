@@ -16,7 +16,7 @@ import (
 // upstream job, so the judged file is the stored copy of that job's own result
 // (sourcemodel.UpstreamResults); the largest counts when there are several. What
 // the platform does not know refuses nothing: a result no longer stored, a file
-// it cannot open, a model it cannot count.
+// it cannot open, a model it cannot count, a mesh that may be made of quads.
 func (a *Adapter) validateSourceLimit(ctx context.Context, offering generation.Offering, owner generation.OwnerID, source generation.TaskDependency) error {
 	limit := offering.SourceModelLimit
 	if limit == nil {
@@ -38,7 +38,8 @@ func (a *Adapter) validateSourceLimit(ctx context.Context, offering generation.O
 				"Tripo 来源模型超过文件大小上限", fmt.Errorf("%w: at least %d bytes, limit %d", generation.ErrSourceOverLimit, size, limit.MaxBytes))
 		}
 	}
-	if limit.MaxTriangles <= 0 || a.inputAssets == nil {
+	maxTriangles := limit.TrianglesFor(source.Input)
+	if maxTriangles <= 0 || a.inputAssets == nil {
 		return nil
 	}
 	policy := modelinput.GeneratedPolicy()
@@ -56,12 +57,12 @@ func (a *Adapter) validateSourceLimit(ctx context.Context, offering generation.O
 			worst = profile
 		}
 	}
-	if !worst.ExceedsInstancedTriangles(limit.MaxTriangles) {
+	if !worst.ExceedsInstancedTriangles(maxTriangles) {
 		return nil
 	}
 	return inputRefusalWithCause(offering, schema.InputRefusalFaceLimit,
-		schema.InputRefusalValues{Faces: worst.InstancedTriangles, FaceLimit: limit.MaxTriangles, Alternative: limit.TriangleAlternative},
-		"Tripo 来源模型超过三角面上限", fmt.Errorf("%w: %d triangles, limit %d", generation.ErrSourceOverLimit, worst.InstancedTriangles, limit.MaxTriangles))
+		schema.InputRefusalValues{Faces: worst.InstancedTriangles, FaceLimit: maxTriangles, Alternative: limit.TriangleAlternative},
+		"Tripo 来源模型超过三角面上限", fmt.Errorf("%w: %d triangles, limit %d", generation.ErrSourceOverLimit, worst.InstancedTriangles, maxTriangles))
 }
 
 // upstreamSizeAtLeast is what the stored copy proves about the size of the
