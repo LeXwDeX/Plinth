@@ -114,6 +114,10 @@ type directPrepare struct {
 	// EditedPicture is the size of the first picture of a masked edit whose
 	// output size is to follow it (the external MCP, #1328); zero otherwise.
 	EditedPicture image.Point
+	// Verbatim freezes the input as it was written (the external MCP's
+	// call_service, #1496): no style lock, no purpose values, and a picture list
+	// longer than the service takes is refused instead of cut.
+	Verbatim bool
 }
 
 // directFailureKind says what stopped a direct prepare, so each caller words it
@@ -144,11 +148,12 @@ type directFailure struct {
 // prepareDirectInput freezes a direct request's input for the owner: the
 // session's style lock is merged into it (a project's pictures copied into the
 // owner's input assets), the session brief's purpose fills the parameters the
-// request left unset, and the kernel normalizes and freezes the result. It
+// request left unset (neither for a Verbatim request), and the kernel
+// normalizes and freezes the result. It
 // writes nothing to any response; a refusal comes back for the caller to word.
 func (s *Server) prepareDirectInput(ctx context.Context, owner generation.OwnerID, body directPrepare) (generation.PreparedInput, *directFailure) {
 	input := body.Input
-	if !body.StyleLockSkipped {
+	if !body.StyleLockSkipped && !body.Verbatim {
 		style := s.application.Chat.StyleLock
 		if s.chat != nil && chat.StyleLockAppliesToDirect(style, body.Capability) {
 			offeringID := body.OfferingID
@@ -205,7 +210,7 @@ func (s *Server) prepareDirectInput(ctx context.Context, owner generation.OwnerI
 	// (#295). The resolution is the business layer's, not the handler's.
 	reasons, sources := body.ParameterReasons, map[string]string(nil)
 	if offering, found := s.directOffering(body.Capability, body.OfferingID); found && s.chat != nil &&
-		offering.Capability == body.Capability {
+		!body.Verbatim && offering.Capability == body.Capability {
 		applied, applyErr := s.chat.ApplyPurposeToDirectInput(ctx, string(owner), body.SessionID,
 			offering, input, reasons)
 		switch {
@@ -234,7 +239,7 @@ func (s *Server) prepareDirectInput(ctx context.Context, owner generation.OwnerI
 		ParameterReasons: reasons, ParameterSources: sources,
 		// A direct request keeps the first reference pictures a single-picture
 		// model takes, as the Agent does, and is told so (#329 follow-up).
-		KeepFirstReferences: true,
+		KeepFirstReferences: !body.Verbatim,
 	})
 	if err != nil {
 		return generation.PreparedInput{}, &directFailure{kind: directRefused, err: err}

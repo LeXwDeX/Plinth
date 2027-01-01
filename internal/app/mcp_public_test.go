@@ -148,6 +148,76 @@ func TestMCPListenAddressIsValidated(t *testing.T) {
 	}
 }
 
+// The public address is checked at startup (#1496), and a refusal does not
+// repeat a password the value may hold.
+func TestMCPPublicURLIsValidated(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		url    string
+		reason string
+	}{
+		"empty is no public address": {"", ""},
+		"https":                      {"https://studio.example.test/mcp", ""},
+		"http with a port":           {"http://studio.example.test:8080/mcp", ""},
+		"a proxy prefix":             {"https://studio.example.test/plinth/mcp", ""},
+		"no scheme":                  {"studio.example.test/mcp", "http://"},
+		"a path":                     {"/mcp", "http://"},
+		"another scheme":             {"ftp://studio.example.test/mcp", "http://"},
+		"no host":                    {"https:///mcp", "主机名"},
+		"a password":                 {"https://me:hunter2@studio.example.test/mcp", "用户名或密码"},
+		"a query":                    {"https://studio.example.test/mcp?key=hunter2", "查询参数"},
+		"an empty query":             {"https://studio.example.test/mcp?", "查询参数"},
+		"a fragment":                 {"https://studio.example.test/mcp#a", "片段"},
+		"no path":                    {"https://studio.example.test", "/mcp"},
+		"another path":               {"https://studio.example.test/api", "/mcp"},
+		"part of a name":             {"https://studio.example.test/a/xmcp", "/mcp"},
+		"a closing slash":            {"https://studio.example.test/mcp/", "/mcp"},
+		"a double slash":             {"https://studio.example.test//mcp", "/mcp"},
+		"a dot segment":              {"https://studio.example.test/a/../mcp", "/mcp"},
+		"not a url":                  {"https://studio.example.test:port/mcp", "URL"},
+	} {
+		err := validMCPPublicURL(test.url, "/mcp")
+		if (err == nil) != (test.reason == "") || err != nil && (!strings.Contains(err.Error(), test.reason) ||
+			!strings.Contains(err.Error(), "MCP_PUBLIC_URL") || strings.Contains(err.Error(), "hunter2")) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	root := t.TempDir()
+	_, err := New(Config{
+		RuntimeSettings: map[string]string{"llm_model": "test-model"}, Environment: "development", Address: "127.0.0.1:0",
+		MCPPublicURL: "https://studio.example.test/other", DatabasePath: filepath.Join(root, "art-ai.db"), StorageRoot: filepath.Join(root, "storage"),
+		LegacyGeneratedImagesRoot: filepath.Join(root, "generated"), ProviderMode: "mock", AgentMode: "mock", AuthMode: "session",
+		SessionSecret: strings.Repeat("s", 32),
+		AdminUsername: "schema-admin", AdminPassword: "correct-horse", AdminName: "Schema 管理员", AdminEmail: "admin@example.test",
+	}, slog.New(slog.DiscardHandler))
+	if err == nil || !strings.Contains(err.Error(), "MCP_PUBLIC_URL") {
+		t.Fatalf("New = %v; a wrong public address stops the startup with its reason", err)
+	}
+}
+
+func TestMCPPublicURLComesFromTheRuntimeSetting(t *testing.T) {
+	t.Parallel()
+	catalogue, err := catalog.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	product := catalogue.Application()
+	config, err := loadConfigFromSchema(product, func(name string) string {
+		return map[string]string{"MCP_PUBLIC_URL": " https://studio.example.test/mcp ", "APP_ENV": "development"}[name]
+	})
+	if err != nil || config.MCPPublicURL != "https://studio.example.test/mcp" {
+		t.Fatalf("MCPPublicURL = %q err=%v", config.MCPPublicURL, err)
+	}
+	if config, err = loadConfigFromSchema(product, func(name string) string { return map[string]string{"APP_ENV": "development"}[name] }); err != nil || config.MCPPublicURL != "" {
+		t.Fatalf("unset MCPPublicURL = %q err=%v", config.MCPPublicURL, err)
+	}
+	// A Catalog from before the setting names no public address.
+	delete(product.Runtime.Configuration.Settings, "mcp_public_url")
+	if config, err = loadConfigFromSchema(product, func(name string) string { return map[string]string{"APP_ENV": "development"}[name] }); err != nil || config.MCPPublicURL != "" {
+		t.Fatalf("an older Catalog: MCPPublicURL = %q err=%v", config.MCPPublicURL, err)
+	}
+}
+
 func TestMCPListenAddressComesFromTheRuntimeSetting(t *testing.T) {
 	t.Parallel()
 	catalogue, err := catalog.LoadDefault()

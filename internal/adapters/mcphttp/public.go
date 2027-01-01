@@ -247,10 +247,18 @@ func (h *PublicHandler) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 		if h.policy.TasksExtension != "" {
 			capabilities["extensions"] = map[string]any{h.policy.TasksExtension: map[string]any{}}
 		}
+		// supportedVersions, ttlMs and cacheScope are required by the protocol, and
+		// it puts the server's name in _meta; the one beside it is for callers that
+		// already read it there (#1496).
+		server := map[string]string{"name": h.policy.ServerName, "version": "1"}
 		discovered := map[string]any{
-			"resultType":   "complete",
-			"serverInfo":   map[string]string{"name": h.policy.ServerName, "version": "1"},
-			"capabilities": capabilities,
+			"resultType":        "complete",
+			"supportedVersions": []string{h.policy.ProtocolVersion},
+			"capabilities":      capabilities,
+			"ttlMs":             0,
+			"cacheScope":        "private",
+			"_meta":             map[string]any{"io.modelcontextprotocol/serverInfo": server},
+			"serverInfo":        server,
 		}
 		if h.policy.Instructions != nil {
 			discovered["instructions"] = h.policy.Instructions(request)

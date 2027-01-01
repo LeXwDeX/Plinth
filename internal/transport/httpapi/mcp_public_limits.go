@@ -51,8 +51,8 @@ func (s *Server) mcpRateLimit() *catalog.AccessKeysRateLimitSchema {
 }
 
 // mcpClientBucket is the bucket the failed authentications of a request count
-// against: the TCP peer address (the listener trusts no proxy, see
-// MCPPublicHandler), an IPv6 address as its /64. It is never what the request says about itself, which is
+// against: the client address behind the trusted proxies (the TCP peer without
+// one, see MCPPublicHandler), an IPv6 address as its /64. It is never what the request says about itself, which is
 // all mcpClient.address reads: that one is for the audit.
 func mcpClientBucket(request *http.Request) string {
 	return rateLimitClientKey(requestPeerAddress(request))

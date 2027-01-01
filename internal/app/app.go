@@ -2306,7 +2306,13 @@ func newWithDependencies(config Config, logger *slog.Logger, overrides assemblyO
 	if err != nil {
 		return nil, err
 	}
+	if service := applicationSchema.MCPPublic; service != nil {
+		if err := validMCPPublicURL(config.MCPPublicURL, service.Path); err != nil {
+			return nil, err
+		}
+	}
 	api, err := httpapi.New(httpapi.Config{
+		MCPPublic:                         httpapi.MCPPublicRuntime{Listening: config.MCPPublicAddress != "", URL: config.MCPPublicURL},
 		MCPIdentity:                       mcpIdentity,
 		MCPStatus:                         mcpStatus,
 		MCPAssets:                         mcpAssets,
