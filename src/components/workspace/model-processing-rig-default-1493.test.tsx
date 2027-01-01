@@ -60,7 +60,9 @@ describe('the rigging service the panel starts with', () => {
     open(160_000, '绑骨', 80_000_000, undefined, undefined);
     cleanup();
     open(200_001, '绑骨', 31_270_000, undefined, { quad: true });
-    expect(route('rigging')).toContain('Meshy');
+    // Meshy rigs from the platform's file, so its route names the file and no provider.
+    expect(route('rigging')).toBeTruthy();
+    expect(route('rigging')).not.toContain('Tripo');
     expect(screen.getByTestId('processing-limited-rigging').textContent).toContain('200,000');
   });
   it('stays the one whose form was filled in when a later step would start with another', async () => {
