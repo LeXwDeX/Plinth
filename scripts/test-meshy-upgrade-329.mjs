@@ -588,7 +588,9 @@ async function checks(engine, browser, [width, height], locale) {
     assert(!(await page.locator('[data-testid=composer-send]').isDisabled()), 'the five-picture send is off');
     assert.equal(await page.locator('[data-testid=composer-reference-limit]').count(), 0,
       'a preserve-policy model showed the cut note instead of refusing');
-    const beforeTasks = (await sessionTasks(context, session.id)).length;
+    // The free local conversion of an earlier model may start at any moment; it is not this turn's.
+    const upstreamTasks = async () => (await sessionTasks(context, session.id)).filter((task) => !String(task.offering).startsWith('local/')).length;
+    const beforeTasks = await upstreamTasks();
     const beforePending = (await pendingApprovals(context, session.id)).length;
     await page.locator('[data-testid=studio-composer] textarea').fill('用这五张图生成一个 3D 模型');
     await page.locator('[data-testid=composer-send]').click();
@@ -614,7 +616,7 @@ async function checks(engine, browser, [width, height], locale) {
     }
     assert(!said.includes(field('chat.presentation.messages.generation_error', locale)),
       'the refusal rendered as the generic generation error');
-    assert.equal((await sessionTasks(context, session.id)).length, beforeTasks, 'the refused Agent step created a Task');
+    assert.equal(await upstreamTasks(), beforeTasks, 'the refused Agent step created a Task');
     assert.equal((await pendingApprovals(context, session.id)).length, beforePending, 'the refused Agent step created a pending approval');
     await shot(page, 'H-agent-refusal');
     return `${attachments.length} pictures preserved; ${locale} Schema refusal`;
