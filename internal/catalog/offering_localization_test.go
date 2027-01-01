@@ -52,7 +52,7 @@ func TestEnglishOfferingTextsCoverEveryOffering(t *testing.T) {
 		t.Fatal(err)
 	}
 	used := map[string]bool{}
-	collectChineseTexts(offerings, used)
+	collectChineseTexts(offerings, used, upstreamPromptKeys...)
 	if len(used) == 0 {
 		t.Fatal("default offerings have no Chinese copy to translate")
 	}

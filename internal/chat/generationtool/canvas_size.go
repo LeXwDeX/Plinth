@@ -442,7 +442,7 @@ func coveringValues(offering generation.Offering, width, height int) map[string]
 		if parameter.ImageSize == nil {
 			return nil
 		}
-		coveringWidth, coveringHeight, ok := parameter.ImageSize.Covering(int64(width), int64(height))
+		coveringWidth, coveringHeight, ok := schema.MaskedOutputSize(offering.ProviderOptions, *parameter.ImageSize, int64(width), int64(height))
 		if !ok {
 			return nil
 		}

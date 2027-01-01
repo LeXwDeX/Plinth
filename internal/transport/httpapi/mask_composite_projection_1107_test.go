@@ -30,7 +30,14 @@ func TestPublicOfferingsSayWhichModelsComposeAMask(t *testing.T) {
 		}
 	}
 	// The other Offering that declares it (GPT Image 2.5) is not enabled, so it is not listed.
-	if len(composing) != 1 || !composing["openai/gpt-image-2/image-to-image"] {
+	const gpt, qwen = "openai/gpt-image-2/image-to-image", "bailian/qwen-image-3.5/image-to-image"
+	if len(composing) != 2 || !composing[gpt] || !composing[qwen] {
 		t.Fatalf("offerings with mask_composite = %v", composing)
+	}
+	// #1483: only an Offering that sends its mask as a reference enlarges the answer.
+	for _, offering := range decoded.Offerings {
+		if enlarges := offering["mask_enlarge"] == true; enlarges != (offering["id"] == qwen) {
+			t.Errorf("%v mask_enlarge = %v", offering["id"], offering["mask_enlarge"])
+		}
 	}
 }

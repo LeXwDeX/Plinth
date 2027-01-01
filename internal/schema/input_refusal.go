@@ -53,6 +53,10 @@ const (
 	// the limit as stored, is over it once laid on the declared colour and
 	// encoded again (#1485); Label, Index, Size and Limit are filled.
 	InputRefusalImageFlattenedTooLarge InputRefusalReason = "input_image_flattened_too_large"
+	// InputRefusalMaskedPicture: the model has no output size of the shape of
+	// the picture a masked edit changes, so the result could not be put back
+	// onto it (#1483). RangeMaximum is the longest shape the model draws.
+	InputRefusalMaskedPicture InputRefusalReason = "input_masked_picture_shape"
 	// InputRefusalParameter: one declared input parameter has an invalid
 	// value; Label is its public Schema label.
 	InputRefusalParameter InputRefusalReason = "input_parameter_invalid"
@@ -183,6 +187,13 @@ func (messages ExecutionMessages) InputRefusal(reason InputRefusalReason, values
 			"{max_pixels}", strconv.FormatInt(values.MaxPixels, 10),
 			"{suggested_width}", strconv.FormatInt(width, 10), "{suggested_height}", strconv.FormatInt(height, 10),
 		}
+	case InputRefusalMaskedPicture:
+		template = messages.InputMaskedPictureShape
+		if values.Label == "" || values.Width <= 0 || values.Height <= 0 || values.RangeMaximum == "" {
+			return nil
+		}
+		pairs = []string{"{label}", values.Label, "{width}", strconv.FormatInt(values.Width, 10),
+			"{height}", strconv.FormatInt(values.Height, 10), "{max_ratio}", values.RangeMaximum}
 	case InputRefusalParameter:
 		template = messages.InputParameterInvalid
 		if values.Label == "" {

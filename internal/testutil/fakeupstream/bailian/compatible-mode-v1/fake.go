@@ -81,7 +81,7 @@ var endpoints = []fakeupstream.Endpoint{
 	{Method: "POST", Path: "/images/generations", Evidence: fakeupstream.EvidenceReal, Sample: "POST " + samplePrefix + "/images/generations",
 		DocURL: docsAPI, CheckedAt: docsChecked,
 		Note: "Three real answers of 2026-12-31 back this route, taken through a model gateway with the same OpenAI-compatible route (its upstream is Model Studio), not from the official address: a 2048x2048 force_rgba=true text-to-image, a 2688x1512 consistent_edit=true edit of one opaque reference, both b64_json, and the 400 for force_rgba with consistent_edit. They give the answer's keys, the 2K usage (input_image_type follows the output area, not the reference's size, and is present without a reference), that 400 word for word (its param is null), the RGBA PNG whose clear background keeps a purple colour at alpha 0 to 2, and the opaque RGB PNG. The gateway may have rewritten the 32 hex digits of x-request-id. " +
-			"Everything else is constructed: the request fields and their bounds, response_format=url, n above 1 and the 2250000-pixel boundary of the usage tiers follow the page (a real 1024x1536 edit was metered as 1k on both sides, not committed). The page documents a 400 for image null or an empty array, a string n, and a side over 8000 pixels; the other bounds are documented as limits only, so that they answer 400, and their wording and param, is constructed. A picture is drawn at the requested size (1024x1024 when size is omitted or auto, constructed: the real model picks one). A mask is taken and ignored, as in one real edit through the gateway (not committed; the gateway may have dropped the field). negative_prompt and stream are refused (the page gives negative_prompt to the 3.0 series only and documents no stream); prompt rewriting has no visible effect. Error codes, their status and message follow " + docsErrors + " (page updated 2026-12-29); where that page gives no status or no error.type, it is constructed. Retry-After on a 429 is constructed. Real pictures also carry an XMP chunk with the AIGC label, which the fake does not write. " + fakeupstream.RequestMarkNote},
+			"Everything else is constructed: the request fields and their bounds, response_format=url, n above 1 and the 2250000-pixel boundary of the usage tiers follow the page (a real 1024x1536 edit was metered as 1k on both sides, not committed). The page documents a 400 for image null or an empty array, a string n, and a side over 8000 pixels; the other bounds are documented as limits only, so that they answer 400, and their wording and param, is constructed. A picture is drawn at the requested size (1024x1024 when size is omitted or auto, constructed: the real model picks one). A mask is taken and ignored, as in one real edit through the gateway (not committed; the gateway may have dropped the field). A mask sent as the second reference, an opaque black and white picture of the first one's size that the prompt calls a mask, is followed, as in one real edit through the gateway (not committed): only its white area is painted and the rest comes back slightly redrawn, both constructed; any other second picture is an ordinary reference and is never refused. negative_prompt and stream are refused (the page gives negative_prompt to the 3.0 series only and documents no stream); prompt rewriting has no visible effect. Error codes, their status and message follow " + docsErrors + " (page updated 2026-12-29); where that page gives no status or no error.type, it is constructed. Retry-After on a 429 is constructed. Real pictures also carry an XMP chunk with the AIGC label, which the fake does not write. " + fakeupstream.RequestMarkNote},
 	{Method: "GET", Path: "/files/{name}", Evidence: fakeupstream.EvidenceConstructed, DocURL: docsAPI, CheckedAt: docsChecked,
 		Note: "Stands in for the signed result host, which is not part of the API. The page says a URL works for 24 hours and shows an Expires query; the 403 XML body of an expired URL is constructed in the shape of Alibaba Cloud OSS errors."},
 }
@@ -153,6 +153,7 @@ type fileState struct {
 	expiredIssues int
 	spec          fakeupstream.PictureSpec
 	weight        fakeupstream.PictureWeight
+	edit          *maskedEdit
 }
 
 type handler struct {
@@ -458,18 +459,19 @@ func (h *handler) answer(w http.ResponseWriter, r *http.Request, scenario fakeup
 		Prompt: request.prompt, Reference: reference,
 		Mark: fakeupstream.RequestMark([]byte(Model), []byte(request.prompt), references),
 	}
+	edit := readMaskedEdit(request)
 	weight := h.env.PictureWeightOf(r, request.prompt, request.width, request.height)
 	data := make([]any, 0, maxCount)
 	for index := range request.count {
 		spec.Variant = index
 		if request.urlAnswer {
-			id := h.keep(fileState{scenario: scenario, expiredIssues: fakeupstream.ExpiredIssues(r), spec: spec, weight: weight})
+			id := h.keep(fileState{scenario: scenario, expiredIssues: fakeupstream.ExpiredIssues(r), spec: spec, weight: weight, edit: edit})
 			data = append(data, map[string]any{"url": h.env.SignArtifactURL(
 				fmt.Sprintf("%s%s/files/%s.png?Expires=%d", h.env.ArtifactOriginFor(r), Prefix, id, time.Now().Unix()+artifactLifeSeconds),
 				scenario, h.env.IssueArtifactURLs(id))})
 			continue
 		}
-		file, err := fakeupstream.WeightedPicture(spec, weight)
+		file, err := edit.picture(spec, weight)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -504,7 +506,7 @@ func (h *handler) keep(state fileState) string {
 	defer h.mu.Unlock()
 	if h.kept += len(state.spec.Reference); h.kept > maxKeptReferences {
 		for id, file := range h.files {
-			file.spec.Reference = ""
+			file.spec.Reference, file.edit = "", nil
 			h.files[id] = file
 		}
 		h.kept = len(state.spec.Reference)
@@ -528,7 +530,7 @@ func (h *handler) getFile(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Request has expired.</Message></Error>`)
 		return
 	}
-	file, err := fakeupstream.WeightedPicture(state.spec, state.weight)
+	file, err := state.edit.picture(state.spec, state.weight)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

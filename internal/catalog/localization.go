@@ -405,13 +405,15 @@ func validateOfferingTexts(texts map[string]string) error {
 // ValidateOfferingLocalization checks every bundle's offering_texts against
 // the document's offerings (their generic JSON): a translation whose text no
 // offering uses any more is stale, and when coverage names "offerings" every
-// Chinese offering text needs a translation.
+// Chinese offering text needs a translation, except what only the model reads.
 func ValidateOfferingLocalization(localization *LocalizationSchema, offerings []any) error {
 	if localization == nil {
 		return nil
 	}
 	used := map[string]bool{}
 	collectChineseTexts(offerings, used)
+	shown := map[string]bool{}
+	collectChineseTexts(offerings, shown, upstreamPromptKeys...)
 	identifiers := offeringCopyIdentifiers(offerings)
 	covered := false
 	for _, path := range localization.Coverage {
@@ -431,7 +433,7 @@ func ValidateOfferingLocalization(localization *LocalizationSchema, offerings []
 			}
 		}
 		if covered {
-			for source := range used {
+			for source := range shown {
 				if _, exists := texts[source]; !exists {
 					missing = append(missing, source)
 				}
@@ -501,15 +503,21 @@ func offeringCopyIdentifiers(offerings []any) []string {
 	return machineOnlyOfferingCopyIdentifiers(identifiers)
 }
 
-func collectChineseTexts(node any, texts map[string]bool) {
+// upstreamPromptKeys are the provider_options whose text is sent to the model
+// with the prompt and shown to no one (#1483).
+var upstreamPromptKeys = []string{"prompt_wraps", "mask_reference"}
+
+func collectChineseTexts(node any, texts map[string]bool, except ...string) {
 	switch value := node.(type) {
 	case map[string]any:
-		for _, child := range value {
-			collectChineseTexts(child, texts)
+		for key, child := range value {
+			if !slices.Contains(except, key) {
+				collectChineseTexts(child, texts, except...)
+			}
 		}
 	case []any:
 		for _, child := range value {
-			collectChineseTexts(child, texts)
+			collectChineseTexts(child, texts, except...)
 		}
 	case string:
 		if chineseTextCharacter.MatchString(value) {

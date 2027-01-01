@@ -460,6 +460,10 @@ type ExecutionMessages struct {
 	// is over the byte limit once alpha_flatten was applied (#1485): {label},
 	// {index} (its place in the parameter), {size} and {limit}.
 	InputImageFlattenedTooLarge string `json:"input_image_flattened_too_large,omitempty"`
+	// InputMaskedPictureShape is the refusal for a masked edit of a picture whose
+	// shape the model cannot draw (#1483): {label}, {width}, {height} and
+	// {max_ratio}, the longest side the model draws for a short side of 1.
+	InputMaskedPictureShape string `json:"input_masked_picture_shape,omitempty"`
 	// InputParameterInvalid is the refusal for one input parameter with an
 	// invalid value; {label} is the parameter's public Schema label.
 	// InputParametersInvalid is the same refusal when no public label exists.
@@ -749,6 +753,8 @@ type ImageProtocol struct {
 	PromptWraps []PromptWrap `json:"prompt_wraps,omitempty"`
 	// MaskComposite is nil when a masked result is delivered as answered.
 	MaskComposite *MaskComposite `json:"mask_composite,omitempty"`
+	// MaskReference is nil when the mask is sent as the mask parameter's own field.
+	MaskReference *MaskReference `json:"mask_reference,omitempty"`
 	Response      struct {
 		ImagesPath       string `json:"images_path"`
 		DefaultMediaType string `json:"default_media_type"`

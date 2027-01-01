@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -143,8 +144,8 @@ func TestCanvasArtboardBackgroundIsTransparentAndValidated(t *testing.T) {
 // #687: the inpaint dialog previews the picture the model receives. A masked edit is sent with
 // background=opaque, so its reference is flattened over alpha_flatten.background_color; the preview colour
 // must be that same colour. Every Offering that takes a mask (enabled or not, so one switched on later does
-// not fall back to the distorted path #687 fixed) forces background=opaque when a mask is present, wraps the
-// prompt for the masked area, and flattens its reference over the preview colour.
+// not fall back to the distorted path #687 fixed) forces background=opaque when a mask is present (or refuses a
+// transparent one, where the mask is a reference picture and the vendor excludes it, #1483), wraps the prompt for the masked area, and flattens its reference over the preview colour.
 func TestInpaintReferencePreviewMatchesTheMaskedOfferingFlatten(t *testing.T) {
 	taskCatalog, err := LoadDefault()
 	if err != nil {
@@ -196,6 +197,13 @@ func maskedOfferingProblems(offering schema.Offering, preview string) []string {
 		}
 		if parameter.Semantic == "reference-image" && parameter.AlphaFlatten != nil && strings.EqualFold(parameter.AlphaFlatten.BackgroundColor, preview) {
 			flattened = true
+		}
+	}
+	for _, rule := range offering.InputRules {
+		if slices.ContainsFunc(rule.ForbiddenWhen, present) && slices.ContainsFunc(rule.ForbiddenWhen, func(condition schema.ParameterCondition) bool {
+			return condition.Parameter == "background" && condition.Operator == "equals" && string(condition.Value) == `"transparent"`
+		}) {
+			forced = true
 		}
 	}
 	if !forced {

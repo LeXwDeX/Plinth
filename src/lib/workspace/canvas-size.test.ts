@@ -195,10 +195,10 @@ describe('the canvas is a ratio (#653)', () => {
 
 /** An Offering of the default Schema as GET /api/v1/offerings sends it (the parameters are serialised as declared). */
 function schemaOffering(id: string): OfferingWire {
-  const offering = (catalog.offerings as unknown as Array<{ id: string; parameters: unknown[]; provider_options?: { mask_composite?: unknown } }>).find((item) => item.id === id);
+  const offering = (catalog.offerings as unknown as Array<{ id: string; parameters: unknown[]; provider_options?: { mask_composite?: unknown; mask_reference?: unknown } }>).find((item) => item.id === id);
   if (!offering) throw new Error(`no offering ${id}`);
-  // /api/v1/offerings projects provider_options.mask_composite as this one word (#1107).
-  return { ...offering, available: true, mask_composite: offering.provider_options?.mask_composite !== undefined } as unknown as OfferingWire;
+  // /api/v1/offerings projects provider_options.mask_composite as this one word (#1107), and mask_reference as mask_enlarge (#1483).
+  return { ...offering, available: true, mask_composite: offering.provider_options?.mask_composite !== undefined, mask_enlarge: offering.provider_options?.mask_reference !== undefined } as unknown as OfferingWire;
 }
 
 describe('the output size a chat edit of one picture sends (#296)', () => {

@@ -86,6 +86,7 @@ func TestLoadTakesACatalogWithoutTheMaskedSizeNote(t *testing.T) {
 		for _, raw := range doc["offerings"].([]any) {
 			if options, ok := raw.(map[string]any)["provider_options"].(map[string]any); ok {
 				delete(options, "mask_composite")
+				delete(options, "mask_reference") // needs the composition (#1483)
 			}
 		}
 		raw, _ := json.Marshal(doc)
