@@ -152,14 +152,14 @@ func (executor *Executor) readsPartIn(text string, part int, picks func(numberMe
 }
 
 // declinedBefore reports a negation in the text of a clause before a name that
-// declines the name. after is the rest of that clause.
-func (executor *Executor) declinedBefore(before, after string) bool {
+// declines the name. rest is all the text after the name.
+func (executor *Executor) declinedBefore(before, rest string) bool {
 	at := lastWordEnd(before, executor.partNegations())
 	if at < 0 {
 		return false
 	}
 	between := before[at:]
-	if executor.sparesOthers(between, after) {
+	if executor.sparesOthers(between, rest) {
 		return false
 	}
 	if target := namedTarget.FindStringIndex(between); target != nil {
@@ -204,11 +204,7 @@ func (executor *Executor) modelDeclined(text, handle string) bool {
 			continue // Another model: @model12 is not @model1.
 		}
 		after := strings.TrimLeft(text[end:], " \u00a0\u3000")
-		clause := after
-		if cut := clauseEnd(after, clauseEnds); cut >= 0 {
-			clause = after[:cut]
-		}
-		if strings.HasPrefix(after, "#") || strings.HasPrefix(after, "的") || strings.HasPrefix(after, "'s") || !executor.declinedBefore(lastClause(text[:start]), clause) {
+		if strings.HasPrefix(after, "#") || strings.HasPrefix(after, "的") || strings.HasPrefix(after, "'s") || !executor.declinedBefore(lastClause(text[:start]), after) {
 			return false
 		}
 		declined = true
@@ -233,13 +229,13 @@ func (executor *Executor) partDeclinedAt(text string, mention numberMention, nex
 	has, clause := hasWord, before+" "+after
 	alone := next >= mention.end+len(after) // No other number is in this clause.
 	if has(clause, words.QuestionWords) {
-		return !alone || !executor.asksStateOnly(before, after) || !executor.requested(following)
+		return !alone || !executor.asksStateOnly(before, after) || executor.declinedBefore(before, rest) || !executor.requested(following)
 	}
 	// "3 号？" and "3 号是尾巴吗" ask; "能给 3 号换贴图吗？" asks for the step.
 	if asks = asks || strings.HasSuffix(strings.TrimSpace(after), "吗"); asks && (!has(clause, executor.chat.Processing.ModelStepWords) || executor.asksOutcome(clause)) {
 		return true
 	}
-	if executor.declinedBefore(before, after) {
+	if executor.declinedBefore(before, rest) {
 		return true
 	}
 	if end := next - mention.end; end < len(after) {
@@ -253,7 +249,7 @@ func (executor *Executor) partDeclinedAt(text string, mention numberMention, nex
 		if saysDegree(refused) {
 			return false // "3 号不要太亮" says how to do it.
 		}
-		if alone && (executor.isVerdict(negation) && strings.Trim(refused, "了 ") == "" || executor.refusesLook(negation, refused)) && executor.requested(following) {
+		if alone && (executor.isVerdict(negation) && strings.Trim(refused, "了 ") == "" && !executor.judgesChoice(before) || executor.refusesLook(negation, refused)) && executor.requested(following) {
 			return false // "3 号不对，重新贴图", "3 号不要金属感，换成木纹".
 		}
 		between := strings.TrimPrefix(strings.TrimSpace(after[:at]), "号")
@@ -274,7 +270,9 @@ func (executor *Executor) partDeclinedAt(text string, mention numberMention, nex
 		}
 		following = following[:end]
 	}
-	return executor.isRefusal(following) && !(executor.isVerdict(following) && executor.requested(later))
+	at, _ := firstWord(after, []string{"太", "too"})
+	dislikes := at < 0 || executor.degreeOfLook(after[at:]) // "太贵了，不行" is no remark on the result.
+	return executor.isRefusal(following) && !(dislikes && executor.isVerdict(following) && !executor.judgesChoice(before) && executor.requested(later))
 }
 
 func lastWordEnd(text string, words []string) int {

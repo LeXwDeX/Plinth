@@ -24,6 +24,9 @@ var partRequests = []string{
 	"3 号不行，重新贴图，不要金属感", "3 号不对，重新贴图，颜色深一点", "3 号不对，重新贴图，不要动形状", "3 号不对，重新贴图，其他部件不要动", "@model2#3 is wrong, retexture it", "part 3 is too dark, wrong, retexture it",
 	// A question about its state, then the request.
 	"@model2#3 为什么是灰色的？给它换个贴图", "3 号现在多少面？给它换个贴图", "why is @model2#3 grey? retexture it",
+	"3 号会不会太暗了，给它换贴图", "不要动整个模型只换 3 号的贴图", "但 3 号不对，重新贴图",
+	"不要改形状和其他部件只换 3 号的贴图",
+	"不要改形状给 3 号换贴图，颜色深一点", "不要改颜色把 3 号换成木纹", "3 号不对！重新贴图！", "部件3不对,重新贴图", "三号不对，帮我重新贴图", "PART 3 IS WRONG, RETEXTURE IT", "3 号太丑了，不行，重新贴图",
 }
 
 // None of these asks for the step on part 3 for certain: nothing is paid before
@@ -43,6 +46,22 @@ var noPartRequests = []string{
 	"3 号不要金属感，换成另一个", "3 号留着木纹，换贴图", "3 号不对，重新贴图，形状不对", "不要改形状要是 3 号换贴图", "不要改形状用 3 号的贴图", "3 号太暗了，不对？重新贴图",
 	// What the step would do, not a polite request for it.
 	"给 3 号换贴图会变形吗？", "给 @model2#3 换贴图会不会变形", "给 3 号换贴图会影响其他部件吗？", "if I retexture part 3 will it deform?",
+	"给 3 号换贴图会不会变形？给它换个贴图",
+	// The no is to part 3 after all: what the others are not to become, how much of it, or picking it.
+	"不要其他部件换成 3 号的贴图", "不要动其他部件改成 3 号那样", "不要改颜色换成 3 号那种", "不要动其他部件把它们换成 3 号的贴图", "不要整体换 3 号的贴图", "不要整个都换 3 号",
+	"用 3 号不对，重新贴图", "换 3 号不对，重新贴图", "用 3 号，不对，重新贴图", "不要动 3 号现在多少面？给它换个贴图",
+	// It goes on to what is joined.
+	"不要改形状和换 3 号的贴图", "不要改形状或换 3 号的贴图", "不要动其他部件或给 3 号换贴图", "不要动其他部件和改过的 3 号",
+	"不要改颜色再给 3 号换贴图", "不要改颜色然后给 3 号换贴图", "不要改形状就给 3 号换贴图", "不要动其他部件换 2 号和 3 号的贴图",
+	// What follows a request after a no holds it back, or asks.
+	"不要改形状给 3 号换贴图，先报价", "不要改形状给 3 号换贴图，等我确认", "不要改形状给 3 号换贴图之前问我", "不要改形状给 3 号换贴图？", "不要动其他部件只换 3 号，先别换",
+	"不要动其他部件只换 3 号的话会怎样", "不要动其他部件给 3 号换贴图就算了", "不要动其他部件只看 3 号", "don't touch the others but retexture @model2#3 later",
+	// The step was done, or the person does it.
+	"3 号不对，你重新贴图了", "3 号不对，换成木纹了", "3 号不对，我再重新贴图", "3 号不行，我给它换贴图", "part 3 is wrong, just retextured it",
+	// The choice of the part, the price or the haste is what is wrong.
+	"我选的 3 号不对，重新贴图", "选了 3 号不对，重新贴图", "换贴图 3 号不行，重新贴图", "using part 3 is wrong, retexture it", "2 号和 3 号不对，重新贴图",
+	"3 号太贵了，不行，重新贴图", "3 号不对，重新贴图，不要太贵", "3 号不对，重新贴图，不要这么急",
+	"3 号为什么要换贴图？换贴图", "3 号换贴图多少钱？换贴图", "3 号和其他部件多少面？换贴图", "尾巴和 3 号多少面？换贴图",
 }
 
 func TestARequestBesideANoOrAQuestionRuns_1487(t *testing.T) {
