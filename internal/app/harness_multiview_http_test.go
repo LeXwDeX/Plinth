@@ -59,7 +59,7 @@ func newMultiviewHTTP(t *testing.T) *multiviewHTTP {
 	runCtx, cancel := context.WithCancel(context.Background())
 	generationDone := make(chan error, 1)
 	go func() {
-		generationDone <- application.generation.Run(runCtx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 10})
+		generationDone <- application.generation.Run(runCtx, generation.CoordinatorConfig{PollEvery: 50 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 10})
 	}()
 	agentDone := make(chan error, 1)
 	go func() { agentDone <- application.chatAgent.Run(runCtx) }()
@@ -200,7 +200,7 @@ func (f *multiviewHTTP) assistantCalled(tool string) bool {
 // source), the pictures attached to the message are the Offering's reference
 // assets, in the order they were attached.
 func TestHarnessMultiviewOperationTakesThePicturesAttachedToTheMessage(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	f := newMultiviewHTTP(t)
 	var offering generation.Offering
 	for _, candidate := range f.app.generation.Offerings(generation.ImageTo3D) {
@@ -244,7 +244,7 @@ func TestHarnessMultiviewOperationTakesThePicturesAttachedToTheMessage(t *testin
 // #27 in free mode (no Feature saved): two views of one object reach the same
 // tool; a single picture still goes to the ordinary image-to-3D tool.
 func TestFreeModeMultiviewPicturesChooseTheMultiviewTool(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	f := newMultiviewHTTP(t)
 	frontID, frontURL := f.upload("front.png", 20)
 	backID, backURL := f.upload("back.png", 200)

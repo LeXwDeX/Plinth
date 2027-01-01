@@ -254,7 +254,7 @@ func TestAgentIncapableConnectionIsNotOfferedToSessions(t *testing.T) {
 // thinking level, the second the function_call with its function_call_output
 // on the same call_id.
 func TestSessionOnTheAstraConnectionRunsAnAgentTurnOnTheResponsesWire(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	gateway, log := loggedFake(t)
 	key := fakeUpstreamKeyPrefix + "test-key"
 	application := newAdminApplication(t, func(config *Config) {

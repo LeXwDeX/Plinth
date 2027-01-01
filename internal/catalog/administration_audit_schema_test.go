@@ -95,6 +95,7 @@ func TestDefaultCatalogOwnsAdministrationAuditLogContract(t *testing.T) {
 }
 
 func TestApplicationReturnsDefensiveAdministrationAuditLogClone(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -12,6 +12,7 @@ import (
 // #753: the shipped correction names the tool to call and how to go on when the
 // person was clear, in both languages; a Catalog without it still loads.
 func TestShippedNewBoardPictureCorrection_753(t *testing.T) {
+	t.Parallel()
 	app := shippedApplication(t)
 	const field = "chat.canvas_layers.new_picture_correction"
 	english := app.Localization.Bundles["en"].Fields[field]

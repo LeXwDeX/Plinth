@@ -6,6 +6,7 @@ import (
 )
 
 func TestTaskAssetPresentationRejectsMissingOrUnsafeContract(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*TaskHistoryAssetSchema){
 		"attachment title":        func(s *TaskHistoryAssetSchema) { s.Attachments.Title = "" },
 		"attachment role label":   func(s *TaskHistoryAssetSchema) { s.Attachments.RoleLabels["report"] = "" },

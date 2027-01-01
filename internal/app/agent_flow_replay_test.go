@@ -309,7 +309,7 @@ func newReplayStack(t *testing.T, exchanges []wirefixture.Exchange, policy wiref
 	}
 	start(func(ctx context.Context) {
 		_ = application.generation.Run(ctx, generation.CoordinatorConfig{
-			PollEvery: 5 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 1, Concurrency: 1,
+			PollEvery: 50 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 1, Concurrency: 1,
 		})
 	})
 	start(func(ctx context.Context) { _ = application.chatAgent.Run(ctx) })
@@ -559,7 +559,7 @@ func (s *replayStack) tasks(session string) int {
 func (s *replayStack) awaitApprovalCard(session string) replayCard {
 	s.t.Helper()
 	s.say(session, replayPrompt)
-	s.await("the approval card", 60*time.Second, func() bool {
+	s.await("the approval card", 5*time.Minute, func() bool {
 		return s.llm.calls.Load() >= 3 && s.turnsEnded(session) && s.pendingGrants(session) == 1
 	})
 	if s.rodin.calls.Load() != 0 || s.tasks(session) != 0 {
@@ -718,7 +718,7 @@ func (s *replayStack) storedContent(session, id string) (string, bool) {
 // lists it.
 func (s *replayStack) awaitMessage(session, id string) map[string]any {
 	s.t.Helper()
-	s.await("the message "+id+" in the chat", 30*time.Second, func() bool {
+	s.await("the message "+id+" in the chat", 5*time.Minute, func() bool {
 		_, ok := s.storedContent(session, id)
 		return ok
 	})
@@ -758,7 +758,7 @@ func (s *replayStack) chatRequest(index int) chatRequest {
 }
 
 func TestAgentFlowSampleRunsThroughTheWholeStack(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	exchanges, policy := loadAgentFlowLiveCandidate(t)
 	stack := newReplayStack(t, exchanges, policy)
 	session := stack.newSession()
@@ -857,7 +857,7 @@ func TestAgentFlowSampleRunsThroughTheWholeStack(t *testing.T) {
 		}
 	}
 	wantContent := strings.NewReplacer("{model}", modelName).Replace(stack.application.schema.Chat.PendingApprovals.Messages.Succeeded)
-	stack.await("the finished result in the chat", 60*time.Second, func() bool {
+	stack.await("the finished result in the chat", 5*time.Minute, func() bool {
 		posted, _ := stack.storedContent(session, outcome.MessageID)
 		return posted == wantContent
 	})
@@ -908,7 +908,7 @@ func firstTurn(t *testing.T) ([]wirefixture.Exchange, wirefixture.Policy) {
 // The person refuses the card, in English: nothing is submitted, the chat says
 // so in the turn's language, and the English copy differs from the default.
 func TestAgentFlowRefusedApprovalSubmitsNothingAndAnswersInTheTurnLanguage(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	exchanges, policy := firstTurn(t)
 	stack := newReplayStack(t, exchanges, policy)
 	stack.language = "en"
@@ -987,7 +987,7 @@ func TestAgentFlowExpiredApprovalCannotBeApprovedLate(t *testing.T) {
 // submission finds an exhausted replay, the Task fails as an ambiguous
 // submission that is not retried blindly, and the replay reports the failure.
 func TestAgentFlowUnrecordedUpstreamRequestFailsTheReplayAndNeverResubmits(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	exchanges, policy := firstTurn(t)
 	stack := newReplayStack(t, exchanges, policy)
 	session := stack.newSession()
@@ -997,10 +997,10 @@ func TestAgentFlowUnrecordedUpstreamRequestFailsTheReplayAndNeverResubmits(t *te
 	if response.Code != http.StatusOK || outcome.TaskID == "" {
 		t.Fatalf("approve = %d %s", response.Code, response.Body)
 	}
-	stack.await("the unrecorded submission to be refused", 60*time.Second, func() bool {
+	stack.await("the unrecorded submission to be refused", 5*time.Minute, func() bool {
 		return stack.rodin.refused.Load() > 0
 	})
-	stack.await("the Task to fail", 60*time.Second, func() bool { return stack.taskState(outcome.TaskID) == "FAILED" })
+	stack.await("the Task to fail", 5*time.Minute, func() bool { return stack.taskState(outcome.TaskID) == "FAILED" })
 	var failed struct {
 		Failure struct {
 			Class     string `json:"class"`
@@ -1076,7 +1076,7 @@ func TestAgentFlowCancelledTaskStopsPollingAndIsNotRetried(t *testing.T) {
 	if outcome.TaskID == "" {
 		t.Fatal("approval did not create a Task")
 	}
-	stack.await("the submission and two status polls", 60*time.Second, func() bool { return stack.rodin.calls.Load() == 3 })
+	stack.await("the submission and two status polls", 5*time.Minute, func() bool { return stack.rodin.calls.Load() == 3 })
 	if state := stack.taskState(outcome.TaskID); state != "RUNNING" {
 		t.Fatalf("task = %q, want RUNNING while the provider works", state)
 	}

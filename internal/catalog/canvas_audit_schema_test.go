@@ -190,6 +190,7 @@ func TestCanvasTextSizesAndLayerKeysAreSchemaDeclaredAndValidated(t *testing.T) 
 }
 
 func TestCanvasShortcutsTextAndNudgeAreSchemaDeclaredAndValidated(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -34,6 +34,7 @@ func mutateAgentToolParameters(t *testing.T, app *catalog.ApplicationSchema, nam
 // checked for valid JSON, and create_three_view's arguments follow the
 // three-view declaration.
 func TestChatToolParametersAreValidatedAtLoad(t *testing.T) {
+	t.Parallel()
 	property := func(document map[string]any, name string) map[string]any {
 		return document["properties"].(map[string]any)[name].(map[string]any)
 	}

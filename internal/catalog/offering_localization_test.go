@@ -86,6 +86,7 @@ func TestOfferingLocalizationRejectsMissingAndStaleTexts(t *testing.T) {
 }
 
 func TestOfferingTextsRejectPlaceholderDriftAndEmptyCopy(t *testing.T) {
+	t.Parallel()
 	application := cloneLocalization(t, defaultApplicationForLocalization(t))
 	application.Localization.Bundles["en"].OfferingTexts["Matting 返回未知批次状态 {status}"] = "Matting returned an unknown batch state"
 	if err := ValidateApplicationSchema(application); err == nil || !strings.Contains(err.Error(), "占位符") {
@@ -166,6 +167,7 @@ func TestLocaleTravelsInContext(t *testing.T) {
 }
 
 func TestPublicProjectionListsPersistedDefaultsInEveryLocale(t *testing.T) {
+	t.Parallel()
 	application := defaultApplicationForLocalization(t)
 	const key = "ui.canvas.layers.initial_name"
 	want := []string{application.Content.Messages[key], application.Localization.Bundles["en"].Messages[key]}

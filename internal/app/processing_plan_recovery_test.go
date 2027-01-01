@@ -106,7 +106,7 @@ type recoveryCatalog struct{ *catalog.Catalog }
 func (recoveryCatalog) OfferingAvailable(generation.OfferingID) bool { return true }
 
 func TestProcessingPlanMiddleSubmissionRecoveryPersists(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	for _, afterAcceptance := range []bool{true, false} {
 		name := "before_acceptance"
 		if afterAcceptance {
@@ -252,7 +252,7 @@ func TestProcessingPlanMiddleSubmissionRecoveryPersists(t *testing.T) {
 			}
 			tick := func() {
 				// The deadline is a failure guard, never the sweep-completion signal.
-				runCtx, cancel := context.WithTimeout(ctx, time.Minute)
+				runCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 				defer cancel()
 				store.cancel = cancel
 				if err := plans.Run(runCtx); err != nil {

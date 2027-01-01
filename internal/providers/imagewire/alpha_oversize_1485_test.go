@@ -156,6 +156,7 @@ func TestFlattenedJPEGPartIsNamedAfterItsFormat1485(t *testing.T) {
 // naming which picture it is and never the internal parameter; JPEG is not used
 // for a parameter that does not take it.
 func TestFlattenedPictureThatDoesNotFitIsRefusedInPlainWords1485(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

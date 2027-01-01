@@ -261,6 +261,7 @@ func TestWireCaptureDeferredFinalPolicyGuardsAndRelease(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"missing", "permissions", "oversized", "unknown-field", "trailing-json", "symlink", "keys-added", "keys-removed", "body-increased", "body-zero", "allowed-removed", "alias-changed", "unsafe-allowed", "unsafe-alias", "alias-chain", "disabled-allowed", "nested-unknown-sensitive", "unknown-value", "unknown-number", "unknown-key", "unknown-sensitive-key", "partial-sse", "pending", "late", "shutdown", "existing-policy", "policy-symlink", "existing-candidate", "public-run"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			worktree, root, m, env := wireCaptureDeferredFixture(t)
 			c, err := wireCapturePrepareFixture(t, worktree, root, m, env)
 			if err != nil {

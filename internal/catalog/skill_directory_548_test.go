@@ -72,6 +72,7 @@ func TestLegacySkillReadsDerivedSlugDescriptionAndStyleKind(t *testing.T) {
 // The directory refuses a system Skill without a valid standard name or a
 // description, and system lines that overflow their part.
 func TestSkillDirectoryValidatesSystemSkills(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

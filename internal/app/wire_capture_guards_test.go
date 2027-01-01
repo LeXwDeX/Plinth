@@ -97,6 +97,7 @@ func TestWireCaptureGuards(t *testing.T) {
 		{"missing frontend", func(m *wireCaptureManifest, _ map[string]string) { m.WebAssetsRoot = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			worktree, root, m, env := wireCaptureFixture(t)
 			tc.mutate(&m, env)
 			if _, err := wireCapturePrepareFixture(t, worktree, root, m, env); err == nil || strings.Contains(err.Error(), "abcdefg") {

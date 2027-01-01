@@ -14,7 +14,7 @@ import (
 // geometry 5) instead of a legacy credit estimate; approving it submits one
 // task whose input carries the card's consent and freezes the same quote.
 func TestMeshyNativeQuoteApprovalCardBindsTheGrant(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	stack := newExtraCreditStack(t)
 	stack.model = "meshy-7.5"
 	session := stack.newSession("manual")

@@ -3374,6 +3374,7 @@ func TestLoadRejectsInconsistentProviderCreditsMetered(t *testing.T) {
 }
 
 func TestLoadRequiresConsistentShortProviderLabel(t *testing.T) {
+	t.Parallel()
 	offering := func(id, model, label string, order int) string {
 		return fmt.Sprintf(`{
 			"id":%q,"revision":"1","provider_id":"p","provider_name":"P","provider_short_label":%q,
