@@ -16,6 +16,15 @@ describe('retiredModelSwitch (#329)', () => {
     expect(retiredModelSwitch(retired, 'meshy-7', choices)).toEqual({ from: 'Meshy 7', to: 'meshy-7.5', toName: 'Meshy 7.5' });
   });
 
+  it('moves a pick stored through the API as provider/model or as an Offering ID of the retired model (#1489)', () => {
+    const named = [{ ...retired[0], offering_ids: { 'text-to-3d': 'meshy/meshy-7/text-to-3d' } }];
+    const moved = { from: 'Meshy 7', to: 'meshy-7.5', toName: 'Meshy 7.5' };
+    expect(retiredModelSwitch(named, 'meshy/meshy-7/text-to-3d', choices)).toEqual(moved);
+    expect(retiredModelSwitch(named, 'meshy/meshy-7', choices)).toEqual(moved);
+    // The server moves only the ids the Schema names; any other is left, as the server leaves it.
+    expect(retiredModelSwitch(named, 'meshy/meshy-7/rigging', choices)).toBeNull();
+  });
+
   it('leaves an offered or unknown model alone', () => {
     expect(retiredModelSwitch(retired, 'meshy-7.5', choices)).toBeNull();
     expect(retiredModelSwitch(retired, 'meshy-3', choices)).toBeNull();

@@ -97,7 +97,8 @@ GRANDFATHERED = {
     # +0.4 KB: list replacement and refused cards, the card's model, the style Skill of three views (#1477, #1422, #1445, #1456).
     # +352 bytes: which answers pick a part and which refuse it (#1475, #1467, #1476, #1473), a product rule.
     # +386 bytes: what a Tripo result over 150 MB means for the person (#1467), a product rule.
-    "docs/product.md": (365986, 3238, 74),
+    # +295 bytes: what a session pinned for one capability shows (#1489) and a stopped plan that may end (#1490).
+    "docs/product.md": (366281, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).

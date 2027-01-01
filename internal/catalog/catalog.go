@@ -425,6 +425,7 @@ func Load(reader io.Reader) (*Catalog, error) {
 		sortOfferings(offerings)
 	}
 	result.sharedLists = sharedLists
+	result.nameRetiredOfferings(result.application.Runtime.Frontend.RetiredGenerationModels)
 	return result, nil
 }
 

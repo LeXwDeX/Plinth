@@ -14,9 +14,10 @@
  *  C. a session whose turn used Meshy 7 but holds no pick opens unpinned too (#1452);
  *  D. generating with Meshy 7.5 and Meshy T2.5 (public prepare → grant → submit) succeeds, and the chat with
  *     Meshy T2.5 picked runs a T2.5 task.
+ *     Paid extras (8K texture, Ultra geometry) are approved in the input, as the API requires.
  * #329 follow-ups (same run):
  *  E. with Meshy 7.5 picked, two attached pictures stay attached and the composer shows the Schema capacity notice
- *     without predicting which picture is used; one picture clears it; the chat's approval card shows the uploaded picture's thumbnail
+ *     (a short line, the capacity in its hint, #94) without predicting which picture is used; one picture clears it; the chat's approval card shows the uploaded picture's thumbnail
  *     (not the placeholder) and the approved task froze one picture;
  *     (dev-test follow-up E) the Agent's reply that brings the card, the card itself and the message that reports the
  *     finished model all say, in the Schema's reference-limit text, that only the first of the two pictures is used;
@@ -181,7 +182,10 @@ async function waitFor(fn, message, timeout = 30000) {
   }
 }
 
-/** A solid-colour 64×64 PNG, so two pictures differ by their bytes. */
+/**
+ * A 64×64 PNG with a coloured subject in the middle of a white ground, so two pictures differ by their bytes and pass
+ * the 3D source check (a picture of one colour has no subject and is refused before the approval card).
+ */
 function png([red, green, blue]) {
   const crcTable = Array.from({ length: 256 }, (_, n) => {
     let c = n;
@@ -207,8 +211,9 @@ function png([red, green, blue]) {
   header.writeUInt32BE(size, 4);
   header[8] = 8; header[9] = 2;
   const rows = Buffer.alloc((size * 3 + 1) * size);
+  const subject = (at) => at >= 12 && at < 52;
   for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) rows.set([red, green, blue], y * (size * 3 + 1) + 1 + x * 3);
+    for (let x = 0; x < size; x += 1) rows.set(subject(x) && subject(y) ? [red, green, blue] : [255, 255, 255], y * (size * 3 + 1) + 1 + x * 3);
   }
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
@@ -227,7 +232,11 @@ const referenceRefusalIn = (locale, actual = 5) => fill(field('runtime.generatio
 });
 const IMAGE_BASE = application.chat.context.image_index_base;
 // The composer states capacity before sending; the task API and ordinary-prefix results state the actual source.
-const pictureCapacityIn = (locale) => fill(field('runtime.generation_messages.reference_capacity', locale), { model: nameIn(LATEST_IMAGE.model_name, locale), count: 1, total: 2 });
+// #721: it also offers 用作多视角 and names the multiview model that would take both; which one leads is not this check's.
+const takesBoth = (item) => item.enabled && item.capability === 'image-to-3d' && item.id !== LATEST_IMAGE.id
+  && item.parameters.some((wire) => wire.semantic === 'reference-image' && wire.type === 'asset-array' && wire.max_items >= 2);
+const pictureCapacitiesIn = (locale) => catalogOfferings.filter(takesBoth).map((item) =>
+  fill(field('runtime.generation_messages.reference_capacity_multiview', locale), { model: nameIn(LATEST_IMAGE.model_name, locale), count: 1, total: 2, multiview: nameIn(item.model_name, locale) }));
 const pictureNoteIn = (locale) => fill(field('runtime.generation_messages.reference_limit_one', locale), { model: nameIn(LATEST_IMAGE.model_name, locale), count: 1, total: 2 });
 const finishedNoteIn = (locale) => fill(field('chat.pending_approvals.messages.succeeded_with_note', locale), { note: pictureNoteIn(locale) });
 // The turn's locale is frozen; the mock Agent repeats the Schema text for that locale in the reply that brings the card.
@@ -334,7 +343,7 @@ async function checks(engine, browser, [width, height], locale) {
   const LATEST_NAME = nameIn(LATEST.model_name, locale);
   const T25_NAME = nameIn(T25.model_name, locale);
   const PICTURE_NOTE = pictureNoteIn(locale);
-  const LIMIT_NOTICE = pictureCapacityIn(locale);
+  const LIMIT_NOTICES = pictureCapacitiesIn(locale);
   const MULTIVIEW_NAME = nameIn(MULTIVIEW.model_name, locale);
   const REFERENCE_REFUSAL = referenceRefusalIn(locale);
   const FINISHED_NOTE = finishedNoteIn(locale);
@@ -355,6 +364,9 @@ async function checks(engine, browser, [width, height], locale) {
   const step = (name, fn) => record(engine, viewport, locale, name, fn);
   const shot = (target, name) => target.screenshot({ path: path.join(OUT, `${engine}-${viewport}-${locale}-${name}.png`) });
   const session = await api(context, 'POST', legacy.chat_sessions, { title: `#329 ${engine} ${viewport} ${locale}` });
+  // A new session approves paid steps by itself; the card this script reads is only shown when the person decides.
+  await api(context, 'PUT', routes.chat_session_approval.replace('{sessionID}', encodeURIComponent(session.id)),
+    { [application.chat.api.fields.approval_mode]: 'manual' });
 
   await step('B: a leftover local pick of Meshy 7 is not taken into a session without a pick (#1452)', async () => {
     await openStudio(page, session.id);
@@ -412,7 +424,7 @@ async function checks(engine, browser, [width, height], locale) {
   await step('D: Meshy 7.5 and Meshy T2.5 generate through the public task path', async () => {
     const notes = [];
     for (const [capability, id, input] of [
-      ['text-to-3d', LATEST.id, { prompt: 'A small wooden stool' }],
+      ['text-to-3d', LATEST.id, { prompt: 'A small wooden stool', authorize_extra_credits: true }],
       ['text-to-3d', T25.id, { prompt: 'A small wooden stool', target_polycount: 8000 }],
     ]) {
       const taskID = await submit(context, session.id, capability, id, input);
@@ -432,8 +444,12 @@ async function checks(engine, browser, [width, height], locale) {
     await waitFor(async () => (await page.locator('[data-testid=composer-attachment-chip]').count()) === 2, 'two pictures are not attached');
     const limit = page.locator('[data-testid=composer-reference-limit]');
     await limit.waitFor({ timeout: 10000 });
-    const capacity = (await limit.innerText()).trim();
-    assert(capacity.includes(LIMIT_NOTICE), `capacity notice "${capacity}" lacks "${LIMIT_NOTICE}"`);
+    // #94: the line says it in a few words; the capacity itself is its hover hint and its accessible description.
+    const line = (await limit.locator('[data-testid=unavailable-label]').innerText()).trim();
+    assert.equal(line, fill(text('ui.unavailable.label', locale), { reason: text('ui.unavailable.reason.composer.reference_unused', locale) }));
+    const capacityText = async () => ((await limit.locator('[data-testid=unavailable-detail]').textContent()) ?? '').trim();
+    const capacity = await capacityText();
+    assert(LIMIT_NOTICES.includes(capacity), `capacity notice "${capacity}" is not the Schema's`);
     assert(!/(?:只用|使用|选用|采用)\s*第\s*(?:1|一)\s*张|only the first (?:is|will be) used/i.test(capacity), `composer predicts the first picture: ${capacity}`);
     assert(!(await page.locator('[data-testid=composer-send]').isDisabled()), 'the send is off');
     await shot(page, 'E-limit');
@@ -442,8 +458,8 @@ async function checks(engine, browser, [width, height], locale) {
     await limit.waitFor({ state: 'detached', timeout: 10000 });
     await composer.locator('input[type=file]').setInputFiles([{ name: 'view-2.png', mimeType: 'image/png', buffer: PICTURES[1] }]);
     await limit.waitFor({ timeout: 10000 });
-    assert((await limit.innerText()).includes(LIMIT_NOTICE), 'the capacity notice is gone');
-    return LIMIT_NOTICE;
+    assert.equal(await capacityText(), capacity, 'the capacity notice is gone');
+    return capacity;
   });
 
   await step('E: the approval card shows the uploaded picture and the task froze one picture', async () => {
@@ -491,7 +507,7 @@ async function checks(engine, browser, [width, height], locale) {
       assert(uploaded.ok(), `upload ${uploaded.status()} ${JSON.stringify(body)}`);
       ids.push(body.id);
     }
-    const prepared = await api(context, 'POST', routes.task_prepare, { session_id: session.id, capability: 'image-to-3d', offering_id: LATEST_IMAGE.id, input: { reference_assets: ids } });
+    const prepared = await api(context, 'POST', routes.task_prepare, { session_id: session.id, capability: 'image-to-3d', offering_id: LATEST_IMAGE.id, input: { reference_assets: ids, authorize_extra_credits: true } });
     // Note 99647: the task API and card report the actual ordinary-prefix source in the reader's language.
     assert.equal(prepared.reference_note, PICTURE_NOTE, `task API note ${prepared.reference_note}`);
     const refused = await context.request.fetch(`${BASE}${routes.task_prepare}`, { method: 'POST', headers: { Origin: BASE },
