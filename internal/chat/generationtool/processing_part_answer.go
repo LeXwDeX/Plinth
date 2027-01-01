@@ -228,7 +228,7 @@ func (executor *Executor) partDeclinedAt(text string, mention numberMention, nex
 	}
 	has, clause := hasWord, before+" "+after
 	alone := next >= mention.end+len(after) // No other number is in this clause.
-	if has(clause, words.QuestionWords) {
+	if has(clause, words.QuestionWords) && !executor.waivesPrice(clause) {
 		return !alone || !executor.asksStateOnly(before, after) || executor.declinedBefore(before, rest) || !executor.requested(following)
 	}
 	// "3 号？" and "3 号是尾巴吗" ask; "能给 3 号换贴图吗？" asks for the step.
@@ -447,11 +447,15 @@ func (executor *Executor) partsMeant(ctx context.Context, command chat.ToolComma
 // another part than they meant (#1475). "" lets it go on.
 func (executor *Executor) partQuestion(ctx context.Context, command chat.ToolCommand, arguments map[string]json.RawMessage, source generation.Task) string {
 	latest, options := executor.latestUserIndex(command.History, len(command.History)), command.Options
-	if latest < 0 || command.History[latest].ServerGenerated || options.PlanContinuation != "" || options.InputSource != "" {
+	if latest < 0 || command.History[latest].ServerGenerated || options.PlanContinuation != "" {
 		return ""
 	}
 	texts := executor.chat.Processing
 	origin, part, _ := executor.replyOrigin(ctx, command, arguments, source)
+	// A turn on the canvas picture can take its request back too.
+	if question := executor.withdrawnQuestion(ctx, command, origin, part); question != "" || options.InputSource != "" {
+		return question
+	}
 	if handle := handleOf(command, origin.ID); texts.PartDeclined != "" && executor.modelDeclined(command.History[latest].Content, handle) {
 		return executor.fillText(command, texts.PartDeclined, "{source}", handle)
 	}

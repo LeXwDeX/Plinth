@@ -1,0 +1,297 @@
+package generationtool
+
+import (
+	"context"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/LeXwDeX/Plinth/internal/chat"
+	"github.com/LeXwDeX/Plinth/internal/generation"
+	"github.com/LeXwDeX/Plinth/internal/processing"
+)
+
+// #1497: a request for a paid step that the same message takes back ("给 3 号换
+// 贴图，先别") or sets a condition on ("…，先报价"). It is read before the part is,
+// so a request on a whole model is covered too. The words are withdraw_words,
+// condition_words and hold_leads of chat.processing.part_answer.
+
+// maxHoldLeads bounds the words between a step and what holds it back, maxSteps
+// the steps read in one clause: a long run of one word would take minutes.
+const (
+	maxHoldLeads = 12
+	maxSteps     = 20
+)
+
+var (
+	// versionTarget is a model by its version, otherHandle one by any handle.
+	versionTarget = regexp.MustCompile(`3d\s*v[0-9]+`)
+	otherHandle   = regexp.MustCompile(`@([a-z]+)[0-9]+`)
+	// stepTarget is the model or part a clause names.
+	stepTarget = regexp.MustCompile(`@[a-z]+[0-9]*(?:\s*#\s*[0-9]+)?|3d\s*v[0-9]+|(?:第|#)?\s*[0-9]+\s*[号个]?`)
+	// asides are marks that set words apart without ending a clause elsewhere.
+	asides = strings.NewReplacer("（", "，", "）", "，", "(", "，", ")", "，", "…", "，", "—", "，", "：", "，", "~", "，", " - ", "，")
+)
+
+// withdrawnQuestion is the text that stops a paid step the person's latest
+// message holds back; "" lets it go on. The answer of a card is an option's label.
+func (executor *Executor) withdrawnQuestion(ctx context.Context, command chat.ToolCommand, source generation.Task, part int) string {
+	latest, template := executor.latestUserIndex(command.History, len(command.History)), executor.chat.Processing.PartDeclined
+	if template == "" || latest < 0 || command.History[latest].ServerGenerated || command.Options.PlanContinuation != "" {
+		return ""
+	}
+	handle := handleOf(command, source.ID)
+	held := executor.withdrawn(command.History[latest].Content, executor.stepModel(ctx, command, source.ID, command.History[latest].Content), part)
+	if !held && !executor.declinesHeld(ctx, command, source, part) || executor.answersCard(ctx, command) {
+		return ""
+	}
+	return executor.fillText(command, template, "{source}", partName(handle, part))
+}
+
+// calledModel is how a lower-case text may name the model a step is called on.
+type calledModel struct{ handle, version string }
+
+func (executor *Executor) stepModel(ctx context.Context, command chat.ToolCommand, id generation.TaskID, text string) calledModel {
+	model := calledModel{handle: strings.ToLower(handleOf(command, id))}
+	if versionTarget.MatchString(strings.ToLower(text)) {
+		model.version = executor.versionLabels(ctx, command.OwnerID, command.SessionID)[id]
+	}
+	return model
+}
+
+// declinesHeld reports a no, with or without a reason ("先别，太贵了"), to the
+// question about a request that the message before held back. One to a part is
+// read with the part (partQuestion), which the panel and the canvas turn do not reach.
+func (executor *Executor) declinesHeld(ctx context.Context, command chat.ToolCommand, source generation.Task, part int) bool {
+	if part > 0 && command.Options.Harness == nil && command.Options.InputSource == "" {
+		return false
+	}
+	latest := executor.latestUserIndex(command.History, len(command.History))
+	before := executor.latestUserIndex(command.History, latest)
+	if before < 0 || !executor.withdrawn(command.History[before].Content, executor.stepModel(ctx, command, source.ID, command.History[before].Content), part) ||
+		!slices.ContainsFunc(command.History[before+1:latest], func(message chat.Message) bool {
+			return slices.ContainsFunc(message.ToolCalls, func(call chat.ToolCall) bool { return call.TaskID == "" && call.Name == command.Call.Name })
+		}) || !executor.refuses(ctx, command, command.History[latest].Content) {
+		return false
+	}
+	// "等一下，还是换贴图吧" goes on.
+	return !slices.ContainsFunc(strings.FieldsFunc(answerText(command.History[latest].Content), func(mark rune) bool {
+		return strings.ContainsRune(clauseEnds, mark)
+	}), func(clause string) bool { return executor.asksAgain(strings.TrimSpace(clause)) })
+}
+
+// withdrawnRevision is withdrawnQuestion for a revision after which a plan has
+// paid steps to run. "绑骨不做了，继续" asks for the revision that skips that step.
+func (executor *Executor) withdrawnRevision(ctx context.Context, command chat.ToolCommand, plan processing.Plan, operation string, steps []processing.Step) (string, error) {
+	if !slices.ContainsFunc(steps, func(step processing.Step) bool {
+		return step.State != processing.Succeeded && step.State != processing.Skipped &&
+			slices.ContainsFunc(executor.availableOfferings(step.Capability), func(offering generation.Offering) bool {
+				return offering.ID == step.OfferingID && chargesForModel(offering)
+			})
+	}) {
+		return "", nil
+	}
+	if latest := executor.latestUserIndex(command.History, len(command.History)); operation == processing.OperationSkip && latest >= 0 {
+		text := answerText(command.History[latest].Content)
+		if end := clauseEnd(text, clauseEnds); end >= 0 {
+			clause := strings.TrimSpace(text[:end])
+			if at, _ := firstWord(clause, executor.requestSteps()); at >= 0 && executor.madeOf(clause[:at], executor.chat.Processing.PartAnswer.LeadWords) {
+				command.History = slices.Clone(command.History)
+				_, size := utf8.DecodeRuneInString(text[end:])
+				command.History[latest].Content = text[end+size:]
+			}
+		}
+	}
+	source, err := executor.gateway.Get(ctx, plan.OwnerID, plan.SourceTaskID)
+	if generation.IsCode(err, generation.ErrNotFound) {
+		// A later step runs on the result before it, whose source may be deleted.
+		source, err = generation.Task{ID: plan.SourceTaskID}, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return executor.withdrawnQuestion(ctx, command, source, assetPart(source, string(plan.SourceAssetID))), nil
+}
+
+// withdrawn reports a text that holds back the step it asks for. A condition
+// does wherever it stands; a withdrawal does until another request follows, and
+// only after something: "算了，用 Tripo" opens with one and goes on.
+func (executor *Executor) withdrawn(text string, model calledModel, part int) bool {
+	words := executor.chat.Processing.PartAnswer
+	if len(words.WithdrawWords)+len(words.ConditionWords) == 0 {
+		return false
+	}
+	text = asides.Replace(answerText(text))
+	held, whole := false, text
+	for first := true; text != ""; {
+		start := len(whole) - len(text)
+		clause, asks := text, false
+		if end := clauseEnd(text, clauseEnds); end >= 0 {
+			mark, size := utf8.DecodeRuneInString(text[end:])
+			clause, text, asks = text[:end], text[end+size:], mark == '？' || mark == '?'
+		} else {
+			text = ""
+		}
+		if clause = strings.TrimSpace(clause); clause == "" {
+			continue
+		}
+		earlier := whole[:start]
+		another := executor.namesAnotherTarget(clause, model, part)
+		opens := executor.holds(clause, words.ConditionWords, earlier, false, !another)
+		if asks && !another && !opens && endsWith(clause, words.ConditionWords) {
+			// "换成龙鳞贴图多少钱？", not "绑骨多少钱？".
+			_, step := firstWord(clause, executor.requestSteps())
+			opens = !executor.anotherStep(step, earlier)
+		}
+		if opens || executor.holdsAfterStep(clause, words.ConditionWords, earlier, first) {
+			return true
+		}
+		switch {
+		case another:
+		case executor.holdsAfterStep(clause, words.WithdrawWords, earlier, first),
+			(!first || strings.Trim(text, clauseEnds+" ") == "") && executor.holds(clause, words.WithdrawWords, earlier, false, true),
+			!first && executor.isRefusal(clause):
+			held = true
+		case held && !asks && executor.asksAgain(clause):
+			held = false
+		}
+		first = false
+	}
+	return held
+}
+
+// namesAnotherTarget reports a clause about another part or model than the called
+// one ("2 号先别动", "3D v2 先别动"). A picture is one too ("@img3 先别用"), unless
+// the clause asks for a step with it ("用 @img3 给它换贴图先别").
+func (executor *Executor) namesAnotherTarget(clause string, model calledModel, part int) bool {
+	if kind := otherHandle.FindStringSubmatch(model.handle); kind != nil && strings.Contains(clause, "@") && !mentions(clause, model.handle) {
+		named := otherHandle.FindAllStringSubmatch(clause, -1)
+		last := strings.LastIndex(clause, "@")
+		if slices.ContainsFunc(named, func(other []string) bool { return other[1] == kind[1] }) || !hasWord(clause[last:], executor.requestSteps()) {
+			return true
+		}
+	}
+	if model.version != "" && versionTarget.MatchString(clause) && !namesVersion(clause, model.version) {
+		return true
+	}
+	numbers := slices.DeleteFunc(executor.numbersIn(clause), func(mention numberMention) bool {
+		return !mention.clear && !mention.numbered && !mention.ordinal
+	})
+	return len(numbers) > 0 && !slices.ContainsFunc(numbers, func(mention numberMention) bool { return mention.number == part })
+}
+
+// holds reports a text that starts with one of the words, after nothing but
+// leads, the target and, behind a step, how it is to look. "先别动其他部件" and
+// "先别太亮" hold nothing back, nor does "先别绑骨" when the text before it
+// (earlier) asks for another step.
+func (executor *Executor) holds(text string, held []string, earlier string, afterStep, target bool) bool {
+	words := executor.chat.Processing.PartAnswer
+	leads := slices.Concat(words.HoldLeads, words.LeadWords)
+	if afterStep {
+		leads = slices.Concat(leads, words.LookWords, words.TailWords, words.PartWords, words.FollowWords, []string{"个"})
+	}
+	text = strings.TrimSpace(text)
+	for cut := 0; text != "" && cut <= maxHoldLeads; cut++ {
+		if rest, found := cutWord(text, held); found {
+			_, withdraws := cutWord(text, words.WithdrawWords)
+			// "加动画，先别加动画" takes back what it asked for.
+			if after, waived := cutWord(rest, words.WaiveWords); waived && !(withdraws && strings.Contains(earlier, strings.TrimSpace(strings.TrimSuffix(rest, after)))) {
+				return false
+			}
+			if withdraws && executor.isAnotherStep(rest, earlier) {
+				return false
+			}
+			kept, others := executor.cutKept(rest)
+			return !(executor.degreeOfLook(rest) || executor.isLook(rest) || others && kept == "")
+		}
+		if at := stepTarget.FindStringIndex(text); target && at != nil && at[0] == 0 {
+			text = strings.TrimSpace(text[at[1]:])
+		} else if rest, found := cutWord(text, leads); found {
+			text = rest
+		} else {
+			return false
+		}
+	}
+	return false
+}
+
+// holdsAfterStep is holds right after a step in the same clause ("换贴图先别").
+// A later clause that starts with another step is about that one ("…，绑骨先别做");
+// "…，换之前先问我" is about the one asked for.
+func (executor *Executor) holdsAfterStep(clause string, held []string, earlier string, first bool) bool {
+	words := executor.chat.Processing.PartAnswer
+	steps := slices.Concat(executor.requestSteps(), words.ChangeWords, words.KeptVerbs)
+	offset := 0
+	for range maxSteps {
+		at, step := firstWord(clause[offset:], steps)
+		if at < 0 {
+			return false
+		}
+		start := offset + at
+		if offset = start + len(step); endsWith(clause[:offset], words.WaiveWords) {
+			continue // "不管多少钱" names no step.
+		}
+		if (first || start > 0 || !executor.anotherStep(step, earlier)) && executor.holds(clause[offset:], held, earlier+clause[:offset], true, true) {
+			return true
+		}
+	}
+	return false
+}
+
+// isAnotherStep reports a text that only names a step the text before it does
+// not ask for ("绑骨" after "换贴图，先别").
+func (executor *Executor) isAnotherStep(text, earlier string) bool {
+	words := executor.chat.Processing.PartAnswer
+	for found := true; found; {
+		if rest, cut := cutWord(text, slices.Concat(words.LeadWords, []string{"做", "着"})); cut {
+			text = rest
+		} else {
+			found = false
+		}
+	}
+	at, step := firstWord(text, executor.requestSteps())
+	return at == 0 && executor.anotherStep(step, earlier) && executor.madeOf(text[len(step):], words.TailWords, []string{"了"})
+}
+
+// anotherStep reports a step that the text before it does not ask for, while it
+// asks for one. The ways to ask for a texture count as one step.
+func (executor *Executor) anotherStep(step, earlier string) bool {
+	words, steps := executor.chat.Processing.PartAnswer, executor.requestSteps()
+	texture := func(text string) bool {
+		return hasWord(text, slices.Concat(words.RedoWords, words.ChangeWords)) ||
+			slices.ContainsFunc([]string{"贴图", "材质", "纹理", "textur"}, func(word string) bool { return strings.Contains(text, word) })
+	}
+	if !hasWord(step, steps) || !hasWord(earlier, steps) && !texture(earlier) {
+		return false
+	}
+	return !containsWord(earlier, step) && !(texture(step) && texture(earlier))
+}
+
+// asksAgain reports a clause that asks for the step once more or picks its
+// target, in words the Catalog knows: "还是给 3 号换贴图吧", "3 号". "我确认了再换贴图"
+// still waits.
+func (executor *Executor) asksAgain(clause string) bool {
+	words := executor.chat.Processing.PartAnswer
+	rest := stepTarget.ReplaceAllString(clause, " ")
+	steps := slices.Concat(executor.requestSteps(), words.ChangeWords)
+	known := slices.Concat(steps, words.LeadWords, words.TurnWords, words.FollowWords, words.PartWords, words.TailWords, []string{"还是"})
+	if hasWord(rest, steps) {
+		known = slices.Concat(known, words.LookWords, words.KeptWords)
+	} else if rest == clause {
+		return false
+	}
+	return executor.madeOf(rest, slices.DeleteFunc(known, func(word string) bool { return slices.Contains(sequenceWords, word) }))
+}
+
+// waivesPrice reports a clause whose only question is waived: "换贴图多少钱都行".
+func (executor *Executor) waivesPrice(clause string) bool {
+	words := executor.chat.Processing.PartAnswer
+	at, price := firstWord(clause, words.ConditionWords)
+	if at < 0 {
+		return false
+	}
+	before, after := clause[:at], clause[at+len(price):]
+	_, waived := cutWord(after, words.WaiveWords)
+	return (waived || endsWith(before, words.WaiveWords)) && !hasWord(before+" "+after, words.QuestionWords)
+}

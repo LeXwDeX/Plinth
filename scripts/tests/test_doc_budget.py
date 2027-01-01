@@ -102,7 +102,8 @@ GRANDFATHERED = {
     # +329 bytes: what call_service does for an outside Agent (#1496), a product rule.
     # +545 bytes: what a masked redraw with Qwen-Image takes and costs (#1483), a product rule.
     # +64 bytes: what stops a Tripo step before it is paid for (#1495), a product rule.
-    "docs/product.md": (367403, 3238, 74),
+    # +197 bytes: a processing request taken back or under a condition asks first (#1497), a product rule.
+    "docs/product.md": (367600, 3238, 74),
     "docs/dev-acceptance-rules.md": (40960, 548, 1),
     "docs/fake-upstream-policy.md": (40960, 930, 2),
     # +798 bytes: the upgrade note of #1242 (a retired Catalog key, a new optional key and a new message).
@@ -169,7 +170,8 @@ GRANDFATHERED = {
     # +2616 bytes: the public address and the reverse proxy of the external MCP, with its upgrade note (#1496).
     # +533 bytes: the upgrade and rollback note of #1483 (what an older image does with the new keys).
     # +206 bytes: how a custom Catalog gets the overview of list_services, in the same upgrade note (#1496).
-    "docs/deployment.md": (204739, 1752, 40),
+    # +289 bytes: the upgrade note of #1497 (optional word lists older images refuse).
+    "docs/deployment.md": (205028, 1752, 40),
     # +3568 bytes: the section 本机轻量钩子 (#1232), written before this budget landed; its detail rules
     # are left to scripts/check-commit-message.py and no line of it is over LINE_CHARS.
     # +243 bytes: gate 12, the Go tests that skip themselves under -race, a new gate item (#1388).
@@ -302,7 +304,8 @@ GRANDFATHERED = {
     # +220 bytes: the two later codes of a TaskNotice, a pointer to 12 (#1467), a data contract.
     # +955 bytes: a request beside a no or a question (#1487), ending a plan stopped at a checkpoint (#1490), execution contracts.
     # +760 bytes: the mask sent as a reference picture and its turn to be encoded (#1483), an execution contract.
-    "docs/architecture/07-generation-processing.md": (1051686, 7256, 390),
+    # +909 bytes: a processing request taken back or under a condition (#1497), an execution contract.
+    "docs/architecture/07-generation-processing.md": (1052595, 7256, 390),
     # +1631 bytes: the counting rules and data flow of the provider status table (#1263).
     # +275 bytes: which failures decide a provider's state, and the records without a provider (#1289).
     # +1943 bytes: where Skill availability is decided, and how a picked instruction Skill reaches the Agent (#1447).

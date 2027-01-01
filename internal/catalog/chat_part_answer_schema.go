@@ -53,6 +53,22 @@ type PartRequestWords struct {
 	// would do ("换贴图会变形吗") and request nothing.
 	StateQuestions []string `json:"state_questions,omitempty"`
 	OutcomeWords   []string `json:"outcome_words,omitempty"`
+	WithdrawnWords
+}
+
+// WithdrawnWords read a request for a step, on a part or a whole model, that the
+// person takes back or sets a condition on (#1497). Without the first two lists
+// such a request runs.
+type WithdrawnWords struct {
+	// WithdrawWords after a request take it back until another one follows
+	// ("给 3 号换贴图，先别"). ConditionWords make it wait for the person wherever
+	// they stand ("先报价，再换贴图", "…，多少钱？"). HoldLeads may come before either.
+	// WaiveWords right before or after one leave the request as it is
+	// ("不管多少钱", "多少钱都行", "暂停键").
+	WithdrawWords  []string `json:"withdraw_words,omitempty"`
+	ConditionWords []string `json:"condition_words,omitempty"`
+	HoldLeads      []string `json:"hold_leads,omitempty"`
+	WaiveWords     []string `json:"waive_words,omitempty"`
 }
 
 // lists are the word lists by the name they have in the Catalog.
@@ -64,6 +80,7 @@ func (words ChatPartAnswerWords) lists() map[string][]string {
 		"kept_verbs": words.KeptVerbs, "kept_words": words.KeptWords, "other_words": words.OtherWords,
 		"part_turns": words.PartTurns, "look_words": words.LookWords, "look_negations": words.LookNegations, "tail_words": words.TailWords, "verdict_words": words.VerdictWords, "redo_words": words.RedoWords,
 		"change_words": words.ChangeWords, "lead_words": words.LeadWords, "state_questions": words.StateQuestions,
-		"outcome_words": words.OutcomeWords,
+		"outcome_words": words.OutcomeWords, "withdraw_words": words.WithdrawWords, "condition_words": words.ConditionWords,
+		"hold_leads": words.HoldLeads, "waive_words": words.WaiveWords,
 	}
 }
