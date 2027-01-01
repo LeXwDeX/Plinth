@@ -28,8 +28,8 @@
 | `gemini/generate-content-v1beta` | 2 | 9 | 3 | 14 | 2026-12-10 |
 | `jimeng/api-v3` | 5 | 10 | 0 | 15 | 2026-12-07 |
 | `matting/api-v1` | 3 | 7 | 0 | 10 | 2026-11-23 |
-| `bailian/compatible-mode-v1` | 3 | 7 | 0 | 10 | 2026-12-31 |
-| 合计 | 93 | 197 | 22 | 312 | 2026-12-31 |
+| `bailian/compatible-mode-v1` | 3 | 8 | 0 | 11 | 2026-12-31 |
+| 合计 | 93 | 198 | 22 | 313 | 2026-12-31 |
 
 「最近一次真实调用」取该版本 `real` 条目所引样本中最新的 `captured_at_utc`；未入库的真实观测不计入。
 
@@ -2765,7 +2765,17 @@
 - 依据：https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference（OpenAI 兼容：请求体（没有 mask 参数））
 - 核对日期：2026-12-31
 - 没有真实样本的原因：只有一次观测且没有留下可入库的样本
-- 备注：观测：mask 为 data URI、透明处为重绘区，答 200，圈内没有变化，改动落在别处。请求经模型网关，不排除网关先去掉了该字段，所以不能断定百炼直连时也忽略。Catalog 不提供 mask。同日对网关的 /images/edits（multipart）得到的 400 是网关自己的路由拒绝，不是百炼的回复，不作依据。
+- 备注：观测：mask 为 data URI、透明处为重绘区，答 200，圈内没有变化，改动落在别处。请求经模型网关，不排除网关先去掉了该字段，所以不能断定百炼直连时也忽略。平台不发 mask 字段，蒙版改作第二张参考图发送，见 bailian-compatible-mode-v1/mask-as-reference。同日对网关的 /images/edits（multipart）得到的 400 是网关自己的路由拒绝，不是百炼的回复，不作依据。
+
+#### `bailian-compatible-mode-v1/mask-as-reference` · artifact-shape · constructed
+
+- 端点：`POST /images/generations`
+- 行为：第二张参考图是第一张的蒙版时按蒙版改图：它不透明、只有黑白两色且两色都有、与第一张同尺寸，并且提示词含「蒙版」或 mask。结果按请求 size 画第一张图，只在白色区域画渐变，其余位置每通道偏离 1 至 2，用来检验平台合成。带 alpha、尺寸不同、含其他颜色或提示词没有提到蒙版时不报错，按普通多参考图出图，照常计量。蒙版计入 input_image_count。
+- 依据：2026-12-31 经模型网关的一次真实图生图观测（#1483），没有保留响应 JSON，未入库
+- 依据：https://help.aliyun.com/zh/model-studio/qwen-image-generation-and-editing-api-reference（OpenAI 兼容：image（多张参考图，提示词里按顺序指代；没有蒙版说明））
+- 核对日期：2026-12-31
+- 没有真实样本的原因：只有一次观测且没有留下可入库的样本；圈内画什么、圈外偏离多少由模型决定
+- 备注：观测：1024x1536、原图在前蒙版在后、consistent_edit=true、force_rgba=false 时，改动落在白色区域内。不合规的蒙版真实服务怎样理解没有试过，只知道它不校验；平台在提交前保证发出的蒙版合规。
 
 #### `bailian-compatible-mode-v1/consistent-edit-rgb` · request-validation · constructed
 

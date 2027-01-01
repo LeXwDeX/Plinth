@@ -407,9 +407,17 @@ func Build(ctx context.Context, request generation.StartRequest, resolver genera
 	if err := checkInputLimits(ctx, request.Offering, input, request.InputAssets, resolver); err != nil {
 		return nil, err
 	}
+	maskAsReference := maskReference(request.Offering, input, request.InputAssets, protocol)
+	references := 0
+	for _, p := range request.Offering.Parameters {
+		if p.Semantic == schema.SemanticReferenceImage {
+			references += len(request.InputAssets[p.Name])
+		}
+	}
 	for _, p := range request.Offering.Parameters {
 		value, exists := input[p.Name]
-		if !exists || p.Name == request.Offering.ExtraConsentParameter() || generation.ParameterOmitted(p, input) {
+		if !exists || p.Name == request.Offering.ExtraConsentParameter() || generation.ParameterOmitted(p, input) ||
+			maskAsReference != nil && p.Semantic == schema.SemanticMask {
 			continue
 		}
 		path := p.WireName
@@ -430,6 +438,14 @@ func Build(ctx context.Context, request generation.StartRequest, resolver genera
 			for index, asset := range assets {
 				if p.MaxBytes <= 0 {
 					return nil, fmt.Errorf("参数 %s 缺少资产大小约束", p.Name)
+				}
+				if maskAsReference != nil && index == 0 && p.Semantic == schema.SemanticReferenceImage {
+					edited, err := encodeEdited(ctx, request, input, p, resolver)
+					if err != nil {
+						return nil, err
+					}
+					values = append(values, dataURI(edited.mediaType, edited.picture), dataURI("image/png", edited.mask))
+					continue
 				}
 				data, err := readAsset(ctx, resolver, asset, p)
 				if err != nil {
@@ -466,6 +482,9 @@ func Build(ctx context.Context, request generation.StartRequest, resolver genera
 			value = expand(template, map[string]any{"$value": value})
 		}
 		if text, ok := value.(string); ok {
+			if maskAsReference != nil && p.Semantic == schema.SemanticPrompt {
+				text = numberPictures(*maskAsReference, references, strings.TrimSpace(text))
+			}
 			value = wrapPrompt(p, input, protocol.PromptWraps, text)
 		}
 		var err error

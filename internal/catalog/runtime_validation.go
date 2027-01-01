@@ -82,6 +82,7 @@ func validateRuntime(schema RuntimeSchema) error {
 		"input_image_too_large":           {messages.InputImageTooLarge, []string{"{label}", "{size}", "{limit}"}},
 		"input_image_flattened_too_large": {messages.InputImageFlattenedTooLarge, []string{"{label}", "{index}", "{size}", "{limit}"}},
 		"input_image_pixels":              {messages.InputImagePixels, []string{"{label}", "{width}", "{height}", "{max_pixels}", "{suggested_width}", "{suggested_height}"}},
+		"input_masked_picture_shape":      {messages.InputMaskedPictureShape, []string{"{label}", "{width}", "{height}", "{max_ratio}"}},
 		"input_parameter_invalid":         {messages.InputParameterInvalid, []string{"{label}"}},
 		"input_source_task_expired":       {messages.InputSourceTaskExpired, []string{"{label}"}},
 		"input_source_task_unsupported":   {messages.InputSourceTaskUnsupported, []string{"{label}"}},

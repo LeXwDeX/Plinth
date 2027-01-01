@@ -154,6 +154,8 @@ export interface OfferingWire {
   output_triangles?: { count_parameter: string; topology_parameter: string; triangles_per_face: Record<string, number> };
   /** #1107: a masked result is composed back onto its first picture, so a canvas turn with a selection keeps the canvas size. */
   mask_composite?: boolean;
+  /** #1483: also for a picture over the largest output size: the answer, at the largest legal size of its shape, is enlarged onto it. */
+  mask_enlarge?: boolean;
   /** #752: present only on an Offering that takes several views of one object; the one source the client reads. */
   multiview?: OfferingMultiviewWire;
 }

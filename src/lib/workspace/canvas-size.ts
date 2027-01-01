@@ -169,6 +169,23 @@ export function coveringSize(constraint: ImageSizeConstraintWire, canvas: Canvas
 }
 
 /**
+ * The largest legal size of the canvas's shape that is not above it (#1483, server: largestWithin), asked for by an
+ * Offering that enlarges the answer back onto a picture too large to be covered (mask_enlarge).
+ */
+function largestSizeWithin(constraint: ImageSizeConstraintWire, { width, height }: CanvasPixels): CanvasPixels | null {
+  if (width <= 0 || height <= 0) return null;
+  const long = Math.max(width, height);
+  const step = Math.max(constraint.multiple ?? 0, 1);
+  const limit = constraint.max_edge ? Math.min(long, constraint.max_edge) : long;
+  for (let edge = Math.floor(limit / step) * step; edge > 0; edge -= step) {
+    const other = Math.round(edge * Math.min(width, height) / long / step) * step;
+    const size = height > width ? { width: other, height: edge } : { width: edge, height: other };
+    if (imageSizeAllows(constraint, size.width, size.height)) return size;
+  }
+  return null;
+}
+
+/**
  * The value of one output-size parameter that comes closest to the canvas: the canvas size itself when the
  * parameter accepts it, else the candidate of the nearest shape and then the nearest area, in declared order on
  * a tie. Candidates are the declared options and, for a parameter that takes custom sizes, the canvas size
@@ -487,7 +504,8 @@ function maskedCanvasValues(offering: OfferingWire, canvas: CanvasPixels): Recor
   if (!offering.mask_composite || parameters.length === 0) return null;
   const values: Record<string, string> = {};
   for (const parameter of parameters) {
-    const size = parameter.image_size ? coveringSize(parameter.image_size, canvas) : null;
+    const sizes = parameter.image_size;
+    const size = sizes ? coveringSize(sizes, canvas) ?? (offering.mask_enlarge ? largestSizeWithin(sizes, canvas) : null) : null;
     if (!size) return null;
     values[parameter.name] = `${size.width}x${size.height}`;
   }

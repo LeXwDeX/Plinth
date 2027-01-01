@@ -768,6 +768,8 @@ location /mcp/ {
 
 **升级说明：写明部件时少问一次（#1487、#1490）。** 没有数据库迁移。`chat.processing.part_answer` 新增可选词表（`kept_verbs` 到 `outcome_words`），`question_words` 加了「会不会」。自定义 `CATALOG_FILE` 不改照常启动，仍按旧规则多问一次；要启用就照抄整段 `part_answer`。旧镜像不认识新词表，回滚须换回升级前的 Catalog。
 
+**升级说明：Qwen-Image 3.5 局部重绘（#1483）。** 没有数据库迁移。自定义 `CATALOG_FILE` 不改照常启动，这个模型仍不支持蒙版；要启用，连同译文照抄 `bailian/qwen-image-3.5/image-to-image` 整项，以及可选文案 `runtime.generation_messages.input_masked_picture_shape`（中英文）。回滚须换回升级前的 Catalog：旧镜像见到这条文案会拒绝启动，只见到 `provider_options.mask_reference` 则会忽略它，改发上游不生效的 `mask`，照样计费。
+
 **停服前核对：等待确认的步骤与在途任务（#1358）。** 每次更换 Catalog revision 都适用。升级前冻结、还没提交的步骤，新版会拒绝提交，不会扣费。加工计划、重试与再次生成由用户再点一次，按现价重新准备：价格没变就按批准方式执行，价格变了先显示现价，用户再点才提交；对话里的批准卡不能再批准，要重新发起。在服务仍运行时，按上文「发布前核对清单」的只读方式查：
 
 ```sql

@@ -78,7 +78,7 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 			return generation.Observation{}, err
 		}
 	} else {
-		body, err := imagewire.Build(ctx, request, a.inputs)
+		body, err := a.buildBody(ctx, request, protocol)
 		if err != nil {
 			return generation.Observation{}, encodeFailure(err)
 		}
@@ -147,8 +147,24 @@ func (a *Adapter) Start(ctx context.Context, request generation.StartRequest) (g
 	return generation.Observation{Phase: generation.UpstreamCompleted, Progress: 100, Artifacts: claims, DedupeKey: string(request.AttemptID) + ":completed"}, nil
 }
 
-// composeSlots bounds the masked edits composed at the same time in this
-// process (#1443). A composition holds several uncompressed copies of the
+// buildBody encodes a JSON request. An edit that sends its mask as a reference
+// decodes, scales and encodes a picture of up to alpha_flatten.max_pixels, so it
+// takes a composeSlots turn for that, given back before the request is sent
+// (#1483). One that is cancelled while it waits has sent nothing.
+func (a *Adapter) buildBody(ctx context.Context, request generation.StartRequest, protocol imagewire.Protocol) (map[string]any, error) {
+	if protocol.MaskReference != nil && imagewire.SendsMask(request, protocol) {
+		select {
+		case composeSlots <- struct{}{}:
+			defer func() { <-composeSlots }()
+		case <-ctx.Done():
+			return nil, failureWithRetry(generation.FailureTransport, "等待处理局部重绘图片时已取消或超时，尚未向上游提交", true)
+		}
+	}
+	return imagewire.Build(ctx, request, a.inputs)
+}
+
+// composeSlots bounds the masked edits composed, or encoded by buildBody, at the
+// same time in this process (#1443). A composition holds several uncompressed copies of the
 // picture: at GPT Image's largest size (8.3 megapixels) it peaked at 150 to
 // 330 MB, and eight at once, the coordinator's concurrency, at 2.6 GB.
 var composeSlots = make(chan struct{}, 2)

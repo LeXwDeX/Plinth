@@ -1925,6 +1925,7 @@
         "input_source_pixels": "来源图片为 {width}×{height}，超过最多 {max_pixels} 像素的限制；这一步没有提交，也没有扣积分。请换一张像素更少的图片。",
         "input_image_too_large": "「{label}」的文件为 {size}，超过当前模型的上限 {limit}；这一步没有提交，也没有扣积分。这是文件大小的问题，不是网络或服务异常，重试不能解决。请先压缩图片或缩小尺寸后再试；系统不会自动缩小图片。",
         "input_image_flattened_too_large": "「{label}」的第 {index} 张图片带透明背景，当前模型不收透明图，铺上底色并压缩后仍有 {size}，超过上限 {limit}；这一步没有提交，也没有扣积分。这是图片大小的问题，不是网络或服务异常，重试不能解决。请把这张图的宽高缩小后再试；系统不会自动缩小图片。",
+        "input_masked_picture_shape": "「{label}」要局部重绘的图片为 {width}×{height}，当前模型只能画长短边比不超过 {max_ratio}:1 的图，画完放不回原图；这一步没有提交，也没有扣积分。请把图片裁到这个比例以内，或换一个支持局部重绘的模型。",
         "input_image_pixels": "「{label}」的图片为 {width}×{height}，超过平台处理图片的上限 {max_pixels} 像素（这是平台本地的处理上限，不是模型的限制）；这一步没有提交，也没有扣积分。这是图片尺寸的问题，不是网络或服务异常，重试不能解决。请把图片缩小到 {suggested_width}×{suggested_height} 或更小后再试；系统不会自动缩小图片。",
         "input_parameter_invalid": "{label}的值无效；这一步没有提交，也没有扣积分。请检查后重试。",
         "input_parameters_invalid": "这次请求的输入参数无效；这一步没有提交，也没有扣积分。请检查后重试。",
@@ -23819,6 +23820,7 @@
             "runtime.generation_messages.input_source_pixels": "The source image is {width}×{height}, over the {max_pixels}-pixel limit. This step was not submitted and no credits were spent. Use an image with fewer pixels.",
             "runtime.generation_messages.input_image_too_large": "The {label} file is {size}, over this model's {limit} limit. This step was not submitted and no credits were spent. This is the file size, not a network or service problem, so retrying will not help. Compress the image or shrink its dimensions and try again; images are never shrunk automatically.",
             "runtime.generation_messages.input_image_flattened_too_large": "Image {index} of {label} has a transparent background, which this model does not take. Laid on a solid color and compressed it is still {size}, over the {limit} limit. This step was not submitted and no credits were spent. This is the image size, not a network or service problem, so retrying will not help. Shrink the image's width and height and try again; images are never shrunk automatically.",
+            "runtime.generation_messages.input_masked_picture_shape": "The {label} picture to repaint is {width}×{height}, but this model only draws pictures whose long side is at most {max_ratio} times the short side, so the result could not be put back onto it. This step was not submitted and no credits were spent. Crop the picture to within that ratio, or choose another model that supports local repainting.",
             "runtime.generation_messages.input_image_pixels": "The {label} image is {width}×{height}, over the platform's {max_pixels}-pixel image processing limit (a local limit of the platform, not a limit of the model). This step was not submitted and no credits were spent. This is the image size, not a network or service problem, so retrying will not help. Shrink the image to {suggested_width}×{suggested_height} or smaller and try again; images are never shrunk automatically.",
             "runtime.generation_messages.input_parameter_invalid": "{label} has an invalid value. This step was not submitted and no credits were spent. Check it and retry.",
             "runtime.generation_messages.input_parameters_invalid": "The input parameters for this request are invalid. This step was not submitted and no credits were spent. Check them and retry.",
@@ -25356,7 +25358,7 @@
             "阿里云百炼 千问图像生成与编辑 API（参数契约）": "Alibaba Cloud Model Studio Qwen image generation and editing API (parameter contract)",
             "阿里云百炼 错误码": "Alibaba Cloud Model Studio error codes",
             "描述要生成或修改的画面，支持中英文，官方推荐不超过 4500 Token。需要透明背景时，还要在提示词里写明哪些区域透明。": "Describe the picture to make or the change to apply, in Chinese or English; the vendor recommends at most 4500 tokens. For a transparent background, also state in the prompt which areas are transparent.",
-            "1 至 10 张，每张不超过 10 MB，宽高不超过 8000 像素，长短边比不超过 10:1。提示词里的图片序号对应这里的顺序。官方对每张参考图另外计费。": "1 to 10 images, each up to 10 MB, no side over 8000 pixels, long side at most 10 times the short side. Image numbers in the prompt follow this order. The vendor charges for each reference image as well.",
+            "1 至 10 张，每张不超过 10 MB，宽高不超过 8000 像素，长短边比不超过 10:1；局部重绘时蒙版占一张，最多 9 张，长短边比不超过 8:1。提示词里的图片序号对应这里的顺序，不用算上蒙版。官方对每张参考图另外计费，蒙版按一张参考图计费。": "1 to 10 pictures, each at most 10 MB, at most 8000 pixels wide or high, with a side ratio of at most 10:1; for a local repaint the mask takes one place, so at most 9 pictures, and the ratio is at most 8:1. Picture numbers in the prompt follow this order, without counting the mask. The vendor charges extra for each reference picture, and charges the mask as one.",
             "最高 2K：预设都是该比例接近上限（4194304 像素）的尺寸，也可以输入其他宽x高，总像素 262144 至 4194304，长短边比不超过 8:1。只发送明确的宽x高，画布按它的比例对齐，不使用由模型决定尺寸的 auto（#267）。": "Up to 2K: every preset is close to the ceiling (4194304 pixels) for its ratio. Another width x height also works, with 262144 to 4194304 total pixels and a long side at most 8 times the short side. Only an explicit width x height is sent and the canvas follows its ratio; auto, where the model picks the size, is not used (#267).",
             "选透明时直接输出带透明通道的 PNG；提示词里还要写明哪些区域透明。": "Transparent outputs a PNG with a real alpha channel directly; the prompt must also state which areas are transparent.",
             "持续编辑": "Consistent editing",
@@ -25367,9 +25369,12 @@
             "官方称能渲染数十种语言的文字，适合画面里带文字的图。": "The vendor says it renders text in dozens of languages, so it suits pictures that contain text.",
             "最高 2K（约 419 万像素，2048x2048），没有 4K 档。": "Up to 2K (about 4.19 million pixels, 2048x2048); there is no 4K tier.",
             "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元。": "The vendor charges CNY per picture (Beijing region, 2026-12-31): 0.08 for an output of up to 2.25 million pixels, 0.16 above that.",
-            "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元。": "The vendor charges CNY per picture (Beijing region, 2026-12-31): 0.08 for an output of up to 2.25 million pixels, 0.16 above that, plus 0.05 for each reference image.",
+            "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元，局部重绘的蒙版按一张参考图计费。": "The vendor charges CNY per picture (Beijing region, 2026-12-31): 0.08 for an output of up to 2.25 million pixels, 0.16 above that, plus 0.05 for each reference image; the mask of a local repaint is charged as one reference picture.",
             "不支持反向提示词参数。": "There is no negative prompt parameter.",
-            "不支持蒙版参数，局部修改要在提示词里写清位置。": "There is no mask parameter; for a local change, say where it is in the prompt.",
+            "透明区域为编辑区域；尺寸须与第一张参考图一致。蒙版作为一张参考图发送，官方按一张参考图计费。": "The transparent area is the area to edit; the size must match the first reference picture. The mask is sent as a reference picture, and the vendor charges it as one.",
+            "局部重绘时蒙版占一张参考图，最多再带 9 张参考图（含原图），这一步没有提交。请减少参考图后再试。": "For a local repaint the mask takes the place of one reference picture, so at most 9 references (the original included) fit beside it. This step was not submitted. Remove some references and try again.",
+            "局部重绘不能同时选透明背景，这一步没有提交。请把背景改回自动；原图没圈选的透明处会照样保留。": "A local repaint cannot be combined with a transparent background, so this step was not submitted. Set the background back to automatic; transparent parts of the original outside the selection are kept.",
+            "局部重绘时蒙版作为一张参考图发送，所以最多再带 9 张参考图（含原图）；这一步固定开启持续编辑，不能同时选透明背景，原图没圈选的透明处照样保留。": "For a local repaint the mask is sent as one reference picture, so at most 9 references (the original included) fit beside it. Consistent editing is always on for it and a transparent background cannot be chosen; transparent parts of the original outside the selection are kept.",
             "透明背景与持续编辑互斥（官方规定），只能开启一个。": "Transparent background and consistent editing exclude each other (vendor rule); only one can be on.",
             "每个任务 1 张。": "Each task makes one picture.",
             "透明背景与持续编辑不能同时开启（官方规定），这一步没有提交。请把背景改回自动，或关闭持续编辑。": "A transparent background and consistent editing cannot both be on (vendor rule), so this step was not submitted. Set the background back to Auto, or turn consistent editing off.",
@@ -29002,7 +29007,7 @@
     },
     {
       "id": "bailian/qwen-image-3.5/image-to-image",
-      "revision": "2026-12-31.1480.1",
+      "revision": "2027-01-01.1483.1",
       "provider_id": "bailian",
       "provider_name": "阿里云百炼",
       "provider_short_label": "BAILIAN",
@@ -29015,11 +29020,11 @@
         ],
         "weaknesses": [
           "最高 2K（约 419 万像素，2048x2048），没有 4K 档。",
-          "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元。"
+          "官方按张收人民币（北京地域，2026-12-31）：输出面积不超过 225 万像素每张 0.08 元，更大每张 0.16 元；每张参考图另收 0.05 元，局部重绘的蒙版按一张参考图计费。"
         ],
         "limitations": [
           "不支持反向提示词参数。",
-          "不支持蒙版参数，局部修改要在提示词里写清位置。",
+          "局部重绘时蒙版作为一张参考图发送，所以最多再带 9 张参考图（含原图）；这一步固定开启持续编辑，不能同时选透明背景，原图没圈选的透明处照样保留。",
           "透明背景与持续编辑互斥（官方规定），只能开启一个。",
           "每个任务 1 张。"
         ],
@@ -29117,7 +29122,7 @@
           },
           "semantic": "reference-image",
           "wire_name": "image",
-          "description": "1 至 10 张，每张不超过 10 MB，宽高不超过 8000 像素，长短边比不超过 10:1。提示词里的图片序号对应这里的顺序。官方对每张参考图另外计费。"
+          "description": "1 至 10 张，每张不超过 10 MB，宽高不超过 8000 像素，长短边比不超过 10:1；局部重绘时蒙版占一张，最多 9 张，长短边比不超过 8:1。提示词里的图片序号对应这里的顺序，不用算上蒙版。官方对每张参考图另外计费，蒙版按一张参考图计费。"
         },
         {
           "name": "size",
@@ -29204,6 +29209,15 @@
           "label": "持续编辑",
           "type": "boolean",
           "default": false,
+          "forced_when": [
+            {
+              "when": {
+                "parameter": "mask",
+                "operator": "present"
+              },
+              "value": true
+            }
+          ],
           "presentation": {
             "surface": "provider",
             "control": "boolean",
@@ -29273,9 +29287,51 @@
             }
           ],
           "fixed": true
+        },
+        {
+          "name": "mask",
+          "semantic": "mask",
+          "label": "局部编辑蒙版",
+          "description": "透明区域为编辑区域；尺寸须与第一张参考图一致。蒙版作为一张参考图发送，官方按一张参考图计费。",
+          "type": "asset",
+          "max_bytes": 4194304,
+          "media_types": [
+            "image/png"
+          ],
+          "extensions": [
+            "png"
+          ],
+          "wire_name": "mask",
+          "presentation": {
+            "surface": "provider",
+            "control": "asset"
+          }
         }
       ],
       "input_rules": [
+        {
+          "forbidden_when": [
+            {
+              "parameter": "background",
+              "operator": "equals",
+              "value": "transparent"
+            },
+            {
+              "parameter": "mask",
+              "operator": "present"
+            }
+          ],
+          "message": "局部重绘不能同时选透明背景，这一步没有提交。请把背景改回自动；原图没圈选的透明处会照样保留。",
+          "parameters": []
+        },
+        {
+          "max_total_items": 10,
+          "message": "局部重绘时蒙版占一张参考图，最多再带 9 张参考图（含原图），这一步没有提交。请减少参考图后再试。",
+          "parameters": [
+            "reference_assets",
+            "mask"
+          ]
+        },
         {
           "forbidden_when": [
             {
@@ -29309,6 +29365,23 @@
         "request_template": {
           "model": "$model",
           "n": 1
+        },
+        "prompt_wraps": [
+          {
+            "when": {
+              "parameter": "mask",
+              "operator": "present"
+            },
+            "template": "图1是原图，图2是图1的蒙版：白色为重绘区域，黑色为必须保持不变的区域。只在白色区域内按下面的要求修改，没有另外要求时画风与原图一致。\n要求：{prompt}\n输出完整的图1，不要输出蒙版。"
+          }
+        ],
+        "mask_composite": {
+          "background_tolerance": 12
+        },
+        "mask_reference": {
+          "numbering_template": "下面的要求按用户自己的图片编号，没有算上蒙版：{items}",
+          "numbering_item_template": "要求里的“图{number}”或“image {number}”是这里的第{position}张图；",
+          "picture_max_bytes": 52428800
         },
         "response": {
           "images_path": "data.*",

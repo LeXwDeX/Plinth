@@ -126,12 +126,17 @@ func TestMCPMaskedEditFollowsTheFirstPicture1328(t *testing.T) {
 		extraReference bool
 		size           string
 		composed       bool
+		service        string
 	}{
 		// 683 is no multiple of 16: the smallest legal size that shrinks to the picture.
 		{name: "no size", width: 1024, height: 683, size: "1056x704", composed: true},
 		{name: "no size, more references", width: 1024, height: 768, extraReference: true, size: "1024x768", composed: true},
 		{name: "the caller's size", width: 1024, height: 683, parameters: map[string]any{"size": "1024x1024"}, size: "1024x1024"},
 		{name: "no legal size covers it", width: 800, height: 200, size: "2880x2880"},
+		// #1483: a service whose upstream takes the mask as a reference picture,
+		// also for a picture over its largest size.
+		{name: "qwen", width: 1024, height: 683, extraReference: true, size: "1024x683", composed: true, service: "bailian/qwen-image-3.5/image-to-image"},
+		{name: "qwen over the largest size", width: 2560, height: 2048, size: "2289x1831", composed: true, service: "bailian/qwen-image-3.5/image-to-image"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			selection := image.Rect(test.width/4, test.height/4, test.width/2, test.height/2)
@@ -153,6 +158,9 @@ func TestMCPMaskedEditFollowsTheFirstPicture1328(t *testing.T) {
 			}
 			arguments := map[string]any{"prompt": "add a blue handle", "images": images, "mask": upload(mask, "mask.png"),
 				"idempotency_key": "masked-1328-" + strings.ReplaceAll(test.name, " ", "-")}
+			if test.service != "" {
+				arguments["service"] = test.service
+			}
 			if test.parameters != nil {
 				arguments["parameters"] = test.parameters
 			}

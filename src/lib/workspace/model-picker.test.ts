@@ -168,6 +168,16 @@ describe('inpaint input output size (#308)', () => {
     expect(buildInpaintInput({ ...gptInpaint, mask_composite: true }, 'edit', 'ref', 'mask', size)).toMatchObject({ size: value });
   });
 
+  // #1483: Qwen-Image takes the mask as a reference picture; nothing here knows the model.
+  it('reads Qwen-Image as a model that repaints, and asks for the largest size of a canvas it cannot cover', () => {
+    const entry = (catalog.offerings as unknown as OfferingWire[]).find((item) => item.id === 'bailian/qwen-image-3.5/image-to-image')!;
+    const qwen = { ...entry, available: true, mask_composite: true, mask_enlarge: true };
+    expect(buildModelPickerTable('image', { 'image-to-image': [qwen] }, null).maskModels).toEqual([qwen.model_name]);
+    expect(buildInpaintInput(qwen, 'edit', 'ref', 'mask', { width: 2048, height: 1365 })).toEqual({ prompt: 'edit', reference_assets: ['ref'], mask: 'mask', size: '2048x1365' });
+    expect(buildInpaintInput(qwen, 'edit', 'ref', 'mask', { width: 4096, height: 4096 })).toMatchObject({ size: '2048x2048' });
+    expect(buildInpaintInput({ ...gptInpaint, mask_composite: true }, 'edit', 'ref', 'mask', { width: 4096, height: 4096 })).toMatchObject({ size: '2880x2880' });
+  });
+
   it('keeps the nearest legal size for an Offering that does not compose', () => {
     expect(buildInpaintInput(gptInpaint, 'edit', 'ref', 'mask', { width: 2048, height: 1365 })).toMatchObject({ size: '1536x1024' });
   });

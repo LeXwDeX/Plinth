@@ -254,7 +254,7 @@ func (s *Service) Resolve(
 	for parameter, ids := range parameterIDs {
 		resolved[parameter] = make([]generation.InputAsset, 0, len(ids))
 		schema := parameterDefinition(offering.Parameters, parameter)
-		for _, id := range ids {
+		for index, id := range ids {
 			asset, exists := stored[id]
 			if !exists {
 				return nil, invalidReference(nil)
@@ -280,10 +280,14 @@ func (s *Service) Resolve(
 			if err := s.checkImageInput(ctx, schema, asset); err != nil {
 				return nil, err
 			}
-			if schema.MaxBytes > 0 && asset.Size > schema.MaxBytes {
+			limit := schema.MaxBytes
+			if edited := offering.EditedPictureMaxBytes(schema, values); index == 0 && edited > 0 {
+				limit = edited
+			}
+			if limit > 0 && asset.Size > limit {
 				return nil, s.refusal(s.messages.ParameterTooLarge,
 					fmt.Sprintf("输入资产参数 %q 超过大小上限", parameter),
-					sizeReplacements(schema, asset.Size, schema.MaxBytes)...)
+					sizeReplacements(schema, asset.Size, limit)...)
 			}
 			resolved[parameter] = append(resolved[parameter], asset)
 		}

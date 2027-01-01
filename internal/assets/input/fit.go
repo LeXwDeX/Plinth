@@ -205,6 +205,11 @@ func (s *Service) Fit(
 		replaced := false
 		for index, id := range ids {
 			asset, exists := stored[id]
+			if index == 0 && offering.EditedPictureMaxBytes(parameter, conditionValues) > 0 && imagefit.Accepts(parameter.MediaTypes, asset.MediaType) {
+				// The wire encodes this picture to fit; the result is composed onto
+				// the stored one, which a compressed copy would replace (#1483).
+				continue
+			}
 			if !exists || (budget <= 0 || asset.Size <= budget) && imagefit.Accepts(parameter.MediaTypes, asset.MediaType) {
 				continue
 			}
