@@ -228,6 +228,7 @@ func (h *autoPay) advance(id string) processing.Plan {
 // Item 24: the automatic plan is made, then a direct conversion of the same
 // format is submitted, and the plan waits in the queue over a restart.
 func TestQueuedAutomaticPlanAfterADirectConversion1345(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for name, tc := range map[string]struct {
 		end  func(*autoPay, generation.TaskID)
 		pays bool
@@ -296,6 +297,7 @@ func (h *autoPay) deleteAs(id generation.TaskID, capability generation.Capabilit
 // A queued automatic plan whose model the person deleted ends: it would
 // otherwise take one of the platform's few slots for good.
 func TestQueuedAutomaticPlanOfADeletedModelEnds1345(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAutoPay1345(t)
 	plan, made := h.scan()
 	if !made {
@@ -320,6 +322,7 @@ func TestQueuedAutomaticPlanOfADeletedModelEnds1345(t *testing.T) {
 // Item 25: the deleted Task is gone from every list, and still tells the
 // automatic completion that its conversion may have been charged.
 func TestAutomaticPlanAfterADeletedConversion1345(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		end  func(*autoPay, generation.TaskID)
 		pays bool
@@ -356,6 +359,7 @@ func TestAutomaticPlanAfterADeletedConversion1345(t *testing.T) {
 
 // The App wires the check into the plan worker.
 func TestAppJudgesAutomaticDeliverySteps1345(t *testing.T) {
+	t.Parallel()
 	stack := newExtraCreditStack(t)
 	if reflect.ValueOf(stack.application.processing).Elem().FieldByName("deliveryCheck").IsNil() {
 		t.Fatal("automatic delivery steps are submitted without a check")

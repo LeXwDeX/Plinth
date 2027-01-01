@@ -24,6 +24,7 @@ import (
 // shipped Offerings, the real Tripo adapter and the real kernel are used; only
 // the Rig's own upstream call is a synchronous fixture.
 func TestTripoRetargetFollowsTheSkeletonChoiceOfItsSource(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	shipped, err := catalog.LoadDefault()
 	if err != nil {

@@ -85,6 +85,16 @@ class IntegrityTest(unittest.TestCase):
         self.set_outputs(self.outputs + [{'role': 'model', 'variant': 'obj', 'minimum': 1}])
         self.assertEqual(self.codes(), gap)
 
+    def test_format_not_exported_needs_a_result_over_the_stated_limit(self):
+        self.set_outputs(self.outputs + [{'role': 'model', 'variant': 'obj', 'minimum': 1}])
+        self.db.execute('ALTER TABLE generation_attempts ADD COLUMN notices_json TEXT')
+        size = self.db.execute('SELECT size_bytes FROM generation_assets').fetchone()[0]
+        for limit, formats, expected in ((size - 1, ['obj'], []), (size, ['obj'], ['success_missing_required_output']),
+                                         (0, ['obj'], ['success_missing_required_output']), (size - 1, ['fbx'], ['success_missing_required_output'])):
+            notice = {'code': 'formats_source_oversize', 'formats': formats, 'limit_bytes': limit}
+            self.db.execute('UPDATE generation_attempts SET notices_json=?', (json.dumps([notice]),))
+            self.assertEqual(self.codes(), expected)
+
     def test_background_and_conditional_absence_and_failed_history(self):
         self.db.execute('DELETE FROM generation_assets')
         self.native.update(reference_count=0, blob_count=0)

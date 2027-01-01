@@ -24,6 +24,7 @@ func canceledCharge1345(t *testing.T, h *harness, id generation.TaskID) generati
 
 // #1345: what the stored Attempts prove about a canceled Task's charge.
 func TestCanceledChargeFollowsTheAttempts1345(t *testing.T) {
+	t.Parallel()
 	expect := func(t *testing.T, got, want generation.CanceledCharge) {
 		t.Helper()
 		if got != want {

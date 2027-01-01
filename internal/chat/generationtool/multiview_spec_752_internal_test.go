@@ -58,6 +58,7 @@ func historicalSnapshot(t *testing.T, offering generation.Offering) generation.O
 // for the declared Meshy, the undeclared Tripo and a historical Meshy snapshot
 // alike, and a plain or single-picture Offering stays out.
 func TestMultiviewReadersFollowTheNormalizedSpec(t *testing.T) {
+	t.Parallel()
 	product, meshy, tripo := loadMultiviewOfferings(t)
 	historical := historicalSnapshot(t, meshy)
 	multiview := product.Application().Chat.ThreeView.Multiview
@@ -95,6 +96,7 @@ func TestMultiviewReadersFollowTheNormalizedSpec(t *testing.T) {
 // keys. The declared Offering reads the first picture as the front and the
 // others as other views (#752 (a)), named "".
 func TestHistoricalOrderedSnapshotKeepsItsViewsByPosition(t *testing.T) {
+	t.Parallel()
 	product, meshy, _ := loadMultiviewOfferings(t)
 	historical := historicalSnapshot(t, meshy)
 	input := json.RawMessage(`{"reference_assets":["a","b","c"]}`)
@@ -143,6 +145,7 @@ func TestHistoricalOrderedSnapshotKeepsItsViewsByPosition(t *testing.T) {
 // The labelled Offering keeps reading the views the input names, or its
 // option order, and its option labels.
 func TestLabelledReferenceViewsAreUnchanged(t *testing.T) {
+	t.Parallel()
 	_, _, tripo := loadMultiviewOfferings(t)
 	views, ok := ReferenceViews(tripo, json.RawMessage(`{"reference_assets":["a","b"],"reference_views":["front","back"]}`))
 	if !ok || !reflect.DeepEqual(views, []string{"front", "back"}) {

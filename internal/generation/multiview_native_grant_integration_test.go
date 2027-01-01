@@ -18,6 +18,7 @@ import (
 // Use the real Generation freezer and persisted Grant reader: a hand-built
 // PreparedInput cannot authenticate a native quote's input hash.
 func TestMultiviewNativeQuoteBoundToRealPreparedGrant(t *testing.T) {
+	t.Parallel()
 	var raw map[string]any
 	if err := json.Unmarshal(catalogtest.DefaultCatalogBytes(t), &raw); err != nil {
 		t.Fatal(err)

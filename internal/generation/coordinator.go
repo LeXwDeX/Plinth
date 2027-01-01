@@ -1015,7 +1015,7 @@ func (m *Module) materialize(ctx context.Context, lease Lease) error {
 			SafeDetail: "资产落盘阶段缺少已完成的上游尝试",
 		}, "materialization.attempt_missing", nil)
 	}
-	if err := validateClaims(task.Offering.Outputs, lease.Claims); err != nil {
+	if err := validateClaims(withoutUnexported(task.Offering.Outputs, attempt.Notices), lease.Claims); err != nil {
 		return m.handleMaterializationFailure(ctx, lease, attempt, &Failure{
 			Class:      FailureIntegrity,
 			Retryable:  true,
@@ -1330,7 +1330,7 @@ func (m *Module) materialize(ctx context.Context, lease Lease) error {
 		}
 	}
 	skippedFormats := oversizeFormats(attempt.Notices)
-	if err := assignRequiredOutputs(withoutOversize(task.Offering.Outputs, skippedFormats), written); err != nil {
+	if err := assignRequiredOutputs(provenUnexported(withoutOversize(task.Offering.Outputs, skippedFormats), attempt.Notices, written), written); err != nil {
 		m.deleteAssets(ctx, written)
 		if contractedFailure == nil {
 			contractedFailure = &Failure{
@@ -1651,7 +1651,7 @@ func (m *Module) tryRefreshClaims(
 	}
 	if validateObservation(observation) != nil ||
 		observation.Phase != UpstreamCompleted ||
-		validateClaims(task.Offering.Outputs, observation.Artifacts) != nil {
+		validateClaims(withoutUnexported(task.Offering.Outputs, attempt.Notices), observation.Artifacts) != nil {
 		return nil, &Event{
 			TaskID: task.ID,
 			Type:   "materialization.claim_refresh_failed",

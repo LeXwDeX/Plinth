@@ -38,6 +38,7 @@ var shippedPreference = []string{"glb", "gltf", "fbx", "obj", "stl"}
 // the result happens to list first, and of the required files the one the
 // stage shows (GLB).
 func TestPrimaryModelAssetIsTheRequiredCharacterNotAnAttachedSkeleton(t *testing.T) {
+	t.Parallel()
 	primary, ok := PrimaryModelAsset(riggedResult(), shippedPreference)
 	if !ok || primary.ID != "rigged_character_glb_url" {
 		t.Fatalf("primary = %q, %v; want the required rigged character GLB", primary.ID, ok)
@@ -49,6 +50,7 @@ func TestPrimaryModelAssetIsTheRequiredCharacterNotAnAttachedSkeleton(t *testing
 }
 
 func TestPrimaryModelAssetKeepsTheVariantPreferenceAmongRequiredFiles(t *testing.T) {
+	t.Parallel()
 	task := Task{ID: "meshy71", State: TaskSucceeded, Assets: []Asset{
 		{ID: "3mf", Role: "model", Variant: "3mf", MediaType: "application/zip", Required: true, Ordinal: 1, StorageKey: "k"},
 		{ID: "fbx", Role: "model", Variant: "fbx", MediaType: "application/octet-stream", Required: true, Ordinal: 2, StorageKey: "k"},
@@ -67,6 +69,7 @@ func TestPrimaryModelAssetKeepsTheVariantPreferenceAmongRequiredFiles(t *testing
 // A step that takes any saved file of the source binds the main model first;
 // an attachment is used only when the main model does not fit.
 func TestBindModelSourcePrefersTheMainModelOverAttachments(t *testing.T) {
+	t.Parallel()
 	offering := modelSourceOffering(Parameter{Name: "source_asset", Type: "asset", Semantic: schema.SemanticSourceAsset, MaxBytes: 200_000_000})
 	binding, err := BindModelSource(offering, riggedResult(), "", shippedPreference)
 	if err != nil || binding.AssetID != "rigged_character_glb_url" {

@@ -30,6 +30,7 @@ func (h *processingHarness) answerOnlyCard(cards []chat.Choice, repo interface {
 }
 
 func TestProcessingChoiceCardSetsChoiceOpenedWhilePending_832(t *testing.T) {
+	t.Parallel()
 	h, repo := choiceHarness(t, "auto")
 	call := `{"step":"mesh-segmentation","source_task_id":"rodin-1"}`
 	result := h.runCall("call-card", "process_model", call)
@@ -46,6 +47,7 @@ func TestProcessingChoiceCardSetsChoiceOpenedWhilePending_832(t *testing.T) {
 }
 
 func TestSourceProviderExplanationCardSetsChoiceOpenedWhilePending_832(t *testing.T) {
+	t.Parallel()
 	h, repo := sourceProviderHarness(t, "auto")
 	call := `{"step":"rigging","source_task_id":"tripo-p2","use_default_offering":true}`
 	result := h.runCall("call-card", "process_model", call)
@@ -64,6 +66,7 @@ func TestSourceProviderExplanationCardSetsChoiceOpenedWhilePending_832(t *testin
 // (the orchestrator test pins that). Only a replay of the first call (a turn
 // resumed after a restart) finds its card superseded and does not set it.
 func TestTwoProcessingCardsOfOneReplySupersedeEachOther_832(t *testing.T) {
+	t.Parallel()
 	h, _ := choiceHarness(t, "auto")
 	call := `{"step":"mesh-segmentation","source_task_id":"rodin-1"}`
 	first := h.runCall("call-1", "process_model", call)

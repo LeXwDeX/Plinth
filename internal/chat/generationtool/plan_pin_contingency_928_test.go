@@ -30,6 +30,7 @@ import (
 // model_argument in a custom Catalog, the only shape that reads this pin: the
 // shipped Catalog runs rigging through process_model, which never reads it.
 func TestPlanContinuationPinsAContingencyOnlyCapabilityToOneService(t *testing.T) {
+	t.Parallel()
 	const (
 		offeringA = "vendor-a/default/text-to-3d"
 		offeringB = "vendor-b/default/text-to-3d"

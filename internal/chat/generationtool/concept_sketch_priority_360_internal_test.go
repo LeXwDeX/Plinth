@@ -43,6 +43,7 @@ func buildInputValues(t *testing.T, executor *Executor, command chat.ToolCommand
 // or the Agent's remembered setting ask for four. A non-sketch call keeps the
 // ordinary layer order.
 func TestConceptSketchOverridesBeatThePanelAndAgentLayers(t *testing.T) {
+	t.Parallel()
 	executor := &Executor{chat: catalog.ChatSchema{ConceptDirections: catalog.ChatConceptDirectionsSchema{
 		Enabled: true, SketchTool: "create_concept_sketch", MaxCount: 4,
 		ParameterOverrides: map[string]map[string]json.RawMessage{
@@ -82,6 +83,7 @@ func TestConceptSketchOverridesBeatThePanelAndAgentLayers(t *testing.T) {
 // the Offering here is test-local) turns image-set generation off and carries no
 // max_images, whatever the panel or the Agent set.
 func TestConceptSketchCarriesNoImageSetCountOfAGroupOffering(t *testing.T) {
+	t.Parallel()
 	executor := &Executor{chat: catalog.ChatSchema{ConceptDirections: catalog.ChatConceptDirectionsSchema{
 		Enabled: true, SketchTool: "create_concept_sketch", MaxCount: 4,
 		ParameterOverrides: map[string]map[string]json.RawMessage{
@@ -124,6 +126,7 @@ func TestConceptSketchCarriesNoImageSetCountOfAGroupOffering(t *testing.T) {
 // #360: the remembered store keeps both layers. A person's user-only value
 // applies; a stale Agent value for the same parameter does not.
 func TestUserOnlyTaskImageCountsFollowThePersonNotTheAgent(t *testing.T) {
+	t.Parallel()
 	panel := map[string]json.RawMessage{"n": json.RawMessage(`2`)}
 	executor := &Executor{
 		offeringParameters: func(_, _, _ string) map[string]json.RawMessage {
@@ -159,6 +162,7 @@ func TestUserOnlyTaskImageCountsFollowThePersonNotTheAgent(t *testing.T) {
 // #360: set_params without an offering id merges Agent values into the turn
 // options; a user-only parameter must not take them.
 func TestAgentMergedOptionsCannotRaiseTheTaskImageCount(t *testing.T) {
+	t.Parallel()
 	executor := &Executor{}
 	offering := sketchOffering("openai/gpt-image-2/text-to-image", countParameter("user"))
 	command := chat.ToolCommand{

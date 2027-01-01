@@ -13,19 +13,27 @@ import (
 
 // #1395: a format the task did not save for its size is not converted by the
 // Agent either: the run would be charged and give a file of the same size.
-func oversizeTask1395(id, provider string, variants ...string) generation.Task {
+func oversizeTask1395(id, provider, code string, variants ...string) generation.Task {
 	task := modelTask(id, "owner-a", "session-a", provider, generation.TextTo3D, variants...)
-	task.Notices = []generation.TaskNotice{{Code: "formats_oversize", Formats: []string{"3mf", "usdz"}}}
+	task.Notices = []generation.TaskNotice{{Code: code, LimitBytes: 150000000, Formats: []string{"3mf", "usdz"}}}
 	return task
 }
 
 func TestConvertModelFormatRefusesASkippedFormat1395(t *testing.T) {
+	t.Parallel()
+	// #1467: the same holds when the model was too large to export from.
+	for _, code := range []string{"formats_oversize", "formats_source_oversize"} {
+		t.Run(code, func(t *testing.T) { convertRefusesASkippedFormat1395(t, code) })
+	}
+}
+
+func convertRefusesASkippedFormat1395(t *testing.T, code string) {
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
 	h, _ := convertHarness(t, product)
-	h.gateway.tasks["tripo-1"] = oversizeTask1395("tripo-1", "tripo", "glb")
+	h.gateway.tasks["tripo-1"] = oversizeTask1395("tripo-1", "tripo", code, "glb")
 	result, _ := h.run("convert_model_format", `{"source_task_id":"tripo-1","format":"3mf"}`)
 	if !result.NoSubmission || h.gateway.submitCount != 0 || len(h.gateway.frozen) != 0 {
 		t.Fatalf("submits=%d frozen=%+v result=%+v", h.gateway.submitCount, h.gateway.frozen, result)
@@ -45,6 +53,7 @@ func TestConvertModelFormatRefusesASkippedFormat1395(t *testing.T) {
 }
 
 func TestProcessingPlanDoesNotConvertASkippedFormat1395(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		steps   string
 		refused bool
@@ -57,7 +66,7 @@ func TestProcessingPlanDoesNotConvertASkippedFormat1395(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newAgentPlanHarness(t, "auto", false)
-			h.processingHarness.gateway.tasks["model-1"] = oversizeTask1395("model-1", h.meshy, "glb", "fbx")
+			h.processingHarness.gateway.tasks["model-1"] = oversizeTask1395("model-1", h.meshy, "formats_source_oversize", "glb", "fbx")
 			result, err := h.executor.Execute(context.Background(), h.command(`{"source_task_id":"model-1","steps":[`+test.steps+`]}`), nil)
 			if err != nil {
 				t.Fatal(err)
@@ -75,6 +84,7 @@ func TestProcessingPlanDoesNotConvertASkippedFormat1395(t *testing.T) {
 // The Agent reads why a paid GLB was not saved, not the class text that offers a
 // free fetch with the same end.
 func TestOversizeFailureText1395(t *testing.T) {
+	t.Parallel()
 	message := func(key string) string { return "text of " + key }
 	failure := &generation.Failure{Class: generation.FailureIntegrity, Reason: generation.FailureReasonModelTooLarge}
 	if text := generationtool.OversizeFailureText(failure, message); !strings.Contains(text, "model_too_large") {

@@ -49,6 +49,7 @@ func runtimeEnvironmentSection(compose string) string {
 // 运维会照着它改环境变量却毫无效果——DEV_MOCK_AUTH_BYPASS_USER_STATE 就是
 // 这样长期存在、且一度被误当成"关闭用户状态校验"的开关。
 func TestComposeInjectsOnlyEnvironmentKeysTheRuntimeReads(t *testing.T) {
+	t.Parallel()
 	compose, err := os.ReadFile(
 		filepath.Join("..", "..", "docker-compose.go-candidate.yml"),
 	)

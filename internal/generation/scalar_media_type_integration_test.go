@@ -23,6 +23,7 @@ import (
 // The shared MIME/HTTP boundary uses a real GLB body and CAS. Format-specific
 // FBX/3MF claim projection is covered by Meshy's scalar declaration tests.
 func TestMeshyScalarMediaTypeMaterializationChecksHTTPAndActualBytes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, responseType string
 		body               []byte

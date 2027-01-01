@@ -11,6 +11,7 @@ import (
 // Offering with the ordered copy (only the front is missing); a labelled
 // Offering keeps group_not_ready.
 func TestOrderedMultiviewGroupWithoutTheFrontSaysOnlyTheFrontIsMissing(t *testing.T) {
+	t.Parallel()
 	views := &fakeThreeViews{groups: map[string][]generationtool.GroupView{
 		"owner-a/session-a/run-1": {
 			{View: "left", TaskID: "task-left", AssetID: "asset-left"},

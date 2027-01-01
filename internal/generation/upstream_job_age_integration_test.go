@@ -50,6 +50,7 @@ func remeshOffering(t *testing.T) generation.Offering {
 }
 
 func TestARecoveredResultCountsItsUpstreamJobAgeFromTheJob(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newRefetchHarness(t)
 	ctx := context.Background()
 	source := failAfterUpstream(t, h, store)
@@ -97,6 +98,7 @@ func TestARecoveredResultCountsItsUpstreamJobAgeFromTheJob(t *testing.T) {
 }
 
 func TestAJobTheProviderNoLongerKeepsIsGoneForLaterSteps(t *testing.T) {
+	t.Parallel()
 	port := &expiringPort{ProviderPort: mock.New()}
 	h := newHarness(t, port, nil)
 	ctx := context.Background()
@@ -147,6 +149,7 @@ func TestAJobTheProviderNoLongerKeepsIsGoneForLaterSteps(t *testing.T) {
 // the failed Task with the rule plans use (JudgeSourceRetry): Meshy Remesh
 // takes the saved model file, so running it again uses that file.
 func TestAFailedSourceExpiredTaskIsJudgedForRunningAgain(t *testing.T) {
+	t.Parallel()
 	port := &expiringPort{ProviderPort: mock.New()}
 	h := newHarness(t, port, nil)
 	ctx := context.Background()

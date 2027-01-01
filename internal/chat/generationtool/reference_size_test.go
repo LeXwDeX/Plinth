@@ -57,6 +57,7 @@ func referencedPixelOffering() generation.Offering {
 // set_params), several references or a canvas turn leave the existing rules
 // in force. The Agent is told when the reference set the size.
 func TestOneReferenceSetsTheOutputSizeNobodyChose(t *testing.T) {
+	t.Parallel()
 	_, schema := handleExecutor(t)
 	refine := schema.Tools[0]
 	if refine.Name != "refine_image" || refine.ReferenceSize != referenceSizeSingle || refine.ResultFields.SizeNote == "" {
@@ -152,6 +153,7 @@ func TestOneReferenceSetsTheOutputSizeNobodyChose(t *testing.T) {
 // shape follows it, another shape is the nearest legal size, and a submitted
 // size the rule would not pick says nothing.
 func TestReferenceSizeNoteReadsTheSubmittedSize(t *testing.T) {
+	t.Parallel()
 	_, schema := handleExecutor(t)
 	executor := Executor{chat: schema}
 	offering := referencedPixelOffering()
@@ -171,6 +173,7 @@ func TestReferenceSizeNoteReadsTheSubmittedSize(t *testing.T) {
 // picture only when the result is composed, the picture's size is known and
 // covered, and the caller named no output size.
 func TestApplyMaskedOutputSizeFillsOnlyAnUnnamedSize(t *testing.T) {
+	t.Parallel()
 	offering := func(options string) generation.Offering {
 		result := pixelSizeOffering()
 		result.ProviderOptions = json.RawMessage(options)

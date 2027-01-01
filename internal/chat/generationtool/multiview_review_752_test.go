@@ -50,6 +50,7 @@ func wantRefusedWith(t *testing.T, run multiviewRun, text, why string) {
 // be the group's front view. The Agent's position or reference_views claim is
 // not trusted for such a picture.
 func TestOrderedMultiviewHandlesOfGroupPicturesMustPutTheGroupsFrontFirst(t *testing.T) {
+	t.Parallel()
 	pictures := []string{groupBackURL, groupFrontURL, groupLeftURL}
 	positional := runMultiviewIn(t, meshyScenario(pictures), groupThreeViews(),
 		`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2","@img3"]}`, nil)
@@ -92,6 +93,7 @@ func TestOrderedMultiviewHandlesOfGroupPicturesMustPutTheGroupsFrontFirst(t *tes
 // read as the front (a Schema text, zh and en), because the upstream knows
 // nothing else about the pictures.
 func TestOrderedMultiviewNoteSaysTheFirstPictureIsReadAsTheFront(t *testing.T) {
+	t.Parallel()
 	run := runMultiviewIn(t, meshyScenario([]string{"front-url", "back-url"}), nil,
 		`{"model":"meshy-7.5-multiview","reference_handles":["@img1","@img2"]}`, nil)
 	wantMeshyRun(t, run)
@@ -110,6 +112,7 @@ func TestOrderedMultiviewNoteSaysTheFirstPictureIsReadAsTheFront(t *testing.T) {
 // fewer views than it takes refuses with views_invalid: the person named the
 // views, so the group is not "not ready".
 func TestLabelledMultiviewRequestWithAGroupAndTooFewViewsIsViewsInvalid(t *testing.T) {
+	t.Parallel()
 	request := chat.MultiviewRequest{Group: "run-1", Model: "tripo-v3.1-multiview", Views: []chat.MultiviewView{
 		{View: "front", TaskID: "task-front", AssetID: "asset-front"}}}
 	run := runMultiviewIn(t, multiviewScenario{}, groupThreeViews(), `{"model":"tripo-v3.1-multiview"}`, &request)
@@ -125,6 +128,7 @@ func TestLabelledMultiviewRequestWithAGroupAndTooFewViewsIsViewsInvalid(t *testi
 // person's own press on the card (a structured request naming the finished
 // views) runs with the front alone.
 func TestOrderedMultiviewGroupWithOnlyTheFrontRunsOnlyFromThePersonsPress(t *testing.T) {
+	t.Parallel()
 	onlyFront := &fakeThreeViews{groups: map[string][]generationtool.GroupView{
 		"owner-a/session-a/run-1": {{View: "front", TaskID: "task-front", AssetID: "asset-front"}},
 	}}
@@ -155,6 +159,7 @@ func TestOrderedMultiviewGroupWithOnlyTheFrontRunsOnlyFromThePersonsPress(t *tes
 // front+back and a single front are refused, and the views it runs with are
 // read by position (the note and the approval card stay aligned).
 func TestUndeclaredMultiImageOfferingKeepsThePrefixRule(t *testing.T) {
+	t.Parallel()
 	scenario := func(pictures []string) multiviewScenario {
 		return multiviewScenario{also: []string{meshyMultiviewImageTo3D}, undeclared: []string{meshyMultiviewImageTo3D},
 			pictures: pictures}
@@ -192,6 +197,7 @@ func TestUndeclaredMultiImageOfferingKeepsThePrefixRule(t *testing.T) {
 // in the group's order, so a leading selected back view would be labelled
 // front.
 func TestLabelledMultiviewGroupOnACanvasTurnKeepsPicturesAndViewsAligned(t *testing.T) {
+	t.Parallel()
 	scenario := multiviewScenario{canvas: true, selection: []string{groupBackURL}}
 	run := runMultiviewIn(t, scenario, groupThreeViews(), `{"model":"tripo-v3.1-multiview","three_view_group":"run-1"}`, nil)
 	if run.err != nil || run.result.NoSubmission {

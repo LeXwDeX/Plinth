@@ -14,6 +14,7 @@ import (
 // the Offering composes the result back onto the snapshot; the highest size of
 // the ratio (#653) could not be composed. Everything else keeps its size rule.
 func TestCanvasTurnWithASelectionKeepsTheBoardSize(t *testing.T) {
+	t.Parallel()
 	_, schema := handleExecutor(t)
 	offering := func(options string) generation.Offering {
 		result := pixelSizeOffering()
@@ -86,6 +87,7 @@ func TestCanvasTurnWithASelectionKeepsTheBoardSize(t *testing.T) {
 // Off the canvas the mask is the Agent's own (create_selection_mask): the size
 // covers the first picture, which the result is composed back onto.
 func TestMaskedEditOutsideACanvasTurnCoversThePicture(t *testing.T) {
+	t.Parallel()
 	_, schema := handleExecutor(t)
 	composing := referencedPixelOffering()
 	composing.Parameters = append(composing.Parameters, generation.Parameter{Name: "mask", Type: "asset", Semantic: generation.SemanticMask})
@@ -144,6 +146,7 @@ func TestMaskedEditOutsideACanvasTurnCoversThePicture(t *testing.T) {
 // the size that can be composed: the shipped Offering, the Agent asking for a
 // transparent background, a selection on the canvas and a mask of its own.
 func TestAMaskedEditAskedForTransparentKeepsTheComposableSize(t *testing.T) {
+	t.Parallel()
 	session := newCall1315Session(t)
 	for name, test := range map[string]struct {
 		width, height int

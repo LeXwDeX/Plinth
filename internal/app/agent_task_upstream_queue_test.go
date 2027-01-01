@@ -14,6 +14,7 @@ import (
 // the accepted job in its own queue, with the count ahead when reported and
 // the Schema note (in the turn's locale) on what to tell the waiting person.
 func TestAgentTaskViewCarriesTheUpstreamQueue(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

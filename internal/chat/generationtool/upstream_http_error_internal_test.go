@@ -13,6 +13,7 @@ import (
 // locale; a class text that guides the Agent follows it, and a metered
 // failure keeps its own text.
 func TestToolResultNamesTheUpstreamHTTPError(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

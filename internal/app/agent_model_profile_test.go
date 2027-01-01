@@ -11,6 +11,7 @@ import (
 // #253: a standard OpenAI-compatible model gets no vendor fields and no DSML
 // parsing; DeepSeek, Qwen and GLM keep their declared behavior through profiles.
 func TestAgentVendorBehaviorFollowsModelProfiles(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -70,6 +71,7 @@ func TestAgentVendorBehaviorFollowsModelProfiles(t *testing.T) {
 // #401: the shipped Catalog makes the adapter leave the temperature out for
 // gpt-astra only; every other profile still sends it.
 func TestOnlyTheAstraProfileOmitsTheTemperature(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

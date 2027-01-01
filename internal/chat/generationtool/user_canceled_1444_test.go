@@ -54,6 +54,7 @@ func (h *uploadedHarness) work1444(t *testing.T) {
 // provider; a Task submitted before goes on; a call the policy approved before
 // the cancellation is held too, also after a restart; the next message submits.
 func TestAutomaticTurnHoldsPaidCallsAfterThePersonCanceled1444(t *testing.T) {
+	t.Parallel()
 	h, call := guarded1444(t)
 	ctx := context.Background()
 	first, parallel := call("first"), call("parallel")
@@ -123,6 +124,7 @@ func TestAutomaticTurnHoldsPaidCallsAfterThePersonCanceled1444(t *testing.T) {
 // A call that the policy approved, and that waited for admission or a restart
 // when the person canceled, is held at the last step before its submission.
 func TestApprovedButUnsubmittedCallIsHeld1444(t *testing.T) {
+	t.Parallel()
 	h, call := guarded1444(t)
 	first := call("first")
 	canceled := false
@@ -143,6 +145,7 @@ func TestApprovedButUnsubmittedCallIsHeld1444(t *testing.T) {
 
 // Only paid steps are held, and one that has its card anyway keeps it.
 func TestCanceledTurnLeavesFreeStepsAndCardsAlone1444(t *testing.T) {
+	t.Parallel()
 	stopped := func(context.Context, string, string, string) (bool, error) { return true, nil }
 	for name, tc := range map[string]struct {
 		mode    string
@@ -175,6 +178,7 @@ func TestCanceledTurnLeavesFreeStepsAndCardsAlone1444(t *testing.T) {
 // The result of a stopped Task says who stopped it and what it cost, with no
 // refusal, advice or retry; one the provider ended reads as before.
 func TestCanceledTaskResultNamesThePersonAndTheCharge1444(t *testing.T) {
+	t.Parallel()
 	h, call := guarded1444(t)
 	texts := h.config.Chat.Agent.UserCanceledTexts()
 	first := call("first")
@@ -215,6 +219,7 @@ func TestCanceledTaskResultNamesThePersonAndTheCharge1444(t *testing.T) {
 // A plan view gives the same text for a step the person stopped, and neither a
 // new plan nor a revision sets paid steps going in that turn.
 func TestProcessingPlanAfterThePersonCanceled1444(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", false)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
@@ -260,6 +265,7 @@ func TestProcessingPlanAfterThePersonCanceled1444(t *testing.T) {
 // a card once the approved production plan names it, so it is held too; without
 // such a plan it keeps its card.
 func TestProcessingPlanCoveredByTheProductionPlanIsHeld1444(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		mode    string
 		planned bool

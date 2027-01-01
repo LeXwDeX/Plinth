@@ -307,7 +307,12 @@ func nativeConversionBody(o generation.Offering, c *nativeConversionOptions, inp
 func nativeConversionCheckpoint(s nativeConversionLedger, o generation.Offering, input json.RawMessage, options providerOptions, reserved ...string) error {
 	c := options.NativeConversion
 	if len(s.Conversions) == 0 {
-		if s.ConversionSource != nil || len(s.ConversionRequests) != 0 || s.ProgressUnits != 0 {
+		if len(s.ConversionRequests) != 0 || s.ProgressUnits != 0 {
+			return nativeProcessingProtocolError()
+		}
+		// A source recorded without any export is a result too large to export
+		// (#1467): nothing was sent, and nothing is sent later either.
+		if s.ConversionSource != nil && (c == nil || s.ConversionSource.Alias != c.SourceAlias || !uploadedHashValid(s.ConversionSource.SHA256) || s.ConversionSource.Size <= c.MaxSourceBytes) {
 			return nativeProcessingProtocolError()
 		}
 		return nil
@@ -535,6 +540,33 @@ func refusedNativeConversion(request generation.ObserveRequest, run *nativeConve
 	return obs
 }
 
+func nativeConversionClaimID(f nativeConversionFormat) string { return "convert:" + f.Format }
+
+// deliverNativeSourceOnly completes a step whose paid result is larger than the
+// file the exports accept (#1467). No export is requested. The result keeps its
+// own slot and also fills the slot of its GLB export, when the Offering has
+// one, with the same bytes; the notice names the other formats and the limit.
+func deliverNativeSourceOnly(request generation.ObserveRequest, c *nativeConversionOptions, run *nativeConversionRun, source generation.ArtifactClaim, binding nativeConversionSource, base generation.Observation) generation.Observation {
+	run.ledger.ConversionSource = &binding
+	notice := generation.TaskNotice{Code: schema.NoticeFormatsSourceOversize, LimitBytes: c.MaxSourceBytes}
+	metadata := nativeSourceMaterializationMetadata(binding)
+	for i := range base.Artifacts {
+		claim := &base.Artifacts[i]
+		if claim.ID == source.ID && claim.Role == source.Role && claim.Variant == source.Variant {
+			claim.Metadata = metadata
+		}
+	}
+	for _, f := range c.Formats {
+		if f.MediaType != source.MediaType {
+			notice.Formats = append(notice.Formats, f.Variant)
+			continue
+		}
+		base.Artifacts = append(base.Artifacts, generation.ArtifactClaim{ID: nativeConversionClaimID(f), Role: f.Role, Variant: f.Variant, MediaType: f.MediaType, Locator: source.Locator, Metadata: metadata, SameBytesAs: source.ID})
+	}
+	base.Notices = append(base.Notices, notice)
+	return nativeConversionObservation(request, run, base)
+}
+
 func (a *Adapter) observeNativeConversions(ctx context.Context, request generation.ObserveRequest, options providerOptions, run *nativeConversionRun, base generation.Observation) (observation generation.Observation, err error) {
 	c := options.NativeConversion
 	s := run.ledger
@@ -574,6 +606,7 @@ func (a *Adapter) observeNativeConversions(ctx context.Context, request generati
 	if source.Locator == "" {
 		return generation.Observation{}, nativeProcessingProtocolError()
 	}
+	limit := nativeSourceLimit(request.Offering, c, options.ResponseAliases)
 	if s.Conversions == nil {
 		s.Conversions = map[string]conversionItem{}
 		s.ConversionRequests = map[string]json.RawMessage{}
@@ -661,12 +694,15 @@ func (a *Adapter) observeNativeConversions(ctx context.Context, request generati
 			if err := planPostSuccessConversion(request.Offering, request.Input); err != nil {
 				return generation.Observation{}, err
 			}
-			binding, err := a.bindNativeConversionSource(ctx, request.Offering, source, c)
+			binding, err := a.bindNativeConversionSource(ctx, request.Offering, source, c, limit)
 			if err != nil {
 				return generation.Observation{}, err
 			}
 			if s.ConversionSource != nil && *s.ConversionSource != binding {
 				return generation.Observation{}, failure(generation.FailureIntegrity, false, "Tripo 处理产物字节与冻结转换来源不一致")
+			}
+			if binding.Size > c.MaxSourceBytes {
+				return deliverNativeSourceOnly(request, c, run, source, binding, base), nil
 			}
 			body, err := nativeConversionBody(request.Offering, c, request.Input, source.Locator, format)
 			if err != nil {
@@ -816,7 +852,7 @@ func (a *Adapter) observeNativeConversions(ctx context.Context, request generati
 	}
 	// Refresh URLs through GET only, then recheck the original source bytes. The
 	// source GLB remains its own claim; a conversion never replaces it.
-	binding, err := a.bindNativeConversionSource(ctx, request.Offering, source, c)
+	binding, err := a.bindNativeConversionSource(ctx, request.Offering, source, c, limit)
 	if err != nil {
 		return generation.Observation{}, err
 	}
@@ -839,7 +875,7 @@ func (a *Adapter) observeNativeConversions(ctx context.Context, request generati
 		}
 		item.Locator = locator
 		s.Conversions[f.Format] = item
-		base.Artifacts = append(base.Artifacts, generation.ArtifactClaim{ID: "convert:" + f.Format, Role: f.Role, Variant: f.Variant, MediaType: f.MediaType, Locator: locator, Metadata: responseMetadata(child.Output, options.ResponseMetadata)})
+		base.Artifacts = append(base.Artifacts, generation.ArtifactClaim{ID: nativeConversionClaimID(f), Role: f.Role, Variant: f.Variant, MediaType: f.MediaType, Locator: locator, Metadata: responseMetadata(child.Output, options.ResponseMetadata)})
 	}
 	for i := range base.Artifacts {
 		claim := &base.Artifacts[i]

@@ -26,6 +26,7 @@ func refineCall(name, taskID, prompt string) chat.ToolCall {
 // artboard snapshot, an upload, another tool's picture) is edited with the
 // reference template, so old instructions never leak into it.
 func TestPreviousPromptIsChainedOnlyForThatCallsOwnResult(t *testing.T) {
+	t.Parallel()
 	executor, schema := handleExecutor(t)
 	refine := schema.Tools[0]
 	if refine.Name != "refine_image" || !strings.Contains(refine.PromptWithPreviousTemplate, "{previous_prompt}") {
@@ -106,6 +107,7 @@ func ratioOffering() generation.Offering {
 // highest quality the model has at the canvas ratio; a model without that
 // ratio takes the nearest one, and the Agent is told which.
 func TestCanvasTurnOutputSizeFollowsTheArtboard(t *testing.T) {
+	t.Parallel()
 	_, schema := handleExecutor(t)
 	agentSize := func(_, _, _ string) map[string]json.RawMessage {
 		return map[string]json.RawMessage{"size": json.RawMessage(`"1536x1152"`), "aspect_ratio": json.RawMessage(`"16:9"`)}

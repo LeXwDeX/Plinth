@@ -150,6 +150,13 @@ const FailureReasonModelTooLarge = "failure.reason.model_too_large"
 // task.notice.formats_oversize and task.notice.formats_oversize_named say it.
 const NoticeFormatsOversize = "formats_oversize"
 
+// NoticeFormatsSourceOversize is the notice of a succeeded Task that has no
+// file of some formats because its result is larger than the file the provider
+// exports them from (#1467): nothing was exported or charged for them. The
+// Schema messages task.notice.formats_source_oversize and _named say it, with
+// {limit} filled from the declared limit.
+const NoticeFormatsSourceOversize = "formats_source_oversize"
+
 // Valid 报告声明的失败分类词是否属于封闭枚举。
 func (class FailureClass) Valid() bool {
 	switch class {

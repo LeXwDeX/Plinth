@@ -766,7 +766,7 @@ func (m *Module) startRefetch(ctx context.Context, lease Lease, binding Upstream
 		return m.finishFailed(ctx, lease, attempt, m.resultExpiredFailure(task, FailureRejected), "refetch.result_expired", nil)
 	}
 	if validateObservation(obs) != nil || obs.Phase != UpstreamCompleted ||
-		validateClaims(task.Offering.Outputs, obs.Artifacts) != nil {
+		validateClaims(withoutUnexported(task.Offering.Outputs, normalizeNotices(obs.Notices)), obs.Artifacts) != nil {
 		failure := refetchFailure(messages.RefetchResultUnavailable)
 		if obs.Failure != nil {
 			failure.UpstreamStatus, failure.UpstreamCode = obs.Failure.UpstreamStatus, obs.Failure.UpstreamCode

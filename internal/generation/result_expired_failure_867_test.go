@@ -21,6 +21,7 @@ func (c expiredTextCatalog) Get(OfferingID) (Offering, bool) {
 func (c expiredTextCatalog) List(Capability) []Offering { return nil }
 
 func TestResultExpiredFailureNeverHasAnEmptyReason(t *testing.T) {
+	t.Parallel()
 	frozen := func(messages ExecutionMessages) Task {
 		return Task{Offering: Offering{ID: "tripo/any", ExecutionMessages: messages}}
 	}

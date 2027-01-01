@@ -151,6 +151,7 @@ func (h *recoveryHarness) assertSourceUnchanged(t *testing.T) {
 	}
 }
 func TestAssetRecoveryPublicTaskReceiptAndMaterializationSurviveRestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newRecoveryHarness(t)
 	view, err := h.module.RecoveryEligibility(ctx, "owner", "source-task")
@@ -227,6 +228,7 @@ func TestAssetRecoveryPublicTaskReceiptAndMaterializationSurviveRestart(t *testi
 	h.assertSourceUnchanged(t)
 }
 func TestAssetRecoveryRejectsCrossOwnerCrossSessionAndChangedEvidence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newRecoveryHarness(t)
 	if _, err := h.module.RecoveryEligibility(ctx, "other-owner", "source-task"); !generation.IsCode(err, generation.ErrNotFound) {
@@ -257,6 +259,7 @@ func TestAssetRecoveryRejectsCrossOwnerCrossSessionAndChangedEvidence(t *testing
 	h.assertSourceUnchanged(t)
 }
 func TestAssetRecoveryReceiptCannotSurviveSourceMutation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newRecoveryHarness(t)
 	if _, err := h.db.Exec(`UPDATE generation_attempts SET opaque_json='{"changed":true}' WHERE id='source-attempt'`); err != nil {
@@ -271,6 +274,7 @@ func TestAssetRecoveryReceiptCannotSurviveSourceMutation(t *testing.T) {
 }
 
 func TestAssetRecoveryReceiptReplayAndGCReferenceStayBound(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newRecoveryHarness(t)
 	if err := sqlite.CreateRecoveryReceiptFile(ctx, h.path, h.receipt, h.offering); err != nil {
@@ -308,6 +312,7 @@ func TestAssetRecoveryReceiptReplayAndGCReferenceStayBound(t *testing.T) {
 	h.assertSourceUnchanged(t)
 }
 func TestAssetRecoveryCollectorRefusesWrongMigrationWithoutChangingSource(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newRecoveryHarness(t)
 	if _, err := h.db.Exec(`UPDATE go_schema_migrations SET checksum='wrong' WHERE version=54`); err != nil {
@@ -330,6 +335,7 @@ func TestAssetRecoveryCollectorRefusesWrongMigrationWithoutChangingSource(t *tes
 }
 
 func TestAssetRecoveryAcceptedReplayDoesNotDependOnCurrentCatalog(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newRecoveryHarness(t)
 	prepared, view, err := h.module.PrepareRecovery(ctx, "owner", "source-task", h.receipt.Digest)
@@ -354,6 +360,7 @@ func TestAssetRecoveryAcceptedReplayDoesNotDependOnCurrentCatalog(t *testing.T) 
 }
 
 func TestAssetRecoveryMaterializationRejectsForgedLocatorAndMidReadMutation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newRecoveryHarness(t)
 	prepared, view, err := h.module.PrepareRecovery(ctx, "owner", "source-task", h.receipt.Digest)

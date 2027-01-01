@@ -96,6 +96,7 @@ func usageItem(t *testing.T, check *modelReviewUsageCheck, id string) modelRevie
 // and a property the purpose does not request or the file cannot support is
 // unknown (without a hint).
 func TestModelReviewUsageChecksReportPassFailAndUnknown(t *testing.T) {
+	t.Parallel()
 	production := usageProduction(t)
 	production.YUpUprightProfiles = []string{"game"}
 	allAvailable := func(catalog.ChatModelInspectFixCapabilitySchema) bool { return true }
@@ -347,6 +348,7 @@ func TestModelReviewUsageChecksReportPassFailAndUnknown(t *testing.T) {
 // the frozen brief selects the purpose, its triangle_budget replaces the
 // profile maximum, and the note says both.
 func TestModelReviewUsageCheckNamesTheBriefPurposeAndTriangleOverride(t *testing.T) {
+	t.Parallel()
 	production := usageProduction(t)
 	brief := chat.ProductionBrief{
 		"purpose":         []byte(`"prop"`),
@@ -378,6 +380,7 @@ func TestModelReviewUsageCheckNamesTheBriefPurposeAndTriangleOverride(t *testing
 // renames the profile and integer fields: the usage check must still find them
 // (#103 review C3).
 func TestModelReviewUsageCheckFindsBriefFieldsByDeclaredType(t *testing.T) {
+	t.Parallel()
 	usage := usageBaseUsage()
 	usage.Brief.Fields = []catalog.ChatProductionBriefField{
 		{Name: "use", Type: "profile"},
@@ -403,6 +406,7 @@ func TestModelReviewUsageCheckFindsBriefFieldsByDeclaredType(t *testing.T) {
 // TestModelReviewUsageCheckFallsBackToTheDefaultPurpose covers a session
 // without a brief and a brief whose purpose is absent or no longer declared.
 func TestModelReviewUsageCheckFallsBackToTheDefaultPurpose(t *testing.T) {
+	t.Parallel()
 	production := usageProduction(t)
 	tests := []struct {
 		name  string
@@ -435,6 +439,7 @@ func TestModelReviewUsageCheckFallsBackToTheDefaultPurpose(t *testing.T) {
 // valid: without a usage declaration the inspect result simply has no
 // usage_check object.
 func TestModelReviewUsageCheckRequiresUsageProfiles(t *testing.T) {
+	t.Parallel()
 	check := newModelReviewUsageCheck(
 		usageBaseReport(), catalog.ChatModel3DUsageSchema{}, usageProduction(t),
 		chat.ProductionBrief{}, "", usageIdentityText,
@@ -450,6 +455,7 @@ func TestModelReviewUsageCheckRequiresUsageProfiles(t *testing.T) {
 // unavailable capability disappears, a grouped fix needs every member, and a
 // fix with no available option falls back to the Schema's no-capability text.
 func TestModelReviewUsageFixHintNamesOnlyAvailableCapabilities(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -548,6 +554,7 @@ func TestModelReviewUsageFixHintNamesOnlyAvailableCapabilities(t *testing.T) {
 // Y edge is the shortest (a lying humanoid). A failure names no capability,
 // because no enabled tool rotates a model.
 func TestModelReviewUsageYUpJudgesTheSubjectByPurpose(t *testing.T) {
+	t.Parallel()
 	production := usageProduction(t)
 	production.YUpUprightProfiles = []string{"game"}
 	allAvailable := func(catalog.ChatModelInspectFixCapabilitySchema) bool { return true }
@@ -594,6 +601,7 @@ func TestModelReviewUsageYUpJudgesTheSubjectByPurpose(t *testing.T) {
 // TestInspectSelfCheckCheckKeepsThePurposeAndFailedChecks is #281: the inspect
 // evidence carries the judged purpose and every failed purpose check.
 func TestInspectSelfCheckCheckKeepsThePurposeAndFailedChecks(t *testing.T) {
+	t.Parallel()
 	report := usageBaseReport()
 	report.Triangles = 99
 	report.UV.AllHaveUV = false
@@ -616,6 +624,7 @@ func TestInspectSelfCheckCheckKeepsThePurposeAndFailedChecks(t *testing.T) {
 // argument purpose judges this call only, is labelled as such, and has no
 // session-purpose note to write because no session purpose was read.
 func TestModelReviewUsageExplicitPurposeOverridesTheBrief(t *testing.T) {
+	t.Parallel()
 	production := usageProduction(t)
 	allAvailable := func(catalog.ChatModelInspectFixCapabilitySchema) bool { return true }
 	brief := chat.ProductionBrief{"purpose": []byte(`"game"`)}
@@ -642,6 +651,7 @@ func TestModelReviewUsageExplicitPurposeOverridesTheBrief(t *testing.T) {
 // path names only the capabilities its process_model tool declares, while the
 // platform path (nil) keeps the runtime availability behaviour of 7a.
 func TestModelReviewUsageAllowedFixesKeepHintsExecutable(t *testing.T) {
+	t.Parallel()
 	production := usageProduction(t)
 	allAvailable := func(catalog.ChatModelInspectFixCapabilitySchema) bool { return true }
 	report := usageBaseReport()

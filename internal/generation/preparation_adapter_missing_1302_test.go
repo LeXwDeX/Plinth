@@ -13,6 +13,7 @@ import (
 // uploads a file, so the failure names no charge; once the second one, which
 // creates the job, was permitted, the job may exist and the reason says so.
 func TestAdapterMissingWhilePreparingNamesAPossibleJobOnly1302(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name       string
 		jobRequest bool

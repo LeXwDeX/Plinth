@@ -104,6 +104,7 @@ func (h *processingHarness) assertAsksAboutService(result chat.ToolResult) (map[
 // (size and limit), names services by provider and model, proposes the model
 // the selected one was made from, and keeps the IDs in separate fields.
 func TestNamedServiceThatCannotTakeTheModelSaysWhyAndAsks(t *testing.T) {
+	t.Parallel()
 	h := namedHarness(t, "auto")
 	result, _ := h.runWith("owner-a", "session-a", "process_model",
 		`{"step":"mesh-segmentation","source_task_id":"@model2","offering_id":"hyper3d/bang/local-model"}`,
@@ -145,6 +146,7 @@ func TestNamedServiceThatCannotTakeTheModelSaysWhyAndAsks(t *testing.T) {
 // to do instead (the route its source parameter declares), in the structured
 // refusal and in the reason text, before anything is frozen, granted or paid.
 func TestNamedDecimationOfAP2ResultSaysTheRouteToTakeInstead(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 		p2, ok := h.gateway.product.Get("tripo/tripo-p2/image-to-3d")
 		if !ok {
@@ -194,6 +196,7 @@ func TestNamedDecimationOfAP2ResultSaysTheRouteToTakeInstead(t *testing.T) {
 // fix the step froze as Tripo; in the automatic mode that is a paid submission
 // the person never agreed to. Now neither mode freezes, grants or submits.
 func TestAnotherServiceThanTheNamedOneIsNeverFrozenInEitherApprovalMode(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"auto", "manual"} {
 		for _, arguments := range []string{
 			`{"step":"mesh-segmentation","source_task_id":"@model2"}`,
@@ -219,6 +222,7 @@ func TestAnotherServiceThanTheNamedOneIsNeverFrozenInEitherApprovalMode(t *testi
 
 // The person said not to use a service: it is not run either.
 func TestAServiceThePersonRefusedIsNotRun(t *testing.T) {
+	t.Parallel()
 	h := namedHarness(t, "auto")
 	result, _ := h.runWith("owner-a", "session-a", "process_model", `{"step":"mesh-segmentation","source_task_id":"@model2"}`,
 		namedHistory("再把这个模型分割成部件一次，不要用 Tripo"), bigBangSelected)
@@ -228,6 +232,7 @@ func TestAServiceThePersonRefusedIsNotRun(t *testing.T) {
 // The named service that can take the model runs silently, with or without
 // its offering_id in the call; a qualifier picks one of two paths of a brand.
 func TestTheNamedServiceRunsSilently(t *testing.T) {
+	t.Parallel()
 	h := namedHarness(t, "auto")
 	result, _ := h.runWith("owner-a", "session-a", "process_model", `{"step":"mesh-segmentation","source_task_id":"@model2"}`,
 		namedHistory("用 Tripo 再分割一次"), bigBangSelected)
@@ -248,6 +253,7 @@ func TestTheNamedServiceRunsSilently(t *testing.T) {
 
 // A choice-card answer given on the card is the person naming a service.
 func TestACardAnswerNamesTheService(t *testing.T) {
+	t.Parallel()
 	h, repo := choiceHarness(t, "auto")
 	h.gateway.tasks["bang-big"] = bigBangResult(h)
 	h.gateway.tasks["rodin-1"] = rodinOriginal(h)
@@ -295,6 +301,7 @@ func answeredProposalHistory(answer string) []chat.Message {
 
 // H: one answer to the question the tool proposed is enough, without @model1.
 func TestAnAnswerToTheProposedModelIsTheConfirmation(t *testing.T) {
+	t.Parallel()
 	h := namedHarness(t, "auto")
 	result, _ := h.runWith("owner-a", "session-a", "process_model", `{"step":"mesh-segmentation","source_task_id":"@model1"}`,
 		answeredProposalHistory("用原模型，用 Bang"), bigBangSelected)
@@ -315,6 +322,7 @@ func TestAnAnswerToTheProposedModelIsTheConfirmation(t *testing.T) {
 // Only the model just proposed counts, and only when the answer names no
 // other model; without a proposal the question stays.
 func TestOnlyTheJustProposedModelIsConfirmedByAnAnswer(t *testing.T) {
+	t.Parallel()
 	h := namedHarness(t, "auto")
 	result, _ := h.runWith("owner-a", "session-a", "process_model", `{"step":"mesh-segmentation","source_task_id":"@model1"}`,
 		answeredProposalHistory("用 @model3 吧"), bigBangSelected)
@@ -334,6 +342,7 @@ func TestOnlyTheJustProposedModelIsConfirmedByAnAnswer(t *testing.T) {
 
 // An Offering ID the Agent made up is not echoed in the text.
 func TestAnUnknownServiceIsRefusedWithoutEchoingItsID(t *testing.T) {
+	t.Parallel()
 	h := namedHarness(t, "auto")
 	result, _ := h.runWith("owner-a", "session-a", "process_model",
 		`{"step":"mesh-segmentation","source_task_id":"@model2","offering_id":"acme/made-up"}`, namedHistory("再分割一次"), bigBangSelected)
@@ -352,6 +361,7 @@ func TestAnUnknownServiceIsRefusedWithoutEchoingItsID(t *testing.T) {
 // service is currently unavailable, nothing is submitted and no other service
 // takes its place.
 func TestAnUnavailableServiceIsRefusedAsUnavailableNotUnknown(t *testing.T) {
+	t.Parallel()
 	h := namedHarness(t, "auto")
 	const id = "hyper3d/bang/rodin-task"
 	h.gateway.unavailable = map[generation.OfferingID]bool{id: true}
@@ -382,6 +392,7 @@ func TestAnUnavailableServiceIsRefusedAsUnavailableNotUnknown(t *testing.T) {
 // I: a step that waits on its approval card tells the Agent the frozen price
 // as it is: base, extra and what the extra pays for, and the total.
 func TestAStepOnItsApprovalCardReportsTheExactQuote(t *testing.T) {
+	t.Parallel()
 	h := namedHarness(t, "manual")
 	h.gateway.normalize = true // the kernel freezes the fixed export formats
 	result, _ := h.runWith("owner-a", "session-a", "process_model", `{"step":"mesh-segmentation","source_task_id":"@model2"}`,
@@ -423,6 +434,7 @@ func TestAStepOnItsApprovalCardReportsTheExactQuote(t *testing.T) {
 // I: list_session_models names, per next step, the services that take this
 // model, so the Agent does not recommend one that cannot.
 func TestSessionModelsListTheServicesThatTakeEachModel(t *testing.T) {
+	t.Parallel()
 	h := namedHarness(t, "auto")
 	raw, err := h.executor.ListSessionModels(context.Background(), "owner-a", "session-a")
 	if err != nil {
@@ -464,6 +476,7 @@ func TestSessionModelsListTheServicesThatTakeEachModel(t *testing.T) {
 // The plan tool follows the same rule: no plan with another service than the
 // one the person named.
 func TestAPlanDoesNotSwapTheNamedService(t *testing.T) {
+	t.Parallel()
 	for _, steps := range []string{
 		`[{"capability":"mesh-segmentation","parameters":{}}]`,
 		`[{"capability":"mesh-segmentation","offering_id":"tripo/geometry/smartsegment-model","parameters":{}}]`,
@@ -488,6 +501,7 @@ func TestAPlanDoesNotSwapTheNamedService(t *testing.T) {
 // How names are read: a brand counts only as its own word, a Latin negation
 // only as a word, and words that merely contain a negation do not negate.
 func TestServiceNamesAreReadAsWords(t *testing.T) {
+	t.Parallel()
 	for text, runs := range map[string]bool{
 		"try another Tripo segmentation":     true,  // "another" holds "not" but is not a negation
 		"特别想用 Tripo 再分割一次":                   true,  // "特别" is not "别用"
@@ -509,6 +523,7 @@ func TestServiceNamesAreReadAsWords(t *testing.T) {
 // keeps its original task; the named-service refusal says so instead of
 // claiming the service only takes another kind of result.
 func TestANamedServiceRefusedForAnExpiredSourceSaysItExpired(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", expiredMeshyTasks)
 	result, _ := h.runWith("owner-a", "session-a", "process_model", `{"step":"animation","source_task_id":"old-rig","action_id":3}`,
 		[]chat.Message{{ID: "u-1", Role: "user", Content: "用 Meshy 给这个模型做动画"}}, chat.TurnOptions{})

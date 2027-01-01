@@ -134,6 +134,7 @@ func resultObject(t *testing.T, content string) map[string]any {
 // #244: the frozen mask is written into the Offering's mask parameter by the
 // Schema's binding, not guessed by the Agent.
 func TestFrozenSelectionMaskIsBoundIntoTheOfferingMask(t *testing.T) {
+	t.Parallel()
 	executor, tool, gateway := maskRig(t, []generation.Offering{maskOffering("vendor/mask", "mask-model", true, true)},
 		maskOffering("vendor/mask", "mask-model", true, true))
 	options := chat.TurnOptions{
@@ -159,6 +160,7 @@ func TestFrozenSelectionMaskIsBoundIntoTheOfferingMask(t *testing.T) {
 // #244: an Agent-supplied mask that the Offering accepts wins over the frozen
 // one.
 func TestAgentMaskArgumentWinsOverTheFrozenMask(t *testing.T) {
+	t.Parallel()
 	executor, tool, gateway := maskRig(t, []generation.Offering{maskOffering("vendor/mask", "mask-model", true, true)},
 		maskOffering("vendor/mask", "mask-model", true, true))
 	options := chat.TurnOptions{
@@ -177,6 +179,7 @@ func TestAgentMaskArgumentWinsOverTheFrozenMask(t *testing.T) {
 
 // #244: a tool that ignores the selection mask never receives it.
 func TestMaskIgnoringToolReceivesNoFrozenMask(t *testing.T) {
+	t.Parallel()
 	executor, tool, gateway := maskRig(t, []generation.Offering{maskOffering("vendor/mask", "mask-model", true, true)},
 		maskOffering("vendor/mask", "mask-model", true, true))
 	tool.SelectionMask = "ignore"
@@ -197,6 +200,7 @@ func TestMaskIgnoringToolReceivesNoFrozenMask(t *testing.T) {
 // submitted: the refusal names the model and the mask-capable choices, so the
 // selection never silently becomes a whole-image redraw.
 func TestFrozenMaskRefusesAUserChosenModelWithoutMask(t *testing.T) {
+	t.Parallel()
 	executor, tool, gateway := maskRig(t, []generation.Offering{
 		maskOffering("vendor/plain", "plain-model", false, true),
 		maskOffering("vendor/mask", "mask-model", true, false),
@@ -222,6 +226,7 @@ func TestFrozenMaskRefusesAUserChosenModelWithoutMask(t *testing.T) {
 
 // #244: an Agent-named model without mask support is refused the same way.
 func TestFrozenMaskRefusesAnAgentNamedModelWithoutMask(t *testing.T) {
+	t.Parallel()
 	executor, tool, gateway := maskRig(t, []generation.Offering{
 		maskOffering("vendor/plain", "plain-model", false, false),
 		maskOffering("vendor/mask", "mask-model", true, false),
@@ -244,6 +249,7 @@ func TestFrozenMaskRefusesAnAgentNamedModelWithoutMask(t *testing.T) {
 // #244: with no model named and no mask-capable model left, the refusal is
 // about the mask; it does not offer the models that would refuse it again.
 func TestFrozenMaskWithoutAnyCapableModelIsRefusedAsAMask(t *testing.T) {
+	t.Parallel()
 	plain := maskOffering("vendor/plain", "plain-model", false, true)
 	executor, tool, gateway := maskRig(t, []generation.Offering{plain}, plain)
 	options := chat.TurnOptions{
@@ -266,6 +272,7 @@ func TestFrozenMaskWithoutAnyCapableModelIsRefusedAsAMask(t *testing.T) {
 // #244: with no user model, the step moves to a mask-capable Offering and the
 // result says which model ran instead.
 func TestFrozenMaskSwitchesToAMaskCapableOfferingWhenNoUserModel(t *testing.T) {
+	t.Parallel()
 	executor, tool, gateway := maskRig(t, []generation.Offering{
 		maskOffering("vendor/plain", "plain-model", false, true),
 		maskOffering("vendor/mask", "mask-model", true, false),
@@ -300,6 +307,7 @@ func TestFrozenMaskSwitchesToAMaskCapableOfferingWhenNoUserModel(t *testing.T) {
 // first recommendation cannot bind it did switch, and the step is still
 // attributed to the purpose.
 func TestFrozenMaskSwitchNoteFollowsThePurposeRecommendation(t *testing.T) {
+	t.Parallel()
 	plain := maskOffering("vendor/plain", "plain-model", false, true)
 	masked := maskOffering("vendor/mask", "mask-model", true, false)
 	for name, testCase := range map[string]struct {
@@ -354,6 +362,7 @@ func TestFrozenMaskSwitchNoteFollowsThePurposeRecommendation(t *testing.T) {
 // preserve is image-to-3d only), so the recommendation that cannot take the
 // pictures is one with a single reference picture.
 func TestFrozenMaskSwitchNoteSkipsARecommendationThePicturesDoNotFit(t *testing.T) {
+	t.Parallel()
 	for name, testCase := range map[string]struct {
 		plainSingle bool
 		pictures    int
@@ -420,6 +429,7 @@ func TestFrozenMaskSwitchNoteSkipsARecommendationThePicturesDoNotFit(t *testing.
 
 // #244: no mask-capable Offering at all submits nothing.
 func TestFrozenMaskWithNoMaskCapableOfferingSubmitsNothing(t *testing.T) {
+	t.Parallel()
 	executor, tool, gateway := maskRig(t, []generation.Offering{maskOffering("vendor/plain", "plain-model", false, true)},
 		maskOffering("vendor/plain", "plain-model", false, true))
 	options := chat.TurnOptions{
@@ -439,6 +449,7 @@ func TestFrozenMaskWithNoMaskCapableOfferingSubmitsNothing(t *testing.T) {
 // #244 + R1-7: an Agent mask with no frozen mask is still dropped, and the
 // result explains that it was not applied.
 func TestAgentMaskWithoutFrozenMaskIsDroppedWithANote(t *testing.T) {
+	t.Parallel()
 	executor, tool, gateway := maskRig(t, []generation.Offering{maskOffering("vendor/plain", "plain-model", false, true)},
 		maskOffering("vendor/plain", "plain-model", false, true))
 	options := chat.TurnOptions{ExplicitModelImage: "plain-model", ReferenceImageIndices: []int{1}}

@@ -354,6 +354,9 @@ var taskNoticeMessages = map[string][]string{
 	// #1395: {formats} is filled from the formats the notice lists.
 	"task.notice." + schemacontract.NoticeFormatsOversize:            nil,
 	"task.notice." + schemacontract.NoticeFormatsOversize + "_named": {"formats"},
+	// #1467: {limit} is the size limit the notice carries.
+	"task.notice." + schemacontract.NoticeFormatsSourceOversize:            {"limit"},
+	"task.notice." + schemacontract.NoticeFormatsSourceOversize + "_named": {"formats", "limit"},
 }
 
 // importReasonMessages are the texts of an import's refusals (#953), one per

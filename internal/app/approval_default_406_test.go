@@ -22,6 +22,7 @@ import (
 // mode. The assembled application, with the shipped Schema, must read each of
 // them as stored and must create the next session in the Schema default.
 func TestAssembledAppKeepsStoredSessionModesAndCreatesAutoSessions_406(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	databasePath := filepath.Join(root, "art-ai.db")
 	seed, err := sqlitetest.Open(databasePath)
@@ -102,6 +103,7 @@ func TestAssembledAppKeepsStoredSessionModesAndCreatesAutoSessions_406(t *testin
 // extra credits. This keeps the list that docs/product.md §6.1 states in step
 // with the Schema.
 func TestApprovalPolicyScopeByModeForTheShippedSchema_406(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

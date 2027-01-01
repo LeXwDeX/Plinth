@@ -196,6 +196,7 @@ func (g *grantGateway) Get(_ context.Context, owner generation.OwnerID, id gener
 }
 
 func TestAgentGenerationPendingRestartDecisionAndStop(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	repo, err := sqlitetest.Open(filepath.Join(t.TempDir(), "agent.db"))
 	if err != nil {
@@ -328,6 +329,7 @@ func TestAgentGenerationPendingRestartDecisionAndStop(t *testing.T) {
 }
 
 func TestBoundAgentTaskRecoversAfterRestartWithChangedHarness(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "bound-agent.db")
 	repo, err := sqlitetest.Open(path)

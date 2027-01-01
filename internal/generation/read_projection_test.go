@@ -19,6 +19,7 @@ func (r *projectionRepositoryProbe) GetTaskVersion(context.Context, TaskListScop
 	return 8, nil
 }
 func TestVersionAndPublicDetailUseNarrowRepositoryReads(t *testing.T) {
+	t.Parallel()
 	repository := &projectionRepositoryProbe{}
 	module := &Module{repository: repository}
 	if version, err := module.GetVersionScoped(context.Background(), OwnTasks("owner"), "task"); err != nil || version != 8 {

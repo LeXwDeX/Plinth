@@ -46,6 +46,7 @@ const (
 // repeats only a step of its own capability: another one is neither held nor
 // takes the hold away, and a step that bills nothing never waits on it.
 func TestRechargeGuardCountsAProcessingStepByItsOwnCapability(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -99,6 +100,7 @@ func TestRechargeGuardCountsAProcessingStepByItsOwnCapability(t *testing.T) {
 
 // A step of an Agent processing plan is judged the same way when its turn comes.
 func TestRechargeGuardCountsAPlanStepByItsOwnCapability(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for _, test := range []struct {
 		name  string
 		steps string
@@ -129,6 +131,7 @@ func TestRechargeGuardCountsAPlanStepByItsOwnCapability(t *testing.T) {
 // The generation tools keep counting all of a tool's capabilities: text to 3D
 // after a failed image to 3D is still the same try again.
 func TestRechargeGuardKeepsTheWholeGroupForGenerationTools(t *testing.T) {
+	t.Parallel()
 	tasks := &sessionTasks{tasks: []generation.Task{
 		uncertainTask("task_old", "image-to-3d", generation.FailureTimedOut, time.Now().Add(-time.Hour))}}
 	if _, _, recharge := runRechargeCase(t, "auto", "create_model_3d_from_image", "text-to-3d", tasks); recharge != "task_old" {

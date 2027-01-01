@@ -179,6 +179,7 @@ func refusedRetry(t *testing.T, h *harness, id generation.TaskID) {
 // A refetch of a plan's step is retried by the plan only, as the step itself:
 // its own retry would be a paid Task outside the plan.
 func TestRetryOfARefetchFollowsItsPlanStep1348(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	_, source := chargedConversion(t, h, store, "processing:plan-1348:0:0")
 	refetch := refetchOnce(t, h, store, source.ID, true)
@@ -202,6 +203,7 @@ func TestRetryOfARefetchFollowsItsPlanStep1348(t *testing.T) {
 // A refetch of a standalone Task is retried as that Task: one paid Task for the
 // failure, whichever of its cards is used and however often.
 func TestRetryOfARefetchIsTheRetryOfItsStandaloneSource1348(t *testing.T) {
+	t.Parallel()
 	for _, deleted := range []bool{false, true} {
 		name := "source kept"
 		if deleted {
@@ -246,6 +248,7 @@ func TestRetryOfARefetchIsTheRetryOfItsStandaloneSource1348(t *testing.T) {
 // Once the source's result was delivered there is nothing to pay for again, on
 // any card of the failure, and also after the source was deleted.
 func TestRetryOfARefetchIsRefusedOnceTheResultWasDelivered1348(t *testing.T) {
+	t.Parallel()
 	for name, planKey := range map[string]string{"standalone": "", "plan step": "processing:plan-1348:0:0"} {
 		t.Run(name, func(t *testing.T) {
 			h, store, _ := newCompletionHarness(t)
@@ -272,6 +275,7 @@ func TestRetryOfARefetchIsRefusedOnceTheResultWasDelivered1348(t *testing.T) {
 // A retry of the plan that delivered the step completes it: the refetch's card
 // still leads to the plan, where the formats are, and pays for nothing.
 func TestRetryOfARefetchIsRefusedAfterThePlanDelivered1348(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	model, source := chargedConversion(t, h, store, "processing:plan-1348:0:0")
 	refetch := refetchOnce(t, h, store, source.ID, true)
@@ -289,6 +293,7 @@ func TestRetryOfARefetchIsRefusedAfterThePlanDelivered1348(t *testing.T) {
 // The failed plan step's own card is judged like its refetch's: the plan owns
 // the retry, so the card never offers one that the retry route refuses.
 func TestFailedPlanStepIsJudgedOnItsOwnCard1348(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		key        string
 		planID     string
@@ -325,6 +330,7 @@ func TestFailedPlanStepIsJudgedOnItsOwnCard1348(t *testing.T) {
 // A standalone Task is judged on its own card only when a charge is proven;
 // every other ordinary failure is published as before.
 func TestChargedStandaloneFailureIsJudgedOnItsOwnCard1348(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	_, task := chargedConversion(t, h, store, "")
 	outlook := outlookOf(t, h, task.ID)
@@ -368,6 +374,7 @@ func TestChargedStandaloneFailureIsJudgedOnItsOwnCard1348(t *testing.T) {
 
 // A free step proves no charge, however far its provider came.
 func TestFreeStandaloneFailureKeepsItsCard1348(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	_, task := chargedConversion(t, h, store, "")
 	execute1348(t, h, `UPDATE generation_tasks SET offering_json=json_set(offering_json,'$.credits_metered',json('false')) WHERE id=?`, task.ID)
@@ -379,6 +386,7 @@ func TestFreeStandaloneFailureKeepsItsCard1348(t *testing.T) {
 // An earlier release retried a failed refetch under the refetch's own key. The
 // source's own card, and its other refetches, find that retry again.
 func TestRetryFindsAnEarlierReleasesRetryOfARefetch1348(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	model, source := chargedConversion(t, h, store, "")
 	first := refetchOnce(t, h, store, source.ID, true)
@@ -415,6 +423,7 @@ func (r *deletingRepository) SessionUpstreamRefetches(ctx context.Context, owner
 // A Task deleted while the list is read does not fail the whole list, nor does
 // a refetch deleted together with its source; that one is given no retry.
 func TestListSurvivesADeletionWhileJudgingARetry1348(t *testing.T) {
+	t.Parallel()
 	for name, refetched := range map[string]bool{"standalone": false, "refetch and its source": true} {
 		t.Run(name, func(t *testing.T) {
 			h, store, _ := newCompletionHarness(t)
@@ -457,6 +466,7 @@ func TestListSurvivesADeletionWhileJudgingARetry1348(t *testing.T) {
 // provider named the deadline or it is counted from when the job finished; the
 // paid retry stays.
 func TestRetryOutlookClosesTheRefetchPastRetention1348(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	_, task := chargedConversion(t, h, store, "")
 	if outlook := outlookOf(t, h, task.ID); !outlook.Refetchable {
@@ -480,6 +490,7 @@ func TestRetryOutlookClosesTheRefetchPastRetention1348(t *testing.T) {
 // A paid retry that failed as well is retried on its own: a new Task, not the
 // failed one again, while the first failure's cards keep answering with it.
 func TestAFailedRetryIsRetriedOnItsOwn1348(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	_, source := chargedConversion(t, h, store, "")
 	refetch := refetchOnce(t, h, store, source.ID, true)
@@ -528,6 +539,7 @@ func (r *countingReads) Load(ctx context.Context, id generation.TaskID) (generat
 // The list judges its failures together, not by reads of every one, and one
 // historical row that cannot be read does not take the others' list away.
 func TestListJudgesItsFailuresTogether1348(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	_, broken := chargedConversion(t, h, store, "")
 	_, source := chargedConversion(t, h, store, "")

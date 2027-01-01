@@ -18,6 +18,7 @@ import (
 // The public route requires the versions shown when the user clicked Resume.
 // Resume itself does not submit a paid Task (the background loop is stopped).
 func TestProcessingPlanResumeRouteRequiresCurrentVersions(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	databasePath := filepath.Join(root, "art-ai.db")
 	application, err := New(Config{

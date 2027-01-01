@@ -15,6 +15,7 @@ import (
 // keep the platform's classification, and a failure of the input is never
 // called the vendor's.
 func TestVendorFailureOfAMeteredOfferingIsThePersonsDecision(t *testing.T) {
+	t.Parallel()
 	var chat catalog.ChatSchema
 	chat.Presentation.Messages.GenerationFailed = "generic"
 	chat.Presentation.Messages.GenerationFailedVendorMetered = "vendor failed"
@@ -56,6 +57,7 @@ func TestVendorFailureOfAMeteredOfferingIsThePersonsDecision(t *testing.T) {
 // metered Offering reads as the vendor's even when the Schema also declares a
 // text for its failure class, and an ambiguous failure keeps its class text.
 func TestFailureMessageAndReportReasonFollowOnePriority(t *testing.T) {
+	t.Parallel()
 	var chat catalog.ChatSchema
 	chat.Presentation.Messages.GenerationFailed = "generic"
 	chat.Presentation.Messages.GenerationFailedVendorMetered = "vendor failed"

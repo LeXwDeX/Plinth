@@ -11,6 +11,7 @@ import (
 // #283: a three-view frame of a given shape gets the legal size nearest to it
 // on every image model, at the longer side of the model's default.
 func TestFrameOutputSizesFollowTheShapeAtTheDefaultLongSide(t *testing.T) {
+	t.Parallel()
 	pixels := pixelSizeOffering()
 	ratios := ratioOffering()
 	for _, test := range []struct {
@@ -45,6 +46,7 @@ func TestFrameOutputSizesFollowTheShapeAtTheDefaultLongSide(t *testing.T) {
 }
 
 func TestFrameOutputSizesAreAlwaysLegal(t *testing.T) {
+	t.Parallel()
 	pixels := pixelSizeOffering()
 	constraint := pixels.Parameters[1].ImageSize
 	for ratio := 0.34; ratio < 2.9; ratio += 0.01 {
@@ -63,6 +65,7 @@ func TestFrameOutputSizesAreAlwaysLegal(t *testing.T) {
 }
 
 func TestFrameOutputSizesLeaveWhatThePersonCannotChoose(t *testing.T) {
+	t.Parallel()
 	fixed := ratioOffering()
 	fixed.Parameters[1].Fixed = true
 	if got := FrameOutputSizes(fixed, 0.57); len(got) != 0 {

@@ -78,6 +78,7 @@ func conversationHarness(t *testing.T, offeringID, operation string, fillable []
 }
 
 func TestHarnessBindsTheConversationPictureAsTheRequiredReferenceImage(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ offering, operation string }{
 		{"hyper3d/texture/local-model", "retexture"},
 		{"hyper3d/bang/local-model", "mesh-segmentation"},
@@ -108,6 +109,7 @@ func TestHarnessBindsTheConversationPictureAsTheRequiredReferenceImage(t *testin
 // #1214: a Harness step that takes its picture from a board layer records it
 // like any other step; the same picture named by its chat handle does not.
 func TestHarnessKeepsThatTheConversationPictureCameFromTheBoard1214(t *testing.T) {
+	t.Parallel()
 	for handle, want := range map[string][]generation.AssetID{"@canvas1": {"configured-input-asset"}, "@img1": nil} {
 		h, _, command := conversationHarness(t, "hyper3d/texture/local-model", "retexture", []string{"prompt"})
 		command.Options.CanvasContext = &chat.CanvasContext{Total: 1, Layers: []chat.CanvasLayerContext{
@@ -123,6 +125,7 @@ func TestHarnessKeepsThatTheConversationPictureCameFromTheBoard1214(t *testing.T
 }
 
 func TestHarnessRefusesAMissingOrUnknownConversationPictureBeforePreparing(t *testing.T) {
+	t.Parallel()
 	for name, arguments := range map[string]string{
 		"missing":   `{"parameters":{"prompt":"wood"}}`,
 		"unknown":   `{"parameters":{"reference_image":"@img9"}}`,
@@ -162,6 +165,7 @@ func TestHarnessRefusesAMissingOrUnknownConversationPictureBeforePreparing(t *te
 // A turn whose only gap is a parameter the person must set keeps its tool; the
 // call names the missing input instead of failing silently (#187 D).
 func TestHarnessNamesMissingSettingsParameters(t *testing.T) {
+	t.Parallel()
 	h, _, command := conversationHarness(t, "hyper3d/texture/local-model", "retexture", []string{"prompt"})
 	snapshot := *command.Options.Harness
 	snapshot.Status = resolve.StatusNeedsInput
@@ -185,6 +189,7 @@ func TestHarnessNamesMissingSettingsParameters(t *testing.T) {
 // The turn's frozen UI locale names the missing conversation picture and the
 // separator between several Schema labels; IDs and user input stay untouched.
 func TestHarnessNamesAMissingConversationPictureInTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	h, references, command := conversationHarness(t, "hyper3d/texture/local-model", "retexture", []string{"prompt"})
 	command.Options.Locale = "en"
 	command.Call.Arguments = []byte(`{"parameters":{"prompt":"wood"}}`)
@@ -206,6 +211,7 @@ func TestHarnessNamesAMissingConversationPictureInTheTurnLocale(t *testing.T) {
 }
 
 func TestHarnessNamesAnInvalidConversationPictureInTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	for name, arguments := range map[string]string{
 		"number": `{"parameters":{"reference_image":7}}`,
 		"object": `{"parameters":{"reference_image":{"handle":"@img1"}}}`,
@@ -231,6 +237,7 @@ func TestHarnessNamesAnInvalidConversationPictureInTheTurnLocale(t *testing.T) {
 }
 
 func TestHarnessNamesMissingSettingsInTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	h, _, command := conversationHarness(t, "hyper3d/texture/local-model", "retexture", []string{"prompt"})
 	snapshot := *command.Options.Harness
 	snapshot.Status = resolve.StatusNeedsInput
@@ -252,6 +259,7 @@ func TestHarnessNamesMissingSettingsInTheTurnLocale(t *testing.T) {
 // A legacy caller without a localizer keeps the Schema's default text and
 // separator.
 func TestHarnessWithoutALocalizerKeepsTheDefaultText(t *testing.T) {
+	t.Parallel()
 	h, _, command := conversationHarness(t, "hyper3d/texture/local-model", "retexture", []string{"prompt"}, nil)
 	snapshot := *command.Options.Harness
 	snapshot.Status = resolve.StatusNeedsInput

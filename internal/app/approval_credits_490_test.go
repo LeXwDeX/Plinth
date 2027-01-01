@@ -16,6 +16,7 @@ import (
 // the default Catalog, so a new capability cannot drift into a card (or out of
 // one) without this test saying so.
 func TestShippedSchemaCardsOnlyModelingSteps(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -68,6 +69,7 @@ func TestShippedSchemaCardsOnlyModelingSteps(t *testing.T) {
 // #702: the checkpoint windows declared by approval_policy.generation_checkpoint
 // reach the assembled policy: auto and budget ask once every 100 approved steps.
 func TestShippedSchemaCheckpointWindows(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -87,6 +89,7 @@ func TestShippedSchemaCheckpointWindows(t *testing.T) {
 // auto and approve modes go on with every view of a 2D series, the strict mode
 // after a person approved the first one, and a 3D step never continues a series.
 func TestShippedSchemaSeriesContinuation(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ import (
 // deliver everything it was asked for, with the Schema sentence in the turn's
 // locale and the positions it names.
 func TestAgentTaskViewCarriesTheNoticesOfASucceededTask(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

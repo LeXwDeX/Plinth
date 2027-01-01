@@ -42,6 +42,7 @@ func briefOf(t *testing.T, fields map[string]string) chat.ProductionBrief {
 }
 
 func TestGamePurposeRiggingAndDecimationExportPNGAtThePurposeTextureSize(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		brief map[string]string

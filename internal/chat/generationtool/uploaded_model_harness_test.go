@@ -205,6 +205,7 @@ func (h *uploadedHarness) count(t *testing.T, table string) int {
 	return n
 }
 func TestUploadedModelHarnessRealKernelAdmissionAndBoundReplay(t *testing.T) {
+	t.Parallel()
 	h := newUploadedHarness(t)
 	ctx := context.Background()
 	if h.count(t, "generation_tasks") != 0 {
@@ -309,6 +310,7 @@ func TestUploadedModelHarnessRealKernelAdmissionAndBoundReplay(t *testing.T) {
 	}
 }
 func TestUploadedModelHarnessRefusesChangedFactsBeforeRealPrepare(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"selection", "foreign_owner", "stale_sha", "stale_size", "stale_bytes", "proof", "source_override"} {
 		t.Run(name, func(t *testing.T) {
 			h := newUploadedHarness(t)
@@ -363,6 +365,7 @@ func TestUploadedModelHarnessRefusesChangedFactsBeforeRealPrepare(t *testing.T) 
 	}
 }
 func TestUploadedModelHarnessCannotRelabelTaskOutputAsUpload(t *testing.T) {
+	t.Parallel()
 	h := newUploadedHarness(t)
 	ctx := context.Background()
 	// A successful Task output is visible through the legacy source projection,
@@ -401,6 +404,7 @@ func (f failingUploadedInspector) InspectForParameter(ctx context.Context, owner
 }
 
 func TestUploadedModelHarnessPreservesInfrastructureFailures(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		err     error

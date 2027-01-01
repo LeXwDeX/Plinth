@@ -154,6 +154,7 @@ func newInputAwareHarnessWithInputs(
 }
 
 func TestMeshyRiggingRefusesFingersOnAQuadModelBeforePayment(t *testing.T) {
+	t.Parallel()
 	harness, product, log := fakeStackHarness(t, func(origin string) map[string]string {
 		return map[string]string{"meshy_base_url": origin + "/meshy", "meshy_api_key": fakeUpstreamKeyPrefix + "test-key"}
 	}, "/rigging")
@@ -228,6 +229,7 @@ func TestMeshyRiggingRefusesFingersOnAQuadModelBeforePayment(t *testing.T) {
 }
 
 func TestHyper3DSubscriptionRefusalFailsTheTaskAsAnAccountFailure(t *testing.T) {
+	t.Parallel()
 	harness, product, _ := fakeStackHarness(t, func(origin string) map[string]string {
 		return map[string]string{
 			"hyper3d_base_url": origin + "/hyper3d/api/v2",

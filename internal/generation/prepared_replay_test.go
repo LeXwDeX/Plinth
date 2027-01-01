@@ -11,6 +11,7 @@ import (
 )
 
 func TestVerifyPreparedTaskReplayNeverSubmitsAndChecksFrozenGrant(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	now := h.clock.Now()

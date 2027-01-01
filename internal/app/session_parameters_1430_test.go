@@ -52,6 +52,7 @@ func save1430(t *testing.T, store *agentparams.Store, offering string, values pa
 // #1430: a value the person saved for Meshy 7.1 is what a Meshy 7.5 call
 // starts from, is quoted by, and is shown as; nothing is written.
 func TestMeshy71ValuesReachMeshy75_1430(t *testing.T) {
+	t.Parallel()
 	store, repository, product := parameterStore1430(t)
 	save1430(t, store, meshy71Image1430, params1430{"should_texture": raw1430("false")})
 	save1430(t, store, meshy71Text1430, params1430{"pose_mode": raw1430(`"t-pose"`)})
@@ -95,6 +96,7 @@ func TestMeshy71ValuesReachMeshy75_1430(t *testing.T) {
 // What the person said about the successor itself comes first, and so does a
 // restored default; the Agent's own value for it does not outrank the person.
 func TestOwnMeshy75ValuesComeFirst_1430(t *testing.T) {
+	t.Parallel()
 	store, _, _ := parameterStore1430(t)
 	save1430(t, store, meshy71Image1430, params1430{
 		"should_texture": raw1430("false"), "pose_mode": raw1430(`"t-pose"`), "target_formats": raw1430(`["glb"]`)})
@@ -118,6 +120,7 @@ func TestOwnMeshy75ValuesComeFirst_1430(t *testing.T) {
 // Agent's values and undeclared or invalid ones are not, and of two retired
 // models with one successor the later one speaks, its restored default too.
 func TestOnlyValidValuesAreCarried_1430(t *testing.T) {
+	t.Parallel()
 	store, _, _ := parameterStore1430(t)
 	save1430(t, store, meshy71Image1430, params1430{
 		"should_texture": raw1430(`"no"`), "pose_mode": raw1430(`"handstand"`), "gone": raw1430("1"),
@@ -141,6 +144,7 @@ func TestOnlyValidValuesAreCarried_1430(t *testing.T) {
 // Restoring a default on one shape restores it on its model family, where only
 // a carried value applied (#759).
 func TestRestoringADefaultClearsTheCarriedFamilyValue_1430(t *testing.T) {
+	t.Parallel()
 	store, _, _ := parameterStore1430(t)
 	for _, id := range []string{meshy71Image1430, meshy71Views1430} {
 		save1430(t, store, id, params1430{"should_texture": raw1430("false")})
@@ -159,6 +163,7 @@ func TestRestoringADefaultClearsTheCarriedFamilyValue_1430(t *testing.T) {
 
 // A store without the declaration reads as before.
 func TestNoDeclarationCarriesNothing_1430(t *testing.T) {
+	t.Parallel()
 	_, repository, _ := parameterStore1430(t)
 	store := agentparams.NewPersistentParameterStore(repository, nil)
 	store.CarryUserValues(nil, nil)

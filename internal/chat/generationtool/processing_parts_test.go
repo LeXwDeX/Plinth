@@ -121,6 +121,7 @@ type listedModel struct {
 // tasks. The fake gateway stands in for the kernel; every step still freezes
 // its exact input and goes through preparation and submission.
 func TestLocalModelPartsAgentChainSplitsPartRetexturesAndMerges(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", func(*processingHarness) []generation.Task {
 		return []generation.Task{savedGLBTask("model-1"), savedGLBTask("model-2")}
 	})
@@ -239,6 +240,7 @@ func TestLocalModelPartsAgentChainSplitsPartRetexturesAndMerges(t *testing.T) {
 // of another owner, and a source that has not finished are all refused before
 // anything is prepared.
 func TestProcessModelRefusesUnknownPartsAndUnusableSources(t *testing.T) {
+	t.Parallel()
 	manifest := partsManifestJSON(t)
 	pending := savedGLBTask("pending-1")
 	pending.State = generation.TaskRunning
@@ -274,6 +276,7 @@ func TestProcessModelRefusesUnknownPartsAndUnusableSources(t *testing.T) {
 }
 
 func TestProcessModelMergeRefusesInvalidSourceLists(t *testing.T) {
+	t.Parallel()
 	manifest := partsManifestJSON(t)
 	otherOwner := splitTask("split-other", manifest)
 	otherOwner.OwnerID = "owner-b"
@@ -312,6 +315,7 @@ func TestProcessModelMergeRefusesInvalidSourceLists(t *testing.T) {
 // A missing or unreadable parts manifest must not take the whole model out of
 // list_session_models: the model and its saved files stay visible.
 func TestListSessionModelsKeepsTheModelWhenThePartsManifestIsUnreadable(t *testing.T) {
+	t.Parallel()
 	manifest := partsManifestJSON(t)
 	for name, assets := range map[string]*reviewAssets{
 		"missing manifest": newReviewAssets(nil),
@@ -352,6 +356,7 @@ func TestListSessionModelsKeepsTheModelWhenThePartsManifestIsUnreadable(t *testi
 // worker: the step is normalized from Catalog defaults and submitted only with
 // its frozen source.
 func TestAgentPlanRunsALocalSplitStep(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", false)
 	source := h.gateway.tasks["model-1"]
 	for index := range source.Assets {
@@ -464,6 +469,7 @@ func catalogWithTwoMergeOfferings(t *testing.T) *catalog.Catalog {
 }
 
 func TestMergeWithSeveralServicesOpensAChoiceCard(t *testing.T) {
+	t.Parallel()
 	h, repo := choiceHarness(t, "auto")
 	product := catalogWithTwoMergeOfferings(t)
 	h.gateway.product = product

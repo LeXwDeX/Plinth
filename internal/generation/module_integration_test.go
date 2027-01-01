@@ -28,6 +28,7 @@ import (
 )
 
 func TestTaskLifecycleKeepsStableIdentityAndMaterializesAsset(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, mock.New(), nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:        "owner-a",
@@ -77,6 +78,7 @@ func TestTaskLifecycleKeepsStableIdentityAndMaterializesAsset(t *testing.T) {
 }
 
 func TestMaterializationReportsCacheActivityWithTaskMetadata(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, mock.New(), nil)
 	accepted, err := harness.submitApproved(t,
 		context.Background(),
@@ -109,6 +111,7 @@ func TestMaterializationReportsCacheActivityWithTaskMetadata(t *testing.T) {
 }
 
 func TestRepeatedProviderObservationIsDeduplicatedWithoutStoppingPolling(t *testing.T) {
+	t.Parallel()
 	adapter := &dedupeObservationAdapter{}
 	harness := newHarness(t, adapter, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
@@ -151,6 +154,7 @@ func TestRepeatedProviderObservationIsDeduplicatedWithoutStoppingPolling(t *test
 }
 
 func TestSubmitIdempotencyReplaysSameTaskAndRejectsDifferentRequest(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, mock.New(), nil)
 	command := generation.SubmitCommand{
 		OwnerID:        "owner-a",
@@ -178,6 +182,7 @@ func TestSubmitIdempotencyReplaysSameTaskAndRejectsDifferentRequest(t *testing.T
 }
 
 func TestSubmitAdmissionReplaysBeforeFullLimit(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, mock.New(), nil, 1)
 	command := generation.SubmitCommand{
 		OwnerID:        "owner-a",
@@ -213,6 +218,7 @@ func TestSubmitAdmissionReplaysBeforeFullLimit(t *testing.T) {
 }
 
 func TestDefiniteRetryCreatesNewAttempt(t *testing.T) {
+	t.Parallel()
 	adapter := &failOnceAdapter{next: mock.New()}
 	harness := newHarness(t, adapter, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
@@ -249,6 +255,7 @@ func TestDefiniteRetryCreatesNewAttempt(t *testing.T) {
 }
 
 func TestAmbiguousSubmissionNeverAutomaticallyResubmits(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, ambiguousAdapter{}, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
@@ -284,6 +291,7 @@ func TestAmbiguousSubmissionNeverAutomaticallyResubmits(t *testing.T) {
 // 上游取证字段（状态码/错误码/响应摘录）必须在 submission_unknown 归一化后保留：
 // SafeDetail 允许被替换为面向用户的通用文案，取证字段只落库供诊断。
 func TestSubmissionUnknownPreservesUpstreamEvidence(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, evidenceAdapter{}, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
@@ -315,6 +323,7 @@ func TestSubmissionUnknownPreservesUpstreamEvidence(t *testing.T) {
 // 上游取证摘录在落库前由内核统一去敏（A4）：提示词回显、URL、令牌、邮箱都不得
 // 进入任务失败记录。
 func TestFailureExcerptIsSanitizedBeforeItIsStored(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, echoEvidenceAdapter{}, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
@@ -390,6 +399,7 @@ func (evidenceAdapter) OpenAsset(
 }
 
 func TestMaterializationRetryDoesNotCreateAnotherBillableAttempt(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, completeAdapter{}, failingAssetStore{})
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
@@ -428,6 +438,7 @@ func TestMaterializationRetryDoesNotCreateAnotherBillableAttempt(t *testing.T) {
 }
 
 func TestRequiredMultiClaimDownloadFailureRetriesBeforeTaskSuccess(t *testing.T) {
+	t.Parallel()
 	adapter := &requiredMultiClaimRetryAdapter{failVariant: ":second"}
 	assetStore, err := local.New(filepath.Join(t.TempDir(), "multi-claim-assets"))
 	if err != nil {
@@ -498,6 +509,7 @@ func TestRequiredMultiClaimDownloadFailureRetriesBeforeTaskSuccess(t *testing.T)
 }
 
 func TestMaterializationRefreshesClaimsWithoutNewBillableAttempt(t *testing.T) {
+	t.Parallel()
 	adapter := &refreshingClaimsAdapter{}
 	harness := newHarness(t, adapter, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
@@ -530,6 +542,7 @@ func TestMaterializationRefreshesClaimsWithoutNewBillableAttempt(t *testing.T) {
 }
 
 func TestOptionalArtifactFailureDoesNotBlockRequiredTaskSuccess(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, completeWithBrokenOptional{}, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
@@ -560,6 +573,7 @@ func TestOptionalArtifactFailureDoesNotBlockRequiredTaskSuccess(t *testing.T) {
 }
 
 func TestCancelWinsOverStaleProviderResponseWithoutStoppingCoordinator(t *testing.T) {
+	t.Parallel()
 	adapter := newBlockingStartAdapter()
 	harness := newHarness(t, adapter, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
@@ -602,6 +616,7 @@ func TestCancelWinsOverStaleProviderResponseWithoutStoppingCoordinator(t *testin
 }
 
 func TestDeleteUsesSchemaPolicyAndStableUpstreamJobIdentity(t *testing.T) {
+	t.Parallel()
 	adapter := &deletableAdapter{}
 	harness := newHarness(t, adapter, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
@@ -647,6 +662,7 @@ func TestDeleteUsesSchemaPolicyAndStableUpstreamJobIdentity(t *testing.T) {
 }
 
 func TestOutputMinimumDoesNotMakeEveryVariantMandatory(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, completeWithBrokenSurplusModel{}, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
@@ -669,6 +685,7 @@ func TestOutputMinimumDoesNotMakeEveryVariantMandatory(t *testing.T) {
 // 不携带类型信息；此时必须保留 Adapter 按协议声明的 claim 类型，
 // 否则缩略图丢失 image/* 前缀导致任务历史无预览图。
 func TestGenericResponseMediaTypeKeepsClaimDeclaredType(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, genericMediaTypeAdapter{}, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
@@ -697,6 +714,7 @@ func TestGenericResponseMediaTypeKeepsClaimDeclaredType(t *testing.T) {
 }
 
 func TestActualResponseMediaTypeMustStillSatisfyOutputContract(t *testing.T) {
+	t.Parallel()
 	harness := newHarness(t, misleadingMediaTypeAdapter{}, nil)
 	accepted, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
 		OwnerID:    "owner-a",
@@ -717,6 +735,7 @@ func TestActualResponseMediaTypeMustStillSatisfyOutputContract(t *testing.T) {
 }
 
 func TestParameterizedResponseWithInvalidImageCannotCompleteTask(t *testing.T) {
+	t.Parallel()
 	var writes []string
 	harness := newConfiguredHarness(t, parameterizedInvalidImageAdapter{}, nil, func(deps *generation.Dependencies) {
 		deps.Assets = captureMediaTypeStore{AssetStore: deps.Assets, writes: &writes}
@@ -768,6 +787,7 @@ func (parameterizedInvalidImageAdapter) OpenAsset(context.Context, generation.Op
 }
 
 func TestTaskReferenceResolvesOwnedSuccessfulUpstreamJob(t *testing.T) {
+	t.Parallel()
 	adapter := &taskDependencyAdapter{}
 	harness := newHarness(t, adapter, nil)
 	source, err := harness.inputs.Upload(
@@ -843,6 +863,7 @@ func TestTaskReferenceResolvesOwnedSuccessfulUpstreamJob(t *testing.T) {
 }
 
 func TestSameProviderTaskDependencyRejectsCrossProviderSubmit(t *testing.T) {
+	t.Parallel()
 	adapter := &countingDependencyAdapter{}
 	harness := newHarness(t, adapter, nil)
 	source, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
@@ -898,6 +919,7 @@ func TestSameProviderTaskDependencyRejectsCrossProviderSubmit(t *testing.T) {
 }
 
 func TestSameProviderTaskDependencyResolvesAndWiresRemoteID(t *testing.T) {
+	t.Parallel()
 	adapter := &countingDependencyAdapter{}
 	harness := newHarness(t, adapter, nil)
 	source, err := harness.submitApproved(t, context.Background(), generation.SubmitCommand{
@@ -1014,6 +1036,7 @@ func TestProviderWebhookFindsStableTaskAndAppliesNormalizedObservation(
 // (a two-stage private sub-job driven by polling). The kernel acknowledges it
 // and leaves the task untouched.
 func TestProviderWebhookNotApplicableIsAcknowledgedWithoutChange(t *testing.T) {
+	t.Parallel()
 	adapter := &webhookAdapter{notApplicable: true, dropReason: "payload of another version"}
 	harness := newHarness(t, adapter, nil)
 	accepted, err := harness.submitApproved(t,

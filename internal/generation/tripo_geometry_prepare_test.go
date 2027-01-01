@@ -76,6 +76,7 @@ func tripoGeometryPrepareCatalog(t *testing.T) *catalog.Catalog {
 }
 
 func TestTripoGeometryCompletePrepareBindsSuccessfulSegmentToSameSession(t *testing.T) {
+	t.Parallel()
 	for _, candidate := range []struct {
 		id         string
 		capability generation.Capability

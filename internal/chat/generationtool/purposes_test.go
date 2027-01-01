@@ -111,6 +111,7 @@ func (rig *purposeRig) item(position, purpose string) string {
 // in the order the pictures are really sent, whatever order the Agent wrote
 // them in; the prompt and the reference order cannot cross.
 func TestReferencePurposesReachTheFrozenInputInSendOrder(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 4)
 	rig.run(t, chat.ToolCommand{}, `{"prompt":"the gunman wearing the new outfit",
 		"reference_handles":["@img3","@img7"],
@@ -137,6 +138,7 @@ func TestReferencePurposesReachTheFrozenInputInSendOrder(t *testing.T) {
 // On a canvas turn the artboard snapshot is always sent first (#266), so the
 // purposes of the added history pictures are numbered after it.
 func TestReferencePurposesCountTheBoundCanvasSnapshot(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 4)
 	rig.run(t, chat.ToolCommand{Options: chat.TurnOptions{
 		InputSource: rig.schema.Context.CanvasInputSource,
@@ -155,6 +157,7 @@ func TestReferencePurposesCountTheBoundCanvasSnapshot(t *testing.T) {
 // is submitted, with the Schema's wording, instead of silently dropping the
 // purpose or the picture.
 func TestReferencePurposesForUnsentPicturesAreRefusedBeforeSubmission(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		maxReferences int
 		arguments     string
@@ -184,6 +187,7 @@ func TestReferencePurposesForUnsentPicturesAreRefusedBeforeSubmission(t *testing
 
 // Without purposes the existing prompt templates apply unchanged.
 func TestReferencePurposesAreOptional(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 4)
 	rig.run(t, chat.ToolCommand{}, `{"prompt":"p","reference_handles":["@img7"],"reference_purposes":{}}`)
 	if got := rig.submittedPrompt(t); got != strings.ReplaceAll(rig.tool.PromptWithReferenceTemplate, "{prompt}", "p") {
@@ -192,6 +196,7 @@ func TestReferencePurposesAreOptional(t *testing.T) {
 }
 
 func TestTurnPurposesReorderInputBeforeTruncation(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 1)
 	result := rig.run(t, chat.ToolCommand{Options: chat.TurnOptions{AttachmentPurposes: map[string]string{"@img7": "input"}}},
 		`{"prompt":"p","reference_handles":["@img3","@img7"]}`)
@@ -204,6 +209,7 @@ func TestTurnPurposesReorderInputBeforeTruncation(t *testing.T) {
 }
 
 func TestTurnPurposesRefuseTruncatedPurpose(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 1)
 	result := rig.run(t, chat.ToolCommand{Options: chat.TurnOptions{AttachmentPurposes: map[string]string{"@img3": "style", "@img7": "input"}}},
 		`{"prompt":"p","reference_handles":["@img3","@img7"]}`)
@@ -213,6 +219,7 @@ func TestTurnPurposesRefuseTruncatedPurpose(t *testing.T) {
 }
 
 func TestTurnPurposeRefusesMissingInputAndCanvasConflict(t *testing.T) {
+	t.Parallel()
 	for _, canvas := range []bool{false, true} {
 		rig := newPurposeRig(t, 4)
 		options := chat.TurnOptions{AttachmentPurposes: map[string]string{"@img7": "input"}}
@@ -231,6 +238,7 @@ func TestTurnPurposeRefusesMissingInputAndCanvasConflict(t *testing.T) {
 }
 
 func TestUnsupportedToolDoesNotApplyTurnPurposes(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 4)
 	rig.tool.ReferencePurposesArgument = ""
 	rig.run(t, chat.ToolCommand{Options: chat.TurnOptions{AttachmentPurposes: map[string]string{"@img7": "input"}}},
@@ -241,6 +249,7 @@ func TestUnsupportedToolDoesNotApplyTurnPurposes(t *testing.T) {
 }
 
 func TestTurnPurposeRejectsAmbiguousDuplicateURL(t *testing.T) {
+	t.Parallel()
 	rig := newPurposeRig(t, 4)
 	history := []chat.Message{{Role: rig.schema.Roles.User, Content: "edit", ImageURLs: []string{"/same", "/same"},
 		Attachments: []chat.Attachment{{Handle: "@img1", Kind: chat.AttachmentKindImage, ImageSlot: 1}, {Handle: "@img2", Kind: chat.AttachmentKindImage, ImageSlot: 2}}}}

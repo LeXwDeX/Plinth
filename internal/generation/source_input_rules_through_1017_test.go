@@ -94,6 +94,7 @@ func remeshOf(t *testing.T, steps []lineageStep, sourceID string) (*catalog.Cata
 }
 
 func TestMeshyRemeshRefusesARetextureThatKeptItsQuadsBeforeAnythingIsSent(t *testing.T) {
+	t.Parallel()
 	const (
 		quadRemesh      = `{"topology":"quad","target_polycount":10000}`
 		triangleRemesh  = `{"topology":"triangle","target_polycount":10000}`
@@ -191,6 +192,7 @@ func TestMeshyRemeshRefusesARetextureThatKeptItsQuadsBeforeAnythingIsSent(t *tes
 // A Repository failure other than "not found" is not a verdict on the lineage:
 // it surfaces as the failure it is, so a retry can succeed.
 func TestMeshyRemeshLineageReadFailureIsNotARefusal(t *testing.T) {
+	t.Parallel()
 	_, offering, module, _ := remeshOf(t, []lineageStep{
 		{"base", remesh, `{"topology":"quad"}`},
 		{"source", retexture, `{"source_task":"base"}`},
@@ -225,6 +227,7 @@ func (r failingBelowSource) Load(ctx context.Context, id TaskID) (Aggregate, err
 // the Agent bind only a GLB and a chosen FBX, OBJ or STL is refused before
 // anything is frozen.
 func TestMeshyInlineProcessingBindsOnlyGLBOrGLTFSavedModels(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -270,6 +273,7 @@ func TestMeshyInlineProcessingBindsOnlyGLBOrGLTFSavedModels(t *testing.T) {
 // model output declares no media types (Tripo v3.1 and P2): its saved file is
 // checked by BindModelSourceAt when the step binds it, not by the prediction.
 func TestMeshyInlineProcessingStillProjectsFromUndeclaredModelOutputs(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

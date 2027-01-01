@@ -15,6 +15,7 @@ import (
 // holds the front runs, from one picture up, with the front moved first; a set
 // without the front is refused.
 func TestOrderOnlyMultiviewTakesTheFrontFirst(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +62,7 @@ func TestOrderOnlyMultiviewTakesTheFrontFirst(t *testing.T) {
 // The labelled Tripo P2 Offering keeps its reference-views behavior: the
 // pictures are filtered by their labels, not by position.
 func TestReferenceViewsMultiviewOfferingKeepsLabelledBehavior(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +90,7 @@ func TestReferenceViewsMultiviewOfferingKeepsLabelledBehavior(t *testing.T) {
 // multiview step and is never selected or accepted. #1392: Rodin was one until it
 // declared marked views, so the test takes that declaration away.
 func TestPlainMultiReferenceOfferingIsNotMultiview(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

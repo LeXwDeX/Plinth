@@ -26,6 +26,7 @@ func boardOf(rig *purposeRig, layers int, sources ...string) chat.TurnOptions {
 // names follow the snapshot; the purpose numbering, the frozen references and
 // the Agent's reference_handles stay one list.
 func TestCanvasTurnSnapshotLeadsWhateverTheBoardHolds(t *testing.T) {
+	t.Parallel()
 	const board, pose, outfit = "/api/v1/input-assets/board", "/api/v1/tasks/task-pose/assets/pose", "/api/v1/input-assets/outfit"
 	for name, test := range map[string]struct {
 		options   func(*purposeRig) chat.TurnOptions

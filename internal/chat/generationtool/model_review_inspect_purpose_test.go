@@ -16,6 +16,7 @@ import (
 // session note) and the caller's executable set keeps fix hints to what its own
 // tool can run. The platform path passes neither and keeps the 7a behaviour.
 func TestModelReviewInspectExplicitPurposeAndAllowedFixes(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	gateway.offerings = map[generation.Capability][]generation.Offering{
@@ -91,6 +92,7 @@ func TestModelReviewInspectExplicitPurposeAndAllowedFixes(t *testing.T) {
 // An argument the Schema does not declare is refused before the file is read;
 // it is never silently replaced by the brief's purpose.
 func TestModelReviewInspectRefusesAnUnknownPurpose(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(reviewTask("task-a", "owner-a", "session-a", glb, generation.TaskSucceeded))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})

@@ -23,6 +23,7 @@ func threeViewsOfOneRig() *fakeThreeViews {
 // person's model is the family, so the step runs Meshy 7.5 multiview instead of
 // refusing the lock or falling to another vendor's multiview model.
 func TestAMultiviewStepRunsTheLockFamilysShape(t *testing.T) {
+	t.Parallel()
 	run := runMultiviewIn(t, multiviewScenario{
 		locked: "meshy-7.5",
 		also:   []string{"meshy/meshy-7.5/image-to-3d", "meshy/meshy-7.5-multiview/image-to-3d"},
@@ -42,6 +43,7 @@ func TestAMultiviewStepRunsTheLockFamilysShape(t *testing.T) {
 // Offering and the existing view check refuses it: it never runs another
 // vendor's model instead.
 func TestAMultiviewStepDoesNotLeaveTheLockFamily(t *testing.T) {
+	t.Parallel()
 	run := runMultiviewIn(t, multiviewScenario{
 		locked:      "meshy-7.5",
 		also:        []string{"meshy/meshy-7.5/image-to-3d", "meshy/meshy-7.5-multiview/image-to-3d"},

@@ -44,6 +44,7 @@ func fakeStackLoopbackOnly(inner func(string, http.RoundTripper) http.RoundTripp
 }
 
 func TestFakeStackLoopbackOnlyRefusesNonLoopbackHosts(t *testing.T) {
+	t.Parallel()
 	reached := 0
 	inner := func(string, http.RoundTripper) http.RoundTripper {
 		return fakeShapeTransport(func(*http.Request) (*http.Response, error) {

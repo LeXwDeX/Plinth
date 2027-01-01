@@ -19,6 +19,7 @@ import (
 // (Retryable false). One that reports 0 was not charged: nothing is held. A
 // step at a price of zero cannot have been charged either.
 func TestMeshyTimeoutThatDoesNotSayItWasFreeWaitsForAPerson1360(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

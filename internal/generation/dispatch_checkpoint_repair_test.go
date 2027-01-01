@@ -85,6 +85,7 @@ func receiptOf(receipt *generation.DispatchReceipt) *generation.DispatchReceipt 
 }
 
 func TestFinishFailedSettlesValidReceipt(t *testing.T) {
+	t.Parallel()
 	adapter := &failingAfterDispatchAdapter{}
 	h := newCheckpointHarness(
 		t,
@@ -194,6 +195,7 @@ func (a *inlineFailureAdapter) OpenAsset(
 }
 
 func TestInlineStoreFailureSettlesValidReceipt(t *testing.T) {
+	t.Parallel()
 	adapter := &inlineFailureAdapter{}
 	h := newCheckpointHarness(
 		t,
@@ -239,6 +241,7 @@ func TestInlineStoreFailureSettlesValidReceipt(t *testing.T) {
 // ── S1：attempts UPDATE 0 行 → 回滚 + 拒绝许可 ──
 
 func TestCheckpointAttemptRowMissingRefusesPermit(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{}
 	h := newCheckpointHarness(
 		t,
@@ -381,6 +384,7 @@ func (a *dedupeReceiptAdapter) OpenAsset(
 }
 
 func TestDedupedObservationSettlesValidReceipt(t *testing.T) {
+	t.Parallel()
 	adapter := &dedupeReceiptAdapter{}
 	h := newCheckpointHarness(
 		t,
@@ -501,6 +505,7 @@ func (a *refreshDenialAdapter) OpenAsset(
 }
 
 func TestTryRefreshClaimsDeniesPaidDispatch(t *testing.T) {
+	t.Parallel()
 	adapter := &refreshDenialAdapter{}
 	h := newCheckpointHarness(
 		t,

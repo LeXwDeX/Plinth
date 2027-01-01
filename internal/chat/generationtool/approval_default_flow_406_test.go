@@ -33,6 +33,7 @@ func defaultApprovalMode406(t *testing.T) string {
 // step is approved by the session policy and submitted inside the turn; no
 // approval card is created and no production plan is waiting for the person.
 func TestDefaultModeRunsAFourPictureRequestWithoutCardsOrAPlan_406(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, repo := policyHarness(t, sessionMode{mode: defaultApprovalMode406(t)}, "refine_image", "text-to-image")
 	ctx := context.Background()
 	for index, prompt := range []string{"front view", "side view", "back view", "top view"} {
@@ -77,6 +78,7 @@ func TestDefaultModeRunsAFourPictureRequestWithoutCardsOrAPlan_406(t *testing.T)
 // states it. Switching the default to auto moved no paid step into a person's
 // hands, and moved these into nobody's.
 func TestDefaultModeApprovesTheThreeDStepsStrictModeAsksAbout_406(t *testing.T) {
+	t.Parallel()
 	mode := defaultApprovalMode406(t)
 	for name, c := range map[string]struct{ tool, capability string }{
 		"text to 3D":  {"create_model_3d", "text-to-3d"},
@@ -99,6 +101,7 @@ func TestDefaultModeApprovesTheThreeDStepsStrictModeAsksAbout_406(t *testing.T) 
 // A step that spends extra credits (extra export formats) is a card in strict
 // mode and is granted with the rest of the step in the default mode.
 func TestDefaultModeGrantsExtraCreditsWithoutACard_406(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, defaultApprovalMode406(t), meshyCatalogTasks)
 	result := h.run3D("call-1", []string{"FBX", "USDZ"}, nil)
 	if result.Suspend || result.NoSubmission || h.gateway.submitCount != 1 {

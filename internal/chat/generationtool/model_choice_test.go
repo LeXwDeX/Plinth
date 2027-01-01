@@ -139,6 +139,7 @@ func choiceTestBrief(purpose string) chat.ProductionBrief {
 }
 
 func TestChooseOfferingFollowsTheModelChoiceLayers(t *testing.T) {
+	t.Parallel()
 	full := choiceTestOffering(choiceFullID, "tripo-v3.1-full", generation.TextTo3D)
 	full.Default = true
 	p2 := choiceTestOffering(choiceP2ID, "tripo-p2", generation.TextTo3D)
@@ -251,6 +252,7 @@ func TestChooseOfferingFollowsTheModelChoiceLayers(t *testing.T) {
 }
 
 func TestChooseOfferingIgnoresTheWorkspaceModelOfADifferentPurposeRecommendation(t *testing.T) {
+	t.Parallel()
 	full := choiceTestOffering(choiceFullID, "tripo-v3.1-full", generation.TextTo3D)
 	p2 := choiceTestOffering(choiceP2ID, "tripo-p2", generation.TextTo3D)
 	command := choiceTestCommand(choiceTestTool("create_model_3d", generation.TextTo3D))
@@ -269,6 +271,7 @@ func TestChooseOfferingIgnoresTheWorkspaceModelOfADifferentPurposeRecommendation
 // A workspace value that is itself one of the purpose's recommendations changes
 // nothing: the purpose still owns the choice, in its own order of preference.
 func TestChooseOfferingFollowsThePurposesOrderWhateverTheWorkspaceShows(t *testing.T) {
+	t.Parallel()
 	p2 := choiceTestOffering(choiceP2ID, "tripo-p2", generation.TextTo3D)
 	meshy := choiceTestOffering(choiceMeshyID, "meshy-t2.5", generation.TextTo3D)
 	command := choiceTestCommand(choiceTestTool("create_model_3d", generation.TextTo3D))
@@ -285,6 +288,7 @@ func TestChooseOfferingFollowsThePurposesOrderWhateverTheWorkspaceShows(t *testi
 }
 
 func TestChooseOfferingSkipsAnUnavailableProfileRecommendation(t *testing.T) {
+	t.Parallel()
 	p2 := choiceTestOffering(choiceP2ID, "tripo-p2", generation.TextTo3D)
 	meshy := choiceTestOffering(choiceMeshyID, "meshy-t2.5", generation.TextTo3D)
 	gateway := &choiceTestGateway{
@@ -303,6 +307,7 @@ func TestChooseOfferingSkipsAnUnavailableProfileRecommendation(t *testing.T) {
 }
 
 func TestChooseOfferingSkipsAProfileOfferingThatCannotTakeTheInput(t *testing.T) {
+	t.Parallel()
 	single := choiceTestOffering("tripo/tripo-v2/image-to-3d", "tripo-v2", generation.ImageTo3D,
 		generation.Parameter{Name: "reference_image", Type: "asset", Semantic: generation.SemanticReferenceImage})
 	multi := choiceTestOffering("tripo/tripo-v3/image-to-3d", "tripo-v3", generation.ImageTo3D,
@@ -327,6 +332,7 @@ func TestChooseOfferingSkipsAProfileOfferingThatCannotTakeTheInput(t *testing.T)
 }
 
 func TestChooseOfferingTreatsAStructuredMultiviewModelAsThePersons(t *testing.T) {
+	t.Parallel()
 	offering := choiceTestOffering("tripo/tripo-v3.1-multiview/multiview-to-3d", "tripo-v3.1-multiview", generation.ImageTo3D)
 	command := choiceTestCommand(choiceTestTool("create_model_3d_from_views", generation.ImageTo3D))
 	command.Tool.IgnoreUserModel = true
@@ -344,6 +350,7 @@ func TestChooseOfferingTreatsAStructuredMultiviewModelAsThePersons(t *testing.T)
 // The session's explicit lock applies to the multiview tool too; its
 // ignore_user_model only keeps the workspace picker out of the fallback.
 func TestTheExplicitModelLockAppliesToTheMultiviewTool(t *testing.T) {
+	t.Parallel()
 	multiview := choiceTestOffering("tripo/tripo-v3.1-multiview/image-to-3d", "tripo-v3.1-multiview", generation.ImageTo3D)
 	p2 := choiceTestOffering("tripo/tripo-p2/image-to-3d", "tripo-p2", generation.ImageTo3D)
 	executor := choiceTestExecutor(&choiceTestGateway{offerings: []generation.Offering{multiview, p2}})
@@ -375,6 +382,7 @@ func TestTheExplicitModelLockAppliesToTheMultiviewTool(t *testing.T) {
 // outranks the session's lock without editing it. The lock still decides every
 // other tool of the turn and every turn that carries no such request.
 func TestAStructuredMultiviewRequestOutranksTheSessionLock(t *testing.T) {
+	t.Parallel()
 	rodin := choiceTestOffering("hyper3d/rodin-gen-2.5/image-to-3d", "rodin-gen-2.5", generation.ImageTo3D)
 	v31 := choiceTestOffering("tripo/tripo-v3.1-multiview/image-to-3d", "tripo-v3.1-multiview", generation.ImageTo3D)
 	p2 := choiceTestOffering("tripo/tripo-p2-multiview/image-to-3d", "tripo-p2-multiview", generation.ImageTo3D)
@@ -452,6 +460,7 @@ func TestAStructuredMultiviewRequestOutranksTheSessionLock(t *testing.T) {
 // declared models that takes the views. Falling back to the first available
 // Offering could submit an image-to-3D model that declares no views (#103).
 func TestTheMultiviewFallbackOnlyRunsADeclaredModelThatTakesTheViews(t *testing.T) {
+	t.Parallel()
 	views := []string{"front", "back", "left"}
 	declared := choiceTestOffering("tripo/tripo-v3.1-multiview/image-to-3d", "tripo-v3.1-multiview", generation.ImageTo3D,
 		generation.Parameter{Name: "reference_views", Type: "select", Semantic: generation.SemanticReferenceViews,
@@ -483,6 +492,7 @@ func TestTheMultiviewFallbackOnlyRunsADeclaredModelThatTakesTheViews(t *testing.
 }
 
 func TestModelChoiceOfNamesWhoChoseTheModel(t *testing.T) {
+	t.Parallel()
 	full := choiceTestOffering(choiceFullID, "tripo-v3.1-full", generation.TextTo3D)
 	p2 := choiceTestOffering(choiceP2ID, "tripo-p2", generation.TextTo3D)
 	gateway := &choiceTestGateway{offerings: []generation.Offering{full, p2}}
@@ -543,6 +553,7 @@ func TestModelChoiceOfNamesWhoChoseTheModel(t *testing.T) {
 // value, not frozen as an adjustment. Giving it a reason would make
 // freezeParameterAdjustments refuse the whole preparation (#103).
 func TestPurposeOverrideOfANonAdvisedParameterNeedsNoReason(t *testing.T) {
+	t.Parallel()
 	faceLimit := generation.Parameter{Name: "face_limit", Type: "number", Integer: true, AdjustmentPolicy: "advised"}
 	polycount := generation.Parameter{Name: "target_polycount", Type: "number", Integer: true}
 	pose := generation.Parameter{Name: "pose_mode", Type: "select"}
@@ -573,6 +584,7 @@ func TestPurposeOverrideOfANonAdvisedParameterNeedsNoReason(t *testing.T) {
 }
 
 func TestMappedPanelAndAgentArgumentsOutrankPurposeProvenance(t *testing.T) {
+	t.Parallel()
 	pose := generation.Parameter{Name: "pose_mode", Type: "text"}
 	faceLimit := generation.Parameter{Name: "face_limit", Type: "number", Integer: true, AdjustmentPolicy: "advised"}
 	offering := choiceTestOffering(choiceP2ID, "tripo-p2", generation.TextTo3D, pose, faceLimit)
@@ -618,6 +630,7 @@ func TestMappedPanelAndAgentArgumentsOutrankPurposeProvenance(t *testing.T) {
 }
 
 func TestProfileParameterValuesOnlyApplyPublicParameters(t *testing.T) {
+	t.Parallel()
 	faceLimit := generation.Parameter{Name: "face_limit", Type: "number", Integer: true}
 	fixed := generation.Parameter{Name: "version", Type: "text", Fixed: true}
 	offering := choiceTestOffering(choiceP2ID, "tripo-p2", generation.TextTo3D, faceLimit, fixed)
@@ -637,6 +650,7 @@ func TestProfileParameterValuesOnlyApplyPublicParameters(t *testing.T) {
 }
 
 func TestPurposeParametersKeepTheirProvenanceOnlyWhenTheySuppliedTheValue(t *testing.T) {
+	t.Parallel()
 	faceLimit := generation.Parameter{Name: "face_limit", Type: "number", Integer: true, AdjustmentPolicy: "advised"}
 	offering := choiceTestOffering(choiceP2ID, "tripo-p2", generation.TextTo3D, faceLimit)
 	executor := choiceTestExecutor(&choiceTestGateway{offerings: []generation.Offering{offering}})
@@ -786,6 +800,7 @@ func imageTestBrief(imageUse string) chat.ProductionBrief {
 }
 
 func TestChooseOfferingFollowsThe2DModelChoiceLayers(t *testing.T) {
+	t.Parallel()
 	gateway := &choiceTestGateway{offerings: []generation.Offering{
 		imageTestOffering(imageProTextID, string(generation.TextToImage)),
 		imageTestOffering(imageProImageID, string(generation.ImageToImage)),
@@ -842,6 +857,7 @@ func imageTestArguments(model string) map[string]json.RawMessage {
 // Offering default: the workspace picker's visible value is no decision, and the
 // reply's closing line says which model ran.
 func TestChooseThreeViewModelFollowsTheLockThePurposeAndTheDefault(t *testing.T) {
+	t.Parallel()
 	const (
 		proImage = "meshy/nano-banana-3/image-to-image"
 		gptImage = "openai/gpt-image-2/image-to-image"
@@ -914,6 +930,7 @@ func TestChooseThreeViewModelFollowsTheLockThePurposeAndTheDefault(t *testing.T)
 // purpose must therefore choose the model and freeze its overrides even when
 // the brief is empty or carries only other fields.
 func TestChooseOfferingFallsBackToTheDefault2DPurpose(t *testing.T) {
+	t.Parallel()
 	gateway := &choiceTestGateway{offerings: []generation.Offering{
 		imageTestOffering(imageProTextID, string(generation.TextToImage)),
 		imageTestOffering(imageGptTextID, string(generation.TextToImage)),
@@ -953,6 +970,7 @@ func TestChooseOfferingFallsBackToTheDefault2DPurpose(t *testing.T) {
 }
 
 func TestImagePurposeOverridesFreezeIntoTheInput(t *testing.T) {
+	t.Parallel()
 	executor := imageTestExecutor(&choiceTestGateway{})
 	command := imageTestCommand(imageTestBrief("illustration"), "", "", "")
 	offering := imageTestOffering(imageProTextID, string(generation.TextToImage))
@@ -967,6 +985,7 @@ func TestImagePurposeOverridesFreezeIntoTheInput(t *testing.T) {
 }
 
 func TestModelChoiceOfNamesTheImageSource(t *testing.T) {
+	t.Parallel()
 	executor := imageTestExecutor(&choiceTestGateway{offerings: []generation.Offering{
 		imageTestOffering(imageProTextID, string(generation.TextToImage)),
 	}})
@@ -986,6 +1005,7 @@ func TestModelChoiceOfNamesTheImageSource(t *testing.T) {
 // #417 / #380: a step that ran the lock's model family in another shape is the
 // person's choice, not the default.
 func TestModelChoiceOfNamesTheLockForItsFamilysShape(t *testing.T) {
+	t.Parallel()
 	single := choiceTestOffering("meshy/meshy-7.5/image-to-3d", "meshy-7.5", generation.ImageTo3D)
 	single.ModelFamily = "meshy-7.5"
 	multiview := choiceTestOffering("meshy/meshy-7.5-multiview/image-to-3d", "meshy-7.5-multiview", generation.ImageTo3D)
@@ -1003,6 +1023,7 @@ func TestModelChoiceOfNamesTheLockForItsFamilysShape(t *testing.T) {
 // finished group, who chose included: the purpose's display name and whether
 // the Schema's default purpose stood in, the person's lock, the Offering default.
 func TestChooseThreeViewModelReportsTheModelLine1104(t *testing.T) {
+	t.Parallel()
 	const (
 		proImage = "meshy/nano-banana-3/image-to-image"
 		gptImage = "openai/gpt-image-2/image-to-image"

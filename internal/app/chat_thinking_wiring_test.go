@@ -13,6 +13,7 @@ import (
 )
 
 func TestChatAgentWiringEmitsSchemaDrivenThinkingOnWire(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -45,6 +46,7 @@ func TestChatAgentWiringEmitsSchemaDrivenThinkingOnWire(t *testing.T) {
 }
 
 func TestChatAgentWiringSchemaMutationChangesThinkingWire(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -176,6 +178,7 @@ func chatAgentWireBody(
 }
 
 func TestChatAgentWiringSelectsVendorThinkingProfileByModel(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -236,6 +239,7 @@ func TestChatAgentWiringSelectsVendorThinkingProfileByModel(t *testing.T) {
 // assistant message that calls tools still carries the field the vendor
 // requires — as the empty string when nothing of its own is left (#377).
 func TestChatAgentWiringPassesBackOnlyTheRequestsOwnReasoning(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -3657,7 +3657,7 @@ func (s *Server) taskNotices(locale string, task generation.Task) []taskNotice {
 	}
 	notices := make([]taskNotice, 0, len(task.Notices))
 	for _, notice := range task.Notices {
-		detail := catalog.ComposeTaskNotice(func(key string) string { return s.messageIn(locale, key) }, notice.Code, notice.Inputs, notice.Formats...)
+		detail := catalog.ComposeTaskNotice(func(key string) string { return s.messageIn(locale, key) }, notice.Code, notice.Inputs, notice.LimitBytes, notice.Formats...)
 		if detail == "" {
 			continue
 		}

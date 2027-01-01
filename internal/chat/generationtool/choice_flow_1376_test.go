@@ -270,6 +270,7 @@ const (
 // The Agent may write no step.model. With the
 // model known, the first card shows the service that runs and one click runs it.
 func TestTheFirstCardShowsTheServiceThatRuns_1376(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		source, tool, capability, label, arguments string
 		runs                                       generation.OfferingID
@@ -306,6 +307,7 @@ func TestTheFirstCardShowsTheServiceThatRuns_1376(t *testing.T) {
 
 // Four skeleton namings on one card, one service and one price.
 func TestFourSkeletonNamingsOpenAtOnce_1376(t *testing.T) {
+	t.Parallel()
 	namings := [][3]string{{"mixamo", "Mixamo 骨架", ""}, {"unity", "Unity Humanoid", ""}, {"unreal", "Unreal 骨架", ""}, {"plain", "只绑骨", ""}}
 	for source, runs := range map[string]generation.OfferingID{"tripo-full": rigTripo, "model-1": rigMeshy} {
 		flow := selected1376(t, source)
@@ -320,6 +322,7 @@ func TestFourSkeletonNamingsOpenAtOnce_1376(t *testing.T) {
 // The model is not certain: several of the session's models lead to different
 // services. The Agent reads the values once; the person sees nothing.
 func TestAnUnknownModelIsHandedBackOnce_1376(t *testing.T) {
+	t.Parallel()
 	options := func(model string) [][3]string {
 		return [][3]string{{"texture", "重做贴图", model}, {"other", "换成石头材质", model}}
 	}
@@ -360,6 +363,7 @@ func TestAnUnknownModelIsHandedBackOnce_1376(t *testing.T) {
 // the click sends the label alone, and a declined service is not asked for. The
 // card must not open at that service's price while another one runs.
 func TestAMentionOfTheQuotedServiceIsNoChoiceOfIt_1376(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ source, tool, capability, label, runs string }{
 		{"tripo-full", "retexture_model", "retexture", "重做贴图\n比 Meshy 的贴图更细", tripoTexture1376},
 		{"tripo-full", "retexture_model", "retexture", "不用 Meshy，重做贴图", tripoTexture1376},
@@ -382,6 +386,7 @@ func TestAMentionOfTheQuotedServiceIsNoChoiceOfIt_1376(t *testing.T) {
 // The Agent chooses among all services instead, as the same words can speak of
 // the model. Left without one, the card charges nothing.
 func TestAnOptionThatDeclinesTheInferredServiceDoesNotRunIt_1376(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ source, tool, capability, label, own, other string }{
 		{"model-1", "retexture_model", "retexture", "不用 Meshy，重做贴图", meshyTexture1376, hyper3DTexture1376},
 		{"model-1", "retexture_model", "retexture", "重做贴图\n不用 Meshy", meshyTexture1376, hyper3DTexture1376},
@@ -410,6 +415,7 @@ func TestAnOptionThatDeclinesTheInferredServiceDoesNotRunIt_1376(t *testing.T) {
 // The reply made a Tripo model while a Meshy one is still selected: the next
 // step may mean either, so the card must not open at the selected one's service.
 func TestAModelThisReplyMadeIsNotTheSelectedOne_1376(t *testing.T) {
+	t.Parallel()
 	flow := selected1376(t, "model-1")
 	flow.made = chat.Message{ToolCalls: []chat.ToolCall{{ID: "gen", Name: "create_model_3d", TaskID: "tripo-full"}},
 		Attachments: []chat.Attachment{{Kind: chat.AttachmentKindModel, TaskID: "tripo-full", Handle: "@model7"}}}
@@ -431,6 +437,7 @@ func TestAModelThisReplyMadeIsNotTheSelectedOne_1376(t *testing.T) {
 // The person asked for another provider's service themselves, so there is
 // nothing to explain (#839) and the first card names it.
 func TestTheServiceThePersonAskedForIsOnTheFirstCard_1376(t *testing.T) {
+	t.Parallel()
 	flow := selected1376(t, "tripo-full")
 	flow.history = []chat.Message{{ID: "m", Role: flow.app.Chat.Roles.User, Content: "用 Meshy 给它绑骨"}}
 	flow.wantOpen(flow.ask("process_model", "rigging", [3]string{"a", "Mixamo 骨架", ""}, [3]string{"b", "只绑骨", ""}))
@@ -440,6 +447,7 @@ func TestTheServiceThePersonAskedForIsOnTheFirstCard_1376(t *testing.T) {
 
 // Every model of the session leads to the same service, so nothing is unclear.
 func TestModelsOfOneServiceNeedNoSelection_1376(t *testing.T) {
+	t.Parallel()
 	flow := newCardFlow1376(t)
 	version := flow.gateway.tasks["tripo-full"]
 	flow.gateway.tasks = map[generation.TaskID]generation.Task{"tripo-full": version}
@@ -451,6 +459,7 @@ func TestModelsOfOneServiceNeedNoSelection_1376(t *testing.T) {
 
 // What decided the service or the price before still does.
 func TestTheCardsThatDoNotChange_1376(t *testing.T) {
+	t.Parallel()
 	two := func(label string) [][3]string {
 		return [][3]string{{"a", label, ""}, {"b", label + "，换一种", ""}}
 	}
@@ -496,6 +505,7 @@ func TestTheCardsThatDoNotChange_1376(t *testing.T) {
 // The service of the card goes away before the click: the person is told, and
 // no other one is charged.
 func TestTheServiceOfTheCardIsGone_1376(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		tool, capability, label, arguments string
 		gone                               generation.OfferingID
@@ -518,6 +528,7 @@ func TestTheServiceOfTheCardIsGone_1376(t *testing.T) {
 
 // Three services for one step, none of them written in its step.
 func TestTheThreeTextureServicesOnOneCard_1376(t *testing.T) {
+	t.Parallel()
 	const onModel = `{"source_task_id":"tripo-full","prompt":"stone"}`
 	for _, tc := range []struct {
 		pick, unit string
@@ -563,6 +574,7 @@ func TestTheThreeTextureServicesOnOneCard_1376(t *testing.T) {
 // Two namings of one Tripo skeleton in a session of several models: "Mixamo"
 // names no service, so both options are handed back, each with its reason.
 func TestTheTwoSkeletonNamingsOnOneCard_1376(t *testing.T) {
+	t.Parallel()
 	options := func(tripo, mixamo string) [][3]string {
 		return [][3]string{{"tripo", "绑骨：Tripo 骨架命名", tripo}, {"mixamo", "绑骨：Mixamo 骨架命名", mixamo}}
 	}

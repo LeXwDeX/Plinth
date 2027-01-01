@@ -12,6 +12,7 @@ import (
 // #1444: get_task names the person's stop and its charge, with no refusal class
 // or advice; a Task the provider ended is not the person's.
 func TestAgentTaskViewOfACanceledTask1444(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

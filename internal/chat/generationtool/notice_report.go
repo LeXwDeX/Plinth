@@ -35,7 +35,7 @@ func (executor *Executor) noticeReport(command chat.ToolCommand, task generation
 	for _, notice := range task.Notices {
 		report = append(report, reportedNotice{
 			Code:    notice.Code,
-			Message: executor.texts.TaskNoticeText(command.Options.Locale, notice.Code, notice.Inputs, notice.Formats...),
+			Message: executor.texts.TaskNoticeText(command.Options.Locale, notice.Code, notice.Inputs, notice.LimitBytes, notice.Formats...),
 			Inputs:  notice.Inputs,
 			Formats: notice.Formats,
 		})

@@ -56,6 +56,7 @@ func convertHarness(t *testing.T, product *catalog.Catalog) (*processingHarness,
 }
 
 func TestConvertModelFormatRunsMeshyConvertForTheFormatsItProvides(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +103,7 @@ func TestConvertModelFormatRunsMeshyConvertForTheFormatsItProvides(t *testing.T)
 // The free local routes stay first for what they provide: glTF never goes to
 // Meshy (it does not provide it), and nothing else changes order.
 func TestConvertModelFormatKeepsTheLocalGltfRoute(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +122,7 @@ func TestConvertModelFormatKeepsTheLocalGltfRoute(t *testing.T) {
 // for a Tripo result goes to Tripo (the existing default) unless the person
 // named Meshy for it.
 func TestConvertModelFormatPrefersTheServiceThePersonNamed(t *testing.T) {
+	t.Parallel()
 	h, _ := convertHarness(t, nil) // the harness Catalog enables Tripo conversion
 	result, _ := h.run("convert_model_format", `{"source_task_id":"tripo-1","format":"STL"}`)
 	if result.NoSubmission || len(h.gateway.frozen) != 1 || h.gateway.frozen[0].OfferingID != "tripo/tripo-v3.1/format-conversion" {
@@ -138,6 +141,7 @@ func TestConvertModelFormatPrefersTheServiceThePersonNamed(t *testing.T) {
 // for a model it binds, and not for a model over its 70 MiB file limit that it
 // cannot take by task either.
 func TestSessionModelsListMeshyConvertOnlyWhereItCanRun(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

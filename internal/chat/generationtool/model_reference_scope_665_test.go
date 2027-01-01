@@ -15,6 +15,7 @@ import (
 // through the session-scoped read: one outside the session ends as a failed
 // view with the scope refusal, and nothing is rendered for it.
 func TestCompareModelReferenceScopesAPictureNamedByID665(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	task := referenceTask("task-a", "owner-a", "session-a", glb)
 	gateway := newReviewGateway(task)

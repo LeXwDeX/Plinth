@@ -28,6 +28,7 @@ func modelIDs1447(offerings []generation.Offering) string {
 // Skill and holds it; a call without one, with an instruction Skill or with no
 // such model keeps every candidate.
 func TestUnnamedModelNarrowsToTheOnesThatHoldTheStyleSkill1447(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	feature := executor.chat.Skills.Feature
 	all := []generation.Offering{textModel1447("plain", 0), textModel1447("small", 20, feature), textModel1447("large", 5000, feature)}
@@ -52,6 +53,7 @@ func TestUnnamedModelNarrowsToTheOnesThatHoldTheStyleSkill1447(t *testing.T) {
 // with the numbers and the models that hold it; the instruction and Skill-less
 // calls keep prompt_report's own rule.
 func TestStyleSkillOverTheLimitNamesTheModelsThatHoldIt1447(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	feature := executor.chat.Skills.Feature
 	small := textModel1447("small", 100, feature)
@@ -83,6 +85,7 @@ func TestStyleSkillOverTheLimitNamesTheModelsThatHoldIt1447(t *testing.T) {
 // #1447: the refusal of a model without the Skill feature is in the turn's
 // language as a whole, the model's reason and the usable models included.
 func TestUnsupportedStyleSkillRefusalIsInTheTurnsLocale1447(t *testing.T) {
+	t.Parallel()
 	executor, refine, configuration := skillChoiceRig(t)
 	product, err := catalog.LoadDefault()
 	if err != nil {
@@ -110,6 +113,7 @@ func TestUnsupportedStyleSkillRefusalIsInTheTurnsLocale1447(t *testing.T) {
 // #1447: the picked style Skill reaches the tools that write a picture prompt
 // and is left out of every other one, which would refuse it on each model.
 func TestStyleSkillIsLeftOutOfToolsThatWriteNoPicturePrompt1447(t *testing.T) {
+	t.Parallel()
 	executor, _, configuration := skillChoiceRig(t)
 	kept := map[string]bool{"refine_image": true, "create_concept_sketch": true}
 	for _, tool := range executor.chat.Tools {

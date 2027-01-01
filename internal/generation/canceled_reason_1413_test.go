@@ -15,6 +15,7 @@ const mayChargeReason1413 = "failure.reason.canceled_by_user_may_charge"
 // #1413: the reason of a Task the person stopped says that the provider may
 // still charge exactly when the kernel cannot prove that it does not.
 func TestCanceledReasonSaysAPossibleCharge1413(t *testing.T) {
+	t.Parallel()
 	check := func(t *testing.T, h *harness, id generation.TaskID, want string) {
 		t.Helper()
 		charge := canceledCharge1345(t, h, id)
@@ -89,6 +90,7 @@ func TestCanceledReasonSaysAPossibleCharge1413(t *testing.T) {
 // A free refetch only reads the finished job of its source, so stopping it
 // names no charge even after it started.
 func TestCanceledRefetchNamesNoCharge1413(t *testing.T) {
+	t.Parallel()
 	h, store, _ := newCompletionHarness(t)
 	_, source := chargedConversion(t, h, store, "")
 	id := startRefetch1356(t, h, source.ID)
@@ -106,6 +108,7 @@ func TestCanceledRefetchNamesNoCharge1413(t *testing.T) {
 // While a Task is PREPARING only its file was uploaded; the job exists at the
 // earliest once the second dispatch was permitted (#1302).
 func TestCanceledWhilePreparingNamesAPossibleJobOnly1413(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		jobRequest bool
 		reason     string

@@ -26,6 +26,7 @@ func evidenceRequirement() AssetRequirement {
 // TestRetrospectiveReadyRequiresLocalAsset：零本地资产时 Provider 的 ready
 // 断言不得把槽位推进 READY（旧行为：applyResourceUpdates 无条件接受 ready）。
 func TestRetrospectiveReadyRequiresLocalAsset(t *testing.T) {
+	t.Parallel()
 	req := AssetRequirement{Role: "converted_model", VariantPrefix: "converted.", Delivery: "on-demand"}
 	key := resourceStateKey(req)
 	states := map[string]ResourceState{key: {State: ResourcePending}}
@@ -42,6 +43,7 @@ func TestRetrospectiveReadyRequiresLocalAsset(t *testing.T) {
 // TestSelectionVariantIsDeclarationBound：变体派生只按声明的大小写规则，
 // 内核不含任何格式枚举。
 func TestSelectionVariantIsDeclarationBound(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		requirement AssetRequirement
@@ -66,6 +68,7 @@ func TestSelectionVariantIsDeclarationBound(t *testing.T) {
 // TestInitialResourceStatesExpandsEverySelectedItem：每个被请求的格式都获得
 // 独立持久身份；未选择 → 零槽位（永不进入观察）。
 func TestInitialResourceStatesExpandsEverySelectedItem(t *testing.T) {
+	t.Parallel()
 	minimum := 0
 	offering := Offering{
 		Outputs: []AssetRequirement{
@@ -110,6 +113,7 @@ func TestInitialResourceStatesExpandsEverySelectedItem(t *testing.T) {
 // TestApplyResourceUpdatesTargetsPerItemSlots：逐项断言只作用于自身槽位，
 // 绝不落到聚合前缀槽位；失败族断言在已有本地资产时被拒（事实优先）。
 func TestApplyResourceUpdatesTargetsPerItemSlots(t *testing.T) {
+	t.Parallel()
 	requirement := evidenceRequirement()
 	outputs := []AssetRequirement{requirement}
 	states := map[string]ResourceState{
@@ -149,6 +153,7 @@ func TestApplyResourceUpdatesTargetsPerItemSlots(t *testing.T) {
 // TestMarkMergedResourcesUsesPerItemEvidence：本地资产落地即 READY（逐项
 // 槽位）；聚合 selection 槽位仍由 Provider 断言推进（历史形状）。
 func TestMarkMergedResourcesUsesPerItemEvidence(t *testing.T) {
+	t.Parallel()
 	requirement := evidenceRequirement()
 	offering := Offering{
 		Outputs: []AssetRequirement{requirement},
@@ -187,6 +192,7 @@ func TestMarkMergedResourcesUsesPerItemEvidence(t *testing.T) {
 // TestFinalizeExpiredResourcesIsSlotScoped：deadline finalizer 按槽位身份
 // 判定资产证据（逐项槽位不得因同前缀的其他资产被误判 ready）。
 func TestFinalizeExpiredResourcesIsSlotScoped(t *testing.T) {
+	t.Parallel()
 	outputs := []AssetRequirement{evidenceRequirement()}
 	states := map[string]ResourceState{
 		"converted_model|converted.gltf|": {State: ResourcePending},
@@ -209,6 +215,7 @@ func TestFinalizeExpiredResourcesIsSlotScoped(t *testing.T) {
 // TestResourceSlotStatesExposeIdentityOnly：只读槽位视图只暴露身份与状态
 // （无 deadline/reason 等调度与文案内部）。
 func TestResourceSlotStatesExposeIdentityOnly(t *testing.T) {
+	t.Parallel()
 	outputs := []AssetRequirement{
 		evidenceRequirement(),
 		{Role: "thumbnail", Variant: "rendered_image", Delivery: AssetDeliveryBackground},
@@ -249,6 +256,7 @@ func TestResourceSlotStatesExposeIdentityOnly(t *testing.T) {
 // 声明）保持单槽位形状；Provider 的逐项断言无对应槽位时被保守忽略，
 // 聚合断言在全部选中项终态且本地有证据时才落 READY。
 func TestLegacyAggregateSnapshotIsNotReinterpreted(t *testing.T) {
+	t.Parallel()
 	legacy := AssetRequirement{Role: "converted_model", VariantPrefix: "converted.", Delivery: AssetDeliveryOnDemand}
 	outputs := []AssetRequirement{legacy}
 	offering := Offering{
@@ -300,6 +308,7 @@ func TestLegacyAggregateSnapshotIsNotReinterpreted(t *testing.T) {
 // #1358: each slot records when it left pending; a later change of another slot
 // does not move it, and one settled before the field existed keeps none.
 func TestASettledSlotKeepsItsOwnTime1358(t *testing.T) {
+	t.Parallel()
 	first := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
 	before := map[string]ResourceState{"m|fbx|": {State: ResourcePending}, "m|usdz|": {State: ResourcePending}, "m|obj|": {State: ResourceFailed}}
 	states := cloneResourceStates(before)

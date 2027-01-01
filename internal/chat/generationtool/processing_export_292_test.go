@@ -41,6 +41,7 @@ var exportBriefs = map[string]struct {
 }
 
 func TestProcessModelExportsTakeThePurposeTextureBudget(t *testing.T) {
+	t.Parallel()
 	for name, test := range exportBriefs {
 		t.Run(name, func(t *testing.T) {
 			// A Tripo rigging for a game engine and a Tripo decimation: the two
@@ -74,6 +75,7 @@ func TestProcessModelExportsTakeThePurposeTextureBudget(t *testing.T) {
 // A plan step freezes the same value as a single call, and the size the Agent
 // names in a step is the step's own: the purpose does not overwrite it.
 func TestPlanStepsExportAtThePurposeTextureBudget(t *testing.T) {
+	t.Parallel()
 	// The rigging of Tripo takes a generated model and the decimation takes one
 	// too, so each is a plan of its own.
 	steps := map[string]string{
@@ -121,6 +123,7 @@ func TestPlanStepsExportAtThePurposeTextureBudget(t *testing.T) {
 // input the Grant is bound to, so the approval card shows the same step the
 // upstream receives.
 func TestExportSizeIsFrozenWithTheStepNotAddedLater(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", tripoNativeTasks)
 	h.gateway.normalize = true
 	h.runWith("owner-a", "session-a", "process_model",

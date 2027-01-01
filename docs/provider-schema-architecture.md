@@ -560,6 +560,8 @@ Catalog 加载时校验：`options` 必须恰为 `"false"` 与 `"true"` 两项�
 - 多图几何可选 4K，默认留在 2K：两者同价，4K 文件更大，而后续加工的面数上限不变。单图与文生默认 4K，与 7.1 相同。
 - 官方称 7.5 的 GLB 往往是 7.1 的 2 到 3 倍大。输出字节上限自 #1395 起 GLB 为 2 GiB，其他格式仍 1 GiB，过大时跳过该格式（见下）（7.1 实测最大 GLB 约 385 MB、USDZ 约 449 MB），7.5 的真实大小、面数与四边面倍数未测。`add_low_poly` 与 `meshy-t3-preview` 没有接。
 - **`outputs[].on_oversize`（#1395）**：可选，唯一取值 `skip`。只能写在带 `max_bytes` 的精确阻断槽位上，且同一 role 必须还有不可跳过的必需产物，否则 Catalog 拒绝加载。该格式只因文件过大被拒时任务照常成功并给出提示；其他原因按原规则失败。没有声明的 Offering 行为与冻结 JSON 都不变。哪些原因算过大见 `docs/architecture/12-three-party-3d.md`。
+- **`native_conversion.max_source_bytes`（#1467）**：导出端点能读取的最大来源，不是结果的上限。结果大于它、但不超过 GLB 槽位的 `max_bytes` 时，任务以 GLB 成功并带 `formats_source_oversize` 提示，不请求导出；不需要新的声明，冻结的旧快照同样适用。
+  七个 `tripo/geometry/*` 的 GLB 槽位因此由 150,000,000 改为 1 GiB（revision `2027-01-01.1467.1`），与换贴图、绑骨一致；`smartsegment-model` 的 `source_asset` 是上传上限，仍为 150,000,000。
 
 **Meshy 图生 3D 与多图 3D 迁到 v2（#943，#835 分组 A；fake 的 v2 图生请求规则、创建应答与价格为 `constructed`，没有真实样本）。** 官方 v1 在 2027-03-15 停用。`meshy/{meshy-7.1,meshy-t2.5}/image-to-3d`、`meshy/meshy-7.1-multiview/image-to-3d` 与停用的 `meshy/meshy-7/image-to-3d` 一起迁到 `POST /openapi/v2/image-to-3d`、`/openapi/v2/multi-image-to-3d`（官方页面 [image-to-3d](https://docs.meshy.ai/api/v2/image-to-3d)、[multi-image-to-3d](https://docs.meshy.ai/api/v2/multi-image-to-3d)，2026-12-09 读取，页面由小模型摘要、没有直接读 OpenAPI 原件），读取与删除走统一路由 `openapi/v2/tasks/{id}`：
 

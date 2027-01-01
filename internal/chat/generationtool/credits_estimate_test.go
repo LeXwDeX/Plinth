@@ -9,6 +9,7 @@ import (
 )
 
 func TestSuccessReportsEstimatedCreditsByMeteringState(t *testing.T) {
+	t.Parallel()
 	tool := catalog.ChatToolSchema{ResultFields: catalog.ChatToolResultFields{
 		Success: "success", TaskID: "task_id", ImageURLs: "image_urls",
 		EstimatedCredits: "estimated_credits", ExtraCredits: "extra_credits",
@@ -46,6 +47,7 @@ func TestSuccessReportsEstimatedCreditsByMeteringState(t *testing.T) {
 }
 
 func TestTaskStepPreservesFrozenEstimateAndMetering(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		estimate  int

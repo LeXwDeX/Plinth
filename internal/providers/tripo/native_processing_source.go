@@ -95,7 +95,28 @@ func validNativeSourceClaim(claim generation.ArtifactClaim) bool {
 	return err == nil && parsed.Scheme == "https" && parsed.Hostname() != "" && parsed.User == nil && parsed.Fragment == "" && (parsed.Port() == "" || parsed.Port() == "443") && len(claim.Inline) == 0 && claim.MediaType == "model/gltf-binary"
 }
 
-func (a *Adapter) bindNativeConversionSource(ctx context.Context, o generation.Offering, claim generation.ArtifactClaim, c *nativeConversionOptions) (nativeConversionSource, error) {
+// nativeSourceLimit is the largest processing result the step delivers: the
+// limit of its own output slot. That may be more than the exports accept
+// (MaxSourceBytes): such a result is delivered without them (#1467).
+func nativeSourceLimit(o generation.Offering, c *nativeConversionOptions, aliases []generation.ResponseAlias) int64 {
+	limit := c.MaxSourceBytes
+	for _, alias := range aliases {
+		if alias.Key != c.SourceAlias {
+			continue
+		}
+		for _, output := range o.Outputs {
+			if output.Role == alias.Role && output.Variant == alias.Variant {
+				limit = max(limit, output.MaxBytes)
+			}
+		}
+	}
+	return limit
+}
+
+// bindNativeConversionSource reads the result once and records its identity.
+// limit is nativeSourceLimit: the caller decides from the size whether the
+// exports can be made from it.
+func (a *Adapter) bindNativeConversionSource(ctx context.Context, o generation.Offering, claim generation.ArtifactClaim, c *nativeConversionOptions, limit int64) (nativeConversionSource, error) {
 	var empty nativeConversionSource
 	if !validNativeSourceClaim(claim) || a.nativeSourceClient == nil {
 		return empty, nativeProcessingProtocolError()
@@ -105,7 +126,7 @@ func (a *Adapter) bindNativeConversionSource(ctx context.Context, o generation.O
 		return empty, err
 	}
 	defer reader.Close()
-	if meta.Size > c.MaxSourceBytes {
+	if meta.Size > limit {
 		return empty, failure(generation.FailureIntegrity, false, "Tripo 转换来源超过协议大小上限")
 	}
 	header := make([]byte, 12)
@@ -113,15 +134,15 @@ func (a *Adapter) bindNativeConversionSource(ctx context.Context, o generation.O
 		return empty, failure(generation.FailureIntegrity, false, "Tripo 转换来源不是有效 GLB")
 	}
 	declared := int64(binary.LittleEndian.Uint32(header[8:]))
-	if declared < 12 || declared > c.MaxSourceBytes {
+	if declared < 12 || declared > limit {
 		return empty, failure(generation.FailureIntegrity, false, "Tripo 转换来源 GLB 大小无效")
 	}
 	hash := sha256.New()
-	size, err := io.Copy(hash, io.LimitReader(io.MultiReader(bytes.NewReader(header), reader), c.MaxSourceBytes+1))
+	size, err := io.Copy(hash, io.LimitReader(io.MultiReader(bytes.NewReader(header), reader), limit+1))
 	if err != nil {
 		return empty, failure(generation.FailureTransport, true, "读取 Tripo 转换来源失败")
 	}
-	if size != declared || size > c.MaxSourceBytes || meta.Size >= 0 && meta.Size != size {
+	if size != declared || size > limit || meta.Size >= 0 && meta.Size != size {
 		return empty, failure(generation.FailureIntegrity, false, "Tripo 转换来源实际字节与声明不一致")
 	}
 	return nativeConversionSource{Alias: c.SourceAlias, SHA256: hex.EncodeToString(hash.Sum(nil)), Size: size}, nil

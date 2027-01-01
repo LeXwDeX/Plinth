@@ -68,6 +68,7 @@ func (c *nativeQuoteDriftCatalog) Normalize(cap generation.Capability, id genera
 	return o, n, e
 }
 func TestNativeQuoteSQLiteFreezesGrantAndTaskAtomically(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	c := nativePriceCatalog(t)
 	drift := &nativeQuoteDriftCatalog{Catalog: c}
@@ -179,6 +180,7 @@ func TestNativeQuoteSQLiteFreezesGrantAndTaskAtomically(t *testing.T) {
 }
 
 func TestTripoHNativeQuoteRequiresMatchingRevisionGrant(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	c, err := catalog.LoadDefault()
 	if err != nil {

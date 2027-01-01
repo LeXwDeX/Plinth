@@ -199,6 +199,7 @@ func newReviewSelfCheckStore() *reviewSelfCheckStore {
 }
 
 func TestCompareModelReferenceComparesTheFrozenReferenceBesideTheRender(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(referenceTask("task-a", "owner-a", "session-a", glb))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -265,6 +266,7 @@ func TestCompareModelReferenceComparesTheFrozenReferenceBesideTheRender(t *testi
 }
 
 func TestCompareModelReferenceAcceptsAnExplicitPictureAndRefusesBadPairs(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	task := referenceTask("task-a", "owner-a", "session-a", glb)
 	gateway := newReviewGateway(task)
@@ -316,6 +318,7 @@ func TestCompareModelReferenceAcceptsAnExplicitPictureAndRefusesBadPairs(t *test
 }
 
 func TestSelfCheckLimitsRefuseMoreRoundsAndRendersButAllowTheConclusion(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(referenceTask("task-a", "owner-a", "session-a", glb))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -403,6 +406,7 @@ func TestSelfCheckLimitsRefuseMoreRoundsAndRendersButAllowTheConclusion(t *testi
 // round of one reply is refused with the Schema's words, which tell the person
 // how to go on, and the person's next message opens a fresh allowance.
 func TestSelfCheckRoundLimitCountsFromTheLatestUserMessage(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(referenceTask("task-a", "owner-a", "session-a", glb))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -471,6 +475,7 @@ func TestSelfCheckRoundLimitCountsFromTheLatestUserMessage(t *testing.T) {
 // that runs on its own cannot check and correct without a limit; the person's
 // next message still does.
 func TestSelfCheckRoundLimitIgnoresServerGeneratedMessages(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(referenceTask("task-a", "owner-a", "session-a", glb))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -519,6 +524,7 @@ func executorSelfCheckSchema(t *testing.T) catalog.ChatSelfCheckSchema {
 }
 
 func TestRecordSelfCheckRejectsUnknownArgumentsAndForeignModels(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(referenceTask("task-a", "owner-a", "session-a", glb))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -544,6 +550,7 @@ func TestRecordSelfCheckRejectsUnknownArgumentsAndForeignModels(t *testing.T) {
 }
 
 func TestReferenceToolWithoutItsDependenciesIsUnavailable(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(referenceTask("task-a", "owner-a", "session-a", glb))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})
@@ -566,6 +573,7 @@ func TestReferenceToolWithoutItsDependenciesIsUnavailable(t *testing.T) {
 // never refused at the limit: the Schema asks for a truthful leftover report
 // instead.
 func TestPaidCorrectionCountsAgainstTheSourceSelfCheck(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	store := newReviewSelfCheckStore()
 	schema := h.app.Chat.SelfCheck
@@ -621,6 +629,7 @@ func TestPaidCorrectionCountsAgainstTheSourceSelfCheck(t *testing.T) {
 }
 
 func TestEveryReadOnlyReviewCallAppendsItsEvidenceButRefusalsDoNot(t *testing.T) {
+	t.Parallel()
 	glb := reviewModelGLB(t, 1, 1)
 	gateway := newReviewGateway(referenceTask("task-a", "owner-a", "session-a", glb))
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-glb": glb})

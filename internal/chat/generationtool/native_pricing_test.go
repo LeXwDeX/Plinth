@@ -13,6 +13,7 @@ import (
 )
 
 func TestNativePlanPriceProjectionKeepsPrivateFrozenFieldsPrivate(t *testing.T) {
+	t.Parallel()
 	q := &generation.NativeQuote{Version: 1, Unit: "hyper3d.credit", UnitLabel: "Hyper3D credits", BaseAmount: "0.5", ExtraAmount: "0", TotalAmount: "0.5"}
 	plan := processing.Plan{ID: "plan", Steps: []processing.Step{{NativeQuote: q, PreparedInputID: "private-prepare", PreparedInputHash: "private-hash", AuthorizationRef: "private-grant", OperationID: "private-op", IdempotencyKey: "private-key", Input: json.RawMessage(`{}`)}, {EstimatedCredits: 7, Input: json.RawMessage(`{}`)}}}
 	executor := &Executor{}

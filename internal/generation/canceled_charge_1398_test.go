@@ -22,6 +22,7 @@ func (p upstreamCanceled1398) Observe(_ context.Context, request generation.Obse
 // #1345 item 23: a job the provider itself canceled is free only when the
 // provider says so.
 func TestProviderCanceledJobIsFreeWhenItSaysSo1398(t *testing.T) {
+	t.Parallel()
 	for notCharged, want := range map[bool]generation.CanceledCharge{true: generation.CanceledUncharged, false: generation.CanceledMayBeCharged} {
 		h := newHarness(t, upstreamCanceled1398{mock.New(), notCharged}, nil)
 		id := h.submitRetryTask(t, generation.TextTo3D, "meshy/meshy-7.5/text-to-3d", `{"prompt":"stool"}`)
@@ -35,6 +36,7 @@ func TestProviderCanceledJobIsFreeWhenItSaysSo1398(t *testing.T) {
 // #1345 item 32: deleting a Task that waits for its retry after a refusal
 // proves as little of a charge as canceling it first.
 func TestDeletedTaskWaitingForItsRetryIsNotCharged1398(t *testing.T) {
+	t.Parallel()
 	charged := func(t *testing.T, h *harness, id generation.TaskID) int {
 		t.Helper()
 		task, err := h.module.Get(context.Background(), "owner-a", id)

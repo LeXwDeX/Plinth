@@ -42,6 +42,7 @@ func (transport requestHeader) RoundTrip(request *http.Request) (*http.Response,
 // retried, not the refusal it was: the words live in the Schema and only the
 // application's registration can hand them to the adapter.
 func TestRegisteredMattingAdapterClassifiesGPUOutOfMemoryFromTheCatalog(t *testing.T) {
+	t.Parallel()
 	fake, err := registry.New(fakeupstream.Config{})
 	if err != nil {
 		t.Fatal(err)

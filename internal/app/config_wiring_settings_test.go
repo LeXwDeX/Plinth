@@ -10,6 +10,7 @@ import (
 // 设置与默认 Product Schema 的声明一致：接线名单里的每个名字都必须在
 // 默认 Catalog 中声明，防止消费面与 Schema 漂移。
 func TestRuntimeWiringSettingsDeclaredInDefaultCatalog(t *testing.T) {
+	t.Parallel()
 	bootstrap, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

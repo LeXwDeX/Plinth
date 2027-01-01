@@ -31,6 +31,7 @@ func conceptCommand() chat.ToolCommand {
 }
 
 func TestConceptSketchLimitCountsTheReplysEarlierCalls(t *testing.T) {
+	t.Parallel()
 	executor := conceptExecutor()
 	command := conceptCommand()
 	if refusal := executor.conceptSketchLimit(context.Background(), command); refusal != "" {
@@ -65,6 +66,7 @@ func (store conceptQuantityChoices) ListChoices(context.Context, string, string,
 // allows exactly one; the reply that only opened the quantity card draws
 // nothing.
 func TestConceptSketchLimitFollowsTheChosenQuantity(t *testing.T) {
+	t.Parallel()
 	executor := conceptExecutor()
 	executor.chat.Roles.User = "user"
 	executor.chat.ConceptDirections.Quantity = catalog.ChatConceptQuantitySchema{
@@ -119,6 +121,7 @@ func TestConceptSketchLimitFollowsTheChosenQuantity(t *testing.T) {
 }
 
 func TestConceptSketchParameterValuesOnlyApplyDeclaredPublicParameters(t *testing.T) {
+	t.Parallel()
 	executor := conceptExecutor()
 	offering := generation.Offering{ID: "image-cheap", Parameters: []schemacontract.Parameter{
 		{Name: "size", Type: "select"},

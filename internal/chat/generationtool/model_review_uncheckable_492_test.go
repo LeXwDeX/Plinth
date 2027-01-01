@@ -27,6 +27,7 @@ func fbxTask(id, owner, session string, data []byte) generation.Task {
 // record not_inspectable from that real refusal instead of paying for a
 // conversion.
 func TestModelReviewToolsRefuseAnUnreadableModelFormat(t *testing.T) {
+	t.Parallel()
 	task := fbxTask("task-a", "owner-a", "session-a", []byte("Kaydara FBX Binary  \x00"))
 	gateway := newReviewGateway(task)
 	assets := newReviewAssets(map[generation.AssetID][]byte{"task-a-fbx": []byte("Kaydara FBX Binary  \x00")})
@@ -86,6 +87,7 @@ func TestModelReviewToolsRefuseAnUnreadableModelFormat(t *testing.T) {
 // #492: compare_model_reference reaches the same loader, so a model whose format
 // it cannot read is refused there too, with the same kind of failed evidence.
 func TestCompareModelReferenceRefusesAnUnreadableModelFormat(t *testing.T) {
+	t.Parallel()
 	data := []byte("Kaydara FBX Binary  \x00")
 	task := referenceTask("task-a", "owner-a", "session-a", data)
 	task.Assets[1].ID = generation.AssetID("task-a-fbx")

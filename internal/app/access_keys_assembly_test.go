@@ -26,6 +26,7 @@ func (d keyDirectory) FindByID(_ context.Context, id string) (authentication.Use
 // the owner's scope and nothing else, and a Catalog without the section has
 // neither.
 func TestDefaultSchemaAssemblesAccessKeysAndAnOwnerScopedAuthenticator(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -15,6 +15,7 @@ import (
 // #80: the stored source fact is the only input to a later result or card
 // sentence. A legacy image-to-3D operation without a fact makes no claim.
 func TestStoredReferenceSourceNote(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -62,6 +63,7 @@ func TestStoredReferenceSourceNote(t *testing.T) {
 }
 
 func TestDeduplicatedReferenceSourceNoteEnglishCount(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -141,6 +143,7 @@ func (staticGateway) Get(context.Context, generation.OwnerID, generation.TaskID)
 // The content and the source fact decide whether the later call may reuse the
 // stored operation; a different source never does.
 func TestSamePreparedOperationIgnoresCopyIDs(t *testing.T) {
+	t.Parallel()
 	sha := strings.Repeat("a", 64)
 	stored := generation.PreparedInput{ID: "prepared-stored", OwnerID: "owner-a", SessionID: "session-a",
 		Capability: generation.ImageTo3D, OfferingID: "fake/offering", OfferingRevision: "rev-a",
@@ -181,6 +184,7 @@ func TestSamePreparedOperationIgnoresCopyIDs(t *testing.T) {
 // asset. The source fact accepts it only through the owner-scoped derivation
 // proof and keeps the front/selection facts unchanged.
 func TestPreparedReferenceFactAcceptsAnOwnerDerivedCopy(t *testing.T) {
+	t.Parallel()
 	owner := generation.OwnerID("owner-a")
 	parameter := generation.Parameter{Name: "reference_assets", Type: "asset-array",
 		Semantic: generation.SemanticReferenceImage, MaxItems: 1}
@@ -208,6 +212,7 @@ func TestPreparedReferenceFactAcceptsAnOwnerDerivedCopy(t *testing.T) {
 }
 
 func TestRodinPreparedReferenceFactFrontPositionMatchesIdentity(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

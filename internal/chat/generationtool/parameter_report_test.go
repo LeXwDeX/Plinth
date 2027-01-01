@@ -67,6 +67,7 @@ func (gateway *echoGateway) Get(ctx context.Context, owner generation.OwnerID, i
 }
 
 func TestToolResultListsTheFrozenParametersAndRecoveryReportsTheSame(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -123,6 +124,7 @@ func TestToolResultListsTheFrozenParametersAndRecoveryReportsTheSame(t *testing.
 }
 
 func TestToolResultOfATaskAtItsDefaultsListsNoParameters(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -161,6 +163,7 @@ func TestToolResultOfATaskAtItsDefaultsListsNoParameters(t *testing.T) {
 }
 
 func TestResumedAgentOperationReportsTheSameParametersAsTheFirstSubmission(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, _ := policyHarness(t, sessionMode{mode: "auto"}, "refine_image", "text-to-image")
 	gateway.offerings[0] = reportedOffering(gateway.offerings[0])
 	command.Call.Arguments = []byte(`{"prompt":"draw a cube"}`)
@@ -212,6 +215,7 @@ func TestResumedAgentOperationReportsTheSameParametersAsTheFirstSubmission(t *te
 }
 
 func TestBoundAgentTaskRecoveryReportsTheSameParametersAfterARestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "bound-parameters.db")
 	repo, err := sqlitetest.Open(path)

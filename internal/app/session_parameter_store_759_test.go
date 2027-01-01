@@ -10,6 +10,7 @@ import (
 // #759: the session parameter store runs with the bounds the Product Schema
 // declares, not with a constant compiled into the store.
 func TestParameterStoreUsesTheSchemaBounds(t *testing.T) {
+	t.Parallel()
 	loaded, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

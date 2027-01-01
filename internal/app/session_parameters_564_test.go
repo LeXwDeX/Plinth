@@ -14,6 +14,7 @@ import (
 // option label, and nothing the Offering's fixed values already decide. #586:
 // the count is one of them when the Agent set it; an old panel count is not.
 func TestSessionParameterGroupsListWhatTheNextCallRunsWith(t *testing.T) {
+	t.Parallel()
 	loaded, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

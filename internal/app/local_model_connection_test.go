@@ -19,6 +19,7 @@ import (
 )
 
 func TestLocalModelRegistrationUsesRealConversionInLiveAndMock(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"live", "mock"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
@@ -83,6 +84,7 @@ func TestLocalModelRegistrationUsesRealConversionInLiveAndMock(t *testing.T) {
 }
 
 func TestLocalModelRegistrationWithoutStorageDoesNotAdvertiseRoute(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -98,6 +100,7 @@ func TestLocalModelRegistrationWithoutStorageDoesNotAdvertiseRoute(t *testing.T)
 }
 
 func TestLocalModelFactoryRejectsUnknownProtocolAndMissingStorage(t *testing.T) {
+	t.Parallel()
 	for _, protocol := range []string{"local-model", "unknown-local-protocol"} {
 		port, err := buildProviderAdapter(nil, catalog.ProviderConnectionSchema{ID: "local", Protocol: protocol, AdapterKey: "local.model"}, "", "", 0, "", nil, nil)
 		if err == nil || port != nil {

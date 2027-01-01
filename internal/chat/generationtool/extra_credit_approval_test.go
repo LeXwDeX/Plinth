@@ -77,6 +77,7 @@ func (h *processingHarness) run3D(call string, formats []string, extraSettings m
 // step was not submitted and told them to find a consent checkbox. Manual mode
 // now ends at an approval card that carries the whole consent.
 func TestExtraExportFormatsInManualModeMakeAnApprovalCard(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "manual", meshyCatalogTasks)
 	result := h.run3D("call-1", []string{"FBX", "USDZ"}, nil)
 	if result.Suspend || !result.NoSubmission || h.gateway.submitCount != 0 {
@@ -111,6 +112,7 @@ func TestExtraExportFormatsInManualModeMakeAnApprovalCard(t *testing.T) {
 // A model that is otherwise automatic in manual mode still asks when the step
 // spends extra credits, and the policy cannot approve it behind the person's back.
 func TestPolicyNeverApprovesExtraCreditsOfAnAgentStepInManualMode(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "manual", tripoProcessingTasks)
 	h.gateway.normalize = true // the kernel freezes the fixed export formats
 	// Tripo rigging is an automatic capability in manual mode, and its extra
@@ -148,6 +150,7 @@ func TestPolicyNeverApprovesExtraCreditsOfAnAgentStepInManualMode(t *testing.T) 
 // Nothing the session settings or the model say can stand in for the card: a
 // ticked consent setting still ends at a card in manual mode.
 func TestConsentSettingInTheSessionDoesNotSkipTheCard(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "manual", meshyCatalogTasks)
 	result := h.run3D("call-1", []string{"FBX"}, map[string]json.RawMessage{"authorize_extra_credits": json.RawMessage(`true`)})
 	if !result.NoSubmission || h.gateway.submitCount != 0 || awaitedMessage(result.AgentContent) != h.app.Chat.Agent.ConsentWaitingContent {
@@ -165,6 +168,7 @@ func TestConsentSettingInTheSessionDoesNotSkipTheCard(t *testing.T) {
 }
 
 func TestExtraExportFormatsInAutoModeAreApprovedAndShownInTheCredits(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	result := h.run3D("call-1", []string{"FBX", "USDZ", "OBJ"}, nil)
 	if result.Suspend || h.gateway.submitCount != 1 {
@@ -187,6 +191,7 @@ func TestExtraExportFormatsInAutoModeAreApprovedAndShownInTheCredits(t *testing.
 // card each. Asking for the same formats again while the card waits does not
 // make a second card.
 func TestExtraCreditChoiceSeparatesCardsAndMergesTrueDuplicates(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "manual", meshyCatalogTasks)
 	first := h.run3D("call-1", []string{"FBX", "USDZ"}, nil)
 	if awaitedMessage(first.AgentContent) != h.app.Chat.Agent.ConsentWaitingContent {
@@ -203,6 +208,7 @@ func TestExtraCreditChoiceSeparatesCardsAndMergesTrueDuplicates(t *testing.T) {
 }
 
 func TestApprovalRequestKeySeparatesTheExtraCreditChoice(t *testing.T) {
+	t.Parallel()
 	base := generation.PreparedInput{Capability: generation.TextTo3D, OfferingID: "tripo/x", OfferingRevision: "r1",
 		NormalizedInput: json.RawMessage(`{"prompt":"stool","output_formats":["FBX"],"authorize_extra_credits":true}`),
 		ExtraCredits:    5}

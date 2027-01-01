@@ -123,10 +123,11 @@ func noticeSentence(t *testing.T, task generation.Task, locale string) string {
 		t.Fatalf("notices = %+v, want one", task.Notices)
 	}
 	notice := task.Notices[0]
-	return defaultTexts(t).TaskNoticeText(locale, notice.Code, notice.Inputs, notice.Formats...)
+	return defaultTexts(t).TaskNoticeText(locale, notice.Code, notice.Inputs, notice.LimitBytes, notice.Formats...)
 }
 
 func TestOversizedFormatIsSkippedAndNamed1395(t *testing.T) {
+	t.Parallel()
 	for _, format := range []string{"3mf", "usdz", "obj", "fbx", "stl"} {
 		t.Run(format, func(t *testing.T) {
 			adapter := newFormatAdapter(nil)
@@ -160,6 +161,7 @@ func TestOversizedFormatIsSkippedAndNamed1395(t *testing.T) {
 }
 
 func TestSeveralOversizedFormatsShareOneNotice1395(t *testing.T) {
+	t.Parallel()
 	task, _ := runOversizeTask(t, newFormatAdapter(nil), nil, map[string]int64{"usdz": 4, "3mf": 4}, false)
 	if task.State != generation.TaskSucceeded {
 		t.Fatalf("state=%s failure=%+v", task.State, task.Failure)
@@ -172,6 +174,7 @@ func TestSeveralOversizedFormatsShareOneNotice1395(t *testing.T) {
 
 // Another file's retry does not download the oversized one again.
 func TestOversizedFileIsDownloadedOnceAcrossRetries1395(t *testing.T) {
+	t.Parallel()
 	adapter := newFormatAdapter(map[string]int{"usdz": 2})
 	task, _ := runOversizeTask(t, adapter, nil, map[string]int64{"3mf": 4}, false)
 	if task.State != generation.TaskSucceeded || !slices.Equal(generation.OversizeFormats(task), []string{"3mf"}) {
@@ -183,6 +186,7 @@ func TestOversizedFileIsDownloadedOnceAcrossRetries1395(t *testing.T) {
 }
 
 func TestOtherRefusalsOfASkippableFormatStillFail1395(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name  string
 		fails map[string]int
@@ -218,6 +222,7 @@ func TestOtherRefusalsOfASkippableFormatStillFail1395(t *testing.T) {
 
 // Every inspection verdict in the size class skips the slot, as size_limit does.
 func TestInspectionSizeVerdictsSkipTheFormat1395(t *testing.T) {
+	t.Parallel()
 	for _, reason := range []string{"zip_size_limit", "xml_size_limit", "usdc_size_limit"} {
 		task, _ := runOversizeTask(t, newFormatAdapter(nil), refusingStore(t, "usdz", "inspect", reason), nil, false)
 		if task.State != generation.TaskSucceeded || !slices.Equal(generation.OversizeFormats(task), []string{"usdz"}) {
@@ -246,6 +251,7 @@ func (s variantRefusingStore) Put(ctx context.Context, write generation.AssetWri
 }
 
 func TestOversizedGLBFailsOnceAndSaysWhy1395(t *testing.T) {
+	t.Parallel()
 	adapter := newFormatAdapter(nil)
 	task, h := runOversizeTask(t, adapter, nil, map[string]int64{"glb": 4}, false)
 	if task.State != generation.TaskFailed || task.Failure == nil || task.Failure.Retryable || task.MaterializeFailures != 1 ||
@@ -294,6 +300,7 @@ func (a jobAdapter) Observe(ctx context.Context, request generation.ObserveReque
 // A source that failed on the network learns from its refetch that the file is too
 // large: no further fetch of the same file is offered.
 func TestRefetchThatFindsTheFileTooLargeEndsTheOffer1395(t *testing.T) {
+	t.Parallel()
 	adapter := newFormatAdapter(map[string]int{"glb": 1 << 20})
 	source, h := runOversizeTask(t, jobAdapter{adapter}, nil, map[string]int64{"glb": 4}, false)
 	if source.State != generation.TaskFailed || source.Failure.Reason != "" {
@@ -319,6 +326,7 @@ func TestRefetchThatFindsTheFileTooLargeEndsTheOffer1395(t *testing.T) {
 // The prompt is cut out of the stored evidence; a prompt that is a word of it
 // must not take the person's own retry away.
 func TestOversizedResultStaysRetryableWhateverThePrompt1395(t *testing.T) {
+	t.Parallel()
 	for _, prompt := range []string{"stage", "write", "reason"} {
 		for _, legacy := range []bool{false, true} {
 			h := newConfiguredHarness(t, newFormatAdapter(nil), nil, func(deps *generation.Dependencies) {
@@ -342,6 +350,7 @@ func TestOversizedResultStaysRetryableWhateverThePrompt1395(t *testing.T) {
 // An Offering without the declaration, a frozen one among them, still needs
 // every file; its failure names no new reason.
 func TestUndeclaredSlotStillFailsForItsSize1395(t *testing.T) {
+	t.Parallel()
 	adapter := newFormatAdapter(nil)
 	task, _ := runOversizeTask(t, adapter, nil, map[string]int64{"3mf": 4}, true)
 	if task.State != generation.TaskFailed || len(task.Assets) != 0 || task.Failure.Reason != "" || len(task.Notices) != 0 {
@@ -364,6 +373,7 @@ func (a lateFormatAdapter) Observe(_ context.Context, request generation.Observe
 }
 
 func TestOversizedConversionIsDownloadedOnce1395(t *testing.T) {
+	t.Parallel()
 	body := validGLB("converted")
 	converted := generation.ArtifactClaim{ID: "converted", Role: "converted_model", Variant: "converted.gltf", Locator: "https://assets.example.test/converted.glb", MediaType: "model/gltf-binary"}
 	for _, late := range []bool{false, true} {
@@ -391,6 +401,7 @@ func TestOversizedConversionIsDownloadedOnce1395(t *testing.T) {
 
 // A declared slot of an observed Offering ends as failed, not ready.
 func TestSkippedSlotOfAnObservedOfferingIsFailed1395(t *testing.T) {
+	t.Parallel()
 	body := validGLB("observed")
 	adapter := newDeclaredClaimsAdapter(body, gltfSlots("a-model", "z-convert", "converted"))
 	offering := narrowSlotOffering(int64(len(body)) - 1)

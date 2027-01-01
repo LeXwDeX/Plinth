@@ -13,6 +13,7 @@ import (
 // Agent no longer learns it from a refusal. The rule's parameters are the
 // names its inputs use, and the ids-only view stays without them.
 func TestAgentOfferingProjectionCarriesTheInputRules(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -69,6 +69,7 @@ func localizedPromptExecutor(t *testing.T, maximumLength int, skills catalog.Ski
 // they were: the summary marks them as a record not to copy into the reply.
 // An English turn still reads the en bundle.
 func TestPromptReportSpeaksTheTurnLocale(t *testing.T) {
+	t.Parallel()
 	skills := catalog.SkillCatalogSchema{Revision: "configured",
 		Skills: []catalog.SkillSchema{{ID: "configured-skill", Prompt: "SKILL STYLE"}}}
 	run := func(locale string) (chat.ToolResult, chat.ToolResult) {

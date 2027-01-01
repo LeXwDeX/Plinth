@@ -35,6 +35,7 @@ func newRetiredNoteHarness(t *testing.T, offerings ...generation.Offering) *cros
 // service moved to its successor, the generation step runs on the successor
 // and its result says so in the Schema's words, so the Agent tells the person.
 func TestStepOnTheSuccessorOfALockedRetiredModelSaysSo(t *testing.T) {
+	t.Parallel()
 	h := newRetiredNoteHarness(t,
 		generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ModelID: "meshy-7.5", ModelName: "Meshy 7.5", Default: true},
 	)
@@ -80,6 +81,7 @@ func TestStepOnTheSuccessorOfALockedRetiredModelSaysSo(t *testing.T) {
 // default): the reply's closing model line says which, and "the model you
 // picked is retired, this step used the successor" would contradict it.
 func TestRetiredPickNoteIsNotWrittenForAStepThePurposeOrTheAgentChose(t *testing.T) {
+	t.Parallel()
 	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.5", ToName: "Meshy 7.5"}}
 	offering := generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ModelID: "meshy-7.5", ModelName: "Meshy 7.5", Default: true}
 	for name, testCase := range map[string]struct {
@@ -113,6 +115,7 @@ func TestRetiredPickNoteIsNotWrittenForAStepThePurposeOrTheAgentChose(t *testing
 // for the note even though the result does not report it. A step no lock
 // decided still has no note.
 func TestRetiredLockNoteWithoutAModelChoiceKey1087(t *testing.T) {
+	t.Parallel()
 	switched := []chat.RetiredModelSwitch{{Domain: "model-3d", From: "meshy-7", FromName: "Meshy 7", To: "meshy-7.5", ToName: "Meshy 7.5"}}
 	offering := generation.Offering{ID: "meshy/meshy-7.5/text-to-3d", ModelID: "meshy-7.5", ModelName: "Meshy 7.5", Default: true}
 	for name, testCase := range map[string]struct {
@@ -143,6 +146,7 @@ func TestRetiredLockNoteWithoutAModelChoiceKey1087(t *testing.T) {
 // the service moved it, so the step says so, although the multiview tool ignores
 // the workspace pick. A moved pick of the 3D domain is not this step's model.
 func TestMovedMultiviewRequestSaysSo1391(t *testing.T) {
+	t.Parallel()
 	moved := chat.RetiredModelSwitch{Domain: chat.ModelShapeMultiviewTo3D, From: "meshy-7.1-multiview", FromName: "Meshy 7.1 多视图",
 		To: "meshy-7.5-multiview", ToName: "Meshy 7.5 多视图"}
 	pick := chat.RetiredModelSwitch{Domain: "model-3d", From: "meshy-7.1", FromName: "Meshy 7.1", To: "meshy-7.5", ToName: "Meshy 7.5"}
@@ -172,6 +176,7 @@ func TestMovedMultiviewRequestSaysSo1391(t *testing.T) {
 // #358: the retired-model note follows the turn locale. Only Schema names are
 // translated; a person's or provider's own string stays as it is.
 func TestRetiredModelNoteTranslatesOnlySchemaNames(t *testing.T) {
+	t.Parallel()
 	fromZH := "生成失败"
 	toZH := "生成异常"
 	product, err := catalog.LoadDefault()

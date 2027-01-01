@@ -21,6 +21,7 @@ import (
 // file. A file stored before that correction keeps its CDN label, which is why
 // the read-only review still judges the bytes.
 func TestInspectModelReadsAMislabeledGLBByItsBytes(t *testing.T) {
+	t.Parallel()
 	harness, product, _, _ := fakeStackHarnessWithInputs(t, func(origin string) map[string]string {
 		return map[string]string{
 			"tripo_base_url": origin + "/tripo/v3",

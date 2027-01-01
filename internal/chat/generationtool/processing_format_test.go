@@ -19,6 +19,7 @@ import (
 )
 
 func TestFreeProcessingKeepsRequestedTargetFormat(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"FBX", "STL", "gltf", "GLTF"} {
 		t.Run(target, func(t *testing.T) {
 			h := newProcessingHarness(t, "auto", meshyCatalogTasks)
@@ -121,6 +122,7 @@ func (g *validatingGateway) ValidateOfferingInput(_ context.Context, _ generatio
 // generated-model package first) after the kernel's own input check, and
 // falls back to the ordinary Offering order when that check refuses it.
 func TestConvertModelFormatFollowsTheCoverageRouteOrder(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		refuse []generation.OfferingID

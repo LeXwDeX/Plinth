@@ -13,6 +13,7 @@ import (
 // reference, it gives no canvas size or layout. The same selection on a canvas turn keeps
 // every canvas-turn rule unchanged.
 func TestBoardTakesNoPartOutsideACanvasTurn(t *testing.T) {
+	t.Parallel()
 	executor, schema := handleExecutor(t)
 	refine := schema.Tools[0]
 	if refine.CanvasSource != canvasSourceBind {

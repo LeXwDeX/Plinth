@@ -443,6 +443,13 @@ Texture 的完整冻结合同是原生 GLB 加 FBX、OBJ、STL、USDZ、3MF；Ri
 
 Adapter 为每个导出保存独立的持久派发意图、remote ID、状态和原始小数积分；派发回执由 Generation 校验，并与子作业身份、阶段在同次提交中确认，不是每个历史回执都存入 Opaque。确认前的不确定派发不重发；确认后只观察既有作业。基础处理进度映射到0–80，已确认提交/完成的有限导出阶段推进81–98，最终全部必需槽位交给 Generation 物化；不伪造上游序号或时间。相同阶段补回积分仍使用上述私有 checkpoint CAS。任一必需格式失败或字节检查失败都不能交付成功；不增加数据库表或第二套公开生命周期。
 
+**处理结果超过导出上限时只交付 GLB（#1467）。** 官方转换端点的 URL 输入上限是 150 MB（`native_conversion.max_source_bytes`），主结果没有上限。此前主任务扣费后才发现超限，整单失败。现在换贴图、绑骨、几何与智能分件统一如下：
+
+- 结果大于上限、且不超过它自己的 GLB 槽位（1 GiB）时，Adapter 完成任务，不请求任何导出，也没有导出费用；等于上限照常导出。超过槽位仍按完整性错误失败。
+- 结果的摘要与大小照常冻结在 Opaque：`conversion_source` 有值而没有任何导出状态，就是“因超限不导出”，且大小必须大于上限才合法。重启、刷新和入库都按它核对，换过的字节仍拒收，也不会改为导出。
+- 绑骨与三角面降面的 `model/glb` 原本是一次导出；此时由 `original_model` 的同一份字节填入（`SameBytesAs`，只存一份），所以舞台和后续步骤可用，但贴图与原点没有按用途调整。
+- 完成观察带 `formats_source_oversize` 提示，列出没有的格式与上限；内核怎样核实见 `12-three-party-3d.md`。缺 FBX 的绑骨仍可做动画来源（`nativeUnexportedVariants` 以已存 GLB 的大小为证）。
+
 Rig 在精确源码 `95e65d67252a64136da8cb6820fae7f2d56e84af` 的独立 App 中完成一次真实公开 Task/Grant、35积分冻结及 GLB+FBX 骨架交付；禁用真实 Provider 的严格 session 副本随后验证双次下载、匿名401、跨用户404和业务状态不变。该证据是 Rig 默认启用的资格依据，不代替最终测试栈部署回归。Texture 的同版公开 Task 在原生阶段收到上游2018超时，未开始导出；只读复核其上游终态：创建到失败恰为20分钟（上游自身处理超时），本地超时3600秒并未先触发，同参数直接 wire 约2.5分钟成功；usage 行的 `credits_consumed` 为空，费用仍记未知。Retarget 的1004只出现在 v2.5 Rig 来源；v3.0 Rig 来源的直接 wire 资格成功，来源合同已据此收窄。Rig v3、Retarget、Texture 先启用，随后在精确部署上各做一次真实公开链验收，未通过者回退为停用。直接 wire、隔离资格与精确部署验收分别记录在 #186。上传来源及 Texture→Rig 串联仍未接入。
 
 
@@ -518,7 +525,7 @@ Catalog 增加图片与模型两个不同 Offering，仍为 `enabled:false` 且�
 
 - **槽位**：分件 GLB（`model/glb`，必需）加五个私有导出（`converted_model` 的 FBX/OBJ/STL/USDZ/3MF，必需，FBX 带 `binary-fbx-v1`、3MF 带 `3mf-package-v1`），与 #185 其他几何候选和 Tripo 生成的六格式口径一致。PNG mask 是独立的非模型槽位（`mask/png`）：图片模式 `minimum:1`（官方示例给出 `mask_url`）；模型模式 `required` 加 `minimum:0`，即上游返回时必须物化并通过检查，未返回时不让已付费的分件交付失败——官方页至今没有模型模式结果示例。mask 不进入格式清单，也不作为导出来源。
 - **费用与同意**：`cost` 为基础85/55加每种导出10，`output_formats` 固定五种，`authorize_extra_credits` 隐藏同意；完整估算135/105。Adapter 在私有上传前调用与其他原生处理相同的 `planPostSuccessConversion`，未同意或选择不完整都在上传和任何付费 POST 前拒绝。
-- **导出路径**：分件成功后，Adapter 以 `seg_model_url` 为 `models/convert` 的 URL 输入，固定PNG/bake/blender/无动画、贴图边长默认8192（#292 起随用途预算）（[官方转换](https://developers.tripo3d.ai/en/docs/models-convert) 的 URL 输入上限150MB）。这复用原生处理的导出机制：`native_processing_conversions.go` 抽出 `nativeConversionLedger`（来源字节绑定、逐格式状态、请求体）和 `nativeConversionRun`（所属检查点的编码、基础/来源 remote ID、提交键），原生处理状态嵌入同一 ledger，JSON 形状不变；Smart Segmentation 状态嵌入它后走同一 `observeNativeConversions`。因此每个导出都先持久化 dispatching 意图再 POST，结果未知不重发（观察与恢复都返回未知），已确认子作业只 GET，进度0–80为分件、81–98为导出；任一必需导出失败即公开失败。分件 GLB 仍是自己的槽位，物化时按冻结的导出来源 SHA-256/长度经 `nativeBoundSourceReader` 校验，换过字节的 URL 不能成为 READY。上游 `seg_task_id`/`model_task_id` 被忽略，导出 ID 保留在私有 Opaque 检查点中；这些子作业均不形成公开 Task。
+- **导出路径**：分件成功后，Adapter 以 `seg_model_url` 为 `models/convert` 的 URL 输入，固定PNG/bake/blender/无动画、贴图边长默认8192（#292 起随用途预算）（[官方转换](https://developers.tripo3d.ai/en/docs/models-convert) 的 URL 输入上限150MB）。这复用原生处理的导出机制：`native_processing_conversions.go` 抽出 `nativeConversionLedger`（来源字节绑定、逐格式状态、请求体）和 `nativeConversionRun`（所属检查点的编码、基础/来源 remote ID、提交键），原生处理状态嵌入同一 ledger，JSON 形状不变；Smart Segmentation 状态嵌入它后走同一 `observeNativeConversions`。因此每个导出都先持久化 dispatching 意图再 POST，结果未知不重发（观察与恢复都返回未知），已确认子作业只 GET，进度0–80为分件、81–98为导出；任一必需导出失败即公开失败（分件 GLB 超过上限时不导出、只交付 GLB 与 mask，见 #1467）。分件 GLB 仍是自己的槽位，物化时按冻结的导出来源 SHA-256/长度经 `nativeBoundSourceReader` 校验，换过字节的 URL 不能成为 READY。上游 `seg_task_id`/`model_task_id` 被忽略，导出 ID 保留在私有 Opaque 检查点中；这些子作业均不形成公开 Task。
 - **两种封闭形状**：`smartSegmentOptions` 只接受旧形状（无 cost、无导出、GLB+mask 均 `minimum:1`）或含 cost 与导出的当前形状；有 cost 无导出、有导出无 cost、导出来源不是 `seg_model_url` 都在 Catalog 校验/提交前拒绝。旧形状保留是为了已冻结快照，不是新入口。
 - **结果 URL 有效期**：2026-10-21 只读复查 10-17 的模型模式任务，GET 返回的 `seg_model_url` 仍是完成后24小时到期的签名地址，已不能下载（HTTP 403）。所以导出必须在分件完成后的同一 Attempt 内完成；这一点由上面的连续导出保证，不能依赖事后重新取回旧任务的结果。
 - **来源 profile（核实结论，无改动）**：直接上传的 GLB 仍受该参数冻结的 10 MiB 预算约束（#952：全局 profile 已是 100 MiB，参数以 `uploaded_model.budget` 声明原值）；本人成功 Task 已物化的 GLB 走 Offering 的150,000,000字节上限，`TestSmartSegmentPrepareLargeDeliveredGLBAndDirectUploadBoundary` 已覆盖，Adapter 只核长度、SHA-256 与 GLB 头，不再套用上传 profile。#185 台账所列“profile 上限与64 MB 来源冲突”在当前源码中不存在；另有“未同意导出费用不能 Prepare”的反例测试。

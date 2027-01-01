@@ -11,6 +11,7 @@ import (
 // input it may set, with the range the Offering declares, now that no panel
 // count stands in for it.
 func TestAgentOfferingProjectionListsTheImageCountForTheAgent(t *testing.T) {
+	t.Parallel()
 	// Seedream 4.5, the only Seedream with a group count, is gone from the
 	// Catalog (#933). Seedream 5.5 has no group output, so it shows no count at
 	// all; the rows below are the count parameters that remain.

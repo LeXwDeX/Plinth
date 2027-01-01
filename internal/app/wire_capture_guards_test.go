@@ -64,6 +64,7 @@ func wireCapturePrepareFixture(t *testing.T, worktree, root string, m wireCaptur
 }
 
 func TestWireCaptureGuards(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		mutate func(*wireCaptureManifest, map[string]string)
@@ -109,6 +110,7 @@ func TestWireCaptureGuards(t *testing.T) {
 }
 
 func TestWireCapturePrivateRootAndOptIn(t *testing.T) {
+	t.Parallel()
 	worktree, root, m, env := wireCaptureFixture(t)
 	lookup := func(key string) string { return env[key] }
 	for _, ack := range []string{"", "yes"} {
@@ -161,6 +163,7 @@ func TestWireCapturePrivateRootAndOptIn(t *testing.T) {
 }
 
 func TestWireCaptureActualApplicationHookDoesNotRetryCaptureFailure(t *testing.T) {
+	t.Parallel()
 	worktree, root, m, env := wireCaptureFixture(t)
 	c, err := wireCapturePrepareFixture(t, worktree, root, m, env)
 	if err != nil {
@@ -207,6 +210,7 @@ func TestWireCaptureActualApplicationHookDoesNotRetryCaptureFailure(t *testing.T
 }
 
 func TestWireCaptureApplicationShutdownAndMissingHook(t *testing.T) {
+	t.Parallel()
 	for _, missing := range []bool{false, true} {
 		worktree, root, m, env := wireCaptureFixture(t)
 		c, err := wireCapturePrepareFixture(t, worktree, root, m, env)
@@ -245,6 +249,7 @@ func TestWireCaptureApplicationShutdownAndMissingHook(t *testing.T) {
 }
 
 func TestWireCaptureExport(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"complete", "empty", "partial", "transport", "query", "media", "unsafe", "shutdown", "missing-connection", "write-failure"} {
 		t.Run(mode, func(t *testing.T) {
 			worktree, root, m, env := wireCaptureFixture(t)

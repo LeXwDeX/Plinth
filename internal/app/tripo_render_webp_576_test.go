@@ -16,6 +16,7 @@ import (
 // the kernel and the local asset store with its delivery checks. The render
 // has to be stored as a WebP and the task's resources have to settle.
 func TestTripoDefaultTextTaskStoresItsWebPRenderAndSettles576(t *testing.T) {
+	t.Parallel()
 	harness, _, log := fakeStackHarness(t, func(origin string) map[string]string {
 		return map[string]string{"tripo_base_url": origin + "/tripo/v3", "tripo_api_key": fakeUpstreamKeyPrefix + "test-key"}
 	}, "/generation/text-to-model")

@@ -58,6 +58,13 @@ func (s processingStack) scenarioOn(endpoint, scenario string) {
 
 func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStack {
 	t.Helper()
+	return newProcessingStackOf(t, convertDelay, "")
+}
+
+// newProcessingStackOf runs the stack on a Catalog file, the shipped one when
+// catalogFile is empty.
+func newProcessingStackOf(t *testing.T, convertDelay time.Duration, catalogFile string) processingStack {
+	t.Helper()
 	fake, err := registry.New(fakeupstream.Config{QueuedPolls: 1, RunningPolls: 1, ArtifactOrigin: "https://" + fakeAssetHost, ConvertURLDelay: convertDelay})
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +115,7 @@ func newProcessingStack(t *testing.T, convertDelay time.Duration) processingStac
 		"tripo_base_url": server.URL + "/tripo/v3",
 		"tripo_api_key":  fakeUpstreamKeyPrefix + "test-key",
 	}
-	taskCatalog, err := loadCatalogForShape("", upstreamShape{origin: fakeURL})
+	taskCatalog, err := loadCatalogForShape(catalogFile, upstreamShape{origin: fakeURL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,6 +184,7 @@ func assetOf(task generation.Task, role, variant string) generation.Asset {
 // upstream's GLB is the original file and is stored as it was; the FBX is
 // exported at the same size. Nothing is downloaded twice for a slot of its own.
 func TestRigDeliversTheConvertedGLBAsTheModelAtThePurposeSize(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		brief map[string]string
@@ -316,6 +324,7 @@ func TestRigDeliversTheConvertedGLBAsTheModelAtThePurposeSize(t *testing.T) {
 // delivered in its place as the model: the Task has no model at all, and the FBX
 // export that would have followed was not started.
 func TestARigWhoseGLBExportFailsDeliversNoModelAndNeverTheNativeGLBInItsPlace(t *testing.T) {
+	t.Parallel()
 	stack := newProcessingStack(t, 0)
 	task := riggedUnderAPurpose(t, stack, map[string]string{"purpose": "game_character", "target_platform": "mobile"}, "rig-305-glb-failed", true)
 	if task.State != generation.TaskFailed || task.Failure == nil || task.Failure.Retryable {
@@ -338,6 +347,7 @@ func TestARigWhoseGLBExportFailsDeliversNoModelAndNeverTheNativeGLBInItsPlace(t 
 // a stack whose fake answers that slowly (here a second, enough to be sure the wait
 // is on the path) still delivers the rig.
 func TestRigSurvivesASlowConversionCreation(t *testing.T) {
+	t.Parallel()
 	stack := newProcessingStack(t, time.Second)
 	start := time.Now()
 	task := riggedUnderAPurpose(t, stack, map[string]string{"purpose": "game_character", "target_platform": "mobile"}, "rig-305-slow-create", false)

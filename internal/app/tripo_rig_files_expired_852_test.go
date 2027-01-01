@@ -12,6 +12,7 @@ import (
 // task through the native processing path, which used to answer the generic
 // protocol error for it.
 func TestTripoRigWithExpiredFilesEndsWithTheSchemaReason(t *testing.T) {
+	t.Parallel()
 	stack := newProcessingStack(t, 0)
 	stack.scenarioOn("animations/rig", "files-expired")
 	task := riggedUnderAPurpose(t, stack, map[string]string{"purpose": "game_character", "target_platform": "mobile"}, "rig-852-files-expired", false)
@@ -58,6 +59,7 @@ func wantSchemaExpiredReason(t *testing.T, task generation.Task) {
 // result_expired text, not with the protocol error the report check answers for
 // a missing output.
 func TestTripoRigCheckWithExpiredFilesEndsWithTheSchemaReason(t *testing.T) {
+	t.Parallel()
 	stack := newProcessingStack(t, 0)
 	source := finishedSourceModel(t, stack, "rig-check-861-files-gone")
 	stack.scenarioOn("animations/rig-check", "files-gone")
@@ -69,6 +71,7 @@ func TestTripoRigCheckWithExpiredFilesEndsWithTheSchemaReason(t *testing.T) {
 // A processing step without private exports (the Retarget of a finished rig)
 // reads its task through the same native path and ends the same way.
 func TestTripoRetargetWithExpiredFilesEndsWithTheSchemaReason(t *testing.T) {
+	t.Parallel()
 	stack := newProcessingStack(t, 0)
 	rig := riggedUnderAPurpose(t, stack, nil, "retarget-861-files-gone-rig", false)
 	if rig.State != generation.TaskSucceeded {

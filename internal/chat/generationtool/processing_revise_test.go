@@ -20,6 +20,7 @@ func reviseCommand(arguments string) chat.ToolCommand {
 }
 
 func TestReviseProcessingPlanSkipsAnUnstartedStep(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "auto", false)
 	_, plan := h.propose(agentPlanArguments)
 	arguments := `{"plan_id":"` + plan.ID + `","expected_plan_version":` +
@@ -43,6 +44,7 @@ func TestReviseProcessingPlanSkipsAnUnstartedStep(t *testing.T) {
 }
 
 func TestReviseProcessingPlanRefusesStaleAndUnsupportedRequests(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "auto", false)
 	_, plan := h.propose(agentPlanArguments)
 	cases := map[string]string{
@@ -68,6 +70,7 @@ func TestReviseProcessingPlanRefusesStaleAndUnsupportedRequests(t *testing.T) {
 // reason_required text, the declaration that names why, and not with the
 // generic invalid-arguments wording that says nothing about the missing reason.
 func TestReviseProcessingPlanWithoutAReasonUsesTheDeclaredRefusal(t *testing.T) {
+	t.Parallel()
 	loaded, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +105,7 @@ func TestReviseProcessingPlanWithoutAReasonUsesTheDeclaredRefusal(t *testing.T) 
 }
 
 func TestReviseProcessingPlanRefusesAnUnstartedStepWithFrozenInput(t *testing.T) {
+	t.Parallel()
 	h := newAgentPlanHarness(t, "auto", false)
 	_, plan := h.propose(agentPlanArguments)
 	// Simulate a prepared step: replace/skip may not move it.
@@ -126,6 +130,7 @@ func TestReviseProcessingPlanRefusesAnUnstartedStepWithFrozenInput(t *testing.T)
 // #251 fix: a frozen step is refused with the Schema text that says which
 // steps may move, not the generic "the plan changed" advice.
 func TestReviseProcessingPlanMapsAStartedStepToItsDeclaredText(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", false)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick() // auto-approve and submit the first step
@@ -146,6 +151,7 @@ func TestReviseProcessingPlanMapsAStartedStepToItsDeclaredText(t *testing.T) {
 // charged reads like the task view (TaskFailureReport): the person decides and
 // no retry is offered, not "contact admin, retryable".
 func TestProcessingPlanAttributesAChargedStepFailureLikeTheTaskView(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", true)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
@@ -180,6 +186,7 @@ func TestProcessingPlanAttributesAChargedStepFailureLikeTheTaskView(t *testing.T
 // #251 fix: an ambiguous retry may already have been charged; the Schema says
 // the person decides, and the result marks user_decision_required.
 func TestReviseProcessingPlanMarksAnAmbiguousRetryForThePerson(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", true)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
@@ -231,6 +238,7 @@ func jsonNumber(value int64) string {
 // #1356: the Agent's retry of a step whose result is, or was, fetched again for
 // free is refused with the reason, and reading the plan says the same.
 func TestReviseProcessingPlanDoesNotRetryDuringAFreeRefetch1356(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", false)
 	messages := h.tool("plan_model_processing").Processing.Messages
 	refuseRetryDuringARefetch1356(t, h, messages.StepRefetching, messages.StepDelivered)
@@ -239,6 +247,7 @@ func TestReviseProcessingPlanDoesNotRetryDuringAFreeRefetch1356(t *testing.T) {
 // A custom Catalog written before the two texts existed: the refusal is still
 // one the Schema declares.
 func TestReviseProcessingPlanRefusesARefetchedStepWithAnOlderCatalog1356(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", false)
 	messages := &h.tool("plan_model_processing").Processing.Messages
 	messages.StepRefetching, messages.StepDelivered = "", ""
@@ -249,6 +258,7 @@ func TestReviseProcessingPlanRefusesARefetchedStepWithAnOlderCatalog1356(t *test
 // A historical Catalog declares no processing failure texts at all: the refusal
 // and the plan still give the reason, not an empty message.
 func TestReviseProcessingPlanNamesTheRefetchWithAHistoricalCatalog1356(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for reason, view := range map[string]generation.RefetchEligibility{
 		processing.ReasonRetryRefetching: {Eligible: true, RefetchTaskID: "refetch", RefetchState: generation.TaskRunning},
 		processing.ReasonRetryDelivered:  {Reason: generation.RefetchDelivered, RefetchTaskID: "refetch", RefetchState: generation.TaskSucceeded},
@@ -314,6 +324,7 @@ func refuseRetryDuringARefetch1356(t *testing.T, h *agentPlanHarness, refetching
 // The repair inserted for a failed step is held by that step's free refetch:
 // the failure detail is the repair's, not the one the replaced step keeps.
 func TestProcessingPlanReportsAHeldRepairNotTheStepItReplaced1356(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", false)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()
@@ -352,6 +363,7 @@ func TestProcessingPlanReportsAHeldRepairNotTheStepItReplaced1356(t *testing.T) 
 // #1358: a retry whose price moved waits for the person, so the Agent is told
 // that, not that the plan continues.
 func TestReviseProcessingPlanSaysARepricedRetryWaits1358(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	h := newAgentPlanHarness(t, "auto", false)
 	_, plan := h.propose(agentPlanArguments)
 	h.tick()

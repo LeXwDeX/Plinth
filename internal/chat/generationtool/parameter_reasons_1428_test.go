@@ -14,6 +14,7 @@ import (
 // #1428: a model writes parameter_reasons as a JSON string that holds the
 // object. The call used to fail before its submission; it runs like the object.
 func TestParameterReasonsWrittenAsAJSONStringRun1428(t *testing.T) {
+	t.Parallel()
 	for name, arguments := range map[string]string{
 		"object":          `{"prompt":"go","parameter_reasons":{"face_limit":"game budget"}}`,
 		"string":          `{"prompt":"go","parameter_reasons":"{\"face_limit\":\"game budget\"}"}`,
@@ -35,6 +36,7 @@ func TestParameterReasonsWrittenAsAJSONStringRun1428(t *testing.T) {
 // Any other shape is refused before anything is prepared or submitted, with a
 // reason that names the argument and never repeats what the model wrote.
 func TestUnreadableParameterReasonsStopBeforeTheSubmission1428(t *testing.T) {
+	t.Parallel()
 	for name, value := range map[string]string{
 		"plain text":            `"leaky secret prompt"`,
 		"string with a list":    `"[\"leaky secret prompt\"]"`,
@@ -65,6 +67,7 @@ func TestUnreadableParameterReasonsStopBeforeTheSubmission1428(t *testing.T) {
 // The other arguments of a generation call that the tool itself has to read
 // name what is wrong the same way.
 func TestUnreadableMappedArgumentsNameTheArgument1428(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		semantic  string
 		parameter generation.Parameter
@@ -93,6 +96,7 @@ func TestUnreadableMappedArgumentsNameTheArgument1428(t *testing.T) {
 // An empty or null asset argument usually means there is none: the reason says
 // to leave it out, so the Agent does not make up an asset to fill it.
 func TestEmptyAssetArgumentIsToldToBeLeftOut1428(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{`""`, `null`} {
 		t.Run(value, func(t *testing.T) {
 			executor, command, gateway, _ := policyHarness(t, sessionMode{mode: "auto"}, "refine_image", "text-to-image")

@@ -13,6 +13,7 @@ import (
 // a canvas turn picks for a square canvas (#653): one source for both, so the
 // default cannot drift from the bounds. A retired "auto" maps to the same size.
 func TestGPTImageDefaultSizeIsTheHighestSquareSchemaSize816(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

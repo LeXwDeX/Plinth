@@ -95,6 +95,7 @@ func reportEntries(t *testing.T, report []reportedParameter) (values map[string]
 }
 
 func TestParameterReportListsNothingWhenEveryParameterIsAtItsDefault(t *testing.T) {
+	t.Parallel()
 	executor, command := reportTestExecutor(), reportTestCommand()
 	offering := reportTestOffering()
 	// Everything the report never lists differs from its default here: the
@@ -114,6 +115,7 @@ func TestParameterReportListsNothingWhenEveryParameterIsAtItsDefault(t *testing.
 }
 
 func TestParameterReportNamesTheSourceOfEachFrozenValue(t *testing.T) {
+	t.Parallel()
 	executor, command := reportTestExecutor(), reportTestCommand()
 	offering := reportTestOffering()
 	// The purpose layer: a game character is capped at 20000 faces.
@@ -170,6 +172,7 @@ func TestParameterReportNamesTheSourceOfEachFrozenValue(t *testing.T) {
 }
 
 func TestParameterReportLeavesAnUnsetSeedOut(t *testing.T) {
+	t.Parallel()
 	executor, command := reportTestExecutor(), reportTestCommand()
 	// The Agent said it set a seed, but the call carried none and the frozen
 	// input has none: the report cannot list one.
@@ -191,6 +194,7 @@ func TestParameterReportLeavesAnUnsetSeedOut(t *testing.T) {
 // Agent said the seed was 1; the report of the shipped Offering, normalized as
 // the kernel normalizes it, lists no seed, and lists one only when one is frozen.
 func TestParameterReportOfTheShippedRodinOfferingListsASeedOnlyWhenOneIsFrozen(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -222,6 +226,7 @@ func TestParameterReportOfTheShippedRodinOfferingListsASeedOnlyWhenOneIsFrozen(t
 }
 
 func TestParameterReportCreditsTheRememberedPinToThePersonAndOnlyWhileItStillMatches(t *testing.T) {
+	t.Parallel()
 	executor, command := reportTestExecutor(), reportTestCommand()
 	offering := reportTestOffering()
 	executor.offeringParameterStates = func(string, string, string) map[string]RememberedParameter {
@@ -243,6 +248,7 @@ func TestParameterReportCreditsTheRememberedPinToThePersonAndOnlyWhileItStillMat
 }
 
 func TestParameterReportPrefersTheFrozenAdjustmentAndNamesForcedAndConvergedValues(t *testing.T) {
+	t.Parallel()
 	executor, command := reportTestExecutor(), reportTestCommand()
 	offering := reportTestOffering()
 	// mesh_mode=Raw forces texture on and narrows face_limit to 500000.
@@ -292,6 +298,7 @@ func TestParameterReportPrefersTheFrozenAdjustmentAndNamesForcedAndConvergedValu
 }
 
 func TestParameterReportCreditsTheToolDefaultAndRefusesToGuess(t *testing.T) {
+	t.Parallel()
 	executor, command := reportTestExecutor(), reportTestCommand()
 	offering := reportTestOffering()
 	command.Tool.DefaultParameters = map[string]json.RawMessage{"quality_level": reportRaw(`"high"`)}
@@ -303,6 +310,7 @@ func TestParameterReportCreditsTheToolDefaultAndRefusesToGuess(t *testing.T) {
 }
 
 func TestParameterReportCutsLongValues(t *testing.T) {
+	t.Parallel()
 	executor, command := reportTestExecutor(), reportTestCommand()
 	offering := reportTestOffering()
 	input := reportRaw(`{"note":"` + strings.Repeat("长", 40) + `","formats":["glb","fbx","obj","usdz","stl"],"seed":12}`)
@@ -325,6 +333,7 @@ func TestParameterReportCutsLongValues(t *testing.T) {
 }
 
 func TestParameterReportNeedsTheDeclaredKeyAndAReadableInput(t *testing.T) {
+	t.Parallel()
 	executor, command := reportTestExecutor(), reportTestCommand()
 	offering := reportTestOffering()
 	good := reportRaw(`{"seed":1}`)
@@ -341,6 +350,7 @@ func TestParameterReportNeedsTheDeclaredKeyAndAReadableInput(t *testing.T) {
 }
 
 func TestParameterReportOfAProcessingStepReadsOnlyItsParameterArguments(t *testing.T) {
+	t.Parallel()
 	executor, command := reportTestExecutor(), reportTestCommand()
 	offering := reportTestOffering()
 	command.Tool.Processing = &catalog.ChatToolProcessingSchema{ParameterArguments: map[string]string{"target": "face_limit"}}
@@ -357,6 +367,7 @@ func TestParameterReportOfAProcessingStepReadsOnlyItsParameterArguments(t *testi
 }
 
 func TestParameterReportOfAHarnessStepSeparatesTheFixedValuesFromTheAgentsFills(t *testing.T) {
+	t.Parallel()
 	executor, command := reportTestExecutor(), reportTestCommand()
 	offering := reportTestOffering()
 	selection := harness.DefaultSelection("owner", "session")

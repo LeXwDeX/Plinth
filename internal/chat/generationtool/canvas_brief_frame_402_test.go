@@ -18,6 +18,7 @@ import (
 // different canvas anyway, so the Schema text changed and this test keeps the
 // behavior the text now promises.
 func TestCanvasTurnIgnoresTheBriefFrameAndDoesNotAskForAnotherCanvas_402(t *testing.T) {
+	t.Parallel()
 	_, schema := handleExecutor(t)
 	executor := Executor{chat: schema}
 	brief := chat.ProductionBrief{"image_use": json.RawMessage(`"concept_art"`)}

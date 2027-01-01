@@ -470,6 +470,7 @@ func (a *privateConversionProgressAdapter) Observe(ctx context.Context, request 
 }
 
 func TestPrivateConversionAfterRunning98PersistsReceiptAndOpaque(t *testing.T) {
+	t.Parallel()
 	adapter := &privateConversionProgressAdapter{}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "conversion.db"))
 	taskID := h.submit(t)
@@ -522,6 +523,7 @@ func (h *checkpointHarness) runUntilTerminal(
 // 均可用；一次 Start 恰好一次 Checkpoint、至多一次 HTTP；回执被接受并
 // 结算为 received；整个流程无版本 CAS 冲突（值语义版本连续的端到端证明）。
 func TestDispatchCheckpointHappyPath(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "dispatch.db"))
 	taskID := h.submit(t)
@@ -552,6 +554,7 @@ func TestDispatchCheckpointHappyPath(t *testing.T) {
 // 窗口 1：检查点调用前崩溃——无意图持久化；恢复保守失败（SubmissionUnknown），
 // 其后新任务重新检查点并发送恰好一次（计数=1）。
 func TestDispatchCrashBeforeCheckpoint(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "dispatch.db"))
 	taskID := h.submit(t)
@@ -586,6 +589,7 @@ func TestDispatchCrashBeforeCheckpoint(t *testing.T) {
 // 窗口 2：检查点后、HTTP 前崩溃——dispatching 无回执；恢复禁止再次发送
 // （计数=0），无第二次 Checkpoint 成功；歧义可见（SubmissionUnknown）。
 func TestDispatchCrashAfterCheckpointBeforeHTTP(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "dispatch.db"))
 	taskID := h.submit(t)
@@ -630,6 +634,7 @@ func TestDispatchCrashAfterCheckpointBeforeHTTP(t *testing.T) {
 // 窗口 3：HTTP 后、返回响应前崩溃——持久态与窗口 2 相同（这正是歧义根源）；
 // 非幂等操作上游调用计数保持 ≤1，恢复零新增发送。
 func TestDispatchCrashAfterHTTPBeforeResponse(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "dispatch.db"))
 	taskID := h.submit(t)
@@ -668,6 +673,7 @@ func TestDispatchCrashAfterHTTPBeforeResponse(t *testing.T) {
 // Attempt/Start，版本 CAS 正确（收尾提交成功本身即证明版本连续），
 // 检查点保持 dispatching（无回执结算）。
 func TestDispatchCrashAfterResponseBeforeCommit(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "dispatch.db"))
 	taskID := h.submit(t)
@@ -710,6 +716,7 @@ func TestDispatchCrashAfterResponseBeforeCommit(t *testing.T) {
 // 窗口 5：最终 Commit 后崩溃——检查点已 received；经真实 SQLite 重启后
 // 正常继续观察直至成功，无重复提交。
 func TestDispatchCrashAfterFinalCommit(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "dispatch.db"))
 	taskID := h.submit(t)
@@ -746,6 +753,7 @@ func TestDispatchCrashAfterFinalCommit(t *testing.T) {
 // TestDispatchNotDispatchedReceiptAllowsSingleResend 验证：not_dispatched
 // 回执把检查点清回 idle，随后重试轮重新检查点并发送，累计恰好一次 HTTP。
 func TestDispatchNotDispatchedReceiptAllowsSingleResend(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{abortBeforeSend: true}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "dispatch.db"))
 	taskID := h.submit(t)
@@ -768,6 +776,7 @@ func TestDispatchNotDispatchedReceiptAllowsSingleResend(t *testing.T) {
 // TestDispatchForgedReceiptRejected 伪造回执（错误 token）被保守丢弃：
 // 任务不因该 observation 推进（后续合法观察继续），无重发。
 func TestDispatchForgedReceiptRejected(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{forgedReceiptOnStart: true}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "dispatch.db"))
 	taskID := h.submit(t)
@@ -800,6 +809,7 @@ func TestDispatchForgedReceiptRejected(t *testing.T) {
 // TestDispatchStaleReceiptOnObserveRejected 已结算 ack 在后续观察轮重放：
 // 回执不可验证（新租约内无有效 ack）→ 保守丢弃，任务不受影响地继续完成。
 func TestDispatchStaleReceiptOnObserveRejected(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{observeDispatchResult: generation.DispatchResultDispatched}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "dispatch.db"))
 	taskID := h.submit(t)
@@ -825,6 +835,7 @@ func TestDispatchStaleReceiptOnObserveRejected(t *testing.T) {
 // pending 栅栏约束：存在未回执 dispatching 时，Observe 内的 Checkpoint
 // 返回 ErrDispatchPending，Provider 放弃发送，任务保守失败。
 func TestDispatchPendingFenceBlocksObserveDispatch(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{checkpointOnObserve: true}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "dispatch.db"))
 	taskID := h.submit(t)
@@ -901,6 +912,7 @@ func TestDispatchPendingFenceBlocksObserveDispatch(t *testing.T) {
 // TestDispatchOversizedIntentRejectedBeforeSend 意图超过调度器声明上限
 // 时在发送前失败：0 次上游调用，任务失败且非歧义（协议违约）。
 func TestDispatchOversizedIntentRejectedBeforeSend(t *testing.T) {
+	t.Parallel()
 	adapter := &oversizedIntentAdapter{}
 	root := t.TempDir()
 	dbPath := filepath.Join(root, "dispatch.db")
@@ -1036,6 +1048,7 @@ func (a *oversizedIntentAdapter) sendCount() int {
 // TestDispatchReceiptNeverEntersEventStream 断言全量事件数据中不出现
 // 回执 token/序列字段；intent 字节也不进入事件。
 func TestDispatchReceiptNeverEntersEventStream(t *testing.T) {
+	t.Parallel()
 	adapter := &checkpointingAdapter{}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "dispatch.db"))
 	taskID := h.submit(t)
@@ -1120,6 +1133,7 @@ func (a *rateLimitedChildAdapter) Observe(ctx context.Context, request generatio
 }
 
 func TestRefusedPrivateChildKeepsLedgerAndWaitsForRetryAfter(t *testing.T) {
+	t.Parallel()
 	adapter := &rateLimitedChildAdapter{}
 	h := newCheckpointHarness(t, adapter, filepath.Join(t.TempDir(), "refusal.db"))
 	taskID := h.submit(t)

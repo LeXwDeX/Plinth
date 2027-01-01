@@ -31,6 +31,7 @@ func importTask949(id string) generation.Task {
 }
 
 func TestAnImportedModelIsAListedModelNotAConversion(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 		return []generation.Task{importTask949("imported-1")}
 	})

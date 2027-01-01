@@ -26,6 +26,7 @@ func agedSource(age time.Duration, now time.Time) Task {
 }
 
 func TestBindModelSourceKeepsTheTaskRouteWhileTheUpstreamJobIsFresh(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
 	offering := modelSourceOffering(expiringTaskParameter(),
 		Parameter{Name: "source_asset", Type: "asset", Semantic: schema.SemanticSourceAsset})
@@ -36,6 +37,7 @@ func TestBindModelSourceKeepsTheTaskRouteWhileTheUpstreamJobIsFresh(t *testing.T
 }
 
 func TestBindModelSourceUsesTheSavedFileOnceTheUpstreamJobExpired(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
 	offering := modelSourceOffering(expiringTaskParameter(),
 		Parameter{Name: "source_asset", Type: "asset", Semantic: schema.SemanticSourceAsset})
@@ -48,6 +50,7 @@ func TestBindModelSourceUsesTheSavedFileOnceTheUpstreamJobExpired(t *testing.T) 
 }
 
 func TestBindModelSourceRefusesAnExpiredJobWithoutAFileRoute(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
 	offering := modelSourceOffering(expiringTaskParameter())
 	_, err := BindModelSourceAt(offering, agedSource(72*time.Hour, now), "", nil, now)
@@ -64,6 +67,7 @@ func TestBindModelSourceRefusesAnExpiredJobWithoutAFileRoute(t *testing.T) {
 }
 
 func TestUpstreamJobExpiredOnlyWhenDeclared(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
 	undeclared := expiringTaskParameter()
 	undeclared.UpstreamJobMaxAgeSeconds = 0

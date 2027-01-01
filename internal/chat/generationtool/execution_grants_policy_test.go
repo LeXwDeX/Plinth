@@ -135,6 +135,7 @@ func policyHarnessWithTasks(t *testing.T, modes executiongrant.SessionModeReader
 
 // #702: the budget ("approve") mode asks only for the 3D steps; a 2D step runs.
 func TestAgentToolBudgetModeImageStepSubmitsWithoutSuspending(t *testing.T) {
+	t.Parallel()
 	result, gateway, observed := runPolicyCase(t, "budget", "refine_image", "text-to-image")
 	if result.Suspend || gateway.submitCount != 1 {
 		t.Fatalf("budget image step waited: %+v submits=%d", result, gateway.submitCount)
@@ -155,6 +156,7 @@ func TestAgentToolBudgetModeImageStepSubmitsWithoutSuspending(t *testing.T) {
 
 // #702: strict asks for every step, a 2D one included.
 func TestAgentToolManualModeImageStepEndsTheTurnAtTheApprovalCard(t *testing.T) {
+	t.Parallel()
 	result, gateway, observed := runPolicyCase(t, "manual", "refine_image", "text-to-image")
 	if result.Suspend || !result.NoSubmission || gateway.submitCount != 0 || len(observed) != 0 {
 		t.Fatalf("strict 2D step must wait for a person: %+v submits=%d observed=%d", result, gateway.submitCount, len(observed))
@@ -164,6 +166,7 @@ func TestAgentToolManualModeImageStepEndsTheTurnAtTheApprovalCard(t *testing.T) 
 // The turn does not wait for the human: it ends as soon as the approval exists,
 // and the pending-approval service owns the request from then on.
 func TestAgentToolManualModeImageTo3DEndsTheTurnAtTheApprovalCard(t *testing.T) {
+	t.Parallel()
 	result, gateway, observed := runPolicyCase(t, "manual", "create_model_3d_from_image", "image-to-3d")
 	if result.Suspend || !result.NoSubmission || result.AgentContent == "" || gateway.submitCount != 0 || len(observed) != 0 {
 		t.Fatalf("manual image-to-3d must end the turn without submitting: %+v submits=%d observed=%d", result, gateway.submitCount, len(observed))
@@ -171,6 +174,7 @@ func TestAgentToolManualModeImageTo3DEndsTheTurnAtTheApprovalCard(t *testing.T) 
 }
 
 func TestAgentToolAutoModeImageTo3DDoesNotSuspend(t *testing.T) {
+	t.Parallel()
 	result, gateway, observed := runPolicyCase(t, "auto", "create_model_3d_from_image", "image-to-3d")
 	if result.Suspend || gateway.submitCount != 1 {
 		t.Fatalf("auto image-to-3d waited: %+v submits=%d", result, gateway.submitCount)
@@ -181,6 +185,7 @@ func TestAgentToolAutoModeImageTo3DDoesNotSuspend(t *testing.T) {
 }
 
 func TestAgentToolUnknownModeBehavesAsManual(t *testing.T) {
+	t.Parallel()
 	result, gateway, _ := runPolicyCase(t, "bogus", "create_model_3d_from_image", "image-to-3d")
 	if result.Suspend || !result.NoSubmission || gateway.submitCount != 0 {
 		t.Fatalf("unknown mode skipped the human: %+v submits=%d", result, gateway.submitCount)
@@ -190,6 +195,7 @@ func TestAgentToolUnknownModeBehavesAsManual(t *testing.T) {
 // A request the user was shown must not be approved behind their back because
 // they later switched the session to automatic approval.
 func TestSwitchingToAutoWhileAnAgentGrantWaitsDoesNotApproveIt(t *testing.T) {
+	t.Parallel()
 	mode := "manual"
 	executor, command, gateway, repo := policyHarness(t, switchableMode{mode: &mode},
 		"create_model_3d_from_image", "image-to-3d")
@@ -225,6 +231,7 @@ func TestSwitchingToAutoWhileAnAgentGrantWaitsDoesNotApproveIt(t *testing.T) {
 // An input the Schema refuses (the extra-credit consent was not given) is a
 // tool failure the Agent can relay, not an empty receipt and not a submission.
 func TestRefusedInputReachesTheAgentAsAToolFailure(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, _ := policyHarness(t, sessionMode{mode: "manual"}, "create_model_3d_from_image", "image-to-3d")
 	const reason = "已选择附加导出格式，请先勾选额外积分消耗同意"
 	gateway.prepareErr = &generation.Error{Code: generation.ErrInvalidInput, Operation: "normalize_input", Detail: reason, UserFacing: true}
@@ -248,6 +255,7 @@ func TestRefusedInputReachesTheAgentAsAToolFailure(t *testing.T) {
 // threshold above that leaves the step to the capability list, and a threshold at
 // it sends the step to a person.
 func TestAgentToolBudgetModeCardsAStepByItsCredits(t *testing.T) {
+	t.Parallel()
 	executor, command, gateway, _ := policyHarnessConfigured(t, sessionMode{mode: "budget"},
 		"refine_image", "text-to-image", func(service *executiongrant.Service) {
 			service.Policy = service.Policy.WithCreditsThreshold(10)
@@ -271,6 +279,7 @@ func TestAgentToolBudgetModeCardsAStepByItsCredits(t *testing.T) {
 // mode ends the turn at the approval card with nothing submitted, automatic
 // mode submits by policy (an approval by the session's own mode, not a bypass).
 func TestADefaultDecidedModelStillGoesThroughTheExecutionGrant810(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"manual", "auto"} {
 		t.Run(mode, func(t *testing.T) {
 			executor, command, gateway, _ := policyHarness(t, sessionMode{mode: mode}, "create_model_3d_from_image", "image-to-3d")

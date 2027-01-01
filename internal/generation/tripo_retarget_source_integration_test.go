@@ -85,6 +85,7 @@ func syntheticRig(t *testing.T, c *catalog.Catalog, id generation.OfferingID) ge
 // Grant or any upstream POST; the accepted source freezes its binding and the
 // Retarget wire carries only that source's native Rig ID.
 func TestTripoRetargetAdmitsOnlyOwnedRigV3SourceBeforePayment(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	shipped, err := catalog.LoadDefault()
 	if err != nil {

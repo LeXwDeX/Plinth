@@ -11,6 +11,7 @@ import (
 // #358: a refused task source keeps expired vs unsupported distinct, names
 // only the public Schema label, and wraps ErrSourceExpired for callers.
 func TestTaskDependencyRefusalIsUserFacingAndLabelOnly(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +40,7 @@ func TestTaskDependencyRefusalIsUserFacingAndLabelOnly(t *testing.T) {
 // the route the parameter declares instead, in the requester's language; a
 // parameter that declares none keeps the sentence it always had.
 func TestUnsupportedTaskSourceRefusalNamesTheDeclaredRoute(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +106,7 @@ func TestUnsupportedTaskSourceRefusalNamesTheDeclaredRoute(t *testing.T) {
 }
 
 func TestTaskDependencyRefusalWithoutLabelUsesGenericParameters(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

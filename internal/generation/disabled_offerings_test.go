@@ -70,6 +70,7 @@ func assertEmptyTable(t *testing.T, db *sql.DB, table string) {
 }
 
 func TestDisabledCatalogOfferingsRejectPrepareAndSubmitWithoutProviderCalls(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

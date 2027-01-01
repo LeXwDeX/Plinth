@@ -63,6 +63,7 @@ func conversionHarness458(t *testing.T, limit int) *processingHarness {
 // session with one generated model and one successful local glTF conversion
 // lists exactly one model, whose export_formats show glTF available.
 func TestListSessionModelsSkipsFormatConversionTasks(t *testing.T) {
+	t.Parallel()
 	h := conversionHarness458(t, 0)
 	h.executor.SetModelFormats(func(_ context.Context, _ generation.OwnerID, task generation.TaskID) (map[string]string, error) {
 		if task != "model-1" {
@@ -94,6 +95,7 @@ func TestListSessionModelsSkipsFormatConversionTasks(t *testing.T) {
 // TestSessionModelTasksSkipsFormatConversionTasks: the self-check queue never
 // lists a conversion as a result to check.
 func TestSessionModelTasksSkipsFormatConversionTasks(t *testing.T) {
+	t.Parallel()
 	h := conversionHarness458(t, 0)
 	tasks, err := h.executor.SessionModelTasks(context.Background(), "owner-a", "session-a")
 	if err != nil {
@@ -109,6 +111,7 @@ func TestSessionModelTasksSkipsFormatConversionTasks(t *testing.T) {
 // the generated model. The limit is applied after the conversion is excluded,
 // so a conversion never takes the slot.
 func TestListSessionModelsCountsTheLimitAfterExcludingConversions(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 		return []generation.Task{
 			modelTask("model-1", "owner-a", "session-a", h.meshy, "text-to-3d", "glb"),
@@ -148,6 +151,7 @@ func TestListSessionModelsCountsTheLimitAfterExcludingConversions(t *testing.T) 
 // rule the listing is unchanged, so an application that declares no
 // model_delivery conversions keeps its previous behaviour.
 func TestSessionModelsKeepConversionsWithoutARule(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", func(h *processingHarness) []generation.Task {
 		return []generation.Task{
 			modelTask("model-1", "owner-a", "session-a", h.meshy, "text-to-3d", "glb"),

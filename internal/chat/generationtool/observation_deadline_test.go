@@ -27,6 +27,7 @@ func (g *failingObservationGateway) Get(ctx context.Context, owner generation.Ow
 }
 
 func TestBoundTaskReadAndObservationErrorsRespectDurableDeadline(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"deleted", "transient read", "registered observation", "state observation"} {
 		t.Run(mode, func(t *testing.T) {
 			product, err := catalog.LoadDefault()
@@ -81,6 +82,7 @@ func TestBoundTaskReadAndObservationErrorsRespectDurableDeadline(t *testing.T) {
 }
 
 func TestFirstAcceptedObservationErrorHasDeadline(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -111,6 +113,7 @@ func TestFirstAcceptedObservationErrorHasDeadline(t *testing.T) {
 // reported as still in progress, not as a generation failure. This exercises
 // the deadline branch in wait (not the read-error path in awaitTask).
 func TestRunningTaskAtDeadlineReportsPending(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -24,6 +24,7 @@ func (r *recordedAudits) RecordAudit(_ context.Context, event administration.Aud
 // when it changed something, in the administration audit trail. Neither
 // carries the password.
 func TestAdminBootstrapIsLoggedAndAudited(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ import (
 // says so in the Schema's words, so the Agent can tell the person and point
 // at a multi-image model.
 func TestModelFromMorePicturesThanTheModelTakesSaysWhichWereUsed(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

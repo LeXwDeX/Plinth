@@ -16,6 +16,7 @@ import (
 // this test refused Rodin, whose views could not be named). A model that takes
 // one picture is not a multiview model.
 func TestMultiviewModelAvailableNamesAnAvailableMultiviewOfferingOnly(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +92,7 @@ func TestMultiviewModelAvailableNamesAnAvailableMultiviewOfferingOnly(t *testing
 // min_items (one front), and an undeclared multi-image Offering keeps
 // minimum_views.
 func TestMultiviewViewsFitReadsTheChosenOfferingsMinimum(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

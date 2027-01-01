@@ -16,6 +16,7 @@ import (
 // Agent reads the charge notice, the same cause the task card shows and its next
 // step, in the turn's locale, and never that the step "was not run".
 func TestChargedFailureTellsTheAgentTheCauseAndTheNextStep(t *testing.T) {
+	t.Parallel()
 	application, texts := localeFixture(t)
 	tool := application.Chat.Tools[0]
 	read := func(t *testing.T, locale string, failure generation.Failure) string {

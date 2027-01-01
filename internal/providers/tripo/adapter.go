@@ -510,12 +510,12 @@ func (a *Adapter) OpenAsset(
 	if multiviewCapability(request.Offering.Capability) {
 		return a.openMultiviewAsset(ctx, request)
 	}
-	conversion, err := nativeSourceMaterializationOptions(request.Offering, request.Claim)
+	conversion, limit, err := nativeSourceMaterializationOptions(request.Offering, request.Claim)
 	if err != nil {
 		return nil, generation.AssetMetadata{}, err
 	}
 	if conversion != nil {
-		return a.openNativeMaterializationSource(ctx, request.Offering, request.Claim, conversion)
+		return a.openNativeMaterializationSource(ctx, request.Offering, request.Claim, limit)
 	}
 	return httpjson.OpenClaim(
 		ctx,

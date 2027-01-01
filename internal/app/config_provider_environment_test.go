@@ -10,6 +10,7 @@ import (
 // #252: a Provider is enabled by its own API key only, and a value read from a
 // deprecated alias is reported for the startup warning.
 func TestProviderEnvironmentContract(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

@@ -12,6 +12,7 @@ import (
 // is a known non-submission. The turn must not wait for a Task that was never
 // created.
 func TestKnownNotSubmittedRecognizesAnOverlappingConversion330(t *testing.T) {
+	t.Parallel()
 	err := &generation.Error{Code: generation.ErrConflict, Cause: generation.ErrConversionInProgress}
 	if !KnownNotSubmitted(err) {
 		t.Fatal("an overlapping conversion conflict was treated as a possible submission")
@@ -25,6 +26,7 @@ func TestKnownNotSubmittedRecognizesAnOverlappingConversion330(t *testing.T) {
 // the kernel asks for; the orchestrator queues the call on it. Other errors
 // carry none.
 func TestAdmissionRetryAfterOnlyForTooManyRequests(t *testing.T) {
+	t.Parallel()
 	full := &generation.Error{Code: generation.ErrTooManyRequests, RetryAfter: 30 * time.Second}
 	if admissionRetryAfter(full) != 30*time.Second || !KnownNotSubmitted(full) {
 		t.Fatal("admission refusal must be a known non-submission with its RetryAfter")

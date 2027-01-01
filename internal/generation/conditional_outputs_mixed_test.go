@@ -45,6 +45,7 @@ func frozenVariants(t *testing.T, frozen generation.Offering) (required, request
 }
 
 func TestRequestedSlotsExistOnlyForTheFormatsTheInputSelected(t *testing.T) {
+	t.Parallel()
 	offering := mixedFullFormatOffering(t)
 	for _, test := range []struct {
 		name      string
@@ -99,6 +100,7 @@ func TestRequestedSlotsExistOnlyForTheFormatsTheInputSelected(t *testing.T) {
 // A requested slot that the input does not select leaves no slot at all, so the
 // Offering the Task freezes cannot be read as asking for it.
 func TestUnselectedRequestedSlotIsNotDeclaredAtAll(t *testing.T) {
+	t.Parallel()
 	offering := mixedFullFormatOffering(t)
 	input, err := json.Marshal(map[string]any{
 		"prompt": "a crate", "output_formats": []string{"GLTF", "USDZ"}, "authorize_extra_credits": true,

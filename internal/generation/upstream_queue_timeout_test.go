@@ -163,6 +163,7 @@ func assertFinalAmbiguousFailure(t *testing.T, h *harness, adapter *queueModeAda
 // not count toward the job timeout; only the queue wait limit ends it, as
 // upstream_queue_timeout, ambiguous and never resubmitted.
 func TestUpstreamQueueTimeDoesNotCountTowardTheJobTimeout(t *testing.T) {
+	t.Parallel()
 	adapter := &queueModeAdapter{next: mock.New(), queued: true}
 	h, id := newQueueTimeoutHarness(t, adapter, queueTestQueueTimeout)
 	h.reconcile(t) // start: accepted
@@ -194,6 +195,7 @@ func TestUpstreamQueueTimeDoesNotCountTowardTheJobTimeout(t *testing.T) {
 // #136: after the job leaves the queue, the job timeout counts only the time
 // it was not queued.
 func TestJobTimeoutCountsOnlyTimeOutsideTheUpstreamQueue(t *testing.T) {
+	t.Parallel()
 	adapter := &queueModeAdapter{next: mock.New(), queued: true}
 	h, id := newQueueTimeoutHarness(t, adapter, queueTestQueueTimeout)
 	h.reconcile(t) // start (t+0): accepted
@@ -224,6 +226,7 @@ func TestJobTimeoutCountsOnlyTimeOutsideTheUpstreamQueue(t *testing.T) {
 // the Attempt's start), and a timed-out accepted job is final and ambiguous
 // however the Offering's retry policy reads.
 func TestJobTimeoutWithoutUpstreamQueueIsUnchanged(t *testing.T) {
+	t.Parallel()
 	adapter := &queueModeAdapter{next: mock.New(), progress: 10}
 	h, id := newQueueTimeoutHarness(t, adapter, queueTestQueueTimeout)
 	h.reconcile(t) // start (t+0)
@@ -239,6 +242,7 @@ func TestJobTimeoutWithoutUpstreamQueueIsUnchanged(t *testing.T) {
 // a Provider that declares none) keeps counting queue time toward the job
 // timeout, as before.
 func TestUpstreamQueueTimeCountsWithoutAQueueLimit(t *testing.T) {
+	t.Parallel()
 	adapter := &queueModeAdapter{next: mock.New(), queued: true}
 	h, id := newQueueTimeoutHarness(t, adapter, 0)
 	h.reconcile(t)

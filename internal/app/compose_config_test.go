@@ -14,6 +14,7 @@ import (
 // .env，会话密钥与首个管理员密码缺失时 Compose 拒绝启动，构建自部署镜像
 // 目标（不含历史迁移工具），不挂载 legacy 目录，也不引用内网主机。
 func TestSelfDeployComposeContract(t *testing.T) {
+	t.Parallel()
 	compose := readRepositoryFile(t, "docker-compose.yml")
 	example := readRepositoryFile(t, ".env.example")
 

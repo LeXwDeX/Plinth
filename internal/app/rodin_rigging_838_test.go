@@ -13,6 +13,7 @@ import (
 // Hyper3D adapter, the asset store's delivery checks): the public Task of the
 // rigging step is owned by generation from preparation to delivery.
 func TestRodinRiggingOfARodinTaskIsDeliveredThroughGeneration(t *testing.T) {
+	t.Parallel()
 	harness, _, _ := fakeStackHarness(t, func(origin string) map[string]string {
 		return map[string]string{
 			"hyper3d_base_url": origin + "/hyper3d/api/v2",

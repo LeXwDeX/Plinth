@@ -24,6 +24,7 @@ import (
 )
 
 func TestNonIdempotent502IsNeverResubmitted(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -190,6 +191,7 @@ func submitRemediation(t *testing.T, m *generation.Module, repository *sqlite.Re
 	return accepted.TaskID
 }
 func TestLongCallRenewsLeaseAcrossWorkers(t *testing.T) {
+	t.Parallel()
 	adapter := &coordinatorAdapter{slow: make(chan struct{}), release: make(chan struct{})}
 	h := newHarness(t, adapter, nil)
 	repo := &leaseRepo{Repository: h.repository}
@@ -237,6 +239,7 @@ func TestLongCallRenewsLeaseAcrossWorkers(t *testing.T) {
 	}
 }
 func TestRenewalConflictCancelsCallWithoutResubmission(t *testing.T) {
+	// 不并行（#1490）：等待有墙钟上限，与同包用例抢 CPU 会误报超时。
 	adapter := &coordinatorAdapter{slow: make(chan struct{}), release: make(chan struct{}), cancelCause: make(chan error, 1)}
 	h := newHarness(t, adapter, nil)
 	repo := &leaseRepo{Repository: h.repository}
@@ -334,6 +337,7 @@ func TestRenewalConflictCancelsCallWithoutResubmission(t *testing.T) {
 	}
 }
 func TestSlowStartDoesNotBlockOtherTaskPollingAndShutdownDrains(t *testing.T) {
+	// 不并行（#1490）：断言依赖不到一秒或一秒的墙钟时限，与同包用例抢 CPU 会误报。
 	adapter := &coordinatorAdapter{slow: make(chan struct{}), release: make(chan struct{})}
 	h := newHarness(t, adapter, nil)
 	m := remediationModule(t, h, h.repository, adapter)
@@ -376,6 +380,7 @@ type transientFailure struct{}
 func (transientFailure) Error() string   { return "temporary disk I/O failure" }
 func (transientFailure) Temporary() bool { return true }
 func TestCoordinatorRecoversTransientStorageAndFailsPermanentErrors(t *testing.T) {
+	// 不并行（#1490）：断言依赖不到一秒或一秒的墙钟时限，与同包用例抢 CPU 会误报。
 	for _, permanent := range []bool{false, true} {
 		t.Run(fmt.Sprint(permanent), func(t *testing.T) {
 			adapter := &coordinatorAdapter{}
@@ -409,6 +414,7 @@ func (a *coordinatorAdapter) DecodeWebhook(_ context.Context, r generation.Webho
 	return obs, err
 }
 func TestOutOfOrderObservationsCannotRegressProgressOrReplaceMetadata(t *testing.T) {
+	t.Parallel()
 	adapter := &coordinatorAdapter{}
 	h := newHarness(t, adapter, nil)
 	m := remediationModule(t, h, h.repository, adapter)
@@ -466,6 +472,7 @@ func (c cancelCatalog) Normalize(cap generation.Capability, id generation.Offeri
 	return o, v, e
 }
 func TestCancellationCallsDeclaredProviderOnceAndRecordsOutcome(t *testing.T) {
+	t.Parallel()
 	for _, failed := range []bool{false, true} {
 		t.Run(fmt.Sprint(failed), func(t *testing.T) {
 			a := &cancelAdapter{}
@@ -534,6 +541,7 @@ func TestCancellationCallsDeclaredProviderOnceAndRecordsOutcome(t *testing.T) {
 	}
 }
 func TestCancellationWithoutDeclaredProtocolWarnsAboutUpstream(t *testing.T) {
+	t.Parallel()
 	a := &coordinatorAdapter{}
 	h := newHarness(t, a, nil)
 	// 结构性对策（注入时钟，分类 a 测试装置缺陷）：与
@@ -578,6 +586,7 @@ func TestCancellationWithoutDeclaredProtocolWarnsAboutUpstream(t *testing.T) {
 }
 
 func TestHistoricalCancellationStillUsesSchemaMessages(t *testing.T) {
+	t.Parallel()
 	adapter := &coordinatorAdapter{}
 	h := newHarness(t, adapter, nil)
 	// 结构性对策（注入时钟，分类 a 测试装置缺陷）：与
@@ -648,6 +657,7 @@ func (a *cappedAdapter) Start(ctx context.Context, r generation.StartRequest) (g
 	return generation.Observation{}, ctx.Err()
 }
 func TestCoordinatorBackpressureBoundsAllInFlightCalls(t *testing.T) {
+	// 不并行（#1490）：断言依赖不到一秒或一秒的墙钟时限，与同包用例抢 CPU 会误报。
 	adapter := &cappedAdapter{calls: make(chan struct{}, 20)}
 	h := newHarness(t, adapter, nil)
 	m := remediationModule(t, h, h.repository, adapter)
@@ -685,6 +695,7 @@ func TestCoordinatorBackpressureBoundsAllInFlightCalls(t *testing.T) {
 }
 
 func TestCoordinatorRecoversRealSQLiteBusy(t *testing.T) {
+	// 不并行（#1490）：断言依赖不到一秒或一秒的墙钟时限，与同包用例抢 CPU 会误报。
 	path := filepath.Join(t.TempDir(), "busy.db")
 	first, err := sql.Open("sqlite", path)
 	if err != nil {

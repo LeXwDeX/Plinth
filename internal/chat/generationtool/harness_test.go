@@ -68,6 +68,7 @@ func activeHarness(t *testing.T) (*processingHarness, chat.ToolCommand) {
 	return h, command
 }
 func TestActiveHarnessFreezesAllowedInputAndBinding(t *testing.T) {
+	t.Parallel()
 	h, command := activeHarness(t)
 	result, err := h.executor.Execute(context.Background(), command, nil)
 	if err != nil || result.NoSubmission || len(h.gateway.frozen) != 1 || len(h.gateway.submitted) != 1 {
@@ -99,6 +100,7 @@ func TestActiveHarnessFreezesAllowedInputAndBinding(t *testing.T) {
 // submitted. An option that switches to the function runs the service the
 // person then picked in the panel.
 func TestTheFixedFunctionRunsAtThePriceOnTheCard_1361(t *testing.T) {
+	t.Parallel()
 	const bare, named = `{"parameters":{"prompt":"wood"}}`, `{"offering_id":"meshy/processing/retexture","parameters":{"prompt":"wood"}}`
 	for _, tc := range []struct {
 		name, arguments string
@@ -133,6 +135,7 @@ func TestTheFixedFunctionRunsAtThePriceOnTheCard_1361(t *testing.T) {
 }
 
 func TestActiveHarnessRejectsCallOverridesBeforePreparing(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*processingHarness, *chat.ToolCommand){
 		"tool": func(h *processingHarness, c *chat.ToolCommand) {
 			c.Tool = h.tool("process_model")
@@ -184,6 +187,7 @@ func TestActiveHarnessRejectsCallOverridesBeforePreparing(t *testing.T) {
 }
 
 func TestActiveHarnessAcceptsFixedEchoAndRejectsDuplicateKeys(t *testing.T) {
+	t.Parallel()
 	h, command := activeHarness(t)
 	command.Call.Arguments = []byte(`{"offering_id":"meshy/processing/retexture","parameters":{"prompt":"wood"}}`)
 	if result, err := h.executor.Execute(context.Background(), command, nil); err != nil || result.NoSubmission {
@@ -197,6 +201,7 @@ func TestActiveHarnessAcceptsFixedEchoAndRejectsDuplicateKeys(t *testing.T) {
 }
 
 func TestFreeHarnessAgentOperationPropagatesBaselineBinding(t *testing.T) {
+	t.Parallel()
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)
 	repo := h.gateway.repo
 	grants := &executiongrant.Service{Grants: repo, Prepared: repo, Policy: h.policy(), Modes: sessionMode{mode: "auto"}}
@@ -217,6 +222,7 @@ func TestFreeHarnessAgentOperationPropagatesBaselineBinding(t *testing.T) {
 }
 
 func TestActiveHarnessPlanToolCannotCreateLegacyPlan(t *testing.T) {
+	t.Parallel()
 	h, command := activeHarness(t)
 	command.Tool = h.tool(h.app.Chat.Harness.PrerequisiteTool)
 	command.Call.Name = command.Tool.Name
@@ -243,6 +249,7 @@ func (g normalizedHarnessGateway) PrepareInput(ctx context.Context, cmd generati
 	return prepared, nil
 }
 func TestActiveHarnessRejectsNormalizationChangingFixedValuesBeforeGrant(t *testing.T) {
+	t.Parallel()
 	h, command := activeHarness(t)
 	repo := h.gateway.repo
 	grants := &executiongrant.Service{Grants: repo, Prepared: repo, Policy: h.policy(), Modes: sessionMode{mode: "auto"}}
@@ -260,6 +267,7 @@ func TestActiveHarnessRejectsNormalizationChangingFixedValuesBeforeGrant(t *test
 }
 
 func TestActiveHarnessPrerequisiteToolReturnsOnlyReadOnlyProposal(t *testing.T) {
+	t.Parallel()
 	for _, arguments := range []string{`{"path":["rigging"]}`, `{"path":["rigging"],"path":["remesh"]}`, `{"path":["rigging"],"source_task":"other"}`, `{"path":"rigging"}`, `{"path":["rigging"]} {}`} {
 		t.Run(arguments, func(t *testing.T) {
 			h, command := activeHarness(t)
@@ -306,6 +314,7 @@ func TestActiveHarnessPrerequisiteToolReturnsOnlyReadOnlyProposal(t *testing.T) 
 }
 
 func TestActiveHarnessKeepsExplicitAssetSourceRoute(t *testing.T) {
+	t.Parallel()
 	h, command := activeHarness(t)
 	resolver := resolve.Service{Store: h.gateway.repo, Schema: h.app.Chat.Harness, Tools: h.app.Chat.Tools, Catalog: h.gateway.product, Gateway: h.gateway}
 	selection := command.Options.Harness.Selection

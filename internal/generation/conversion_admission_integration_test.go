@@ -97,6 +97,7 @@ func setTaskState(t *testing.T, h *harness, id generation.TaskID, state generati
 }
 
 func TestConversionAdmissionBlocksPlanAndDirectAcrossEachOther330(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newCompletionHarness(t)
 	ctx := context.Background()
 	source := submitConversionSource(t, h, "admission cross path")
@@ -133,6 +134,7 @@ func TestConversionAdmissionBlocksPlanAndDirectAcrossEachOther330(t *testing.T) 
 }
 
 func TestConversionAdmissionSerializesSimultaneousDirectSubmissions330(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newCompletionHarness(t)
 	ctx := context.Background()
 	source := submitConversionSource(t, h, "admission concurrent direct")
@@ -209,6 +211,7 @@ func setTaskResources(t *testing.T, h *harness, id generation.TaskID, resources 
 // because the platform is already converting it. The Schema rule names the
 // format; this exercises the whole path the Agent and the Processing Plan use.
 func TestConversionAdmissionBlocksFormatTheSourceStillOwes459(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newCompletionHarness(t)
 	ctx := context.Background()
 	source := runToTerminal(t, h, "owner-a", submitConversionSource(t, h, "admission pending resource"), 30)
@@ -233,6 +236,7 @@ func TestConversionAdmissionBlocksFormatTheSourceStillOwes459(t *testing.T) {
 }
 
 func TestConversionAdmissionAllowsAnotherSource330(t *testing.T) {
+	t.Parallel()
 	h, _, _ := newCompletionHarness(t)
 	ctx := context.Background()
 	first := runToTerminal(t, h, "owner-a", submitConversionSource(t, h, "admission source one"), 30)

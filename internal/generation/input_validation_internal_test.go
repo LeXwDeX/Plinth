@@ -13,6 +13,7 @@ import (
 // UserFacing Schema refusal in the chain, so the Agent can localize the reason
 // without losing the original evidence.
 func TestInputValidationErrorKeepsUserFacingRefusal(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +50,7 @@ func TestInputValidationErrorKeepsUserFacingRefusal(t *testing.T) {
 }
 
 func TestProviderInputRefusalKeepsDiagnosticWithoutSchemaCopy(t *testing.T) {
+	t.Parallel()
 	const diagnostic = "Tripo Smart Segmentation 输入与冻结资产不一致"
 	err := ProviderInputRefusal(Offering{}, schema.InputRefusalMismatch, schema.InputRefusalValues{},
 		FailureInvalidInput, false, diagnostic)
@@ -62,6 +64,7 @@ func TestProviderInputRefusalKeepsDiagnosticWithoutSchemaCopy(t *testing.T) {
 }
 
 func TestProviderInputRefusalWithSchemaCopy(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +79,7 @@ func TestProviderInputRefusalWithSchemaCopy(t *testing.T) {
 }
 
 func TestProviderInputRefusalFailureKeepsOriginalCause(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

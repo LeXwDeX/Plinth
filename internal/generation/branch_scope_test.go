@@ -47,6 +47,7 @@ func branchSourceFixture(t *testing.T) (Offering, *branchScopeRepository, Provid
 }
 
 func TestBranchAncestorTaskIsFrozenUnderTheBranchEffectiveSession(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name    string
 		session string
@@ -96,6 +97,7 @@ func TestBranchAncestorTaskIsFrozenUnderTheBranchEffectiveSession(t *testing.T) 
 }
 
 func TestBranchSubmitAcceptsAnAncestorSourceTask(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name    string
 		session string
@@ -139,6 +141,7 @@ func TestBranchSubmitAcceptsAnAncestorSourceTask(t *testing.T) {
 }
 
 func TestBranchScopeDoesNotWidenWithoutRefs(t *testing.T) {
+	t.Parallel()
 	destination, repository, registry, _ := branchSourceFixture(t)
 	module, err := New(Dependencies{
 		Conversions: NoConversions,

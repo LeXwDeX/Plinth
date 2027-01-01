@@ -11,6 +11,7 @@ import (
 )
 
 func TestReferencesRequireCurrentTurnOrExplicitHistorySelection(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -55,6 +56,7 @@ func TestReferencesRequireCurrentTurnOrExplicitHistorySelection(t *testing.T) {
 }
 
 func TestReferenceSelectionErrorsUseProductSchemaMessages(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

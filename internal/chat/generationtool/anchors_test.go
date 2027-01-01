@@ -18,6 +18,7 @@ func anchor(name, kind string, references ...string) chat.VisualAnchor {
 // before the style lock's pictures, which in turn precede the turn's own
 // references. The server states what each picture is for.
 func TestIdentityAnchorReferencesPrecedeStyleAndTurnReferences(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 4)
 	options := styleLock(true, "ink wash", "style-a")
 	options.VisualAnchors = []chat.VisualAnchor{anchor("hero", chat.VisualAnchorKindIdentity, "hero-a", "hero-b")}
@@ -50,6 +51,7 @@ func TestIdentityAnchorReferencesPrecedeStyleAndTurnReferences(t *testing.T) {
 // #250: the model limit keeps the anchors and the style picture and drops the
 // ordinary reference; the result names the dropped handle.
 func TestAnchorAndStyleReferencesOutrankTheTurnLimit(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 2)
 	options := styleLock(true, "ink wash", "style-a")
 	options.VisualAnchors = []chat.VisualAnchor{anchor("hero", chat.VisualAnchorKindIdentity, "hero-a")}
@@ -70,6 +72,7 @@ func TestAnchorAndStyleReferencesOutrankTheTurnLimit(t *testing.T) {
 // #250: a shared picture is sent once, and the identity class keeps the first
 // position. The ordinary reference is not counted again.
 func TestAnchorReferencesAreDeduplicatedAgainstTurnReferences(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 3)
 	options := styleLock(true, "ink wash", "style-a")
 	options.VisualAnchors = []chat.VisualAnchor{anchor("hero", chat.VisualAnchorKindIdentity, "agent-image")}
@@ -91,6 +94,7 @@ func TestAnchorReferencesAreDeduplicatedAgainstTurnReferences(t *testing.T) {
 // (#266) even when the turn has identity and style pictures. The priority
 // order applies after the required turn input.
 func TestCanvasSnapshotLeadsAnchorAndStyleReferences(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 4)
 	options := styleLock(true, "ink wash", "style-a")
 	options.VisualAnchors = []chat.VisualAnchor{anchor("hero", chat.VisualAnchorKindIdentity, "hero-a")}
@@ -125,6 +129,7 @@ func TestCanvasSnapshotLeadsAnchorAndStyleReferences(t *testing.T) {
 // style lock picture exists; the old code skipped the reorder whenever any
 // style reference was present.
 func TestInputPurposeLeadsTheListBesideStyleReferences(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 4)
 	options := styleLock(true, "ink wash", "style-a")
 	options.AttachmentPurposes = map[string]string{"@img1": "input"}
@@ -142,6 +147,7 @@ func TestInputPurposeLeadsTheListBesideStyleReferences(t *testing.T) {
 // anchor, drops the style picture and the ordinary reference, and names the
 // dropped ordinary handle.
 func TestCanvasAndAnchorReferencesOutrankTheTurnLimit(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 2)
 	options := styleLock(true, "ink wash", "style-a")
 	options.VisualAnchors = []chat.VisualAnchor{anchor("hero", chat.VisualAnchorKindIdentity, "hero-a")}
@@ -169,6 +175,7 @@ func TestCanvasAndAnchorReferencesOutrankTheTurnLimit(t *testing.T) {
 // anchor argument (the argument only accepts identity anchors), and it
 // outranks the turn's ordinary references when the model takes fewer pictures.
 func TestStyleAnchorReferencesAreAttachedWithoutBeingNamed(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 1)
 	options := styleLock(false, "")
 	options.VisualAnchors = []chat.VisualAnchor{anchor("mood", chat.VisualAnchorKindStyle, "mood-a", "mood-b")}
@@ -198,6 +205,7 @@ func TestStyleAnchorReferencesAreAttachedWithoutBeingNamed(t *testing.T) {
 // precede the turn's own ordinary reference; the style lock keeps its
 // historical place at the front of the style class.
 func TestStyleAnchorReferencesPrecedeTheTurnReferences(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 4)
 	options := styleLock(true, "ink wash", "style-a")
 	options.VisualAnchors = []chat.VisualAnchor{anchor("mood", chat.VisualAnchorKindStyle, "mood-a", "mood-b")}
@@ -221,6 +229,7 @@ func TestStyleAnchorReferencesPrecedeTheTurnReferences(t *testing.T) {
 // with the anchor's handle and the Schema wording, not a generic generation
 // failure, and nothing is submitted.
 func TestUnavailableAnchorReferenceIsRefusedWithItsHandle(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 3)
 	reference := "/api/v1/tasks/task-1/assets/gone-1"
 	rig.resolver.fail = map[string]bool{reference: true}
@@ -242,6 +251,7 @@ func TestUnavailableAnchorReferenceIsRefusedWithItsHandle(t *testing.T) {
 // #250 review: an auto-attached style anchor whose picture is gone is named
 // by its handle too, without being written in the anchor argument.
 func TestUnavailableStyleAnchorReferenceIsRefusedWithItsHandle(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 3)
 	reference := "/api/v1/tasks/task-1/assets/gone-style"
 	rig.resolver.fail = map[string]bool{reference: true}
@@ -263,6 +273,7 @@ func TestUnavailableStyleAnchorReferenceIsRefusedWithItsHandle(t *testing.T) {
 // can anchor what it just made without ever seeing an input-asset ID). The
 // exact URL reaches the resolver, which verifies and copies it.
 func TestIdentityAnchorTaskAssetURLIsSentUnchanged(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 3)
 	options := styleLock(false, "")
 	options.VisualAnchors = []chat.VisualAnchor{
@@ -281,6 +292,7 @@ func TestIdentityAnchorTaskAssetURLIsSentUnchanged(t *testing.T) {
 // #250 review: only a stored identity anchor may be named; an unknown name or a style
 // anchor is refused before any submission.
 func TestAnchorArgumentRefusesUnknownAndStyleAnchors(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		options chat.TurnOptions
 		want    string
@@ -314,6 +326,7 @@ func TestAnchorArgumentRefusesUnknownAndStyleAnchors(t *testing.T) {
 }
 
 func TestIdentityAnchorSurvivesTheImageTo3DLimit(t *testing.T) {
+	t.Parallel()
 	rig := newStyleLockRig(t, 1)
 	var tool catalog.ChatToolSchema
 	for _, candidate := range rig.app.Chat.Tools {

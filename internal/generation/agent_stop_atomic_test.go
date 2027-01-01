@@ -41,6 +41,7 @@ func (r *stoppedSubmissionInputs) Open(ctx context.Context, asset generation.Inp
 // must win over a submission paused after its last turn check but before the
 // Task/Grant write transaction, even when the submission context stays live.
 func TestAgentStopBeforePaidAdmissionRejectsTaskAfterAssetValidation(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	for _, tc := range []struct {
 		name, planStep string
 	}{

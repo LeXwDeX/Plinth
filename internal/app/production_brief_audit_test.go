@@ -68,6 +68,7 @@ func (audits *failingAudits) RecordAudit(context.Context, administration.AuditEv
 // as the HTTP PUT: action and resource type from the Schema, the session as the
 // resource, and only the changed field names in the detail.
 func TestAgentProductionBriefWriteIsAuditedByFieldNames(t *testing.T) {
+	t.Parallel()
 	store := &briefStoreFake{
 		session: chat.Session{ID: "session-a", OwnerID: "owner-a", OwnerName: "A"},
 		found:   true,
@@ -104,6 +105,7 @@ func TestAgentProductionBriefWriteIsAuditedByFieldNames(t *testing.T) {
 // An audit failure must not fail a brief that was already stored; it is logged
 // as a warning instead.
 func TestAgentProductionBriefAuditFailureDoesNotFailTheWrite(t *testing.T) {
+	t.Parallel()
 	store := &briefStoreFake{
 		session: chat.Session{ID: "session-a", OwnerID: "owner-a", OwnerName: "A"},
 		found:   true,
@@ -128,6 +130,7 @@ func TestAgentProductionBriefAuditFailureDoesNotFailTheWrite(t *testing.T) {
 }
 
 func TestAgentProductionBriefWriteRefusesAMissingOrForeignSession(t *testing.T) {
+	t.Parallel()
 	store := &briefStoreFake{found: false}
 	audits := &recordedAudits{}
 	err := updateProductionBriefAudited(

@@ -62,6 +62,7 @@ func publicAgentAvailable(t *testing.T, application *Application) bool {
 // starts; the log names the missing setting, the public Schema reports the
 // Agent unavailable and prompt enhancement answers with the Schema message.
 func TestLiveAgentWithoutAPIKeyStartsAndReportsNotConfigured(t *testing.T) {
+	t.Parallel()
 	var logs bytes.Buffer
 	application := newAgentStatusTestApplication(t, "live", map[string]string{
 		"llm_base_url": "http://127.0.0.1:1/v1",
@@ -90,6 +91,7 @@ func TestLiveAgentWithoutAPIKeyStartsAndReportsNotConfigured(t *testing.T) {
 
 // Mock mode and a configured live Agent stay available.
 func TestConfiguredAgentStaysAvailable(t *testing.T) {
+	t.Parallel()
 	for _, run := range []struct {
 		mode     string
 		settings map[string]string
@@ -111,6 +113,7 @@ func TestConfiguredAgentStaysAvailable(t *testing.T) {
 // An empty model (a Schema default left empty) is accepted by validation and
 // makes the live Agent the not-configured stand-in, naming both settings.
 func TestLiveAgentWithoutModelIsNotConfigured(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +150,7 @@ func TestLiveAgentWithoutModelIsNotConfigured(t *testing.T) {
 // Agent base URL has no default; without LLM_BASE_URL the live Agent is the
 // not-configured stand-in instead of an Agent that shows as ready and fails.
 func TestLiveAgentWithoutBaseURLIsNotConfigured(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

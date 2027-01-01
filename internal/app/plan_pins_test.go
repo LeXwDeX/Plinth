@@ -19,6 +19,7 @@ import (
 // name stays off-plan, and a plan that already stores Offering IDs reads back
 // unchanged.
 func TestBudgetPlanStoreResolvesALegacyPlanAgainstTheDefaultCatalog(t *testing.T) {
+	t.Parallel()
 	repository, err := sqlite.Open(filepath.Join(t.TempDir(), "plan-pins.db"))
 	if err != nil {
 		t.Fatalf("open repository: %v", err)
@@ -98,6 +99,7 @@ func TestBudgetPlanStoreResolvesALegacyPlanAgainstTheDefaultCatalog(t *testing.T
 // #1391: an approved plan that pins the retired Meshy 7.1, by Offering ID or by
 // model name, covers the step the successor runs; the stored bytes stay.
 func TestBudgetPlanStoreMovesARetiredPin1391(t *testing.T) {
+	t.Parallel()
 	repository, err := sqlite.Open(filepath.Join(t.TempDir(), "retired-pins.db"))
 	if err != nil {
 		t.Fatalf("open repository: %v", err)

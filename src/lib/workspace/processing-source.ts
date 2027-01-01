@@ -17,14 +17,14 @@ export interface ProcessingSourceTask {
   upstream_job_created_at?: string;
   /** A later step naming this Task's upstream job failed because the provider no longer keeps it (#326). */
   upstream_job_gone?: boolean;
-  /** The formats the Task did not save because their files are too large (#1395). */
+  /** The formats the Task lacks because a file is too large (#1395, #1467). */
   oversize_formats?: string[];
 }
 
-/** The formats a succeeded Task's notices name as too large to save (#1395). */
+/** The formats a succeeded Task lacks because its files are too large to save (#1395) or to export from (#1467). */
 export function oversizeFormats(notices: unknown): string[] {
   if (!Array.isArray(notices)) return [];
-  return notices.flatMap((notice) => (notice?.code === 'formats_oversize' && Array.isArray(notice.formats)
+  return notices.flatMap((notice) => (['formats_oversize', 'formats_source_oversize'].includes(notice?.code) && Array.isArray(notice.formats)
     ? notice.formats.filter((format: unknown): format is string => typeof format === 'string') : []));
 }
 

@@ -43,6 +43,7 @@ func gateCommand(arguments string) chat.ToolCommand {
 }
 
 func TestReview3DInputRefusesAFailedPicture(t *testing.T) {
+	t.Parallel()
 	executor := gateExecutor(fakeGate{checks: []imageinspect.Check{
 		{Name: "background", Status: imageinspect.StatusFail, Actual: "alpha=false, spread 80"},
 	}})
@@ -54,6 +55,7 @@ func TestReview3DInputRefusesAFailedPicture(t *testing.T) {
 }
 
 func TestReview3DInputAcceptsAnOverrideReason(t *testing.T) {
+	t.Parallel()
 	executor := gateExecutor(fakeGate{checks: []imageinspect.Check{
 		{Name: "background", Status: imageinspect.StatusFail, Actual: "alpha=false"},
 	}})
@@ -66,6 +68,7 @@ func TestReview3DInputAcceptsAnOverrideReason(t *testing.T) {
 }
 
 func TestReview3DInputPassesACleanPicture(t *testing.T) {
+	t.Parallel()
 	executor := gateExecutor(fakeGate{checks: []imageinspect.Check{
 		{Name: "background", Status: imageinspect.StatusPass},
 	}})
@@ -77,6 +80,7 @@ func TestReview3DInputPassesACleanPicture(t *testing.T) {
 }
 
 func TestGateInputsPairsTheURLWithItsAttachment(t *testing.T) {
+	t.Parallel()
 	inputs := gateInputs(gateCommand(`{}`), []string{"/api/v1/tasks/t/assets/a", "data:image/png;base64,AA"})
 	if len(inputs) != 2 || inputs[0].attachment.Handle != "@img1" || inputs[1].attachment.Handle != "" {
 		t.Fatalf("inputs = %+v", inputs)

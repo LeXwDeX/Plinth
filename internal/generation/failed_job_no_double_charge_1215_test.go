@@ -49,6 +49,7 @@ func approvalRows(t *testing.T, h *failedJobHarness) (counts [3]int) {
 
 // A failed job that says itself it was charged is never sent again.
 func TestFailedTripoJobThatReportsAChargeIsNotSentAgain(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := failedJobTask(t, always("task-failed"), nil)
 	upstream.answer = func(w http.ResponseWriter, r *http.Request) bool {
 		_, remote, polled := strings.Cut(r.URL.Path, "/tasks/")
@@ -71,6 +72,7 @@ func TestFailedTripoJobThatReportsAChargeIsNotSentAgain(t *testing.T) {
 // The resend belongs to the approved Task: no new grant, approval record or
 // prepared input appears.
 func TestFailedTripoJobResendAsksForNoNewApproval(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := failedJobTask(t, always("task-failed"), nil)
 	before := approvalRows(t, h)
 	h.runUntilTerminal(t, "owner-a", id)
@@ -81,6 +83,7 @@ func TestFailedTripoJobResendAsksForNoNewApproval(t *testing.T) {
 
 // Canceled while the resend waits: it is never sent.
 func TestCancelBeforeTheFailedJobIsSentAgainStopsIt(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := failedJobTask(t, always("task-failed"), nil)
 	if task := h.waitForResend(t, id); task.State != generation.TaskQueued {
 		t.Fatalf("state = %s, want the resend waiting", task.State)
@@ -99,6 +102,7 @@ func TestCancelBeforeTheFailedJobIsSentAgainStopsIt(t *testing.T) {
 // Canceled while the second create is on the wire: the cancellation stands and
 // nothing is sent after it.
 func TestCancelDuringTheSecondCreateSendsNothingMore(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := failedJobTask(t, always("task-failed"), nil)
 	var canceled error
 	upstream.answer = func(_ http.ResponseWriter, r *http.Request) bool {
@@ -122,6 +126,7 @@ func TestCancelDuringTheSecondCreateSendsNothingMore(t *testing.T) {
 // recorded: whether that one is charged is unknown, so nothing is sent again by
 // the system, and a repeat by the Agent or MCP waits for a person (#1321).
 func TestUnknownOutcomeOfTheSecondCreateIsNeverSentAgain(t *testing.T) {
+	t.Parallel()
 	for name, dies := range map[string]bool{"lost answer": false, "process dies": true} {
 		t.Run(name, func(t *testing.T) {
 			h, upstream, id := failedJobTask(t, func(create int32) string {
@@ -168,6 +173,7 @@ func TestUnknownOutcomeOfTheSecondCreateIsNeverSentAgain(t *testing.T) {
 // Two processes on one database, with leases that keep running out between
 // their passes, still send the failed job again once.
 func TestConcurrentCoordinatorsSendTheFailedJobAgainOnce(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := failedJobTask(t, always("task-failed"), nil)
 	other, err := generation.New(h.dependencies)
 	if err != nil {
@@ -192,6 +198,7 @@ func TestConcurrentCoordinatorsSendTheFailedJobAgainOnce(t *testing.T) {
 // #1309: waiting out an upstream rate limit is not an attempt: the notice keeps
 // its number and its reason, and the wait spends neither budget.
 func TestRateLimitedResendIsNotCountedAsAnAttempt(t *testing.T) {
+	t.Parallel()
 	h, upstream, id := failedJobTask(t, always("task-failed"), nil)
 	refused := 0
 	upstream.answer = func(w http.ResponseWriter, r *http.Request) bool {
@@ -222,6 +229,7 @@ func TestRateLimitedResendIsNotCountedAsAnAttempt(t *testing.T) {
 // may be charged again and the Agent leaves it to the person. A Task whose job
 // was never accepted keeps the ordinary "retry later".
 func TestUnreachableResendStillWarnsOfASecondCharge(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

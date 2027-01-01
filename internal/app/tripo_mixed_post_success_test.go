@@ -66,6 +66,7 @@ func submitFullFormatTask(t *testing.T, h *lifecycleHarness, formats []string, k
 }
 
 func TestTripoMixedTaskSucceedsWithThePrimaryModelAndConvertsTheRestAfterwards(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	harness := newLifecycleHarness(t, upstream, false, nil)
 	taskID := submitFullFormatTask(t, harness, []string{"GLTF", "USDZ", "FBX", "OBJ", "STL", "3MF"}, "succeeds")
@@ -127,6 +128,7 @@ func TestTripoMixedTaskSucceedsWithThePrimaryModelAndConvertsTheRestAfterwards(t
 // rules resubmit it while its own budget lasts, then it ends failed with its own
 // slot; the other four formats are still delivered and the task stays SUCCEEDED.
 func TestTripoMixedFailedFormatOnlyFailsItsOwnSlot(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	upstream.failChild("FBX")
 	harness := newLifecycleHarness(t, upstream, false, nil)
@@ -173,6 +175,7 @@ func TestTripoMixedFailedFormatOnlyFailsItsOwnSlot(t *testing.T) {
 // A running post-success run survives a restart: the checkpoint and the resource
 // states come back unchanged, and nothing is charged twice.
 func TestTripoMixedPostSuccessSurvivesARestart(t *testing.T) {
+	t.Parallel()
 	upstream := newLifecycleUpstream(t)
 	harness := newLifecycleHarness(t, upstream, false, nil)
 	taskID := submitFullFormatTask(t, harness, []string{"GLTF", "USDZ", "FBX", "OBJ", "STL", "3MF"}, "restart")

@@ -155,6 +155,7 @@ func assertCheckpointSequence(t *testing.T, h *checkpointHarness, id generation.
 }
 
 func TestPreparationTwoLeasesAndRestartTokenOnly(t *testing.T) {
+	t.Parallel()
 	a := &preparationAdapter{}
 	h := newCheckpointHarness(t, a, filepath.Join(t.TempDir(), "preparing.db"))
 	id := submitPreparation(t, h)
@@ -203,6 +204,7 @@ func TestPreparationTwoLeasesAndRestartTokenOnly(t *testing.T) {
 }
 
 func TestPreparationMutationErrorsBecomeUnknownWithoutRetry(t *testing.T) {
+	t.Parallel()
 	for _, stage := range []string{"upload", "convert"} {
 		t.Run(stage, func(t *testing.T) {
 			a := &preparationAdapter{}
@@ -232,6 +234,7 @@ func TestPreparationMutationErrorsBecomeUnknownWithoutRetry(t *testing.T) {
 }
 
 func TestPreparationConvertCrashAfterPermitRestartsFailClosed(t *testing.T) {
+	t.Parallel()
 	a := &preparationAdapter{afterConvert: func() { panic("process died after conversion POST") }}
 	h := newCheckpointHarness(t, a, filepath.Join(t.TempDir(), "crash.db"))
 	id := submitPreparation(t, h)
@@ -253,6 +256,7 @@ func TestPreparationConvertCrashAfterPermitRestartsFailClosed(t *testing.T) {
 }
 
 func TestPreparationRejectsInvalidInitialObservations(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*generation.Observation){"job": func(o *generation.Observation) {
 		o.Job = &generation.UpstreamJob{ProviderID: "meshy", RemoteID: "fake"}
 	}, "progress": func(o *generation.Observation) { o.Progress = 1 }, "failure": func(o *generation.Observation) { o.Failure = &generation.Failure{Class: generation.FailureRejected} }, "artifact": func(o *generation.Observation) { o.Artifacts = []generation.ArtifactClaim{{ID: "fake"}} }, "resource": func(o *generation.Observation) {
@@ -278,6 +282,7 @@ func TestPreparationRejectsInvalidInitialObservations(t *testing.T) {
 }
 
 func TestPreparationResumeCannotRemainPreparingOrSkipRealJob(t *testing.T) {
+	t.Parallel()
 	for name, mutate := range map[string]func(*generation.Observation){"preparing-again": func(o *generation.Observation) { o.Phase = generation.UpstreamPreparing; o.Job = nil }, "nil-job": func(o *generation.Observation) { o.Job = nil }, "running": func(o *generation.Observation) { o.Phase = generation.UpstreamRunning }, "missing-receipt": func(o *generation.Observation) { o.Dispatch = nil }} {
 		t.Run(name, func(t *testing.T) {
 			a := &preparationAdapter{mutateResume: mutate}
@@ -294,6 +299,7 @@ func TestPreparationResumeCannotRemainPreparingOrSkipRealJob(t *testing.T) {
 }
 
 func TestPreparationStaleReceiptCannotAdvanceOpaqueOrJob(t *testing.T) {
+	t.Parallel()
 	a := &preparationAdapter{mutateStart: func(o *generation.Observation) { o.Dispatch.AckToken = "stale" }}
 	h := newCheckpointHarness(t, a, filepath.Join(t.TempDir(), "stale.db"))
 	id := submitPreparation(t, h)
@@ -312,6 +318,7 @@ func TestPreparationStaleReceiptCannotAdvanceOpaqueOrJob(t *testing.T) {
 }
 
 func TestPreparationCancelAfterTokenPreventsConversion(t *testing.T) {
+	t.Parallel()
 	a := &preparationAdapter{}
 	h := newCheckpointHarness(t, a, filepath.Join(t.TempDir(), "cancel.db"))
 	id := submitPreparation(t, h)
@@ -328,6 +335,7 @@ func TestPreparationCancelAfterTokenPreventsConversion(t *testing.T) {
 }
 
 func TestPreparationCancelWinsCASAfterConvertPermit(t *testing.T) {
+	t.Parallel()
 	a := &preparationAdapter{}
 	h := newCheckpointHarness(t, a, filepath.Join(t.TempDir(), "cas.db"))
 	id := submitPreparation(t, h)
@@ -349,6 +357,7 @@ func TestPreparationCancelWinsCASAfterConvertPermit(t *testing.T) {
 }
 
 func TestPreparationUploadCrashAfterPermitRestartsFailClosed(t *testing.T) {
+	t.Parallel()
 	a := &preparationAdapter{afterUpload: func() { panic("process died after upload POST") }}
 	h := newCheckpointHarness(t, a, filepath.Join(t.TempDir(), "upload-crash.db"))
 	id := submitPreparation(t, h)
@@ -368,6 +377,7 @@ func TestPreparationUploadCrashAfterPermitRestartsFailClosed(t *testing.T) {
 }
 
 func TestPreparationStaleConvertReceiptCannotCommitJob(t *testing.T) {
+	t.Parallel()
 	a := &preparationAdapter{mutateResume: func(o *generation.Observation) { o.Dispatch.AckToken = "stale-upload-ack" }}
 	h := newCheckpointHarness(t, a, filepath.Join(t.TempDir(), "stale-convert.db"))
 	id := submitPreparation(t, h)
@@ -391,6 +401,7 @@ func TestPreparationStaleConvertReceiptCannotCommitJob(t *testing.T) {
 }
 
 func TestPreparationCancelBeforePermitPreventsConvertSend(t *testing.T) {
+	t.Parallel()
 	a := &preparationAdapter{}
 	h := newCheckpointHarness(t, a, filepath.Join(t.TempDir(), "before-permit.db"))
 	id := submitPreparation(t, h)
@@ -420,6 +431,7 @@ func (a noPreparationResumer) OpenAsset(ctx context.Context, r generation.OpenAs
 	return a.adapter.OpenAsset(ctx, r)
 }
 func TestPreparationRequiresOptionalResumePort(t *testing.T) {
+	t.Parallel()
 	a := &preparationAdapter{}
 	h := newCheckpointHarness(t, noPreparationResumer{a}, filepath.Join(t.TempDir(), "unsupported-port.db"))
 	id := submitPreparation(t, h)
@@ -431,6 +443,7 @@ func TestPreparationRequiresOptionalResumePort(t *testing.T) {
 }
 
 func TestPreparationExplicitFailureSettlesConversionReceipt(t *testing.T) {
+	t.Parallel()
 	for _, result := range []string{generation.DispatchResultDispatched, generation.DispatchResultNotDispatched} {
 		t.Run(result, func(t *testing.T) {
 			a := &preparationAdapter{mutateResume: func(o *generation.Observation) {
@@ -488,6 +501,7 @@ func preparationRetryCatalog(t *testing.T, maxAttempts int) *catalog.Catalog {
 }
 
 func TestPreparationKnownNotDispatchedHonorsFrozenRetryPolicy(t *testing.T) {
+	t.Parallel()
 	for _, maxAttempts := range []int{1, 2} {
 		t.Run(strconv.Itoa(maxAttempts), func(t *testing.T) {
 			a := &preparationAdapter{convertNotDispatchedOnce: true}
@@ -528,6 +542,7 @@ func TestPreparationKnownNotDispatchedHonorsFrozenRetryPolicy(t *testing.T) {
 }
 
 func TestPreparationAmbiguityOverridesOtherwiseRetryableFailure(t *testing.T) {
+	t.Parallel()
 	a := &preparationAdapter{resumeError: &generation.ProviderError{Failure: &generation.Failure{Class: generation.FailureRateLimited, Retryable: true, Ambiguous: true}}}
 	h := newCheckpointHarnessWithCatalog(t, a, filepath.Join(t.TempDir(), "unknown-retry.db"), nil, preparationRetryCatalog(t, 2))
 	id := submitPreparation(t, h)

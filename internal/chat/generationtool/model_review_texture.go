@@ -3,6 +3,7 @@ package generationtool
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/LeXwDeX/Plinth/internal/catalog"
@@ -10,6 +11,7 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/generation"
 	"github.com/LeXwDeX/Plinth/internal/modelcheck"
 	"github.com/LeXwDeX/Plinth/internal/modelinspect"
+	schemacontract "github.com/LeXwDeX/Plinth/internal/schema"
 )
 
 // The deliverables a purpose sized (#292). A processing Offering declares, on
@@ -72,10 +74,16 @@ func (sized sizedDeliverable) formats() string {
 // its own bytes, so the other sized outputs of its Task do not stand in for it. It
 // returns nil when the Task has none, the Schema declares no texture-size budget,
 // or a declaration cannot be read, which leaves the inspected file to decide as
-// before.
+// before. So does a result too large to export (#1467): its GLB is the upstream's
+// own file, no parameter sized it, and sizing the step again changes nothing.
 func (executor *Executor) sizedDeliverable(task generation.Task, inspected generation.Asset) *sizedDeliverable {
 	limit, bounded := executor.chat.Model3DUsage.BudgetLimit(generation.SemanticTextureSize)
 	if !bounded || limit.Bound != catalog.BudgetBoundMaxTextureSize || len(task.Input) == 0 {
+		return nil
+	}
+	if slices.ContainsFunc(task.Notices, func(notice generation.TaskNotice) bool {
+		return notice.Code == schemacontract.NoticeFormatsSourceOversize
+	}) {
 		return nil
 	}
 	var values map[string]json.RawMessage

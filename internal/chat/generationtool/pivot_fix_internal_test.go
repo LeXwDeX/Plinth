@@ -12,6 +12,7 @@ import (
 // names it (#278; the reasons it stays disabled are in
 // docs/architecture/12-three-party-3d.md).
 func TestShippedCatalogOffersAnEnabledPivotFix(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

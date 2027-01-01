@@ -12,6 +12,7 @@ import (
 )
 
 func TestNoPromptNoteWithoutKnownReferenceLimit(t *testing.T) {
+	t.Parallel()
 	product := qualifiedMultiviewCatalog(t)
 	app := product.Application()
 	tool, _ := toolDescriptionNoteFixture(t)

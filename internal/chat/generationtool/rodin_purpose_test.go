@@ -86,6 +86,7 @@ func (h *processingHarness) quadFactor(offeringID string) float64 {
 }
 
 func TestRodinGamePurposesFreezeQuadWithinTheBudget(t *testing.T) {
+	t.Parallel()
 	const rodin = "hyper3d/rodin-gen-2.5/text-to-3d"
 	for _, test := range []struct {
 		name    string
@@ -296,6 +297,7 @@ func TestRodinGamePurposesFreezeQuadWithinTheBudget(t *testing.T) {
 // only when the brief's own budget is tighter. The Agent's own topology keeps its
 // reason; the count is the purpose's, with the purpose as its provenance.
 func TestAgentChosenQuadFitsTheBudgetOfAnyPurpose(t *testing.T) {
+	t.Parallel()
 	const rodin = "hyper3d/rodin-gen-2.5/text-to-3d"
 	const agentReason = "the person asked for quad topology"
 	for _, test := range []struct {
@@ -367,6 +369,7 @@ func TestAgentChosenQuadFitsTheBudgetOfAnyPurpose(t *testing.T) {
 // the budget, and the note counts it in triangles: it names the converted amount,
 // not the face count as if it were triangles.
 func TestExplicitQuadCountOverTheBudgetIsReportedInTriangles(t *testing.T) {
+	t.Parallel()
 	const rodin = "hyper3d/rodin-gen-2.5/text-to-3d"
 	phoneProp := purposeBrief(t, map[string]any{"purpose": "game_prop", "target_platform": "mobile"})
 	h := newProcessingHarness(t, "auto", meshyCatalogTasks)

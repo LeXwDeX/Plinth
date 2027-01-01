@@ -25,10 +25,12 @@ import (
 // This synthetic fixture tests observation persistence, not the qualification of
 // a production Offering or the rigging/animation fidelity of its model bytes.
 func TestNativeProcessingSameProgressCreditEvidenceSurvivesSQLiteRestart(t *testing.T) {
+	t.Parallel()
 	runNativeProcessingCreditPersistence(t, false)
 }
 
 func TestNativeProcessingExpiredLeaseCannotWritePrivateCheckpoint(t *testing.T) {
+	t.Parallel()
 	runNativeProcessingCreditPersistence(t, true)
 }
 

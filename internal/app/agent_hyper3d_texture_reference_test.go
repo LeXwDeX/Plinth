@@ -25,6 +25,7 @@ import (
 // is prepared (nothing executed, nothing paid) with the picture as the
 // required reference image and the model file as the source.
 func TestAgentToolSubmitsHyper3DTextureWithTheChatImageAndModel(t *testing.T) {
+	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
 	root := t.TempDir()
 	application, err := New(Config{
 		Environment:               "development",
@@ -49,7 +50,7 @@ func TestAgentToolSubmitsHyper3DTextureWithTheChatImageAndModel(t *testing.T) {
 	runCtx, cancel := context.WithCancel(context.Background())
 	generationDone := make(chan error, 1)
 	go func() {
-		generationDone <- application.generation.Run(runCtx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: time.Second, BatchSize: 10})
+		generationDone <- application.generation.Run(runCtx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 10})
 	}()
 	agentDone := make(chan error, 1)
 	go func() { agentDone <- application.chatAgent.Run(runCtx) }()

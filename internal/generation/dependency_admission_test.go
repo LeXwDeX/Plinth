@@ -51,6 +51,7 @@ func (a *changingDependencyAdapter) Observe(ctx context.Context, r generation.Ob
 }
 
 func TestChangedDependencyDoesNotResubmitAlreadyStartedJob(t *testing.T) {
+	t.Parallel()
 	h, a, p := dependencyAdmissionFixture(t)
 	ctx := context.Background()
 	cmd := authorizePrepared(t, ctx, h.repository, p, "already-paid")
@@ -100,6 +101,7 @@ func dependencyAdmissionFixture(t *testing.T) (*harness, *changingDependencyAdap
 }
 
 func TestDependencyChangedAfterPreparationRequiresNewApproval(t *testing.T) {
+	t.Parallel()
 	h, a, p := dependencyAdmissionFixture(t)
 	ctx := context.Background()
 	cmd := authorizePrepared(t, ctx, h.repository, p, "historical-preview")
@@ -118,6 +120,7 @@ func TestDependencyChangedAfterPreparationRequiresNewApproval(t *testing.T) {
 }
 
 func TestDependencyAdmissionGuardSurvivesReopenAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, retry := range []bool{false, true} {
 		t.Run(fmt.Sprintf("retry=%t", retry), func(t *testing.T) {
 			h, a, p := dependencyAdmissionFixture(t)
@@ -218,6 +221,7 @@ func (r *failedAdmissionRead) GetPreparedInput(ctx context.Context, owner genera
 }
 
 func TestDependencyAdmissionReadFailureDoesNotDispatchAndRecovers(t *testing.T) {
+	t.Parallel()
 	for _, prepared := range []bool{false, true} {
 		for _, readErr := range []error{errors.New("private repository failure"), context.Canceled} {
 			t.Run(fmt.Sprintf("prepared=%t/error=%v", prepared, readErr), func(t *testing.T) {

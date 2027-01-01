@@ -15,6 +15,7 @@ import (
 // fallback (#328 §2.5.5): a refused new admission creates nothing and spends
 // no grant, and the same prepared command succeeds once the gate allows again.
 func TestSubmissionGateBlocksNewTaskWithoutCreatingOne(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var blocked atomic.Bool
 	var calls atomic.Int64
@@ -83,6 +84,7 @@ func TestSubmissionGateBlocksNewTaskWithoutCreatingOne(t *testing.T) {
 // existing Task for the same key is returned before the gate, so a pause cannot
 // strand a reconciliation replay.
 func TestSubmissionGateAllowsExistingTaskReplay(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var blocked atomic.Bool
 	var calls atomic.Int64

@@ -77,6 +77,7 @@ func preparedModuleWith(t *testing.T, repository generation.Repository, catalogu
 }
 
 func TestPreparedInputIsImmutableOwnerScopedAndReplaysOriginalTask(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	now := h.clock.Now()
@@ -129,6 +130,7 @@ func TestPreparedInputIsImmutableOwnerScopedAndReplaysOriginalTask(t *testing.T)
 }
 
 func TestPreparedInputRejectsRevisionAndAssetDriftBeforeNewPaidTask(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	base, err := catalog.LoadDefault()
@@ -190,6 +192,7 @@ func TestPreparedInputRejectsRevisionAndAssetDriftBeforeNewPaidTask(t *testing.T
 }
 
 func TestPreparedInputFreezesOwnedSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newHarness(t, mock.New(), nil)
 	now := time.Now().UTC()

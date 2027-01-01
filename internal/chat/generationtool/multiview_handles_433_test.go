@@ -54,6 +54,7 @@ func wantReferenceOrder(t *testing.T, run multiviewRun, urls []string) {
 // four pictures. Before #433 the views were unknown here, the lock resolved to
 // the single-image shape and its one-picture limit cut the list to the front.
 func TestMultiviewHandlesRunTheLockFamilysMultiviewShape(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name     string
 		pictures []string
@@ -105,6 +106,7 @@ func TestMultiviewHandlesRunTheLockFamilysMultiviewShape(t *testing.T) {
 // was this test's model until it took marked views; a lock on it now runs, see
 // TestMarkedHandlesUnderARodinLock1392.
 func TestMultiviewHandlesUnderASinglePictureLockRefuse(t *testing.T) {
+	t.Parallel()
 	run := runMultiviewIn(t, multiviewScenario{
 		locked:   "meshy-t2.5",
 		also:     []string{meshyT25ImageTo3D},
@@ -126,6 +128,7 @@ func TestMultiviewHandlesUnderASinglePictureLockRefuse(t *testing.T) {
 // Without a lock the call is not the person's model: the multiview tool's own
 // model choice runs, and it takes every picture the handles name.
 func TestMultiviewHandlesWithoutALockRunAMultiviewModel(t *testing.T) {
+	t.Parallel()
 	run := runMultiviewIn(t, multiviewScenario{
 		also:     []string{meshyImageTo3D, meshyMultiviewImageTo3D},
 		pictures: threeViewPictures(),
@@ -150,6 +153,7 @@ func TestMultiviewHandlesWithoutALockRunAMultiviewModel(t *testing.T) {
 // Agent's labels in their own order, and refuses a list that names no view of
 // each picture, repeats one, or leaves out the front view.
 func TestMultiviewHandlesKeepTheCallsViewLabels(t *testing.T) {
+	t.Parallel()
 	run := runMultiviewIn(t, multiviewScenario{pictures: fourViewPictures()}, nil,
 		`{"reference_handles":["@img1","@img2"],"reference_views":["front","back"]}`, nil)
 	if run.err != nil || run.result.NoSubmission {
@@ -186,6 +190,7 @@ func TestMultiviewHandlesKeepTheCallsViewLabels(t *testing.T) {
 // in any order (#752; before it refused front plus back, #243): the step runs
 // with both pictures and no view labels.
 func TestMultiviewHandlesRunFrontPlusBackOnAnOrderOnlyModel(t *testing.T) {
+	t.Parallel()
 	run := runMultiviewIn(t, multiviewScenario{
 		locked:   "meshy-7.5",
 		also:     []string{meshyImageTo3D, meshyMultiviewImageTo3D},
@@ -206,6 +211,7 @@ func TestMultiviewHandlesRunFrontPlusBackOnAnOrderOnlyModel(t *testing.T) {
 // reads positions, so a moved picture would make it take the back view as the
 // front.
 func TestMultiviewHandlesKeepTheirOrderWhenAPictureIsMarkedInput(t *testing.T) {
+	t.Parallel()
 	run := runMultiviewIn(t, multiviewScenario{
 		locked:   "meshy-7.5",
 		also:     []string{meshyImageTo3D, meshyMultiviewImageTo3D},
@@ -230,6 +236,7 @@ func TestMultiviewHandlesKeepTheirOrderWhenAPictureIsMarkedInput(t *testing.T) {
 // rule: the person's "input" mark does not require a picture to lead, because
 // every position is a view.
 func TestMultiviewHandlesKeepTheirOrderOnAnArtboardTurn(t *testing.T) {
+	t.Parallel()
 	pictures := fourViewPictures()
 	// The person's selection holds the same four pictures in another order.
 	selection := []string{"back-url", "right-url", "front-url", "left-url"}
@@ -275,6 +282,7 @@ func TestMultiviewHandlesKeepTheirOrderOnAnArtboardTurn(t *testing.T) {
 // the step with an input-marked picture at its view's position: the request's
 // order is the views, not a base picture (#433).
 func TestMultiviewHandlesDoNotRequireAnInputPictureToLead(t *testing.T) {
+	t.Parallel()
 	run := runMultiviewIn(t, multiviewScenario{
 		locked:          "meshy-7.5",
 		also:            []string{meshyImageTo3D, meshyMultiviewImageTo3D},
@@ -296,6 +304,7 @@ func TestMultiviewHandlesDoNotRequireAnInputPictureToLead(t *testing.T) {
 // artboard turn and with an input-marked picture: the frozen input is read as
 // the views it names.
 func TestMultiviewHandlesKeepTheirLabelsOnArtboardAndInputTurns(t *testing.T) {
+	t.Parallel()
 	run := runMultiviewIn(t, multiviewScenario{
 		pictures:  fourViewPictures(),
 		purposes:  map[string]string{"@img3": "input"},

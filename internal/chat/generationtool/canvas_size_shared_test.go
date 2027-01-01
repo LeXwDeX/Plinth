@@ -21,6 +21,7 @@ import (
 // source "reference" are a chat edit of one uploaded picture with no size
 // chosen; the client computes them with referenceTurnOutput.
 func TestCanvasTurnSizesSharedWithTheWebClient(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

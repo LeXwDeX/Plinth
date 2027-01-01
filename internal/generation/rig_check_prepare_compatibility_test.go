@@ -21,6 +21,7 @@ import (
 // the existing operations through real Prepare/Grant/SubmitPrepared (without
 // reconciliation), so adding Rig Check cannot silently break their admission.
 func TestRigCheckValidatorPreservesExistingTripoPrepareAndReplay(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"text", "image", "uploaded-glb-to-stl"} {
 		t.Run(kind, func(t *testing.T) {
 			var requests atomic.Int64
