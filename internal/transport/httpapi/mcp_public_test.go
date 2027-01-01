@@ -953,6 +953,7 @@ func TestMCPListServicesFollowsTheCatalogAndNeverInventsOne(t *testing.T) {
 	if image3D.NativePricing != nil && (cost == nil || cost["unit"] == "" || cost["amount"] == "") {
 		t.Fatalf("service %s has a native price but no step cost: %v", image3D.ID, entry)
 	}
+	entry = listedServices(t, f.call(key, "list_services", map[string]any{"service": string(image3D.ID)}))[string(image3D.ID)]
 	if len(entry["inputs"].([]any)) == 0 || len(entry["parameters"].([]any)) == 0 {
 		t.Fatalf("service %s lists no inputs or parameters: %v", image3D.ID, entry)
 	}

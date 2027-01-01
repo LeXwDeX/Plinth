@@ -217,7 +217,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 
 | 工具 | 范围 | 用途 |
 |---|---|---|
-| `list_services` | `read` | 列出可用的服务（供给项）、是否可用、每步费用、输入与可调参数 |
+| `list_services` | `read` | 服务（供给项）概览：是否可用、每步费用、要什么输入；按 `service` 取一个服务的参数明细 |
 | `get_status` | `read` | 查看步数模式、各 MCP 资产已用步数、累计步数与 3D 供应商余额 |
 | `get_task` | `read` | 查询任务状态、进度、失败归因与建议动作 |
 | `list_tasks` | `read` | 按资产或最近任务分页列出任务 |
@@ -235,24 +235,40 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 
 #### `list_services`
 
+结果会整段进入调用方模型的上下文，所以分三步取，先看概览，再取明细（#1496）：
+
+| 调用 | 每个服务给什么 | 默认 Catalog 的大小 |
+|---|---|---|
+| 不带 `capability` 与 `service` | 概览：`id`、`provider`、`model`、`model_name`、`available`、`recommended`、`step_cost`、`description`（有说明的服务才有），`inputs[]` 只有 `name`、`kind`、`required`、`max_items` | 约 19 KB |
+| `capability` | 概览，另加 `parameters[]`，每个参数只有 `name`、`type`、`required` | 最大约 14 KB（`image-to-3d`） |
+| `service` | 这一个服务的完整明细：`inputs`、`parameters`、`rules` | 多数 1–11 KB；`meshy/processing/animation` 约 42 KB，因为列出全部预设动作 |
+
 参数：
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
 | `capability` | string，可选 | 只看某个能力，如 `image-to-3d`；未知能力按 `invalid_arguments` 拒绝 |
-| `available_only` | boolean，可选 | 为 `true` 时只列当前可用的服务 |
+| `service` | string，可选 | 服务 ID，精确匹配。不可用的服务也给明细，`available` 为 `false` |
+| `available_only` | boolean，可选 | 为 `true` 时只列当前可用的服务；传了 `service` 时不起作用 |
 
-结果 `groups[]` 按服务分组（图片、3D 模型、模型加工），每个能力下列出服务：`id`、`provider`、`model`、`available`、`recommended`、`step_cost`（原生单位与名称）、`inputs[]`、`parameters[]`。`inputs` 里含 `mask` 的服务支持图生图蒙版；`parameters` 只列调用方能设置的参数，标了 `advised` 的参数另给 `advice`。
+结果 `groups[]` 按服务分组（图片、3D 模型、模型加工），每个能力下列出服务。没传 `service` 时，`hint` 写明怎样取明细。`inputs` 里含 `mask` 的服务支持图生图蒙版。
 
-写 `call_service` 的 `input` 需要的信息也在这里（#1496）：
+`service` 查不到时 `isError` 为 `true`：没有这个 ID 是 `service_not_found`；已停用的服务是 `service_mismatch`，文案写明接替它的服务；服务不属于同时传的 `capability` 也是 `service_mismatch`。
 
+写 `call_service` 的 `input` 需要的信息都在 `service` 的明细里：
+
+- `parameters` 只列调用方能设置的参数；标了 `advised` 的参数另给 `advice`。
 - `inputs[]` 与 `parameters[]` 的 `name` 就是 `input` 的参数名；`required`、`default`、`minimum`、`maximum`、`max_length`、`options`、`integer`、`min_items`、`max_items` 说明取值，`description` 是说明。
 - `inputs[].accepts` 说明接受哪些 ID：`image_id`、`task_id` 或 `model_asset_id`。`same_asset` 为 `true` 时来源必须在同一个资产里，`same_provider` 为 `true` 时来源任务必须由同一家供应商完成。
 - `rules[]` 是参数之间的规则：哪些不能同时给，或 `parameters` 里至少给几个（`minimum`）、最多给几个（`maximum`）。
 
+文本块与 `structuredContent` 内容相同（§3.3），客户端用哪一个都不缺信息；两个都放进上下文的客户端会用掉两倍。
+
 服务不可用时 `available: false` 会明说，调用时明确拒绝，从不替换成别的模型。
 
-最小 `arguments`：`{}`（或 `{"capability": "image-to-3d", "available_only": true}`）。
+自定义 Catalog 的 `list_services` 没有声明 `service` 参数时，照旧返回全部服务的完整明细，没有 `hint`。
+
+最小 `arguments`：`{}`（或 `{"capability": "image-to-3d"}`、`{"service": "<SERVICE_ID>"}`）。
 
 #### `get_status`
 
@@ -603,7 +619,7 @@ Key 的持有人必须是平台里真实存在且可用的用户；只存在于�
 
 ### 4.4 按服务直接调用：`call_service`
 
-照调用方写的参数运行一个服务（#1496）。先用 `list_services` 找到服务和它的参数，再调用：
+照调用方写的参数运行一个服务（#1496）。先看 `list_services` 的概览选服务，再用 `{"service": "<SERVICE_ID>"}` 取它的参数明细，然后调用：
 
 ```json
 {
@@ -1108,7 +1124,7 @@ curl -sS -o model.glb '<SIGNED_DOWNLOAD_URL>'
 
 1. 在账户设置里创建一把有 `generate` 范围的访问 Key，复制明文（只显示一次）。
 2. 把下面的 JSON 写进 opencode 的配置文件（项目目录的 `opencode.json`，或全局配置），把地址换成部署方给的完整 MCP 地址，把 `<KEY>` 换成你的 Key。
-3. 重启 opencode，让它列出工具；先让它调 `list_services`，再用 `call_service` 或其他生成工具。
+3. 重启 opencode，让它列出工具；先让它不带参数调 `list_services` 看概览，再传 `service` 取选中服务的参数明细，然后用 `call_service` 或其他生成工具。
 
 需要 opencode V2：2.4.0 以上，或像下面这样写明 `protocol`。
 

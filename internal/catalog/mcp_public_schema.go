@@ -379,6 +379,10 @@ type MCPPublicMessages struct {
 	// of an advised parameter the caller wrote.
 	ServiceNotFound string `json:"service_not_found,omitempty"`
 	CallerSetReason string `json:"caller_set_reason,omitempty"`
+	// ServicesHint says in a summary of list_services how to get the details
+	// (#1496). It and ServiceNotFound are required when the tool declares the
+	// service argument; without the argument the listing is never a summary.
+	ServicesHint string `json:"services_hint,omitempty"`
 }
 
 // MCPPublicInvalidDetails words why an argument of a tool call was refused.

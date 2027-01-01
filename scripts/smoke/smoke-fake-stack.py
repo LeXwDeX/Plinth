@@ -1768,6 +1768,19 @@ def scenario_mcp(api, mcp_base):
     wanted = {"upload_image", "create_model", "process_model", "get_task", "get_task_assets", "inspect_model", "get_status"}
     record("mcp tools/list lists the generated-work tools", status == 200 and wanted <= names, f"status {status}, {len(names)} tools")
 
+    # #1496: the overview fits a model's context; one named service comes in full.
+    overview, capability, detail = (mcp.tool("list_services", arguments) for arguments in
+                                    ({}, {"capability": "image-to-3d"}, {"service": MESHY_IMAGE_TO_3D}))
+    sizes = [len("".join(answer["text"][:1]).encode()) for answer in (overview, capability, detail)]
+    told = [service for group in detail["structured"].get("groups") or [] for entry in group["capabilities"] for service in entry["services"]]
+    record("mcp list_services is an overview first and one service in full",
+           0 < sizes[0] <= 25 * 1024 and 0 < sizes[1] <= 30 * 1024 and "service" in (overview["structured"].get("hint") or "")
+           and [service.get("id") for service in told] == [MESHY_IMAGE_TO_3D] and bool(told[0].get("rules"))
+           and any("options" in parameter for parameter in told[0]["parameters"]), f"bytes {sizes}")
+    unknown = mcp.tool("list_services", {"service": "no/such/service"})
+    record("mcp list_services names an unknown service", unknown["is_error"] and "no/such/service" in "".join(unknown["text"]),
+           str((unknown["structured"].get("error") or {}).get("code")))
+
     status, _headers, raw = mcp.call("server/discover", {})
     discover_capabilities = {}
     try:

@@ -459,6 +459,22 @@ func validateMCPCallService(service *MCPPublicSchema, tool MCPPublicTool, input 
 	return nil
 }
 
+// validateMCPListServices requires the texts list_services answers with once it
+// takes the service argument (#1496). A Catalog without the argument needs none.
+func validateMCPListServices(service *MCPPublicSchema, tool MCPPublicTool, input *toolschema.Schema) error {
+	named, declared := input.Properties["service"]
+	if tool.Name != MCPToolListServices || !declared {
+		return nil
+	}
+	if len(named.Types) != 1 || named.Types[0] != "string" || slices.Contains(input.Required, "service") {
+		return fmt.Errorf("mcp_public.tools[%s].input_schema 的 service 必须是可选的 string", tool.Name)
+	}
+	if strings.TrimSpace(service.Messages.ServicesHint) == "" || !strings.Contains(service.Messages.ServiceNotFound, "{service}") {
+		return fmt.Errorf("mcp_public.tools[%s] 声明了 service，messages.services_hint 不能为空，messages.service_not_found 必须含 {service}", tool.Name)
+	}
+	return nil
+}
+
 func validateMCPServiceGroups(groups []MCPPublicServiceGroup, capabilities map[schemacontract.Capability]struct{}) error {
 	if len(groups) == 0 {
 		return errors.New("mcp_public.service_groups 不能为空")
@@ -581,6 +597,9 @@ func validateMCPTools(service *MCPPublicSchema, keys *AccessKeysSchema, capabili
 			return err
 		}
 		if err := validateMCPCallService(service, tool, input); err != nil {
+			return err
+		}
+		if err := validateMCPListServices(service, tool, input); err != nil {
 			return err
 		}
 		for _, name := range mcpForbiddenArguments {
