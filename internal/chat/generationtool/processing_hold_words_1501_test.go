@@ -125,7 +125,7 @@ func TestAnswersToTheQuestionAboutAHeldRequest_1501(t *testing.T) {
 			"有点贵，换吧": true, "有点贵，不过可以": true, "太贵了，但还是换贴图吧": true, "太贵了，可以便宜吗？": false, "太贵了，换个便宜的": false, "有点贵，可以，算了": false,
 			"好贵": false, "这么贵？": false, "超预算了": false, "以后吧": false, "不考虑了": false, "不用换了": false, "好贵，换吧": true, "pricey, but go ahead": true,
 			"太贵了，好吧，那就不换": false, "太贵了，好吧，不做这个了": false, "太贵了，可以，不换贴图": false, "有点贵，好吧，别用金色": true, "有点贵，换吧，不要金色": true,
-			"就这个价格": true, "可以，就这个价格": true, "好，就这个价格，换吧": true, "我就想知道价格": false, "就这个多少积分": false,
+			"就这个价格": true, "可以，就这个价格": true, "好，就这个价格，换吧": true, "我就想知道价格": false, "就这个多少积分": false, "就这个给个价": false, "就这个先问价格": false,
 		} {
 			h := splitHarness(t)
 			result, _ := h.runWith("owner-a", "session-a", "retexture_model", test.call, partHistory(test.request+"，多少钱？", test.call, answer), test.options)

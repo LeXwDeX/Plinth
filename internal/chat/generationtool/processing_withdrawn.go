@@ -342,7 +342,7 @@ func (executor *Executor) asksAgain(clause string) bool {
 // 知道价格") and "不管换贴图价格".
 func (executor *Executor) onlyPrice(clause, earlier string, asks bool) bool {
 	words := executor.chat.Processing.PartAnswer
-	if !asks && !hasWord(clause, []string{"吗", "呢", "多少", "够不够"}) && (strings.Contains(clause, "就这") || executor.statesAmount(clause)) {
+	if !asks && !hasWord(clause, []string{"吗", "呢", "多少", "够不够"}) && (strings.Contains(clause, "就这个价") || strings.Contains(clause, "就这价") || executor.statesAmount(clause)) {
 		return false
 	}
 	rest := stepTarget.ReplaceAllString(clause, " ")
