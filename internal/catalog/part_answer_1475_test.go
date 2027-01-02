@@ -21,6 +21,7 @@ func TestShippedPartTexts_1475(t *testing.T) {
 		"chat.processing.part_declined":              {processing.PartDeclined, []string{"{source}"}},
 		"chat.processing.split_source_panel":         {processing.SplitSourcePanel, []string{"{parts}", "{source}", "asset_id"}},
 		"chat.processing.first_part_only":            {processing.FirstPartOnly, []string{"{part}", "{source}"}},
+		"chat.processing.merge_whole":                {processing.MergeWhole, []string{"{parts}", "{source}"}},
 		"mcp_public.messages.source_part_required":   {app.MCPPublic.Messages.SourcePartRequired, []string{"{parts}", "source_asset_id"}},
 		"mcp_public.messages.source_first_part_note": {app.MCPPublic.Messages.SourceFirstPartNote, []string{"{part}", "{parts}", "source_asset_id"}},
 	} {
@@ -40,6 +41,7 @@ func TestShippedPartTexts_1475(t *testing.T) {
 		"part_declined":          func(app *catalog.ApplicationSchema) { app.Chat.Processing.PartDeclined = "x" },
 		"split_source_panel":     func(app *catalog.ApplicationSchema) { app.Chat.Processing.SplitSourcePanel = "{parts}" },
 		"first_part_only":        func(app *catalog.ApplicationSchema) { app.Chat.Processing.FirstPartOnly = "{source}" },
+		"merge_whole":            func(app *catalog.ApplicationSchema) { app.Chat.Processing.MergeWhole = "{source}" },
 		"source_part_required":   func(app *catalog.ApplicationSchema) { app.MCPPublic.Messages.SourcePartRequired = "x" },
 		"source_first_part_note": func(app *catalog.ApplicationSchema) { app.MCPPublic.Messages.SourceFirstPartNote = "x" },
 		// #1479: a search for an empty word never ends.
