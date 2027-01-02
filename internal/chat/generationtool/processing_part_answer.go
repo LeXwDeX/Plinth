@@ -379,8 +379,13 @@ func (executor *Executor) agreesAfter(text, asked string) bool {
 		switch clause = strings.TrimSpace(clause); {
 		case asks || executor.isRefusal(clause) || executor.refusesStep(clause, asked):
 			agreed = false
-		case hasWord(clause, yes) && executor.madeOf(clause, yes, known), executor.asksAgain(clause):
+		case hasWord(clause, yes) && executor.madeOf(clause, yes, known):
 			agreed = true
+		case executor.asksAgain(clause):
+			// "太贵了，绑骨吧" asks for that step, not for the one the price was about.
+			if _, step := firstWord(clause, executor.requestSteps()); step == "" || !executor.anotherStep(step, asked) {
+				agreed = true
+			}
 		}
 	}
 	return agreed

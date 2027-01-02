@@ -35,6 +35,12 @@ var (
 	// markedTarget is a stepTarget that cannot be an amount, as a bare number can.
 	markedTarget = regexp.MustCompile(`@[a-z]+[0-9]*(?:\s*#\s*[0-9]+)?|3d\s*v[0-9]+|[第#]\s*[0-9]+|[0-9]+\s*[号个]`)
 	// targetBefore is a part or a model right before a "、".
+	// askFreed is a say first that the person gives up, right before the words for it.
+	askFreed = regexp.MustCompile(`(?:不用|不必|无需|不需要|没必要)\s*(?:再|在)?\s*(?:事前|事先|之前|提前|先|前)?\s*(?:再)?\s*$`)
+	// priceKnown is a price the person says they have.
+	priceKnown = regexp.MustCompile(`已经|知道|清楚`)
+	// amountOf is a number of credits written with a counter.
+	amountOf     = regexp.MustCompile(`[0-9]+\s*个\s*(?:积分|点数)`)
 	targetBefore = regexp.MustCompile(`(?:@[a-z]+[0-9]*(?:\s*#\s*[0-9]+)?|[0-9]+)\s*[号个]?\s*$`)
 )
 
@@ -232,6 +238,9 @@ func (executor *Executor) waitsToBeSeen(clause string, last, first bool) bool {
 	if at < 0 {
 		return false
 	}
+	if freed := askFreed.FindStringIndex(clause[:at]); freed != nil {
+		return false // "不用事前跟我确认".
+	}
 	after := clause[at+len(tell):]
 	return strings.HasPrefix(after, "了再") ||
 		strings.Contains(clause[:at], "前") && !strings.HasPrefix(after, "的") && !strings.HasPrefix(after, "过")
@@ -369,6 +378,9 @@ func (executor *Executor) onlyPrice(clause, earlier string, asks bool) bool {
 	}
 	rest := stepTarget.ReplaceAllString(clause, " ")
 	if at, step := firstWord(rest, executor.requestSteps()); at >= 0 {
+		if !asks && priceKnown.MatchString(rest[:at]) && !strings.ContainsAny(rest[:at], "想要不没") {
+			return false // "我已经知道换贴图价格", not "我想知道换贴图价格".
+		}
 		if executor.anotherStep(step, earlier) || hasWord(rest[:at], words.WaiveWords) || hasWord(rest[:at], executor.partNegations()) {
 			return false
 		}
@@ -380,6 +392,9 @@ func (executor *Executor) onlyPrice(clause, earlier string, asks bool) bool {
 
 // statesAmount reports a number that is no part, model or version: "预算 500".
 func (executor *Executor) statesAmount(clause string) bool {
+	if amountOf.MatchString(clause) {
+		return true // "预算 3 个积分", not "3 个部件".
+	}
 	clause = markedTarget.ReplaceAllString(clause, " ")
 	return slices.ContainsFunc(digitRun.FindAllStringIndex(clause, -1), func(at []int) bool {
 		return !endsWith(clause[:at[0]], executor.chat.Processing.PartAnswer.PartWords)
