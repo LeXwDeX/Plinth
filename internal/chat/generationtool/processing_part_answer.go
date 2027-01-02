@@ -401,7 +401,7 @@ func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand,
 // price: "有点贵，不过换吧". A question ("太贵了，可以吗？") or a later no is none.
 func (executor *Executor) agreesAfter(text, asked string) bool {
 	yes := executor.chat.Processing.PartAnswer.AgreeWords
-	known := append(slices.Clone(executor.chat.Processing.PartAnswer.LeadWords), "但", "但是", "不过", "还是", "也", "吧", "了", "but")
+	known := append(slices.Clone(executor.chat.Processing.PartAnswer.LeadWords), "但", "但是", "不过", "还是", "也", "吧", "了", "我", "付费", "扣费", "but")
 	agreed := false
 	for text != "" {
 		clause, asks := text, false

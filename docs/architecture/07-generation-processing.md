@@ -464,7 +464,7 @@ Catalog 换版后，内核在写入前拒绝旧的冻结输入（`generation.Err
 - **收回或附条件的加工请求（#1497）。** `processing_withdrawn.go`，在读部件之前判断，整个模型、计划、付费修订与加工面板共用。
   请求之后出现 `withdraw_words`（「先别」）就先问，后面又明确提出请求才放行；`condition_words`（「先报价」「多少钱？」）不论先后都先问；只说外观、形状、别的部件或没要求过的步骤的（「先别太亮」「2 号先别动」「先别绑骨」）不算。
   问过之后答「不」或「先别，太贵了」，再问一次；跳过计划步骤时，「绑骨不做了，继续」说的就是这次修订，不算收回。
-  `hold_leads` 是这些词前面可以出现的词；紧挨着 `waive_words` 就不算（「多少钱都行」「暂停键」）。整句只问 `price_words`（「价格？」）也先问；「等我」后面只有 `watch_words`（「回来看」）不算；繁体先转简体（#1501）。没收录的说法仍会执行。词表可选，前两份都没有就不检查。选择卡的回答、计划续跑和服务端写的回合不检查。
+  `hold_leads` 是这些词前面可以出现的词；紧挨着 `waive_words` 就不算（「多少钱都行」「暂停键」）。整句只问 `price_words`（「价格？」）也先问；「等我……」一律先问；繁体先转简体（#1501）。没收录的说法仍会执行。词表可选，前两份都没有就不检查。选择卡的回答、计划续跑和服务端写的回合不检查。
 - **其余入口（#1476、#1473）。** 加工面板选了付费操作、来源留给 Agent 时，`panelPartQuestion` 用 `split_source_panel` 先问，并列出各部件的文件 ID；对外 MCP 的 `process_model` 付费加工没写 `source_asset_id` 时返回 `source_part_required`。免费步骤用整个拆分模型时照常执行，结果的 `source_note`（Agent 用 `first_part_only`，MCP 用 `source_first_part_note`）写明实际用的部件（通常是第 1 个）。`source_assets` 接受句柄、`@model2#3` 与任务 ID，整个拆分模型展开为全部部件；带骨骼、动画的模型不能拆分或合并时，把具体原因（`error.model_parts_*`）交给 Agent。
 - **计划里的未知报价（#1450）。** 按积分计费而 Catalog 没有声明价格的步骤，计划结果省略 `estimated_credits` 并写 `price_unknown: true`，总价同样；免费步骤仍写 0。
 - **没选中也没点名时（#1462）。** 会话里还有别的模型能做这一步时，用 `messages.source_choice` 列出候选来问（`ambiguousSource`）；用户写了版本名、选了写明这个模型的方向卡选项，或上一轮问过并回答，就直接执行；回答点名的是别的模型则不算同意；计划续跑、服务端写的回合和零积分的本地步骤（`chargesForModel`）不问。加工与计划的结果带 `source_model`（句柄、版本名、任务 ID 等），从冻结的任务读取，不取调用参数（`attachSourceModel`）；回合结束后才批准的步骤，完成消息按冻结的操作用可选的 `pending_approvals.messages.source_model` / `source_version` 写明来源模型。
