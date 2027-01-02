@@ -177,8 +177,14 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		another := executor.namesAnotherTarget(clause, model, part)
 		// "减面前跟我确认，再换贴图" goes back to the texture after the yes.
 		resumes := executor.asksLater(text, earlier, model, part)
-		if !another && (resumes || !executor.aboutLaterStep(clause, earlier, model)) && executor.waitsForAYes(clause, resumes) {
+		// "下班前跟我说一声，给 3 号减面" opens with a deadline.
+		deadline := start == 0 && !strings.Contains(clause, "确认") && !strings.Contains(clause, "等我") && !hasWord(text, []string{"再", "然后", "才", "then"})
+		if !another && (resumes || !executor.aboutLaterStep(clause, earlier, model)) && executor.waitsForAYes(clause, resumes && !deadline) {
 			return true
+		}
+		if !asks && wishesCheaper.MatchString(clause) {
+			first = false
+			continue // "能便宜更好" is a wish, not a question.
 		}
 		opens := executor.holds(clause, words.ConditionWords, earlier, false, !another)
 		if !another && !opens {
@@ -256,10 +262,17 @@ func (executor *Executor) namesAnotherTarget(clause string, model calledModel, p
 }
 
 // aboutLaterStep reports a clause about a step behind the one that is called
-// and asked for before it: "换贴图，绑骨之前跟我确认".
+// and asked for, or agreed to, before it: "换贴图，绑骨之前跟我确认", "换贴图，之后再
+// 绑骨，绑骨前跟我确认". "先绑骨再换贴图，绑骨前跟我确认" waits.
 func (executor *Executor) aboutLaterStep(clause, earlier string, model calledModel) bool {
 	_, step := firstWord(clause, executor.requestSteps())
-	return model.names != nil && step != "" && model.names(earlier) && !model.names(clause) && executor.anotherStep(step, earlier)
+	if model.names == nil || step == "" || model.names(clause) {
+		return false
+	}
+	if at := strings.Index(earlier, step); at >= 0 {
+		return model.names(earlier[:at]) || executor.saysYes(earlier[:at])
+	}
+	return model.names(earlier) && executor.anotherStep(step, earlier) || executor.saysYes(earlier)
 }
 
 // asksTexture reports a text that names a texture in any of the ways to ask for one.
@@ -337,7 +350,8 @@ func (executor *Executor) holds(text string, held []string, earlier string, afte
 			if after, waived := cutWord(rest, words.WaiveWords); waived && !(withdraws && strings.Contains(earlier, strings.TrimSpace(strings.TrimSuffix(rest, after)))) {
 				return false
 			}
-			if withdraws && executor.isAnotherStep(rest, earlier) {
+			// "减面，明天再换贴图": the words took the "换" of the step behind them.
+			if withdraws && (executor.isAnotherStep(rest, earlier) || strings.HasSuffix(strings.TrimSuffix(text, rest), "换") && executor.isAnotherStep("换"+rest, earlier)) {
 				return false
 			}
 			kept, others := executor.cutKept(rest)

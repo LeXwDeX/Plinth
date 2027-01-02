@@ -423,8 +423,11 @@ func (executor *Executor) agreesAfter(text, asked string, another func(string) b
 			text = ""
 		}
 		clause = strings.TrimSpace(clause)
-		if another(clause) || unhurried(clause) {
-			continue
+		if another(clause) || unhurried(clause) || otherTargets.MatchString(clause) {
+			continue // "其他的不用" declines the others only.
+		}
+		if agreed && (wishesCheaper.MatchString(clause) || asks && asksOutcome.MatchString(clause)) {
+			continue // "换吧，下次便宜点" and "换吧，要多久？" take nothing back.
 		}
 		if _, step := firstWord(clause, executor.requestSteps()); asks && step != "" && executor.anotherStep(step, asked) {
 			continue // "换贴图吧，绑骨多少钱？" asks about that step.
@@ -436,6 +439,8 @@ func (executor *Executor) agreesAfter(text, asked string, another func(string) b
 			agreed = true
 		case executor.saysHow(clause):
 			agreed = true // "有点贵，别用金色".
+		case executor.agreesToStep(clause, asked), delivery.MatchString(clause), asksLook.MatchString(clause):
+			agreed = true // "有点贵，就减面吧", "有点贵，尽快".
 		case executor.asksAgain(clause):
 			// "太贵了，绑骨吧" asks for that step, not for the one the price was about.
 			if _, step := firstWord(clause, executor.requestSteps()); step == "" || !executor.anotherStep(step, asked) {
@@ -453,6 +458,9 @@ func unhurried(clause string) bool {
 
 // saysHow reports a clause that only asks for a look or rules one out.
 func (executor *Executor) saysHow(clause string) bool {
+	if executor.degreeOfLook(clause) || executor.isLook(clause) {
+		return true
+	}
 	if wanted, found := cutWord(clause, []string{"用", "要", "做成"}); found && executor.isLook(wanted) {
 		return true
 	}
@@ -473,6 +481,11 @@ func (executor *Executor) refusesStep(clause, asked string) bool {
 	}
 	rest := clause[at+len(negation):]
 	if _, step := firstWord(rest, executor.requestSteps()); step != "" && executor.anotherStep(step, asked) {
+		return false
+	}
+	// "绑骨算了" is about that step, "绑骨可以贴图不要" is not.
+	if _, step := firstWord(clause[:at], executor.requestSteps()); step != "" && executor.anotherStep(step, asked) &&
+		executor.madeOf(clause[:at], []string{step}, words.LeadWords) {
 		return false
 	}
 	return executor.madeOf(rest, executor.requestSteps(), words.LeadWords, words.TailWords, []string{"了", "个"})
