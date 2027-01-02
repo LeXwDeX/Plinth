@@ -35,10 +35,10 @@ var (
 	// markedTarget is a stepTarget that cannot be an amount, as a bare number can.
 	markedTarget = regexp.MustCompile(`@[a-z]+[0-9]*(?:\s*#\s*[0-9]+)?|3d\s*v[0-9]+|[第#]\s*[0-9]+|[0-9]+\s*[号个]`)
 	// askFreed is a say first that the person gives up, right before the words for it.
-	askFreed = regexp.MustCompile(`(?:不用|不必|无需|不需要|没必要|别)\s*(?:每次)?\s*(?:再|在)?\s*(?:(?:做|换)?(?:之前|前)|事前|事先|提前|先)?\s*(?:都|再)?\s*$`)
+	askFreed = regexp.MustCompile(`(?:不用|不必|无需|不需要|没必要|(?:^|[^分特])别)\s*(?:每次)?\s*(?:再|在)?\s*(?:(?:做|换)?(?:之前|前)|事前|事先|提前|先)?\s*(?:都|再)?\s*$`)
 	// notBefore is a "前" that puts no look or yes before the step: a deadline
-	// ("下班前"), what was said before ("按之前的要求") and word of the result ("…做完").
-	notBefore = regexp.MustCompile(`(?:下班|今天|今晚|明天|明早|明晚|后天|晚上|中午|周末|月底|(?:周|星期)[一二三四五六日天]|[0-9]\s*点)(?:之|以)?前[^前]*$|(?:按|按照|照|照着|像|你)\s*(?:之|以)前[^前]*$|前[^前]*(?:完|做好|换好|弄好)[^前]*$`)
+	// ("下班前") and what was said before ("按之前的要求").
+	notBefore = regexp.MustCompile(`(?:下班|今天|今晚|明天|明早|明晚|后天|晚上|中午|周末|月底|(?:周|星期)[一二三四五六日天]|[0-9]\s*点)(?:之|以)?前[^前]*$|(?:按|按照|照|照着|像|你)\s*(?:之|以)前[^前]*$`)
 	// priceKnown is a price the person says they have.
 	priceKnown = regexp.MustCompile(`已经|知道|清楚`)
 	// amountOf is a number of credits written with a counter.
@@ -155,7 +155,9 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		}
 		earlier := whole[:start]
 		another := executor.namesAnotherTarget(clause, model, part)
-		if !another && !executor.aboutLaterStep(clause, earlier, model) && executor.waitsToBeSeen(clause, strings.Trim(text, clauseEnds+" 谢了") == "", first) {
+		// "减面前跟我确认，再换贴图" goes back to the texture after the yes.
+		resumes := strings.Contains(text, "换") || executor.asksTexture(text)
+		if !another && (resumes || !executor.aboutLaterStep(clause, earlier, model)) && executor.waitsToBeSeen(clause, strings.Trim(text, clauseEnds+" 谢了") == "", first, resumes) {
 			return true
 		}
 		opens := executor.holds(clause, words.ConditionWords, earlier, false, !another)
@@ -250,7 +252,7 @@ func (executor *Executor) asksTexture(text string) bool {
 // waitsToBeSeen reports a clause that puts the person's look or yes before the
 // step: "先减面，等我看效果，再换贴图", "换之前等我回来看", "做之前跟我确认",
 // "跟我确认了再换". "换贴图，等我回来看" and "做完跟我说一声" do not wait.
-func (executor *Executor) waitsToBeSeen(clause string, last, first bool) bool {
+func (executor *Executor) waitsToBeSeen(clause string, last, first, resumes bool) bool {
 	words := executor.chat.Processing.PartAnswer
 	if _, watched, waits := strings.Cut(clause, "等我"); waits && slices.Contains(words.WatchWords, watched) {
 		return !last || strings.Contains(clause, "前") || !first && hasWord(clause, executor.requestSteps())
@@ -263,8 +265,10 @@ func (executor *Executor) waitsToBeSeen(clause string, last, first bool) bool {
 		return false // "不用事前跟我确认".
 	}
 	after := clause[at+len(tell):]
+	// "明天前跟我说一声" is a deadline, "明天前先跟我确认" and "明天前跟我确认再换" wait.
+	untied := notBefore.MatchString(clause[:at]) && !resumes && !strings.Contains(clause[:at], "先") && !strings.ContainsAny(after, "再才后")
 	return strings.HasPrefix(after, "了再") ||
-		strings.Contains(clause[:at], "前") && !notBefore.MatchString(clause[:at]) && !strings.HasPrefix(after, "的") && !strings.HasPrefix(after, "过")
+		strings.Contains(clause[:at], "前") && !untied && !strings.HasPrefix(after, "的") && !strings.HasPrefix(after, "过")
 }
 
 // holds reports a text that starts with one of the words, after nothing but
