@@ -176,7 +176,7 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		earlier := whole[:start]
 		another := executor.namesAnotherTarget(clause, model, part)
 		// "减面前跟我确认，再换贴图" goes back to the texture after the yes.
-		resumes := executor.asksLater(text, earlier, model)
+		resumes := executor.asksLater(text, earlier, model, part)
 		if !another && (resumes || !executor.aboutLaterStep(clause, earlier, model)) && executor.waitsForAYes(clause, resumes) {
 			return true
 		}
@@ -270,10 +270,14 @@ func (executor *Executor) asksTexture(text string) bool {
 }
 
 // asksLater reports a text that goes back to the step that is called: "再换贴图",
-// not a look for one asked for before ("贴图用蓝色", "颜色换成蓝色").
-func (executor *Executor) asksLater(text, earlier string, model calledModel) bool {
+// not a look for one asked for before ("贴图用蓝色", "颜色换成蓝色"), nor the
+// step on another model ("再给 @model2 换贴图").
+func (executor *Executor) asksLater(text, earlier string, model calledModel, part int) bool {
 	words := executor.chat.Processing.PartAnswer
 	return slices.ContainsFunc(strings.FieldsFunc(text, func(mark rune) bool { return strings.ContainsRune(clauseEnds, mark) }), func(clause string) bool {
+		if executor.namesAnotherTarget(strings.TrimSpace(clause), model, part) {
+			return false
+		}
 		named := strings.Contains(clause, "换") || executor.asksTexture(clause)
 		if model.names != nil && !model.texture {
 			named = model.names(clause) // "减面，绑骨之前跟我确认，再换贴图" does not go back to 减面.
