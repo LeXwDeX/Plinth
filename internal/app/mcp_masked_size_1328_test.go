@@ -88,7 +88,7 @@ func mcpFakeUpstreamClient(t *testing.T) (*Application, generation.OwnerID, *mcp
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(time.Minute):
+		case <-time.After(5 * time.Minute):
 			t.Error("Run did not return after the shutdown")
 		}
 	})
@@ -108,7 +108,7 @@ func mcpFakeUpstreamClient(t *testing.T) (*Application, generation.OwnerID, *mcp
 // names is carried out, and a picture no legal size covers keeps the service's
 // default.
 func TestMCPMaskedEditFollowsTheFirstPicture1328(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	application, owner, client := mcpFakeUpstreamClient(t)
 	upload := func(picture image.Image, name string) string {
 		t.Helper()

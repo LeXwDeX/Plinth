@@ -26,6 +26,7 @@ import (
 // the fake pictures of front, left, back, right and perspective, for every purpose. The perspective
 // picture has another silhouette height, which only the Schema lets pass (#1429).
 func TestFakeUpstreamViewsPassTheConsistencyChecks(t *testing.T) {
+	t.Parallel()
 	loaded, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +54,7 @@ func TestFakeUpstreamViewsPassTheConsistencyChecks(t *testing.T) {
 						continue // the kind of subject changes only the prompt, not the framing
 					}
 					t.Run(fmt.Sprintf("%s %s %s %dx%d", original, purpose.ID, subject.ID, size[0], size[1]), func(t *testing.T) {
+						t.Parallel()
 						keys := []string{"front", "left", "back", "right", "perspective"}
 						pictures := map[generation.AssetID][]byte{}
 						run := skillrun.Run{RecipeID: purpose.RecipeID}

@@ -51,6 +51,7 @@ func TestOversizeSkipIsDeclaredForMeshy75AndRetexture1395(t *testing.T) {
 }
 
 func TestOversizeSkipDeclarationIsChecked1395(t *testing.T) {
+	t.Parallel()
 	body, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

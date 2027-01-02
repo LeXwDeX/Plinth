@@ -39,6 +39,7 @@ func TestPublicSchemaNamesTheRetiredOfferingsTheServerMoves1489(t *testing.T) {
 // disabled Offering kept for the same capability does not take its place, so
 // the server still moves a lock on either one.
 func TestDeclaredRetiredOfferingStaysBesideAKeptOne1489(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("default_catalog.json")
 	if err != nil {
 		t.Fatal(err)

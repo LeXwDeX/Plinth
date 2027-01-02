@@ -51,6 +51,7 @@ func TestDefaultCatalogDeclaresUserProjectGroupContract599(t *testing.T) {
 }
 
 func TestAdministrationUserSchemaRejectsBrokenProjectGroupContract599(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*AdministrationUsersSchema){
 		"invalid pattern":   func(users *AdministrationUsersSchema) { users.Limits.ProjectGroupKeyPattern = `^[a-z` },
 		"missing pattern":   func(users *AdministrationUsersSchema) { users.Limits.ProjectGroupKeyPattern = "  " },

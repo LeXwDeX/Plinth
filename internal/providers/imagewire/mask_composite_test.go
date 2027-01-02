@@ -439,6 +439,7 @@ func BenchmarkMaskCompositeLargest(b *testing.B) {
 // part: its edge was blended with the backdrop when the model scaled it, so
 // shrinking it first would keep that blend as a light opaque line.
 func TestMaskCompositeCoveringSizeLeavesNoLightOutline(t *testing.T) {
+	t.Parallel()
 	const width, height = 2048, 1365
 	part, white := compositeInk['r'], compositeInk['w']
 	base, flat := image.NewNRGBA(image.Rect(0, 0, width, height)), image.NewNRGBA(image.Rect(0, 0, width, height))
@@ -490,6 +491,7 @@ func TestMaskCompositeCoveringSizeLeavesNoLightOutline(t *testing.T) {
 // Backdrop outside the selection must not bleed into its edge when a covering
 // answer is shrunk: an all-backdrop answer gives the transparent board back.
 func TestMaskCompositeCoveringSizeLeavesNoLineAlongTheSelection(t *testing.T) {
+	t.Parallel()
 	const width, height = 2048, 878
 	mask := image.NewNRGBA(image.Rect(0, 0, width, height))
 	for y := 0; y < height; y++ {

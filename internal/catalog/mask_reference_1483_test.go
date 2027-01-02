@@ -56,6 +56,7 @@ func TestQwenMaskedEditInput(t *testing.T) {
 }
 
 func TestLoadChecksTheMaskReference(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		change func(offering, options, declared map[string]any)
 		want   string
@@ -93,6 +94,7 @@ func withoutImageSize(offering map[string]any) {
 // A Catalog written before #1483 has neither the declaration nor the refusal
 // text, and may translate a Chinese prompt_wraps; it still loads.
 func TestLoadTakesACatalogWithoutTheMaskReference(t *testing.T) {
+	t.Parallel()
 	const key = "input_masked_picture_shape"
 	err := mutateDefaultCatalog(t, func(document map[string]any) {
 		application := document["application"].(map[string]any)

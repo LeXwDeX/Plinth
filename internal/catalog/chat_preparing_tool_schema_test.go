@@ -12,6 +12,7 @@ import (
 // English; the public projection carries the status text to the client. #546 removed the task
 // drawer's Agent row, and with it the "no task submitted yet" note: the drawer lists Tasks only.
 func TestDefaultCatalogDeclaresPreparingToolAndNoTaskTexts(t *testing.T) {
+	t.Parallel()
 	application := defaultApplicationForLocalization(t)
 	english := application.Localization.Bundles["en"]
 	const status = "chat.presentation.status.preparing_tool"

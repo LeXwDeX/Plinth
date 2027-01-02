@@ -178,6 +178,7 @@ func TestLocalizationCoverageRequiresEveryChineseLeaf(t *testing.T) {
 }
 
 func TestLocalizationRequiresOneBundlePerNonDefaultLocale(t *testing.T) {
+	t.Parallel()
 	application := cloneLocalization(t, defaultApplicationForLocalization(t))
 	delete(application.Localization.Bundles, "en")
 	if err := ValidateApplicationSchema(application); err == nil {

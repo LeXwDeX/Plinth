@@ -679,6 +679,7 @@ func TestModelReviewProductionFixesMustMatchOfferings(t *testing.T) {
 }
 
 func TestModel3DUsageShapeRejectsInvalidDeclarations(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		mutate func(*ApplicationSchema)

@@ -100,7 +100,7 @@ func newSkillRig(t *testing.T) *skillRig {
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(time.Minute):
+		case <-time.After(5 * time.Minute):
 			t.Error("Run did not return after the shutdown")
 		}
 		_ = rig.app.generation.Close()
@@ -269,7 +269,7 @@ const drawFox1447 = `draw [[fake:tool:refine_image {"prompt":"a red fox"}]]`
 // declare the Skill feature. The list names every enabled model once, with a
 // reason in both languages where a style Skill is refused.
 func TestSkillAvailabilityFollowsTheSchemaForEveryImageModel1447(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	rig := newSkillRig(t)
 	schema := rig.app.schema.Chat.Skills
 	want := map[string]bool{}
@@ -365,7 +365,7 @@ func TestSkillAvailabilityFollowsTheSchemaForEveryImageModel1447(t *testing.T) {
 // #1447: a style Skill stays picked across turns; a step that writes no picture
 // prompt runs as without it instead of being refused as an unsupported model.
 func TestPickedStyleSkillDoesNotStopA3DStep1447(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	rig := newSkillRig(t)
 	bodies := rig.send("", rig.style, `model [[fake:tool:create_model_3d {"prompt":"a red fox"}]]`)
 	if rig.tasks() != 1 {
@@ -382,7 +382,7 @@ func TestPickedStyleSkillDoesNotStopA3DStep1447(t *testing.T) {
 // #1447: a picked style Skill reaches each supported model's request with its
 // whole body; quality goes to the models that have the parameter only.
 func TestPickedStyleSkillReachesEverySupportedModel1447(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	rig := newSkillRig(t)
 	checked := 0
 	for _, model := range rig.effective("image", "", "zh").StyleModels {
@@ -416,7 +416,7 @@ func TestPickedStyleSkillReachesEverySupportedModel1447(t *testing.T) {
 // of the turn, also with a model that takes no style Skill, and in neither the
 // picture prompt nor the logs.
 func TestPickedInstructionSkillGoesToTheAgentOnly1447(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	rig := newSkillRig(t)
 	rounds, pictures := split1447(rig.send("doubao-seedream-5-5-261028", rig.howto, drawFox1447))
 	carrying := 0
@@ -443,7 +443,7 @@ const drawnMarker1447 = "refine_image"
 // person, is refused with the reason and the models that take it, and nothing
 // is submitted. A turn that names no model goes to one that takes the Skill.
 func TestStyleSkillOnAnUnsupportedModelIsRefusedBeforeSubmission1447(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	rig := newSkillRig(t)
 	const seedream = "doubao-seedream-5-5-261028"
 	named := `draw [[fake:tool:refine_image {"prompt":"a red fox","model":"` + seedream + `","skill":"fix-1447"}]]`

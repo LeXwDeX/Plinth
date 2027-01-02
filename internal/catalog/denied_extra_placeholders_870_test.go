@@ -118,6 +118,7 @@ func TestCatalogFileWithPreIssue870DenialTextsDoesNotLoad(t *testing.T) {
 }
 
 func TestDeniedExtraTextsWithOnlyTheModelAreAccepted(t *testing.T) {
+	t.Parallel()
 	app := defaultApplication870(t)
 	if err := catalog.ValidateApplicationSchema(app); err != nil {
 		t.Fatalf("default Catalog rejected: %v", err)

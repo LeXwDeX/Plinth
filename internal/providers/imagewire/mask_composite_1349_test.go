@@ -115,6 +115,7 @@ func TestMaskCompositeOfTheRealAnswerLeavesNoWhitePatch(t *testing.T) {
 // Content painted over with the backdrop opens in a covering answer too, and
 // the smaller drawing left in its place gets no light opaque line around it.
 func TestMaskCompositeCoveringSizeOpensPaintedContent(t *testing.T) {
+	t.Parallel()
 	const width, height = 2048, 1365
 	disc := func(bounds image.Rectangle, radius int, ink, ground color.NRGBA) *image.NRGBA {
 		picture := image.NewNRGBA(bounds)
@@ -191,6 +192,7 @@ func TestMaskCompositeKeepsContentRecolouredToWhite(t *testing.T) {
 // pixel, also when a faint edge, which the composition writes back, runs around
 // it: only content that was painted over makes the edge beside it soft.
 func TestMaskCompositeCoveringSizeKeepsAPartWithAFaintEdgeOpaque(t *testing.T) {
+	t.Parallel()
 	const width, height, radius = 2048, 1365, 300
 	for _, ink := range []color.NRGBA{compositeInk['r'], {R: 250, G: 250, B: 250, A: 255}} {
 		base, flat := image.NewNRGBA(image.Rect(0, 0, width, height)), image.NewNRGBA(image.Rect(0, 0, width, height))
@@ -227,6 +229,7 @@ func TestMaskCompositeCoveringSizeKeepsAPartWithAFaintEdgeOpaque(t *testing.T) {
 // A drawing over a white veil of the reference is a new one: in a covering
 // answer its edge stays soft, not a light opaque line on the veil.
 func TestMaskCompositeCoveringSizeLeavesNoLightLineOnAVeil(t *testing.T) {
+	t.Parallel()
 	const width, height, radius = 2048, 1365, 200
 	base, flat := image.NewNRGBA(image.Rect(0, 0, width, height)), image.NewNRGBA(image.Rect(0, 0, width, height))
 	draw.Draw(base, image.Rect(500, 200, 1500, 1200), image.NewUniform(compositeInk['h']), image.Point{}, draw.Src)
@@ -265,6 +268,7 @@ func TestMaskCompositeCoveringSizeLeavesNoLightLineOnAVeil(t *testing.T) {
 // 5. As the reference of a masked edit it opens the backdrop like an exactly
 // clear one: the results differ only where the reference itself is faint.
 func TestMaskCompositeOfANearClearReference(t *testing.T) {
+	t.Parallel()
 	const side = 512
 	draws := func(prompt string, nearClear uint8) *image.NRGBA {
 		file, err := fakeupstream.Picture(fakeupstream.PictureSpec{Format: "png", Width: side, Height: side, Prompt: prompt, Transparent: true, NearClear: nearClear})

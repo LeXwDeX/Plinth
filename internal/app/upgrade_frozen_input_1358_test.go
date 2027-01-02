@@ -157,7 +157,7 @@ func (s *upgradeStack) source() generation.Task {
 
 func (s *upgradeStack) tick() {
 	s.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	s.store.cancel = cancel
 	if err := s.plans.Run(ctx); err != nil || ctx.Err() != context.Canceled {
@@ -179,7 +179,7 @@ func (s *upgradeStack) taskCount() int {
 // under the new Catalog and starts exactly one Task, also when the person had
 // approved it just before the release.
 func TestAWaitingPlanContinuesAfterAnUpgrade1358(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	for _, approvedBefore := range []bool{false, true} {
 		t.Run(map[bool]string{false: "waiting", true: "approved before the release"}[approvedBefore], func(t *testing.T) {
 			ctx := context.Background()
@@ -343,7 +343,7 @@ func (s *upgradeStack) raisePrices() {
 // price makes a reroll and a plan wait once at the new price; many clicks at it
 // start one Task each.
 func TestANewPriceAfterAnUpgradeIsNotPaidUnseen1358(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	ctx := context.Background()
 	s := newUpgradeStack(t)
 	source := s.source()

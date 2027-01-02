@@ -254,7 +254,7 @@ func TestAgentIncapableConnectionIsNotOfferedToSessions(t *testing.T) {
 // thinking level, the second the function_call with its function_call_output
 // on the same call_id.
 func TestSessionOnTheAstraConnectionRunsAnAgentTurnOnTheResponsesWire(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	gateway, log := loggedFake(t)
 	key := fakeUpstreamKeyPrefix + "test-key"
 	application := newAdminApplication(t, func(config *Config) {
@@ -301,7 +301,7 @@ func TestSessionOnTheAstraConnectionRunsAnAgentTurnOnTheResponsesWire(t *testing
 		`{"content":"which models do I have? `+openaiv1.ToolMarkerFor("list_session_models", "")+`"}`, http.StatusAccepted)
 
 	var content string
-	deadline := time.Now().Add(5 * time.Minute)
+	deadline := time.Now().Add(chatWaitBudget)
 	for time.Now().Before(deadline) {
 		listed := appChatRequest(application.server.Handler, http.MethodGet, "/api/chat/sessions/"+sessionID+"/messages", "")
 		var current []map[string]any

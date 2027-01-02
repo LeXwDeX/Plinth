@@ -9,6 +9,7 @@ import (
 // message containing {count}. This is stricter than English grammar: a text
 // whose wording does not change with the count repeats the same text.
 func TestCountForms363RequirePairs(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(application ApplicationSchema){
 		"missing English singular": func(application ApplicationSchema) {
 			delete(application.Localization.Bundles["en"].Messages, "ui.workspace.notice.tab_title_one")

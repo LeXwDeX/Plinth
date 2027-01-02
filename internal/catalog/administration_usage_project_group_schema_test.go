@@ -39,6 +39,7 @@ func TestDefaultCatalogDeclaresUsageProjectGroupContract599(t *testing.T) {
 }
 
 func TestAdministrationUsageSchemaRejectsBrokenProjectGroupContract599(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*AdministrationUsageSchema){
 		"missing by_group": func(usage *AdministrationUsageSchema) { usage.API.Fields.ByGroup = " " },
 		"missing group key": func(usage *AdministrationUsageSchema) {
