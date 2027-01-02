@@ -39,7 +39,7 @@ var (
 	askFreed = regexp.MustCompile(`(?:不用|不必|无需|不需要|没必要|(?:^|[^分特])别)\s*(?:每次)?\s*(?:再|在)?\s*(?:(?:做|换)?(?:之前|前)|事前|事先|提前|先)?\s*(?:都|再)?\s*$`)
 	// notBefore is a "前" that puts no look or yes before the step: a deadline
 	// ("下班前") and what was said before ("按之前的要求").
-	notBefore = regexp.MustCompile(`(?:下班|今天|今晚|明天|明早|明晚|后天|晚上|中午|周末|月底|(?:周|星期)[一二三四五六日天]|[0-9]\s*点)(?:之|以)?前[^前]*$|(?:按|按照|照|照着|像|你)\s*(?:之|以)前[^前]*$`)
+	notBefore = regexp.MustCompile(`(?:下班|睡觉|今天|今晚|明天|明早|明晚|后天|晚上|中午|周末|月底|(?:周|星期)[一二三四五六日天]|[0-9]\s*点)(?:之|以)?前[^前]*$|(?:按|按照|照|照着|像|你)\s*(?:之|以)前[^前]*$`)
 	// priceKnown is a price the person says they have.
 	priceKnown = regexp.MustCompile(`已经|知道|清楚`)
 	// amountOf is a number of credits written with a counter.
@@ -68,6 +68,7 @@ func (executor *Executor) withdrawnQuestion(ctx context.Context, command chat.To
 type calledModel struct {
 	handle, version string
 	names           func(string) bool
+	texture         bool
 }
 
 // stepNames tells the words for the step a call is for from those for others.
@@ -89,7 +90,7 @@ func (executor *Executor) stepNames(command chat.ToolCommand) func(string) bool 
 }
 
 func (executor *Executor) stepModel(ctx context.Context, command chat.ToolCommand, id generation.TaskID, text string) calledModel {
-	model := calledModel{handle: strings.ToLower(handleOf(command, id)), names: executor.stepNames(command)}
+	model := calledModel{handle: strings.ToLower(handleOf(command, id)), names: executor.stepNames(command), texture: command.Call.Name == "retexture_model"}
 	if versionTarget.MatchString(strings.ToLower(text)) {
 		model.version = executor.versionLabels(ctx, command.OwnerID, command.SessionID)[id]
 	}
@@ -175,7 +176,7 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		earlier := whole[:start]
 		another := executor.namesAnotherTarget(clause, model, part)
 		// "减面前跟我确认，再换贴图" goes back to the texture after the yes.
-		resumes := executor.asksLater(text, model)
+		resumes := executor.asksLater(text, earlier, model)
 		if !another && (resumes || !executor.aboutLaterStep(clause, earlier, model)) && executor.waitsForAYes(clause, resumes) {
 			return true
 		}
@@ -195,7 +196,7 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		case another:
 		case executor.holdsAfterStep(clause, words.WithdrawWords, earlier, first),
 			(!first || strings.Trim(text, clauseEnds+" ") == "") && executor.holds(clause, words.WithdrawWords, earlier, false, true),
-			!first && executor.isRefusal(clause):
+			!first && clause != "不急" && executor.isRefusal(clause):
 			held = true
 		case held && !asks && executor.asksAgain(clause):
 			held = false
@@ -269,12 +270,15 @@ func (executor *Executor) asksTexture(text string) bool {
 }
 
 // asksLater reports a text that goes back to the step that is called: "再换贴图",
-// not a look for it ("贴图用蓝色", "颜色换成蓝色").
-func (executor *Executor) asksLater(text string, model calledModel) bool {
+// not a look for one asked for before ("贴图用蓝色", "颜色换成蓝色").
+func (executor *Executor) asksLater(text, earlier string, model calledModel) bool {
 	words := executor.chat.Processing.PartAnswer
 	return slices.ContainsFunc(strings.FieldsFunc(text, func(mark rune) bool { return strings.ContainsRune(clauseEnds, mark) }), func(clause string) bool {
-		named := strings.Contains(clause, "换") || executor.asksTexture(clause) || model.names != nil && model.names(clause)
-		if !named || hasWord(clause, sequenceWords) || strings.Contains(clause, "继续") || strings.Contains(clause, "接着") {
+		named := strings.Contains(clause, "换") || executor.asksTexture(clause)
+		if model.names != nil && !model.texture {
+			named = model.names(clause) // "减面，绑骨之前跟我确认，再换贴图" does not go back to 减面.
+		}
+		if !named || model.names != nil && !model.names(earlier) || hasWord(clause, sequenceWords) || strings.Contains(clause, "继续") || strings.Contains(clause, "接着") {
 			return named
 		}
 		if at, change := firstWord(clause, words.ChangeWords); at >= 0 && executor.isLook(clause[at+len(change):]) {

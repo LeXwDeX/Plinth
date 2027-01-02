@@ -424,7 +424,7 @@ func (executor *Executor) agreesAfter(text, asked string) bool {
 			continue // "换贴图吧，绑骨多少钱？" asks about that step.
 		}
 		switch {
-		case asks || executor.isRefusal(clause) || executor.refusesStep(clause, asked):
+		case asks || strings.Contains(clause, "便宜") || executor.isRefusal(clause) || executor.refusesStep(clause, asked):
 			agreed = false
 		case hasWord(clause, yes) && executor.madeOf(clause, yes, known):
 			agreed = true
@@ -440,8 +440,11 @@ func (executor *Executor) agreesAfter(text, asked string) bool {
 	return agreed
 }
 
-// saysHow reports a clause that only rules out a look.
+// saysHow reports a clause that only asks for a look or rules one out.
 func (executor *Executor) saysHow(clause string) bool {
+	if wanted, found := cutWord(clause, []string{"用", "要", "做成"}); found && executor.isLook(wanted) {
+		return true
+	}
 	at, negation := firstWord(clause, executor.partNegations())
 	if at != 0 {
 		return false
