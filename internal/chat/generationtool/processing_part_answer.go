@@ -354,7 +354,7 @@ func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand,
 	if end := clauseEnd(text, clauseEnds); end >= 0 {
 		first, following = text[:end], text[end:]
 	}
-	if hasWord(first, priceRemarks) && executor.agreesAfter(following) {
+	if hasWord(first, executor.chat.Processing.PartAnswer.PriceRemarks) && executor.agreesAfter(following) {
 		return false
 	}
 	return (executor.isRefusal(first) || executor.refusesAll(first) || slices.ContainsFunc(executor.chat.Processing.PartAnswer.RefusalOpenings, func(opening string) bool {
@@ -362,13 +362,10 @@ func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand,
 	})) && !executor.answersCard(ctx, command)
 }
 
-// priceRemarks are in a no that may only be a remark before a yes.
-var priceRemarks = []string{"贵", "划算", "expensive", "pricey"}
-
 // agreesAfter reports a yes, or the request once more, behind a remark on the
 // price: "有点贵，不过换吧". A question ("太贵了，可以吗？") or a later no is none.
 func (executor *Executor) agreesAfter(text string) bool {
-	yes := []string{"换吧", "做吧", "可以", "行", "行吧", "好", "好吧", "好的", "继续", "同意", "确认", "ok", "okay", "yes", "fine", "go ahead", "do it"}
+	yes := executor.chat.Processing.PartAnswer.AgreeWords
 	known := append(slices.Clone(executor.chat.Processing.PartAnswer.LeadWords), "但", "但是", "不过", "还是", "也", "吧", "了", "but")
 	agreed := false
 	for text != "" {

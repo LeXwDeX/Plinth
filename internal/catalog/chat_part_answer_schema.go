@@ -74,6 +74,11 @@ type WithdrawnWords struct {
 	// the person looks at the result ("等我回来看") (#1501).
 	PriceWords []string `json:"price_words,omitempty"`
 	WatchWords []string `json:"watch_words,omitempty"`
+	// PriceRemarks in a no may only be a remark before one of AgreeWords ("有点贵，
+	// 换吧"). TellWords behind "后" ask to hear of the result ("换贴图后告诉我一声").
+	PriceRemarks []string `json:"price_remarks,omitempty"`
+	AgreeWords   []string `json:"agree_words,omitempty"`
+	TellWords    []string `json:"tell_words,omitempty"`
 }
 
 // lists are the word lists by the name they have in the Catalog.
@@ -87,5 +92,6 @@ func (words ChatPartAnswerWords) lists() map[string][]string {
 		"change_words": words.ChangeWords, "lead_words": words.LeadWords, "state_questions": words.StateQuestions,
 		"outcome_words": words.OutcomeWords, "withdraw_words": words.WithdrawWords, "condition_words": words.ConditionWords,
 		"hold_leads": words.HoldLeads, "waive_words": words.WaiveWords, "price_words": words.PriceWords, "watch_words": words.WatchWords,
+		"price_remarks": words.PriceRemarks, "agree_words": words.AgreeWords, "tell_words": words.TellWords,
 	}
 }

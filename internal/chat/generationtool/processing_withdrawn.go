@@ -36,8 +36,6 @@ var (
 	markedTarget = regexp.MustCompile(`@[a-z]+[0-9]*(?:\s*#\s*[0-9]+)?|3d\s*v[0-9]+|[第#]\s*[0-9]+|[0-9]+\s*[号个]`)
 	// targetBefore is a part or a model right before a "、".
 	targetBefore = regexp.MustCompile(`(?:@[a-z]+[0-9]*(?:\s*#\s*[0-9]+)?|[0-9]+)\s*[号个]?\s*$`)
-	// tellWords behind "后" ask to hear of the result: "换贴图后告诉我一声".
-	tellWords = []string{"告诉我一声", "跟我说", "和我说", "跟我讲一声", "让我确认", "给我确认", "跟我确认", "和我确认"}
 )
 
 // withdrawnQuestion is the text that stops a paid step the person's latest
@@ -237,7 +235,7 @@ func (executor *Executor) holds(text string, held []string, earlier string, afte
 			if !withdraws && slices.Contains(words.WatchWords, rest) {
 				return false // "等我回来看", not "以后再看".
 			}
-			if behind && slices.ContainsFunc(tellWords, func(word string) bool { return strings.HasPrefix(text, word) }) {
+			if behind && slices.ContainsFunc(words.TellWords, func(word string) bool { return strings.HasPrefix(text, word) }) {
 				return false
 			}
 			// "加动画，先别加动画" takes back what it asked for.
@@ -259,7 +257,8 @@ func (executor *Executor) holds(text string, held []string, earlier string, afte
 		if at := stepTarget.FindStringIndex(text); target && at != nil && at[0] == 0 {
 			text = strings.TrimSpace(text[at[1]:])
 		} else if rest, found := cutWord(text, leads); found {
-			behind = strings.TrimSpace(strings.TrimSuffix(text, rest)) == "后"
+			lead := strings.TrimSpace(strings.TrimSuffix(text, rest))
+			behind = lead == "后" || behind && lead == "再" // "换贴图后再告诉我一声".
 			text = rest
 		} else {
 			return false
