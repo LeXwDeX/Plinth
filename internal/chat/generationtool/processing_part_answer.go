@@ -354,7 +354,7 @@ func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand,
 	if end := clauseEnd(text, clauseEnds); end >= 0 {
 		first, following = text[:end], text[end:]
 	}
-	if hasWord(first, executor.chat.Processing.PartAnswer.PriceRemarks) && executor.agreesAfter(following) {
+	if hasWord(first, executor.chat.Processing.PartAnswer.PriceRemarks) && executor.agreesAfter(following, executor.askedBefore(command)) {
 		return false
 	}
 	return (executor.isRefusal(first) || executor.refusesAll(first) || slices.ContainsFunc(executor.chat.Processing.PartAnswer.RefusalOpenings, func(opening string) bool {
@@ -364,7 +364,7 @@ func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand,
 
 // agreesAfter reports a yes, or the request once more, behind a remark on the
 // price: "有点贵，不过换吧". A question ("太贵了，可以吗？") or a later no is none.
-func (executor *Executor) agreesAfter(text string) bool {
+func (executor *Executor) agreesAfter(text, asked string) bool {
 	yes := executor.chat.Processing.PartAnswer.AgreeWords
 	known := append(slices.Clone(executor.chat.Processing.PartAnswer.LeadWords), "但", "但是", "不过", "还是", "也", "吧", "了", "but")
 	agreed := false
@@ -377,7 +377,7 @@ func (executor *Executor) agreesAfter(text string) bool {
 			text = ""
 		}
 		switch clause = strings.TrimSpace(clause); {
-		case asks || executor.isRefusal(clause) || executor.refusesStep(clause):
+		case asks || executor.isRefusal(clause) || executor.refusesStep(clause, asked):
 			agreed = false
 		case hasWord(clause, yes) && executor.madeOf(clause, yes, known), executor.asksAgain(clause):
 			agreed = true
@@ -387,11 +387,30 @@ func (executor *Executor) agreesAfter(text string) bool {
 }
 
 // refusesStep reports a no to the step itself: "那就不换", "不做这个了", "不换贴图",
-// not "别用金色", which says how to do it.
-func (executor *Executor) refusesStep(clause string) bool {
+// not "别用金色", which says how to do it, nor "不要绑骨" when asked is for a texture.
+func (executor *Executor) refusesStep(clause, asked string) bool {
 	words := executor.chat.Processing.PartAnswer
 	at, negation := firstWord(clause, executor.partNegations())
-	return at >= 0 && executor.madeOf(clause[at+len(negation):], executor.requestSteps(), words.LeadWords, words.TailWords, []string{"了", "个"})
+	if at < 0 {
+		return false
+	}
+	rest := clause[at+len(negation):]
+	if _, step := firstWord(rest, executor.requestSteps()); step != "" && executor.anotherStep(step, asked) {
+		return false
+	}
+	return executor.madeOf(rest, executor.requestSteps(), words.LeadWords, words.TailWords, []string{"了", "个"})
+}
+
+// askedBefore is the person's message before their latest one, as answerText.
+func (executor *Executor) askedBefore(command chat.ToolCommand) string {
+	latest := executor.latestUserIndex(command.History, len(command.History))
+	if latest < 0 {
+		return ""
+	}
+	if earlier := executor.latestUserIndex(command.History, latest); earlier >= 0 {
+		return answerText(command.History[earlier].Content)
+	}
+	return ""
 }
 
 // readsAll is what a text says about every part, read from the words that mean
