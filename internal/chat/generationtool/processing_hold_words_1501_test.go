@@ -107,13 +107,15 @@ func TestAYesWantedBetweenTwoSteps_1501(t *testing.T) {
 		"给 @model1 减面，换贴图前跟我确认", "给 @model1 减面，绑骨之前跟我确认，再换贴图", "给 @model1 换贴图，按之前的要求换之前跟我确认", "给 @model1 换贴图，换之前一定要先跟我确认", "给 @model1 换贴图，提前跟我说",
 		"给 @model1 换贴图，我得先知道换贴图价格", "给 @model1 换贴图，先让我知道换贴图价格，再换", "给 @model1 换贴图，希望知道换贴图价格", "给 @model1 换贴图，你知道换贴图价格吗",
 		"给 @model1 换贴图，但要减面后等我看效果，再换", "给 @model1 换贴图，但要减面后等我看效果，再换贴图", "给 @model1 换贴图，明天前先跟我确认再换", "给 @model1 换贴图，明天前跟我确认再换", "给 @model1 换贴图，下班前跟我确认后再换", "给 @model1 换贴图，下班前跟我确认，再换", "给 @model1 换贴图，今晚之前先跟我确认", "给 @model1 换贴图，按之前的要求先跟我确认", "给 @model1 换贴图，按之前的流程先跟我确认再换", "给 @model1 换贴图，像之前那样先跟我确认再换", "给 @model1 换贴图，换之前做完预览给我确认", "给 @model1 换贴图，换之前弄好方案给我确认", "给 @model1 换贴图，换之前先减完面跟我确认", "给 @model1 换贴图，减面前跟我确认，再换贴图", "给 @model1 换贴图，绑骨前跟我确认，再换贴图", "给 @model1 换贴图，减面后等我看效果，再换贴图", "给 @model1 先减面再换贴图，减面前跟我确认", "给 @model1 换贴图，每个部件分别跟我确认了再换", "给 @model1 换贴图，分别提前跟我说",
-		"给 @model1 换贴图，动手必须等我回来看", "给 @model1 换贴图，动手等我回来看", "给 @model1 换贴图，必须等我看效果", "给 @model1 换贴图，先等我回来看", "给 @model1 换贴图，开始要等我回来看", "给 @model1 换贴图，付费等我回来看", "给 @model1 换贴图，得等我回来看"} {
+		"给 @model1 换贴图，动手必须等我回来看", "给 @model1 换贴图，动手等我回来看", "给 @model1 换贴图，必须等我看效果", "给 @model1 换贴图，先等我回来看", "给 @model1 换贴图，开始要等我回来看", "给 @model1 换贴图，付费等我回来看", "给 @model1 换贴图，得等我回来看", "给 @model1 减面，做完等我看效果，再换贴图", "给 @model1 减面，做完等我看效果，然后换贴图", "给 @model1 减面，做完等我看效果，继续贴图",
+		"给 @model1 换贴图的时候等我回来看", "给 @model1 换贴图，换的时候等我回来看", "给 @model1 换贴图，做的时候等我回来看", "给 @model1 换贴图，换贴图的时候等我回来看", "给 @model1 换贴图，启动等我回来看", "给 @model1 换贴图，正式做等我回来看", "给 @model1 换贴图，还是等我回来看", "给 @model1 换贴图，请等我回来看", "给 @model1 换贴图，直接等我回来看", "给 @model1 换贴图，执行等我回来看", "给 @model1 换贴图，提交等我回来看", "给 @model1 换贴图，一定等我回来看", "给 @model1 换贴图，最好等我回来看"} {
 		if run(text) {
 			t.Errorf("PAID %q", text)
 		}
 	}
 	for _, text := range []string{"给 @model1 换贴图，绑骨之前跟我确认", "给 @model1 换贴图，绑骨前等我看效果", "给 @model1 换贴图，按之前的要求做完后跟我确认一下", "给 @model1 换贴图，下班前跟我说一声", "给 @model1 换贴图，今晚之前做完跟我说", "给 @model1 换贴图，明天前做完跟我说一声",
-		"给 @model1 换贴图，做之前别跟我确认了", "给 @model1 换贴图，不用每次做之前跟我确认", "给 @model1 换贴图，不用换之前跟我确认", "给 @model1 换贴图，别每次之前都跟我确认", "给 @model1 换贴图，你之前跟我说可以用木纹", "给 @model1 换贴图，按照之前和我说好的来", "给 @model1 换贴图，做完等我看结果，谢谢",
+		"给 @model1 换贴图，做之前别跟我确认了", "给 @model1 换贴图，不用每次做之前跟我确认", "给 @model1 换贴图，不用换之前跟我确认", "给 @model1 换贴图，别每次之前都跟我确认", "给 @model1 换贴图，你之前跟我说可以用木纹", "给 @model1 换贴图，按照之前和我说好的来", "给 @model1 换贴图，结果等我回来看", "给 @model1 换贴图，做完就等我回来看", "给 @model1 换贴图，换好了等我回来看", "给 @model1 换贴图，然后等我看效果", "给 @model1 换贴图吧等我回来看",
+		"给 @model1 换贴图，做完等我看结果，谢谢", "给 @model1 换贴图，做完后等我看效果，颜色用蓝色",
 		"给 @model1 换贴图，不用事前跟我确认", "给 @model1 换贴图，换之前不用跟我确认", "给 @model1 换贴图，不需要提前跟我说", "给 @model1 换贴图，我已经知道换贴图价格", "给 @model1 换贴图，预算 3 个积分", "给 @model1 换贴图，预算 3 积分",
 		"给 @model1 换贴图，等我回来看", "给 @model1 换贴图，做完等我看效果", "给 @model1 换贴图，像之前和我说的那样", "给 @model1 换贴图，跟之前跟我确认过的一样", "给 @model1 换贴图后跟我确认一下", "给 @model1 换贴图后再跟我确认一下", "给 @model1 换贴图后告诉我一声", "给 @model1 减面后换贴图", "给 @model1 减面后再换贴图，换贴图后跟我说一声"} {
 		if !run(text) {
@@ -164,7 +166,7 @@ func TestAnswersToTheQuestionAboutAHeldRequest_1501(t *testing.T) {
 			"明天再说": false, "我考虑下": false, "我再想想": false, "价格？": false, "多少积分？": false, "maybe later": false, "that's too much": false, "还没想好": false, "太貴了": false,
 			"好的": true, "可以": true, "不贵，换吧": true, "不贵": true, "贵也换": true, "贵点没关系，换吧": true, "确认": true, "同意": true, "继续": true, "ok": true, "多少积分都没事": true, "便宜，换吧": true,
 			"有点贵，换吧": true, "有点贵，不过可以": true, "太贵了，但还是换贴图吧": true, "太贵了，可以便宜吗？": false, "太贵了，换个便宜的": false, "有点贵，可以，算了": false,
-			"有点贵，换贴图吧，绑骨多少钱？": true, "有点贵，绑骨多少钱？": false, "有点贵，换贴图吧，换贴图多少钱？": false, "不要换这么贵的贴图，绑骨吧": false, "太贵了，绑骨吧": false, "太贵了，那就绑骨吧": false, "超预算了，换吧": true, "too much, go ahead": true, "超预算了，绑骨吧": false, "有点贵，换吧，再绑骨": true,
+			"有点贵，换贴图吧，绑骨多少钱？": true, "有点贵，绑骨多少钱？": false, "有点贵，换贴图吧，换的时候等我回来看": false, "有点贵，换贴图吧，绑骨和换贴图多少钱？": false, "有点贵，换贴图吧，换贴图多少钱？": false, "不要换这么贵的贴图，绑骨吧": false, "太贵了，绑骨吧": false, "太贵了，那就绑骨吧": false, "超预算了，换吧": true, "too much, go ahead": true, "超预算了，绑骨吧": false, "有点贵，换吧，再绑骨": true,
 			"好贵": false, "这么贵？": false, "超预算了": false, "以后吧": false, "不考虑了": false, "不用换了": false, "好贵，换吧": true, "不用换贵的，换吧，做之前跟我确认": false, "别换贵的，换吧，跟我确认了再换": false, "好的，先减面，等我看效果，再换贴图": false, "好的，等我回来看": true, "pricey, but go ahead": true,
 			"太贵了，好吧，那就不换": false, "太贵了，好吧，不做这个了": false, "太贵了，可以，不换贴图": false, "有点贵，好吧，别用金色": true, "有点贵，换吧，不要金色": true, "有点贵，换吧，不要绑骨": true, "有点贵，换吧，不用绑骨": true, "太贵了，好吧，那不换了": false,
 			"就这个价格": true, "可以，就这个价格": true, "好，就这个价格，换吧": true, "我就想知道价格": false, "就这个多少积分": false, "就这个给个价": false, "就这个先问价格": false,
@@ -228,6 +230,24 @@ func TestACatalogWithoutTheNewListsRuns_1501(t *testing.T) {
 		}
 		if h.runWith("owner-a", "session-a", "retexture_model", partN("3"), partHistory(text, "", ""), splitSelected); (len(h.gateway.frozen) == 1) != runs {
 			t.Errorf("%q: paid %v", text, !runs)
+		}
+	}
+}
+
+// A custom Catalog may hold its words in traditional characters, which the text
+// is read without.
+func TestTraditionalWordsOfACatalogStillHold_1501(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"给 @model1 换贴图，等我確認", "给 @model1 换贴图，等我确认"} {
+		h := splitHarness(t)
+		h.config.Chat.Processing.PartAnswer.ConditionWords = []string{"等我確認"}
+		var err error
+		if h.executor, err = generationtool.New(h.config); err != nil {
+			t.Fatal(err)
+		}
+		h.runWith("owner-a", "session-a", "retexture_model", partCall(`"source_task_id":"@model1"`), partHistory(text, "", ""), chat.TurnOptions{})
+		if len(h.gateway.frozen) != 0 || len(h.config.Chat.Processing.PartAnswer.ConditionWords) != 1 {
+			t.Errorf("PAID %q, or changed the Catalog", text)
 		}
 	}
 }

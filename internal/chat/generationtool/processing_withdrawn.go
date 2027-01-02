@@ -39,6 +39,8 @@ var (
 	// notBefore is a "前" that puts no look or yes before the step: a deadline
 	// ("下班前") and what was said before ("按之前的要求").
 	notBefore = regexp.MustCompile(`(?:下班|今天|今晚|明天|明早|明晚|后天|晚上|中午|周末|月底|(?:周|星期)[一二三四五六日天]|[0-9]\s*点)(?:之|以)?前[^前]*$|(?:按|按照|照|照着|像|你)\s*(?:之|以)前[^前]*$`)
+	// seenAfter is what comes before a look at the result: "做完", "换好了就", "结果".
+	seenAfter = regexp.MustCompile(`(?:完|完成|(?:^|[^最])好|后|然后|结果|效果|成品)\s*了?\s*就?\s*$`)
 	// priceKnown is a price the person says they have.
 	priceKnown = regexp.MustCompile(`已经|知道|清楚`)
 	// amountOf is a number of credits written with a counter.
@@ -157,7 +159,7 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		another := executor.namesAnotherTarget(clause, model, part)
 		// "减面前跟我确认，再换贴图" goes back to the texture after the yes.
 		resumes := strings.Contains(text, "换") || executor.asksTexture(text)
-		if !another && (resumes || !executor.aboutLaterStep(clause, earlier, model)) && executor.waitsToBeSeen(clause, strings.Trim(text, clauseEnds+" 谢了") == "", first, resumes) {
+		if !another && (resumes || !executor.aboutLaterStep(clause, earlier, model)) && executor.waitsToBeSeen(clause, strings.Trim(text, clauseEnds+" 谢了") == "", first, resumes, hasWord(text, executor.requestSteps()) || strings.ContainsAny(text, "再才继等先")) {
 			return true
 		}
 		opens := executor.holds(clause, words.ConditionWords, earlier, false, !another)
@@ -252,11 +254,13 @@ func (executor *Executor) asksTexture(text string) bool {
 // waitsToBeSeen reports a clause that puts the person's look or yes before the
 // step: "先减面，等我看效果，再换贴图", "换之前等我回来看", "做之前跟我确认",
 // "跟我确认了再换". "换贴图，等我回来看" and "做完跟我说一声" do not wait.
-func (executor *Executor) waitsToBeSeen(clause string, last, first, resumes bool) bool {
+func (executor *Executor) waitsToBeSeen(clause string, last, first, resumes, more bool) bool {
 	words := executor.chat.Processing.PartAnswer
 	if lead, watched, waits := strings.Cut(clause, "等我"); waits && slices.Contains(words.WatchWords, watched) {
-		// "动手必须等我回来看" says when to start.
-		return !last || strings.ContainsAny(lead, "先必须得要才") || strings.Contains(lead, "动手") || strings.Contains(lead, "开始") || strings.Contains(lead, "费") || strings.Contains(clause, "前") || !first && hasWord(clause, executor.requestSteps())
+		// "动手必须等我回来看" says when to start, "做完等我看效果，颜色用蓝色" looks at the result.
+		did := strings.TrimRight(lead, " 吧")
+		result := did == "" || endsWith(did, executor.requestSteps()) || seenAfter.MatchString(did)
+		return !result || !last && (resumes || more || !strings.Contains(lead, "完")) || strings.ContainsAny(lead, "先必须得要才") || strings.Contains(lead, "动手") || strings.Contains(lead, "开始") || strings.Contains(lead, "费") || strings.Contains(clause, "前") || !first && hasWord(clause, executor.requestSteps())
 	}
 	at, tell := firstWord(clause, words.TellWords)
 	if at < 0 {

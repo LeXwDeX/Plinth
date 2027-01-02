@@ -3,12 +3,14 @@ package generationtool
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
@@ -62,6 +64,39 @@ var plainMarks = strings.NewReplacer("’", "'", "＃", "#",
 	"節", "节", "覺", "觉", "記", "记", "許", "许", "話", "话", "請", "请", "調", "调", "謂", "谓", "講", "讲", "質", "质", "輪", "轮", "運", "运", "跡", "迹", "選", "选",
 	"鋼", "钢", "鈕", "钮", "銅", "铜", "鏽", "锈", "銹", "锈", "鍵", "键", "長", "长", "隨", "随", "難", "难", "顆", "颗", "題", "题", "鮮", "鲜", "黃", "黄", "絲", "丝",
 	"醜", "丑", "著", "着", "與", "与", "數", "数")
+
+// plainWords adds to the words of a Catalog how answerText writes them, so that
+// "等我確認" in a custom one still matches.
+func plainWords(words []string) []string {
+	plain := slices.Clone(words)
+	for _, word := range words {
+		if written := plainMarks.Replace(strings.ToLower(word)); written != strings.ToLower(word) && !slices.Contains(plain, written) {
+			plain = append(plain, written)
+		}
+	}
+	return plain
+}
+
+// plainChat is the schema with plainWords for the lists answerText is read with.
+func plainChat(schema catalog.ChatSchema) catalog.ChatSchema {
+	schema.Processing.ModelStepWords = plainWords(schema.Processing.ModelStepWords)
+	plainLists(reflect.ValueOf(&schema.Processing.PartAnswer).Elem())
+	return schema
+}
+
+// plainLists is plainWords for every list of a struct of word lists.
+func plainLists(lists reflect.Value) {
+	for index := range lists.NumField() {
+		switch field := lists.Field(index); field.Kind() {
+		case reflect.Struct:
+			plainLists(field)
+		case reflect.Slice:
+			if words, isWords := field.Interface().([]string); isWords {
+				field.Set(reflect.ValueOf(plainWords(words)))
+			}
+		}
+	}
+}
 
 // answerText is a lower-case text with Chinese part numbers in digits ("第一个",
 // "三号"); "一个" counts something and stays.
