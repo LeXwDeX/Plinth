@@ -380,13 +380,21 @@ func (executor *Executor) agreesAfter(text string) bool {
 			text = ""
 		}
 		switch clause = strings.TrimSpace(clause); {
-		case asks || executor.isRefusal(clause):
+		case asks || executor.isRefusal(clause) || executor.refusesStep(clause):
 			agreed = false
 		case hasWord(clause, yes) && executor.madeOf(clause, yes, known), executor.asksAgain(clause):
 			agreed = true
 		}
 	}
 	return agreed
+}
+
+// refusesStep reports a no to the step itself: "那就不换", "不做这个了", "不换贴图",
+// not "别用金色", which says how to do it.
+func (executor *Executor) refusesStep(clause string) bool {
+	words := executor.chat.Processing.PartAnswer
+	at, negation := firstWord(clause, executor.partNegations())
+	return at >= 0 && executor.madeOf(clause[at+len(negation):], executor.requestSteps(), words.LeadWords, words.TailWords, []string{"了", "个"})
 }
 
 // readsAll is what a text says about every part, read from the words that mean

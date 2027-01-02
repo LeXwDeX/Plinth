@@ -171,7 +171,8 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 }
 
 // splitList ends a clause at a "、" ("换贴图、先别"), except between two parts or
-// models, which the same words are about ("3 号、1 号换贴图先别").
+// models and before another step, which the same words are about ("3 号、1 号换贴图
+// 先别", "换贴图、绑骨多少钱？", "先别换贴图、绑骨").
 func (executor *Executor) splitList(text string) string {
 	var split strings.Builder
 	for {
@@ -184,7 +185,10 @@ func (executor *Executor) splitList(text string) string {
 		if rest, noun := cutWord(next, executor.chat.Processing.PartAnswer.PartWords); noun {
 			next = rest
 		}
-		if at := stepTarget.FindStringIndex(next); at != nil && at[0] == 0 && targetBefore.MatchString(before) {
+		at := stepTarget.FindStringIndex(next)
+		stepAt, _ := firstWord(next, executor.requestSteps())
+		if at != nil && at[0] == 0 && targetBefore.MatchString(before) ||
+			stepAt >= 0 && executor.madeOf(next[:stepAt], executor.chat.Processing.PartAnswer.LeadWords) {
 			split.WriteString(listMark)
 		} else {
 			split.WriteString("，")
@@ -246,7 +250,9 @@ func (executor *Executor) holds(text string, held []string, earlier string, afte
 			if withdraws && !strings.ContainsAny(strings.TrimSuffix(text, rest), "想虑") {
 				used, _ = cutWord(rest, []string{"用", "加", "带"}) // "先别用金色", not "先确认用木纹" or "再想想用木纹".
 			}
-			return !(executor.degreeOfLook(rest) || executor.isLook(rest) || used != "" && executor.isLook(used) || others && kept == "")
+			// "换成木纹，先别用木纹" takes back the look it asked for.
+			rulesOut := used != "" && executor.isLook(used) && !strings.Contains(earlier, strings.Trim(used, "的了吧 "))
+			return !(executor.degreeOfLook(rest) || executor.isLook(rest) || rulesOut || others && kept == "")
 		}
 		if at := stepTarget.FindStringIndex(text); target && at != nil && at[0] == 0 {
 			text = strings.TrimSpace(text[at[1]:])
@@ -331,10 +337,11 @@ func (executor *Executor) asksAgain(clause string) bool {
 // onlyPrice reports a clause that names the price and nothing else, behind the
 // step it asks for or alone: "价格？", "费用呢", "换贴图价格？". "绑骨价格？" after
 // another step is about that one, and "价格无所谓" says more. So does an amount
-// that is no question ("预算 500") and "不管换贴图价格".
+// that is no question ("预算 500"), a yes to the price ("就这个价格", not "我就想
+// 知道价格") and "不管换贴图价格".
 func (executor *Executor) onlyPrice(clause, earlier string, asks bool) bool {
 	words := executor.chat.Processing.PartAnswer
-	if !asks && !hasWord(clause, []string{"吗", "呢", "多少", "够不够"}) && executor.statesAmount(clause) {
+	if !asks && !hasWord(clause, []string{"吗", "呢", "多少", "够不够"}) && (strings.Contains(clause, "就这") || executor.statesAmount(clause)) {
 		return false
 	}
 	rest := stepTarget.ReplaceAllString(clause, " ")

@@ -124,11 +124,38 @@ func TestAnswersToTheQuestionAboutAHeldRequest_1501(t *testing.T) {
 			"好的": true, "可以": true, "不贵，换吧": true, "不贵": true, "贵也换": true, "贵点没关系，换吧": true, "确认": true, "同意": true, "继续": true, "ok": true, "多少积分都没事": true, "便宜，换吧": true,
 			"有点贵，换吧": true, "有点贵，不过可以": true, "太贵了，但还是换贴图吧": true, "太贵了，可以便宜吗？": false, "太贵了，换个便宜的": false, "有点贵，可以，算了": false,
 			"好贵": false, "这么贵？": false, "超预算了": false, "以后吧": false, "不考虑了": false, "不用换了": false, "好贵，换吧": true, "pricey, but go ahead": true,
+			"太贵了，好吧，那就不换": false, "太贵了，好吧，不做这个了": false, "太贵了，可以，不换贴图": false, "有点贵，好吧，别用金色": true, "有点贵，换吧，不要金色": true,
+			"就这个价格": true, "可以，就这个价格": true, "好，就这个价格，换吧": true, "我就想知道价格": false, "就这个多少积分": false,
 		} {
 			h := splitHarness(t)
 			result, _ := h.runWith("owner-a", "session-a", "retexture_model", test.call, partHistory(test.request+"，多少钱？", test.call, answer), test.options)
 			if ran := len(h.gateway.frozen) == 1; ran != runs {
 				t.Errorf("%q, then %q: paid %v, want %v: %s", test.request, answer, ran, runs, result.Error)
+			}
+		}
+	}
+}
+
+// A "、" before another step keeps the two together: what follows, or the no
+// before them, is about both. A look is taken back only after it was asked for.
+func TestStepsInAListAreHeldBackTogether_1501(t *testing.T) {
+	t.Parallel()
+	for more, runs := range map[string]bool{
+		"、绑骨多少钱？": false, "、绑骨先别": false, "、再绑骨先报价": false, "、绑骨等我确认": false, "，先别换贴图、绑骨": false,
+		"、先别绑骨": true, "，绑骨先别": true, "、绑骨": true, "，就这个价格": true, "，我就想知道价格": false,
+		"，换成木纹，先别用木纹": false, "，换成木纹，先别用金色": true,
+	} {
+		for _, test := range []struct {
+			request, call string
+			options       chat.TurnOptions
+		}{
+			{"给 3 号换贴图", partN("3"), splitSelected},
+			{"给 @model1 换贴图", partCall(`"source_task_id":"@model1"`), chat.TurnOptions{}},
+		} {
+			h := splitHarness(t)
+			result, _ := h.runWith("owner-a", "session-a", "retexture_model", test.call, partHistory(test.request+more, "", ""), test.options)
+			if ran := len(h.gateway.frozen) == 1; ran != runs {
+				t.Errorf("%q: paid %v: %s", test.request+more, ran, result.Error)
 			}
 		}
 	}
