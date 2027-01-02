@@ -32,6 +32,9 @@ func (executor *Executor) objectCorrection(ctx context.Context, command chat.Too
 		// A card's answer says nothing new about pictures or a new model, but it
 		// goes on with the part the card was opened for (#1466).
 		mismatch = func(ctx context.Context, command chat.ToolCommand, latest int) (correctionKind, string) {
+			if text := executor.mergedWhole(ctx, command, latest); text != "" {
+				return correctedPart, text
+			}
 			return correctedPart, executor.otherPart(ctx, command, latest, executor.chat.Processing.PartCorrection)
 		}
 	}
@@ -89,6 +92,9 @@ const (
 func (executor *Executor) objectMismatch(ctx context.Context, command chat.ToolCommand, latest int) (correctionKind, string) {
 	if text := executor.rebuildInsteadOfStep(ctx, command, latest); text != "" {
 		return correctedRebuild, text
+	}
+	if text := executor.mergedWhole(ctx, command, latest); text != "" {
+		return correctedPart, text
 	}
 	if text := executor.otherPart(ctx, command, latest, executor.chat.Processing.PartCorrection); text != "" {
 		return correctedPart, text

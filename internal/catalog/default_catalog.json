@@ -8365,6 +8365,7 @@
         "part_declined": "这一步还没有提交，也没有扣积分。用户的话里没有同意加工 {source}：他说了不要它、只说了不要别的、只是在问情况，或者提了要求又收回、要先报价或先确认。收回或附了条件的，先照他说的做（例如报价），再用一两句话问他要不要现在做，他回答之前不要再调用；他已经说明要加工的是别的模型或部件，就用那个再调用；没说明就问他，不要替他选。",
         "split_source_panel": "这一步还没有提交，也没有扣积分。这个模型是拆分结果，每个部件是单独的文件，这个服务一次只能加工一个，不会加工整个模型。各部件的文件：{parts}。用户已经说明是哪个部件，就在 source 里写 task_id = {source} 和那个部件的 asset_id 再调用；说的是全部部件，就逐个调用；没说明就用一两句话问他要加工哪个部件，不要替他选。跟用户说部件编号，不要说文件 ID。",
         "first_part_only": "{source} 是拆分结果，每个部件是单独的文件，这一步只处理其中一个部件 {part}，不是整个模型。把这一点告诉用户；其余部件要用各自的句柄再处理。",
+        "merge_whole": "这一步还没有提交。{source} 是拆分结果，在这里代表全部部件，照这样合并会把每个部件都并进去，而用户的话里提到了部件或编号。对照用户的话核对：他只要其中几个部件，就在来源里写那几个部件的句柄（全部部件：{parts}）再调用；他要的是全部部件，或者编号说的是别的东西，原样再调用一次即可，会照常执行。这次退回不用告诉用户。",
         "part_answer": {
           "part_words": ["部件", "零件", "组件", "部分", "块", "part"],
           "follow_words": ["吧", "就", "呢", "呀", "啊", "哦", "了", "要", "也", "都", "和", "跟", "与", "或", "行", "可以", "换", "改", "做", "加工", "绑", "减", "的话"],
@@ -18772,6 +18773,7 @@
         "chat.processing.part_declined",
         "chat.processing.split_source_panel",
         "chat.processing.first_part_only",
+        "chat.processing.merge_whole",
         "chat.processing.picture_correction",
         "chat.canvas_layers.context_template",
         "chat.canvas_layers.empty_message",
@@ -23903,6 +23905,7 @@
             "chat.processing.part_declined": "This step was not submitted and no credits were used. The person did not agree to a step on {source}: they said not to use it, only said what not to use, only asked about it, or asked for the step and then took it back or wanted the price or a confirmation first. In that last case do what they asked (for example, tell the price), ask in one or two sentences whether to go on now, and do not call again before they answer. When they already said to use another model or part, call again with that one; otherwise ask them. Do not choose for them.",
             "chat.processing.split_source_panel": "This step was not submitted and no credits were used. This model is a split result: every part is a file of its own, and this service works on one file at a time, never on the whole model. The files of the parts: {parts}. When the person already said which part, call again with source holding task_id = {source} and the asset_id of that part; when they mean all parts, call once for each. Otherwise ask them in one or two sentences which part to use. Do not choose for them. Tell the person part numbers, not file IDs.",
             "chat.processing.first_part_only": "{source} is a split result: every part is a file of its own, and this step works on one part, {part}, only, not on the whole model. Tell the person so; the other parts need a call each, with their own handles.",
+            "chat.processing.merge_whole": "This step was not submitted. {source} is a split result and stands for all of its parts here, so this merge would take every one of them, while the person's words mention parts or numbers. Check their words: when they want only some of the parts, name those parts' handles as the sources (all parts: {parts}) and call again; when they want all of them, or the number is about something else, repeat the same call and it runs. Do not tell the person about this return.",
             "chat.processing.picture_correction": "This step is not submitted yet. The person named, selected or attached {pictures}, and this call uses none of these pictures. Check their words for the picture they mean: when it is one of these, call again with it. When they mean another one (for example one is selected but they say \"the first picture\"), or the picture you gave was made from theirs, repeat this call with the same arguments and it runs as usual; say in the reply which picture was used. Do not mention this check to the user.",
             "chat.processing.failures.advice.input_invalid": "Choose another source or regenerate the input; do not retry the same incompatible source.",
             "chat.processing.failures.advice.parameter_invalid": "Adjust the parameters within the Offering's contract; for a failed checkpoint use a declared contingency or ask the person.",

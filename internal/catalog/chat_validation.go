@@ -1073,6 +1073,7 @@ func validateChatProcessing(processing ChatProcessingSchema) error {
 		{"part_declined", processing.PartDeclined, []string{"{source}"}},
 		{"split_source_panel", processing.SplitSourcePanel, []string{"{source}", "{parts}"}},
 		{"first_part_only", processing.FirstPartOnly, []string{"{source}", "{part}"}},
+		{"merge_whole", processing.MergeWhole, []string{"{source}", "{parts}"}},
 	} {
 		for _, holder := range check.holders {
 			if check.text != "" && !strings.Contains(check.text, holder) {
