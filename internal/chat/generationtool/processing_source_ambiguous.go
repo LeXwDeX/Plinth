@@ -326,7 +326,7 @@ func (executor *Executor) ambiguousSource(ctx context.Context, command chat.Tool
 	answer := command.History[latest].Content
 	settled := executor.choosesPart(ctx, command, answer, refused, part) || namesVersion(answer, labels[origin.ID]) ||
 		mentions(strings.ToLower(answer), strings.ToLower(handleOf(command, origin.ID))) ||
-		(len(refused) == 0 || slices.Contains(refused, part)) && !executor.refuses(ctx, command, answer)
+		(len(refused) == 0 || slices.Contains(refused, part)) && !executor.refuses(ctx, command, answer, origin.ID, part)
 	listed, others := []string{name(origin, part)}, 0
 	for _, task := range tasks {
 		if task.ID == origin.ID || madeInReply(command, task.ID) || len(executor.compatibleOfferings(capability, task, "", processing)) == 0 {

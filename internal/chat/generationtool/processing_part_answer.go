@@ -391,13 +391,15 @@ func (executor *Executor) isRefusal(clause string) bool {
 // refuses reports an answer that starts with a no ("不", "不用改，还是原来那个"):
 // it agrees to nothing the question proposed (#1467). A card's answer is an
 // option's label, not the person's own no.
-func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand, text string) bool {
+func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand, text string, source generation.TaskID, part int) bool {
 	text = strings.TrimSpace(answerText(text))
 	first, following := text, ""
 	if end := clauseEnd(text, clauseEnds); end >= 0 {
 		first, following = text[:end], text[end:]
 	}
-	if executor.isRefusal(first) && hasWord(first, executor.chat.Processing.PartAnswer.PriceRemarks) && executor.agreesAfter(following, executor.askedBefore(command)) {
+	if executor.isRefusal(first) && hasWord(first, executor.chat.Processing.PartAnswer.PriceRemarks) && executor.agreesAfter(following, executor.askedBefore(command), func(clause string) bool {
+		return executor.namesAnotherTarget(clause, calledModel{handle: strings.ToLower(handleOf(command, source))}, part)
+	}) {
 		return false
 	}
 	return (executor.isRefusal(first) || executor.refusesAll(first) || slices.ContainsFunc(executor.chat.Processing.PartAnswer.RefusalOpenings, func(opening string) bool {
@@ -406,8 +408,9 @@ func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand,
 }
 
 // agreesAfter reports a yes, or the request once more, behind a remark on the
-// price: "有点贵，不过换吧". A question ("太贵了，可以吗？") or a later no is none.
-func (executor *Executor) agreesAfter(text, asked string) bool {
+// price: "有点贵，不过换吧". A question ("太贵了，可以吗？") or a later no is none;
+// one about another model or part ("换吧，2 号多少钱？") changes nothing.
+func (executor *Executor) agreesAfter(text, asked string, another func(string) bool) bool {
 	yes := executor.chat.Processing.PartAnswer.AgreeWords
 	known := append(slices.Clone(executor.chat.Processing.PartAnswer.LeadWords), "但", "但是", "不过", "还是", "也", "吧", "了", "我", "付费", "扣费", "but")
 	agreed := false
@@ -420,6 +423,9 @@ func (executor *Executor) agreesAfter(text, asked string) bool {
 			text = ""
 		}
 		clause = strings.TrimSpace(clause)
+		if another(clause) || unhurried(clause) {
+			continue
+		}
 		if _, step := firstWord(clause, executor.requestSteps()); asks && step != "" && executor.anotherStep(step, asked) {
 			continue // "换贴图吧，绑骨多少钱？" asks about that step.
 		}
@@ -438,6 +444,11 @@ func (executor *Executor) agreesAfter(text, asked string) bool {
 		}
 	}
 	return agreed
+}
+
+// unhurried reports "不急" on its own: no haste, not a no to what was asked for.
+func unhurried(clause string) bool {
+	return strings.TrimRight(clause, "吧啊呀哦啦呢的 ") == "不急"
 }
 
 // saysHow reports a clause that only asks for a look or rules one out.
@@ -604,7 +615,7 @@ func (executor *Executor) partQuestion(ctx context.Context, command chat.ToolCom
 		})
 		// A no to the question about a part is no yes to it nor to another one. One
 		// to the service the question named leaves the part agreed on.
-		if declined || len(asked) > 0 && executor.refuses(ctx, command, text) && !executor.choosesPart(ctx, command, text, asked, part) &&
+		if declined || len(asked) > 0 && executor.refuses(ctx, command, text, origin.ID, part) && !executor.choosesPart(ctx, command, text, asked, part) &&
 			!(slices.Contains(asked, part) && executor.changesService(command, latest, arguments)) {
 			return executor.fillText(command, texts.PartDeclined, "{source}", partName(handleOf(command, origin.ID), part))
 		}

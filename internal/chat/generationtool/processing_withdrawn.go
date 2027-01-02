@@ -109,7 +109,7 @@ func (executor *Executor) declinesHeld(ctx context.Context, command chat.ToolCom
 	if before < 0 || !executor.withdrawn(command.History[before].Content, executor.stepModel(ctx, command, source.ID, command.History[before].Content), part) ||
 		!slices.ContainsFunc(command.History[before+1:latest], func(message chat.Message) bool {
 			return slices.ContainsFunc(message.ToolCalls, func(call chat.ToolCall) bool { return call.TaskID == "" && call.Name == command.Call.Name })
-		}) || !executor.refuses(ctx, command, command.History[latest].Content) {
+		}) || !executor.refuses(ctx, command, command.History[latest].Content, source.ID, part) {
 		return false
 	}
 	// "等一下，还是换贴图吧" goes on.
@@ -196,7 +196,7 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		case another:
 		case executor.holdsAfterStep(clause, words.WithdrawWords, earlier, first),
 			(!first || strings.Trim(text, clauseEnds+" ") == "") && executor.holds(clause, words.WithdrawWords, earlier, false, true),
-			!first && clause != "不急" && executor.isRefusal(clause):
+			!first && !unhurried(clause) && executor.isRefusal(clause):
 			held = true
 		case held && !asks && executor.asksAgain(clause):
 			held = false
