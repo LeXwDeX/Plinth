@@ -172,8 +172,10 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 
 // splitList ends a clause at a "、" ("换贴图、先别"), except between two parts or
 // models and before another step, which the same words are about ("3 号、1 号换贴图
-// 先别", "换贴图、绑骨多少钱？", "先别换贴图、绑骨").
+// 先别", "换贴图、绑骨多少钱？", "先别换贴图、绑骨"). "先给 3 号报价、再换贴图" asks
+// the price on its own.
 func (executor *Executor) splitList(text string) string {
+	priced := slices.Concat(executor.chat.Processing.PartAnswer.PriceWords, executor.chat.Processing.PartAnswer.ConditionWords)
 	var split strings.Builder
 	for {
 		before, after, found := strings.Cut(text, listMark)
@@ -188,7 +190,7 @@ func (executor *Executor) splitList(text string) string {
 		at := stepTarget.FindStringIndex(next)
 		stepAt, _ := firstWord(next, executor.requestSteps())
 		if at != nil && at[0] == 0 && targetBefore.MatchString(before) ||
-			stepAt >= 0 && executor.madeOf(next[:stepAt], executor.chat.Processing.PartAnswer.LeadWords) {
+			stepAt >= 0 && executor.madeOf(next[:stepAt], executor.chat.Processing.PartAnswer.LeadWords) && !hasWord(lastClause(before), priced) {
 			split.WriteString(listMark)
 		} else {
 			split.WriteString("，")

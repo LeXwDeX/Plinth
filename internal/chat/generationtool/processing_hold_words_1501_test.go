@@ -144,6 +144,7 @@ func TestStepsInAListAreHeldBackTogether_1501(t *testing.T) {
 		"、绑骨多少钱？": false, "、绑骨先别": false, "、再绑骨先报价": false, "、绑骨等我确认": false, "，先别换贴图、绑骨": false,
 		"、先别绑骨": true, "，绑骨先别": true, "、绑骨": true, "，就这个价格": true, "，我就想知道价格": false,
 		"，换成木纹，先别用木纹": false, "，换成木纹，先别用金色": true,
+		"，先问价格、再绑骨": false, "，先报价、再绑骨": false, "，等一下、先报价、再绑骨": false, "，多少钱都行、再绑骨": true,
 	} {
 		for _, test := range []struct {
 			request, call string
@@ -157,6 +158,17 @@ func TestStepsInAListAreHeldBackTogether_1501(t *testing.T) {
 			if ran := len(h.gateway.frozen) == 1; ran != runs {
 				t.Errorf("%q: paid %v: %s", test.request+more, ran, result.Error)
 			}
+		}
+	}
+}
+
+// The price asked before the step of a list is asked first, as in v1.10.5.
+func TestThePriceBeforeAStepInAListIsAskedFirst_1501(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"等一下、先给 3 号报价、再换贴图", "给 3 号先问价格、再换贴图"} {
+		h := splitHarness(t)
+		if h.runWith("owner-a", "session-a", "retexture_model", partN("3"), partHistory(text, "", ""), splitSelected); len(h.gateway.frozen) != 0 {
+			t.Errorf("PAID %q", text)
 		}
 	}
 }
