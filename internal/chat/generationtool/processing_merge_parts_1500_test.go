@@ -47,6 +47,8 @@ func TestAMergeOfAWholeSplitModelIsCheckedOnce_1500(t *testing.T) {
 		{"把选中的模型和 @model1 合并成 1 个模型", `"@selected","@model1"`, false},
 		{"把选中的全部部件合并", `"@selected"`, false},
 		{"merge all parts", `"@selected"`, false},
+		// What scripts/regression/agent-model-source-fake.py says: its model calls once.
+		{"把 @model2 的全部部件合并回去", `"@model2"`, false},
 		// The Agent already named parts, or no split model is taken whole.
 		{"把选中的 1 号和 @model1 合并", `"@model2#1","@model1"`, false},
 		{"把选中的 1 号和 3 号合并", `"@model2#1","split-1-model-3"`, false},
