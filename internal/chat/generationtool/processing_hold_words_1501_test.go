@@ -101,7 +101,13 @@ func TestAYesWantedBetweenTwoSteps_1501(t *testing.T) {
 			}
 		}
 	}
-	for _, text := range []string{"给 @model1 换贴图后跟我确认一下", "给 @model1 换贴图后再跟我确认一下", "给 @model1 换贴图后告诉我一声", "给 @model1 减面后换贴图", "给 @model1 减面后再换贴图，换贴图后跟我说一声"} {
+	for _, text := range []string{"给 @model1 先减面，等我看效果，再换贴图", "给 @model1 减面后等我回来看，再换贴图", "给 @model1 减面再换贴图，减面后等我看效果", "给 @model1 换贴图前等我看效果",
+		"给 @model1 换贴图，换之前等我回来看", "给 @model1 换贴图，等我回来看，再换", "给 @model1 换贴图，做之前跟我确认", "给 @model1 换贴图，换之前让我确认", "给 @model1 换贴图，跟我确认了再换"} {
+		if run(text) {
+			t.Errorf("PAID %q", text)
+		}
+	}
+	for _, text := range []string{"给 @model1 换贴图，等我回来看", "给 @model1 换贴图，做完等我看效果", "给 @model1 换贴图，像之前和我说的那样", "给 @model1 换贴图，跟之前跟我确认过的一样", "给 @model1 换贴图后跟我确认一下", "给 @model1 换贴图后再跟我确认一下", "给 @model1 换贴图后告诉我一声", "给 @model1 减面后换贴图", "给 @model1 减面后再换贴图，换贴图后跟我说一声"} {
 		if !run(text) {
 			t.Errorf("ASKED %q", text)
 		}
@@ -150,7 +156,7 @@ func TestAnswersToTheQuestionAboutAHeldRequest_1501(t *testing.T) {
 			"明天再说": false, "我考虑下": false, "我再想想": false, "价格？": false, "多少积分？": false, "maybe later": false, "that's too much": false, "还没想好": false, "太貴了": false,
 			"好的": true, "可以": true, "不贵，换吧": true, "不贵": true, "贵也换": true, "贵点没关系，换吧": true, "确认": true, "同意": true, "继续": true, "ok": true, "多少积分都没事": true, "便宜，换吧": true,
 			"有点贵，换吧": true, "有点贵，不过可以": true, "太贵了，但还是换贴图吧": true, "太贵了，可以便宜吗？": false, "太贵了，换个便宜的": false, "有点贵，可以，算了": false,
-			"好贵": false, "这么贵？": false, "超预算了": false, "以后吧": false, "不考虑了": false, "不用换了": false, "好贵，换吧": true, "pricey, but go ahead": true,
+			"好贵": false, "这么贵？": false, "超预算了": false, "以后吧": false, "不考虑了": false, "不用换了": false, "好贵，换吧": true, "不用换贵的，换吧，做之前跟我确认": false, "别换贵的，换吧，跟我确认了再换": false, "好的，先减面，等我看效果，再换贴图": false, "好的，等我回来看": true, "pricey, but go ahead": true,
 			"太贵了，好吧，那就不换": false, "太贵了，好吧，不做这个了": false, "太贵了，可以，不换贴图": false, "有点贵，好吧，别用金色": true, "有点贵，换吧，不要金色": true, "有点贵，换吧，不要绑骨": true, "有点贵，换吧，不用绑骨": true, "太贵了，好吧，那不换了": false,
 			"就这个价格": true, "可以，就这个价格": true, "好，就这个价格，换吧": true, "我就想知道价格": false, "就这个多少积分": false, "就这个给个价": false, "就这个先问价格": false,
 		} {

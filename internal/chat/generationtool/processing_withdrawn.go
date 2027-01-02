@@ -142,6 +142,9 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		}
 		earlier := whole[:start]
 		another := executor.namesAnotherTarget(clause, model, part)
+		if !another && executor.waitsToBeSeen(clause, strings.Trim(text, clauseEnds+" ") == "", first) {
+			return true
+		}
 		opens := executor.holds(clause, words.ConditionWords, earlier, false, !another)
 		if !another && !opens {
 			opens = executor.onlyPrice(clause, earlier, asks)
@@ -215,6 +218,23 @@ func (executor *Executor) namesAnotherTarget(clause string, model calledModel, p
 		return !mention.clear && !mention.numbered && !mention.ordinal
 	})
 	return len(numbers) > 0 && !slices.ContainsFunc(numbers, func(mention numberMention) bool { return mention.number == part })
+}
+
+// waitsToBeSeen reports a clause that puts the person's look or yes before the
+// step: "先减面，等我看效果，再换贴图", "换之前等我回来看", "做之前跟我确认",
+// "跟我确认了再换". "换贴图，等我回来看" and "做完跟我说一声" do not wait.
+func (executor *Executor) waitsToBeSeen(clause string, last, first bool) bool {
+	words := executor.chat.Processing.PartAnswer
+	if _, watched, waits := strings.Cut(clause, "等我"); waits && slices.Contains(words.WatchWords, watched) {
+		return !last || strings.Contains(clause, "前") || !first && hasWord(clause, executor.requestSteps())
+	}
+	at, tell := firstWord(clause, words.TellWords)
+	if at < 0 {
+		return false
+	}
+	after := clause[at+len(tell):]
+	return strings.HasPrefix(after, "了再") ||
+		strings.Contains(clause[:at], "前") && !strings.HasPrefix(after, "的") && !strings.HasPrefix(after, "过")
 }
 
 // holds reports a text that starts with one of the words, after nothing but

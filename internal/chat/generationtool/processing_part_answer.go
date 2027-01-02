@@ -354,7 +354,7 @@ func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand,
 	if end := clauseEnd(text, clauseEnds); end >= 0 {
 		first, following = text[:end], text[end:]
 	}
-	if hasWord(first, executor.chat.Processing.PartAnswer.PriceRemarks) && executor.agreesAfter(following, executor.askedBefore(command)) {
+	if executor.isRefusal(first) && hasWord(first, executor.chat.Processing.PartAnswer.PriceRemarks) && executor.agreesAfter(following, executor.askedBefore(command)) {
 		return false
 	}
 	return (executor.isRefusal(first) || executor.refusesAll(first) || slices.ContainsFunc(executor.chat.Processing.PartAnswer.RefusalOpenings, func(opening string) bool {
