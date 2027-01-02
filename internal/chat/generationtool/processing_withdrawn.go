@@ -254,8 +254,9 @@ func (executor *Executor) asksTexture(text string) bool {
 // "跟我确认了再换". "换贴图，等我回来看" and "做完跟我说一声" do not wait.
 func (executor *Executor) waitsToBeSeen(clause string, last, first, resumes bool) bool {
 	words := executor.chat.Processing.PartAnswer
-	if _, watched, waits := strings.Cut(clause, "等我"); waits && slices.Contains(words.WatchWords, watched) {
-		return !last || strings.Contains(clause, "前") || !first && hasWord(clause, executor.requestSteps())
+	if lead, watched, waits := strings.Cut(clause, "等我"); waits && slices.Contains(words.WatchWords, watched) {
+		// "动手必须等我回来看" says when to start.
+		return !last || strings.ContainsAny(lead, "先必须得要才") || strings.Contains(lead, "动手") || strings.Contains(lead, "开始") || strings.Contains(lead, "费") || strings.Contains(clause, "前") || !first && hasWord(clause, executor.requestSteps())
 	}
 	at, tell := firstWord(clause, words.TellWords)
 	if at < 0 {
