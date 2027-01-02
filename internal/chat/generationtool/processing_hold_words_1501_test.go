@@ -169,7 +169,7 @@ func TestAnswersToTheQuestionAboutAHeldRequest_1501(t *testing.T) {
 			"明天再说": false, "我考虑下": false, "我再想想": false, "价格？": false, "多少积分？": false, "maybe later": false, "that's too much": false, "还没想好": false, "太貴了": false,
 			"好的": true, "可以": true, "不贵，换吧": true, "不贵": true, "贵也换": true, "贵点没关系，换吧": true, "确认": true, "同意": true, "继续": true, "ok": true, "多少积分都没事": true, "便宜，换吧": true,
 			"有点贵，换吧": true, "有点贵，不过可以": true, "太贵了，但还是换贴图吧": true, "太贵了，可以便宜吗？": false, "太贵了，换个便宜的": false, "有点贵，可以，算了": false,
-			"有点贵，换贴图吧，绑骨多少钱？": true, "有点贵，绑骨多少钱？": false, "有点贵，但我同意付费": true, "有点贵，可以扣费": true, "有点贵，可以不扣费吗": false, "有点贵，我不同意付费": false, "有点贵，扣费": false, "有点贵，换贴图吧，换的时候等我回来看": false, "有点贵，换贴图吧，绑骨和换贴图多少钱？": false, "有点贵，换贴图吧，换贴图多少钱？": false, "不要换这么贵的贴图，绑骨吧": false, "太贵了，绑骨吧": false, "太贵了，那就绑骨吧": false, "超预算了，换吧": true, "too much, go ahead": true, "超预算了，绑骨吧": false, "有点贵，换吧，再绑骨": true,
+			"有点贵，换贴图吧，绑骨多少钱？": true, "有点贵，绑骨多少钱？": false, "有点贵，但我同意付费": true, "有点贵，我付费": true, "有点贵，付费吧": true, "有点贵，那我付费": true, "有点贵，我付费？": false, "有点贵，谁付费": false, "有点贵，我先不付费": false, "有点贵，别用金色": true, "有点贵，不要金属感": true, "有点贵，别换": false, "有点贵，别用": false, "有点贵，别用金色，算了": false, "有点贵，可以扣费": true, "有点贵，可以不扣费吗": false, "有点贵，我不同意付费": false, "有点贵，扣费": false, "有点贵，换贴图吧，换的时候等我回来看": false, "有点贵，换贴图吧，绑骨和换贴图多少钱？": false, "有点贵，换贴图吧，换贴图多少钱？": false, "不要换这么贵的贴图，绑骨吧": false, "太贵了，绑骨吧": false, "太贵了，那就绑骨吧": false, "超预算了，换吧": true, "too much, go ahead": true, "超预算了，绑骨吧": false, "有点贵，换吧，再绑骨": true,
 			"好贵": false, "这么贵？": false, "超预算了": false, "以后吧": false, "不考虑了": false, "不用换了": false, "好贵，换吧": true, "不用换贵的，换吧，做之前跟我确认": false, "别换贵的，换吧，跟我确认了再换": false, "好的，先减面，等我看效果，再换贴图": false, "好的，等我回来看": false, "好的，别动，等我回来看": false, "pricey, but go ahead": true,
 			"太贵了，好吧，那就不换": false, "太贵了，好吧，不做这个了": false, "太贵了，可以，不换贴图": false, "有点贵，好吧，别用金色": true, "有点贵，换吧，不要金色": true, "有点贵，换吧，不要绑骨": true, "有点贵，换吧，不用绑骨": true, "太贵了，好吧，那不换了": false,
 			"就这个价格": true, "可以，就这个价格": true, "好，就这个价格，换吧": true, "我就想知道价格": false, "就这个多少积分": false, "就这个给个价": false, "就这个先问价格": false,
@@ -251,6 +251,25 @@ func TestTraditionalWordsOfACatalogStillHold_1501(t *testing.T) {
 		h.runWith("owner-a", "session-a", "retexture_model", partCall(`"source_task_id":"@model1"`), partHistory(text, "", ""), chat.TurnOptions{})
 		if len(h.gateway.frozen) != 0 || len(h.config.Chat.Processing.PartAnswer.ConditionWords) != 1 {
 			t.Errorf("PAID %q, or changed the Catalog", text)
+		}
+	}
+}
+
+// A yes wanted before a later step leaves the one called before it alone.
+func TestAYesWantedBeforeALaterStepLeavesThisOne_1501(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		step, text string
+		runs       bool
+	}{
+		{"remesh", "给 @model1 减面，绑骨之前跟我确认", true}, {"remesh", "给 @model1 减面，换贴图之前跟我确认", true}, {"rigging", "给 @model1 绑骨，减面之前跟我确认", true},
+		{"remesh", "给 @model1 减面，减面之前跟我确认", false}, {"remesh", "给 @model1 绑骨，减面之前跟我确认", false}, {"rigging", "给 @model1 减面，绑骨之前跟我确认", false},
+		{"remesh", "给 @model1 减面，做之前跟我确认", false}, {"remesh", "给 @model1 减面，绑骨之前跟我确认，再减面", false},
+	} {
+		h := splitHarness(t)
+		result, _ := h.runWith("owner-a", "session-a", "process_model", `{"step":"`+test.step+`","offering_id":"meshy/processing/`+test.step+`","source_task_id":"@model1"}`, partHistory(test.text, "", ""), chat.TurnOptions{})
+		if ran := len(h.gateway.frozen) == 1; ran != test.runs {
+			t.Errorf("%s, %q: paid %v, want %v: %s", test.step, test.text, ran, test.runs, result.Error)
 		}
 	}
 }

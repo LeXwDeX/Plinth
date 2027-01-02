@@ -420,6 +420,8 @@ func (executor *Executor) agreesAfter(text, asked string) bool {
 			agreed = false
 		case hasWord(clause, yes) && executor.madeOf(clause, yes, known):
 			agreed = true
+		case executor.saysHow(clause):
+			agreed = true // "有点贵，别用金色".
 		case executor.asksAgain(clause):
 			// "太贵了，绑骨吧" asks for that step, not for the one the price was about.
 			if _, step := firstWord(clause, executor.requestSteps()); step == "" || !executor.anotherStep(step, asked) {
@@ -428,6 +430,15 @@ func (executor *Executor) agreesAfter(text, asked string) bool {
 		}
 	}
 	return agreed
+}
+
+// saysHow reports a clause that only rules out a look.
+func (executor *Executor) saysHow(clause string) bool {
+	at, negation := firstWord(clause, executor.partNegations())
+	if at != 0 {
+		return false
+	}
+	return executor.refusesLook(negation, clause[len(negation):]) || (negation == "别用" || negation == "不用") && executor.isLook(clause[len(negation):])
 }
 
 // refusesStep reports a no to the step itself: "那就不换", "不做这个了", "不换贴图",

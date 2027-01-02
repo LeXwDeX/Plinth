@@ -2,6 +2,7 @@ package generationtool
 
 import (
 	"context"
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -43,6 +44,8 @@ var (
 	priceKnown = regexp.MustCompile(`已经|知道|清楚`)
 	// amountOf is a number of credits written with a counter.
 	amountOf = regexp.MustCompile(`[0-9]+\s*个\s*(?:积分|点数)`)
+	// stepWords are the words for the steps of process_model that a later one may follow.
+	stepWords = map[string]*regexp.Regexp{"remesh": regexp.MustCompile(`减面|重拓扑|remesh|decimat`), "rigging": regexp.MustCompile(`绑骨|\brig`)}
 	// targetBefore is a part or a model right before a "、".
 	targetBefore = regexp.MustCompile(`(?:@[a-z]+[0-9]*(?:\s*#\s*[0-9]+)?|[0-9]+)\s*[号个]?\s*$`)
 )
@@ -63,14 +66,28 @@ func (executor *Executor) withdrawnQuestion(ctx context.Context, command chat.To
 }
 
 // calledModel is how a lower-case text may name the model a step is called on,
-// and whether that step is a texture.
+// and the words for that step; nil for one that no words are known for.
 type calledModel struct {
 	handle, version string
-	texture         bool
+	names           func(string) bool
+}
+
+// stepNames tells the words for the step a call is for from those for others.
+func (executor *Executor) stepNames(command chat.ToolCommand) func(string) bool {
+	if command.Call.Name == "retexture_model" {
+		return executor.asksTexture
+	}
+	var call struct {
+		Step string `json:"step"`
+	}
+	if json.Unmarshal(command.Call.Arguments, &call) != nil || stepWords[call.Step] == nil {
+		return nil
+	}
+	return stepWords[call.Step].MatchString
 }
 
 func (executor *Executor) stepModel(ctx context.Context, command chat.ToolCommand, id generation.TaskID, text string) calledModel {
-	model := calledModel{handle: strings.ToLower(handleOf(command, id)), texture: command.Call.Name == "retexture_model"}
+	model := calledModel{handle: strings.ToLower(handleOf(command, id)), names: executor.stepNames(command)}
 	if versionTarget.MatchString(strings.ToLower(text)) {
 		model.version = executor.versionLabels(ctx, command.OwnerID, command.SessionID)[id]
 	}
@@ -156,7 +173,7 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		earlier := whole[:start]
 		another := executor.namesAnotherTarget(clause, model, part)
 		// "减面前跟我确认，再换贴图" goes back to the texture after the yes.
-		resumes := strings.Contains(text, "换") || executor.asksTexture(text)
+		resumes := strings.Contains(text, "换") || executor.asksTexture(text) || model.names != nil && model.names(text)
 		if !another && (resumes || !executor.aboutLaterStep(clause, earlier, model)) && executor.waitsForAYes(clause, resumes) {
 			return true
 		}
@@ -235,11 +252,11 @@ func (executor *Executor) namesAnotherTarget(clause string, model calledModel, p
 	return len(numbers) > 0 && !slices.ContainsFunc(numbers, func(mention numberMention) bool { return mention.number == part })
 }
 
-// aboutLaterStep reports a clause about a step behind the texture that is
-// called and asked for before it: "换贴图，绑骨之前跟我确认".
+// aboutLaterStep reports a clause about a step behind the one that is called
+// and asked for before it: "换贴图，绑骨之前跟我确认".
 func (executor *Executor) aboutLaterStep(clause, earlier string, model calledModel) bool {
 	_, step := firstWord(clause, executor.requestSteps())
-	return model.texture && step != "" && executor.asksTexture(earlier) && !executor.asksTexture(clause) && executor.anotherStep(step, earlier)
+	return model.names != nil && step != "" && model.names(earlier) && !model.names(clause) && executor.anotherStep(step, earlier)
 }
 
 // asksTexture reports a text that names a texture in any of the ways to ask for one.
