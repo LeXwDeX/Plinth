@@ -41,6 +41,8 @@ var (
 	notBefore = regexp.MustCompile(`(?:下班|今天|今晚|明天|明早|明晚|后天|晚上|中午|周末|月底|(?:周|星期)[一二三四五六日天]|[0-9]\s*点)(?:之|以)?前[^前]*$|(?:按|按照|照|照着|像|你)\s*(?:之|以)前[^前]*$`)
 	// seenAfter is what comes before a look at the result: "做完", "换好了就", "结果".
 	seenAfter = regexp.MustCompile(`(?:完|完成|(?:^|[^最])好|后|然后|结果|效果|成品)\s*了?\s*就?\s*$`)
+	// allDone is the whole request being done, not a step or a preview of it ("减完", "预览做完").
+	allDone = regexp.MustCompile(`^\s*(?:(?:做|弄|换|贴)完|完成)\s*了?\s*(?:之|以)?后?\s*$`)
 	// priceKnown is a price the person says they have.
 	priceKnown = regexp.MustCompile(`已经|知道|清楚`)
 	// amountOf is a number of credits written with a counter.
@@ -159,7 +161,7 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		another := executor.namesAnotherTarget(clause, model, part)
 		// "减面前跟我确认，再换贴图" goes back to the texture after the yes.
 		resumes := strings.Contains(text, "换") || executor.asksTexture(text)
-		if !another && (resumes || !executor.aboutLaterStep(clause, earlier, model)) && executor.waitsToBeSeen(clause, strings.Trim(text, clauseEnds+" 谢了") == "", first, resumes, hasWord(text, executor.requestSteps()) || strings.ContainsAny(text, "再才继等先")) {
+		if !another && (resumes || !executor.aboutLaterStep(clause, earlier, model)) && executor.waitsToBeSeen(clause, strings.Trim(text, clauseEnds+" 谢了") == "", first, resumes, hasWord(text, executor.requestSteps()) || strings.ContainsAny(text, "再才继等先就接下") || executor.asksTwoSteps(earlier)) {
 			return true
 		}
 		opens := executor.holds(clause, words.ConditionWords, earlier, false, !another)
@@ -257,10 +259,13 @@ func (executor *Executor) asksTexture(text string) bool {
 func (executor *Executor) waitsToBeSeen(clause string, last, first, resumes, more bool) bool {
 	words := executor.chat.Processing.PartAnswer
 	if lead, watched, waits := strings.Cut(clause, "等我"); waits && slices.Contains(words.WatchWords, watched) {
+		if askFreed.MatchString(lead) {
+			return false // "不用等我回来看".
+		}
 		// "动手必须等我回来看" says when to start, "做完等我看效果，颜色用蓝色" looks at the result.
 		did := strings.TrimRight(lead, " 吧")
 		result := did == "" || endsWith(did, executor.requestSteps()) || seenAfter.MatchString(did)
-		return !result || !last && (resumes || more || !strings.Contains(lead, "完")) || strings.ContainsAny(lead, "先必须得要才") || strings.Contains(lead, "动手") || strings.Contains(lead, "开始") || strings.Contains(lead, "费") || strings.Contains(clause, "前") || !first && hasWord(clause, executor.requestSteps())
+		return !result || !last && (resumes || more || !allDone.MatchString(lead)) || strings.ContainsAny(lead, "先必须得要才") || strings.Contains(lead, "动手") || strings.Contains(lead, "开始") || strings.Contains(lead, "费") || strings.Contains(clause, "前") || !first && hasWord(clause, executor.requestSteps())
 	}
 	at, tell := firstWord(clause, words.TellWords)
 	if at < 0 {
@@ -374,6 +379,14 @@ func (executor *Executor) anotherStep(step, earlier string) bool {
 		return false
 	}
 	return !containsWord(earlier, step) && !(texture(step) && texture(earlier))
+}
+
+// asksTwoSteps reports a text that asks for more than one step ("减面然后换贴图").
+func (executor *Executor) asksTwoSteps(text string) bool {
+	_, first := firstWord(text, executor.requestSteps())
+	return slices.ContainsFunc(executor.requestSteps(), func(step string) bool {
+		return containsWord(text, step) && executor.anotherStep(step, first)
+	})
 }
 
 // asksAgain reports a clause that asks for the step once more or picks its
