@@ -275,7 +275,7 @@ func (r *acceptanceTestRig) finish(t *testing.T, id generation.TaskID) generatio
 }
 func (r *acceptanceTestRig) tick(t *testing.T) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(r.ctx, time.Minute)
+	ctx, cancel := context.WithTimeout(r.ctx, 5*time.Minute)
 	defer cancel()
 	r.store.cancel = cancel
 	defer func() { r.store.cancel = nil }()
@@ -317,7 +317,7 @@ func (r *acceptanceTestRig) get(t *testing.T, id string) processing.Plan {
 }
 
 func TestAcceptanceRealGatewayRecoveryTransitions(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	for _, fault := range []string{"submit_response_lost", "submit_before_acceptance", "prepare_unavailable"} {
 		t.Run(fault, func(t *testing.T) {
 			r := newAcceptanceTestRig(t)
@@ -390,7 +390,7 @@ func TestAcceptanceRealGatewayRecoveryTransitions(t *testing.T) {
 }
 
 func TestAcceptanceDefinitiveStartRetryAndScope(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	r := newAcceptanceTestRig(t)
 	p := r.create(t, "rigging_start_failed")
 	r.tick(t)

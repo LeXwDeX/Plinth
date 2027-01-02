@@ -139,7 +139,7 @@ func (executor *Executor) sourceConfirmation(ctx context.Context, command chat.T
 		// The answer settles the part that was asked about, not the whole model
 		// or another part (#1466). A no agrees to neither (#1467).
 		answer, refused := command.History[latest].Content, executor.refusedParts(ctx, command, latest, source)
-		no := executor.refuses(ctx, command, answer)
+		no := executor.refuses(ctx, command, answer, source.ID, part)
 		if !no && slices.Contains(refused, part) || executor.choosesPart(ctx, command, answer, refused, part) {
 			return nil
 		}

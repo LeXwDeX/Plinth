@@ -448,7 +448,7 @@ func (executor *Executor) otherPart(ctx context.Context, command chat.ToolComman
 		}
 		// The option they picked may write the part in its description only.
 		if meant, _ = executor.partsWritten(ctx, command, source, executor.pickedOptionText(ctx, command)); len(meant) == 0 {
-			if meant = executor.refusedParts(ctx, command, latest, source); len(meant) > 0 && executor.refuses(ctx, command, text) {
+			if meant = executor.refusedParts(ctx, command, latest, source); len(meant) > 0 && executor.refuses(ctx, command, text, source.ID, executor.callPart(command, arguments, source)) {
 				return "" // They meant none of those: partQuestion asks.
 			}
 		}
@@ -600,7 +600,7 @@ func (executor *Executor) panelPartQuestion(ctx context.Context, command chat.To
 	unclear := left > 1 && left < len(parts) && all != partPicked && !(proposed && part != parts[0].Ordinal) || asked && all == partNotPicked
 	// A file the Agent names after it asked, or one past the first, was chosen.
 	chosen := part != parts[0].Ordinal || named && asked
-	if picked || chosen && !other && !unclear && reads(part) != partNotPicked && !(asked && executor.refuses(ctx, command, text)) {
+	if picked || chosen && !other && !unclear && reads(part) != partNotPicked && !(asked && executor.refuses(ctx, command, text, source.ID, part)) {
 		return "", nil
 	}
 	files := make([]string, 0, len(parts))

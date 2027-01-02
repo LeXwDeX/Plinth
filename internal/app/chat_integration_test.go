@@ -22,7 +22,7 @@ import (
 )
 
 func TestMockChatAgentRunsHTTPTaskAndSSEToCompletion(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	root := t.TempDir()
 	application, err := New(Config{
 		Environment:               "development",
@@ -229,9 +229,10 @@ func TestMockChatAgentRunsHTTPTaskAndSSEToCompletion(t *testing.T) {
 // and shares them with the race tests of other packages, and the fixed 20 s
 // windows these tests used before ran out there. Three minutes ran out as well
 // once more tests ran in parallel (#1490): a turn that takes 45 s under -race on
-// that idle machine was still running on the saturated runner.
+// that idle machine was still running on the saturated runner. Eight minutes ran
+// out on slow cores once the tests of whole turns ran in parallel too (#1500).
 const (
-	chatWaitBudget = 8 * time.Minute
+	chatWaitBudget = 20 * time.Minute
 	// chatWaitPoll is kept coarse on purpose: a poll is a database read made
 	// while the CPU is the scarce resource, so a fast poll only slows the stack
 	// it is waiting for.
@@ -274,7 +275,7 @@ func openRawAppDatabase(t *testing.T, path string) *sql.DB {
 }
 
 func TestMockChatAgentAppliesSelectedSkillFromRuntimeCatalog(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	root := t.TempDir()
 	skillCatalogFile := filepath.Join(root, "configured-skills.json")
 	if err := os.WriteFile(skillCatalogFile, []byte(`{

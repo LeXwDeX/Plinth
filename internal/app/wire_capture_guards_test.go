@@ -97,6 +97,7 @@ func TestWireCaptureGuards(t *testing.T) {
 		{"missing frontend", func(m *wireCaptureManifest, _ map[string]string) { m.WebAssetsRoot = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			worktree, root, m, env := wireCaptureFixture(t)
 			tc.mutate(&m, env)
 			if _, err := wireCapturePrepareFixture(t, worktree, root, m, env); err == nil || strings.Contains(err.Error(), "abcdefg") {
@@ -234,6 +235,7 @@ func TestWireCaptureApplicationShutdownAndMissingHook(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		allowSlowShutdown(application)
 		ctx, cancel := context.WithCancel(context.Background())
 		timer := time.AfterFunc(100*time.Millisecond, cancel)
 		runErr := application.Run(ctx)

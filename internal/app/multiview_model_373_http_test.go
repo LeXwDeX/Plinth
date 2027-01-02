@@ -60,7 +60,7 @@ func (f *multiviewHTTP) storedMessages() int {
 // of that turn: the step is prepared on it, the Agent is not refused, and the
 // session's lock is left as it was.
 func TestMultiviewRequestRunsOnTheModelOfThePanelWhateverTheSessionLocked(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	f := newMultiviewHTTP(t)
 	f.lockModel3D("rodin-gen-2.5")
 	frontID, frontURL := f.upload("front.png", 20)

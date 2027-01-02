@@ -6488,6 +6488,9 @@ type ChatProcessingSchema struct {
 	// FirstPartOnly ({source}, {part}) is added to the result of a free step on a
 	// whole split model: it took the first part's file (#1476). Empty adds none.
 	FirstPartOnly string `json:"first_part_only,omitempty"`
+	// MergeWhole ({source}, {parts}) hands a merge of a whole split model back once
+	// when the person's words mention parts or part numbers (#1500). "" disables it.
+	MergeWhole string `json:"merge_whole,omitempty"`
 	// PartAnswer are the words by which an answer picks or declines a part or
 	// refuses a proposed model (#1475, #1467). Absent, only numbers and handles count.
 	PartAnswer ChatPartAnswerWords `json:"part_answer,omitzero"`

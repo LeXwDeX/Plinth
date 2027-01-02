@@ -3,7 +3,6 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
-	"slices"
 )
 
 // retiredCatalogFields are Catalog keys a release took out of the Product
@@ -104,9 +103,7 @@ var retiredCatalogFields = [][]string{
 // that names none of them is returned as it is, unparsed; one that is not the
 // expected shape is also left alone, for the strict decode to report.
 func dropRetiredFields(document []byte) []byte {
-	if !slices.ContainsFunc(retiredCatalogFields, func(path []string) bool {
-		return bytes.Contains(document, []byte(`"`+path[len(path)-1]+`"`))
-	}) {
+	if !namesRetiredField(document) {
 		return document
 	}
 	for _, path := range retiredCatalogFields {
@@ -115,6 +112,33 @@ func dropRetiredFields(document []byte) []byte {
 		}
 	}
 	return document
+}
+
+// retiredFieldNames are the last keys of retiredCatalogFields.
+var retiredFieldNames = func() map[string]bool {
+	names := make(map[string]bool, len(retiredCatalogFields))
+	for _, path := range retiredCatalogFields {
+		names[path[len(path)-1]] = true
+	}
+	return names
+}()
+
+// namesRetiredField reports a retired key anywhere between two quotes. It reads
+// the document once, not once per key: the built-in one has over a megabyte,
+// and the search for each key took most of the time of Load (#1500).
+func namesRetiredField(document []byte) bool {
+	for start := bytes.IndexByte(document, '"'); start >= 0; {
+		rest := document[start+1:]
+		length := bytes.IndexByte(rest, '"')
+		if length < 0 {
+			return false
+		}
+		if retiredFieldNames[string(rest[:length])] {
+			return true
+		}
+		start += 1 + length
+	}
+	return false
 }
 
 // dropRetiredField removes one path from an object. Only the objects along a

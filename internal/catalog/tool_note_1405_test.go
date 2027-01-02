@@ -10,6 +10,7 @@ import (
 // #1405: a spelling a copied tool note is found by must have text on both sides
 // of its one {tools}, or it would remove ordinary words of a reply.
 func TestToolCallNoteEchoesNeedTextAroundTheToolNames_1405(t *testing.T) {
+	t.Parallel()
 	validate := func(change func(*catalog.ApplicationSchema)) error {
 		loaded, err := catalog.LoadDefault()
 		if err != nil {

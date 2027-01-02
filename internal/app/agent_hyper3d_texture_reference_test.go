@@ -25,7 +25,7 @@ import (
 // is prepared (nothing executed, nothing paid) with the picture as the
 // required reference image and the model file as the source.
 func TestAgentToolSubmitsHyper3DTextureWithTheChatImageAndModel(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	root := t.TempDir()
 	application, err := New(Config{
 		Environment:               "development",
@@ -50,7 +50,7 @@ func TestAgentToolSubmitsHyper3DTextureWithTheChatImageAndModel(t *testing.T) {
 	runCtx, cancel := context.WithCancel(context.Background())
 	generationDone := make(chan error, 1)
 	go func() {
-		generationDone <- application.generation.Run(runCtx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 10})
+		generationDone <- application.generation.Run(runCtx, generation.CoordinatorConfig{PollEvery: 50 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 10})
 	}()
 	agentDone := make(chan error, 1)
 	go func() { agentDone <- application.chatAgent.Run(runCtx) }()
@@ -97,7 +97,7 @@ func TestAgentToolSubmitsHyper3DTextureWithTheChatImageAndModel(t *testing.T) {
 	database := openRawAppDatabase(t, filepath.Join(root, "art-ai.db"))
 	waitTurns := func(want int) {
 		t.Helper()
-		deadline := time.Now().Add(5 * time.Minute)
+		deadline := time.Now().Add(chatWaitBudget)
 		for time.Now().Before(deadline) {
 			var done, open int
 			_ = database.QueryRow(`SELECT COUNT(*) FROM go_chat_turns WHERE session_id=? AND state IN (?,?)`, session.ID,

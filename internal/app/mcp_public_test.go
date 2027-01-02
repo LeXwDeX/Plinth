@@ -75,6 +75,13 @@ func mcpTestApplication(t *testing.T, address string, rewrite func(string) strin
 	return application, logs
 }
 
+// allowSlowShutdown raises the Schema's 10 seconds for a shutdown, for a test
+// that checks the error Run returns while other tests share the CPU (#1500). It
+// stays below the five minutes those tests wait for Run.
+func allowSlowShutdown(application *Application) {
+	application.schema.Runtime.HTTP.ShutdownTimeoutSeconds = 240
+}
+
 // The listener needs both the Product Schema's enabled flag and an address in
 // the runtime configuration; with either missing nothing listens.
 func TestMCPListenerNeedsTheSchemaAndAnAddress(t *testing.T) {
@@ -244,7 +251,7 @@ func TestMCPListenAddressComesFromTheRuntimeSetting(t *testing.T) {
 // second listener and on nothing else, the listener serves no page and no web
 // API, and shutting the process down closes both.
 func TestMCPListenerRunsBesideTheMainServer(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	application, _ := mcpTestApplication(t, "127.0.0.1:0", nil)
 	main := application.server.Handler
 
@@ -282,6 +289,7 @@ func TestMCPListenerRunsBesideTheMainServer(t *testing.T) {
 		t.Fatalf("the main server answers /mcp: %d %s", mcpOnMain.Code, mcpOnMain.Body.String())
 	}
 
+	allowSlowShutdown(application)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- application.Run(ctx) }()
@@ -292,7 +300,7 @@ func TestMCPListenerRunsBesideTheMainServer(t *testing.T) {
 			if err != nil {
 				t.Errorf("Run returned %v after the shutdown", err)
 			}
-		case <-time.After(time.Minute):
+		case <-time.After(5 * time.Minute):
 			t.Error("Run did not return after the shutdown")
 		}
 	}()
@@ -304,7 +312,7 @@ func TestMCPListenerRunsBesideTheMainServer(t *testing.T) {
 		t.Fatalf("the listener did not bind: %q", address)
 	}
 	base := "http://" + address
-	client := &http.Client{Timeout: time.Minute}
+	client := &http.Client{Timeout: 5 * time.Minute}
 	get := func(path string) (int, string) {
 		response, err := client.Get(base + path)
 		if err != nil {
@@ -417,7 +425,7 @@ func (c *mcpTestClient) call(tool string, arguments map[string]any) map[string]a
 // model of it, polls the task to the end, lists its files and downloads their
 // bytes. No browser, no cookie, no web API route after the key was made.
 func TestMCPGenerationEndToEndWithOnlyAnAccessKey(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	application, _ := mcpTestApplication(t, "127.0.0.1:0", nil)
 	main := application.server.Handler
 	login := httptest.NewRecorder()
@@ -440,6 +448,7 @@ func TestMCPGenerationEndToEndWithOnlyAnAccessKey(t *testing.T) {
 		t.Fatalf("create key = %d %s", create.Code, create.Body.String())
 	}
 
+	allowSlowShutdown(application)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- application.Run(ctx) }()
@@ -450,7 +459,7 @@ func TestMCPGenerationEndToEndWithOnlyAnAccessKey(t *testing.T) {
 			if err != nil {
 				t.Errorf("Run returned %v after the shutdown", err)
 			}
-		case <-time.After(time.Minute):
+		case <-time.After(5 * time.Minute):
 			t.Error("Run did not return after the shutdown")
 		}
 	}()
@@ -461,7 +470,7 @@ func TestMCPGenerationEndToEndWithOnlyAnAccessKey(t *testing.T) {
 	if address == "" {
 		t.Fatal("the listener did not bind")
 	}
-	client := &mcpTestClient{t: t, base: "http://" + address, key: created.Key, client: &http.Client{Timeout: time.Minute}}
+	client := &mcpTestClient{t: t, base: "http://" + address, key: created.Key, client: &http.Client{Timeout: 5 * time.Minute}}
 
 	picture := image.NewRGBA(image.Rect(0, 0, 128, 128))
 	for x := 0; x < 128; x++ {

@@ -208,7 +208,7 @@ func (h *autoPay) scan() (processing.Plan, bool) {
 // advance runs the plan worker until the plan was looked at once.
 func (h *autoPay) advance(id string) processing.Plan {
 	h.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	h.repo.cancel = cancel
 	if err := h.plans.Run(ctx); err != nil {
@@ -228,7 +228,7 @@ func (h *autoPay) advance(id string) processing.Plan {
 // Item 24: the automatic plan is made, then a direct conversion of the same
 // format is submitted, and the plan waits in the queue over a restart.
 func TestQueuedAutomaticPlanAfterADirectConversion1345(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		end  func(*autoPay, generation.TaskID)
 		pays bool
@@ -297,7 +297,7 @@ func (h *autoPay) deleteAs(id generation.TaskID, capability generation.Capabilit
 // A queued automatic plan whose model the person deleted ends: it would
 // otherwise take one of the platform's few slots for good.
 func TestQueuedAutomaticPlanOfADeletedModelEnds1345(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	h := newAutoPay1345(t)
 	plan, made := h.scan()
 	if !made {

@@ -134,7 +134,7 @@ func (a *cancelApp1444) open() {
 		return func() { cancel(); <-done }
 	}
 	stopKernel := run(func(ctx context.Context) {
-		_ = application.generation.Run(ctx, generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 1, Concurrency: 1})
+		_ = application.generation.Run(ctx, generation.CoordinatorConfig{PollEvery: 50 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 1, Concurrency: 1})
 	})
 	stopChat := sync.OnceFunc(run(func(ctx context.Context) { _ = application.chatAgent.Run(ctx) }))
 	a.stopChat = stopChat

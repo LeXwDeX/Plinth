@@ -3,12 +3,14 @@ package generationtool
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/LeXwDeX/Plinth/internal/catalog"
 	"github.com/LeXwDeX/Plinth/internal/chat"
 	"github.com/LeXwDeX/Plinth/internal/generation"
 )
@@ -48,10 +50,66 @@ var (
 	latinWord    = regexp.MustCompile(`[a-z']+`)
 )
 
+// plainMarks writes the marks and the traditional characters of the words these
+// readings use as the Catalog does ("先別", "多少錢", #1501).
+var plainMarks = strings.NewReplacer("’", "'", "＃", "#",
+	"別", "别", "錢", "钱", "價", "价", "費", "费", "確", "确", "認", "认", "報", "报", "謝", "谢", "還", "还", "慮", "虑", "讓", "让",
+	"換", "换", "貼", "贴", "圖", "图", "積", "积", "點", "点", "貴", "贵", "號", "号", "個", "个", "給", "给", "這", "这", "幾", "几",
+	"動", "动", "綁", "绑", "減", "减", "須", "须", "沒", "没", "決", "决", "問", "问", "說", "说", "訴", "诉", "時", "时", "後", "后",
+	"稍候", "稍等", "開", "开", "暫", "暂", "緩", "缓", "為", "为", "無", "无", "論", "论", "關", "关", "係", "系", "聲", "声", "會", "会",
+	"屬", "属", "紋", "纹", "顏", "颜", "藍", "蓝", "綠", "绿", "夠", "够", "嗎", "吗", "預", "预", "餘", "余", "額", "额", "準", "准", "紅", "红", "銀", "银", "頭", "头", "條", "条", "過", "过", "來", "来",
+	"丟", "丢", "麼", "么", "們", "们", "體", "体", "劃", "划", "勢", "势", "單", "单", "發", "发", "變", "变", "響", "响", "壞", "坏", "塊", "块", "處", "处", "對", "对",
+	"將", "将", "態", "态", "總", "总", "執", "执", "撲", "扑", "損", "损", "構", "构", "標", "标", "樣", "样", "澤", "泽", "淺", "浅", "煩", "烦", "狀", "状", "現", "现",
+	"畫", "画", "種", "种", "纖", "纤", "約", "约", "線", "线", "組", "组", "細", "细", "經", "经", "絨", "绒", "結", "结", "維", "维", "綢", "绸", "膩", "腻", "艷", "艳",
+	"節", "节", "覺", "觉", "記", "记", "許", "许", "話", "话", "請", "请", "調", "调", "謂", "谓", "講", "讲", "質", "质", "輪", "轮", "運", "运", "跡", "迹", "選", "选",
+	"鋼", "钢", "鈕", "钮", "銅", "铜", "鏽", "锈", "銹", "锈", "鍵", "键", "長", "长", "隨", "随", "難", "难", "顆", "颗", "題", "题", "鮮", "鲜", "黃", "黄", "絲", "丝",
+	"醜", "丑", "著", "着", "與", "与", "數", "数")
+
+// plainWords adds to the words of a Catalog how answerText writes them, so that
+// "等我確認" in a custom one still matches.
+func plainWords(words []string) []string {
+	plain := slices.Clone(words)
+	for _, word := range words {
+		if written := plainMarks.Replace(strings.ToLower(word)); written != strings.ToLower(word) && !slices.Contains(plain, written) {
+			plain = append(plain, written)
+		}
+	}
+	return plain
+}
+
+// plainChat is the schema with plainWords for the lists answerText is read with.
+func plainChat(schema catalog.ChatSchema) catalog.ChatSchema {
+	schema.Processing.ModelStepWords = plainWords(schema.Processing.ModelStepWords)
+	plainLists(reflect.ValueOf(&schema.Processing.PartAnswer).Elem())
+	return schema
+}
+
+// plainLists is plainWords for every list of a struct of word lists.
+func plainLists(lists reflect.Value) {
+	for index := range lists.NumField() {
+		switch field := lists.Field(index); field.Kind() {
+		case reflect.Struct:
+			plainLists(field)
+		case reflect.Slice:
+			if words, isWords := field.Interface().([]string); isWords {
+				field.Set(reflect.ValueOf(plainWords(words)))
+			}
+		case reflect.Map:
+			if steps, isSteps := field.Interface().(map[string][]string); isSteps {
+				plain := make(map[string][]string, len(steps))
+				for step, words := range steps {
+					plain[step] = plainWords(words)
+				}
+				field.Set(reflect.ValueOf(plain))
+			}
+		}
+	}
+}
+
 // answerText is a lower-case text with Chinese part numbers in digits ("第一个",
 // "三号"); "一个" counts something and stays.
 func answerText(text string) string {
-	text = strings.NewReplacer("’", "'", "＃", "#").Replace(strings.ToLower(text))
+	text = plainMarks.Replace(strings.ToLower(text))
 	return chineseNumber.ReplaceAllStringFunc(text, func(found string) string {
 		return chineseDigits.ReplaceAllStringFunc(found, func(written string) string {
 			tens, units, ten := strings.Cut(written, "十")
@@ -227,6 +285,9 @@ func (executor *Executor) partDeclinedAt(text string, mention numberMention, nex
 		after, following = rest[:end], rest[end+size:]
 	}
 	has, clause := hasWord, before+" "+after
+	if executor.waivesPrice(clause) && executor.asksForAnother(clause, following, mention.number) {
+		return true // "3 号多少钱都行，2 号换贴图".
+	}
 	alone := next >= mention.end+len(after) // No other number is in this clause.
 	if has(clause, words.QuestionWords) && !executor.waivesPrice(clause) {
 		return !alone || !executor.asksStateOnly(before, after) || executor.declinedBefore(before, rest) || !executor.requested(following)
@@ -330,15 +391,116 @@ func (executor *Executor) isRefusal(clause string) bool {
 // refuses reports an answer that starts with a no ("不", "不用改，还是原来那个"):
 // it agrees to nothing the question proposed (#1467). A card's answer is an
 // option's label, not the person's own no.
-func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand, text string) bool {
+func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand, text string, source generation.TaskID, part int) bool {
 	text = strings.TrimSpace(answerText(text))
-	first := text
+	first, following := text, ""
 	if end := clauseEnd(text, clauseEnds); end >= 0 {
-		first = text[:end]
+		first, following = text[:end], text[end:]
+	}
+	if executor.isRefusal(first) && hasWord(first, executor.chat.Processing.PartAnswer.PriceRemarks) && executor.agreesAfter(following, executor.askedBefore(command), func(clause string) bool {
+		return executor.namesAnotherTarget(clause, calledModel{handle: strings.ToLower(handleOf(command, source))}, part)
+	}) {
+		return false
 	}
 	return (executor.isRefusal(first) || executor.refusesAll(first) || slices.ContainsFunc(executor.chat.Processing.PartAnswer.RefusalOpenings, func(opening string) bool {
 		return strings.HasPrefix(text, strings.ToLower(opening))
 	})) && !executor.answersCard(ctx, command)
+}
+
+// agreesAfter reports a yes, or the request once more, behind a remark on the
+// price: "有点贵，不过换吧". A question ("太贵了，可以吗？") or a later no is none;
+// one about another model or part ("换吧，2 号多少钱？") changes nothing.
+func (executor *Executor) agreesAfter(text, asked string, another func(string) bool) bool {
+	yes := executor.chat.Processing.PartAnswer.AgreeWords
+	known := append(slices.Clone(executor.chat.Processing.PartAnswer.LeadWords), "但", "但是", "不过", "还是", "也", "吧", "了", "我", "付费", "扣费", "but")
+	agreed := false
+	for text != "" {
+		clause, asks := text, false
+		if end := clauseEnd(text, clauseEnds); end >= 0 {
+			mark, size := utf8.DecodeRuneInString(text[end:])
+			clause, text, asks = text[:end], text[end+size:], mark == '？' || mark == '?'
+		} else {
+			text = ""
+		}
+		clause = strings.TrimSpace(clause)
+		if another(clause) || unhurried(clause) || otherTargets.MatchString(clause) {
+			continue // "其他的不用" declines the others only.
+		}
+		if agreed && (wishesCheaper.MatchString(clause) || asks && asksOutcome.MatchString(clause)) {
+			continue // "换吧，下次便宜点" and "换吧，要多久？" take nothing back.
+		}
+		if _, step := firstWord(clause, executor.requestSteps()); asks && step != "" && executor.anotherStep(step, asked) {
+			continue // "换贴图吧，绑骨多少钱？" asks about that step.
+		}
+		switch {
+		case asks || strings.Contains(clause, "便宜") || executor.isRefusal(clause) || executor.refusesStep(clause, asked):
+			agreed = false
+		case hasWord(clause, yes) && executor.madeOf(clause, yes, known):
+			agreed = true
+		case executor.saysHow(clause):
+			agreed = true // "有点贵，别用金色".
+		case executor.agreesToStep(clause, asked), delivery.MatchString(clause), asksLook.MatchString(clause):
+			agreed = true // "有点贵，就减面吧", "有点贵，尽快".
+		case executor.asksAgain(clause):
+			// "太贵了，绑骨吧" asks for that step, not for the one the price was about.
+			if _, step := firstWord(clause, executor.requestSteps()); step == "" || !executor.anotherStep(step, asked) {
+				agreed = true
+			}
+		}
+	}
+	return agreed
+}
+
+// unhurried reports "不急" on its own: no haste, not a no to what was asked for.
+func unhurried(clause string) bool {
+	return strings.TrimRight(clause, "吧啊呀哦啦呢的 ") == "不急"
+}
+
+// saysHow reports a clause that only asks for a look or rules one out.
+func (executor *Executor) saysHow(clause string) bool {
+	if executor.degreeOfLook(clause) || executor.isLook(clause) {
+		return true
+	}
+	if wanted, found := cutWord(clause, []string{"用", "要", "做成"}); found && executor.isLook(wanted) {
+		return true
+	}
+	at, negation := firstWord(clause, executor.partNegations())
+	if at != 0 {
+		return false
+	}
+	return executor.refusesLook(negation, clause[len(negation):]) || (negation == "别用" || negation == "不用") && executor.isLook(clause[len(negation):])
+}
+
+// refusesStep reports a no to the step itself: "那就不换", "不做这个了", "不换贴图",
+// not "别用金色", which says how to do it, nor "不要绑骨" when asked is for a texture.
+func (executor *Executor) refusesStep(clause, asked string) bool {
+	words := executor.chat.Processing.PartAnswer
+	at, negation := firstWord(clause, executor.partNegations())
+	if at < 0 {
+		return false
+	}
+	rest := clause[at+len(negation):]
+	if _, step := firstWord(rest, executor.requestSteps()); step != "" && executor.anotherStep(step, asked) {
+		return false
+	}
+	// "绑骨算了" is about that step, "绑骨可以贴图不要" is not.
+	if _, step := firstWord(clause[:at], executor.requestSteps()); step != "" && executor.anotherStep(step, asked) &&
+		executor.madeOf(clause[:at], []string{step}, words.LeadWords) {
+		return false
+	}
+	return executor.madeOf(rest, executor.requestSteps(), words.LeadWords, words.TailWords, []string{"了", "个"})
+}
+
+// askedBefore is the person's message before their latest one, as answerText.
+func (executor *Executor) askedBefore(command chat.ToolCommand) string {
+	latest := executor.latestUserIndex(command.History, len(command.History))
+	if latest < 0 {
+		return ""
+	}
+	if earlier := executor.latestUserIndex(command.History, latest); earlier >= 0 {
+		return answerText(command.History[earlier].Content)
+	}
+	return ""
 }
 
 // readsAll is what a text says about every part, read from the words that mean
@@ -466,7 +628,7 @@ func (executor *Executor) partQuestion(ctx context.Context, command chat.ToolCom
 		})
 		// A no to the question about a part is no yes to it nor to another one. One
 		// to the service the question named leaves the part agreed on.
-		if declined || len(asked) > 0 && executor.refuses(ctx, command, text) && !executor.choosesPart(ctx, command, text, asked, part) &&
+		if declined || len(asked) > 0 && executor.refuses(ctx, command, text, origin.ID, part) && !executor.choosesPart(ctx, command, text, asked, part) &&
 			!(slices.Contains(asked, part) && executor.changesService(command, latest, arguments)) {
 			return executor.fillText(command, texts.PartDeclined, "{source}", partName(handleOf(command, origin.ID), part))
 		}

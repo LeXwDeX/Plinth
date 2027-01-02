@@ -58,7 +58,7 @@ func newExtraCreditStack(t *testing.T) *extraCreditStack {
 	generationDone := make(chan error, 1)
 	go func() {
 		generationDone <- application.generation.Run(runCtx,
-			generation.CoordinatorConfig{PollEvery: 5 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 10})
+			generation.CoordinatorConfig{PollEvery: 50 * time.Millisecond, LeaseFor: 30 * time.Second, BatchSize: 10})
 	}()
 	agentDone := make(chan error, 1)
 	go func() { agentDone <- application.chatAgent.Run(runCtx) }()
@@ -109,7 +109,7 @@ func (s *extraCreditStack) ask(session, content string) {
 	if send.Code != http.StatusAccepted {
 		s.t.Fatalf("send = %d %s", send.Code, send.Body)
 	}
-	deadline := time.Now().Add(5 * time.Minute)
+	deadline := time.Now().Add(chatWaitBudget)
 	for time.Now().Before(deadline) {
 		var running int
 		if s.database.QueryRow(`SELECT COUNT(*) FROM go_chat_turns WHERE session_id=? AND state NOT IN (?, ?)`, session,
@@ -183,7 +183,7 @@ func (s *extraCreditStack) assistantTexts(session string) []string {
 // answered that the step was not submitted and the user must find a consent
 // checkbox. One approval card now carries the whole consent.
 func TestExtraExportFormatsAskForApprovalOnACardInManualMode(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	stack := newExtraCreditStack(t)
 	session := stack.newSession("manual")
 	stack.ask(session, extraCreditPrompt)
@@ -230,7 +230,7 @@ func TestExtraExportFormatsAskForApprovalOnACardInManualMode(t *testing.T) {
 	for range 3 {
 		stack.decide(card, executiongrant.Approve)
 	}
-	deadline := time.Now().Add(5 * time.Minute)
+	deadline := time.Now().Add(chatWaitBudget)
 	for stack.tasks(session) == 0 && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -264,7 +264,7 @@ func TestExtraExportFormatsAskForApprovalOnACardInManualMode(t *testing.T) {
 }
 
 func TestRefusingTheExtraCreditCardSubmitsNothingAndTheChatProposesAnAlternative(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	stack := newExtraCreditStack(t)
 	session := stack.newSession("manual")
 	stack.ask(session, extraCreditPrompt)
@@ -299,14 +299,14 @@ func TestRefusingTheExtraCreditCardSubmitsNothingAndTheChatProposesAnAlternative
 }
 
 func TestAutoModeApprovesTheExtraCreditsItselfAndShowsThemInTheCredits(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	stack := newExtraCreditStack(t)
 	session := stack.newSession("auto")
 	stack.ask(session, extraCreditPrompt)
 	if cards := stack.cards(session); len(cards) != 0 {
 		t.Fatalf("auto mode must not ask: %+v", cards)
 	}
-	deadline := time.Now().Add(5 * time.Minute)
+	deadline := time.Now().Add(chatWaitBudget)
 	for stack.tasks(session) == 0 && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -342,7 +342,7 @@ func TestAutoModeApprovesTheExtraCreditsItselfAndShowsThemInTheCredits(t *testin
 // the flag was hidden) cannot stop the card from appearing, and nothing is
 // charged before the person approves it.
 func TestTripoRequestWithNoPriorConsentShowsTheCardEvenWithStaleSessionSettings(t *testing.T) {
-	// Not parallel (#1490): it waits against a wall-clock limit that a saturated CPU can exhaust.
+	t.Parallel()
 	stack := newExtraCreditStack(t)
 	session := stack.newSession("manual")
 	put := appChatRequest(stack.application.server.Handler, http.MethodPut, "/api/v1/agent/params?scope="+session,

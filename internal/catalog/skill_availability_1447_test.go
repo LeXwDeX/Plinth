@@ -35,6 +35,7 @@ func loadEdited1447(t *testing.T, change func(application, skills map[string]any
 // #1447: a custom Catalog written before the new fields and messages still
 // loads; the reason is then empty and the instruction block uses the built-in text.
 func TestCatalogWithoutTheSkillAvailabilityFieldsLoads1447(t *testing.T) {
+	t.Parallel()
 	loaded, err := loadEdited1447(t, func(application, skills map[string]any) {
 		delete(skills, "instruction_directive_template")
 		delete(skills, "instruction_truncated_template")
@@ -77,6 +78,7 @@ func TestCatalogWithoutTheSkillAvailabilityFieldsLoads1447(t *testing.T) {
 
 // #1447: a wrong declaration is refused at load, not shown to people.
 func TestCatalogRefusesAnUnusableSkillAvailabilityDeclaration1447(t *testing.T) {
+	t.Parallel()
 	reason := func(id, text string) map[string]any { return map[string]any{"id": id, "reason": text} }
 	for name, test := range map[string]struct {
 		field string

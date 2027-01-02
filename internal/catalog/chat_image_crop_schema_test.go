@@ -20,6 +20,7 @@ func defaultImageCropSchema(t *testing.T) catalog.ApplicationSchema {
 // #331: the shipped Catalog declares the read-only crop tool, its parameters
 // and its bilingual refusal copy.
 func TestDefaultCatalogDeclaresImageCropContracts(t *testing.T) {
+	t.Parallel()
 	application := defaultImageCropSchema(t)
 	crop := application.Chat.ImageCrop
 	if crop.Tool != "crop_image_regions" {
@@ -119,6 +120,7 @@ func TestDefaultCatalogDeclaresImageCropContracts(t *testing.T) {
 // #331: the declaration is checked: the tool must exist as image.crop/READ and
 // every error code keeps its Schema copy and placeholders.
 func TestImageCropSchemaRejectsIncompleteDeclarations(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*catalog.ApplicationSchema) string{
 		"missing tool": func(application *catalog.ApplicationSchema) string {
 			application.Chat.ImageCrop.Tool = "missing_tool"

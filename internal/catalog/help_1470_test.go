@@ -7,6 +7,7 @@ import (
 )
 
 func TestHelpRouteIsOptionalAndItsOwnPage(t *testing.T) {
+	t.Parallel()
 	product, err := catalog.LoadDefault()
 	if err != nil {
 		t.Fatal(err)

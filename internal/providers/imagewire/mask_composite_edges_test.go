@@ -75,6 +75,7 @@ func wantSameOnBackdrop(t *testing.T, got, answer *image.NRGBA, tolerance int) {
 // size its soft edge comes back exactly, also when the answer is a few steps
 // off; a covering answer is resampled twice, so there it may only not be light.
 func TestMaskCompositeKeepsAnUntouchedSoftEdge(t *testing.T) {
+	t.Parallel()
 	bounds := image.Rect(0, 0, 2048, 1152)
 	base, mask := softDisc(bounds, image.Pt(1024, 576), 300, darkGrey), image.NewNRGBA(bounds)
 	for _, drift := range []int{0, 2} {
@@ -100,6 +101,7 @@ func TestMaskCompositeKeepsAnUntouchedSoftEdge(t *testing.T) {
 var coveringSizes = &schema.ImageSizeConstraint{MinPixels: 655360, MaxPixels: 8294400, MaxEdge: 3840, Multiple: 16, MaxRatio: 3}
 
 func TestMaskCompositeCoveringSizeKeepsAnUntouchedSoftEdgeDark(t *testing.T) {
+	t.Parallel()
 	bounds := image.Rect(0, 0, 2048, 1365)
 	base, mask := softDisc(bounds, image.Pt(1024, 682), 300, darkGrey), image.NewNRGBA(bounds)
 	flat, answer := laidOn(base, color.White), image.NewNRGBA(image.Rect(0, 0, 2064, 1376))
@@ -118,6 +120,7 @@ func TestMaskCompositeCoveringSizeKeepsAnUntouchedSoftEdgeDark(t *testing.T) {
 // #1352: a dark disc drawn where the reference is transparent gets its
 // antialiasing back as alpha, in its own colour.
 func TestMaskCompositeGivesANewOutlineItsAlpha(t *testing.T) {
+	t.Parallel()
 	bounds := image.Rect(0, 0, 400, 400)
 	for name, ink := range map[string]color.NRGBA{"grey": darkGrey, "red": compositeInk['r'], "light grey": {R: 200, G: 200, B: 200, A: 255}} {
 		want, mask := softDisc(bounds, image.Pt(200, 200), 120, ink), image.NewNRGBA(bounds)
@@ -180,6 +183,7 @@ func TestMaskCompositeKeepsLightContentOpaque(t *testing.T) {
 // A thin line has no inside to compare with, or hardly one: it keeps showing
 // what was answered and never disappears.
 func TestMaskCompositeKeepsThinLines(t *testing.T) {
+	t.Parallel()
 	bounds := image.Rect(0, 0, 200, 200)
 	for _, width := range []float64{1, 1.5, 2, 3} {
 		for _, slope := range []float64{0, 0.3, 1} {
@@ -207,6 +211,7 @@ func TestMaskCompositeKeepsThinLines(t *testing.T) {
 // A soft edge under a new drawing is not mistaken for an untouched one where
 // its colour happens to be the drawing's: that would be a hole in it.
 func TestMaskCompositeWritesNoOldEdgeIntoANewDrawing(t *testing.T) {
+	t.Parallel()
 	bounds := image.Rect(0, 0, 200, 200)
 	base := softDisc(bounds, image.Pt(100, 100), 40, darkGrey)
 	for level := 100; level <= 240; level += 5 {
@@ -283,6 +288,7 @@ func shifted(picture *image.NRGBA, offset, noise int) *image.NRGBA {
 // A pale card over a part of a shadow has no hole where the colours meet, the
 // steep shadow and the slow one, whether all is selected or the card alone.
 func TestMaskCompositeOfACardOverAPartOfAShadow(t *testing.T) {
+	t.Parallel()
 	bounds := image.Rect(0, 0, 500, 500)
 	card := image.Rect(250, 20, 480, 480)
 	alone := laidOn(image.NewNRGBA(bounds), color.Black)
@@ -319,6 +325,7 @@ func TestMaskCompositeOfACardOverAPartOfAShadow(t *testing.T) {
 // straight shadow, has no hole either: what lies beyond the card, untouched, does
 // not speak for it. The pane itself comes back beside it.
 func TestMaskCompositeOfACardOnAnEvenPane(t *testing.T) {
+	t.Parallel()
 	bounds := image.Rect(0, 0, 400, 400)
 	pane, straight := image.NewNRGBA(bounds), image.NewNRGBA(bounds)
 	for y := 100; y < 300; y++ {
@@ -374,6 +381,7 @@ func TestMaskCompositeOfACardOnAnEvenPane(t *testing.T) {
 // the two colours meet: the untouched shadow on both sides does not speak for it.
 // What may be left is where the shadow under the bar is no more than a few steps off.
 func TestMaskCompositeOfABarAcrossAShadow(t *testing.T) {
+	t.Parallel()
 	bounds := image.Rect(0, 0, 400, 400)
 	shadow := image.NewNRGBA(bounds)
 	for y := 100; y < 300; y++ {
@@ -406,6 +414,7 @@ func TestMaskCompositeOfABarAcrossAShadow(t *testing.T) {
 
 // A shadow left alone comes back although the answer is lighter or noisy.
 func TestMaskCompositeKeepsAShadowThatCameBackOff(t *testing.T) {
+	t.Parallel()
 	bounds := image.Rect(0, 0, 500, 500)
 	for _, radius := range []float64{60, 240} {
 		shadow := roundShadow(bounds, image.Pt(250, 250), 102, radius)

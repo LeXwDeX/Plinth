@@ -80,6 +80,7 @@ func TestTurnEndReasonsAreOptional(t *testing.T) {
 
 // Once declared, every reason needs a value and no two share one.
 func TestTurnEndReasonsAreNeverPartialOrRepeated(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		mutate func(*catalog.ChatTurnEndReasonsSchema)
 		want   string

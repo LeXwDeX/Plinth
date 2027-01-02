@@ -107,6 +107,7 @@ func TestAuthoredParameterProfileSnapshotsAreRejected(t *testing.T) {
 	}
 }
 func TestMeshyModelProfileFreezesExactReference(t *testing.T) {
+	t.Parallel()
 	c, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

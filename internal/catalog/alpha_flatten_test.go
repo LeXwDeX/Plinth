@@ -114,6 +114,7 @@ func TestAlphaFlattenRejectsInvalidDeclarations(t *testing.T) {
 }
 
 func TestCanvasArtboardBackgroundIsTransparentAndValidated(t *testing.T) {
+	t.Parallel()
 	taskCatalog, err := LoadDefault()
 	if err != nil {
 		t.Fatal(err)

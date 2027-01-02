@@ -272,7 +272,7 @@ func New(config Config) (*Executor, error) {
 		pictureReader: config.PictureReader,
 		selfChecks:    config.SelfChecks,
 		inputAsset:    config.InputAssetRoute,
-		chat:          config.Chat,
+		chat:          plainChat(config.Chat),
 		project:       config.Project,
 		stepPolicy:    config.StepPolicy,
 		texts:         config.Texts,

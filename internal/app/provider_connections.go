@@ -37,6 +37,9 @@ import (
 	"github.com/LeXwDeX/Plinth/internal/providers/upstreampool"
 )
 
+// mockLatency is how long the mock Provider takes; TestMain shortens it.
+var mockLatency = mock.DevelopmentOptions
+
 // registerProviders 是 Provider 注册的唯一入口。本地协议在 live/mock 均使用真实
 // 转换器且不需要凭据；缺少存储时不公开本地路由。其他协议在 mock 使用模拟端口，
 // live 按声明凭据与能力注册。
@@ -94,7 +97,7 @@ func registerProvidersWithTransport(
 		}
 	}
 	if config.ProviderMode == "mock" {
-		options := mock.DevelopmentOptions()
+		options := mockLatency()
 		options.Inputs = inputs
 		adapter := mock.NewWithOptions(options)
 		seen := map[string]struct{}{}

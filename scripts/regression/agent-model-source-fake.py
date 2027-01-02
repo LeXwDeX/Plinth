@@ -279,7 +279,7 @@ def part(api, r):
     s.say(wood, retexture("@model2#2"), **s.select(0))
     new = s.say("不，", retexture("@model2#2"), **s.select(0))
     r.check("1467 答「不」：不执行", not new, s.answer[:300])
-    s.say("把 @model2 的部件合并回去", call("process_model", step="model-merge", source_assets=["@model2"]))
+    s.say("把 @model2 的全部部件合并回去", call("process_model", step="model-merge", source_assets=["@model2"]))
     merged = [t["state"] for t in tasks(api, s.sid) if t["capability"] == "model-merge"]
     r.check("1473 用句柄合并拆分结果", merged == ["SUCCEEDED"], f"{merged} {s.answer[:300]}")
 
