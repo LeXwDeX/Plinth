@@ -48,10 +48,25 @@ var (
 	latinWord    = regexp.MustCompile(`[a-z']+`)
 )
 
+// plainMarks writes the marks and the traditional characters of the words these
+// readings use as the Catalog does ("先別", "多少錢", #1501).
+var plainMarks = strings.NewReplacer("’", "'", "＃", "#",
+	"別", "别", "錢", "钱", "價", "价", "費", "费", "確", "确", "認", "认", "報", "报", "謝", "谢", "還", "还", "慮", "虑", "讓", "让",
+	"換", "换", "貼", "贴", "圖", "图", "積", "积", "點", "点", "貴", "贵", "號", "号", "個", "个", "給", "给", "這", "这", "幾", "几",
+	"動", "动", "綁", "绑", "減", "减", "須", "须", "沒", "没", "決", "决", "問", "问", "說", "说", "訴", "诉", "時", "时", "後", "后",
+	"稍候", "稍等", "開", "开", "暫", "暂", "緩", "缓", "為", "为", "無", "无", "論", "论", "關", "关", "係", "系", "聲", "声", "會", "会",
+	"屬", "属", "紋", "纹", "顏", "颜", "藍", "蓝", "綠", "绿", "夠", "够", "嗎", "吗", "預", "预", "餘", "余", "額", "额", "準", "准", "紅", "红", "銀", "银", "頭", "头", "條", "条", "過", "过", "來", "来",
+	"丟", "丢", "麼", "么", "們", "们", "體", "体", "劃", "划", "勢", "势", "單", "单", "發", "发", "變", "变", "響", "响", "壞", "坏", "塊", "块", "處", "处", "對", "对",
+	"將", "将", "態", "态", "總", "总", "執", "执", "撲", "扑", "損", "损", "構", "构", "標", "标", "樣", "样", "澤", "泽", "淺", "浅", "煩", "烦", "狀", "状", "現", "现",
+	"畫", "画", "種", "种", "纖", "纤", "約", "约", "線", "线", "組", "组", "細", "细", "經", "经", "絨", "绒", "結", "结", "維", "维", "綢", "绸", "膩", "腻", "艷", "艳",
+	"節", "节", "覺", "觉", "記", "记", "許", "许", "話", "话", "請", "请", "調", "调", "謂", "谓", "講", "讲", "質", "质", "輪", "轮", "運", "运", "跡", "迹", "選", "选",
+	"鋼", "钢", "鈕", "钮", "銅", "铜", "鏽", "锈", "銹", "锈", "鍵", "键", "長", "长", "隨", "随", "難", "难", "顆", "颗", "題", "题", "鮮", "鲜", "黃", "黄", "絲", "丝",
+	"醜", "丑", "著", "着", "與", "与", "數", "数")
+
 // answerText is a lower-case text with Chinese part numbers in digits ("第一个",
 // "三号"); "一个" counts something and stays.
 func answerText(text string) string {
-	text = strings.NewReplacer("’", "'", "＃", "#").Replace(strings.ToLower(text))
+	text = plainMarks.Replace(strings.ToLower(text))
 	return chineseNumber.ReplaceAllStringFunc(text, func(found string) string {
 		return chineseDigits.ReplaceAllStringFunc(found, func(written string) string {
 			tens, units, ten := strings.Cut(written, "十")
@@ -227,6 +242,9 @@ func (executor *Executor) partDeclinedAt(text string, mention numberMention, nex
 		after, following = rest[:end], rest[end+size:]
 	}
 	has, clause := hasWord, before+" "+after
+	if executor.waivesPrice(clause) && executor.asksForAnother(clause, following, mention.number) {
+		return true // "3 号多少钱都行，2 号换贴图".
+	}
 	alone := next >= mention.end+len(after) // No other number is in this clause.
 	if has(clause, words.QuestionWords) && !executor.waivesPrice(clause) {
 		return !alone || !executor.asksStateOnly(before, after) || executor.declinedBefore(before, rest) || !executor.requested(following)
@@ -332,13 +350,43 @@ func (executor *Executor) isRefusal(clause string) bool {
 // option's label, not the person's own no.
 func (executor *Executor) refuses(ctx context.Context, command chat.ToolCommand, text string) bool {
 	text = strings.TrimSpace(answerText(text))
-	first := text
+	first, following := text, ""
 	if end := clauseEnd(text, clauseEnds); end >= 0 {
-		first = text[:end]
+		first, following = text[:end], text[end:]
+	}
+	if hasWord(first, priceRemarks) && executor.agreesAfter(following) {
+		return false
 	}
 	return (executor.isRefusal(first) || executor.refusesAll(first) || slices.ContainsFunc(executor.chat.Processing.PartAnswer.RefusalOpenings, func(opening string) bool {
 		return strings.HasPrefix(text, strings.ToLower(opening))
 	})) && !executor.answersCard(ctx, command)
+}
+
+// priceRemarks are in a no that may only be a remark before a yes.
+var priceRemarks = []string{"贵", "划算", "expensive", "pricey"}
+
+// agreesAfter reports a yes, or the request once more, behind a remark on the
+// price: "有点贵，不过换吧". A question ("太贵了，可以吗？") or a later no is none.
+func (executor *Executor) agreesAfter(text string) bool {
+	yes := []string{"换吧", "做吧", "可以", "行", "行吧", "好", "好吧", "好的", "继续", "同意", "确认", "ok", "okay", "yes", "fine", "go ahead", "do it"}
+	known := append(slices.Clone(executor.chat.Processing.PartAnswer.LeadWords), "但", "但是", "不过", "还是", "也", "吧", "了", "but")
+	agreed := false
+	for text != "" {
+		clause, asks := text, false
+		if end := clauseEnd(text, clauseEnds); end >= 0 {
+			mark, size := utf8.DecodeRuneInString(text[end:])
+			clause, text, asks = text[:end], text[end+size:], mark == '？' || mark == '?'
+		} else {
+			text = ""
+		}
+		switch clause = strings.TrimSpace(clause); {
+		case asks || executor.isRefusal(clause):
+			agreed = false
+		case hasWord(clause, yes) && executor.madeOf(clause, yes, known), executor.asksAgain(clause):
+			agreed = true
+		}
+	}
+	return agreed
 }
 
 // readsAll is what a text says about every part, read from the words that mean
