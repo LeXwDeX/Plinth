@@ -94,6 +94,14 @@ func plainLists(lists reflect.Value) {
 			if words, isWords := field.Interface().([]string); isWords {
 				field.Set(reflect.ValueOf(plainWords(words)))
 			}
+		case reflect.Map:
+			if steps, isSteps := field.Interface().(map[string][]string); isSteps {
+				plain := make(map[string][]string, len(steps))
+				for step, words := range steps {
+					plain[step] = plainWords(words)
+				}
+				field.Set(reflect.ValueOf(plain))
+			}
 		}
 	}
 }

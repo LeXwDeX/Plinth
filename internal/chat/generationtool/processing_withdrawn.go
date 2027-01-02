@@ -44,8 +44,6 @@ var (
 	priceKnown = regexp.MustCompile(`已经|知道|清楚`)
 	// amountOf is a number of credits written with a counter.
 	amountOf = regexp.MustCompile(`[0-9]+\s*个\s*(?:积分|点数)`)
-	// stepWords are the words for the steps of process_model that a later one may follow.
-	stepWords = map[string]*regexp.Regexp{"remesh": regexp.MustCompile(`减面|重拓扑|remesh|decimat`), "rigging": regexp.MustCompile(`绑骨|\brig`)}
 	// targetBefore is a part or a model right before a "、".
 	targetBefore = regexp.MustCompile(`(?:@[a-z]+[0-9]*(?:\s*#\s*[0-9]+)?|[0-9]+)\s*[号个]?\s*$`)
 )
@@ -80,10 +78,14 @@ func (executor *Executor) stepNames(command chat.ToolCommand) func(string) bool 
 	var call struct {
 		Step string `json:"step"`
 	}
-	if json.Unmarshal(command.Call.Arguments, &call) != nil || stepWords[call.Step] == nil {
+	if json.Unmarshal(command.Call.Arguments, &call) != nil {
 		return nil
 	}
-	return stepWords[call.Step].MatchString
+	words := executor.chat.Processing.PartAnswer.CalledStepWords[call.Step]
+	if len(words) == 0 {
+		return nil
+	}
+	return func(text string) bool { return hasWord(text, words) }
 }
 
 func (executor *Executor) stepModel(ctx context.Context, command chat.ToolCommand, id generation.TaskID, text string) calledModel {
@@ -173,7 +175,7 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		earlier := whole[:start]
 		another := executor.namesAnotherTarget(clause, model, part)
 		// "减面前跟我确认，再换贴图" goes back to the texture after the yes.
-		resumes := strings.Contains(text, "换") || executor.asksTexture(text) || model.names != nil && model.names(text)
+		resumes := executor.asksLater(text, model)
 		if !another && (resumes || !executor.aboutLaterStep(clause, earlier, model)) && executor.waitsForAYes(clause, resumes) {
 			return true
 		}
@@ -264,6 +266,22 @@ func (executor *Executor) asksTexture(text string) bool {
 	words := executor.chat.Processing.PartAnswer
 	return hasWord(text, slices.Concat(words.RedoWords, words.ChangeWords)) ||
 		slices.ContainsFunc([]string{"贴图", "材质", "纹理", "textur"}, func(word string) bool { return strings.Contains(text, word) })
+}
+
+// asksLater reports a text that goes back to the step that is called: "再换贴图",
+// not a look for it ("贴图用蓝色", "颜色换成蓝色").
+func (executor *Executor) asksLater(text string, model calledModel) bool {
+	words := executor.chat.Processing.PartAnswer
+	return slices.ContainsFunc(strings.FieldsFunc(text, func(mark rune) bool { return strings.ContainsRune(clauseEnds, mark) }), func(clause string) bool {
+		named := strings.Contains(clause, "换") || executor.asksTexture(clause) || model.names != nil && model.names(clause)
+		if !named || hasWord(clause, sequenceWords) || strings.Contains(clause, "继续") || strings.Contains(clause, "接着") {
+			return named
+		}
+		if at, change := firstWord(clause, words.ChangeWords); at >= 0 && executor.isLook(clause[at+len(change):]) {
+			return false
+		}
+		return strings.Contains(clause, "换") || hasWord(clause, executor.requestSteps())
+	})
 }
 
 // waitsForAYes reports a clause that puts the person's yes before the step:

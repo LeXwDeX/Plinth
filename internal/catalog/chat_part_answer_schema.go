@@ -76,11 +76,14 @@ type WithdrawnWords struct {
 	PriceRemarks []string `json:"price_remarks,omitempty"`
 	AgreeWords   []string `json:"agree_words,omitempty"`
 	TellWords    []string `json:"tell_words,omitempty"`
+	// CalledStepWords name a step of process_model by its id, so that a yes wanted
+	// before a later step ("减面，绑骨之前跟我确认") leaves the called one alone.
+	CalledStepWords map[string][]string `json:"called_step_words,omitempty"`
 }
 
 // lists are the word lists by the name they have in the Catalog.
 func (words ChatPartAnswerWords) lists() map[string][]string {
-	return map[string][]string{
+	lists := map[string][]string{
 		"part_words": words.PartWords, "follow_words": words.FollowWords, "negation_words": words.NegationWords,
 		"turn_words": words.TurnWords, "question_words": words.QuestionWords, "all_words": words.AllWords,
 		"whole_words": words.WholeWords, "refusal_words": words.RefusalWords, "refusal_openings": words.RefusalOpenings,
@@ -91,4 +94,8 @@ func (words ChatPartAnswerWords) lists() map[string][]string {
 		"hold_leads": words.HoldLeads, "waive_words": words.WaiveWords, "price_words": words.PriceWords,
 		"price_remarks": words.PriceRemarks, "agree_words": words.AgreeWords, "tell_words": words.TellWords,
 	}
+	for step, names := range words.CalledStepWords {
+		lists["called_step_words."+step] = names
+	}
+	return lists
 }
