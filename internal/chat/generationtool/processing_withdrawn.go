@@ -34,13 +34,16 @@ var (
 	asides = strings.NewReplacer("（", "，", "）", "，", "(", "，", ")", "，", "…", "，", "—", "，", "：", "，", "~", "，", " - ", "，")
 	// markedTarget is a stepTarget that cannot be an amount, as a bare number can.
 	markedTarget = regexp.MustCompile(`@[a-z]+[0-9]*(?:\s*#\s*[0-9]+)?|3d\s*v[0-9]+|[第#]\s*[0-9]+|[0-9]+\s*[号个]`)
-	// targetBefore is a part or a model right before a "、".
 	// askFreed is a say first that the person gives up, right before the words for it.
-	askFreed = regexp.MustCompile(`(?:不用|不必|无需|不需要|没必要)\s*(?:再|在)?\s*(?:事前|事先|之前|提前|先|前)?\s*(?:再)?\s*$`)
+	askFreed = regexp.MustCompile(`(?:不用|不必|无需|不需要|没必要|别)\s*(?:每次)?\s*(?:再|在)?\s*(?:(?:做|换)?(?:之前|前)|事前|事先|提前|先)?\s*(?:都|再)?\s*$`)
+	// notBefore is a "前" that puts no look or yes before the step: a deadline
+	// ("下班前"), what was said before ("按之前的要求") and word of the result ("…做完").
+	notBefore = regexp.MustCompile(`(?:下班|今天|今晚|明天|明早|明晚|后天|晚上|中午|周末|月底|(?:周|星期)[一二三四五六日天]|[0-9]\s*点)(?:之|以)?前[^前]*$|(?:按|按照|照|照着|像|你)\s*(?:之|以)前[^前]*$|前[^前]*(?:完|做好|换好|弄好)[^前]*$`)
 	// priceKnown is a price the person says they have.
 	priceKnown = regexp.MustCompile(`已经|知道|清楚`)
 	// amountOf is a number of credits written with a counter.
-	amountOf     = regexp.MustCompile(`[0-9]+\s*个\s*(?:积分|点数)`)
+	amountOf = regexp.MustCompile(`[0-9]+\s*个\s*(?:积分|点数)`)
+	// targetBefore is a part or a model right before a "、".
 	targetBefore = regexp.MustCompile(`(?:@[a-z]+[0-9]*(?:\s*#\s*[0-9]+)?|[0-9]+)\s*[号个]?\s*$`)
 )
 
@@ -59,11 +62,15 @@ func (executor *Executor) withdrawnQuestion(ctx context.Context, command chat.To
 	return executor.fillText(command, template, "{source}", partName(handle, part))
 }
 
-// calledModel is how a lower-case text may name the model a step is called on.
-type calledModel struct{ handle, version string }
+// calledModel is how a lower-case text may name the model a step is called on,
+// and whether that step is a texture.
+type calledModel struct {
+	handle, version string
+	texture         bool
+}
 
 func (executor *Executor) stepModel(ctx context.Context, command chat.ToolCommand, id generation.TaskID, text string) calledModel {
-	model := calledModel{handle: strings.ToLower(handleOf(command, id))}
+	model := calledModel{handle: strings.ToLower(handleOf(command, id)), texture: command.Call.Name == "retexture_model"}
 	if versionTarget.MatchString(strings.ToLower(text)) {
 		model.version = executor.versionLabels(ctx, command.OwnerID, command.SessionID)[id]
 	}
@@ -148,7 +155,7 @@ func (executor *Executor) withdrawn(text string, model calledModel, part int) bo
 		}
 		earlier := whole[:start]
 		another := executor.namesAnotherTarget(clause, model, part)
-		if !another && executor.waitsToBeSeen(clause, strings.Trim(text, clauseEnds+" ") == "", first) {
+		if !another && !executor.aboutLaterStep(clause, earlier, model) && executor.waitsToBeSeen(clause, strings.Trim(text, clauseEnds+" 谢了") == "", first) {
 			return true
 		}
 		opens := executor.holds(clause, words.ConditionWords, earlier, false, !another)
@@ -226,6 +233,20 @@ func (executor *Executor) namesAnotherTarget(clause string, model calledModel, p
 	return len(numbers) > 0 && !slices.ContainsFunc(numbers, func(mention numberMention) bool { return mention.number == part })
 }
 
+// aboutLaterStep reports a clause about a step behind the texture that is
+// called and asked for before it: "换贴图，绑骨之前跟我确认".
+func (executor *Executor) aboutLaterStep(clause, earlier string, model calledModel) bool {
+	_, step := firstWord(clause, executor.requestSteps())
+	return model.texture && step != "" && executor.asksTexture(earlier) && !executor.asksTexture(clause) && executor.anotherStep(step, earlier)
+}
+
+// asksTexture reports a text that names a texture in any of the ways to ask for one.
+func (executor *Executor) asksTexture(text string) bool {
+	words := executor.chat.Processing.PartAnswer
+	return hasWord(text, slices.Concat(words.RedoWords, words.ChangeWords)) ||
+		slices.ContainsFunc([]string{"贴图", "材质", "纹理", "textur"}, func(word string) bool { return strings.Contains(text, word) })
+}
+
 // waitsToBeSeen reports a clause that puts the person's look or yes before the
 // step: "先减面，等我看效果，再换贴图", "换之前等我回来看", "做之前跟我确认",
 // "跟我确认了再换". "换贴图，等我回来看" and "做完跟我说一声" do not wait.
@@ -243,7 +264,7 @@ func (executor *Executor) waitsToBeSeen(clause string, last, first bool) bool {
 	}
 	after := clause[at+len(tell):]
 	return strings.HasPrefix(after, "了再") ||
-		strings.Contains(clause[:at], "前") && !strings.HasPrefix(after, "的") && !strings.HasPrefix(after, "过")
+		strings.Contains(clause[:at], "前") && !notBefore.MatchString(clause[:at]) && !strings.HasPrefix(after, "的") && !strings.HasPrefix(after, "过")
 }
 
 // holds reports a text that starts with one of the words, after nothing but
@@ -339,11 +360,7 @@ func (executor *Executor) isAnotherStep(text, earlier string) bool {
 // anotherStep reports a step that the text before it does not ask for, while it
 // asks for one. The ways to ask for a texture count as one step.
 func (executor *Executor) anotherStep(step, earlier string) bool {
-	words, steps := executor.chat.Processing.PartAnswer, executor.requestSteps()
-	texture := func(text string) bool {
-		return hasWord(text, slices.Concat(words.RedoWords, words.ChangeWords)) ||
-			slices.ContainsFunc([]string{"贴图", "材质", "纹理", "textur"}, func(word string) bool { return strings.Contains(text, word) })
-	}
+	steps, texture := executor.requestSteps(), executor.asksTexture
 	if !hasWord(step, steps) || !hasWord(earlier, steps) && !texture(earlier) {
 		return false
 	}
@@ -378,7 +395,7 @@ func (executor *Executor) onlyPrice(clause, earlier string, asks bool) bool {
 	}
 	rest := stepTarget.ReplaceAllString(clause, " ")
 	if at, step := firstWord(rest, executor.requestSteps()); at >= 0 {
-		if !asks && priceKnown.MatchString(rest[:at]) && !strings.ContainsAny(rest[:at], "想要不没") {
+		if !asks && priceKnown.MatchString(rest[:at]) && !strings.ContainsAny(rest[:at], "想要不没让得希你") {
 			return false // "我已经知道换贴图价格", not "我想知道换贴图价格".
 		}
 		if executor.anotherStep(step, earlier) || hasWord(rest[:at], words.WaiveWords) || hasWord(rest[:at], executor.partNegations()) {
