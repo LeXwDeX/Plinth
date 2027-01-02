@@ -81,6 +81,33 @@ func TestMoreWordsThatHoldARequestBack_1501(t *testing.T) {
 	}
 }
 
+// A yes wanted between two steps holds the second one back; word of the result
+// wanted behind a step does not.
+func TestAYesWantedBetweenTwoSteps_1501(t *testing.T) {
+	t.Parallel()
+	run := func(text string) bool {
+		h := splitHarness(t)
+		h.runWith("owner-a", "session-a", "retexture_model", partCall(`"source_task_id":"@model1"`), partHistory(text, "", ""), chat.TurnOptions{})
+		return len(h.gateway.frozen) == 1
+	}
+	for _, step := range []string{"减面", "绑骨", "减面，减面"} {
+		for _, behind := range []string{"后", "后再"} {
+			for _, tell := range []string{"跟我确认", "和我确认", "让我确认", "给我确认"} {
+				for _, then := range []string{"后再换贴图", "后，再换贴图", "之后再换贴图", "了再换贴图", "一下再换贴图"} {
+					if text := "给 @model1 " + step + behind + tell + then; run(text) {
+						t.Errorf("PAID %q", text)
+					}
+				}
+			}
+		}
+	}
+	for _, text := range []string{"给 @model1 换贴图后跟我确认一下", "给 @model1 换贴图后再跟我确认一下", "给 @model1 换贴图后告诉我一声", "给 @model1 减面后换贴图", "给 @model1 减面后再换贴图，换贴图后跟我说一声"} {
+		if !run(text) {
+			t.Errorf("ASKED %q", text)
+		}
+	}
+}
+
 // A price waived for one part, with the step asked for on another, picks that one.
 func TestAWaivedPricePicksNoPart_1501(t *testing.T) {
 	t.Parallel()

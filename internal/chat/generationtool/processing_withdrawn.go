@@ -235,7 +235,9 @@ func (executor *Executor) holds(text string, held []string, earlier string, afte
 			if !withdraws && slices.Contains(words.WatchWords, rest) {
 				return false // "等我回来看", not "以后再看".
 			}
-			if behind && slices.ContainsFunc(words.TellWords, func(word string) bool { return strings.HasPrefix(text, word) }) {
+			// "减面后跟我确认后再换贴图" waits for a yes; "换贴图后跟我确认一下" does not.
+			after, tells := cutWord(text, words.TellWords)
+			if behind && tells && !strings.Contains(after, "后") && !hasWord(after, executor.requestSteps()) {
 				return false
 			}
 			// "加动画，先别加动画" takes back what it asked for.
